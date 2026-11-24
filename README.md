@@ -13,7 +13,8 @@
 
 <p align="center">
   A code reviewer for C# that runs before a push and refuses it when the code breaks a rule your team wrote.<br>
-  Free and open source. For Windows, macOS and Linux.
+  Free and open source. For Windows, macOS and Linux.<br>
+  One of <a href="https://www.thesharpfactory.com">The Sharp Factory</a> products.
 </p>
 
 <p align="center">
@@ -172,5 +173,6 @@ the checksums and publishes the release with that section as its text.
 
 ## License
 
-CommitFence is written by Jonathan Alfaro (JAM) and released under the [MIT License](LICENSE). It includes third-party
+CommitFence is one of [The Sharp Factory](https://www.thesharpfactory.com) products, written by Jonathan Alfaro (JAM)
+and released under the [MIT License](LICENSE). It includes third-party
 code under its own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

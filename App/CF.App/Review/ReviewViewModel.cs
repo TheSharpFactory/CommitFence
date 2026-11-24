@@ -2,6 +2,7 @@ using System.Globalization;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
+using CF.Core.Prompts;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -44,7 +45,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private int _generation;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(RunIsMain), nameof(RunIsSecond))]
+    [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
     public partial VerdictViewModel Verdict { get; set; }
 
     [ObservableProperty]
@@ -52,6 +53,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyAll))]
     public partial bool HasResult { get; set; }
 
     [ObservableProperty]
@@ -134,7 +136,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial string RulesHead { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasChosenRule))]
+    [NotifyPropertyChangedFor(nameof(HasChosenRule), nameof(CanCopyAll))]
     public partial string? ChosenRule { get; set; }
 
     [ObservableProperty]
@@ -163,6 +165,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _clock = clock;
         _folder = folder;
         _showRule = showRule;
+        CopyAll = new CopyButtonViewModel("Copy all as a prompt", BuildAllPrompt, () => Clipboard);
         Choices = new List<ReviewChoiceViewModel>
         {
             new ReviewChoiceViewModel("The changes", "branch", true),
@@ -188,6 +191,27 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// <see cref="UseTarget" />.
     /// </summary>
     public event Action<bool>? ChooseRequested;
+
+    /// <summary>
+    /// Where the copy buttons put their text: the window gives the system's clipboard.
+    /// </summary>
+    public ITextClipboard? Clipboard { get; set; }
+
+    /// <summary>
+    /// The button of the verdict's first line: the prompt for the review as shown.
+    /// </summary>
+    public CopyButtonViewModel CopyAll { get; }
+
+    /// <summary>
+    /// Whether the review as shown has findings to hand over.
+    /// </summary>
+    public bool CanCopyAll
+    {
+        get
+        {
+            return HasResult && FindingsShown().Count > 0;
+        }
+    }
 
     public IReadOnlyList<ReviewChoiceViewModel> Choices { get; }
 
@@ -785,6 +809,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _startsOpen = state.StartsOpen;
         SetReasons(state.Reasons, state.ReasonsLine, state.AllReasonsShown);
         SetCleanPush(state.CleanPushFiles, state.CleanPushLine, state.CleanPushMore);
+        OnPropertyChanged(nameof(CanCopyAll));
     }
 
     private void Blank(bool isFolder)
@@ -809,6 +834,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _resultLabel = string.Empty;
         SetReasons(new List<ReasonViewModel>(), string.Empty, false);
         SetCleanPush(new List<string>(), string.Empty, string.Empty);
+        OnPropertyChanged(nameof(CanCopyAll));
     }
 
     private void SetReasons(IReadOnlyList<ReasonViewModel> reasons, string line, bool all)
@@ -877,9 +903,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             var isTeam = finding.Source is FindingSource.CodeRule or FindingSource.StructureRule;
             if(isTeam && team.TryGetValue(finding.RuleId, out var definition))
-                infos[finding.RuleId] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition));
+                infos[finding.RuleId] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition), PromptRule.Of(definition));
             else if(!isTeam && file.TryGetValue(finding.RuleId, out var fileRule))
-                infos[finding.RuleId] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null);
+                infos[finding.RuleId] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule));
             else
                 infos[finding.RuleId] = new RuleInfo(finding.Source, string.Empty, false, null);
         }
@@ -984,11 +1010,28 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var findings = onlyRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == onlyRule).ToList();
         foreach(var byFile in findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
-            var models = byFile.Select(finding => new FindingViewModel(finding, rules[finding.RuleId], ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block, _showRule, isFolder)).ToList();
+            var models = byFile.Select(finding => new FindingViewModel(finding, rules[finding.RuleId], ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block, _showRule, isFolder, () => Clipboard)).ToList();
             groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
         }
 
         return groups.OrderByDescending(group => group.Total).ThenBy(group => group.Path, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// The findings the page shows: all of them, or the rule's own while a rule is chosen in a folder review.
+    /// </summary>
+    private IReadOnlyList<Finding> FindingsShown()
+    {
+        if(_result == null)
+            return new List<Finding>();
+
+        return ChosenRule == null ? _result.Findings : _result.Findings.Where(finding => finding.RuleId == ChosenRule).ToList();
+    }
+
+    private string BuildAllPrompt()
+    {
+        var rules = _ruleInfos.Where(entry => entry.Value.Prompt != null).ToDictionary(entry => entry.Key, entry => entry.Value.Prompt!, StringComparer.Ordinal);
+        return AgentPrompt.ForReview(FindingsShown(), _result?.Sources ?? new Dictionary<string, string>(), rules, _result?.Outcome == ReviewOutcome.Incomplete);
     }
 
     private static string? ContentOf(ReviewResult result, Finding finding)

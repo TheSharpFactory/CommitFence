@@ -78,6 +78,9 @@ internal sealed partial class ReviewView : UserControl
 
         _model = DataContext as ReviewViewModel;
         if(_model != null)
+            _model.Clipboard = new TopLevelClipboard(this);
+
+        if(_model != null)
         {
             _model.FileRevealRequested += OnFileRevealRequested;
             _model.OpenFileRequested += OnOpenFileRequested;
@@ -132,7 +135,7 @@ internal sealed partial class ReviewView : UserControl
         if(!SidePanel.IsVisible)
             return;
 
-        var most = Math.Max(0, Main.Bounds.Height - SidePanel.Bounds.Height);
+        var most = Math.Max(0, Main.Bounds.Height + MainBody.Bounds.Height - SidePanel.Bounds.Height);
         var shift = Math.Clamp(Scroller.Offset.Y, 0, most);
         SidePanel.RenderTransform = new TranslateTransform(0, shift);
     }

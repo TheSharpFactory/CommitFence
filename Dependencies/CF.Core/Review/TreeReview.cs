@@ -75,12 +75,12 @@ public sealed class TreeReview
         }
 
         var ended = _clock.Now;
-        var result = run.ToResult(ended - started);
         var folder = wholeFolder == string.Empty ? Path.GetFileName(repository.WorkFolder) : wholeFolder;
-        if(_structureJudgments != null && run.StructureJudgedAt(ended, folder) is { } judgment)
-            _structureJudgments.Save(repository, judgment);
+        var judgment = run.StructureJudgedAt(ended, folder);
+        if(judgment != null)
+            _structureJudgments?.Save(repository, judgment);
 
-        return result;
+        return run.ToResult(ended - started, judgment);
     }
 
     private ReviewResult CreateIncompleteResult(string reason, DateTimeOffset started)

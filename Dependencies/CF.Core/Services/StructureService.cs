@@ -101,23 +101,31 @@ public sealed class StructureService : IStructureService
     public StructureChange SetDirection(string folder, string from, string to, bool allowed)
     {
         var message = allowed ? $"Allowed {from} to use {to}." : $"Stopped allowing {from} to use {to}.";
-        return Edit(folder, message, (modules, directions) =>
+        var initialized = false;
+        var change = Edit(folder, message, (modules, directions) =>
         {
             FindModule(modules, from);
             FindModule(modules, to);
             if(from == to)
                 throw new RuleChangeException("A module may always use itself.");
 
-            if(directions.Permits(from, to) == allowed)
-                throw new RuleChangeException(allowed ? $"{from} may already use {to}." : $"{from} may not use {to}.");
+            if(allowed && !directions.HasAllowList && !directions.HasForbidList)
+            {
+                initialized = true;
+                return new LayerDirections([new ModulePair(from, to)], [], true, false, directions.NoCycles);
+            }
 
             if(directions.HasAllowList == directions.HasForbidList)
                 throw new RuleChangeException("Set exactly one direction list, 'allow' or 'forbid', in the settings file before editing directions.");
+
+            if(directions.Permits(from, to) == allowed)
+                throw new RuleChangeException(allowed ? $"{from} may already use {to}." : $"{from} may not use {to}.");
 
             return directions.HasAllowList
                 ? WithPairs(directions, ChangePair(directions.Allow, from, to, allowed), directions.Forbid)
                 : WithPairs(directions, directions.Allow, ChangePair(directions.Forbid, from, to, !allowed));
         });
+        return initialized ? new StructureChange(change.Path, change.Before, change.After, message + " Every other use between modules is now a finding.") : change;
     }
 
     /// <inheritdoc />

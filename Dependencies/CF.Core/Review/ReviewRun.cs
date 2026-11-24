@@ -173,13 +173,14 @@ internal sealed class ReviewRun
         _advice.Add(sentence);
     }
 
-    public ReviewResult ToResult(TimeSpan duration)
+    public ReviewResult ToResult(TimeSpan duration, StructureJudgment? judgment = null)
     {
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
         var sources = _sources.Where(source => _findings.Any(finding => string.Equals(finding.File, source.Key, StringComparison.Ordinal))).ToDictionary(source => source.Key, source => source.Value, StringComparer.Ordinal);
         return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration, sources)
         {
+            StructureJudgment = judgment,
             LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted
         };

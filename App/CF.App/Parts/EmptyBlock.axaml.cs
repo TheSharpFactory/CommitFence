@@ -17,6 +17,8 @@ internal sealed partial class EmptyBlock : UserControl
 
     public static readonly StyledProperty<bool> ShowsEmblemProperty = AvaloniaProperty.Register<EmptyBlock, bool>(nameof(ShowsEmblem), true);
 
+    public static readonly StyledProperty<object?> EmblemProperty = AvaloniaProperty.Register<EmptyBlock, object?>(nameof(Emblem));
+
     public static readonly StyledProperty<object?> ExtraProperty = AvaloniaProperty.Register<EmptyBlock, object?>(nameof(Extra));
 
     public static readonly StyledProperty<string?> ButtonTextProperty = AvaloniaProperty.Register<EmptyBlock, string?>(nameof(ButtonText));
@@ -30,6 +32,7 @@ internal sealed partial class EmptyBlock : UserControl
         HeadingProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
         LeadProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
         ShowsEmblemProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
+        EmblemProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
         ExtraProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.ExtraHost.Content = block.Extra);
         ButtonTextProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
         ButtonIconProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
@@ -80,6 +83,19 @@ internal sealed partial class EmptyBlock : UserControl
         set
         {
             SetValue(ShowsEmblemProperty, value);
+        }
+    }
+
+    /// <summary>The screen's specimen in place of the logo.</summary>
+    public object? Emblem
+    {
+        get
+        {
+            return GetValue(EmblemProperty);
+        }
+        set
+        {
+            SetValue(EmblemProperty, value);
         }
     }
 
@@ -153,7 +169,9 @@ internal sealed partial class EmptyBlock : UserControl
         HeadingText.Text = Heading;
         LeadText.Text = Lead;
         LeadText.IsVisible = !string.IsNullOrEmpty(Lead);
-        EmblemBox.IsVisible = ShowsEmblem;
+        EmblemHost.Content = Emblem;
+        EmblemHost.IsVisible = ShowsEmblem && Emblem != null;
+        EmblemBox.IsVisible = ShowsEmblem && Emblem == null;
         ButtonLabel.Text = ButtonText;
         ButtonIconMark.Data = ButtonIcon;
         ButtonIconMark.IsVisible = ButtonIcon != null;

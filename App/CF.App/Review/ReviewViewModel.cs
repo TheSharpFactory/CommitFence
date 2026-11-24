@@ -590,6 +590,29 @@ internal sealed partial class ReviewViewModel : ObservableObject
             Verdict = answer.HasPush ? Starting() : NoPush(answer);
     }
 
+    /// <summary>Whether one of the two saved review results contains this judgment.</summary>
+    public bool HoldsStructureJudgment(StructureJudgment judgment)
+    {
+        return !IsBusy && (MatchesJudgment(_result, judgment) || MatchesJudgment(_changesState?.Result, judgment) || MatchesJudgment(_folderState?.Result, judgment));
+    }
+
+    public bool ShowStructureJudgment(StructureJudgment judgment)
+    {
+        if(!HoldsStructureJudgment(judgment))
+            return false;
+
+        if(!MatchesJudgment(_result, judgment))
+            SelectedChoice = MatchesJudgment(_changesState?.Result, judgment) ? Choices[0] : Choices[1];
+
+        return true;
+    }
+
+    private static bool MatchesJudgment(ReviewResult? result, StructureJudgment judgment)
+    {
+        return result?.StructureJudgment is { } held && held.EndedAt == judgment.EndedAt &&
+            held.Folder == judgment.Folder && held.Breaches.SequenceEqual(judgment.Breaches);
+    }
+
     /// <summary>
     /// Names the folder or project file the folder review is of (an empty path is the whole repository). Nothing is started: the run
     /// button says "Review now".

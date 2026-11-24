@@ -195,6 +195,7 @@ public sealed class ScreenshotTests
             host.Save(folder, $"doctor-checking-{theme}-1440.png");
             held.Set();
             await checking;
+            await ArchitecturePictures.SaveAsync(folder, theme);
         }
     }
 

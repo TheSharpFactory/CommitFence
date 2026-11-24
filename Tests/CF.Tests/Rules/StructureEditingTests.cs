@@ -140,17 +140,19 @@ public sealed class StructureEditingTests
         Assert.Equal("commitfence.json", Assert.Single(fixture.FilesBesideSettings()));
     }
 
-    [Fact]
-    public void CommandRunnerShowsTheFileAndWritesTwoDifferentChanges()
+    [Theory]
+    [InlineData("\"allow\":[]", "Allowed web to use core.")]
+    [InlineData("", "Allowed web to use core. Every other use between modules is now a finding.")]
+    public void CommandRunnerShowsTheFileAndWritesTwoDifferentChanges(string directions, string confirmation)
     {
-        using var fixture = new RulesFixture("{\"rules\":[],\"structure\":{\"modules\":{\"core\":[]},\"directions\":{\"allow\":[]}}}");
+        using var fixture = new RulesFixture("{\"rules\":[],\"structure\":{\"modules\":{\"core\":[]},\"directions\":{" + directions + "}}}");
         var add = fixture.Commands.Run("structure", "set", "add-module", "web");
         var allow = fixture.Commands.Run("structure", "set", "allow", "web", "core");
         var show = fixture.Commands.Run("structure", "show");
 
         Assert.All(new List<CommandResult> { add, allow, show }, result => Assert.Equal(ExitCode.Passed, result.ExitCode));
         Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
-        Assert.Equal("Allowed web to use core." + Environment.NewLine, allow.Output);
+        Assert.Equal(confirmation + Environment.NewLine, allow.Output);
         Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
             "Not judged yet: no review has run" }, show.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
         Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());

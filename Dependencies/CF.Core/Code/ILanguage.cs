@@ -47,6 +47,12 @@ public interface ILanguage
     /// </summary>
     bool OwnsFile(string path);
 
+    /// <summary>Reads the source exemptions for one file, including forms handled by the language's tools.</summary>
+    IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
+    {
+        return [];
+    }
+
     /// <summary>The language's readiness checks, in order.</summary>
     IReadOnlyList<IDoctorCheck> DoctorChecks
     {

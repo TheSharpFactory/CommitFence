@@ -957,7 +957,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             return _rules.ListFileRules(_folder.SettingsPath).SelectMany(listing => listing.Rules).GroupBy(rule => rule.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         }
-        catch(CF.Core.Rules.RuleChangeException)
+        catch(Exception exception) when(exception is SettingsException || exception is CF.Core.Rules.RuleChangeException)
         {
             return new Dictionary<string, CF.Core.Code.FileRule>(StringComparer.Ordinal);
         }

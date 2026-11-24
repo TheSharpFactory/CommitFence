@@ -28,11 +28,27 @@ internal sealed class SettingsWriter
         if(settings.Requires != null)
             parts.Add(_indent + "\"requires\": " + JsonText.Quote(settings.Requires));
 
+        if(settings.ConfiguredStrictness != null)
+            parts.Add(_indent + "\"strictness\": " + WriteStrictness(settings.ConfiguredStrictness));
+
         parts.Add(WriteRules(settings.Rules));
         if(settings.Structure.Modules.Count > 0)
             parts.Add(WriteStructure(settings.Structure));
 
         return "{" + _newline + string.Join("," + _newline, parts) + _newline + "}" + _newline;
+    }
+
+    private static string WriteStrictness(Strictness strictness)
+    {
+        if(strictness.Preset != StrictnessPreset.Custom)
+            return JsonText.Quote(strictness.Preset.ToString().ToLowerInvariant());
+
+        return $"{{ \"error\": {WriteEffect(strictness.Error)}, \"warning\": {WriteEffect(strictness.Warning)}, \"suggestion\": {WriteEffect(strictness.Suggestion)} }}";
+    }
+
+    private static string WriteEffect(Severity? effect)
+    {
+        return JsonText.Quote(effect?.ToString().ToLowerInvariant() ?? "off");
     }
 
     private string WriteRules(IReadOnlyList<RuleDefinition> rules)

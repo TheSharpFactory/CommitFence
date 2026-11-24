@@ -42,7 +42,7 @@ internal sealed class UnitBuilder
         _fileSystem = fileSystem;
         _dotnet = dotnet;
         _sarifReader = new SarifReader(fileSystem);
-        _findingBuilder = new SarifFindingBuilder(treeFolder);
+        _findingBuilder = new SarifFindingBuilder(treeFolder, fileSystem);
         _ruleErrorScanner = new RuleErrorScanner(_sarifReader);
         _treeFolder = treeFolder;
         _logFolder = logFolder;
@@ -268,7 +268,7 @@ internal sealed class UnitBuilder
         if(result.ExitCode == 0)
             return ReadFacts(unit, findings, run);
 
-        var compileErrors = findings.Count(finding => finding.Source == FindingSource.Compiler && finding.Severity == Severity.Block && finding.Reach == null);
+        var compileErrors = findings.Count(finding => finding.IsCompileError);
         var ruleErrors = findings.Count(finding => finding.Severity == Severity.Block) - compileErrors;
         if(compileErrors == 0 && ruleErrors == 0)
             return UnitOutcome.NoEvidence("the build failed without an error in its log: " + DotnetTool.SummarizeErrors(result));

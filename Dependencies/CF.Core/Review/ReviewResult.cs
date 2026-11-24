@@ -52,6 +52,9 @@ public sealed class ReviewResult
     /// </summary>
     public IReadOnlyList<Finding> Findings { get; }
 
+    /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>
+    public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = [];
+
     /// <summary>
     /// What was covered.
     /// </summary>

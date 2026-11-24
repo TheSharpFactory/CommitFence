@@ -10,16 +10,37 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
     /// <summary>The number of modules and allowed directions.</summary>
     public string CountSentence
     {
-        get { return $"{Modules.Count} {(Modules.Count == 1 ? "module" : "modules")}, {AllowedDirections.Count} allowed {(AllowedDirections.Count == 1 ? "direction" : "directions")}"; }
+        get
+        {
+            var modules = $"{Modules.Count} {(Modules.Count == 1 ? "module" : "modules")}";
+            return Directions is { Allow: null, Forbid: null } ? modules + ", no directions set: every use is allowed" :
+                $"{modules}, {AllowedDirections.Count} allowed {(AllowedDirections.Count == 1 ? "direction" : "directions")}";
+        }
     }
 
-    /// <summary>The result of the last judgment, in the words shared by the screen and the command.</summary>
+    /// <summary>Uses from the last judgment whose direction is still forbidden between current modules.</summary>
+    public IReadOnlyList<StructureBreach> ActiveBreaches
+    {
+        get
+        {
+            if(LastJudgment == null || Directions is { Allow: null, Forbid: null })
+                return [];
+
+            var modules = Modules.Select(module => module.Name).ToHashSet(StringComparer.Ordinal);
+            var allowed = AllowedDirections.ToHashSet();
+            return LastJudgment.Breaches.Where(breach => breach.FromModule != breach.ToModule &&
+                modules.Contains(breach.FromModule) && modules.Contains(breach.ToModule) &&
+                !allowed.Contains(new StructureDirection(breach.FromModule, breach.ToModule))).ToList();
+        }
+    }
+
+    /// <summary>The result of the last judgment under current directions, shared by the screen and the command.</summary>
     public string JudgmentSentence(DateTimeOffset now)
     {
         if(LastJudgment == null)
             return "Not judged yet: no review has run";
 
-        return LastJudgment.Breaches.Count switch
+        return ActiveBreaches.Count switch
         {
             0 => "Nothing breaks them in the last " + JudgmentScope(now),
             1 => "1 use breaks a direction",

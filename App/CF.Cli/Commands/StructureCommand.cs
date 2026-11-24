@@ -69,11 +69,8 @@ internal sealed class StructureCommand(IStructureService structure, IClock clock
 
         output.WriteLine(report.CountSentence);
         output.WriteLine(report.JudgmentSentence(clock.Now));
-        if(report.LastJudgment != null)
-        {
-            foreach(var breach in report.LastJudgment.Breaches)
-                output.WriteLine($"  {breach.Sentence}");
-        }
+        foreach(var breach in report.ActiveBreaches)
+            output.WriteLine($"  {breach.Sentence}");
     }
 
     private ExitCode Fail(string message)

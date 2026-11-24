@@ -3,6 +3,7 @@
              xmlns:parts="using:CF.App.Parts"
              xmlns:screen="using:CF.App.Architecture"
              xmlns:core="using:CF.Core.Services"
+             xmlns:ports="using:CF.Core.Ports"
              xmlns:pick="using:CF.App.Rules.Page"
              x:Class="CF.App.Architecture.ArchitectureView"
              x:ClassModifier="internal"
@@ -170,10 +171,10 @@
               <parts:EffectMark Kind="Block" Width="15" Height="15" Classes="block"/>
               <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding Judgment}"/>
             </StackPanel>
-            <ItemsControl ItemsSource="{Binding BreachSentences}">
+            <ItemsControl ItemsSource="{Binding ShownBreaches}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" Text="{Binding}"/>
+                <DataTemplate x:DataType="ports:StructureBreach">
+                  <screen:BreachText Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Breach="{Binding}"/>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>

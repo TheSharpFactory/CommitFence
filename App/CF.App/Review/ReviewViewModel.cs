@@ -200,6 +200,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     public event Action<string>? OpenFileRequested;
 
+    /// <summary>
+    /// "Open Doctor" on a reason that says the machine is not ready: the window shows the Doctor screen.
+    /// </summary>
+    public event Action? OpenDoctorRequested;
+
     public event Action<string, int>? OpenLineRequested;
 
     private void OpenConfigLine(int line)
@@ -1101,7 +1106,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void BuildReasons(ReviewResult result)
     {
         var entries = result.Outcome == ReviewOutcome.Incomplete ? result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed).OrderBy(entry => entry.Kind == CoverageKind.Build ? 0 : 1).ToList() : new List<Coverage>();
-        var reasons = entries.Select((entry, index) => ReasonViewModel.Parse(entry.What, entry.Reason, index == 0)).ToList();
+        var reasons = entries.Select((entry, index) => ReasonViewModel.Parse(entry.What, entry.Reason, index == 0, () => OpenDoctorRequested?.Invoke())).ToList();
         var hasBuild = entries.Any(entry => entry.Kind == CoverageKind.Build);
         var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons") + (hasBuild ? ", the build first" : string.Empty);
         SetReasons(reasons, line, false);

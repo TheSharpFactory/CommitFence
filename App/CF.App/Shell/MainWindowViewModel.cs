@@ -38,9 +38,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Exemptions = new ExemptionsViewModel();
         Architecture = new ArchitectureViewModel();
         Settings = new SettingsViewModel();
-        Doctor = new DoctorViewModel();
+        Doctor = new DoctorViewModel(services.Doctor, services.Clock, opened);
         Updates.WhatsNewRequested += ShowVersionNotes;
         Rules.FileRulesArrived += ShowRulesLine;
+        Review.OpenDoctorRequested += ShowDoctor;
         ShowRulesLine();
     }
 
@@ -198,6 +199,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     partial void OnCurrentScreenChanged(Screen value)
     {
+        if(value == Screen.Doctor)
+            _ = Doctor.ShownAsync();
+
         if(value != Screen.Review)
             return;
 
@@ -227,6 +231,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     public void ShowReview()
     {
         CurrentScreen = Screen.Review;
+    }
+
+    public void ShowDoctor()
+    {
+        CurrentScreen = Screen.Doctor;
     }
 
     /// <summary>

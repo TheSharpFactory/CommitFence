@@ -159,6 +159,42 @@ public sealed class ScreenshotTests
             host.Save(folder, $"notice-failed-{theme}-760x560.png");
             window.Width = 1440;
             window.Height = 900;
+
+            // Doctor: one check fails (1440, and the whole page at 760), the .NET SDK that global.json asks for is missing, every check
+            // passes, and the checks run (the notice is sent away first, so that it is not in these pictures)
+            shell.Model.Updates.DismissCommand.Execute(null);
+            shell.Doctor.Answer = _ => FakeDoctorService.Report(hookFails: true);
+            shell.Model.CurrentScreen = Screen.Doctor;
+            await shell.Model.Doctor.CheckAsync();
+            host.Pump();
+            host.Save(folder, $"doctor-fail-{theme}-1440.png");
+            window.Width = 760;
+            window.Height = 1700;
+            host.Pump();
+            host.Save(folder, $"doctor-fail-{theme}-760.png");
+            window.Width = 1440;
+            window.Height = 900;
+            shell.Doctor.Answer = _ => FakeDoctorService.SdkReport();
+            await shell.Model.Doctor.CheckAsync();
+            host.Window.FocusManager?.Focus(null);
+            host.Pump();
+            host.Save(folder, $"doctor-sdk-{theme}-1440.png");
+            shell.Doctor.Answer = _ => FakeDoctorService.Report();
+            await shell.Model.Doctor.CheckAsync();
+            host.Window.FocusManager?.Focus(null);
+            host.Pump();
+            host.Save(folder, $"doctor-ready-{theme}-1440.png");
+            using var held = new ManualResetEventSlim();
+            shell.Doctor.Answer = _ =>
+            {
+                held.Wait();
+                return FakeDoctorService.Report();
+            };
+            var checking = shell.Model.Doctor.CheckAsync();
+            host.Pump();
+            host.Save(folder, $"doctor-checking-{theme}-1440.png");
+            held.Set();
+            await checking;
         }
     }
 

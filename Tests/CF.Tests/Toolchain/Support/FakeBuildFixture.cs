@@ -1,6 +1,7 @@
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Languages.CSharp;
 
@@ -50,7 +51,15 @@ internal sealed class FakeBuildFixture : IDisposable
     /// </summary>
     public ToolchainResult RunToolchain(params ChangedFile[] files)
     {
-        var language = new CSharpLanguage(Dotnet, new SystemFileSystem(), new TestDataFolder(Data));
+        return RunToolchain(new SystemFileSystem(), files);
+    }
+
+    /// <summary>
+    /// The same, with the plug-in reading and writing through the given file system.
+    /// </summary>
+    public ToolchainResult RunToolchain(IFileSystem fileSystem, params ChangedFile[] files)
+    {
+        var language = new CSharpLanguage(Dotnet, fileSystem, new TestDataFolder(Data));
         _runs++;
         var logFolder = Path.Combine(Data, "toolchain-logs", _runs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Directory.CreateDirectory(logFolder);

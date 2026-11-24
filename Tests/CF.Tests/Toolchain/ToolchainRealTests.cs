@@ -107,6 +107,45 @@ public sealed class ToolchainRealTests
         }
     }
 
+    private static ReviewResult WholeReview(ReviewHarness harness, IReadOnlyList<ChangedFile> files)
+    {
+        return harness.Review(ChangeSet.ForWholeReview("the whole tree", "tree-before", "tree-after", files, string.Empty));
+    }
+
+    [Fact]
+    public void WholeReviewTakesAnUnchangedDependentFromWhatWasKeptUntilAnEditorConfigChangesIt()
+    {
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+            TreeFiles.Write(tree, "Library/Library.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+            TreeFiles.Write(tree, "Library/Greeter.cs", "namespace Library;\n\npublic static class Greeter\n{\n    public static int One()\n    {\n        return 1;\n    }\n}\n");
+            TreeFiles.Write(tree, "Consumer/Consumer.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Library\\Library.csproj\" />\n  </ItemGroup>\n</Project>\n");
+            TreeFiles.Write(tree, "Consumer/Use.cs", "namespace Consumer;\n\npublic static class Use\n{\n    public static int Go()\n    {\n        return Library.Greeter.One();\n    }\n}\n");
+            TreeFiles.Write(tree, "Consumer/Sub/Hidden.cs", "namespace Consumer;\n\nclass Hidden\n{\n}\n");
+            TreeFiles.Write(tree, "commitfence.json", TreeFiles.NoRules);
+            var files = new[] { "Library/Greeter.cs", "Consumer/Use.cs", "Consumer/Sub/Hidden.cs", "Library/Library.csproj", "Consumer/Consumer.csproj" }.Select(path => ReviewHarness.Changed(path)).ToList();
+            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+            var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+
+            var first = WholeReview(harness, files);
+            var second = WholeReview(harness, files);
+            TreeFiles.Write(tree, "Consumer/Sub/.editorconfig", "[*.cs]\ndotnet_diagnostic.IDE0040.severity = warning\n");
+            var third = WholeReview(harness, files);
+
+            Assert.Equal(CoverageStatus.Reviewed, Assert.Single(first.Coverage, entry => entry.What == "Consumer (net11.0)").Status);
+            Assert.DoesNotContain(first.Coverage, entry => entry.Reason.Contains("kept", StringComparison.Ordinal));
+            Assert.Contains("kept", Assert.Single(second.Coverage, entry => entry.What == "Consumer (net11.0)").Reason, StringComparison.Ordinal);
+            Assert.Equal(first.Findings.Select(finding => finding.RuleId + "@" + finding.File).Order(StringComparer.Ordinal), second.Findings.Select(finding => finding.RuleId + "@" + finding.File).Order(StringComparer.Ordinal));
+            Assert.DoesNotContain(first.Findings, finding => finding.RuleId == "IDE0040");
+
+            // the file the compiler was given changed, so the project was compiled again and the new warning is there
+            Assert.Equal(string.Empty, Assert.Single(third.Coverage, entry => entry.What == "Consumer (net11.0)").Reason);
+            var warning = Assert.Single(third.Findings, finding => finding.RuleId == "IDE0040");
+            Assert.Equal("Consumer/Sub/Hidden.cs", warning.File);
+        }
+    }
+
     [Fact]
     public void OfflineRestoreIgnoresConfiguredAndAdditionalFeeds()
     {

@@ -102,6 +102,31 @@ internal sealed class FakeDotnet : IProcessRunner
     /// </summary>
     public Func<BuildCall, BuildAnswer?>? BuildAnswerFor { get; set; }
 
+    /// <summary>
+    /// Describes the project another way from now on: the same project file, other frameworks, sources or references.
+    /// </summary>
+    public void Replace(FakeProject project)
+    {
+        _projects.RemoveAll(candidate => candidate.Path == project.Path);
+        _projects.Add(project);
+    }
+
+    /// <summary>
+    /// The lines the manifest of a build holds besides the sources, the references and the properties the fake writes
+    /// itself, such as the files given to an analyzer; each is a tag, a bar and a value, as the real target writes them.
+    /// </summary>
+    public Func<BuildCall, IReadOnlyList<string>> ManifestAdditions { get; set; } = _ => new List<string>();
+
+    /// <summary>
+    /// Whether the compiler of a build wrote its log to the path the review asked for.
+    /// </summary>
+    public Func<BuildCall, bool> LogIsAsked { get; set; } = _ => true;
+
+    /// <summary>
+    /// Whether the manifest of a build has its closing line: a manifest cut short does not.
+    /// </summary>
+    public Func<BuildCall, bool> ManifestIsClosed { get; set; } = _ => true;
+
     public IReadOnlyList<ProcessRequest> Requests
     {
         get
@@ -162,7 +187,31 @@ internal sealed class FakeDotnet : IProcessRunner
         if(answer.TimedOut)
             return new ProcessResult(-2, string.Empty, "dotnet did not finish within 1200 seconds and was stopped.", true);
 
+        if(answer.ExitCode == 0)
+            File.WriteAllLines(FindValue(arguments, "-p:CommitFenceManifest=") ?? string.Empty, DescribeManifest(project, framework, call));
+
         return new ProcessResult(answer.ExitCode, answer.Output, string.Empty);
+    }
+
+    /// <summary>
+    /// What the real target writes after the compile, also when the compile was skipped.
+    /// </summary>
+    private List<string> DescribeManifest(FakeProject project, string framework, BuildCall call)
+    {
+        var unit = project.Units.First(candidate => candidate.Framework == framework);
+        var lines = new List<string> { "errorlog|" + (LogIsAsked(call) ? "True" : "False"), "prop|TargetFramework=" + framework };
+        lines.AddRange(unit.Compiles.Select(path => "source|" + FullPath(path)));
+        foreach(var reference in unit.References)
+        {
+            var referenced = _projects.First(candidate => FullPath(candidate.Path) == FullPath(reference)).Units[0];
+            lines.Add("reference|" + FullPath(referenced.IntermediateAssembly ?? "obj/Debug/" + referenced.Framework + "/fake.dll"));
+        }
+
+        lines.AddRange(ManifestAdditions(call));
+        if(ManifestIsClosed(call))
+            lines.Add("end|manifest");
+
+        return lines;
     }
 
     private string FullPath(string relative)

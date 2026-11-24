@@ -59,6 +59,15 @@ public sealed class CSharpLanguage : ILanguage
     public IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
 
     /// <inheritdoc />
+    public IReadOnlyList<string> FileEndings { get; } = [".cs"];
+
+    /// <inheritdoc />
+    public string? FullReviewNote
+    {
+        get { return "A full review builds them with the repository's .NET SDK."; }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
     {
         return CSharpExemptions.Read(file.Content);

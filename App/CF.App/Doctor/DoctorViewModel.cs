@@ -46,7 +46,12 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     public event Action<string>? OpenWebRequested;
 
     /// <summary>
-    /// A check that failed now passes: the keyboard goes to "Check again", since the buttons it was on are gone.
+    /// The checks shown are about to be replaced by a new report: the screen notes where the keyboard is.
+    /// </summary>
+    public event Action? ChecksReplacing;
+
+    /// <summary>
+    /// A check that failed now passes: the keyboard goes to "Check again" if it was inside a fix, since the buttons it was on are gone.
     /// </summary>
     public event Action? FocusCheckAgainRequested;
 
@@ -227,6 +232,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private void SetReport(DoctorReport? report)
     {
         var before = Groups.SelectMany(group => group.Checks).ToList();
+        ChecksReplacing?.Invoke();
         _report = report;
         Groups = report == null ? new List<DoctorGroupViewModel>() : GroupsOf(report);
         Machine = report == null ? new List<MachineRowViewModel>() : MachineOf(report.Machine);

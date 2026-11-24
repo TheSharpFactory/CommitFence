@@ -16,6 +16,7 @@ internal sealed partial class DoctorView : UserControl
 
     private DoctorViewModel? _model;
     private bool _checkAgainHadKeyboard;
+    private bool _keyboardWasInFix;
 
     public DoctorView()
     {
@@ -32,6 +33,7 @@ internal sealed partial class DoctorView : UserControl
             _model.OpenFileRequested -= OnOpenFileRequested;
             _model.OpenWebRequested -= OnOpenWebRequested;
             _model.FocusCheckAgainRequested -= OnFocusCheckAgainRequested;
+            _model.ChecksReplacing -= OnChecksReplacing;
         }
 
         _model = DataContext as DoctorViewModel;
@@ -41,6 +43,7 @@ internal sealed partial class DoctorView : UserControl
             _model.OpenFileRequested += OnOpenFileRequested;
             _model.OpenWebRequested += OnOpenWebRequested;
             _model.FocusCheckAgainRequested += OnFocusCheckAgainRequested;
+            _model.ChecksReplacing += OnChecksReplacing;
             _model.Clipboard = new TopLevelClipboard(this);
         }
 
@@ -77,9 +80,20 @@ internal sealed partial class DoctorView : UserControl
         MachinePlace.Margin = new Avalonia.Thickness(0, onePane && _model?.HasReport == true ? _paneGap : 0, 0, 0);
     }
 
+    /// <summary>
+    /// Only the buttons of a fix are controls among the checks, so the keyboard inside them is the keyboard inside a fix.
+    /// </summary>
+    private void OnChecksReplacing()
+    {
+        _keyboardWasInFix = GroupList.IsKeyboardFocusWithin;
+    }
+
     private void OnFocusCheckAgainRequested()
     {
-        CheckAgainButton.Focus(NavigationMethod.Tab);
+        if(_keyboardWasInFix)
+            CheckAgainButton.Focus(NavigationMethod.Tab);
+
+        _keyboardWasInFix = false;
     }
 
     private async void OnOpenFileRequested(string path, int? line)

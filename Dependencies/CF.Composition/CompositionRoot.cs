@@ -39,7 +39,7 @@ public static class CompositionRoot
         var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem);
 
         var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments));
+        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments), new LanguageService(git, languages), new FileMachineSettings(dataFolder));
     }
 
     /// <summary>

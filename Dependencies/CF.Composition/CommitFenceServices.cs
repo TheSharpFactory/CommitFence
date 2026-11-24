@@ -12,7 +12,7 @@ public sealed class CommitFenceServices
     /// <summary>
     /// Creates the set of services.
     /// </summary>
-    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null)
+    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, ILanguageService? languageReports = null, IMachineSettings? machine = null)
     {
         ProductInfo = productInfo;
         Clock = clock;
@@ -26,6 +26,8 @@ public sealed class CommitFenceServices
         Doctor = doctor!;
         Settings = settings!;
         Structure = structure!;
+        LanguageReports = languageReports!;
+        Machine = machine!;
     }
 
     /// <summary>
@@ -81,4 +83,10 @@ public sealed class CommitFenceServices
 
     /// <summary>Reads and changes the structure rules of a repository.</summary>
     public IStructureService Structure { get; }
+
+    /// <summary>Tells the languages of this build and what a repository holds of each.</summary>
+    public ILanguageService LanguageReports { get; }
+
+    /// <summary>What the app keeps about itself on this machine.</summary>
+    public IMachineSettings Machine { get; }
 }

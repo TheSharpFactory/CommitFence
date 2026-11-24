@@ -16,7 +16,8 @@ internal static class SourceFileLauncher
             if(choice is string id && id.StartsWith("VSCode.", StringComparison.OrdinalIgnoreCase))
             {
                 var file = new Uri(Path.GetFullPath(path));
-                if(await launcher.LaunchUriAsync(new Uri($"vscode://file/{file.AbsolutePath.TrimStart('/')}:{line}")))
+                // a file on a network share keeps its server's name outside the path: the editor's link cannot name it
+                if(!file.IsUnc && await launcher.LaunchUriAsync(new Uri($"vscode://file/{file.AbsolutePath.TrimStart('/')}:{line}")))
                     return;
             }
         }

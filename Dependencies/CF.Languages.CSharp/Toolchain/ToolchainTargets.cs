@@ -21,8 +21,8 @@ internal sealed class ToolchainTargets
     /// last target runs after the compile, also when the build skipped it, and writes the manifest: what the compiler
     /// task is given, one entry to a line, so that the key of a kept answer is made of what the compiler read and not of
     /// a guess. A line is a tag, a bar and a value: a file (its full path), a property (its text), whether the compiler's
-    /// log is still the one the review asked for, a mark that no key can be made (a rule set file can include files the
-    /// build does not list), or, last, the end of the manifest.
+    /// log is still the one the review asked for, a mark that no key can be made (a rule set file can include files, and a
+    /// response file can name files, that the build does not list), or, last, the end of the manifest.
     /// </remarks>
     internal const string TargetsText = """
         <Project>
@@ -61,7 +61,7 @@ internal sealed class ToolchainTargets
               <_CommitFenceLine Include="file|$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(Win32Manifest)'))" Condition="'$(Win32Manifest)' != ''" />
               <_CommitFenceLine Include="nokey|ruleset" Condition="'$(ResolvedCodeAnalysisRuleSet)' != ''" />
               <_CommitFenceLine Include="file|$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppConfigForCompiler)'))" Condition="'$(AppConfigForCompiler)' != ''" />
-              <_CommitFenceLine Include="file|$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(CompilerResponseFile)'))" Condition="'$(CompilerResponseFile)' != ''" />
+              <_CommitFenceLine Include="nokey|responsefile" Condition="'$(CompilerResponseFile)' != ''" />
               <_CommitFenceLine Include="file|$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(SourceLink)'))" Condition="'$(SourceLink)' != ''" />
               <_CommitFenceLine Include="prop|DefineConstants=$(DefineConstants.Replace(';', ','))" />
               <_CommitFenceLine Include="prop|NoWarn=$(NoWarn.Replace(';', ','))" />

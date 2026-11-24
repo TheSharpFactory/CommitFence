@@ -49,7 +49,12 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Why the last update failed, in the sentence the body gave.
     /// </summary>
-    private string Failure { get; set; } = string.Empty;
+    public string Failure { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Why a check the user asked for could not finish, in the sentence the body gave; null while that check has not failed.
+    /// </summary>
+    public string? CheckProblem { get; private set; }
 
     /// <summary>
     /// Where an update that was started has got to.
@@ -493,6 +498,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             return;
 
         IsChecking = true;
+        CheckProblem = null;
         if(userAsked)
             StatusText = "Checking for updates…";
 
@@ -508,6 +514,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
         if(result.Status == UpdateCheckStatus.Failed || result.Release == null)
         {
+            CheckProblem = userAsked ? result.Problem ?? string.Empty : null;
             StatusText = userAsked ? $"Could not check for updates. {result.Problem}" : null;
             return;
         }

@@ -127,7 +127,7 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.U:
-                Model.Updates.CheckNowCommand.Execute(null);
+                UpdateNow();
                 e.Handled = true;
                 break;
             case Key.F:
@@ -136,6 +136,18 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Ctrl+U is "Update now" while a button of that name shows, in the notice or on Settings.
+    /// </summary>
+    private void UpdateNow()
+    {
+        if(Model == null || !(Model.Updates.ShowsUpdateNow || (Model.CurrentScreen == Screen.Settings && Model.Settings.Status.ShowsUpdateNow)))
+            return;
+
+        if(Model.Updates.UpdateNowCommand.CanExecute(null))
+            Model.Updates.UpdateNowCommand.Execute(null);
     }
 
     private static Screen? ScreenOfKey(Key key)

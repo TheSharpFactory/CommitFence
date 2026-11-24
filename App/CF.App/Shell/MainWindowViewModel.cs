@@ -37,7 +37,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Dashboard = new DashboardViewModel();
         Exemptions = new ExemptionsViewModel();
         Architecture = new ArchitectureViewModel();
-        Settings = new SettingsViewModel();
+        Settings = new SettingsViewModel(services, opened, Updates);
         Doctor = new DoctorViewModel(services.Doctor, services.Clock, opened);
         Updates.WhatsNewRequested += ShowVersionNotes;
         Rules.FileRulesArrived += ShowRulesLine;
@@ -202,6 +202,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         if(value == Screen.Doctor)
             _ = Doctor.ShownAsync();
 
+        if(value == Screen.Settings)
+            _ = Settings.ShownAsync();
+
         if(value != Screen.Review)
             return;
 
@@ -243,8 +246,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     /// </summary>
     private void ShowVersionNotes()
     {
-        Settings.ShowVersionNotes();
         CurrentScreen = Screen.Settings;
+        Settings.ShowVersionNotes();
     }
 
     public void Dispose()

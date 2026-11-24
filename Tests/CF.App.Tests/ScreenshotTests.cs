@@ -9,6 +9,7 @@ using CF.App.Tests.Support;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Updates;
 using Xunit;
 
@@ -195,6 +196,76 @@ public sealed class ScreenshotTests
             host.Save(folder, $"doctor-checking-{theme}-1440.png");
             held.Set();
             await checking;
+
+            // Settings: up to date (1440 and 760), the notes of the version installed shown, a custom mapping in the file, then an update
+            // that is available, downloading and failed (1440, and the whole page at 760)
+            shell.Updater.Delivery = ProgressDelivery.Before;
+            shell.Updater.InstallFailure = null;
+            shell.Updater.HoldInstall = null;
+            shell.Updater.Result = new UpdateCheckResult { Status = UpdateCheckStatus.UpToDate, Release = new ReleaseInfo { Version = new Version(1, 0, 0, 0) } };
+            shell.Model.CurrentScreen = Screen.Settings;
+            await shell.Model.Updates.CheckAsync(true);
+            await shell.Model.Settings.RefreshAsync();
+            host.Window.FocusManager?.Focus(null);
+            host.Pump();
+            host.Save(folder, $"settings-{theme}-1440.png");
+            window.Width = 760;
+            window.Height = 1300;
+            host.Pump();
+            host.Save(folder, $"settings-{theme}-760.png");
+            window.Width = 1440;
+            window.Height = 900;
+            shell.Model.Settings.ShowsNotes = true;
+            window.Height = 1300;
+            host.Pump();
+            host.Save(folder, $"settings-notes-{theme}-1440.png");
+            shell.Model.Settings.ShowsNotes = false;
+            window.Height = 900;
+            shell.SettingsService.Custom = new Strictness(StrictnessPreset.Custom, null, Severity.Block, Severity.Warn);
+            await shell.Model.Settings.RefreshAsync();
+            host.Pump();
+            host.Save(folder, $"settings-custom-{theme}-1440.png");
+            shell.SettingsService.Custom = null;
+            await shell.Model.Settings.RefreshAsync();
+            shell.Updater.Result = FakeUpdater.Available("1.0.1.0", "The app\n\n### The app\n\n- **Rules** keep their order.\n- Settings shows what the strictness does.\n\n### Fixes\n\n- A review of a folder with no commit says so.\n\n### Downloads\n\n| a | b |");
+            await shell.Model.Updates.CheckAsync(true);
+            host.Pump();
+            host.Save(folder, $"settings-available-{theme}-1440.png");
+            window.Width = 760;
+            window.Height = 1500;
+            host.Pump();
+            host.Save(folder, $"settings-available-{theme}-760.png");
+            window.Width = 1440;
+            window.Height = 900;
+            shell.Updater.HoldInstall = new TaskCompletionSource();
+            var installs = shell.Updater.Installs;
+            var settingsInstall = shell.Model.Updates.InstallAsync();
+            while(shell.Updater.Installs == installs)
+            {
+                await Task.Delay(5);
+            }
+
+            await Task.Delay(20);
+            shell.Updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 64 });
+            host.Pump();
+            host.Save(folder, $"settings-downloading-{theme}-1440.png");
+            window.Width = 760;
+            window.Height = 1500;
+            host.Pump();
+            host.Save(folder, $"settings-downloading-{theme}-760.png");
+            window.Width = 1440;
+            window.Height = 900;
+            shell.Updater.InstallFailure = new UpdateException("The download does not match the signed list of checksums, so nothing was changed.");
+            shell.Updater.HoldInstall.SetResult();
+            await settingsInstall;
+            host.Pump();
+            host.Save(folder, $"settings-failed-{theme}-1440.png");
+            window.Width = 760;
+            window.Height = 1500;
+            host.Pump();
+            host.Save(folder, $"settings-failed-{theme}-760.png");
+            window.Width = 1440;
+            window.Height = 900;
         }
     }
 

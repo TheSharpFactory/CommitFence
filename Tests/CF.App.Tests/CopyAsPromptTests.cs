@@ -52,7 +52,7 @@ public sealed class CopyAsPromptTests
 
         var rules = new Dictionary<string, PromptRule> { ["TEAM001"] = RuleOf(host, "TEAM001"), ["TEAM002"] = RuleOf(host, "TEAM002") };
         Assert.True(host.Model.CanCopyAll);
-        Assert.Equal(AgentPrompt.ForReview(result.Findings, result.Sources, rules), clipboard.Text);
+        Assert.Equal(AgentPrompt.ForReview(result.Findings, result.Sources, rules, false), clipboard.Text);
         Assert.Equal("Copied", host.Model.CopyAll.SpokenName);
     }
 

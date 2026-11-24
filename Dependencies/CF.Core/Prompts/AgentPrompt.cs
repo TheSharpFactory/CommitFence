@@ -14,6 +14,7 @@ public static class AgentPrompt
     private const string _opening = "CommitFence, the code review that runs before a push in this repository, found ";
     private const string _closing = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json.";
     private const string _nothing = "CommitFence found nothing to fix.";
+    private const string _nothingButIncomplete = "CommitFence found nothing to fix, but it could not check everything.";
 
     /// <summary>
     /// The block of one finding: the rule, what it does to a push, where the finding is, what was found and the code around it.
@@ -27,7 +28,7 @@ public static class AgentPrompt
         if(rule?.Sentence != null)
             lines.Add("The rule: " + rule.Sentence);
 
-        lines.Add(finding.Severity == Severity.Block ? "It blocks the push." : "It only warns.");
+        lines.Add(finding.Severity == Severity.Block ? "It blocks a push." : "It only warns.");
         if(finding.File != null)
             lines.Add(Where(finding));
 
@@ -45,15 +46,16 @@ public static class AgentPrompt
     }
 
     /// <summary>
-    /// The prompt for a whole review, the findings in the order given. Nothing found is one line.
+    /// The prompt for a whole review, the findings in the order given. Nothing found is one line, which says so when the review could not check everything.
     /// </summary>
     /// <param name="findings">The findings.</param>
     /// <param name="sources">The text of the files that have findings, by the path a finding names.</param>
     /// <param name="rules">What is known of the rules, by rule id.</param>
-    public static string ForReview(IReadOnlyList<Finding> findings, IReadOnlyDictionary<string, string> sources, IReadOnlyDictionary<string, PromptRule> rules)
+    /// <param name="isIncomplete">Whether the review could not check everything.</param>
+    public static string ForReview(IReadOnlyList<Finding> findings, IReadOnlyDictionary<string, string> sources, IReadOnlyDictionary<string, PromptRule> rules, bool isIncomplete)
     {
         if(findings.Count == 0)
-            return _nothing;
+            return isIncomplete ? _nothingButIncomplete : _nothing;
 
         var builder = new StringBuilder();
         builder.Append(Opening(findings)).Append("\n\n");

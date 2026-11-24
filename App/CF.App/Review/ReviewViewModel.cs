@@ -1031,7 +1031,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private string BuildAllPrompt()
     {
         var rules = _ruleInfos.Where(entry => entry.Value.Prompt != null).ToDictionary(entry => entry.Key, entry => entry.Value.Prompt!, StringComparer.Ordinal);
-        return AgentPrompt.ForReview(FindingsShown(), _result?.Sources ?? new Dictionary<string, string>(), rules);
+        return AgentPrompt.ForReview(FindingsShown(), _result?.Sources ?? new Dictionary<string, string>(), rules, _result?.Outcome == ReviewOutcome.Incomplete);
     }
 
     private static string? ContentOf(ReviewResult result, Finding finding)

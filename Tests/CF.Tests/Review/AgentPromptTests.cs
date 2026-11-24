@@ -19,8 +19,19 @@ public sealed class AgentPromptTests
     [InlineData("team rule", true, true, true)]
     [InlineData("file rule", false, true, true)]
     [InlineData("no file", false, false, false)]
+    [InlineData("nothing found", false, false, false)]
     public void ThePromptHasOnlyThePartsTheFindingHas(string kind, bool hasSentence, bool hasWhere, bool hasCode)
     {
+        if(kind == "nothing found")
+        {
+            var none = new List<Finding>();
+            var noSources = new Dictionary<string, string>();
+            var noRules = new Dictionary<string, PromptRule>();
+            Assert.Equal("CommitFence found nothing to fix.", AgentPrompt.ForReview(none, noSources, noRules, false));
+            Assert.Equal("CommitFence found nothing to fix, but it could not check everything.", AgentPrompt.ForReview(none, noSources, noRules, true));
+            return;
+        }
+
         var source = string.Join("\n", Enumerable.Range(1, 20).Select(number => "code of line " + number));
         var file = kind == "no file" ? null : "src/Billing/Totals.cs";
         var finding = new Finding("TEAM010", kind == "file rule" ? FindingSource.EditorConfig : FindingSource.CodeRule, Severity.Block, "csharp", null, null, file, file == null ? null : 12, 1, "No braces here", null, null);
@@ -30,7 +41,7 @@ public sealed class AgentPromptTests
 
         Assert.StartsWith(_opening + "this. Fix it.\n\nTEAM010: No braces\n", prompt, StringComparison.Ordinal);
         Assert.EndsWith("\n\n" + _closing, prompt, StringComparison.Ordinal);
-        Assert.Contains("It blocks the push.\n", prompt, StringComparison.Ordinal);
+        Assert.Contains("It blocks a push.\n", prompt, StringComparison.Ordinal);
         Assert.Contains("What was found: No braces here", prompt, StringComparison.Ordinal);
         Assert.Equal(hasSentence, prompt.Contains("The rule: For if-statement, require braces is false.\n", StringComparison.Ordinal));
         Assert.Equal(hasWhere, prompt.Contains("Where: src/Billing/Totals.cs, line 12\n", StringComparison.Ordinal));
@@ -54,7 +65,7 @@ public sealed class AgentPromptTests
             Assert.Equal(report.ExitCode, prompt.ExitCode);
             Assert.Equal(ExitCode.Blocked, prompt.ExitCode);
             Assert.Empty(prompt.Error);
-            Assert.Equal(_opening + "1 thing in 1 file. Fix it.\n\n1 of 1\nTEAM010: No braces around a single-line if\nThe rule: For if-statement, where statementsInBody is 1 and bodyFitsOnOneLine is true, require braces is false.\nIt blocks the push.\nWhere: src/Visible.cs, line 7\nWhat was found: No braces around a single-line if\n\nThe code (the line is marked):\n    5 |     public int Run(int v)\n    6 |     {\n>   7 |         if(v > 0) { return 1; }\n    8 | \n    9 |         return 0;\n\n" + _closing + "\n", prompt.Output.Replace(Environment.NewLine, "\n", StringComparison.Ordinal));
+            Assert.Equal(_opening + "1 thing in 1 file. Fix it.\n\n1 of 1\nTEAM010: No braces around a single-line if\nThe rule: For if statement, where statements in body is 1 and body fits on one line is true, require braces is false.\nIt blocks a push.\nWhere: src/Visible.cs, line 7\nWhat was found: No braces around a single-line if\n\nThe code (the line is marked):\n    5 |     public int Run(int v)\n    6 |     {\n>   7 |         if(v > 0) { return 1; }\n    8 | \n    9 |         return 0;\n\n" + _closing + "\n", prompt.Output.Replace(Environment.NewLine, "\n", StringComparison.Ordinal));
             Assert.Equal(ExitCode.BadSettingsOrUsage, unknown.ExitCode);
             Assert.Empty(unknown.Output);
             Assert.Contains("text", unknown.Error, StringComparison.Ordinal);

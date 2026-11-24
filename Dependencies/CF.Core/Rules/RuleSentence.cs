@@ -18,20 +18,27 @@ public static class RuleSentence
     }
 
     /// <summary>
-    /// The whole rule: what it is for, where it applies, and what it requires or forbids. For example: For method, where
-    /// access is public, require documentationPresent is True.
+    /// The whole rule in the words a person reads, as the app shows it: For if statement, where statements in body is 1, require
+    /// braces is false. A rule that forbids says that no such artifact may exist.
     /// </summary>
     public static string Of(RuleDefinition rule)
     {
-        var parts = new List<string> { "For " + rule.ArtifactType };
+        var parts = new List<string> { "For " + RuleWords.Of(rule.ArtifactType) };
         if(rule.Where.Count > 0)
-            parts.Add("where " + string.Join(" and ", rule.Where.Select(Condition)));
+            parts.Add("where " + string.Join(" and ", rule.Where.Select(Spoken)));
 
         if(rule.Forbid)
             parts.Add("no such artifact may exist");
         else if(rule.Require.Count > 0)
-            parts.Add("require " + string.Join(" and ", rule.Require.Select(Condition)));
+            parts.Add("require " + string.Join(" and ", rule.Require.Select(Spoken)));
 
         return string.Join(", ", parts) + ".";
+    }
+
+    private static string Spoken(RuleCondition condition)
+    {
+        var values = string.Join(", ", condition.ExpectedValues);
+        var comparison = condition.Comparison == Comparison.IsOneOf ? "is one of" : "is";
+        return $"{RuleWords.Of(condition.PropertyName)} {comparison} {values}";
     }
 }

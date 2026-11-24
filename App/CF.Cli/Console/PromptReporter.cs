@@ -27,7 +27,7 @@ internal sealed class PromptReporter
 
     public void Write(ReviewResult result)
     {
-        var prompt = AgentPrompt.ForReview(result.Findings, result.Sources, ReadRules(result.Findings));
+        var prompt = AgentPrompt.ForReview(result.Findings, result.Sources, ReadRules(result.Findings), result.Outcome == ReviewOutcome.Incomplete);
         _output.Write(prompt.Replace("\n", Environment.NewLine) + Environment.NewLine);
     }
 

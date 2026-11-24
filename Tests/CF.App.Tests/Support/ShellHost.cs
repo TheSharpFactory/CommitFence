@@ -23,7 +23,7 @@ internal sealed class ShellHost : IDisposable
         if(fileRules != null)
             Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", fileRules, new List<string>()) };
 
-        var services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, null!, new FixedFolderService(Samples.Folder(RepositoryPath)), Updater, Record);
+        var services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, null!, new FixedFolderService(Samples.Folder(RepositoryPath)), Updater, Record, Doctor);
         Model = new MainWindowViewModel(services, RepositoryPath);
     }
 
@@ -38,6 +38,8 @@ internal sealed class ShellHost : IDisposable
     public FakeUpdater Updater { get; } = new FakeUpdater();
 
     public MemoryCheckRecord Record { get; } = new MemoryCheckRecord();
+
+    public FakeDoctorService Doctor { get; } = new FakeDoctorService();
 
     public MainWindowViewModel Model { get; }
 

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.App.Updates;
@@ -223,7 +224,7 @@ public sealed class UpdateNoticeTests
     public async Task UnsupportedCopyOffersReleasePage()
     {
         _updater.Result = FakeUpdater.Available("9.0.0.0");
-        _updater.Problem = "This copy of the program is not a release download, so it cannot update itself.";
+        _updater.Problem = "This copy is not a release download, so it cannot update itself.";
         var updates = Create();
         Uri? opened = null;
         updates.OpenUri = uri =>
@@ -236,7 +237,7 @@ public sealed class UpdateNoticeTests
         Assert.False(updates.CanUpdate);
         Assert.True(updates.CanOpenReleasePage);
         Assert.True(updates.HasProblem);
-        Assert.StartsWith("This copy of the program is not a release download", updates.ProblemText, StringComparison.Ordinal);
+        Assert.StartsWith("This copy is not a release download", updates.ProblemText, StringComparison.Ordinal);
 
         // nothing is downloaded
         await updates.InstallAsync();
@@ -248,7 +249,7 @@ public sealed class UpdateNoticeTests
 
     [AvaloniaTheory]
     [InlineData("Available", "CommitFence 9.0.0.0 is available.", "You have 1.0.0.0. Nothing is downloaded until you say so.", "none", "Later, What's new, Update now")]
-    [InlineData("CannotUpdate", "CommitFence 9.0.0.0 is available.", "You have 1.0.0.0. This copy of the program is not a release download, so it cannot update itself.", "none", "Later, Open the release page")]
+    [InlineData("CannotUpdate", "CommitFence 9.0.0.0 is available.", "You have 1.0.0.0. This copy is not a release download, so it cannot update itself.", "none", "Later, Open the release page")]
     [InlineData("Downloading", "Downloading 9.0.0.0", "The app restarts when it is in place.", "64%", "Cancel")]
     [InlineData("SizeNotKnown", "Downloading 9.0.0.0", "The app restarts when it is in place.", "moving", "Cancel")]
     [InlineData("Cancelling", "Cancelling the update", "You will keep 1.0.0.0.", "none", "")]
@@ -313,6 +314,50 @@ public sealed class UpdateNoticeTests
         Assert.False(notice.IsVisible);
     }
 
+    [AvaloniaFact]
+    public async Task DownloadDoesNotRestartTheArrivalAndANewerReleaseReplacesAnOldOutcome()
+    {
+        var motion = Motion.Reduced;
+        Motion.Reduced = () => false;
+        try
+        {
+            using var shell = new ShellHost();
+            shell.Updater.Result = FakeUpdater.Available("9.0.0.0");
+            shell.Updater.HoldInstall = new TaskCompletionSource();
+            using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
+            var updates = shell.Model.Updates;
+            await updates.CheckAsync(false);
+            host.Pump();
+            var notice = host.Find<UpdateNoticeView>(_ => true)!;
+            Assert.Equal(1, notice.Arrivals);
+
+            // every percent of a download raises the notice's properties: it stays as it is, with no new arrival
+            var install = updates.InstallAsync();
+            await shell.Updater.InstallStarted.Task;
+            foreach(var percent in new[] { 10, 40, 70 })
+            {
+                shell.Updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
+                host.Pump();
+                Assert.Equal($"{percent}%", updates.PercentText);
+            }
+
+            Assert.Equal(1, notice.Arrivals);
+
+            // an update that was cancelled, still shown, gives way to the newer version found since
+            updates.CancelUpdateCommand.Execute(null);
+            await install;
+            Assert.Equal(UpdateNoticeState.Cancelled, updates.NoticeState);
+            shell.Updater.Result = FakeUpdater.Available("9.1.0.0");
+            await updates.CheckAsync(false);
+            Assert.Equal(UpdateNoticeState.Available, updates.NoticeState);
+            Assert.Equal("CommitFence 9.1.0.0 is available.", updates.Title);
+        }
+        finally
+        {
+            Motion.Reduced = motion;
+        }
+    }
+
     private static string ButtonLabel(UpdateButton button)
     {
         return button switch
@@ -337,7 +382,7 @@ public sealed class UpdateNoticeTests
     {
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         _updater.Delivery = ProgressDelivery.Before;
-        _updater.Problem = state == UpdateNoticeState.CannotUpdate ? "This copy of the program is not a release download, so it cannot update itself." : null;
+        _updater.Problem = state == UpdateNoticeState.CannotUpdate ? "This copy is not a release download, so it cannot update itself." : null;
         updates.StartAndExit = _ => state == UpdateNoticeState.Installed;
         await updates.CheckAsync(false);
         switch(state)

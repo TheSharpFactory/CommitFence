@@ -21,10 +21,16 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
 
         return LastJudgment.Breaches.Count switch
         {
-            0 => "Nothing breaks them in the last review, " + TimeOf(LastJudgment.EndedAt, now),
+            0 => "Nothing breaks them in the last " + JudgmentScope(now),
             1 => "1 use breaks a direction",
             var count => $"{count} uses break a direction"
         };
+    }
+
+    /// <summary>The kind and time of the review that last judged the directions.</summary>
+    public string JudgmentScope(DateTimeOffset now)
+    {
+        return LastJudgment == null ? string.Empty : $"review of {LastJudgment.Folder ?? "the changes"}, {TimeOf(LastJudgment.EndedAt, now)}";
     }
 
     private static string TimeOf(DateTimeOffset ended, DateTimeOffset now)

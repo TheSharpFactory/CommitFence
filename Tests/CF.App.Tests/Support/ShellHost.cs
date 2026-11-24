@@ -14,16 +14,16 @@ internal sealed class ShellHost : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
 
-    public ShellHost(string settings = SettingsText.Four, IReadOnlyList<FileRule>? fileRules = null)
+    public ShellHost(string settings = SettingsText.Four, IReadOnlyList<FileRule>? fileRules = null, string repositoryName = "invoicing")
     {
-        RepositoryPath = Path.Combine(_folder.Path, "invoicing");
+        RepositoryPath = Path.Combine(_folder.Path, repositoryName);
         Directory.CreateDirectory(RepositoryPath);
         File.WriteAllText(Path.Combine(RepositoryPath, "commitfence.json"), settings);
         Rules = new RuleServiceDouble(Path.Combine(_folder.Path, "data"));
         if(fileRules != null)
             Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", fileRules, new List<string>()) };
 
-        Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, null!, new FixedFolderService(Samples.Folder(RepositoryPath)), Updater, Record, Doctor, SettingsService, null, Languages, Machine);
+        Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, null!, new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)), Updater, Record, Doctor, SettingsService, Structure, Languages, Machine);
         Model = new MainWindowViewModel(Services, RepositoryPath);
     }
 
@@ -48,6 +48,8 @@ internal sealed class ShellHost : IDisposable
     public FakeLanguageService Languages { get; } = new FakeLanguageService();
 
     public MemoryMachineSettings Machine { get; } = new MemoryMachineSettings();
+
+    public FakeStructureService Structure { get; } = new FakeStructureService();
 
     public MainWindowViewModel Model { get; }
 

@@ -266,6 +266,7 @@ public sealed class ScreenshotTests
             host.Save(folder, $"settings-failed-{theme}-760.png");
             window.Width = 1440;
             window.Height = 900;
+            await ArchitecturePictures.SaveAsync(folder, theme);
         }
     }
 

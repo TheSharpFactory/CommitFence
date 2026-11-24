@@ -19,18 +19,19 @@ public sealed class StructureJudgmentTests
     private const string _settings = """
         {
           "structure": {
-            "modules": {"app":["namespace:Demo.App"],"store":["namespace:Demo.Store"]},
+            "modules": {"app":["folder:src/App/**"],"web":["folder:src/Web/**"],"store":["namespace:Demo.Store"]},
             "directions": {"allow":["store -> app"]}
           }
         }
         """;
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, false)]
-    [InlineData(false, false, true)]
-    public void CompletedJudgmentSurvivesOtherReviews(bool wholeFolder, bool failWrite, bool rename)
+    [InlineData(false, false, null)]
+    [InlineData(false, true, null)]
+    [InlineData(true, false, null)]
+    [InlineData(false, false, "src/App/Original.cs")]
+    [InlineData(false, false, "src/Web/Original.cs")]
+    public void CompletedJudgmentSurvivesOtherReviews(bool wholeFolder, bool failWrite, string? originalPath)
     {
         using var harness = new ReviewHarness();
         var files = new SystemFileSystem();
@@ -40,16 +41,15 @@ public sealed class StructureJudgmentTests
 
         var judgments = new FileStructureJudgments(data, files);
         harness.StructureJudgments = judgments;
-        const string originalPath = "src/App/Original.cs";
-        var before = rename ? Answers(originalPath) : FakeToolchain.CompleteAnswers();
+        var before = originalPath == null ? FakeToolchain.CompleteAnswers() : Answers(originalPath);
         var after = Answers(_file);
         var toolchain = new FakeToolchain { Answer = _ => new ToolchainResult([], [], [], after, []) };
         harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(before)) };
         var source = "namespace Demo.App;\n\nclass Caller { }\n";
-        harness.Fake.AddCommit("before", new Dictionary<string, string> { ["commitfence.json"] = _settings, [rename ? originalPath : _file] = source });
+        harness.Fake.AddCommit("before", new Dictionary<string, string> { ["commitfence.json"] = _settings, [originalPath ?? _file] = source });
         harness.Fake.AddCommit("after", new Dictionary<string, string> { ["commitfence.json"] = _settings, [_file] = source + "\n" }, "before");
         harness.Fake.Name("HEAD", "after");
-        if(rename)
+        if(originalPath != null)
             harness.Fake.DiffAnswer = (_, _) => $"diff --git a/{originalPath} b/{_file}\nsimilarity index 100%\nrename from {originalPath}\nrename to {_file}\n";
 
         TreeFiles.Write(harness.RepositoryFolder, "commitfence.json", _settings);
@@ -59,7 +59,7 @@ public sealed class StructureJudgmentTests
 
         var scope = wholeFolder ? ReviewScope.ForWholeFolder(Path.Combine(harness.RepositoryFolder, "src", "App")) : ReviewScope.ForRange("before", "after");
         var review = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
-        if(rename)
+        if(originalPath == "src/App/Original.cs")
         {
             Assert.Equal(ExitCode.Passed, review.ExitCode);
             Assert.Empty(review.Findings);
@@ -100,7 +100,8 @@ public sealed class StructureJudgmentTests
         Assert.Equal(ExitCode.Passed, clean.ExitCode);
         var cleanReport = service.Show(harness.RepositoryFolder);
         Assert.Empty(Assert.IsType<StructureJudgment>(cleanReport.LastJudgment).Breaches);
-        Assert.Equal("Nothing breaks them in the last review, today 12:00", cleanReport.JudgmentSentence(recorded.EndedAt));
+        Assert.Equal($"Nothing breaks them in the last review of {(wholeFolder ? "src/App" : "the changes")}, today 12:00",
+            cleanReport.JudgmentSentence(recorded.EndedAt));
     }
 
     private static MeaningAnswers Answers(string path)

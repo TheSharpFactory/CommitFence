@@ -9,7 +9,7 @@ namespace CF.App.Review;
 /// One finding under its file: the header (the effect, the message, the rule and its title, the line), and, when it is open,
 /// what the rule is to this push, its sentence, the lines around it and the way to the rule.
 /// </summary>
-internal sealed partial class FindingViewModel : ObservableObject
+internal sealed partial class FindingViewModel : ReviewListItemViewModel
 {
     private readonly Finding _finding;
     private readonly RuleInfo _rule;

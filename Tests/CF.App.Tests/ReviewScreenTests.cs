@@ -1,7 +1,10 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using CF.App.Review;
 using CF.App.Tests.Support;
 using CF.Cli.Commands;
@@ -492,6 +495,101 @@ public sealed class ReviewScreenTests
         Assert.True(model.PanelIsListed);
         var file = Assert.Single(window.FindAll<Button>(button => button.Classes.Contains("panelfile") && button.IsEffectivelyVisible));
         Assert.StartsWith("src/a.cs", AutomationProperties.GetName(file), StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task BigFolderReviewMakesOnlyTheRowsInView()
+    {
+        using var host = BigFolderReview(out var model);
+        var view = new ReviewView { DataContext = model };
+        using var window = new ViewHost(view, 1440, 900);
+        await host.RunAsync();
+        model.ToggleAllCommand.Execute(null);
+        window.Pump();
+
+        var rows = view.FindControl<ItemsControl>("Rows")!;
+        var panel = rows.GetVisualDescendants().OfType<VirtualizingStackPanel>().First();
+        Assert.Equal(_bigFindings + _bigFiles + 2, model.Items.Count);
+        Assert.InRange(panel.Children.Count, 1, 119);
+
+        var last = model.FileGroups[^1].Findings[^1];
+        rows.ScrollIntoView(model.Items.Count - 1);
+        window.Pump();
+
+        var lastRow = window.Find<Button>(button => ReferenceEquals(button.DataContext, last));
+        Assert.NotNull(lastRow);
+        Assert.Contains(last.Message, AutomationProperties.GetName(lastRow), StringComparison.Ordinal);
+        Assert.InRange(panel.Children.Count, 1, 119);
+    }
+
+    [AvaloniaFact]
+    public async Task BigFolderReviewShowsTheRightRowsAfterEveryChange()
+    {
+        using var host = BigFolderReview(out var model);
+        var view = new ReviewView { DataContext = model };
+        using var window = new ViewHost(view, 1440, 3000);
+        await host.RunAsync();
+        window.Pump();
+        var first = model.FileGroups[0];
+        var second = model.FileGroups[1];
+        Assert.Equal(new object[] { first, second }, RowsInOrder(window).Take(2));
+
+        first.ToggleCommand.Execute(null);
+        window.Pump();
+        Assert.Equal(first.Findings.Count, first.Findings.Distinct().Count());
+        Assert.Equal(new object[] { first }.Concat(first.Findings).Append(second), RowsInOrder(window).Take(first.Findings.Count + 2));
+
+        var finding = first.Findings[0];
+        finding.ToggleCommand.Execute(null);
+        window.Pump();
+        var code = window.FindAll<TextBlock>(block => block.Inlines != null && string.Concat(block.Inlines.OfType<Run>().Select(run => run.Text)) == "// reviewed line 1");
+        Assert.NotEmpty(code);
+        Assert.Contains(window.FindAll<Button>(button => AutomationProperties.GetName(button) == "Copy as a prompt" && button.IsEffectivelyVisible), button => ReferenceEquals(button.DataContext, finding.Copy));
+
+        first.ToggleCommand.Execute(null);
+        window.Pump();
+        Assert.Equal(new object[] { first, second }, RowsInOrder(window).Take(2));
+
+        model.RuleRows.First(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
+        window.Pump();
+        Assert.Equal(_bigFiles / 2, model.FileGroups.Count);
+        Assert.All(model.FileGroups, group => Assert.Equal(0, int.Parse(group.Path[^7..^3], System.Globalization.CultureInfo.InvariantCulture) % 2));
+        Assert.Equal(new object[] { model.FileGroups[0], model.FileGroups[1], model.FileGroups[2] }, RowsInOrder(window).Take(3));
+        model.ToggleAllCommand.Execute(null);
+        window.Pump();
+        Assert.DoesNotContain(RowsInOrder(window), row => row is FindingViewModel { RuleId: "TEAM002" });
+    }
+
+    private const int _bigFindings = 5000;
+    private const int _bigFiles = 400;
+
+    /// <summary>
+    /// A folder review of 5,000 findings in 400 files (even files have the rule TEAM001, odd files TEAM002); the first file's text is known.
+    /// </summary>
+    private static ReviewHost BigFolderReview(out ReviewViewModel model)
+    {
+        var host = new ReviewHost();
+        var findings = new List<Finding>();
+        for(var index = 0; index < _bigFindings; index++)
+            findings.Add(Samples.Finding($"src/f{index % _bigFiles:D4}.cs", (index / _bigFiles) + 1, index % 2 == 0 ? "TEAM001" : "TEAM002", index % 2 == 0 ? Severity.Block : Severity.Warn, $"Message {index}"));
+
+        var coverage = Enumerable.Range(0, _bigFiles).Select(file => Samples.Reviewed($"src/f{file:D4}.cs")).ToList();
+        var text = string.Join('\n', Enumerable.Range(1, 20).Select(number => $"// reviewed line {number}"));
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, coverage, new Dictionary<string, string> { ["src/f0000.cs"] = text });
+        model = host.Model;
+        model.SelectedChoice = model.Choices[1];
+        return host;
+    }
+
+    /// <summary>
+    /// The files' lines and findings that exist as controls, from the top of the window down.
+    /// </summary>
+    private static List<object?> RowsInOrder(ViewHost window)
+    {
+        return window.FindAll<Button>(button => (button.Classes.Contains("fileline") || button.Classes.Contains("findinghead")) && button.IsEffectivelyVisible)
+            .OrderBy(button => button.TranslatePoint(default, window.Window)!.Value.Y)
+            .Select(button => button.DataContext)
+            .ToList();
     }
 
     private static ScopeFacts FactsOf(ReviewScope scope)

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CF.Core.Changes;
 using CF.Core.Findings;
@@ -27,6 +28,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private const double _secondsWithDecimal = 10;
     private const string _noFolderYet = "No folder reviewed yet";
     private const string _noFolderLead = "It is read as the last commit holds it, old findings included.";
+
+    private readonly ReviewHeadViewModel _head;
+    private readonly ReviewTailViewModel _tail;
+    private bool _itemsPaused;
 
     private readonly IReviewService _review;
     private readonly IRuleService _rules;
@@ -166,6 +171,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _folder = folder;
         _showRule = showRule;
         CopyAll = new CopyButtonViewModel("Copy all as a prompt", BuildAllPrompt, () => Clipboard);
+        _head = new ReviewHeadViewModel(this);
+        _tail = new ReviewTailViewModel(this);
+        Items.Add(_head);
+        Items.Add(_tail);
         Choices = new List<ReviewChoiceViewModel>
         {
             new ReviewChoiceViewModel("The changes", "branch", true),
@@ -175,6 +184,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         FolderLabel = folder.Name;
         Verdict = folder.InsideRepository ? Starting() : VerdictViewModel.Blank(VerdictKind.NoRepository, "No repository open", "Open a folder inside a git repository to review what a push would send.");
     }
+
+    /// <summary>
+    /// The page as one flat list: the head, then each file's line followed by its findings while it is open, then the tail.
+    /// </summary>
+    public ObservableCollection<ReviewListItemViewModel> Items { get; } = new ObservableCollection<ReviewListItemViewModel>();
 
     /// <summary>
     /// Raised when a file of the panel asks to be brought to the top of the sheet.
@@ -646,8 +660,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void ToggleAll()
     {
         var open = !FileGroups.Any(group => group.IsOpen);
+        _itemsPaused = true;
         foreach(var group in FileGroups)
             group.IsOpen = open;
+
+        _itemsPaused = false;
+        SyncItems();
     }
 
     [RelayCommand]
@@ -998,7 +1016,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void SetFiles(List<FileGroupViewModel> groups)
     {
         foreach(var group in groups)
-            group.PropertyChanged += (_, _) => UpdateOpenAllText();
+        {
+            group.PropertyChanged += (_, e) =>
+            {
+                UpdateOpenAllText();
+                if(e.PropertyName == nameof(FileGroupViewModel.IsOpen) && !_itemsPaused)
+                    SyncItems();
+            };
+        }
 
         FileGroups = groups;
         UpdateOpenAllText();
@@ -1164,6 +1189,52 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         group.IsOpen = true;
         FileRevealRequested?.Invoke(group);
+    }
+
+    partial void OnFileGroupsChanged(IReadOnlyList<FileGroupViewModel> value)
+    {
+        SyncItems();
+    }
+
+    /// <summary>
+    /// Makes the list the page shows match the files: the rows that stay are kept (and so are their controls), the others come and go.
+    /// </summary>
+    private void SyncItems()
+    {
+        var desired = new List<ReviewListItemViewModel>(FileGroups.Count + 2) { _head };
+        foreach(var group in FileGroups)
+        {
+            desired.Add(group);
+            if(group.IsOpen)
+                desired.AddRange(group.Findings);
+        }
+
+        desired.Add(_tail);
+        for(var index = 0; index < desired.Count; index++)
+        {
+            if(index < Items.Count && ReferenceEquals(Items[index], desired[index]))
+                continue;
+
+            var existing = IndexOfFrom(desired[index], index + 1);
+            if(existing > index)
+                Items.Move(existing, index);
+            else
+                Items.Insert(index, desired[index]);
+        }
+
+        while(Items.Count > desired.Count)
+            Items.RemoveAt(Items.Count - 1);
+    }
+
+    private int IndexOfFrom(ReviewListItemViewModel item, int start)
+    {
+        for(var index = start; index < Items.Count; index++)
+        {
+            if(ReferenceEquals(Items[index], item))
+                return index;
+        }
+
+        return -1;
     }
 
     private void UpdateOpenAllText()

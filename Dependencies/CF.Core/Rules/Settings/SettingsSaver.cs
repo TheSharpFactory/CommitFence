@@ -50,8 +50,28 @@ internal sealed class SettingsSaver
 
     public void Save(string settingsPath, string textRead, RuleSettings settings)
     {
-        var newline = textRead.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var text = new SettingsWriter(newline).Write(settings);
+        SaveText(settingsPath, textRead, WriterFor(textRead).Write(settings), settings);
+    }
+
+    public string SaveStructure(string settingsPath, string textRead, RuleSettings settings)
+    {
+        var text = WriterFor(textRead).ReplaceStructure(textRead, settings.Structure);
+        SaveText(settingsPath, textRead, text, settings);
+        return text;
+    }
+
+    public void Restore(string settingsPath, string textRead, string original)
+    {
+        SaveText(settingsPath, textRead, original, _reader.Read(original));
+    }
+
+    private static SettingsWriter WriterFor(string textRead)
+    {
+        return new SettingsWriter(textRead.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+    }
+
+    private void SaveText(string settingsPath, string textRead, string text, RuleSettings settings)
+    {
         CheckReadsBack(text, settings);
 
         var temporaryPath = $"{settingsPath}.{Guid.NewGuid():N}{_temporarySuffix}";

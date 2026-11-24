@@ -1,7 +1,9 @@
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Rules;
+using CF.Core.Structure;
 
 namespace CF.Core.Review;
 
@@ -23,6 +25,9 @@ internal sealed class ReviewRun
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
     private readonly Dictionary<FindingKey, int> _findingPositions = new Dictionary<FindingKey, int>();
     private readonly HashSet<CoverageKey> _coverageKeys = new HashSet<CoverageKey>();
+    private readonly Dictionary<FindingKey, StructureBreach> _structureBreaches = new Dictionary<FindingKey, StructureBreach>();
+    private bool _judgedStructure;
+    private bool _missedStructure;
 
     /// <summary>
     /// What makes two findings the same finding.
@@ -42,6 +47,35 @@ internal sealed class ReviewRun
             if(_pendingKeys.Add(KeyOf(finding)))
                 _pending.Add(finding);
         }
+    }
+
+    public void AddStructureFinding(StructureViolation violation)
+    {
+        var finding = StructureFindings.Create(violation);
+        var use = violation.Use;
+        _structureBreaches.TryAdd(KeyOf(finding), new StructureBreach(violation.FromModule, violation.ToModule, use.Member, use.UsedType, use.File, violation.Place.Line));
+        if(_pendingKeys.Add(KeyOf(finding)))
+            _pending.Add(finding);
+    }
+
+    public void MarkStructureJudged()
+    {
+        _judgedStructure = true;
+    }
+
+    public void MarkStructureIncomplete()
+    {
+        _missedStructure = true;
+    }
+
+    public StructureJudgment? StructureJudgedAt(DateTimeOffset endedAt, string? folder)
+    {
+        if(!_judgedStructure || _missedStructure)
+            return null;
+
+        var breaches = _findings.Where(finding => finding.Source == FindingSource.StructureRule)
+            .Select(finding => _structureBreaches.GetValueOrDefault(KeyOf(finding))).OfType<StructureBreach>().ToList();
+        return new StructureJudgment(endedAt, folder, breaches);
     }
 
     public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>>? readSource = null)
@@ -79,10 +113,7 @@ internal sealed class ReviewRun
         if(finding.Source != FindingSource.EditorConfig || finding.FileSeverity == null)
             return finding.Severity;
 
-        var effect = strictness.EffectOf(finding.FileSeverity);
-        // Standard keeps the existing verdict when the build promotes a diagnostic to an error.
-        return strictness.Preset == StrictnessPreset.Standard && finding.Severity == Severity.Block && effect == Severity.Warn
-            ? Severity.Block : effect;
+        return strictness.EffectOf(finding.FileSeverity);
     }
 
     private static FindingKey KeyOf(Finding finding)

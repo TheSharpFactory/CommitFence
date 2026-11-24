@@ -53,7 +53,7 @@ public sealed class Finding
     /// </summary>
     public Severity Severity { get; }
 
-    /// <summary>The severity word of a file rule before strictness is applied.</summary>
+    /// <summary>The build's severity word when the file sets the rule, before strictness is applied.</summary>
     public string? FileSeverity { get; init; }
 
     /// <summary>Whether the finding reports a compiler error that prevents the code from compiling.</summary>

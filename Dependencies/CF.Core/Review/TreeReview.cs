@@ -19,11 +19,12 @@ public sealed class TreeReview
     private readonly IProgramLock _programLock;
     private readonly ChangeResolver _changeResolver;
     private readonly ChangeSetReview _changeSetReview;
+    private readonly IStructureJudgments? _structureJudgments;
 
     /// <summary>
     /// Creates the review.
     /// </summary>
-    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, IProgramLock programLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview)
+    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, IProgramLock programLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview, IStructureJudgments? structureJudgments = null)
     {
         _clock = clock;
         _git = git;
@@ -31,6 +32,7 @@ public sealed class TreeReview
         _programLock = programLock;
         _changeResolver = changeResolver;
         _changeSetReview = changeSetReview;
+        _structureJudgments = structureJudgments;
     }
 
     /// <summary>
@@ -65,10 +67,20 @@ public sealed class TreeReview
     private ReviewResult ReviewLocked(RepositoryLocation repository, ReviewScope scope, string? settingsPath, DateTimeOffset started)
     {
         var run = new ReviewRun();
+        string? wholeFolder = null;
         foreach(var changeSet in _changeResolver.Resolve(repository, scope))
+        {
             _changeSetReview.Review(repository, changeSet, settingsPath, run);
+            wholeFolder = changeSet.WholeFolder;
+        }
 
-        return run.ToResult(_clock.Now - started);
+        var ended = _clock.Now;
+        var result = run.ToResult(ended - started);
+        var folder = wholeFolder == string.Empty ? Path.GetFileName(repository.WorkFolder) : wholeFolder;
+        if(_structureJudgments != null && run.StructureJudgedAt(ended, folder) is { } judgment)
+            _structureJudgments.Save(repository, judgment);
+
+        return result;
     }
 
     private ReviewResult CreateIncompleteResult(string reason, DateTimeOffset started)

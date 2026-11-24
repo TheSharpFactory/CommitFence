@@ -6,6 +6,7 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
+using CF.Core.Ports;
 using CF.Core.Services;
 using CF.Languages.CSharp;
 
@@ -33,11 +34,12 @@ public static class CompositionRoot
         };
         var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages);
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
-        var review = CreateReviewService(parts, languages, settingsFile);
+        var judgments = new FileStructureJudgments(dataFolder, fileSystem);
+        var review = CreateReviewService(parts, languages, settingsFile, judgments);
         var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem);
 
         var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages));
+        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments));
     }
 
     /// <summary>
@@ -50,13 +52,13 @@ public static class CompositionRoot
         return string.IsNullOrEmpty(name) ? "commitfence" : name;
     }
 
-    private static ReviewService CreateReviewService(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile)
+    private static ReviewService CreateReviewService(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile, IStructureJudgments judgments)
     {
         var settings = new SettingsInTree(parts.FileSystem, settingsFile, parts.ProductInfo.Version);
         var fileReviewer = new FileReviewer(parts.FileSystem, languages);
         var namedFiles = new NamedFilesReview(parts.Clock, languages, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(parts, languages, settingsFile, settings, fileReviewer);
-        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new FileProgramLock(), new ChangeResolver(parts.Git, languages), changeSetReview);
+        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new FileProgramLock(), new ChangeResolver(parts.Git, languages), changeSetReview, judgments);
 
         return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git));
     }

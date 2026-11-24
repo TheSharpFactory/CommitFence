@@ -68,7 +68,7 @@ public sealed class ToolchainBuildTests
 
     private static BuildAnswer ForeignRootError()
     {
-        var foreign = Path.Combine(Path.GetTempPath(), "cf-elsewhere", "Library", "Greeter.cs");
+        var foreign = Path.Combine(TestPaths.Temp, "cf-elsewhere", "Library", "Greeter.cs");
         var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", foreign, 3, 5).Closing("any", 1);
         return new BuildAnswer(1, log.ToString());
     }
@@ -134,7 +134,7 @@ public sealed class ToolchainBuildTests
         }
 
         // the same beside a project that does own another changed file
-        var graph = new SelectorGraph(Path.Combine(Path.GetTempPath(), "cf-selector"));
+        var graph = new SelectorGraph(Path.Combine(TestPaths.Temp, "cf-selector"));
         var plan = graph.Select(false, new[] { "M:Library/Greeter.cs", "M:Stray/Stray.cs" });
 
         Assert.Equal(new[] { "Stray/Stray.cs" }, plan.NotCovered);

@@ -164,7 +164,7 @@ public sealed class MeaningLayerTests
     [Fact]
     public void OnlyNewMemberDependenciesSurviveBaselineComparison()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "cf-meaning-baseline");
+        var folder = Path.Combine(TestPaths.Temp, "cf-meaning-baseline");
         var before = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string> { ["Infrastructure/Secret.cs"] = _secret, ["Factory/Source.cs"] = _factory, ["Reports/Service.cs"] = _serviceBefore });
         var after = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string> { ["Infrastructure/Secret.cs"] = _secret, ["Factory/Source.cs"] = _factory, ["Reports/Service.cs"] = _serviceAfter });
         var harness = new MeaningHarness();
@@ -235,7 +235,7 @@ public sealed class MeaningLayerTests
                 """,
             ["Reports/Forms.cs"] = _forms
         };
-        var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(Path.GetTempPath(), "cf-meaning-forms"), sources);
+        var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-forms"), sources);
         var modules = new Dictionary<string, string[]>(_namespaceModules) { ["domain"] = new[] { "namespace:Shop.Domain" } };
         var settings = MeaningSettings.Layers(modules, "infrastructure -> domain", "factory -> infrastructure", "factory -> domain", "reports -> domain", "reports -> factory");
 

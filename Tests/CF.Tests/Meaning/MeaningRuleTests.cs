@@ -184,7 +184,7 @@ public sealed class MeaningRuleTests
             ["Core/Reader.cs"] = _fileUse,
             ["Other/Reader.cs"] = _fileUse.Replace("Shop.Placed", "Shop.Other", StringComparison.Ordinal)
         };
-        var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(Path.GetTempPath(), "cf-meaning-usage"), sources);
+        var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-usage"), sources);
 
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(MeaningSettings.ClockRule, MeaningSettings.FileApiRule), analysis);
 
@@ -209,7 +209,7 @@ public sealed class MeaningRuleTests
             ["Domain/KeysBase.cs"] = _keysBase,
             ["Domain/Keys.cs"] = _keys
         };
-        var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(Path.GetTempPath(), "cf-meaning-methods"), sources);
+        var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-methods"), sources);
 
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(MeaningSettings.MethodAccessRule), analysis);
 

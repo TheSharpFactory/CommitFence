@@ -22,7 +22,7 @@ internal sealed class GitSandbox : IDisposable
 
     public GitSandbox()
     {
-        _real = Path.Combine(Path.GetTempPath(), "cf-sandbox-" + Guid.NewGuid().ToString("N"));
+        _real = Path.Combine(TestPaths.Temp, "cf-sandbox-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_real);
         Root = _real;
         if(!OperatingSystem.IsWindows())

@@ -153,7 +153,7 @@ internal sealed class MeaningHarness
     public MeaningHarness()
     {
         var fileSystem = new SystemFileSystem();
-        _csharp = new CSharpLanguage(new FakeDotnet(Path.GetTempPath()), fileSystem, new TestDataFolder(Path.GetTempPath()));
+        _csharp = new CSharpLanguage(new FakeDotnet(TestPaths.Temp), fileSystem, new TestDataFolder(TestPaths.Temp));
         _settingsFile = new SettingsFile(fileSystem, new SettingsReader(new List<ILanguage> { _csharp }));
     }
 
@@ -181,7 +181,7 @@ internal sealed class MeaningHarness
     public ReviewResult Layers(string settingsJson, MeaningAnswers after, bool isFirstPush = false)
     {
         var language = new FixedMeaningLanguage(_csharp, Before);
-        var logs = new FolderLogs(Path.GetTempPath());
+        var logs = new FolderLogs(TestPaths.Temp);
         var review = new StructureReview(new EmptyTreeGit(), Snapshots, logs, _settingsFile);
         var changeSet = ChangeSet.ForChanges("the push", isFirstPush ? EmptyTreeGit.EmptyTreeName : "tree-before", "tree-after", new List<ChangedFile>(), new List<string>(), string.Empty);
         var tree = new TreeUnderReview(new RepositoryLocation("/work", "/work/.git"), changeSet, "/private-copy", null);

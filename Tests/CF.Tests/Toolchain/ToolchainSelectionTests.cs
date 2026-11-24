@@ -42,7 +42,7 @@ public sealed class ToolchainSelectionTests
     [MemberData(nameof(Changes))]
     public void AffectedUnitsFollowChangedInputs(bool isWholeReview, string changes, string reviewed, string builtOnly, string concerns)
     {
-        var graph = new SelectorGraph(Path.Combine(Path.GetTempPath(), "cf-selector"));
+        var graph = new SelectorGraph(Path.Combine(TestPaths.Temp, "cf-selector"));
 
         var plan = graph.Select(isWholeReview, changes.Split('|'));
 
@@ -61,7 +61,7 @@ public sealed class ToolchainSelectionTests
     [Fact]
     public void SarifPreservesSeverityLocationAndSuppression()
     {
-        var graph = new SelectorGraph(Path.Combine(Path.GetTempPath(), "cf-selector"));
+        var graph = new SelectorGraph(Path.Combine(TestPaths.Temp, "cf-selector"));
         var unit = graph.Graph.Units.First(candidate => candidate.Label == "Consumer (net11.0)");
         var use = ToolchainPaths.Combine(graph.Tree, "Consumer/Use.cs");
         var text = new SarifLogText()

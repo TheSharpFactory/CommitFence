@@ -11,7 +11,7 @@ internal sealed class LinkedFolder : IDisposable
 
     public LinkedFolder()
     {
-        _real = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cf-linked-real-" + Guid.NewGuid().ToString("N"));
+        _real = System.IO.Path.Combine(TestPaths.Temp, "cf-linked-real-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_real);
         if(OperatingSystem.IsWindows())
         {
@@ -19,7 +19,7 @@ internal sealed class LinkedFolder : IDisposable
             return;
         }
 
-        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cf-linked-" + Guid.NewGuid().ToString("N"));
+        Path = System.IO.Path.Combine(TestPaths.Temp, "cf-linked-" + Guid.NewGuid().ToString("N"));
         Directory.CreateSymbolicLink(Path, _real);
     }
 

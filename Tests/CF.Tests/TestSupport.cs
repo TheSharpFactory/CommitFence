@@ -17,7 +17,7 @@ internal sealed class TestFolder : IDisposable
 {
     public TestFolder()
     {
-        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cf-tests-" + Guid.NewGuid().ToString("N"));
+        Path = System.IO.Path.Combine(TestPaths.Temp, "cf-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path);
     }
 

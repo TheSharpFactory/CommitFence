@@ -45,6 +45,11 @@ internal sealed class TestLanguage : ILanguage
     {
         return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
     }
+
+    public IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
+    {
+        return CSharpExemptions.Read(file.Content);
+    }
 }
 
 /// <summary>

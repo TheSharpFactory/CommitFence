@@ -50,7 +50,8 @@ internal sealed class CommandHarness
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment(_folder, _folder, Path.Combine(_folder, "commitfence"), new StringReader(input), output, error, false);
-        var runner = new CommandRunner(null!, new RuleService(_fileSystem, _settingsLock, languages), new ReviewService(namedFiles, null!, null!), null!, null!, environment);
+        var runner = new CommandRunner(null!, new RuleService(_fileSystem, _settingsLock, languages), new ReviewService(namedFiles, null!, null!), null!, null!, environment,
+            settings: new SettingsService(_fileSystem, _settingsLock, languages));
 
         var exitCode = runner.Run(arguments);
 

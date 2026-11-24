@@ -49,9 +49,6 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
                 new DoctorText("Add the CommitFence line as the first command of the hook script."), DoctorImpact.NoReview);
         }
 
-        if(review != first)
-            return OutOfOrder(path, shownPath, lines, first, review);
-
         var command = lines[review].Trim();
         var argumentsEnd = ReviewLine().Match(command).Length;
         if(!StopsPush().IsMatch(command.AsSpan(argumentsEnd)))
@@ -59,8 +56,11 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
             return ScriptFailure(path, lines, review + 1,
                 new DoctorText($"Line {review + 1} does not end in ", CodeText(_stop), ", so it does not explicitly stop a push when CommitFence fails."),
                 new DoctorText("Replace the hook line with the line below so it can stop a push. CommitFence does not change a hook script it did not write."),
-                DoctorImpact.Review);
+                DoctorImpact.HookDoesNotStopPush);
         }
+
+        if(review != first)
+            return OutOfOrder(path, shownPath, lines, first, review);
 
         return Pass(new DoctorText($"Line {review + 1} of ", shownPath, ", ending in ", CodeText(_stop), ", so it can stop a push."));
     }

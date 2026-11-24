@@ -1,4 +1,7 @@
+using CF.Core.Changes;
+using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Rules;
 
 namespace CF.Core.Review;
 
@@ -8,13 +11,17 @@ namespace CF.Core.Review;
 internal sealed class ReviewRun
 {
     private readonly List<Finding> _findings = new List<Finding>();
+    private readonly List<Finding> _pending = new List<Finding>();
+    private readonly List<ExemptedFinding> _exempted = new List<ExemptedFinding>();
+    private readonly ExemptionFilter _exemptions = new ExemptionFilter();
     private readonly List<Coverage> _coverage = new List<Coverage>();
     private readonly List<string> _notes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
     private readonly List<string> _advice = new List<string>();
     private bool _uncommittedWork;
     private readonly Dictionary<string, string> _sources = new Dictionary<string, string>(StringComparer.Ordinal);
-    private readonly HashSet<FindingKey> _findingKeys = new HashSet<FindingKey>();
+    private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
+    private readonly Dictionary<FindingKey, int> _findingPositions = new Dictionary<FindingKey, int>();
     private readonly HashSet<CoverageKey> _coverageKeys = new HashSet<CoverageKey>();
 
     /// <summary>
@@ -32,9 +39,55 @@ internal sealed class ReviewRun
         var ordered = findings.OrderBy(finding => finding.Line).ThenBy(finding => finding.Column).ThenBy(finding => finding.RuleId, StringComparer.Ordinal);
         foreach(var finding in ordered)
         {
-            if(_findingKeys.Add(new FindingKey(finding.RuleId, finding.File, finding.Line, finding.Column, finding.Message)))
-                _findings.Add(finding);
+            if(_pendingKeys.Add(KeyOf(finding)))
+                _pending.Add(finding);
         }
+    }
+
+    public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>>? readSource = null)
+    {
+        foreach(var finding in _pending)
+        {
+            var exempted = _exemptions.Match(finding, readSource);
+            if(exempted != null)
+                _exempted.Add(exempted);
+            else
+                AddUnderStrictness(finding, strictness);
+        }
+
+        _pending.Clear();
+        _pendingKeys.Clear();
+        _exemptions.Clear();
+    }
+
+    private void AddUnderStrictness(Finding finding, Strictness strictness)
+    {
+        var effect = StrictnessEffect(finding, strictness);
+        if(effect == null)
+            return;
+
+        var judged = effect == finding.Severity ? finding : finding.WithSeverity(effect.Value);
+        var key = KeyOf(finding);
+        if(_findingPositions.TryAdd(key, _findings.Count))
+            _findings.Add(judged);
+        else if(judged.Severity == Severity.Block && _findings[_findingPositions[key]].Severity == Severity.Warn)
+            _findings[_findingPositions[key]] = judged;
+    }
+
+    private static Severity? StrictnessEffect(Finding finding, Strictness strictness)
+    {
+        if(finding.Source != FindingSource.EditorConfig || finding.FileSeverity == null)
+            return finding.Severity;
+
+        var effect = strictness.EffectOf(finding.FileSeverity);
+        // Standard keeps the existing verdict when the build promotes a diagnostic to an error.
+        return strictness.Preset == StrictnessPreset.Standard && finding.Severity == Severity.Block && effect == Severity.Warn
+            ? Severity.Block : effect;
+    }
+
+    private static FindingKey KeyOf(Finding finding)
+    {
+        return new FindingKey(finding.RuleId, finding.File, finding.Line, finding.Column, finding.Message);
     }
 
     public void AddCoverage(string what, CoverageStatus status, string reason)
@@ -53,9 +106,10 @@ internal sealed class ReviewRun
         _uncommittedWork = true;
     }
 
-    public void RememberSource(string path, string content)
+    public void RememberSource(ILanguage language, CodeFile file, IReadOnlyList<LineRange>? changedLines)
     {
-        _sources[path] = content;
+        _sources[file.Path] = file.Content;
+        AddFindings(_exemptions.Remember(language, file, changedLines));
     }
 
     public void AddNote(string note)
@@ -90,9 +144,14 @@ internal sealed class ReviewRun
 
     public ReviewResult ToResult(TimeSpan duration)
     {
+        ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
         var sources = _sources.Where(source => _findings.Any(finding => string.Equals(finding.File, source.Key, StringComparison.Ordinal))).ToDictionary(source => source.Key, source => source.Value, StringComparer.Ordinal);
-        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration, sources) { LeavesOutUncommittedWork = _uncommittedWork };
+        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration, sources)
+        {
+            LeavesOutUncommittedWork = _uncommittedWork,
+            ExemptedFindings = _exempted
+        };
     }
 
     private ReviewOutcome DecideOutcome()
@@ -113,13 +172,16 @@ internal sealed class ReviewRun
 
     private string Summarize()
     {
-        if(_coverage.Count == 0 && _notes.Count > 0)
+        if(_coverage.Count == 0 && _notes.Count > 0 && _exempted.Count == 0)
             return string.Join(" ", _notes);
 
         var blocking = _findings.Count(finding => finding.Severity == Severity.Block);
         var warnings = _findings.Count - blocking;
         var notReviewed = CountNotReviewed();
         var summary = $"{DescribeCoverage()}: {blocking} blocking, {warnings} warning.";
+        if(_exempted.Count > 0)
+            summary += $" {_exempted.Count} {(_exempted.Count == 1 ? "finding" : "findings")} set aside by an allow comment.";
+
         if(notReviewed > 0)
             summary += $" {notReviewed} could not be reviewed, so the review is incomplete.";
 

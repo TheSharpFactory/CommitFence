@@ -109,7 +109,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         SelectedFilter = Filters[0];
         _watcher = watcher;
         if(_watcher != null)
-            _watcher.Changed += Reload;
+            _watcher.Changed += ReloadSettings;
 
         _fileWatcher = fileWatcher;
         if(_fileWatcher != null)
@@ -392,7 +392,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _undoTimer.Stop();
         if(_watcher != null)
         {
-            _watcher.Changed -= Reload;
+            _watcher.Changed -= ReloadSettings;
             _watcher.Dispose();
         }
 
@@ -543,6 +543,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
 
         Rebuild();
+    }
+
+    private void ReloadSettings()
+    {
+        Reload();
+        ReloadFileRules();
     }
 
     partial void OnSearchTextChanged(string value)

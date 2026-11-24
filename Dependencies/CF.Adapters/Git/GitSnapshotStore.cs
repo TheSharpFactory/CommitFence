@@ -75,7 +75,10 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         var index = Path.Combine(folder, "index");
         var hasTree = Directory.Exists(tree);
         var hasIndex = File.Exists(index);
-        if(File.Exists(index + ".lock") || hasTree != hasIndex)
+        if(File.Exists(index + ".lock"))
+            return new PrivateCopyStatus(PrivateCopyState.IndexLocked, folder);
+
+        if(hasTree != hasIndex)
             return new PrivateCopyStatus(PrivateCopyState.OutOfOrder, folder);
 
         if(!hasIndex)

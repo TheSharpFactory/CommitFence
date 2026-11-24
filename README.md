@@ -68,6 +68,7 @@ of the push.
 | `commitfence install [--print] [--no-path]` | Sets the program up for your user |
 | `commitfence init` | Starts `commitfence.json` in a repository and prints the hook line |
 | `commitfence doctor` | Checks whether pushes from this repository will be reviewed and explains how to fix failed checks |
+| `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes what the severity words in `.editorconfig` do to a push |
 | `commitfence catalog [<language> [<artifact type>]]` | Lists what a rule can be about and the properties it can look at |
 | `commitfence rules list`, `show <id>` | Lists the rules, or shows one, including the rules `.editorconfig` sets |
 | `commitfence rules add`, `set`, `copy`, `remove` | Writes, changes, copies and removes a team rule |

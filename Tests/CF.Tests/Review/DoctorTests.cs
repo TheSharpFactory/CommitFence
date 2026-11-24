@@ -19,6 +19,7 @@ public sealed class DoctorTests
     private const string _first = "#!/bin/sh\n" + HookLine.PrePush + "\n";
     private const string _late = "#!/bin/sh\n# Git LFS\ngit lfs pre-push\n" + HookLine.PrePush + "\n";
     private const string _lateFound = "It runs on line 4 of .git/hooks/pre-push. Line 3, git lfs pre-push, reads the push's ref lines before it, so CommitFence gets none.";
+    private const string _noStop = "#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n";
     private const string _global = "{\n  \"sdk\": {\n    \"version\": \"10.0.100\",\n    \"rollForward\": \"disable\"\n  }\n}\n";
     private static readonly SystemFileSystem _files = new SystemFileSystem();
 
@@ -27,7 +28,7 @@ public sealed class DoctorTests
     [InlineData(_late, DoctorOutcome.Fails, _lateFound, 4)]
     [InlineData("#!/bin/sh\nprintf '%s' example\n" + HookLine.PrePush, DoctorOutcome.Fails, "It runs on line 3 of .git/hooks/pre-push. Line 2, printf '%s' example, runs before it and may read the push's ref lines.", 3)]
     [InlineData("#!/bin/sh\n# " + HookLine.PrePush + "\nexit 0\n", DoctorOutcome.Fails, "No line of .git/hooks/pre-push runs CommitFence.", null)]
-    [InlineData("#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n", DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
+    [InlineData(_noStop, DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
     [InlineData("#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\" || true\n", DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
     [InlineData(null, DoctorOutcome.Fails, "The repository has no pre-push hook.", null)]
     [InlineData("#!/bin/sh\n# hook comment\n\n  # another comment\n" + HookLine.PrePush, DoctorOutcome.Passes, "Line 5 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
@@ -112,8 +113,10 @@ public sealed class DoctorTests
         Assert.Single(runner.Requests);
     }
 
-    [Fact]
-    public void CommandShowsFailureWithSourceAndThenAReadyRepository()
+    [Theory]
+    [InlineData(_late, 4, "Until it is fixed, a push that sends a commit ends as Review incomplete and is refused.")]
+    [InlineData(_noStop, 2, "Until it is fixed, a review that refuses a push may not stop it.")]
+    public void CommandShowsFailureWithSourceAndThenAReadyRepository(string script, int line, string verdict)
     {
         using var sandbox = new GitSandbox();
         var repo = sandbox.CreateRepository("doctor");
@@ -121,7 +124,7 @@ public sealed class DoctorTests
         var program = Path.Combine(repo.Folder, "commitfence");
         repo.Git("config", "core.hooksPath", "hooks");
         repo.Git("config", "commitfence.path", program);
-        repo.Write(path, _late);
+        repo.Write(path, script);
         repo.Write("commitfence", "");
         repo.Write("analyzers/CF.Meaning.dll", "");
         repo.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1822.severity = error\n");
@@ -134,11 +137,12 @@ public sealed class DoctorTests
         Assert.StartsWith("1 check fails", failing.Output, StringComparison.Ordinal);
         Assert.Contains("[Pass] The .NET SDK the repository needs is installed", failing.Output, StringComparison.Ordinal);
         Assert.Contains("[Pass] .editorconfig is found", failing.Output, StringComparison.Ordinal);
-        Assert.Contains("> 4 | " + HookLine.PrePush, failing.Output, StringComparison.Ordinal);
+        Assert.Contains(verdict, failing.Output, StringComparison.Ordinal);
+        Assert.Contains($"> {line} | " + script.Split('\n')[line - 1], failing.Output, StringComparison.Ordinal);
         Assert.Contains("This machine", failing.Output, StringComparison.Ordinal);
         Assert.Contains("Checked 1970-01-01 00:00:00 +00:00, in 0.0 s", failing.Output, StringComparison.Ordinal);
         Assert.Empty(failing.Error);
-        Assert.Equal(_late, File.ReadAllText(Path.Combine(repo.Folder, path)));
+        Assert.Equal(script, File.ReadAllText(Path.Combine(repo.Folder, path)));
         Assert.False(Directory.Exists(data.RootFolder));
 
         repo.Write(path, _first);
@@ -169,15 +173,47 @@ public sealed class DoctorTests
         Write(Path.Combine(copy, "untracked.txt"), "untracked");
         Assert.Equal(PrivateCopyState.InOrder, store.Inspect(repository).State);
 
+        var lockPath = Path.Combine(absent.Folder, "index.lock");
+        Write(lockPath, "");
+        var check = new PrivateCopyDoctorCheck(store);
+        var locked = check.Run(Context(repository));
+        Assert.Equal(DoctorOutcome.Fails, locked.Outcome);
+        Assert.Equal("The private copy's index is locked by a review that stopped.", locked.Found.ToString());
+        Assert.Contains(lockPath, locked.Fix!.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains(locked.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == lockPath);
+        File.Delete(lockPath);
+
         File.Delete(tracked);
         Assert.Equal(PrivateCopyState.OutOfOrder, store.Inspect(repository).State);
         Assert.False(File.Exists(tracked));
     }
 
+    [Theory]
+    [InlineData(false, FixedProduct.ProgramVersion, DoctorOutcome.Passes)]
+    [InlineData(true, "0.2", DoctorOutcome.Passes)]
+    [InlineData(true, FixedProduct.ProgramVersion, DoctorOutcome.Fails)]
+    public void MeaningUsesTheExistingConfiguredProgramAndItsVersion(bool hookExists, string componentVersion, DoctorOutcome outcome)
+    {
+        using var folder = new TestFolder();
+        var program = Path.Combine(folder.Path, "commitfence");
+        var hooked = Path.Combine(folder.Path, "hooked", "commitfence");
+        var git = new DoctorGitStub(folder.Path) { ProgramSetting = hooked };
+        if(hookExists)
+            Write(hooked, "");
+
+        var installation = Path.GetDirectoryName(hookExists ? hooked : program)!;
+        Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
+        var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = componentVersion };
+        var context = new DoctorContext(git.Repository, program, FixedProduct.ProgramVersion, machine, git);
+        var language = new CSharpLanguage(new ScriptedProcessRunner(), _files, new FolderOfTest(folder.Path));
+
+        Assert.Equal(outcome, language.DoctorChecks[1].Run(context).Outcome);
+    }
+
     private static DoctorContext Context(RepositoryLocation repository, string version = FixedProduct.ProgramVersion)
     {
         var program = Path.Combine(repository.WorkFolder, "commitfence");
-        return new DoctorContext(repository, program, FixedProduct.ProgramVersion, new DoctorMachineStub(program) { Version = version });
+        return new DoctorContext(repository, program, FixedProduct.ProgramVersion, new DoctorMachineStub(program) { Version = version }, new DoctorGitStub(repository.WorkFolder));
     }
 
     private static ScriptedProcessRunner Dotnet(bool selected, string version)

@@ -7,4 +7,5 @@ namespace CF.Core.Setup;
 /// <param name="ProgramPath">The command-line program in the current installation.</param>
 /// <param name="ProgramVersion">The running product's version.</param>
 /// <param name="Machine">Read-only queries about the machine.</param>
-public sealed record DoctorContext(RepositoryLocation Repository, string ProgramPath, string ProgramVersion, IDoctorMachine Machine);
+/// <param name="Git">Read-only queries about the repository's Git configuration.</param>
+public sealed record DoctorContext(RepositoryLocation Repository, string ProgramPath, string ProgramVersion, IDoctorMachine Machine, IDoctorGit Git);

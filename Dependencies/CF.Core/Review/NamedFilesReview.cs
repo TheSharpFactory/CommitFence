@@ -47,6 +47,7 @@ public sealed class NamedFilesReview
             ReviewOne(file, settings.ActiveRules, run);
 
         ReportNotRun(settings, run);
+        run.ApplyPolicies(settings.Strictness);
 
         return run.ToResult(_clock.Now - started);
     }

@@ -11,7 +11,7 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     /// <summary>Shows two lines above and three below a location, or the start of the file.</summary>
     public static DoctorExcerpt Around(string path, IReadOnlyList<string> lines, int? line)
     {
-        var first = Math.Max(1, line.GetValueOrDefault(1) - 2);
+        var first = Math.Max(1, line.GetValueOrDefault(1) - 3);
         var last = Math.Min(lines.Count, line.HasValue ? line.Value + 3 : 5);
         var excerpt = new List<FileLine>();
         for(var number = first; number <= last; number++)

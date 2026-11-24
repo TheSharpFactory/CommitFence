@@ -21,7 +21,7 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
 
         return LastJudgment.Breaches.Count switch
         {
-            0 => "Nothing breaks them in the last review, " + TimeOf(LastJudgment.EndedAt, now),
+            0 => $"Nothing breaks them in the last review of {LastJudgment.Folder ?? "the changes"}, {TimeOf(LastJudgment.EndedAt, now)}",
             1 => "1 use breaks a direction",
             var count => $"{count} uses break a direction"
         };

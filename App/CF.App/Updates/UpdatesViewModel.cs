@@ -302,9 +302,16 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         using(var cancellation = new UpdateCancellation())
         {
             _installCancellation = cancellation;
+
+            // Progress posts its reports to this thread, so one can arrive after the install has returned: it must change nothing
+            var ended = false;
             try
             {
-                var progress = new Progress<UpdateProgress>(OnInstallProgress);
+                var progress = new Progress<UpdateProgress>(report =>
+                {
+                    if(!ended)
+                        OnInstallProgress(report);
+                });
                 await Task.Run(() => _updater.InstallAsync(release, progress, cancellation));
             }
             catch(OperationCanceledException) when(cancellation.IsCancelled)
@@ -319,6 +326,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             }
             finally
             {
+                ended = true;
                 _installCancellation = null;
             }
         }

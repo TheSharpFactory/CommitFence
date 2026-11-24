@@ -87,6 +87,11 @@ internal sealed class FakeUpdater : IUpdater
 
     public int Checks { get; private set; }
 
+    /// <summary>
+    /// The progress the last install was given: a test reports through it after the install has ended, as a late report would.
+    /// </summary>
+    public IProgress<UpdateProgress>? LastProgress { get; private set; }
+
     public int Installs { get; private set; }
 
     public string? StartArgument { get; private set; }
@@ -115,6 +120,7 @@ internal sealed class FakeUpdater : IUpdater
     public async Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
     {
         Installs++;
+        LastProgress = progress;
         progress?.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
         InstallStarted.TrySetResult();
         if(HoldInstall != null)

@@ -178,6 +178,16 @@ public sealed class UpdateNoticeTests
             Assert.EndsWith("You still have version 1.0.0.0.", updates.StatusText, StringComparison.Ordinal);
         }
 
+        // reports that were held back reach the app after the install has ended: they change nothing that is shown
+        var shown = updates.StatusText;
+        var percent = updates.DownloadPercent;
+        _updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 90 });
+        _updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(shown, updates.StatusText);
+        Assert.Equal(percent, updates.DownloadPercent);
+        Assert.False(updates.IsReplacing);
+
         Assert.False(restarted);
         Assert.False(updates.IsInstalling);
         Assert.True(updates.IsIdle);

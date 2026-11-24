@@ -3,7 +3,7 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
-## 1.0.0.0 — 2026-11-23
+## 1.0.0.0 — 2026-11-24
 
 The first release. CommitFence reviews the C# code of a push before it leaves your machine and refuses the push when it
 breaks a rule your team has written.

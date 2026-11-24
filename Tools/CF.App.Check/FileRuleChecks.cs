@@ -383,7 +383,7 @@ internal sealed partial class FileRuleChecks
         var proxy = DispatchProxy.Create<IRuleService, WaitingRules>();
         ((WaitingRules)(object)proxy).Set(real.Rules, gate);
 
-        return new CommitFenceServices(real.ProductInfo, real.Clock, real.Languages, proxy, real.Review, real.Setup, real.Folders);
+        return new CommitFenceServices(real.ProductInfo, real.Clock, real.Languages, proxy, real.Review, real.Setup, real.Folders, real.Updater, real.UpdateChecks);
     }
 
     private void OpenTheFile()

@@ -1,6 +1,7 @@
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
+using CF.Adapters.Updates;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
@@ -24,7 +25,8 @@ public static class CompositionRoot
         var dataFolder = new UserDataFolder();
         var fileSystem = new SystemFileSystem();
         var git = new GitCommandLine(processRunner, dataFolder);
-        var parts = new CompositionParts(fileSystem, new SystemClock(), processRunner, dataFolder, git, new ProductInfoService());
+        var productInfo = new ProductInfoService();
+        var parts = new CompositionParts(fileSystem, new SystemClock(), processRunner, dataFolder, git, productInfo);
         var languages = new List<ILanguage>
         {
             new CSharpLanguage(processRunner, fileSystem, dataFolder)
@@ -33,7 +35,17 @@ public static class CompositionRoot
         var review = CreateReviewService(parts, languages, new SettingsFile(fileSystem, new SettingsReader(languages)));
         var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem);
 
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git));
+        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()));
+    }
+
+    /// <summary>
+    /// The name of the running program without its extension (commitfence or commitfenceapp), which names its own record
+    /// of the last check for a newer release.
+    /// </summary>
+    private static string UpdateProgramName()
+    {
+        var name = Path.GetFileNameWithoutExtension(Environment.ProcessPath);
+        return string.IsNullOrEmpty(name) ? "commitfence" : name;
     }
 
     private static ReviewService CreateReviewService(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile)
@@ -42,7 +54,7 @@ public static class CompositionRoot
         var fileReviewer = new FileReviewer(parts.FileSystem, languages);
         var namedFiles = new NamedFilesReview(parts.Clock, languages, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(parts, languages, settingsFile, settings, fileReviewer);
-        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new ChangeResolver(parts.Git, languages), changeSetReview);
+        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new FileProgramLock(), new ChangeResolver(parts.Git, languages), changeSetReview);
 
         return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git));
     }

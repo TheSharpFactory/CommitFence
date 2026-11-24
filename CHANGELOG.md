@@ -38,10 +38,18 @@ breaks a rule your team has written.
 - Structure rules say which parts of the code may use which, and a push that makes that worse is refused.
 - A repository can require a newest-enough CommitFence with the `requires` key.
 
+### Updates
+
+- Both programs update themselves from the releases on GitHub. The app says when a new release is out, shows its notes
+  and installs it on "Update now"; **`commitfence update`** does the same at a terminal, and `--check` only looks.
+- An update is installed only when the release's signed list of checksums matches the download, and a failed update
+  leaves the installation as it was. A hook run and a build server never check.
+
 ### Downloads
 
 | Download | What |
 |---|---|
-| `CommitFence-win-x64.zip` | The app for Windows x64, with the command line beside it |
-| `commitfence-cli-win-x64.zip` | The command line, `commitfence`, for Windows x64 |
-| `SHA256SUMS.txt` | The SHA-256 of each download |
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |

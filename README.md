@@ -5,13 +5,15 @@
 <h1 align="center">CommitFence</h1>
 
 <p align="center">
+  <a href="https://github.com/TheSharpFactory/CommitFence/actions/workflows/ci.yml"><img src="https://github.com/TheSharpFactory/CommitFence/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on Windows and Linux"></a>
+  <a href="https://github.com/TheSharpFactory/CommitFence/actions/workflows/ci-macos.yml"><img src="https://github.com/TheSharpFactory/CommitFence/actions/workflows/ci-macos.yml/badge.svg?branch=main" alt="CI on macOS"></a>
   <a href="https://github.com/TheSharpFactory/CommitFence/releases/latest"><img src="https://img.shields.io/github/v/release/TheSharpFactory/CommitFence" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/TheSharpFactory/CommitFence" alt="MIT license"></a>
 </p>
 
 <p align="center">
   A code reviewer for C# that runs before a push and refuses it when the code breaks a rule your team wrote.<br>
-  Free and open source.
+  Free and open source. For Windows, macOS and Linux.
 </p>
 
 <p align="center">
@@ -27,9 +29,11 @@ and to read a review.
 
 ## Try it
 
-1. **Download** the [latest release](https://github.com/TheSharpFactory/CommitFence/releases/latest):
-   `CommitFence-win-x64.zip` holds the app with the command line beside it; `commitfence-cli-win-x64.zip` holds the
-   command line alone. Unzip it. It is self-contained, so you do not need .NET to run it.
+1. **Download** the [latest release](https://github.com/TheSharpFactory/CommitFence/releases/latest) for your
+   system: `CommitFence-win-x64.zip` (or `win-arm64`), `CommitFence-osx-arm64.zip` (or `osx-x64`) or
+   `CommitFence-linux-x64.tar.gz` holds the app with the command line beside it; the `commitfence-cli-*` downloads hold
+   the command line alone. Unzip it into a folder you can write to. It is self-contained, so you do not need .NET to
+   run it.
 2. **Install the command line** for your user: run `commitfence install`. It records where the program is and puts its
    folder on your `PATH`.
 3. **Set a repository up:** in the repository, run `commitfence init`. It writes a `commitfence.json` with no rules and
@@ -72,6 +76,7 @@ of the push.
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
 | `commitfence review --files <path>...` | Reviews the named files |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
+| `commitfence update [--check]` | Installs the newest release; `--check` only says whether there is one |
 | `commitfence --version`, `--help` | The version and the usage |
 
 `commitfence --help` has every option. Exit codes of `review`: 0 the push may go, 1 a rule that blocks is broken,
@@ -111,8 +116,10 @@ and a reason. This repository's own `commitfence.json` holds the rules it is rev
 
 ## Good to know
 
-- **Windows x64 downloads only, for now.** No download for other systems is made yet.
-- **No self-update yet.** To update, download the new release and unzip it over the old one.
+- **It updates itself.** The app says when a new release is out, shows its notes and installs it on "Update now".
+  The command line says so in one line, at most once a day and only at a terminal; `commitfence update` installs it.
+  A hook run and a build server never check and never use the network. An update is installed only when the
+  release's signed list of checksums matches the download.
 - **C# only.** Other languages are not reviewed.
 - A review needs the .NET SDK on the machine that pushes, because it builds the changed projects. When the build cannot
   run, the review says so and the push is not allowed; it never passes a review it could not finish.
@@ -125,16 +132,16 @@ and a reason. This repository's own `commitfence.json` holds the rules it is rev
 dotnet build CF.slnx
 dotnet run --project App/CF.App
 dotnet run --project App/CF.Cli -- --version
+dotnet test CF.slnx
 ```
 
-Requires the .NET 11 SDK. The checks are shell scripts, run against a published command line:
+Requires the .NET 11 SDK. CI builds and runs the tests on Windows, Linux and macOS on every push. Further checks are
+shell scripts, run against a published command line:
 
 ```
 pwsh Tools/publish.ps1 -Output <folder>
 bash Tools/check-all.sh <folder>/commitfence.exe
 ```
-
-`Tools/package.ps1` builds the two downloads and their `SHA256SUMS.txt` into `artifacts/release`.
 
 ## Repository
 
@@ -147,7 +154,21 @@ bash Tools/check-all.sh <folder>/commitfence.exe
 | `Dependencies/CF.Languages.CSharp` | C#: the catalog, the syntax and the build with Roslyn |
 | `Dependencies/CF.Meaning` | The analyzer the team's compiler loads to learn what the code means |
 | `Dependencies/CF.Composition` | Puts the parts together for both programs |
-| `Tools/` | The checks (`checks/`, `smoke.sh`, `check-all.sh`), the check program of the app and the packaging |
+| `Tests/CF.Tests` | The unit tests (xUnit) |
+| `Tools/` | Further checks (`checks/`, `smoke.sh`, `check-all.sh`) and the check program of the app |
+| `.github/` | CI and the release workflow |
+
+## Releases
+
+Each release on GitHub has its notes and the downloads for Windows (x64, ARM64), Linux (x64) and macOS (x64, Apple
+silicon): the app and the command line, self-contained, with `LICENSE`, `THIRD-PARTY-NOTICES.md` and a `licenses`
+folder, and a signed `SHA256SUMS.txt`. The programs are not signed with Windows' or Apple's own programmes yet, so
+Windows warns the first time, and macOS blocks the app the first time: open it once, then go to System Settings >
+Privacy & Security and choose **Open Anyway**. On macOS 14 or earlier, right-click the app and choose **Open** instead.
+
+To publish one: add the version's section to `CHANGELOG.md` (the heading `## <VERSION> — <date>`), commit, and push
+the tag `v<VERSION>`. `.github/workflows/release.yml` checks that the tag matches `VERSION`, builds everything, signs
+the checksums and publishes the release with that section as its text.
 
 ## License
 

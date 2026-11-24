@@ -5,8 +5,8 @@ using CF.Core.Ports;
 namespace CF.Core.Review;
 
 /// <summary>
-/// Reviews what a push, the staged content or a range changes in a repository: finds the repository, takes the review
-/// lock, resolves the scope into change sets and reviews each.
+/// Reviews what a push, the staged content or a range changes in a repository: finds the repository, takes the program's
+/// lock and the review lock, resolves the scope into change sets and reviews each.
 /// </summary>
 /// <remarks>
 /// When the scope cannot be established the result is incomplete, never a pass.
@@ -16,17 +16,19 @@ public sealed class TreeReview
     private readonly IClock _clock;
     private readonly IGit _git;
     private readonly IReviewLock _reviewLock;
+    private readonly IProgramLock _programLock;
     private readonly ChangeResolver _changeResolver;
     private readonly ChangeSetReview _changeSetReview;
 
     /// <summary>
     /// Creates the review.
     /// </summary>
-    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview)
+    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, IProgramLock programLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview)
     {
         _clock = clock;
         _git = git;
         _reviewLock = reviewLock;
+        _programLock = programLock;
         _changeResolver = changeResolver;
         _changeSetReview = changeSetReview;
     }
@@ -45,9 +47,13 @@ public sealed class TreeReview
             if(repository == null)
                 return CreateIncompleteResult("the current folder is not inside a git repository", started);
 
-            using(_reviewLock.Acquire(repository))
+            // an update of the program waits for this review: the lock is held for as long as the review runs
+            using(_programLock.HoldForReview())
             {
-                return ReviewLocked(repository, scope, settingsPath, started);
+                using(_reviewLock.Acquire(repository))
+                {
+                    return ReviewLocked(repository, scope, settingsPath, started);
+                }
             }
         }
         catch(Exception exception) when(exception is ScopeException || exception is GitException || exception is TimeoutException)

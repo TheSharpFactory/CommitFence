@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,6 +12,42 @@ internal sealed partial class MainWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        Opened += OnOpened;
+    }
+
+    /// <summary>
+    /// The window is up: the updates learn how to restart the app and open a page, then look for a newer version.
+    /// </summary>
+    private void OnOpened(object? sender, EventArgs e)
+    {
+        if(Model == null)
+            return;
+
+        Model.Updates.StartAndExit = StartAndExit;
+        Model.Updates.OpenUri = OpenUri;
+        Model.Updates.Start();
+    }
+
+    private bool StartAndExit(ProcessStartInfo startInfo)
+    {
+        try
+        {
+            using(Process.Start(startInfo))
+            {
+            }
+        }
+        catch(Exception exception) when(exception is Win32Exception || exception is InvalidOperationException)
+        {
+            return false;
+        }
+
+        Close();
+        return true;
+    }
+
+    private async Task OpenUri(Uri uri)
+    {
+        await Launcher.LaunchUriAsync(uri);
     }
 
     private MainWindowViewModel? Model
@@ -42,6 +80,10 @@ internal sealed partial class MainWindow : Window
                 break;
             case Key.S:
                 Model.Rules.SaveOpenRule();
+                e.Handled = true;
+                break;
+            case Key.U:
+                Model.Updates.CheckNowCommand.Execute(null);
                 e.Handled = true;
                 break;
             case Key.F:

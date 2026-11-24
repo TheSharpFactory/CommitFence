@@ -1,4 +1,5 @@
 using CF.Core.Changes;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -16,10 +17,16 @@ internal sealed class CommandRunner
     /// </summary>
     internal const string ReviewCommandName = "review";
 
+    /// <summary>
+    /// The name of the command that updates the program.
+    /// </summary>
+    internal const string UpdateCommandName = "update";
+
     private readonly IProductInfoService _productInfo;
     private readonly IRuleService _ruleService;
     private readonly IReviewService _reviewService;
     private readonly ISetupService _setupService;
+    private readonly IUpdater _updater;
     private readonly CommandEnvironment _environment;
     private readonly string _programPath;
     private readonly string _currentFolder;
@@ -27,12 +34,13 @@ internal sealed class CommandRunner
     private readonly TextWriter _error;
     private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
 
-    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, CommandEnvironment environment)
+    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment)
     {
         _productInfo = productInfo;
         _ruleService = ruleService;
         _reviewService = reviewService;
         _setupService = setupService;
+        _updater = updater;
         _environment = environment;
         _currentFolder = environment.CurrentFolder;
         _programPath = environment.ProgramPath;
@@ -62,6 +70,7 @@ internal sealed class CommandRunner
             ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
             ["init"] = Alone(RunInit),
             ["install"] = RunInstall,
+            [UpdateCommandName] = RunUpdate,
             ["catalog"] = RunCatalog,
             ["rules"] = args => new RulesRunner(_ruleService, _environment).Run(args),
             [ReviewCommandName] = RunReview
@@ -130,6 +139,15 @@ internal sealed class CommandRunner
 
         var report = _setupService.Install(OperatingSystem.IsWindows() ? _programPath.Replace('\\', '/') : _programPath, arguments.Options);
         return new SetupCommand(_output, _error).Show(report);
+    }
+
+    private ExitCode RunUpdate(string[] args)
+    {
+        var checkOnly = args.Length == 2 && args[1] == "--check";
+        if(args.Length > 2 || (args.Length == 2 && !checkOnly))
+            return Fail("update takes only --check." + Environment.NewLine + UsageText.Text);
+
+        return new UpdateCommand(_updater, _output, _error, checkOnly).Run();
     }
 
     private ExitCode RunInit()

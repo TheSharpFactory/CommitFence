@@ -19,7 +19,14 @@ internal static class CliApplication
         try
         {
             var services = CompositionRoot.Create();
-            return new CommandRunner(services.ProductInfo, services.Rules, services.Review, services.Setup, environment).Run(args);
+
+            // what an earlier update left beside the program; one try, a review must not wait for it
+            services.Updater.CleanUpAsync(1).GetAwaiter().GetResult();
+            var exitCode = new CommandRunner(services.ProductInfo, services.Rules, services.Review, services.Setup, services.Updater, environment).Run(args);
+
+            // after the command's own work, so it never delays it
+            new UpdateNotice(services.Updater, services.UpdateChecks, services.Clock, environment).ShowIfDue(args);
+            return exitCode;
         }
         catch(Exception exception)
         {

@@ -20,6 +20,7 @@
   <!-- the check program (Tools/CF.App.Check) opens the real window headless, so it sees what the app keeps internal -->
   <ItemGroup>
     <InternalsVisibleTo Include="CF.App.Check" />
+    <InternalsVisibleTo Include="CF.Tests" />
   </ItemGroup>
 
   <ItemGroup>

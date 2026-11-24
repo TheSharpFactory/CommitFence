@@ -1,6 +1,7 @@
 using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Rules.Page;
+using CF.App.Updates;
 using CF.Composition;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -27,6 +28,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         var catalog = new RuleCatalog(services.Rules.ListCatalogs(null, null));
         Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")));
         Review = new ReviewViewModel(services.Review, services.Rules, services.Clock, opened, OpenRule);
+        Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
         Rules.FileRulesArrived += ShowRulesLine;
         ShowRulesLine();
     }
@@ -34,6 +36,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     public OpenedFolder Folder { get; }
 
     public ReviewViewModel Review { get; }
+
+    public UpdatesViewModel Updates { get; }
 
     public string VersionText { get; }
 

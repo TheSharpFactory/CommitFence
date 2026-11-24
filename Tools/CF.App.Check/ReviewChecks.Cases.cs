@@ -182,7 +182,7 @@ internal sealed partial class ReviewChecks
         var folder = Make("running", PushKind.Refused);
         var real = _context.Services;
         var waiting = new WaitingReviewService(real.Review);
-        var services = new CommitFenceServices(real.ProductInfo, real.Clock, real.Languages, real.Rules, waiting, real.Setup, real.Folders);
+        var services = new CommitFenceServices(real.ProductInfo, real.Clock, real.Languages, real.Rules, waiting, real.Setup, real.Folders, real.Updater, real.UpdateChecks);
         using var app = new AppWindow(services, folder, 1440, 900);
         try
         {

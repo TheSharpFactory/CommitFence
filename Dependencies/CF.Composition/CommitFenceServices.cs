@@ -12,7 +12,7 @@ public sealed class CommitFenceServices
     /// <summary>
     /// Creates the set of services.
     /// </summary>
-    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders)
+    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks)
     {
         ProductInfo = productInfo;
         Clock = clock;
@@ -21,6 +21,8 @@ public sealed class CommitFenceServices
         Review = review;
         Setup = setup;
         Folders = folders;
+        Updater = updater;
+        UpdateChecks = updateChecks;
     }
 
     /// <summary>
@@ -57,4 +59,14 @@ public sealed class CommitFenceServices
     /// Says where a folder's settings file is and which repository the folder is in.
     /// </summary>
     public IFolderService Folders { get; }
+
+    /// <summary>
+    /// Updates the program in place from the latest release.
+    /// </summary>
+    public IUpdater Updater { get; }
+
+    /// <summary>
+    /// When the program last asked for a newer release.
+    /// </summary>
+    public IUpdateCheckRecord UpdateChecks { get; }
 }

@@ -11,6 +11,7 @@ internal static class UsageText
         "  commitfence --help",
         "  commitfence --version",
         "  commitfence install [--print] [--no-path]",
+        "  commitfence update [--check]    (installs the newest release; --check only says whether there is one)",
         "  commitfence init",
         "  commitfence catalog [<language> [<artifact type>]]",
         "  commitfence rules list",

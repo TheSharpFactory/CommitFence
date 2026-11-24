@@ -20,12 +20,21 @@ internal static class Program
 
         using var folders = new SampleFolders(options, new CommandLine(options.CommitfencePath));
         Environment.SetEnvironmentVariable("COMMITFENCE_DATA_FOLDER", folders.DataFolder);
+
+        // the window looks for a newer version when it opens: here that goes to a port nothing listens on, never to the network
+        Environment.SetEnvironmentVariable("COMMITFENCE_UPDATE_FEED", "http://127.0.0.1:9/latest.json");
         var report = new CheckReport();
         var context = new CheckContext(options, new CommandLine(options.CommitfencePath), folders, CompositionRoot.Create(), report);
         var only = Environment.GetEnvironmentVariable("CF_CHECK_ONLY");
         if(only == "review")
         {
             new ReviewChecks(context).Run();
+            return report.Finish();
+        }
+
+        if(only == "update")
+        {
+            new UpdateLookChecks(context).Run();
             return report.Finish();
         }
 
@@ -44,6 +53,7 @@ internal static class Program
             new PageLookChecks(context).Run();
             new FileRuleChecks(context).Run();
             new ReviewChecks(context).Run();
+            new UpdateLookChecks(context).Run();
         }
 
         new TryItChecks(context).Run();

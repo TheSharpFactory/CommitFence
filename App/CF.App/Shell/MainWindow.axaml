@@ -4,6 +4,7 @@
         xmlns:rules="using:CF.App.Rules"
         xmlns:review="using:CF.App.Review"
         xmlns:parts="using:CF.App.Parts"
+        xmlns:updates="using:CF.App.Updates"
         x:Class="CF.App.Shell.MainWindow"
         x:DataType="shell:MainWindowViewModel"
         x:ClassModifier="internal"
@@ -77,6 +78,10 @@
         <review:ReviewView Name="ReviewScreen" DataContext="{Binding Review}"/>
       </Panel>
     </Panel>
+
+    <!-- The notice of an update: over the bottom of the screen, above everything but the title strip's buttons. -->
+    <updates:UpdateNoticeView Grid.Column="1" DataContext="{Binding Updates}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                              Margin="16,0,16,16" ZIndex="4"/>
 
     <!-- The title strip: 36 high, across the whole window, it drags the window. It lies over the screens and under the
          repository button. -->

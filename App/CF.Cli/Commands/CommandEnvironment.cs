@@ -12,4 +12,6 @@ namespace CF.Cli.Commands;
 /// <param name="Error">Standard error.</param>
 /// <param name="ShowTrace">Whether an error nobody expected also prints its stack trace (the variable COMMITFENCE_TRACE
 /// set to 1).</param>
-internal sealed record CommandEnvironment(string CurrentFolder, string ProgramFolder, string ProgramPath, TextReader Input, TextWriter Output, TextWriter Error, bool ShowTrace);
+/// <param name="IsTerminal">Whether both standard output and standard error go to a terminal, where a person reads them.</param>
+/// <param name="InContinuousIntegration">Whether the variable CI is set, which is how a pipeline says it runs.</param>
+internal sealed record CommandEnvironment(string CurrentFolder, string ProgramFolder, string ProgramPath, TextReader Input, TextWriter Output, TextWriter Error, bool ShowTrace, bool IsTerminal = false, bool InContinuousIntegration = false);

@@ -13,13 +13,12 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 {
-    private readonly ExemptionEntry _entry;
     private readonly Action<ExemptionRowViewModel> _openLine;
     private readonly Action<string> _openRule;
 
     public ExemptionRowViewModel(ExemptionEntry entry, ExemptionRuleInfo rule, bool startsOpen, Action<ExemptionRowViewModel> openLine, Action<string> openRule)
     {
-        _entry = entry;
+        Entry = entry;
         Rule = rule;
         _openLine = openLine;
         _openRule = openRule;
@@ -32,14 +31,11 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public ExemptionRuleInfo Rule { get; }
 
-    public ExemptionEntry Entry
-    {
-        get { return _entry; }
-    }
+    public ExemptionEntry Entry { get; }
 
     public string RuleId
     {
-        get { return _entry.RuleId; }
+        get { return Entry.RuleId; }
     }
 
     /// <summary>
@@ -48,7 +44,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// </summary>
     public IReadOnlyList<FileLineViewModel> Lines
     {
-        get { return field ??= ExemptionCode.Lines(_entry); }
+        get { return field ??= ExemptionCode.Lines(Entry); }
     }
 
     /// <summary>
@@ -56,7 +52,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// </summary>
     public bool IsFinding
     {
-        get { return _entry.IsFinding; }
+        get { return Entry.IsFinding; }
     }
 
     /// <summary>
@@ -64,17 +60,17 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// </summary>
     public bool HasQuietNoReason
     {
-        get { return !_entry.IsFinding && string.IsNullOrWhiteSpace(_entry.Reason); }
+        get { return !Entry.IsFinding && string.IsNullOrWhiteSpace(Entry.Reason); }
     }
 
     public bool HasReason
     {
-        get { return !string.IsNullOrWhiteSpace(_entry.Reason); }
+        get { return !string.IsNullOrWhiteSpace(Entry.Reason); }
     }
 
     public string Reason
     {
-        get { return _entry.Reason ?? string.Empty; }
+        get { return Entry.Reason ?? string.Empty; }
     }
 
     public string NoReason
@@ -102,7 +98,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// </summary>
     public string? FormText
     {
-        get { return ExemptionWords.FormOf(_entry.Form); }
+        get { return ExemptionWords.FormOf(Entry.Form); }
     }
 
     public bool HasForm
@@ -112,12 +108,12 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public string LineText
     {
-        get { return "line " + _entry.Line.ToString(CultureInfo.InvariantCulture); }
+        get { return "line " + Entry.Line.ToString(CultureInfo.InvariantCulture); }
     }
 
     public string OpenLineText
     {
-        get { return "Open at line " + _entry.Line.ToString(CultureInfo.InvariantCulture); }
+        get { return "Open at line " + Entry.Line.ToString(CultureInfo.InvariantCulture); }
     }
 
     /// <summary>
@@ -125,7 +121,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// </summary>
     public string HintMarked
     {
-        get { return $"Write why after the rule: `// {AllowComment.Marker} {_entry.RuleId}: ` and the reason. Until then this line is a finding of its own."; }
+        get { return $"Write why after the rule: `// {AllowComment.Marker} {Entry.RuleId}: ` and the reason. Until then this line is a finding of its own."; }
     }
 
     public bool CanOpenRule
@@ -137,8 +133,8 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     {
         get
         {
-            var reason = _entry.IsFinding ? $"{ExemptionWords.NoReason}, a finding" : ExemptionWords.ReasonOf(_entry);
-            return $"{_entry.RuleId}, {reason}, line {_entry.Line.ToString(CultureInfo.InvariantCulture)}, {(IsOpen ? "expanded" : "folded")}";
+            var reason = Entry.IsFinding ? $"{ExemptionWords.NoReason}, a finding" : ExemptionWords.ReasonOf(Entry);
+            return $"{Entry.RuleId}, {reason}, line {Entry.Line.ToString(CultureInfo.InvariantCulture)}, {(IsOpen ? "expanded" : "folded")}";
         }
     }
 
@@ -157,6 +153,6 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     [RelayCommand]
     private void OpenRule()
     {
-        _openRule(_entry.RuleId);
+        _openRule(Entry.RuleId);
     }
 }

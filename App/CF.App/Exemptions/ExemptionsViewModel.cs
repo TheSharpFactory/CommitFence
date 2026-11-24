@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using CF.App.Parts;
-using CF.App.Review;
 using CF.App.Shell;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -22,7 +20,6 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     private const int _fewest = 20;
     private const int _mostFiles = 50;
     private static readonly TimeSpan _ringAfter = TimeSpan.FromMilliseconds(400);
-    private static readonly Regex _numbers = new Regex(@"\b\d+\b", RegexOptions.Compiled);
 
     private readonly IExemptionService? _exemptions;
     private readonly IRuleService? _rules;
@@ -565,9 +562,12 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         }
     }
 
+    [GeneratedRegex(@"\b\d+\b")]
+    private static partial Regex Numbers();
+
     private static string Bold(string sentence)
     {
-        return _numbers.Replace(sentence, "**$0**");
+        return Numbers().Replace(sentence, "**$0**");
     }
 
     private void ShowPanel()
@@ -646,7 +646,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         OpenAllText = Items.OfType<ExemptionFileViewModel>().Any(file => !file.IsOpen) ? "Open all" : "Fold all";
     }
 
-    private ExemptionTailViewModel TailOf(IReadOnlyList<ExemptionFileGroup> rest)
+    private ExemptionTailViewModel TailOf(List<ExemptionFileGroup> rest)
     {
         if(rest.Count == 0)
             return new ExemptionTailViewModel(string.Empty, string.Empty, () => { });

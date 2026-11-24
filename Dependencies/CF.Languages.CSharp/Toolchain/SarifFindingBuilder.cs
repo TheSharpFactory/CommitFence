@@ -64,7 +64,7 @@ internal sealed class SarifFindingBuilder
 
         return new Finding(ruleId, source, severity, _languageId, unit.Project.DisplayName, unit.Framework, file, place ? region!.StartLine : null, place ? region!.StartColumn : null, result.Message?.Text ?? string.Empty, null, reach)
         {
-            FileSeverity = source == FindingSource.EditorConfig ? configured ?? FileWord(result.Level!) : null
+            FileSeverity = configured == null ? null : FileWord(result.Level!)
         };
     }
 

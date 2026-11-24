@@ -51,7 +51,7 @@ internal static class CSharpExemptions
     {
         var comment = trivia.ToString();
         var block = trivia.IsKind(SyntaxKind.MultiLineCommentTrivia);
-        if(block && !comment.EndsWith("*/", StringComparison.Ordinal))
+        if(block && (comment.Length < 4 || !comment.EndsWith("*/", StringComparison.Ordinal)))
             return;
 
         var text = line.ToString().AsSpan();
@@ -65,6 +65,9 @@ internal static class CSharpExemptions
     {
         var comment = pragma.DescendantTrivia().FirstOrDefault(trivia => trivia.IsKind(SyntaxKind.SingleLineCommentTrivia));
         var reason = comment.RawKind == 0 ? null : NonBlank(comment.ToString()[2..]);
+        if(pragma.ErrorCodes.Count == 0)
+            result.Add(new SourceExemption(line, column, null, ExemptionForm.Pragma, reason));
+
         foreach(var code in pragma.ErrorCodes)
         {
             if(!code.IsMissing)

@@ -79,10 +79,7 @@ internal sealed class ReviewRun
         if(finding.Source != FindingSource.EditorConfig || finding.FileSeverity == null)
             return finding.Severity;
 
-        var effect = strictness.EffectOf(finding.FileSeverity);
-        // Standard keeps the existing verdict when the build promotes a diagnostic to an error.
-        return strictness.Preset == StrictnessPreset.Standard && finding.Severity == Severity.Block && effect == Severity.Warn
-            ? Severity.Block : effect;
+        return strictness.EffectOf(finding.FileSeverity);
     }
 
     private static FindingKey KeyOf(Finding finding)

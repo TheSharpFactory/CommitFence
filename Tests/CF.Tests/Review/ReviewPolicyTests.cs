@@ -67,7 +67,9 @@ public sealed class ReviewPolicyTests
     [InlineData("quiet", "suggestion", false, false, ExitCode.Passed, null)]
     [InlineData("quiet", "suggestion", true, false, ExitCode.Blocked, null)]
     [InlineData("strict", "warning", false, true, ExitCode.Blocked, Severity.Block)]
-    public void RangeMapsOnlyFileRulesAndKeepsCompileErrors(string preset, string word, bool teamRule, bool compileError, ExitCode code, Severity? fileEffect)
+    [InlineData("strict", null, false, false, ExitCode.Passed, Severity.Warn)]
+    [InlineData("quiet", "error", false, false, ExitCode.Blocked, Severity.Block)]
+    public void RangeMapsOnlyFileRulesAndKeepsCompileErrors(string preset, string? word, bool teamRule, bool compileError, ExitCode code, Severity? fileEffect)
     {
         var settings = $"{{ \"strictness\": \"{preset}\", \"rules\": [" + (teamRule ? ReviewSources.Team010 : "") + "] }";
         var after = WithLine(compileError ? "// commitfence:allow CS1002: still a compile error" : "", _bad.Replace("x > 0", "x != 0", StringComparison.Ordinal));
@@ -75,7 +77,7 @@ public sealed class ReviewPolicyTests
         var reach = ArtifactReach.OfSpan(new SourceSpan(line, 1, line, 9));
         var findings = new List<Finding>
         {
-            new Finding("CA1000", FindingSource.EditorConfig, Severity.Warn, "csharp", "Demo", "net11.0", _path, line, 1, "File diagnostic", null, reach) { FileSeverity = word }
+            new Finding("CA1000", FindingSource.EditorConfig, word == "error" ? Severity.Block : Severity.Warn, "csharp", "Demo", "net11.0", _path, line, 1, "File diagnostic", null, reach) { FileSeverity = word }
         };
         if(compileError)
             findings.Add(new Finding("CS1002", FindingSource.Compiler, Severity.Block, "csharp", "Demo", "net11.0", _path, line, 1, "Compile error", null, null));
@@ -97,15 +99,22 @@ public sealed class ReviewPolicyTests
     [InlineData("// commitfence:allow TEAM010", 1, "TEAM010", ExemptionForm.AllowComment, null, 1)]
     [InlineData("\n#pragma warning disable CA1000, CA1001 // generated", 2, "CA1001", ExemptionForm.Pragma, "generated", 2)]
     [InlineData("#pragma warning disable CS0168", 1, "CS0168", ExemptionForm.Pragma, null, 1)]
+    [InlineData("#pragma warning disable // generated", 1, null, ExemptionForm.Pragma, "generated", 1)]
+    [InlineData("#pragma warning disable", 1, null, ExemptionForm.Pragma, null, 1)]
+    [InlineData("/*/", 0, null, ExemptionForm.AllowComment, null, 0)]
     [InlineData("[System.Diagnostics.CodeAnalysis.SuppressMessage(\"Style\", \"IDE0001:Title\", Justification = @\"Generated\")]\nclass Core { }", 1, "IDE0001", ExemptionForm.SuppressMessage, "Generated", 1)]
     [InlineData("\n[SuppressMessage(\"Style\", \"IDE0001\")]\nclass Core { }", 2, "IDE0001", ExemptionForm.SuppressMessage, null, 1)]
-    public void CSharpListsEachExemptionWithItsFormAndReason(string source, int line, string id, ExemptionForm form, string? reason, int count)
+    public void CSharpListsEachExemptionWithItsFormAndReason(string source, int line, string? id, ExemptionForm form, string? reason, int count)
     {
         var exemptions = CSharpExemptions.Read(source);
 
         Assert.Equal(count, exemptions.Count);
+        if(count == 0)
+            return;
+
         var exemption = Assert.Single(exemptions, item => item.RuleId == id);
         Assert.Equal((line, form, reason), (exemption.Line, exemption.Form, exemption.Reason));
+        Assert.Equal(id ?? "all warnings", exemption.Target);
     }
 
     private static string WithLine(string additionalLine, string statement)

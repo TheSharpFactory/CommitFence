@@ -12,7 +12,7 @@ public sealed class CommitFenceServices
     /// <summary>
     /// Creates the set of services.
     /// </summary>
-    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks)
+    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks, IDoctorService? doctor = null)
     {
         ProductInfo = productInfo;
         Clock = clock;
@@ -23,6 +23,7 @@ public sealed class CommitFenceServices
         Folders = folders;
         Updater = updater;
         UpdateChecks = updateChecks;
+        Doctor = doctor!;
     }
 
     /// <summary>
@@ -69,4 +70,7 @@ public sealed class CommitFenceServices
     /// When the program last asked for a newer release.
     /// </summary>
     public IUpdateCheckRecord UpdateChecks { get; }
+
+    /// <summary>Checks whether this machine can review pushes from a repository.</summary>
+    public IDoctorService Doctor { get; }
 }

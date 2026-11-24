@@ -1,3 +1,5 @@
+using CF.Core.Setup;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -44,4 +46,10 @@ public interface ILanguage
     /// Whether the file at this path is a source file of the language, judged by its name alone.
     /// </summary>
     bool OwnsFile(string path);
+
+    /// <summary>The language's readiness checks, in order.</summary>
+    IReadOnlyList<IDoctorCheck> DoctorChecks
+    {
+        get { return []; }
+    }
 }

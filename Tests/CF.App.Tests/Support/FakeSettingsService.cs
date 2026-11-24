@@ -19,6 +19,11 @@ internal sealed class FakeSettingsService : ISettingsService
 
     public Exception? SaveFailure { get; set; }
 
+    /// <summary>
+    /// When set, a save waits for it to be opened before it writes: the test chooses again while a save is in flight.
+    /// </summary>
+    public ManualResetEventSlim? SaveGate { get; set; }
+
     public List<StrictnessPreset> Saved { get; } = new List<StrictnessPreset>();
 
     public StrictnessReport Show(string folder)
@@ -37,6 +42,7 @@ internal sealed class FakeSettingsService : ISettingsService
 
     public Strictness SetStrictness(string folder, StrictnessPreset preset)
     {
+        SaveGate?.Wait();
         if(SaveFailure != null)
             throw SaveFailure;
 

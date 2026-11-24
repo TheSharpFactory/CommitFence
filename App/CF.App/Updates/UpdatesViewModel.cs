@@ -52,6 +52,12 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     public string Failure { get; private set; } = string.Empty;
 
     /// <summary>
+    /// Whether a check of this run has answered, with a newer version or without one. The record keeps only when a check worked, so
+    /// until this is true the screens claim nothing about the version being the latest.
+    /// </summary>
+    public bool HasAnswered { get; private set; }
+
+    /// <summary>
     /// Why a check the user asked for could not finish, in the sentence the body gave; null while that check has not failed.
     /// </summary>
     public string? CheckProblem { get; private set; }
@@ -520,6 +526,8 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         }
 
         _record.Save(_clock.Now.UtcDateTime);
+        HasAnswered = true;
+        OnPropertyChanged(nameof(HasAnswered));
         if(result.Status == UpdateCheckStatus.UpToDate)
         {
             AvailableRelease = null;

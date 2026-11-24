@@ -35,7 +35,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Review = new ReviewViewModel(services.Review, services.Rules, services.Clock, opened, OpenRule);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
         Dashboard = new DashboardViewModel();
-        Exemptions = new ExemptionsViewModel();
+        Exemptions = new ExemptionsViewModel(services.Exemptions, services.Rules, opened, OpenRule, NarrowRule);
         Architecture = new ArchitectureViewModel(services.Structure, services.Clock, opened, new SettingsFileWatcher(opened.SettingsPath),
             Review.HoldsStructureJudgment, judgment =>
             {
@@ -213,6 +213,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         if(value == Screen.Settings)
             _ = Settings.ShownAsync();
 
+        if(value == Screen.Exemptions)
+            _ = Exemptions.ShownAsync();
+        else
+            Exemptions.Left();
+
         if(value != Screen.Review)
             return;
 
@@ -231,6 +236,16 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     private void OpenRule(string ruleId)
     {
         Rules.Reveal(ruleId);
+        ShowRules();
+    }
+
+    /// <summary>
+    /// "Narrow the rule" on Exemptions: the rule opens on Rules with a new condition, and its strip's button comes back here, the
+    /// rule still chosen.
+    /// </summary>
+    private void NarrowRule(string ruleId, string stripText)
+    {
+        Rules.Narrow(ruleId, new NarrowOrigin(stripText, () => CurrentScreen = Screen.Exemptions));
         ShowRules();
     }
 

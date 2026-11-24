@@ -43,7 +43,10 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
             if(Updates.CheckProblem != null)
                 return UpdateStatusKind.CouldNotCheck;
 
-            return _record.LastCheckUtc == null ? UpdateStatusKind.NeverChecked : UpdateStatusKind.UpToDate;
+            if(Updates.HasAnswered)
+                return UpdateStatusKind.UpToDate;
+
+            return _record.LastCheckUtc == null ? UpdateStatusKind.NeverChecked : UpdateStatusKind.LastChecked;
         }
     }
 
@@ -63,7 +66,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
                 UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => $"{version} is installed.",
                 UpdateStatusKind.Cancelled => "The update was cancelled.",
                 UpdateStatusKind.Failed => "The update failed.",
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.Checking or UpdateStatusKind.CouldNotCheck or UpdateStatusKind.Cancelling => string.Empty,
+                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Checking or UpdateStatusKind.CouldNotCheck or UpdateStatusKind.Cancelling => string.Empty,
                 _ => throw new ArgumentOutOfRangeException(nameof(Kind))
             };
         }
@@ -78,7 +81,8 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         {
             return Kind switch
             {
-                UpdateStatusKind.UpToDate => $"Up to date. {CheckedText}",
+                UpdateStatusKind.UpToDate => $"Up to date. Checked {WhenText}.",
+                UpdateStatusKind.LastChecked => $"Last checked {WhenText}.",
                 UpdateStatusKind.NeverChecked => "Not checked yet.",
                 UpdateStatusKind.Checking => "Checking for updates",
                 UpdateStatusKind.CouldNotCheck => "Could not check for updates.",
@@ -96,8 +100,8 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The line under the first, in the quiet type: the reason of a check that failed, why this copy cannot update itself, or what is left
-    /// after a failure.
+    /// The line under the first, in the quiet type: the reason of a check that failed (also while an update is known), why this copy
+    /// cannot update itself, or what is left after a failure.
     /// </summary>
     public string Meta
     {
@@ -106,9 +110,10 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
             return Kind switch
             {
                 UpdateStatusKind.CouldNotCheck => Updates.CheckProblem ?? string.Empty,
-                UpdateStatusKind.CannotUpdate => Updates.ProblemText ?? string.Empty,
+                UpdateStatusKind.CannotUpdate => string.Join('\n', new[] { Updates.ProblemText, FailedCheckText }.Where(line => !string.IsNullOrEmpty(line))),
+                UpdateStatusKind.Available => FailedCheckText ?? string.Empty,
                 UpdateStatusKind.Failed => $"You still have {Updates.CurrentVersion}. Try again, or download it from the release page.",
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.Checking or UpdateStatusKind.Available or UpdateStatusKind.Downloading
+                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Checking or UpdateStatusKind.Downloading
                     or UpdateStatusKind.SizeNotKnown or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing or UpdateStatusKind.Installed
                     or UpdateStatusKind.InstalledCouldNotRestart or UpdateStatusKind.Cancelled => string.Empty,
                 _ => throw new ArgumentOutOfRangeException(nameof(Kind))
@@ -151,7 +156,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
                 UpdateStatusKind.UpToDate or UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => UpdateStatusMark.Tick,
                 UpdateStatusKind.Checking or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing => UpdateStatusMark.Ring,
                 UpdateStatusKind.Failed => UpdateStatusMark.Failure,
-                UpdateStatusKind.NeverChecked or UpdateStatusKind.CouldNotCheck or UpdateStatusKind.Available or UpdateStatusKind.CannotUpdate or UpdateStatusKind.Downloading
+                UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.CouldNotCheck or UpdateStatusKind.Available or UpdateStatusKind.CannotUpdate or UpdateStatusKind.Downloading
                     or UpdateStatusKind.SizeNotKnown or UpdateStatusKind.Cancelled => UpdateStatusMark.None,
                 _ => throw new ArgumentOutOfRangeException(nameof(Kind))
             };
@@ -242,7 +247,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
             var page = Updates.AvailableRelease?.PageUri != null;
             return Kind switch
             {
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.Cancelled => [UpdateStatusButton.CheckNow],
+                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Cancelled => [UpdateStatusButton.CheckNow],
                 UpdateStatusKind.CouldNotCheck => [UpdateStatusButton.TryCheckAgain],
                 UpdateStatusKind.Available => [UpdateStatusButton.UpdateNow],
                 UpdateStatusKind.CannotUpdate => page ? [UpdateStatusButton.OpenReleasePage] : [],
@@ -285,12 +290,12 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     }
 
     /// <summary>
-    /// In one pane the status leads the page while an update waits, runs or failed: every state but "Up to date", "Not checked yet" and
-    /// the checks.
+    /// In one pane the status leads the page while an update waits, runs or failed: every state but "Up to date", "Last checked",
+    /// "Not checked yet" and the checks.
     /// </summary>
     public bool LeadsOnePane
     {
-        get { return Kind is not (UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.Checking); }
+        get { return Kind is not (UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Checking); }
     }
 
     /// <summary>
@@ -324,9 +329,9 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     }
 
     /// <summary>
-    /// "Checked today, 09:14." or "Checked 21 Nov, 16:10.", in the local time of the last check that worked.
+    /// "today, 09:14" or "21 Nov, 16:10", in the local time of the last check that worked.
     /// </summary>
-    private string CheckedText
+    private string WhenText
     {
         get
         {
@@ -335,7 +340,15 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
 
             var at = DateTime.SpecifyKind(last, DateTimeKind.Utc).ToLocalTime();
             var day = at.Date == _clock.Now.ToLocalTime().Date ? "today" : at.ToString("d MMM", CultureInfo.InvariantCulture);
-            return $"Checked {day}, {at.ToString("HH:mm", CultureInfo.InvariantCulture)}.";
+            return $"{day}, {at.ToString("HH:mm", CultureInfo.InvariantCulture)}";
         }
+    }
+
+    /// <summary>
+    /// The check that was asked for and failed, said under the words of an update that is known; null when no such check failed.
+    /// </summary>
+    private string? FailedCheckText
+    {
+        get { return Updates.CheckProblem == null ? null : $"Could not check for updates. {Updates.CheckProblem}".TrimEnd(); }
     }
 }

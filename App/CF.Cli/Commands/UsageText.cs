@@ -24,6 +24,7 @@ internal static class UsageText
         "  commitfence structure set remove-part <module> <kind:pattern>",
         "  commitfence structure set allow <from> <to>",
         "  commitfence structure set stop-allowing <from> <to>",
+        "  commitfence exemptions list [--rule <id>]    (the lines of the last commit that set a rule aside)",
         "  commitfence catalog [<language> [<artifact type>]]",
         "  commitfence rules list",
         "  commitfence rules show <id>",

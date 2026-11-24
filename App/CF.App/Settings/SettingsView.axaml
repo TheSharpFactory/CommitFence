@@ -75,6 +75,11 @@
 
             <parts:SegmentedList Name="StrictnessChoice" Classes="segmented large strictness" ItemsSource="{Binding Choices}"
                                  SelectedItem="{Binding SelectedChoice, Mode=TwoWay}" AutomationProperties.Name="Strictness">
+              <parts:SegmentedList.Styles>
+                <Style Selector="ListBoxItem" x:DataType="screen:StrictnessChoiceViewModel">
+                  <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
+                </Style>
+              </parts:SegmentedList.Styles>
               <parts:SegmentedList.ItemTemplate>
                 <DataTemplate DataType="screen:StrictnessChoiceViewModel" x:DataType="screen:StrictnessChoiceViewModel">
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Label}"
@@ -86,6 +91,8 @@
                 </DataTemplate>
               </parts:SegmentedList.ItemTemplate>
             </parts:SegmentedList>
+            <TextBlock Name="CustomNote" IsVisible="{Binding IsCustom}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
+                       TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0" Text="{Binding CustomNote}"/>
 
             <!-- What each word of the file does under each choice. It is not a control: the choice above is. -->
             <StackPanel Margin="0,16,0,0" AutomationProperties.Name="What each word of the file does, by strictness">

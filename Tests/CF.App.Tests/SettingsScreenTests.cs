@@ -75,10 +75,39 @@ public sealed class SettingsScreenTests
         await model.ChoiceSettledAsync();
         Assert.Equal("Custom", model.SelectedChoice?.Label);
         Assert.Equal([StrictnessPreset.Strict], shell.SettingsService.Saved);
+
+        // while the mapping is in force the presets are off, not ignored in silence, and the choice says why; Custom keeps its tip
+        host.Pump();
+        Assert.Equal([false, false, false, true], model.Choices.Select(choice => choice.IsEnabled));
+        Assert.Equal("This repository has a mapping of its own in commitfence.json. Remove it there to choose a preset.", model.CustomNote);
+        var segments = host.Window.GetVisualDescendants().OfType<ListBoxItem>().Where(item => item.FindAncestorOfType<SegmentedList>()?.Name == "StrictnessChoice").ToList();
+        Assert.Equal([false, false, false, true], segments.Select(segment => segment.IsEnabled));
+        Assert.Contains(host.Window.GetVisualDescendants().OfType<TextBlock>(), block => block.Name == "CustomNote" && block.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task ChoosingStrictAndAtOnceStandardAgainLeavesStandardInTheFile()
+    {
+        using var shell = new ShellHost();
+        var model = shell.Model.Settings;
+        await model.RefreshAsync();
+
+        // the second choice is made while the first save is still in flight: the saves run in order and the last choice is the one kept
+        using var gate = new ManualResetEventSlim(false);
+        shell.SettingsService.SaveGate = gate;
+        model.SelectedChoice = model.Choices[2];
+        model.SelectedChoice = model.Choices[1];
+        gate.Set();
+        await model.ChoiceSettledAsync();
+        Assert.Equal([StrictnessPreset.Strict, StrictnessPreset.Standard], shell.SettingsService.Saved);
+        Assert.Equal("Standard", model.SelectedChoice?.Label);
+        Assert.Equal(["Standard"], model.Columns.Where(column => column.IsInForce).Select(column => column.Name));
+        Assert.StartsWith("With Standard, ", model.Sentence, StringComparison.Ordinal);
     }
 
     [AvaloniaTheory]
     [InlineData("UpToDate", "Up to date. Checked today, {time}.", "Check now")]
+    [InlineData("LastChecked", "Last checked today, {time}.", "Check now")]
     [InlineData("NeverChecked", "Not checked yet.", "Check now")]
     [InlineData("Checking", "Checking for updates", "")]
     [InlineData("CouldNotCheck", "Could not check for updates. GitHub could not be reached.", "Try again")]
@@ -106,7 +135,8 @@ public sealed class SettingsScreenTests
         Assert.Equal(kind == UpdateStatusKind.SizeNotKnown, status.BarFraction < 0);
 
         // the status leads the page in one pane for every state but the quiet ones
-        Assert.Equal(kind is not (UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.Checking), status.LeadsOnePane);
+        Assert.Equal(kind is not (UpdateStatusKind.UpToDate or UpdateStatusKind.LastChecked or UpdateStatusKind.NeverChecked or UpdateStatusKind.Checking), status.LeadsOnePane);
+        Assert.Equal(kind is UpdateStatusKind.UpToDate or UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart, status.ShowsTick);
         await Finish(shell);
     }
 
@@ -117,8 +147,11 @@ public sealed class SettingsScreenTests
         shell.Record.LastCheckUtc = Samples.Now.UtcDateTime.AddHours(-3);
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
         var status = shell.Model.Settings.Status;
-        Assert.Equal(UpdateStatusKind.UpToDate, status.Kind);
-        Assert.StartsWith("Up to date. Checked ", status.Rest, StringComparison.Ordinal);
+
+        // a check of an earlier run claims nothing: no tick, and "Check now"
+        Assert.Equal(UpdateStatusKind.LastChecked, status.Kind);
+        Assert.StartsWith("Last checked today, ", status.Rest, StringComparison.Ordinal);
+        Assert.False(status.ShowsTick);
 
         // F5 on Settings is "Check now": it answers "Up to date" here, and the notice does not appear
         shell.Model.CurrentScreen = Screen.Settings;
@@ -142,6 +175,17 @@ public sealed class SettingsScreenTests
         await shell.Model.Updates.CheckAsync(false);
         host.Pump();
         Assert.True(shell.Model.Updates.IsNoticeVisible);
+
+        // a check asked for that fails while the update is known: the row keeps its words and its button and says so under them
+        shell.Updater.Result = new UpdateCheckResult { Status = UpdateCheckStatus.Failed, Problem = "GitHub could not be reached." };
+        await status.CheckNowCommand.ExecuteAsync(null);
+        Assert.Equal(UpdateStatusKind.Available, status.Kind);
+        Assert.Equal("9.0.0.0 is available. You have 1.0.0.0.", status.Lead + " " + status.Rest);
+        Assert.Equal("Could not check for updates. GitHub could not be reached.", status.Meta);
+        Assert.Equal([UpdateStatusButton.UpdateNow], status.Buttons);
+        shell.Updater.Result = FakeUpdater.Available("9.0.0.0", _notes);
+        await shell.Model.Updates.CheckAsync(false);
+        Assert.Equal(string.Empty, status.Meta);
         host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible)!.Command!.Execute(null);
         await WaitUntil(host, () => shell.Model.Settings.Notes.Lines.Count > 0 && host.Find<Button>(InSettings("UpdateNowButton")) != null);
         Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
@@ -190,6 +234,14 @@ public sealed class SettingsScreenTests
         Assert.True(notes.CanOpenReleasePage);
         notes.HideTheNotesCommand.Execute(null);
         Assert.True(notes.ShowsFolded);
+
+        // notes longer than the notice's limit are shown whole, so the items shown agree with the folded counts
+        var longList = string.Join("\n", Enumerable.Range(1, 60).Select(number => $"- Note number {number} says something that fills the line."));
+        shell.Updater.Result = FakeUpdater.Available("9.1.0.0", "### Everything\n\n" + longList);
+        await shell.Model.Updates.CheckAsync(false);
+        notes.ShowTheNotesCommand.Execute(null);
+        Assert.Equal("Everything, 60 notes", Assert.Single(notes.Headings).SpokenName);
+        Assert.Equal(60, notes.Lines.Count(line => line.IsItem));
     }
 
     [AvaloniaFact]
@@ -284,8 +336,13 @@ public sealed class SettingsScreenTests
         shell.Record.LastCheckUtc = kind == UpdateStatusKind.NeverChecked ? null : Samples.Now.UtcDateTime;
         switch(kind)
         {
-            case UpdateStatusKind.UpToDate:
+            case UpdateStatusKind.LastChecked:
             case UpdateStatusKind.NeverChecked:
+                return;
+            case UpdateStatusKind.UpToDate:
+                updater.Result = new UpdateCheckResult { Status = UpdateCheckStatus.UpToDate, Release = new ReleaseInfo { Version = new Version(1, 0, 0, 0) } };
+                await updates.CheckAsync(true);
+                updates.StatusText = null;
                 return;
             case UpdateStatusKind.Checking:
                 updater.HoldCheck = new TaskCompletionSource();

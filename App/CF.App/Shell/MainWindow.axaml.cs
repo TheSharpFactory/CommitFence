@@ -131,11 +131,28 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.F:
-                Model.ShowRules();
-                RulesScreen.FocusSearch();
+                OpenSearch();
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Ctrl+F goes to the search of the screen that has one beside it: Exemptions, or else Rules.
+    /// </summary>
+    private void OpenSearch()
+    {
+        if(Model == null)
+            return;
+
+        if(Model.CurrentScreen == Screen.Exemptions)
+        {
+            ExemptionsScreen.FocusSearch();
+            return;
+        }
+
+        Model.ShowRules();
+        RulesScreen.FocusSearch();
     }
 
     /// <summary>

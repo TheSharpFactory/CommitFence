@@ -1,0 +1,14 @@
+namespace CF.Core.Services;
+
+/// <summary>Finds the lines that set a rule aside in the last commit of a repository.</summary>
+public interface IExemptionService
+{
+    /// <summary>
+    /// Every exemption the language plug-ins read in the files of the last commit of the branch checked out in the
+    /// repository the folder belongs to: each with its file, line, rule, form and reason, and the lines around it from the
+    /// same commit. The working folder's files are never read. A repository with no commit gives a scan that says so.
+    /// </summary>
+    /// <exception cref="ExemptionScanException">The folder is not in a repository, or git cannot be asked.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    ExemptionScan Scan(string folder, CancellationToken cancellationToken);
+}

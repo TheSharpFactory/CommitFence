@@ -267,7 +267,58 @@ public sealed class ScreenshotTests
             window.Width = 1440;
             window.Height = 900;
             await ArchitecturePictures.SaveAsync(folder, theme);
+
+            await SaveExemptions(folder, theme);
         }
+    }
+
+    private static async Task SaveExemptions(string folder, string theme)
+    {
+        using var shell = new ShellHost(SettingsText.Exempted, [
+            RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
+            RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14),
+            RulesHost.FileRule("CA1051", "Do not declare visible instance fields", FileRuleState.On, Severity.Warn, 20),
+            RulesHost.FileRule("IDE0051", "Remove unused private members", FileRuleState.On, Severity.Warn, 26)
+        ]);
+        var window = new MainWindow
+        {
+            DataContext = shell.Model,
+            Width = 1440,
+            Height = 900,
+            RequestedThemeVariant = theme == "light" ? ThemeVariant.Light : ThemeVariant.Dark
+        };
+        using var host = new ViewHost(window);
+        var model = shell.Model.Exemptions;
+        shell.Model.CurrentScreen = Screen.Exemptions;
+        await model.ScanAsync();
+        host.Window.FocusManager?.Focus(null);
+        host.Pump();
+        host.Save(folder, $"exemptions-{theme}-1440.png");
+        window.Width = 760;
+        window.Height = 1300;
+        host.Pump();
+        host.Save(folder, $"exemptions-{theme}-760.png");
+        window.Width = 1440;
+        window.Height = 900;
+
+        // a rule chosen, then "Narrow the rule" on Rules
+        model.RuleRows.Single(row => row.RuleId == "TEAM010").ChooseCommand.Execute(null);
+        host.Pump();
+        host.Save(folder, $"exemptions-rule-{theme}-1440.png");
+        model.Chosen!.ActCommand.Execute(null);
+        host.Pump();
+        host.Save(folder, $"exemptions-narrow-landing-{theme}-1440.png");
+        shell.Model.Rules.CurrentPage!.BackToOriginCommand.Execute(null);
+        await model.ScanAsync();
+
+        // only the exemptions with no reason, then a commit with none and a scan that failed
+        model.ShowWithoutReasonCommand.Execute(null);
+        host.Pump();
+        host.Save(folder, $"exemptions-trouble-{theme}-1440.png");
+        shell.Exemptions.Answer = ExemptionSamples.None;
+        await model.ScanAsync();
+        host.Pump();
+        host.Save(folder, $"exemptions-empty-{theme}-1440.png");
     }
 
     private static ReviewResult ScopedPush()

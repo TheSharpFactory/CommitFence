@@ -8,10 +8,16 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed partial class StrictnessChoiceViewModel : ObservableObject
 {
-    public StrictnessChoiceViewModel(StrictnessPreset preset)
+    public StrictnessChoiceViewModel(StrictnessPreset preset, bool isEnabled = true)
     {
         Preset = preset;
+        IsEnabled = isEnabled;
     }
+
+    /// <summary>
+    /// Whether the segment can be chosen: the presets are off while the file holds a mapping of its own.
+    /// </summary>
+    public bool IsEnabled { get; }
 
     public StrictnessPreset Preset { get; }
 

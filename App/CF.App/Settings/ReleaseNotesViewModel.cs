@@ -13,8 +13,6 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed partial class ReleaseNotesViewModel : ObservableObject
 {
-    private const int _shownLength = 1500;
-
     private readonly UpdatesViewModel _updates;
     private readonly IProductInfoService _product;
 
@@ -89,11 +87,11 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The notes as shown, cut at 1500 characters.
+    /// The notes as shown: the whole of them, so that the items shown agree with the counts of the folded headings.
     /// </summary>
     public IReadOnlyList<NoteLineViewModel> Lines
     {
-        get { return ReleaseNotes.Lines(Markdown, _shownLength).Select(line => new NoteLineViewModel(line)).ToList(); }
+        get { return ReleaseNotes.Lines(Markdown, int.MaxValue).Select(line => new NoteLineViewModel(line)).ToList(); }
     }
 
     public bool ShowsFolded

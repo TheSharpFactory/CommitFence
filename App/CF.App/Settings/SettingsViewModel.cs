@@ -31,6 +31,9 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     private bool _showingChoice;
 
     private Task _choosing = Task.CompletedTask;
+
+    // the choices that have been made and not yet saved or refused: the table is drawn once the last of them has been
+    private int _choicesWaiting;
     private StrictnessReport? _report;
 
     public SettingsViewModel(CommitFenceServices services, OpenedFolder folder, UpdatesViewModel updates, bool? followsSystemMotion = null)
@@ -133,6 +136,14 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     }
 
     /// <summary>
+    /// Said under the choice while the file holds a mapping of its own: the presets are off until it is removed there.
+    /// </summary>
+    public string CustomNote
+    {
+        get { return IsCustom ? "This repository has a mapping of its own in commitfence.json. Remove it there to choose a preset." : string.Empty; }
+    }
+
+    /// <summary>
     /// Whether the "Reduce motion" switch stands (Linux and macOS); Windows says it itself and the row is text.
     /// </summary>
     public bool HasMotionSwitch
@@ -210,7 +221,25 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         if(_showingChoice || value == null)
             return;
 
-        _choosing = ChooseAsync(value);
+        _choicesWaiting++;
+        _choosing = ChooseAfterAsync(_choosing, value);
+    }
+
+    /// <summary>
+    /// The choices are saved one after the other, in the order they were made, each against what the file says once the one before is
+    /// in: the last choice is the one left in the file.
+    /// </summary>
+    private async Task ChooseAfterAsync(Task before, StrictnessChoiceViewModel choice)
+    {
+        await before;
+        try
+        {
+            await ChooseAsync(choice);
+        }
+        finally
+        {
+            _choicesWaiting--;
+        }
     }
 
     /// <summary>
@@ -243,7 +272,11 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
             BannerText = exception.Message;
         }
 
-        ShowReport(await ReadReportAsync());
+        var saved = await ReadReportAsync();
+        if(_choicesWaiting > 1)
+            _report = saved;
+        else
+            ShowReport(saved);
     }
 
     /// <summary>
@@ -302,7 +335,8 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         if(report.Current.Preset == StrictnessPreset.Custom)
             presets.Add(StrictnessPreset.Custom);
 
-        Choices = presets.Select(preset => new StrictnessChoiceViewModel(preset)).ToList();
+        var custom = report.Current.Preset == StrictnessPreset.Custom;
+        Choices = presets.Select(preset => new StrictnessChoiceViewModel(preset, preset == StrictnessPreset.Custom || !custom)).ToList();
         SelectedChoice = Choices.Single(choice => choice.Preset == report.Current.Preset);
         Columns = report.Columns.Select(preset => new StrictnessColumnViewModel(preset.ToString(), preset == report.Current.Preset)).ToList();
         Rows = report.Rows.Select(row => new StrictnessRowViewModel(row.Word, row.Effects.Select((effect, column) => new StrictnessCellViewModel(effect, report.Columns[column] == report.Current.Preset)).ToList())).ToList();

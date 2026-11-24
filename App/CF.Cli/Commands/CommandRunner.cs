@@ -34,6 +34,7 @@ internal sealed class CommandRunner
     private readonly ISettingsService? _settings;
     private readonly IStructureService? _structure;
     private readonly IClock? _clock;
+    private readonly IExemptionService? _exemptions;
     private readonly CommandEnvironment _environment;
     private readonly string _programPath;
     private readonly string _currentFolder;
@@ -41,7 +42,7 @@ internal sealed class CommandRunner
     private readonly TextWriter _error;
     private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
 
-    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, IClock? clock = null)
+    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, IClock? clock = null, IExemptionService? exemptions = null)
     {
         _productInfo = productInfo;
         _ruleService = ruleService;
@@ -52,6 +53,7 @@ internal sealed class CommandRunner
         _settings = settings;
         _structure = structure;
         _clock = clock;
+        _exemptions = exemptions;
         _environment = environment;
         _currentFolder = environment.CurrentFolder;
         _programPath = environment.ProgramPath;
@@ -87,6 +89,7 @@ internal sealed class CommandRunner
             ["rules"] = args => new RulesRunner(_ruleService, _environment).Run(args),
             ["settings"] = args => new SettingsCommand(_settings ?? throw new InvalidOperationException("Settings is not configured."), _environment).Run(args),
             ["structure"] = args => new StructureCommand(_structure ?? throw new InvalidOperationException("Structure is not configured."), _clock!, _environment).Run(args),
+            ["exemptions"] = args => new ExemptionsCommand(_exemptions ?? throw new InvalidOperationException("Exemptions is not configured."), _environment).Run(args),
             [ReviewCommandName] = RunReview
         };
     }

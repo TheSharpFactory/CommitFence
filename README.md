@@ -77,6 +77,7 @@ of the push.
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
 | `commitfence review --files <path>...` | Reviews the named files |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
+| `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence update [--check]` | Installs the newest release; `--check` only says whether there is one |
 | `commitfence --version`, `--help` | The version and the usage |
 

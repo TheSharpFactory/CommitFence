@@ -1,4 +1,5 @@
 using CF.Core.Findings;
+using CF.Core.Prompts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -22,8 +23,9 @@ internal sealed partial class FindingViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasCode))]
     public partial IReadOnlyList<CodeLineViewModel> Lines { get; set; } = new List<CodeLineViewModel>();
 
-    public FindingViewModel(Finding finding, RuleInfo rule, string? content, bool startsOpen, Action<string> openRule, bool isFolderReview)
+    public FindingViewModel(Finding finding, RuleInfo rule, string? content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard?> clipboard)
     {
+        Copy = new CopyButtonViewModel("Copy as a prompt", () => AgentPrompt.ForFinding(finding, rule.Prompt, content), clipboard);
         IsFolderReview = isFolderReview;
         _finding = finding;
         _rule = rule;
@@ -31,6 +33,11 @@ internal sealed partial class FindingViewModel : ObservableObject
         _openRule = openRule;
         IsOpen = startsOpen;
     }
+
+    /// <summary>
+    /// The button that puts the prompt for this finding on the clipboard.
+    /// </summary>
+    public CopyButtonViewModel Copy { get; }
 
     public bool IsBlock
     {

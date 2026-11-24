@@ -56,6 +56,19 @@ public sealed class ScreenshotTests
             Assert.Equal(VerdictKind.Refused, shell.Model.Review.Verdict.Kind);
             host.Save(folder, $"review-{theme}-1440x900.png");
 
+            // the same, right after a click on the two buttons that copy a prompt: both read "Copied", and at 760 wide
+            var openFinding = shell.Model.Review.FileGroups.SelectMany(group => group.Findings).First(finding => finding.IsOpen);
+            await openFinding.Copy.CopyCommand.ExecuteAsync(null);
+            await shell.Model.Review.CopyAll.CopyCommand.ExecuteAsync(null);
+            Assert.True(openFinding.Copy.IsCopied && shell.Model.Review.CopyAll.IsCopied);
+            host.Pump();
+            host.Save(folder, $"review-copied-{theme}-1440x900.png");
+            window.Width = 760;
+            host.Pump();
+            host.Save(folder, $"review-copied-{theme}-760x900.png");
+            window.Width = 1440;
+            host.Pump();
+
             // the notice of a newer version, over the screen
             shell.Model.ShowRules();
             shell.Updater.Result = FakeUpdater.Available("1.1.0.0", "The first update.\n\n### What's new\n\n- Automatic updates. The program looks for a newer release.\n- The command line comes with the app.\n\n### Downloads\n\n| a | b |");

@@ -22,11 +22,15 @@ internal sealed class CommandRunner
     /// </summary>
     internal const string UpdateCommandName = "update";
 
+    /// <summary>The name of the command that checks readiness for pushes.</summary>
+    internal const string DoctorCommandName = "doctor";
+
     private readonly IProductInfoService _productInfo;
     private readonly IRuleService _ruleService;
     private readonly IReviewService _reviewService;
     private readonly ISetupService _setupService;
     private readonly IUpdater _updater;
+    private readonly IDoctorService? _doctor;
     private readonly CommandEnvironment _environment;
     private readonly string _programPath;
     private readonly string _currentFolder;
@@ -34,13 +38,14 @@ internal sealed class CommandRunner
     private readonly TextWriter _error;
     private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
 
-    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment)
+    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService? doctor = null)
     {
         _productInfo = productInfo;
         _ruleService = ruleService;
         _reviewService = reviewService;
         _setupService = setupService;
         _updater = updater;
+        _doctor = doctor;
         _environment = environment;
         _currentFolder = environment.CurrentFolder;
         _programPath = environment.ProgramPath;
@@ -69,6 +74,7 @@ internal sealed class CommandRunner
             ["-h"] = Alone(ShowUsage),
             ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
             ["init"] = Alone(RunInit),
+            [DoctorCommandName] = Alone(RunDoctor),
             ["install"] = RunInstall,
             [UpdateCommandName] = RunUpdate,
             ["catalog"] = RunCatalog,
@@ -148,6 +154,11 @@ internal sealed class CommandRunner
             return Fail("update takes only --check." + Environment.NewLine + UsageText.Text);
 
         return new UpdateCommand(_updater, _output, _error, checkOnly).Run();
+    }
+
+    private ExitCode RunDoctor()
+    {
+        return new DoctorCommand(_doctor ?? throw new InvalidOperationException("Doctor is not configured."), _output).Run(_currentFolder);
     }
 
     private ExitCode RunInit()

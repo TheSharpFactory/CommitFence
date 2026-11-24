@@ -32,10 +32,12 @@ public static class CompositionRoot
             new CSharpLanguage(processRunner, fileSystem, dataFolder)
         };
         var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages);
-        var review = CreateReviewService(parts, languages, new SettingsFile(fileSystem, new SettingsReader(languages)));
+        var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
+        var review = CreateReviewService(parts, languages, settingsFile);
         var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem);
 
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()));
+        var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
+        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor);
     }
 
     /// <summary>

@@ -131,8 +131,16 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.F:
-                Model.ShowRules();
-                RulesScreen.FocusSearch();
+                if(Model.CurrentScreen == Screen.Exemptions)
+                {
+                    ExemptionsScreen.FocusSearch();
+                }
+                else
+                {
+                    Model.ShowRules();
+                    RulesScreen.FocusSearch();
+                }
+
                 e.Handled = true;
                 break;
         }

@@ -66,6 +66,13 @@ public sealed class ExemptionCounts
         }
     }
 
+    /// <summary>"7 lines set TEAM010 aside, in 3 files": the summary while one rule is chosen.</summary>
+    public string SummaryOfRule(string ruleId)
+    {
+        var verb = Lines == 1 ? "sets" : "set";
+        return $"{Number(Lines)} {Plural(Lines, "line")} {verb} {ruleId} aside, in {Number(Files.Count)} {Plural(Files.Count, "file")}";
+    }
+
     /// <summary>"2 have no reason" ("1 has no reason"); empty when every one gives a reason.</summary>
     public string WithoutReasonButton
     {
@@ -90,11 +97,11 @@ public sealed class ExemptionCounts
     /// "7 lines set it aside, 5 of them in Dependencies/CF.Adapters/Updates." for the exemptions of one rule, with the deepest folder
     /// that holds more than half of them named when there is one. The subject is "it" or "this rule".
     /// </summary>
-    public static string SetAside(IReadOnlyList<ExemptionEntry> ofOneRule, string subject)
+    public static string SetAside(IReadOnlyList<ExemptionEntry> ofOneRule, string subject, bool namesFolder = true)
     {
         var count = ofOneRule.Count;
         var sentence = $"{Number(count)} {Plural(count, "line")} {(count == 1 ? "sets" : "set")} {subject} aside";
-        var folder = count > 1 ? DeepestMajorityFolder(ofOneRule) : null;
+        var folder = namesFolder && count > 1 ? DeepestMajorityFolder(ofOneRule) : null;
         if(folder == null)
             return sentence + ".";
 

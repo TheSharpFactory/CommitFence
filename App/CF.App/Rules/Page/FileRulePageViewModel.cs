@@ -167,7 +167,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
 
     public FilePlaceViewModel? FirstPlace
     {
-        get { return Places.FirstOrDefault(); }
+        get { return Places.Count > 0 ? Places[0] : null; }
     }
 
     public string LinesSpokenName
@@ -186,7 +186,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Places.FirstOrDefault()?.Lines ?? [];
+            return Places.Count > 0 ? Places[0].Lines : [];
         }
     }
 

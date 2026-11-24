@@ -340,9 +340,9 @@ public sealed class RulesScreenTests
         using var host = new RulesHost(fileRules: [RulesHost.ScopedRule()]);
         await host.Loaded;
         var row = Assert.Single(host.Model.Items.OfType<FileRuleRowViewModel>());
-        Assert.Equal(new[] { "Warns for tests/**/*.cs, line 18", "Off for **/Generated/*.cs, line 21, and *.Designer.cs, line 24" }, row.ExceptionLines.Select(line => line.Text));
+        Assert.Equal(new List<string> { "Warns for tests/**/*.cs, line 18", "Off for **/Generated/*.cs, line 21, and *.Designer.cs, line 24" }, row.ExceptionLines.Select(line => line.Text));
         host.Model.SelectedItem = row;
-        Assert.Equal(new[] { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FilePage.Places.Select(place => place.ButtonText));
+        Assert.Equal(new List<string> { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FilePage.Places.Select(place => place.ButtonText));
         var opened = 0;
         host.Model.OpenLineRequested += (_, line) => opened = line;
         host.Model.FilePage.Places[1].OpenCommand.Execute(null);

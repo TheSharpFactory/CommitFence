@@ -134,7 +134,7 @@ internal sealed partial class RulesViewModel
 
     private static bool PassesFile(RuleFilter filter, FileRule rule)
     {
-        var place = rule.Main ?? rule.Exceptions.FirstOrDefault();
+        var place = rule.Main ?? (rule.Exceptions.Count > 0 ? rule.Exceptions[0] : null);
         return filter switch
         {
             RuleFilter.All => true,

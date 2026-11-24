@@ -116,12 +116,12 @@ public sealed class FileRulesTests
         var detail = fixture.Commands.Run("rules", "show", "ZZ1000");
         Assert.Equal(ExitCode.Passed, list.ExitCode);
         Assert.Equal(ExitCode.Passed, detail.ExitCode);
-        Assert.Equal(new[]
+        Assert.Equal(new List<string>
         {
             ".editorconfig: 1 rules", "ZZ1000  on              blocks  line 2",
             "        warns for tests/*.cs, line 4", "        off for *.g.cs, line 6"
         }, list.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).TakeLast(4));
-        Assert.Equal(new[]
+        Assert.Equal(new List<string>
         {
             "ZZ1000", "  setting:  'error'", "  severity: block",
             "  status:   blocks for all C# files, 2 exceptions, applied by the build",

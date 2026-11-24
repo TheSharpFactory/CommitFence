@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- the generated code of the one call into Windows (EnvironmentBroadcast) needs it -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CF.Core\CF.Core.csproj" />
+  </ItemGroup>
+
+</Project>

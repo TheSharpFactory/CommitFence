@@ -98,7 +98,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _undoTimer.Tick += OnUndoTimeUp;
         _customHeading = new GroupHeadingViewModel(GroupSource.Custom, _customName, _customNote, "written here", Rebuild);
         _fileHeading = new GroupHeadingViewModel(GroupSource.EditorConfig, _fileGroupName, _readingNote, "on and off set in the file", Rebuild, OpenEditorConfig) { ShowsCount = false };
-        FilePage = new FileRulePageViewModel(OpenEditorConfig);
+        FilePage = new FileRulePageViewModel(OpenEditorConfigLine);
         Filters = new List<FilterSegmentViewModel>
         {
             new FilterSegmentViewModel(RuleFilter.All, "All"),

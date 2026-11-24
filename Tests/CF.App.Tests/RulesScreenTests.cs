@@ -335,6 +335,21 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public async Task ScopedRowAndPageDescribeEachPlace()
+    {
+        using var host = new RulesHost(fileRules: [RulesHost.ScopedRule()]);
+        await host.Loaded;
+        var row = Assert.Single(host.Model.Items.OfType<FileRuleRowViewModel>());
+        Assert.Equal(new[] { "Warns for tests/**/*.cs, line 18", "Off for **/Generated/*.cs, line 21, and *.Designer.cs, line 24" }, row.ExceptionLines.Select(line => line.Text));
+        host.Model.SelectedItem = row;
+        Assert.Equal(new[] { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FilePage.Places.Select(place => place.ButtonText));
+        var opened = 0;
+        host.Model.OpenLineRequested += (_, line) => opened = line;
+        host.Model.FilePage.Places[1].OpenCommand.Execute(null);
+        Assert.Equal(18, opened);
+    }
+
+    [AvaloniaFact]
     public async Task FileRulePageTracksTheSourceAndOpensTheRightFile()
     {
         var rule = RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4);
@@ -342,7 +357,7 @@ public sealed class RulesScreenTests
         await host.Loaded;
         var model = host.Model;
         var opened = new List<string>();
-        model.OpenFileRequested += opened.Add;
+        model.OpenLineRequested += (path, line) => opened.Add($"{path}:{line}");
         var row = Assert.Single(model.Items.OfType<FileRuleRowViewModel>());
 
         model.SelectedItem = row;
@@ -355,7 +370,7 @@ public sealed class RulesScreenTests
         Assert.Equal("Blocks", Assert.Single(model.FilePage.Settings, setting => setting.IsCurrent).EffectWord);
 
         row.OpenFileCommand.Execute(null);
-        Assert.Equal(Path.Combine(host.RepositoryPath, ".editorconfig"), Assert.Single(opened));
+        Assert.Equal(Path.Combine(host.RepositoryPath, ".editorconfig") + ":4", Assert.Single(opened));
 
         // the product does not change that file: the row has no command but the one that opens it, and a change asked for anyway is refused
         var commands = typeof(FileRuleRowViewModel).GetProperties().Where(property => typeof(ICommand).IsAssignableFrom(property.PropertyType)).Select(property => property.Name);

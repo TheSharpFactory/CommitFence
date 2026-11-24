@@ -200,6 +200,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     public event Action<string>? OpenFileRequested;
 
+    public event Action<string, int>? OpenLineRequested;
+
+    private void OpenConfigLine(int line)
+    {
+        var folder = Path.GetDirectoryName(_folder.SettingsPath) ?? string.Empty;
+        OpenLineRequested?.Invoke(Path.Combine(folder, ".editorconfig"), line);
+    }
+
     /// <summary>
     /// Raised when the picker asks for the system's own dialog: true for a folder, false for a project file. The view answers with
     /// <see cref="UseTarget" />.
@@ -923,7 +931,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             if(isTeam && team.TryGetValue(finding.RuleId, out var definition))
                 infos[finding.RuleId] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition), PromptRule.Of(definition));
             else if(!isTeam && file.TryGetValue(finding.RuleId, out var fileRule))
-                infos[finding.RuleId] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule));
+                infos[finding.RuleId] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule), fileRule);
             else
                 infos[finding.RuleId] = new RuleInfo(finding.Source, string.Empty, false, null);
         }
@@ -1035,7 +1043,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var findings = onlyRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == onlyRule).ToList();
         foreach(var byFile in findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
-            var models = byFile.Select(finding => new FindingViewModel(finding, rules[finding.RuleId], ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block, _showRule, isFolder, () => Clipboard)).ToList();
+            var models = byFile.Select(finding => new FindingViewModel(finding, rules[finding.RuleId], ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block, _showRule, isFolder, () => Clipboard, OpenConfigLine)).ToList();
             groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
         }
 
@@ -1127,7 +1135,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var rows = new List<RuleRowViewModel>();
         foreach(var count in counts)
         {
-            var isBlock = result.Findings.First(finding => finding.RuleId == count.RuleId).Severity == Severity.Block;
+            var isBlock = result.Findings.Any(finding => finding.RuleId == count.RuleId && finding.Severity == Severity.Block);
             var title = rules.TryGetValue(count.RuleId, out var info) && info.Title.Length > 0 ? info.Title : count.RuleId;
             rows.Add(new RuleRowViewModel(count.RuleId, title, count.Count, isBlock, (double)count.Count / most, hasBars, ChooseRule));
         }

@@ -12,6 +12,9 @@
        column and the panel of the push's files, which stays in view; under 1304 it is one column of at most 760 with the panel
        as one line. A folder is not reviewed yet: its segment is drawn and disabled. -->
   <UserControl.Styles>
+    <Style Selector="Run.scope.pattern">
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"/>
+    </Style>
 
     <Style Selector="review|ReviewView Border.pagerow">
       <Setter Property="Padding" Value="32,0,20,0"/>
@@ -593,7 +596,9 @@
                       </Grid>
                     </Button>
                     <StackPanel Classes="findingbody" Classes.folder="{Binding IsFolderReview}" IsVisible="{Binding IsOpen}">
-                      <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" Text="{Binding SourceLine}"/>
+                      <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" AutomationProperties.Name="{Binding SourceLine}">
+                        <Run Text="{Binding SourcePrefix}"/><Run Classes="scope" Classes.pattern="{Binding IsScoped}" Text="{Binding SourceScope}"/><Run Text="{Binding SourceSuffix}"/>
+                      </TextBlock>
                       <review:SentencePieces Pieces="{Binding Sentence}" IsVisible="{Binding HasSentence}" Margin="0,8,0,0"/>
                       <Border IsVisible="{Binding HasCode}" Margin="0,12,0,0" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource line}"
                               Padding="0,8" ClipToBounds="True" Background="{DynamicResource page}">
@@ -612,9 +617,9 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </Border>
-                    <Grid ColumnDefinitions="Auto,*" Margin="0,16,0,0">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,16,0,0" IsVisible="{Binding !HasSetting}">
                       <review:CopyButton DataContext="{Binding Copy}" HorizontalAlignment="Left"/>
-                      <Button Grid.Column="1" Classes="cf outlined" HorizontalAlignment="Right" IsVisible="{Binding CanOpenRule}"
+                        <Button Grid.Column="1" Classes="cf outlined" HorizontalAlignment="Right" IsVisible="{Binding CanOpenRule}"
                               Command="{Binding OpenRuleCommand}" AutomationProperties.Name="Open the rule">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                           <parts:Icon Data="{StaticResource i-rules}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
@@ -622,6 +627,27 @@
                         </StackPanel>
                       </Button>
                     </Grid>
+                    <WrapPanel IsVisible="{Binding HasSetting}" Margin="0,16,0,0" ItemSpacing="8" LineSpacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock IsVisible="{Binding HasSetting}" VerticalAlignment="Center" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="No automatic fix."/>
+                        <review:CopyButton DataContext="{Binding Copy}"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Classes="cf outlined" Command="{Binding OpenLineCommand}" IsVisible="{Binding HasSetting}" AutomationProperties.Name="{Binding OpenLineText}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <parts:Icon Data="{StaticResource i-open}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                            <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding OpenLineText}"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="cf outlined" HorizontalAlignment="Right" IsVisible="{Binding CanOpenRule}"
+                              Command="{Binding OpenRuleCommand}" AutomationProperties.Name="Open the rule">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <parts:Icon Data="{StaticResource i-rules}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                          <TextBlock Theme="{StaticResource type-body-strong}" Text="Open the rule"/>
+                        </StackPanel>
+                      </Button>
+                      </StackPanel>
+                    </WrapPanel>
                   </StackPanel>
                 </StackPanel>
               </Border>

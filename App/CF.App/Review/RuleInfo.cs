@@ -1,3 +1,4 @@
+using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Prompts;
 
@@ -11,14 +12,17 @@ internal sealed class RuleInfo
 {
     private static readonly List<SentencePieceViewModel> _noSentence = new List<SentencePieceViewModel>();
 
-    public RuleInfo(FindingSource source, string title, bool canOpen, IReadOnlyList<SentencePieceViewModel>? sentence, PromptRule? prompt = null)
+    public RuleInfo(FindingSource source, string title, bool canOpen, IReadOnlyList<SentencePieceViewModel>? sentence, PromptRule? prompt = null, FileRule? fileRule = null)
     {
+        FileRule = fileRule;
         Source = source;
         Title = title;
         CanOpen = canOpen;
         Sentence = sentence ?? _noSentence;
         Prompt = prompt;
     }
+
+    public FileRule? FileRule { get; }
 
     public FindingSource Source { get; }
 

@@ -76,6 +76,7 @@ internal sealed partial class ReviewView : UserControl
         {
             _model.FileRevealRequested -= OnFileRevealRequested;
             _model.OpenFileRequested -= OnOpenFileRequested;
+            _model.OpenLineRequested -= OnOpenLineRequested;
             _model.ChooseRequested -= OnChooseRequested;
         }
 
@@ -87,6 +88,7 @@ internal sealed partial class ReviewView : UserControl
         {
             _model.FileRevealRequested += OnFileRevealRequested;
             _model.OpenFileRequested += OnOpenFileRequested;
+            _model.OpenLineRequested += OnOpenLineRequested;
             _model.ChooseRequested += OnChooseRequested;
             _ = _model.RefreshAsync();
         }
@@ -194,6 +196,13 @@ internal sealed partial class ReviewView : UserControl
             Scroller.Offset = new Vector(0, Math.Max(0, Scroller.Offset.Y + top.Value.Y));
     }
 
+    private async void OnOpenLineRequested(string path, int line)
+    {
+        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        if(launcher != null)
+            await Parts.SourceFileLauncher.OpenAsync(launcher, path, line);
+    }
+
     private async void OnOpenFileRequested(string path)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
@@ -235,7 +244,7 @@ internal sealed partial class ReviewView : UserControl
     public void FocusRunButton()
     {
         var button = RunButton.IsEffectivelyVisible ? RunButton : BlockRunButton;
-        button.Focus(Avalonia.Input.NavigationMethod.Tab);
+        button.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>

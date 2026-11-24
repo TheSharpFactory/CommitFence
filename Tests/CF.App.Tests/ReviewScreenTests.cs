@@ -163,6 +163,24 @@ public sealed class ReviewScreenTests
     }
 
     [AvaloniaFact]
+    public async Task FindingNamesItsScopedSourceAndOpensThatLine()
+    {
+        using var host = new ShellHost(fileRules: [RulesHost.ScopedRule()]);
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked,
+            [Samples.Finding("tests/Unit/C.cs", 9, "IDE0055", Severity.Warn, source: FindingSource.EditorConfig)], [Samples.Reviewed("tests/Unit/C.cs")]);
+        host.Model.ShowReview();
+        await host.Model.Review.RunCommand.ExecuteAsync(null);
+        var finding = Assert.Single(Assert.Single(host.Model.Review.FileGroups).Findings);
+        Assert.Equal("Warns", finding.EffectWord);
+        Assert.Equal("From .editorconfig, set for tests/**/*.cs on line 18. It only warns, so it does not stop this push.", finding.SourceLine);
+        Assert.Equal("Open .editorconfig at line 18", finding.OpenLineText);
+        var opened = 0;
+        host.Model.Review.OpenLineRequested += (_, line) => opened = line;
+        finding.OpenLineCommand.Execute(null);
+        Assert.Equal(18, opened);
+    }
+
+    [AvaloniaFact]
     public async Task RunningReviewAcceptsOnlyOneRun()
     {
         using var host = new ReviewHost();

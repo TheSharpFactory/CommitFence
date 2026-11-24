@@ -1,6 +1,8 @@
 using CF.Adapters.Machine;
+using CF.Core.Code;
 using CF.Core.Review;
 using CF.Languages.CSharp.EditorConfig;
+using CF.Languages.CSharp.Toolchain;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -81,6 +83,67 @@ public sealed class FileRulesTests
     }
 
     [Theory]
+    [InlineData("*.cs:error,tests/*.cs:warning", 2, "4")]
+    [InlineData("*.cs:error,tests/*.cs:warning,*.g.cs:none,*.old.cs:none", 2, "4,6,8")]
+    [InlineData("*.cs:none,tests/*.cs:error", 2, "4")]
+    [InlineData("tests/*.cs:suggestion", null, "2")]
+    [InlineData("*.cs:error,tests/*.cs:error", 2, "")]
+    public void ScopedSettingsKeepTheMainAndApplicableExceptions(string settings, int? main, string exceptions)
+    {
+        using var fixture = new RulesFixture(_settings);
+        var rule = ScopedRule(fixture, settings);
+        Assert.Equal(main, rule.Line);
+        Assert.Equal(exceptions, string.Join(",", rule.Exceptions.Select(place => place.Line)));
+    }
+
+    [Fact]
+    public void LastMatchingPlaceDecidesThePath()
+    {
+        using var fixture = new RulesFixture(_settings);
+        var rule = ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:error");
+        Assert.Equal(2, rule.ForPath("src/C.cs")?.Line);
+        Assert.Equal(4, rule.ForPath("tests/C.cs")?.Line);
+        Assert.Equal(6, rule.ForPath("tests/C.g.cs")?.Line);
+    }
+
+    [Fact]
+    public void CommandsDescribeEachPlaceInTheFile()
+    {
+        using var sdk = new FakeSdk();
+        using var fixture = new RulesFixture(_settings, sdk.Runner(false));
+        ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
+        var list = fixture.Commands.Run("rules", "list");
+        var detail = fixture.Commands.Run("rules", "show", "ZZ1000");
+        Assert.Equal(ExitCode.Passed, list.ExitCode);
+        Assert.Equal(ExitCode.Passed, detail.ExitCode);
+        Assert.Equal(new[]
+        {
+            ".editorconfig: 1 rules", "ZZ1000  on              blocks  line 2",
+            "        warns for tests/*.cs, line 4", "        off for *.g.cs, line 6"
+        }, list.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).TakeLast(4));
+        Assert.Equal(new[]
+        {
+            "ZZ1000", "  setting:  'error'", "  severity: block",
+            "  status:   blocks for all C# files, 2 exceptions, applied by the build",
+            "  file:     .editorconfig, line 2",
+            "  source:   set in .editorconfig; the product does not change that file",
+            "  lines:    3 lines set this rule; a later line overrides an earlier one",
+            "            blocks for all C# files, line 2 ('error')",
+            "            warns for tests/*.cs, line 4 ('warning')",
+            "            off for *.g.cs, line 6 ('none')"
+        }, detail.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static FileRule ScopedRule(RulesFixture fixture, string settings)
+    {
+        fixture.Write(".editorconfig", string.Join("\n", settings.Split(',').Select(pair => pair.Split(':')).Select(parts => $"[{parts[0]}]\ndotnet_diagnostic.ZZ1000.severity = {parts[1]}")));
+        fixture.Write("tests/C.g.cs", string.Empty);
+        fixture.Write("tests/C.old.cs", string.Empty);
+        var reader = new EditorConfigRules(new SystemFileSystem(), new DotnetTool(new FakeDotnet(TestPaths.Temp)));
+        return Assert.Single(reader.Read(fixture.Folder).Rules);
+    }
+
+    [Theory]
     [MemberData(nameof(Sdks))]
     public void ListingUsesTheLastApplicableSettingAndBestAvailableTitle(bool isSdkAvailable)
     {
@@ -95,7 +158,7 @@ public sealed class FileRulesTests
             var lines = result.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
             Assert.StartsWith("TEAM010", lines[0], StringComparison.Ordinal);
             Assert.Contains(".editorconfig: 9 rules", lines);
-            var ids = lines.Where(line => line.Contains("  line ", StringComparison.Ordinal) && !line.StartsWith("TEAM010", StringComparison.Ordinal)).Select(line => line.Split(' ')[0]).ToList();
+            var ids = lines.Where(line => line.Length > 0 && char.IsLetter(line[0]) && !line.StartsWith("TEAM010", StringComparison.Ordinal)).Select(line => line.Split(' ')[0]).ToList();
             Assert.Equal(new[] { "CA1000", "CA1052", "IDE0005", "ZZ1002", "ZZ1003", "ZZ1004", "ZZ1005", "ZZ1007", "ca1050" }, ids);
 
             // a section that matches no file, or no file of the repository, lists nothing; the later of two sections and of two lines wins, with its own line
@@ -103,7 +166,7 @@ public sealed class FileRulesTests
             Assert.DoesNotContain("ZZ1006", result.Output, StringComparison.Ordinal);
             AssertLine(result.Output, "CA1000", "on", "blocks", $"line {LineOf("CA1000", 2)}");
             AssertLine(result.Output, "ZZ1007", "on", "blocks", $"line {LineOf("ZZ1007", 2)}");
-            AssertLine(result.Output, "ZZ1005", "blocks");
+            AssertLine(result.Output, "ZZ1005", "not set");
             AssertLine(result.Output, "ca1050", "blocks");
             AssertLine(result.Output, "CA1052", "off");
             AssertLine(result.Output, "IDE0005", "warns");

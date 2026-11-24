@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using CF.App.Review;
+using CF.App.Rules;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Core.Code;
@@ -29,6 +30,7 @@ public sealed class ScreenshotTests
         {
             var fileRules = new[]
             {
+                RulesHost.ScopedRule(),
                 RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
                 RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
                 RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "silent")
@@ -50,6 +52,17 @@ public sealed class ScreenshotTests
             Assert.NotNull(shell.Model.Rules.SelectedRule);
             host.Save(folder, $"rules-{theme}-1440x900.png");
 
+            shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == "IDE0055");
+            host.Pump();
+            host.Save(folder, $"rules-places-{theme}-1440.png");
+            window.Width = 760;
+            host.Pump();
+            host.Save(folder, $"rules-places-{theme}-760.png");
+            shell.Model.Rules.OpenSelectedRule();
+            host.Save(folder, $"rule-page-{theme}-760.png");
+            window.Width = 1440;
+            host.Pump();
+
             // Review, after a push the review refused
             shell.Model.ShowReview();
             await shell.Model.Review.RunCommand.ExecuteAsync(null);
@@ -69,6 +82,22 @@ public sealed class ScreenshotTests
             window.Width = 1440;
             host.Pump();
 
+            shell.Review.Result = _ => ScopedPush();
+            await shell.Model.Review.RunCommand.ExecuteAsync(null);
+            foreach(var group in shell.Model.Review.FileGroups)
+            {
+                group.IsOpen = true;
+                foreach(var finding in group.Findings)
+                    finding.IsOpen = true;
+            }
+
+            window.Height = 1180;
+            host.Save(folder, $"review-places-{theme}-1440.png");
+            window.Width = 760;
+            window.Height = 1500;
+            host.Save(folder, $"review-places-{theme}-760.png");
+            window.Width = 1440;
+            window.Height = 900;
             // the notice of a newer version, over the screen
             shell.Model.ShowRules();
             shell.Updater.Result = FakeUpdater.Available("1.1.0.0", "The first update.\n\n### What's new\n\n- Automatic updates. The program looks for a newer release.\n- The command line comes with the app.\n\n### Downloads\n\n| a | b |");
@@ -76,6 +105,23 @@ public sealed class ScreenshotTests
             Assert.True(shell.Model.Updates.CanUpdate);
             host.Save(folder, $"update-{theme}-1440x900.png");
         }
+    }
+
+    private static ReviewResult ScopedPush()
+    {
+        const string source = "src/Billing/InvoiceTotals.cs";
+        const string test = "tests/Billing/InvoiceTests.cs";
+        var findings = new[]
+        {
+            Samples.Finding(source, 4, "IDE0055", Severity.Block, "Fix formatting", FindingSource.EditorConfig),
+            Samples.Finding(test, 4, "IDE0055", Severity.Warn, "Fix formatting", FindingSource.EditorConfig)
+        };
+        var files = new Dictionary<string, string>
+        {
+            [source] = "class InvoiceTotals\n{\n    public int Sum(int x, int y)\n    { return x+y; }\n}\n",
+            [test] = "class InvoiceTests\n{\n    void Check()\n    { var sum=new InvoiceTotals().Sum(1, 2); }\n}\n"
+        };
+        return Samples.Result(ReviewOutcome.Blocked, findings, [Samples.Reviewed(source), Samples.Reviewed(test)], files);
     }
 
     private static ReviewResult RefusedPush()

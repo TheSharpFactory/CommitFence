@@ -24,6 +24,10 @@ internal sealed partial class UpdateNoticeView : UserControl
     private UpdatesViewModel? _model;
     private CancellationTokenSource? _moving;
 
+    // whether the notice is shown as far as the arrival and the leaving know: a download raises the notice's properties on every percent,
+    // and only a change between shown and hidden may move it
+    private bool _isShown;
+
     public UpdateNoticeView()
     {
         InitializeComponent();
@@ -38,6 +42,11 @@ internal sealed partial class UpdateNoticeView : UserControl
     /// </summary>
     public bool IsOnePane { get; private set; }
 
+    /// <summary>
+    /// How many times the notice has begun its arrival.
+    /// </summary>
+    public int Arrivals { get; private set; }
+
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if(_model != null)
@@ -49,15 +58,17 @@ internal sealed partial class UpdateNoticeView : UserControl
 
         StopMoving();
         Slot.Height = double.NaN;
-        IsVisible = _model?.IsNoticeVisible ?? false;
+        _isShown = _model?.IsNoticeVisible ?? false;
+        IsVisible = _isShown;
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if(e.PropertyName != nameof(UpdatesViewModel.IsNoticeVisible) || _model == null)
+        if(e.PropertyName != nameof(UpdatesViewModel.IsNoticeVisible) || _model == null || _model.IsNoticeVisible == _isShown)
             return;
 
-        if(_model.IsNoticeVisible)
+        _isShown = _model.IsNoticeVisible;
+        if(_isShown)
             Arrive();
         else
             Leave();
@@ -75,6 +86,7 @@ internal sealed partial class UpdateNoticeView : UserControl
     private void Arrive()
     {
         StopMoving();
+        Arrivals++;
         IsVisible = true;
         if(Motion.IsReduced || Bounds.Width <= 0)
         {

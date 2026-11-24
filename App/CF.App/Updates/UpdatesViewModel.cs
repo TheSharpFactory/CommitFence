@@ -640,8 +640,12 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         RaiseNotice();
     }
 
-    partial void OnAvailableReleaseChanged(ReleaseInfo? value)
+    partial void OnAvailableReleaseChanged(ReleaseInfo? oldValue, ReleaseInfo? newValue)
     {
+        // the end of an update describes that release only: when another is found, the notice offers it instead
+        if(!IsInstalling && !Equals(oldValue?.Version, newValue?.Version))
+            Phase = InstallPhase.None;
+
         RaiseNotice();
     }
 

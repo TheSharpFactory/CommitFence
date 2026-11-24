@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:parts="using:CF.App.Parts"
+             xmlns:screen="using:CF.App.Exemptions"
+             x:Class="CF.App.Exemptions.ExemptionsView"
+             x:ClassModifier="internal"
+             x:DataType="screen:ExemptionsViewModel">
+
+  <!-- The Exemptions screen in the frame of the five screens: the head with the screen's name and an empty sheet. What the screen
+       shows goes into Main (and its panel into Panel) without touching anything outside this folder. -->
+  <parts:ScreenFrame Name="Frame" Title="Exemptions">
+    <parts:ScreenFrame.Main>
+      <StackPanel/>
+    </parts:ScreenFrame.Main>
+  </parts:ScreenFrame>
+
+</UserControl>

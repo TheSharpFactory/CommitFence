@@ -1,6 +1,11 @@
+using CF.App.Architecture;
+using CF.App.Dashboard;
+using CF.App.Doctor;
+using CF.App.Exemptions;
 using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Rules.Page;
+using CF.App.Settings;
 using CF.App.Updates;
 using CF.Composition;
 using CF.Core.Services;
@@ -13,12 +18,12 @@ namespace CF.App.Shell;
 /// </summary>
 internal sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
-    private const int _rulesIndex = 0;
-    private const int _reviewIndex = 1;
-
+    /// <summary>
+    /// The screen the rail has chosen.
+    /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsRules), nameof(ShowsReview))]
-    public partial int ScreenIndex { get; set; } = _rulesIndex;
+    [NotifyPropertyChangedFor(nameof(RailIndex), nameof(ShowsRules), nameof(ShowsReview), nameof(ShowsDashboard), nameof(ShowsExemptions), nameof(ShowsArchitecture), nameof(ShowsSettings), nameof(ShowsDoctor), nameof(CurrentModel))]
+    public partial Screen CurrentScreen { get; set; } = Screen.Rules;
 
     public MainWindowViewModel(CommitFenceServices services, string folder)
     {
@@ -29,6 +34,12 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")));
         Review = new ReviewViewModel(services.Review, services.Rules, services.Clock, opened, OpenRule);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
+        Dashboard = new DashboardViewModel();
+        Exemptions = new ExemptionsViewModel();
+        Architecture = new ArchitectureViewModel();
+        Settings = new SettingsViewModel();
+        Doctor = new DoctorViewModel();
+        Updates.WhatsNewRequested += ShowVersionNotes;
         Rules.FileRulesArrived += ShowRulesLine;
         ShowRulesLine();
     }
@@ -42,6 +53,54 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     public string VersionText { get; }
 
     public RulesViewModel Rules { get; }
+
+    public DashboardViewModel Dashboard { get; }
+
+    public ExemptionsViewModel Exemptions { get; }
+
+    public ArchitectureViewModel Architecture { get; }
+
+    public SettingsViewModel Settings { get; }
+
+    public DoctorViewModel Doctor { get; }
+
+    /// <summary>
+    /// The place of the screen in the rail's list: the rail is one list of seven items, and a click on it chooses a screen by
+    /// name here.
+    /// </summary>
+    public int RailIndex
+    {
+        get
+        {
+            return (int)CurrentScreen;
+        }
+        set
+        {
+            if(Enum.IsDefined((Screen)value))
+                CurrentScreen = (Screen)value;
+        }
+    }
+
+    /// <summary>
+    /// The screen in view when it is one of the five that answer F5, or null for Rules and Review.
+    /// </summary>
+    public IScreenModel? CurrentModel
+    {
+        get
+        {
+            return CurrentScreen switch
+            {
+                Screen.Dashboard => Dashboard,
+                Screen.Exemptions => Exemptions,
+                Screen.Architecture => Architecture,
+                Screen.Settings => Settings,
+                Screen.Doctor => Doctor,
+                Screen.Rules => null,
+                Screen.Review => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(CurrentScreen))
+            };
+        }
+    }
 
     public string RepositoryName
     {
@@ -85,7 +144,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            return ScreenIndex == _rulesIndex;
+            return CurrentScreen == Screen.Rules;
         }
     }
 
@@ -93,13 +152,53 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            return ScreenIndex == _reviewIndex;
+            return CurrentScreen == Screen.Review;
         }
     }
 
-    partial void OnScreenIndexChanged(int value)
+    public bool ShowsDashboard
     {
-        if(value != _reviewIndex)
+        get
+        {
+            return CurrentScreen == Screen.Dashboard;
+        }
+    }
+
+    public bool ShowsExemptions
+    {
+        get
+        {
+            return CurrentScreen == Screen.Exemptions;
+        }
+    }
+
+    public bool ShowsArchitecture
+    {
+        get
+        {
+            return CurrentScreen == Screen.Architecture;
+        }
+    }
+
+    public bool ShowsSettings
+    {
+        get
+        {
+            return CurrentScreen == Screen.Settings;
+        }
+    }
+
+    public bool ShowsDoctor
+    {
+        get
+        {
+            return CurrentScreen == Screen.Doctor;
+        }
+    }
+
+    partial void OnCurrentScreenChanged(Screen value)
+    {
+        if(value != Screen.Review)
             return;
 
         ShowRulesLine();
@@ -122,12 +221,21 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     public void ShowRules()
     {
-        ScreenIndex = _rulesIndex;
+        CurrentScreen = Screen.Rules;
     }
 
     public void ShowReview()
     {
-        ScreenIndex = _reviewIndex;
+        CurrentScreen = Screen.Review;
+    }
+
+    /// <summary>
+    /// "What's new" in the update notice: Settings opens at the version row with the notes shown. The notice stays.
+    /// </summary>
+    private void ShowVersionNotes()
+    {
+        Settings.ShowVersionNotes();
+        CurrentScreen = Screen.Settings;
     }
 
     public void Dispose()

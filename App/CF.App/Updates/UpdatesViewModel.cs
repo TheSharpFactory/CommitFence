@@ -331,6 +331,9 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             }
         }
 
+        // what a finished install means is set here, whether or not the "replacing" report ever arrived: the files are replaced and
+        // Cancel is gone
+        IsReplacing = true;
         StatusText = $"Version {release.Version} is installed. Restarting…";
         if(StartAndExit != null && StartAndExit(_updater.CreateStartInfo(_folderPath)))
             return;

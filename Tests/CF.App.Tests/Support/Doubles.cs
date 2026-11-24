@@ -6,6 +6,21 @@ using CF.Core.Updates;
 namespace CF.App.Tests.Support;
 
 /// <summary>
+/// When a fake updater delivers its progress reports.
+/// </summary>
+public enum ProgressDelivery
+{
+    /// <summary>Before the install returns.</summary>
+    Before,
+
+    /// <summary>Held back until the test delivers them, after the install has returned.</summary>
+    After,
+
+    /// <summary>Never.</summary>
+    Never
+}
+
+/// <summary>
 /// A clock that stands where the test puts it.
 /// </summary>
 internal sealed class FixedClock : IClock
@@ -92,6 +107,32 @@ internal sealed class FakeUpdater : IUpdater
     /// </summary>
     public IProgress<UpdateProgress>? LastProgress { get; private set; }
 
+    /// <summary>
+    /// When the reports of an install are delivered.
+    /// </summary>
+    public ProgressDelivery Delivery { get; set; }
+
+    /// <summary>
+    /// Delivers the reports that were held back (the ones of an install with <see cref="ProgressDelivery.After"/>).
+    /// </summary>
+    public void DeliverHeld()
+    {
+        foreach(var report in _held)
+            LastProgress?.Report(report);
+
+        _held.Clear();
+    }
+
+    private readonly List<UpdateProgress> _held = new List<UpdateProgress>();
+
+    private void Report(UpdateProgress report)
+    {
+        if(Delivery == ProgressDelivery.Before)
+            LastProgress?.Report(report);
+        else if(Delivery == ProgressDelivery.After)
+            _held.Add(report);
+    }
+
     public int Installs { get; private set; }
 
     public string? StartArgument { get; private set; }
@@ -121,7 +162,7 @@ internal sealed class FakeUpdater : IUpdater
     {
         Installs++;
         LastProgress = progress;
-        progress?.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
+        Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
         InstallStarted.TrySetResult();
         if(HoldInstall != null)
             await HoldInstall.Task.WaitAsync(cancellation?.Token ?? CancellationToken.None);
@@ -132,7 +173,7 @@ internal sealed class FakeUpdater : IUpdater
         if(cancellation != null && !cancellation.TryBeginReplacing())
             throw new OperationCanceledException(cancellation.Token);
 
-        progress?.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
+        Report(new UpdateProgress { Stage = UpdateStage.Replacing });
     }
 
     public Task CleanUpAsync(int attempts)

@@ -242,10 +242,13 @@ internal sealed class UnitBuilder
         try
         {
             var run = _sarifReader.Read(logPath);
-            var findings = _findingBuilder.Build(run, unit);
-            var unplaced = findings.FirstOrDefault(finding => finding.File != null && Path.IsPathRooted(finding.File));
+            var found = _findingBuilder.Build(run, unit);
+            var unplaced = found.FirstOrDefault(finding => IsOutsideTheTree(finding) && finding.Severity == Severity.Block);
             if(unplaced != null)
                 return UnitOutcome.NoEvidence($"the compiler reported {unplaced.RuleId} at {unplaced.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
+
+            // a warning about a file from outside the tree, such as a source file a package adds to the compile, is not the repository's
+            var findings = found.Where(finding => !IsOutsideTheTree(finding)).ToList();
 
             return Conclude(unit, result, findings, run);
         }
@@ -253,6 +256,11 @@ internal sealed class UnitBuilder
         {
             return UnitOutcome.NoEvidence("its log cannot be read: " + exception.Message);
         }
+    }
+
+    private static bool IsOutsideTheTree(Finding finding)
+    {
+        return finding.File != null && Path.IsPathRooted(finding.File);
     }
 
     private UnitOutcome Conclude(ProjectUnit unit, ProcessResult result, IReadOnlyList<Finding> findings, SarifRunDto run)

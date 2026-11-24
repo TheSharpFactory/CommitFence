@@ -1,8 +1,7 @@
 """Copies the license and notice files of every NuGet package a project uses into one folder.
 
-Used by Tools/package.ps1 (through ai-py on the maintainer's machine, python3 in a release workflow): every download
-gets a `licenses` folder next to the executable, with the files the packages themselves ship (LICENSE, NOTICE,
-THIRD-PARTY-NOTICES). Files with the same content are copied once; INDEX.txt
+Used by release.yml: every download gets a `licenses` folder next to the executable, with the files the packages
+themselves ship (LICENSE, NOTICE, THIRD-PARTY-NOTICES). Files with the same content are copied once; INDEX.txt
 lists every package and where its files are.
 
     python collect_licenses.py <output folder> <project.assets.json> [<project.assets.json> ...]

@@ -106,7 +106,7 @@ Then with a file that has a braced single-line `if` (TEAM010): exit 1, the TEAM0
 Working folder, index, HEAD, branches, tags, stash and status unchanged; the private copy's tree holds no file but the commit's files and build outputs.
 
 ## Case 10: CommitFence on itself (a clone of the repository under the scratch folder)
-- `review --base <first commit> --head HEAD` of the clone, whose files are the project's: exit code exactly 0 (nothing blocks and the review is complete; warnings do not change the code), the summary says `: 0 blocking,`, and no `: error ` line is printed, so TEAM013 and the other rules do not block the unchanged repository.
+- `review --all` of the clone (the whole tree as of its last commit, so it does not depend on how many commits the history has; the clone's last commit holds the working folder's files, empty when they are the clone's own), whose files are the project's: exit code exactly 0 (nothing blocks and the review is complete; warnings do not change the code), the summary says `: 0 blocking,`, and no `: error ` line is printed, so TEAM013 and the other rules do not block the unchanged repository.
 - Then a line in CF.Languages.CSharp (which may not use the Adapters) that uses a type of CF.Adapters, with the project reference added in the clone: it compiles; the review exits 1 and refuses it with ARCH001 (csharp must not use adapters), naming the file.
 - Then, in the clone taken back to before that line, a file in CF.Core that calls `System.IO.File.ReadAllText`: the review exits 1 and TEAM013 (Core uses no file, process or network API) blocks it, naming the file.
 

@@ -749,16 +749,16 @@ case_10() {
     cd "$self" || exit 1
     git config user.name "Check Runner"
     git config user.email check@example.invalid
-    local first
-    first=$(git rev-list --max-parents=0 HEAD | head -1)
     # the clone holds the committed names, so the old tree is dropped before the working folder is copied in, which keeps renamed folders right
     git rm -rq .
     # the working folder's new and changed files go into the clone's commit: a plain copy, nothing is written to the original
     (cd "$REPOSITORY" && git ls-files -z -c -o --exclude-standard | tar --null -T - -cf -) | tar -xf -
-    git add -A && git commit -q -m "the working folder"
+    # allowed to be empty: when the working folder is the clone's own last commit, nothing differs
+    git add -A && git commit -q --allow-empty -m "the working folder"
     local out=$WORK/out/c10.out started ended
     started=$(now_ms)
-    "$EXE_WIN" review --base "$first" --head HEAD > "$out" 2>&1
+    # the whole tree as of HEAD: it exists whatever the history is, a single commit included
+    "$EXE_WIN" review --all > "$out" 2>&1
     echo $? > "$WORK/out/c10.exit"
     ended=$(now_ms)
     echo "case 10: CommitFence on itself, $((ended - started)) ms, exit $(cat "$WORK/out/c10.exit")" | tee "$WORK/out/time-10.txt"

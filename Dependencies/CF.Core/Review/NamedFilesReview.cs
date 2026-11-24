@@ -70,6 +70,7 @@ public sealed class NamedFilesReview
         if(!settings.Structure.IsEmpty)
             run.AddNotRun(StructureRuleInfo.LayerDirectionId, "the layer directions compare the tree before a push with the tree after it, and a review of named files has neither");
 
+        StructureReview.ReportUnsupported(settings.Structure, run);
         AdviseHowToRunThem(run);
     }
 

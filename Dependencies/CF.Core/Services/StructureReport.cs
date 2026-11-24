@@ -1,0 +1,61 @@
+using System.Globalization;
+using CF.Core.Ports;
+
+namespace CF.Core.Services;
+
+/// <summary>The structure settings and the last completed judgment of layer directions.</summary>
+public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Modules, StructureDirectionLists Directions,
+    IReadOnlyList<StructureDirection> AllowedDirections, StructureJudgment? LastJudgment)
+{
+    /// <summary>The number of modules and allowed directions.</summary>
+    public string CountSentence
+    {
+        get { return $"{Modules.Count} {(Modules.Count == 1 ? "module" : "modules")}, {AllowedDirections.Count} allowed {(AllowedDirections.Count == 1 ? "direction" : "directions")}"; }
+    }
+
+    /// <summary>The result of the last judgment, in the words shared by the screen and the command.</summary>
+    public string JudgmentSentence(DateTimeOffset now)
+    {
+        if(LastJudgment == null)
+            return "Not judged yet: no review has run";
+
+        return LastJudgment.Breaches.Count switch
+        {
+            0 => "Nothing breaks them in the last review, " + TimeOf(LastJudgment.EndedAt, now),
+            1 => "1 use breaks a direction",
+            var count => $"{count} uses break a direction"
+        };
+    }
+
+    private static string TimeOf(DateTimeOffset ended, DateTimeOffset now)
+    {
+        var date = ended.Date == now.Date ? "today" : ended.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+        return date + " " + ended.ToString("HH:mm", CultureInfo.InvariantCulture);
+    }
+}
+
+/// <summary>A module with its parts and its incoming and outgoing allowed directions.</summary>
+public sealed record StructureModuleReport(string Name, IReadOnlyList<StructurePart> Parts, IReadOnlyList<string> MayUse, IReadOnlyList<string> UsedBy);
+
+/// <summary>A part of a module, with its kind as written in settings.</summary>
+public sealed record StructurePart(string Kind, string Pattern)
+{
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        return Kind + ":" + Pattern;
+    }
+}
+
+/// <summary>The lists written in settings. An absent list is null and a present list can be empty.</summary>
+public sealed record StructureDirectionLists(IReadOnlyList<StructureDirection>? Allow, IReadOnlyList<StructureDirection>? Forbid);
+
+/// <summary>A direction from one module to another.</summary>
+public sealed record StructureDirection(string From, string To)
+{
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        return From + " -> " + To;
+    }
+}

@@ -59,6 +59,7 @@ public sealed class ChangeSetReview
         }
         catch(Exception exception) when(!ReviewBoundary.PassesThrough(exception))
         {
+            run.MarkStructureIncomplete();
             run.AddCoverage(changeSet.Label, CoverageStatus.Failed, DescribeFailure(exception));
         }
     }
@@ -80,7 +81,10 @@ public sealed class ChangeSetReview
         var toolchainWork = _toolchains.FindWork(tree);
         NoteFilesNotLookedAt(tree, toolchainWork, run);
         if(_settings.RefusesOlderProgram(tree.SettingsPath(), run))
+        {
+            run.MarkStructureIncomplete();
             return;
+        }
 
         var toReview = tree.ChangeSet.Files.Where(file => file.Language != null && file.Status != ChangeStatus.Deleted).ToList();
         if(toReview.Count == 0 && toolchainWork.Count == 0 && !tree.ChangesTheSettingsOfTheTree())

@@ -53,6 +53,11 @@ public sealed class StructureViolation
     /// </summary>
     public string Identity
     {
-        get { return string.Join("\u001f", Use.File, Use.Member, Use.UsedType, Use.UsedAssembly); }
+        get { return IdentityInFile(Use.File); }
+    }
+
+    internal string IdentityInFile(string path)
+    {
+        return string.Join("\u001f", path, Use.Member, Use.UsedType, Use.UsedAssembly);
     }
 }

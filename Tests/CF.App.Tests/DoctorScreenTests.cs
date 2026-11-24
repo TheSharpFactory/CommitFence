@@ -41,7 +41,7 @@ public sealed class DoctorScreenTests
         var open = Assert.Single(rows, row => row.HasFix);
         Assert.Equal("The pre-push hook runs CommitFence first", open.Title);
         Assert.Equal([1, 2, 3, 4], open.Lines.Select(line => line.Number));
-        Assert.Equal([false, false, true], open.Lines.Select(line => line.IsCurrent));
+        Assert.Equal([false, false, false, true], open.Lines.Select(line => line.IsCurrent));
         Assert.Equal(["Open the hook script", "Copy the hook line"], open.Actions.Select(action => action.Label));
         Assert.Single(host.FindAll<FileLines>(lines => lines.IsEffectivelyVisible));
 

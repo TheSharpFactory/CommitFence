@@ -153,45 +153,31 @@ public sealed class UpdateInstallerTests
     [Fact]
     public async Task InterruptedSwapRestoresEveryReplacedFile()
     {
-        // a file that is open cannot be moved away on Windows; elsewhere the system lets it go, and the swap cannot be made to fail this way
-        if(!OperatingSystem.IsWindows())
-            Assert.Skip("The swap is made to fail with a file held open, which only Windows refuses to move.");
-
         using(var folder = new TestFolder())
         {
             var install = ReleaseFixtures.CreateInstall(Path.Combine(folder.Path, "program"), PackageKind.App);
             var feed = new LocalFeed(Path.Combine(folder.Path, "feed"));
             var release = ReleaseFixtures.PublishPackage(feed, "CommitFence-test.zip", PackageKind.App, null);
             var before = ReleaseFixtures.Snapshot(install.Folder);
-            var unpacked = Path.Combine(install.Folder, UpdateInstaller.StagingFolderName, "package");
-            var held = Path.Combine(install.Folder, "licenses", "Old.txt");
-            FileStream? open = null;
 
-            // the swap moves the entries of the package in order and "licenses" comes after others; with a file inside it open,
-            // its move fails after those others were done
-            var sabotage = new ReactingProgress(value =>
+            // the swap moves the entries of the package one by one: the move of "licenses" fails, after the others were done on any system
+            var moved = new List<string>();
+            var installer = ReleaseFixtures.CreateInstaller(feed, release, install, null, null);
+            installer.FailsMoveOf = name =>
             {
-                if(value.Stage != UpdateStage.Replacing)
-                    return;
+                moved.Add(name);
+                return name == "licenses";
+            };
 
-                var entries = Directory.GetFileSystemEntries(unpacked).Select(Path.GetFileName).ToList();
-                Assert.True(entries.IndexOf("licenses") > 0);
-                open = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
-            });
+            var error = await Assert.ThrowsAsync<UpdateException>(installer.RunAsync);
 
-            try
-            {
-                var error = await Assert.ThrowsAsync<UpdateException>(ReleaseFixtures.CreateInstaller(feed, release, install, sabotage, null).RunAsync);
-                Assert.Contains("left as it was", error.Message, StringComparison.Ordinal);
-            }
-            finally
-            {
-                open?.Dispose();
-            }
+            Assert.Contains("left as it was", error.Message, StringComparison.Ordinal);
+            Assert.True(moved.Count > 1);
+            Assert.Equal("licenses", moved[^1]);
 
             // every file that had been replaced is back, and nothing of the update is left
-            Assert.Equal(before.Keys.Append(ProgramLockFile.FileName).Order(StringComparer.Ordinal), ReleaseFixtures.Snapshot(install.Folder).Keys.Order(StringComparer.Ordinal));
             var after = ReleaseFixtures.Snapshot(install.Folder);
+            Assert.Equal(before.Keys.Append(ProgramLockFile.FileName).Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal));
             Assert.All(before, file => Assert.Equal(file.Value, after[file.Key]));
 
             // the program is as it was, so the update can be tried again

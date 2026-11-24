@@ -18,6 +18,9 @@ public enum DoctorImpact
     /// <summary>An earlier hook command reads the push input.</summary>
     HookOrder,
 
+    /// <summary>A refusal by the review may be ignored by the hook.</summary>
+    HookDoesNotStopPush,
+
     /// <summary>The hook does not run a review.</summary>
     NoReview
 }

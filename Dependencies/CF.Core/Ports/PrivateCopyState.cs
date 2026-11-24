@@ -13,5 +13,8 @@ public enum PrivateCopyState
     OutOfOrder,
 
     /// <summary>A review currently holds the checkout.</summary>
-    InUse
+    InUse,
+
+    /// <summary>A review stopped and left the private index locked.</summary>
+    IndexLocked
 }

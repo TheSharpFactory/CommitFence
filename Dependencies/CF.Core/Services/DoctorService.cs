@@ -91,7 +91,7 @@ public sealed class DoctorService : IDoctorService
                 new DoctorText("Correct the Git problem shown above, then check again."), gitVersion == null);
         }
 
-        var context = new DoctorContext(repository, program, version, _machine);
+        var context = new DoctorContext(repository, program, version, _machine, _git);
         return _checks.Select(check => check.Run(context)).ToList();
     }
 
@@ -123,6 +123,7 @@ public sealed class DoctorService : IDoctorService
         return failed.Max(check => check.Impact) switch
         {
             DoctorImpact.NoReview => new DoctorText("Until it is fixed, pushes from this machine are not reviewed."),
+            DoctorImpact.HookDoesNotStopPush => new DoctorText("Until it is fixed, a review that refuses a push may not stop it."),
             DoctorImpact.HookOrder => new DoctorText("Until it is fixed, a push that sends a commit ends as Review incomplete and is refused."),
             DoctorImpact.HookOrderUncertain => new DoctorText("Until it is fixed, a push that sends a commit can end as Review incomplete and be refused."),
             DoctorImpact.Program => new DoctorText("Until it is fixed, a push ends as Review incomplete and is refused."),

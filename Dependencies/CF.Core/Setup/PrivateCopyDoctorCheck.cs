@@ -17,11 +17,20 @@ internal sealed class PrivateCopyDoctorCheck(ISnapshotInspector snapshots)
             PrivateCopyState.Absent => Pass(new DoctorText("No private copy yet. The first full review creates it in ", folder, ".")),
             PrivateCopyState.InUse => Fail(new DoctorText("A review is using the private copy in ", folder, "."),
                 new DoctorText("When that review finishes, check again.")),
+            PrivateCopyState.IndexLocked => IndexLocked(status.Folder),
             PrivateCopyState.OutOfOrder => Fail(new DoctorText("The private copy in ", folder, " and its index are incomplete or disagree."),
                 new DoctorText("Run a full review to let CommitFence restore the private copy, then check again.")),
             PrivateCopyState.InOrder => Pass(new DoctorText("In ", folder, ", index last written at ",
                 CodeText(status.IndexUpdatedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "an unknown time"), ".")),
             _ => throw new ArgumentOutOfRangeException(nameof(context))
         };
+    }
+
+    private DoctorCheckResult IndexLocked(string folder)
+    {
+        var path = Path.Combine(folder, "index.lock");
+        return Fail(new DoctorText("The private copy's index is locked by a review that stopped."),
+            new DoctorText("Once no review is running, delete ", CodeText(path), ", then check again."),
+            actions: [new DoctorAction(DoctorActionKind.CopyText, "Copy the lock file path", path)]);
     }
 }

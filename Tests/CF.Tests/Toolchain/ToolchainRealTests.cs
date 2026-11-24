@@ -124,7 +124,7 @@ public sealed class ToolchainRealTests
             TreeFiles.Write(tree, "Consumer/Use.cs", "namespace Consumer;\n\npublic static class Use\n{\n    public static int Go()\n    {\n        return Library.Greeter.One();\n    }\n}\n");
             TreeFiles.Write(tree, "Consumer/Sub/Hidden.cs", "namespace Consumer;\n\nclass Hidden\n{\n}\n");
             TreeFiles.Write(tree, "commitfence.json", TreeFiles.NoRules);
-            var files = new[] { "Library/Greeter.cs", "Consumer/Use.cs", "Consumer/Sub/Hidden.cs", "Library/Library.csproj", "Consumer/Consumer.csproj" }.Select(path => ReviewHarness.Changed(path)).ToList();
+            var files = new List<string> { "Library/Greeter.cs", "Consumer/Use.cs", "Consumer/Sub/Hidden.cs", "Library/Library.csproj", "Consumer/Consumer.csproj" }.Select(path => ReviewHarness.Changed(path)).ToList();
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
 

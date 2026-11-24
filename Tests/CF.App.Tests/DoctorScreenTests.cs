@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using CF.App.Doctor;
 using CF.App.Parts;
 using CF.App.Shell;
@@ -171,6 +172,55 @@ public sealed class DoctorScreenTests
 
         reasons[0].OpenDoctorCommand.Execute(null);
         Assert.Equal(Screen.Doctor, shell.Model.CurrentScreen);
+    }
+
+    [AvaloniaFact]
+    public async Task F5WhileChecksRunStartsNoSecondCheckAndTheKeyboardMovesOnlyOutOfAFixThatWentAway()
+    {
+        using var shell = new ShellHost();
+        shell.Doctor.Answer = _ => FakeDoctorService.Report(hookFails: true);
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
+        shell.Model.ShowDoctor();
+        while(shell.Model.Doctor.IsChecking || shell.Model.Doctor.Groups.Count == 0)
+        {
+            host.Pump();
+            await Task.Yield();
+        }
+
+        // F5 held down: the check that runs is the only one
+        var held = new TaskCompletionSource();
+        shell.Doctor.Answer = _ =>
+        {
+            held.Task.Wait();
+            return FakeDoctorService.Report();
+        };
+        var copy = host.Find<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Copy the hook line")!;
+        copy.Focus(NavigationMethod.Tab);
+        host.Press(PhysicalKey.F5);
+        host.Press(PhysicalKey.F5);
+        host.Press(PhysicalKey.F5);
+        Assert.Equal(2, shell.Doctor.Folders.Count);
+        held.SetResult();
+        while(shell.Model.Doctor.IsChecking)
+        {
+            host.Pump();
+            await Task.Yield();
+        }
+
+        // the fix the keyboard was in is gone: the keyboard is on "Check again"
+        host.Pump();
+        var checkAgain = host.Find<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Check again")!;
+        Assert.True(host.HasFocusWithin(checkAgain));
+
+        // a fix that goes away while the keyboard is elsewhere leaves the keyboard where it is
+        shell.Doctor.Answer = _ => FakeDoctorService.Report(hookFails: true);
+        await shell.Model.Doctor.CheckAsync();
+        host.Pump();
+        shell.Doctor.Answer = _ => FakeDoctorService.Report();
+        host.Window.FocusManager?.Focus(null);
+        await shell.Model.Doctor.CheckAsync();
+        host.Pump();
+        Assert.False(host.HasFocusWithin(checkAgain));
     }
 
     private DoctorViewModel Create(OpenedFolder folder)

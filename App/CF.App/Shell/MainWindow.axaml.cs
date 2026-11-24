@@ -90,7 +90,10 @@ internal sealed partial class MainWindow : Window
 
         if(e.Key == Key.F5 && Model.CurrentModel != null)
         {
-            Model.CurrentModel.AgainCommand.Execute(null);
+            var again = Model.CurrentModel.AgainCommand;
+            if(again.CanExecute(null))
+                again.Execute(null);
+
             e.Handled = true;
             return;
         }

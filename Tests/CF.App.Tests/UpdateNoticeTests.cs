@@ -105,9 +105,13 @@ public sealed class UpdateNoticeTests
         Assert.True(updates.IsNoticeVisible);
     }
 
-    [AvaloniaFact]
-    public async Task InstalledAppRestartsOrOffersManualRestart()
+    [AvaloniaTheory]
+    [InlineData(ProgressDelivery.Before)]
+    [InlineData(ProgressDelivery.After)]
+    [InlineData(ProgressDelivery.Never)]
+    public async Task InstalledAppRestartsOrOffersManualRestart(ProgressDelivery delivery)
     {
+        _updater.Delivery = delivery;
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         var updates = Create();
         ProcessStartInfo? started = null;
@@ -119,6 +123,7 @@ public sealed class UpdateNoticeTests
         await updates.CheckAsync(false);
 
         await updates.InstallAsync();
+        _updater.DeliverHeld();
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(1, _updater.Installs);
@@ -132,6 +137,7 @@ public sealed class UpdateNoticeTests
 
         // an app that cannot start itself again says so, and stays usable
         var other = Create();
+        _updater.Delivery = ProgressDelivery.Never;
         other.StartAndExit = _ => false;
         await other.CheckAsync(false);
         await other.InstallAsync();
@@ -140,10 +146,15 @@ public sealed class UpdateNoticeTests
     }
 
     [AvaloniaTheory]
-    [InlineData("cancelled")]
-    [InlineData("failed")]
-    public async Task UnfinishedInstallKeepsAppUsable(string ending)
+    [InlineData("cancelled", ProgressDelivery.Before)]
+    [InlineData("cancelled", ProgressDelivery.After)]
+    [InlineData("cancelled", ProgressDelivery.Never)]
+    [InlineData("failed", ProgressDelivery.Before)]
+    [InlineData("failed", ProgressDelivery.After)]
+    [InlineData("failed", ProgressDelivery.Never)]
+    public async Task UnfinishedInstallKeepsAppUsable(string ending, ProgressDelivery delivery)
     {
+        _updater.Delivery = delivery;
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         var updates = Create();
         var restarted = false;
@@ -179,8 +190,10 @@ public sealed class UpdateNoticeTests
         }
 
         // reports that were held back reach the app after the install has ended: they change nothing that is shown
+        Dispatcher.UIThread.RunJobs();
         var shown = updates.StatusText;
         var percent = updates.DownloadPercent;
+        _updater.DeliverHeld();
         _updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 90 });
         _updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
         Dispatcher.UIThread.RunJobs();

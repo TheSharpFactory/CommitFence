@@ -21,6 +21,9 @@ internal sealed class ReviewRun
     private readonly List<string> _skipped = new List<string>();
     private readonly List<string> _advice = new List<string>();
     private bool _uncommittedWork;
+
+    public bool RanBuild { get; set; }
+
     private readonly Dictionary<string, string> _sources = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
     private readonly Dictionary<FindingKey, int> _findingPositions = new Dictionary<FindingKey, int>();

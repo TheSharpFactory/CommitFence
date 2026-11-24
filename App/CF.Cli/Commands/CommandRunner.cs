@@ -34,6 +34,7 @@ internal sealed class CommandRunner
     private readonly ISettingsService? _settings;
     private readonly IStructureService? _structure;
     private readonly IClock? _clock;
+    private readonly IStatsService? _stats;
     private readonly CommandEnvironment _environment;
     private readonly string _programPath;
     private readonly string _currentFolder;
@@ -41,7 +42,7 @@ internal sealed class CommandRunner
     private readonly TextWriter _error;
     private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
 
-    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, IClock? clock = null)
+    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, IClock? clock = null, IStatsService? stats = null)
     {
         _productInfo = productInfo;
         _ruleService = ruleService;
@@ -52,6 +53,7 @@ internal sealed class CommandRunner
         _settings = settings;
         _structure = structure;
         _clock = clock;
+        _stats = stats;
         _environment = environment;
         _currentFolder = environment.CurrentFolder;
         _programPath = environment.ProgramPath;
@@ -81,6 +83,7 @@ internal sealed class CommandRunner
             ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
             ["init"] = Alone(RunInit),
             [DoctorCommandName] = Alone(RunDoctor),
+            ["stats"] = Alone(() => new StatsCommand(_stats ?? throw new InvalidOperationException("Stats is not configured."), _environment).Run()),
             ["install"] = RunInstall,
             [UpdateCommandName] = RunUpdate,
             ["catalog"] = RunCatalog,

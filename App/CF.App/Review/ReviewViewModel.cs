@@ -930,7 +930,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(answer != null && answer.Scope == null)
             return new Ran(answer, null, null, new Dictionary<string, RuleInfo>(StringComparer.Ordinal));
 
-        var scope = answer?.Scope ?? ReviewScope.ForWholeFolder(target);
+        var scope = answer?.Scope?.WithSource(ReviewSource.App) ?? ReviewScope.ForWholeFolder(target);
 
         try
         {

@@ -105,6 +105,7 @@ public sealed class ChangeSetReview
     private void CollectFindings(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings? settings, IReadOnlyList<ToolchainWork> toolchainWork, ReviewRun run)
     {
         var outcomes = _toolchains.Run(tree, toolchainWork);
+        run.RanBuild |= outcomes.Exists(outcome => outcome.Result.RanBuild);
         var sources = ReviewFiles(tree, toReview, settings, ToolchainStage.ReadingsOf(outcomes), run);
         var answers = ToolchainStage.Record(outcomes, tree.ChangeSet, run);
         if(settings == null)

@@ -267,6 +267,7 @@ public sealed class ScreenshotTests
             window.Width = 1440;
             window.Height = 900;
             await ArchitecturePictures.SaveAsync(folder, theme);
+            await DashboardPictures.SaveAsync(folder, theme);
         }
     }
 

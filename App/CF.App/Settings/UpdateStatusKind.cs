@@ -16,6 +16,11 @@ internal enum UpdateStatusKind
     NeverChecked,
 
     /// <summary>
+    /// A check worked on an earlier run; none has answered in this one yet, so the row claims nothing.
+    /// </summary>
+    LastChecked,
+
+    /// <summary>
     /// A check is running.
     /// </summary>
     Checking,

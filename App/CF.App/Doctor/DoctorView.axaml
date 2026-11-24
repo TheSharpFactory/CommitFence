@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:parts="using:CF.App.Parts"
+             xmlns:screen="using:CF.App.Doctor"
+             x:Class="CF.App.Doctor.DoctorView"
+             x:ClassModifier="internal"
+             x:DataType="screen:DoctorViewModel">
+
+  <!-- The Doctor screen in the frame of the five screens: the head with the screen's name and an empty sheet. What the screen
+       shows goes into Main (and its panel into Panel) without touching anything outside this folder. -->
+  <parts:ScreenFrame Name="Frame" Title="Doctor">
+    <parts:ScreenFrame.Main>
+      <StackPanel/>
+    </parts:ScreenFrame.Main>
+  </parts:ScreenFrame>
+
+</UserControl>

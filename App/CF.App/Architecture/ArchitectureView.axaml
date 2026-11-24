@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:parts="using:CF.App.Parts"
+             xmlns:screen="using:CF.App.Architecture"
+             x:Class="CF.App.Architecture.ArchitectureView"
+             x:ClassModifier="internal"
+             x:DataType="screen:ArchitectureViewModel">
+
+  <!-- The Architecture screen in the frame of the five screens: the head with the screen's name and an empty sheet. What the screen
+       shows goes into Main (and its panel into Panel) without touching anything outside this folder. -->
+  <parts:ScreenFrame Name="Frame" Title="Architecture">
+    <parts:ScreenFrame.Main>
+      <StackPanel/>
+    </parts:ScreenFrame.Main>
+  </parts:ScreenFrame>
+
+</UserControl>

@@ -65,7 +65,7 @@ public sealed class ToolchainRealTests
     [Fact]
     public void TeamBuildPreservesImportsSuppressionsAndMeaning()
     {
-        using(var folder = new TestFolder())
+        using(var folder = new LinkedFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
             TreeFiles.Write(tree, ".editorconfig", "root = true\n\n[*.cs]\ndotnet_diagnostic.IDE0044.severity = error\ndotnet_diagnostic.CA1050.severity = suggestion\n");
@@ -85,7 +85,8 @@ public sealed class ToolchainRealTests
 
             var review = harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", new[] { ReviewHarness.Changed("Consumer/Gate.cs", ChangeStatus.Added), ReviewHarness.Changed("Consumer/Bad.cs", ChangeStatus.Added) }, new List<string>(), string.Empty));
 
-            Assert.Equal(ExitCode.Blocked, review.ExitCode);
+            // a wrong verdict says what the review saw: on another system that is the only evidence there is
+            Assert.True(review.ExitCode == ExitCode.Blocked, $"the review ended {review.ExitCode}: " + string.Join("; ", review.Coverage.Select(entry => $"{entry.What}: {entry.Status} {entry.Reason}")) + " | " + string.Join("; ", review.Findings.Select(finding => $"{finding.RuleId} {finding.Severity} {finding.File}:{finding.Line}")));
             Assert.Equal(CoverageStatus.Reviewed, Assert.Single(review.Coverage, entry => entry.What == "Consumer (net11.0)").Status);
             Assert.DoesNotContain(review.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
 
@@ -109,7 +110,7 @@ public sealed class ToolchainRealTests
     [Fact]
     public void OfflineRestoreIgnoresConfiguredAndAdditionalFeeds()
     {
-        using(var folder = new TestFolder())
+        using(var folder = new LinkedFolder())
         using(var configured = new LoopbackFeed())
         using(var additional = new LoopbackFeed())
         {

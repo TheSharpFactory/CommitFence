@@ -146,7 +146,12 @@ internal sealed class UnitBuilder
         try
         {
             var run = _sarifReader.Read(logPath);
-            return Conclude(unit, result, _findingBuilder.Build(run, unit), run);
+            var findings = _findingBuilder.Build(run, unit);
+            var unplaced = findings.FirstOrDefault(finding => finding.File != null && Path.IsPathRooted(finding.File));
+            if(unplaced != null)
+                return UnitOutcome.NoEvidence($"the compiler reported {unplaced.RuleId} at {unplaced.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
+
+            return Conclude(unit, result, findings, run);
         }
         catch(Exception exception) when(exception is JsonException || exception is IOException)
         {

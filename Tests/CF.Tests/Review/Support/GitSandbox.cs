@@ -18,11 +18,20 @@ internal sealed class GitSandbox : IDisposable
 
     private readonly ProcessRunner _runner = new ProcessRunner();
     private readonly Dictionary<string, string?> _environment;
+    private readonly string _real;
 
     public GitSandbox()
     {
-        Root = Path.Combine(Path.GetTempPath(), "cf-sandbox-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Root);
+        _real = Path.Combine(Path.GetTempPath(), "cf-sandbox-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_real);
+        Root = _real;
+        if(!OperatingSystem.IsWindows())
+        {
+            // reached through a link, as the temporary folder of a Mac is (/var is a link to /private/var)
+            Root = _real + "-link";
+            Directory.CreateSymbolicLink(Root, _real);
+        }
+
         var home = Path.Combine(Root, "home");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(Root, "gitconfig"), "[user]\n\tname = Check Runner\n\temail = check@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tlongpaths = true\n[advice]\n\tdetachedHead = false\n");
@@ -163,14 +172,17 @@ internal sealed class GitSandbox : IDisposable
 
     public void Dispose()
     {
-        if(!Directory.Exists(Root))
+        if(!string.Equals(Root, _real, StringComparison.Ordinal) && Directory.Exists(Root))
+            Directory.Delete(Root);
+
+        if(!Directory.Exists(_real))
             return;
 
         // git keeps its objects read-only, which a plain delete does not remove on Windows
-        foreach(var entry in Directory.EnumerateFileSystemEntries(Root, "*", SearchOption.AllDirectories))
+        foreach(var entry in Directory.EnumerateFileSystemEntries(_real, "*", SearchOption.AllDirectories))
             File.SetAttributes(entry, FileAttributes.Normal);
 
-        Directory.Delete(Root, true);
+        Directory.Delete(_real, true);
     }
 }
 

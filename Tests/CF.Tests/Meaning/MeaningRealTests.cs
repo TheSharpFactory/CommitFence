@@ -68,7 +68,7 @@ public sealed class MeaningRealTests
     [Fact]
     public void MovingTypeAcrossFolderBoundaryBlocksUntouchedCallers()
     {
-        using(var folder = new TestFolder())
+        using(var folder = new LinkedFolder())
         {
             var before = Path.Combine(folder.Path, "before");
             var after = Path.Combine(folder.Path, "after");
@@ -86,7 +86,8 @@ public sealed class MeaningRealTests
             var review = harness.Review(ChangeSet.ForChanges("the move", "tree-before", "tree-after", new[] { moved }, new List<string>(), string.Empty));
 
             // nothing but the callers' own lines: the field, the call and the inferred local of one class, the return type of the factory, the local of the other project
-            Assert.Equal(ExitCode.Blocked, review.ExitCode);
+            // a wrong verdict says what the review saw: on another system that is the only evidence there is
+            Assert.True(review.ExitCode == ExitCode.Blocked, $"the review ended {review.ExitCode}: " + string.Join("; ", review.Coverage.Select(entry => $"{entry.What}: {entry.Status} {entry.Reason}")) + " | " + string.Join("; ", review.Findings.Select(finding => $"{finding.RuleId} {finding.Severity} {finding.File}:{finding.Line}")));
             var found = review.Findings.Select(finding => $"{finding.File}:{finding.Line}").Order(StringComparer.Ordinal).ToList();
             var expected = new[]
             {

@@ -46,6 +46,11 @@ internal sealed class DeniedFileSystem : IFileSystem
         _deniedName = deniedName;
     }
 
+    public string ResolveRealPath(string path)
+    {
+        return _inner.ResolveRealPath(path);
+    }
+
     public bool FileExists(string path)
     {
         return _inner.FileExists(path);

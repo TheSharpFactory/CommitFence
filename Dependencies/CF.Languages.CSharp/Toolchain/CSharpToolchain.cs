@@ -74,7 +74,7 @@ internal sealed class CSharpToolchain : IToolchain
         var report = new ToolchainReport();
         try
         {
-            RunInto(request, report);
+            RunInto(WithRealTree(request), report);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -84,6 +84,15 @@ internal sealed class CSharpToolchain : IToolchain
         }
 
         return report.ToResult();
+    }
+
+    /// <summary>
+    /// The request with the tree under the name the build will see it by: what the compiler writes into its logs is
+    /// compared with this folder, and a folder reached through a symbolic link is another text for the same place.
+    /// </summary>
+    private ToolchainRequest WithRealTree(ToolchainRequest request)
+    {
+        return new ToolchainRequest(request.Tree, _fileSystem.ResolveRealPath(request.TreeFolder), request.LogFolder, request.ChangedFiles, request.IsWholeReview);
     }
 
     private void RunInto(ToolchainRequest request, ToolchainReport report)
@@ -139,8 +148,9 @@ internal sealed class CSharpToolchain : IToolchain
     /// Answers kept under the same key are used; otherwise the parts are built in the private copy, which already holds
     /// that tree. A tree that cannot be built gives answers with gaps.
     /// </remarks>
-    public MeaningAnswers AnswerFor(MeaningRequest request)
+    public MeaningAnswers AnswerFor(MeaningRequest requested)
     {
+        var request = new MeaningRequest(requested.Tree, _fileSystem.ResolveRealPath(requested.TreeFolder), requested.LogFolder, requested.Parts);
         var sdk = _sdkCheck.Check(request.TreeFolder);
         if(sdk.Problem != null)
             return MeaningAnswers.Missing(_languageId, sdk.Problem);

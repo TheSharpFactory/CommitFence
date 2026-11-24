@@ -48,10 +48,11 @@ public sealed class ToolchainBuildTests
         new TheoryDataRow<int, string, string, string>(145, "A compatible .NET SDK was not found. Requested SDK version: 9.0.320", "global.json", "not installed") { TestDisplayName = "no installed SDK fits global.json" }
     };
 
-    public static TheoryData<bool, string, string, string> MissingEvidence { get; } = new TheoryData<bool, string, string, string>
+    public static TheoryData<bool, string, string, string, bool> MissingEvidence { get; } = new TheoryData<bool, string, string, string, bool>
     {
-        new TheoryDataRow<bool, string, string, string>(true, string.Empty, "did not finish", string.Empty) { TestDisplayName = "the compile does not finish" },
-        new TheoryDataRow<bool, string, string, string>(false, "Strings.resx(1,1): error MSB3552: Resource file Strings.resx cannot be read. [/x/Library.csproj]", "before the compiler ran", "Strings.resx") { TestDisplayName = "a resource build fails before the compiler runs" }
+        new TheoryDataRow<bool, string, string, string, bool>(true, string.Empty, "did not finish", string.Empty, false) { TestDisplayName = "the compile does not finish" },
+        new TheoryDataRow<bool, string, string, string, bool>(false, "Strings.resx(1,1): error MSB3552: Resource file Strings.resx cannot be read. [/x/Library.csproj]", "before the compiler ran", "Strings.resx", false) { TestDisplayName = "a resource build fails before the compiler runs" },
+        new TheoryDataRow<bool, string, string, string, bool>(false, string.Empty, "not inside the private copy", "CS0103", true) { TestDisplayName = "the compiler names a file by a path the tree does not contain, as a linked temporary folder makes it do" }
     };
 
     private static FakeProject Project(string name, string framework, string[] sources, params string[] references)
@@ -62,6 +63,13 @@ public sealed class ToolchainBuildTests
     private static BuildAnswer CompileError(FakeBuildFixture fixture, string file, int line)
     {
         var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", fixture.FullPath(file), line, 5).Closing("any", 1);
+        return new BuildAnswer(1, log.ToString());
+    }
+
+    private static BuildAnswer ForeignRootError()
+    {
+        var foreign = Path.Combine(Path.GetTempPath(), "cf-elsewhere", "Library", "Greeter.cs");
+        var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", foreign, 3, 5).Closing("any", 1);
         return new BuildAnswer(1, log.ToString());
     }
 
@@ -179,11 +187,11 @@ public sealed class ToolchainBuildTests
 
     [Theory]
     [MemberData(nameof(MissingEvidence))]
-    public void MissingBuildEvidenceCannotPass(bool timedOut, string output, string mustSay, string mustAlsoSay)
+    public void MissingBuildEvidenceCannotPass(bool timedOut, string output, string mustSay, string mustAlsoSay, bool foreignRoot)
     {
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, Project("Library", "net9.0", new[] { "Library/Greeter.cs" })))
         {
-            fixture.Dotnet.BuildAnswerFor = _ => new BuildAnswer(timedOut ? -2 : 1, null, timedOut, output);
+            fixture.Dotnet.BuildAnswerFor = _ => foreignRoot ? ForeignRootError() : new BuildAnswer(timedOut ? -2 : 1, null, timedOut, output);
 
             var review = fixture.Review(ReviewHarness.Changed("Library/Greeter.cs"));
 

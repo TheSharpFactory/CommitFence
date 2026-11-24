@@ -19,6 +19,11 @@ internal sealed class ObservedFileSystem : IFileSystem
         _afterRead = afterRead;
     }
 
+    public string ResolveRealPath(string path)
+    {
+        return _inner.ResolveRealPath(path);
+    }
+
     public bool FileExists(string path)
     {
         return _inner.FileExists(path);

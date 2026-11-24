@@ -264,16 +264,16 @@ public sealed class ReviewScreenTests
     [InlineData("CA1000", false)]
     public async Task OpenFindingNavigatesToItsRulePage(string ruleId, bool isTeamRule)
     {
-        using var host = new ShellHost();
-        var listing = new FileRuleListing("csharp", ".editorconfig", new[] { new FileRule("CA1000", "Do not declare static members on generic types", "error", FileRuleState.On, Severity.Block, ".editorconfig", 4) }, new List<string>());
-        host.Rules.FileListings = new[] { listing };
+
+        // the rule of .editorconfig is in the service before the window model is made, so that every listing has it, the one the
+        // model's constructor starts included; its arrival is posted to this thread and cannot come before the wait below
+        using var host = new ShellHost(fileRules: new[] { new FileRule("CA1000", "Do not declare static members on generic types", "error", FileRuleState.On, Severity.Block, ".editorconfig", 4) });
         host.Review.Result = _ => Samples.Result(
             ReviewOutcome.Blocked,
             new[] { Samples.Finding("a.cs", 3, ruleId, Severity.Block, source: isTeamRule ? FindingSource.CodeRule : FindingSource.EditorConfig) },
             new[] { Samples.Reviewed("a.cs") });
-        var arrived = Signals.FileRulesArrived(host.Model.Rules);
         host.Model.ShowReview();
-        await arrived;
+        await Signals.FileRulesArrived(host.Model.Rules);
         await host.Model.Review.RunCommand.ExecuteAsync(null);
         var finding = Assert.Single(Assert.Single(host.Model.Review.FileGroups).Findings);
 

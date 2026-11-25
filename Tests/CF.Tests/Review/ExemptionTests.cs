@@ -44,7 +44,7 @@ public sealed class ExemptionTests
         var repository = sandbox.CreateRepository("shop");
 
         // no commit yet is an answer of its own
-        var empty = service.Scan(repository.Folder, CancellationToken.None);
+        var empty = service.Scan(repository.Folder, true, CancellationToken.None);
         Assert.True(empty.HasNoCommit);
         Assert.Equal("Exemptions are read from the last commit, and main has none.", empty.NoCommitSentence);
 
@@ -53,8 +53,10 @@ public sealed class ExemptionTests
 
         // the working file changes after the commit: the scan reads the commit
         repository.Write("src/Orders.cs", "// commitfence:allow TEAM099: only in the working folder\n" + _first.Replace("TEAM010", "TEAM777", StringComparison.Ordinal));
-        var scan = service.Scan(repository.Folder, CancellationToken.None);
+        var scan = service.Scan(Path.Combine(repository.Folder, "src"), true, CancellationToken.None);
 
+        // asked from a subfolder, the scan says where the top of the working tree is: the paths below are relative to it
+        Assert.Equal(Path.GetFullPath(repository.Folder), Path.GetFullPath(scan.WorkFolder!));
         Assert.StartsWith("In the last commit of main, ", scan.HeadLine, StringComparison.Ordinal);
         Assert.Equal(7, scan.Commit!.Length);
         Assert.Equal(
@@ -72,6 +74,11 @@ public sealed class ExemptionTests
         Assert.Equal([2, 3, 4, 5, 6, 7, 8], first.Lines.Select(line => line.Number));
         Assert.Equal("    // commitfence:allow TEAM010: generated code keeps its braces", first.Lines[3].Text);
         Assert.All(scan.Exemptions, entry => Assert.Equal("src/Orders.cs", entry.File));
+
+        // the command never shows the lines, so a scan made without them does not cut them
+        var bare = service.Scan(repository.Folder, false, CancellationToken.None);
+        Assert.Equal(5, bare.Exemptions.Count);
+        Assert.All(bare.Exemptions, entry => Assert.Empty(entry.Lines));
     }
 
     [Fact]
@@ -84,6 +91,7 @@ public sealed class ExemptionTests
             Entry("src/Updates/Deep/B.cs", 2, "TEAM010", false),
             Entry("src/Updates/Deep/B.cs", 4, "TEAM010", false),
             Entry("src/Other/C.cs", 3, "TEAM010", false),
+            Entry("src/Other/C.cs", 3, "CA1822", false),
             Entry("src/Other/C.cs", 8, "CA1031", false),
             Entry("D.cs", 1, "CA1031", false)
         };
@@ -91,8 +99,11 @@ public sealed class ExemptionTests
 
         // by file, the most first, equal ones by path; by rule, the most first, with the ones that give no reason
         Assert.Equal(["src/Other/C.cs", "src/Updates/A.cs", "src/Updates/Deep/B.cs", "D.cs"], counts.Files.Select(file => file.Path));
-        Assert.Equal([("TEAM010", 5, 1), ("CA1031", 2, 0)], counts.Rules.Select(rule => (rule.RuleId, rule.Count, rule.WithoutReason)));
-        Assert.Equal("7 lines set 2 rules aside, in 4 files", counts.Summary);
+        Assert.Equal([("TEAM010", 5, 1), ("CA1031", 2, 0), ("CA1822", 1, 0)], counts.Rules.Select(rule => (rule.RuleId, rule.Count, rule.WithoutReason)));
+
+        // a sentence that says lines counts distinct lines: one line naming two rules is one line; the entries are still eight
+        Assert.Equal(8, counts.Entries);
+        Assert.Equal("7 lines set 3 rules aside, in 4 files", counts.Summary);
         Assert.Equal("1 has no reason", counts.WithoutReasonButton);
         Assert.Equal("1 line sets 1 rule aside, in 1 file", new ExemptionCounts([entries[0]]).Summary);
 

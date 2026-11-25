@@ -19,7 +19,7 @@ public sealed class ExemptionService : IExemptionService
     }
 
     /// <inheritdoc />
-    public ExemptionScan Scan(string folder, CancellationToken cancellationToken)
+    public ExemptionScan Scan(string folder, bool withLines, CancellationToken cancellationToken)
     {
         try
         {
@@ -30,7 +30,7 @@ public sealed class ExemptionService : IExemptionService
             if(commit == null || tree == null)
                 return ExemptionScan.NoCommit(branch);
 
-            return ExemptionScan.Of(branch, commit, ReadFiles(repository, tree, cancellationToken));
+            return ExemptionScan.Of(branch, commit, ReadFiles(repository, tree, withLines, cancellationToken), repository.WorkFolder);
         }
         catch(GitException exception)
         {
@@ -42,7 +42,7 @@ public sealed class ExemptionService : IExemptionService
         }
     }
 
-    private List<ExemptionEntry> ReadFiles(RepositoryLocation repository, string tree, CancellationToken cancellationToken)
+    private List<ExemptionEntry> ReadFiles(RepositoryLocation repository, string tree, bool withLines, CancellationToken cancellationToken)
     {
         var owned = _git.ListFiles(repository, tree, string.Empty)
             .Select(path => (Path: path, Language: _languages.FirstOrDefault(language => language.OwnsFile(path))))
@@ -51,13 +51,13 @@ public sealed class ExemptionService : IExemptionService
         return owned.AsParallel()
             .AsOrdered()
             .WithCancellation(cancellationToken)
-            .SelectMany(file => ReadFile(repository, tree, file.Path, file.Language!))
+            .SelectMany(file => ReadFile(repository, tree, file.Path, file.Language!, withLines))
             .OrderBy(entry => entry.File, StringComparer.Ordinal)
             .ThenBy(entry => entry.Line)
             .ToList();
     }
 
-    private List<ExemptionEntry> ReadFile(RepositoryLocation repository, string tree, string path, ILanguage language)
+    private List<ExemptionEntry> ReadFile(RepositoryLocation repository, string tree, string path, ILanguage language, bool withLines)
     {
         var text = _git.ReadFile(repository, tree, path);
         if(text == null)
@@ -73,12 +73,16 @@ public sealed class ExemptionService : IExemptionService
             return [];
         }
 
-        return exemptions.Select(exemption => Entry(path, text, exemption)).ToList();
+        // the file is split into lines once, whatever the number of its exemptions
+        var starts = withLines && exemptions.Count > 0 ? Excerpt.LineStarts(text) : null;
+        return exemptions.Select(exemption => Entry(path, text, starts, exemption)).ToList();
     }
 
-    private static ExemptionEntry Entry(string path, string text, SourceExemption exemption)
+    private static ExemptionEntry Entry(string path, string text, IReadOnlyList<int>? starts, SourceExemption exemption)
     {
-        var lines = Excerpt.Around(text, exemption.Line, _linesAround).Select(line => new FileLine(line.Number, text[line.Start..line.End])).ToList();
+        var lines = starts == null
+            ? new List<FileLine>()
+            : Excerpt.Around(text, starts, exemption.Line, _linesAround).Select(line => new FileLine(line.Number, text[line.Start..line.End])).ToList();
         var isFinding = exemption is { Form: ExemptionForm.AllowComment, Reason: null };
         return new ExemptionEntry(path, exemption.Line, exemption.Target, exemption.Form, exemption.Reason, isFinding, lines);
     }

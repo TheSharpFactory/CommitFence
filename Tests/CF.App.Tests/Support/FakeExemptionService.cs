@@ -17,7 +17,7 @@ internal sealed class FakeExemptionService : IExemptionService
 
     public int Scans { get; private set; }
 
-    public ExemptionScan Scan(string folder, CancellationToken cancellationToken)
+    public ExemptionScan Scan(string folder, bool withLines, CancellationToken cancellationToken)
     {
         Scans++;
         Gate?.Wait(cancellationToken);

@@ -15,7 +15,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
 
         try
         {
-            Show(exemptions.Scan(environment.CurrentFolder, CancellationToken.None), rule);
+            Show(exemptions.Scan(environment.CurrentFolder, false, CancellationToken.None), rule);
             return ExitCode.Passed;
         }
         catch(ExemptionScanException exception)

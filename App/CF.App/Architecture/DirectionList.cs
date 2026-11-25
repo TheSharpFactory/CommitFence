@@ -6,7 +6,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CF.App.Parts;
-using CF.Core.Ports;
 
 namespace CF.App.Architecture;
 
@@ -48,12 +47,14 @@ internal sealed class DirectionList : UserControl
             _stack.Children.Add(Group(model, layer, uses, rank, breaks));
         }
 
-        if(hadFocus && _rows.TryGetValue(model.SelectedName, out var chosen))
-            Dispatcher.UIThread.Post(() =>
-            {
-                chosen.Focus(NavigationMethod.Directional);
-                chosen.BringIntoView();
-            }, DispatcherPriority.Loaded);
+        if(!hadFocus || !_rows.TryGetValue(model.SelectedName, out var chosen))
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            chosen.Focus(NavigationMethod.Directional);
+            chosen.BringIntoView();
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>The distinct uses that break a direction, by the module that holds them.</summary>
@@ -133,7 +134,7 @@ internal sealed class DirectionList : UserControl
         return broken.Count == 0 ? text : text + "; it uses " + string.Join(", ", broken) + ", which breaks a direction";
     }
 
-    private Control RowContent(string name, List<string> uses, List<string> broken, bool chosen, string selected)
+    private Grid RowContent(string name, List<string> uses, List<string> broken, bool chosen, string selected)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(_onePane ? "144,*" : "168,*"), ColumnSpacing = 12 };
         grid.Children.Add(NameOf(name, broken.Count > 0));
@@ -156,7 +157,7 @@ internal sealed class DirectionList : UserControl
         return grid;
     }
 
-    private static Control NameOf(string name, bool holdsBreach)
+    private static Grid NameOf(string name, bool holdsBreach)
     {
         var text = ArchitectureVisuals.Text(name, "code-strong", "ink");
         text.TextWrapping = TextWrapping.Wrap;

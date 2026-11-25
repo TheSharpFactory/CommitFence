@@ -57,9 +57,7 @@ internal static class RouteCheck
                         return "cross";
                 }
                 else if(Overlap(a, b, upright))
-                {
                     return "overlap";
-                }
             }
         }
 

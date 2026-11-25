@@ -225,9 +225,7 @@ internal sealed class SideRouter
             var target = route.At[rows[i]];
             var into = grid.RowTop[rows[i]] - DiagramLayout.ArrowGap;
             if(Math.Abs(target - x) < .5)
-            {
                 points.Add(new DiagramPoint(x, into));
-            }
             else
             {
                 var track = route.TrackY[rows[i - 1]];

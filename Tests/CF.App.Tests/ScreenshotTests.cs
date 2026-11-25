@@ -25,6 +25,9 @@ public sealed class ScreenshotTests
 {
     private const string _variable = "CF_SCREENSHOTS";
 
+    // the app has one theme, dark
+    private static readonly string[] _themes = ["dark"];
+
     [AvaloniaFact]
     public async Task EachScreenIsSavedWhenAFolderIsNamed()
     {
@@ -32,7 +35,7 @@ public sealed class ScreenshotTests
         if(string.IsNullOrWhiteSpace(folder))
             Assert.Skip(_variable + " names no folder.");
 
-        foreach(var theme in new[] { "light", "dark" })
+        foreach(var theme in _themes)
         {
             var fileRules = new[]
             {
@@ -50,7 +53,7 @@ public sealed class ScreenshotTests
                 DataContext = shell.Model,
                 Width = 1440,
                 Height = 900,
-                RequestedThemeVariant = theme == "light" ? ThemeVariant.Light : ThemeVariant.Dark
+                RequestedThemeVariant = ThemeVariant.Dark
             };
             using var host = new ViewHost(window);
             await arrived;
@@ -300,7 +303,7 @@ public sealed class ScreenshotTests
             DataContext = shell.Model,
             Width = 1440,
             Height = 900,
-            RequestedThemeVariant = theme == "light" ? ThemeVariant.Light : ThemeVariant.Dark
+            RequestedThemeVariant = ThemeVariant.Dark
         };
         using var host = new ViewHost(window);
         var model = shell.Model.Exemptions;
@@ -309,13 +312,10 @@ public sealed class ScreenshotTests
         host.Window.FocusManager?.Focus(null);
         host.Pump();
         host.Save(folder, $"exemptions-{theme}-1440.png");
-        if(theme == "light")
-        {
-            var merged = model.Items.OfType<ExemptionFileViewModel>().First().Rows.Single(row => row.HasMultipleLines);
-            merged.IsOpen = true;
-            host.Save(folder, "exemptions-merged-light-1440.png");
-            merged.IsOpen = false;
-        }
+        var merged = model.Items.OfType<ExemptionFileViewModel>().First().Rows.Single(row => row.HasMultipleLines);
+        merged.IsOpen = true;
+        host.Save(folder, $"exemptions-merged-{theme}-1440.png");
+        merged.IsOpen = false;
 
         window.Width = 760;
         window.Height = 1300;

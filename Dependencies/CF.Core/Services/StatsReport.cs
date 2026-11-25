@@ -4,13 +4,19 @@ namespace CF.Core.Services;
 
 /// <summary>The Dashboard and stats command's shared view of a repository's push reviews.</summary>
 public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest, int UnreadableLines, StatsTiming Timing,
-    IReadOnlyList<StatsFindingCount> MostBroken, IReadOnlyList<StatsRule> NeverFired, int RulesInForce)
+    IReadOnlyList<StatsFindingCount> MostBroken, IReadOnlyList<StatsRule> NeverFired, int RulesInForce, string? ReadError = null)
 {
     /// <summary>The explanation shown when there are no reviews.</summary>
     public const string EmptySentence = "Every review of a push made on this machine is counted here: by the hook when you push, and on Review.";
 
     /// <summary>The heading shown when the history is empty.</summary>
     public const string EmptyHeading = "No reviews yet";
+
+    /// <summary>The error shown above any records read before the history became unavailable.</summary>
+    public string? ReadErrorNotice
+    {
+        get { return ReadError == null ? null : $"The history of reviews could not be read: {ReadError.TrimEnd('.')}."; }
+    }
 
     /// <summary>Totals for the chart.</summary>
     public StatsDay Totals

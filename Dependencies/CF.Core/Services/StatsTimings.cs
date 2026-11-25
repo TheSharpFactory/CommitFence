@@ -8,8 +8,8 @@ internal static class StatsTimings
         var full = reviews.Where(review => review.Full).Select(review => review.Time.Milliseconds).Order().ToList();
         var typical = Median(full);
         var slowest = reviews.Count == 0 ? null : reviews.MaxBy(review => (review.Time.Milliseconds, review.Time.EndedAt)).Time;
-        var byBand = reviews.ToLookup(review => review.Full ? BandOf(review.Time.Milliseconds) : 0, review => review.Time);
-        var quick = reviews.Count(review => !review.Full);
+        var byBand = reviews.ToLookup(review => BandOf(review.Time.Milliseconds), review => review.Time);
+        var quick = reviews.Count(review => !review.Full && BandOf(review.Time.Milliseconds) == 0);
         var quickNote = quick == 0 ? string.Empty : $"{quick} of them quick {(quick == 1 ? "review" : "reviews")}, which build nothing";
         var bands = new List<StatsTimeBand>
         {

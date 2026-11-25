@@ -34,9 +34,17 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     public StatsReport? Report { get; private set; }
     public bool IsLoading { get; private set; } = true;
     public bool HasReviews { get { return !IsLoading && Report?.Oldest != null; } }
-    public bool IsEmpty { get { return !IsLoading && Report?.Oldest == null; } }
-    public bool HasNotice { get { return !IsLoading && Report?.UnreadableNotice != null; } }
-    public string? Notice { get { return HasNotice ? Report?.UnreadableNotice : null; } }
+    public bool IsEmpty { get { return !IsLoading && Report?.Oldest == null && Report?.ReadError == null; } }
+    public bool HasNotice { get { return !IsLoading && Notice != null; } }
+    public string? Notice
+    {
+        get
+        {
+            var error = Report?.ReadErrorNotice;
+            var unreadable = Report?.UnreadableNotice;
+            return error != null && unreadable != null ? error + "\n" + unreadable : error ?? unreadable;
+        }
+    }
     public string? Period { get { return HasReviews ? Report?.Period : null; } }
     public IReadOnlyList<StatsDay> Days { get { return Report?.Days ?? []; } }
     public StatsDay? Day { get { return Days.Count == 0 ? null : Days[DayIndex]; } }
@@ -140,7 +148,8 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
         var totals = report.Totals;
         Counts = totals.Counts();
         var all = totals.Total == 0 ? totals.ReviewsText : $"{totals.ReviewsText}: {totals.CountsText()}";
-        ChartName = $"Reviews by day, the last 30 days, one box per review. {all}. Left and Right choose a day.";
+        var scale = DashboardChart.ScaleLabel(DashboardChart.MaximumOf(Days));
+        ChartName = $"Reviews by day, the last 30 days. {scale}. {all}. Left and Right choose a day.";
         ReviewNote = $"{totals.Total} in 30 days, by the hook and on Review";
         TimingLine = DashboardTimeBand.Summary(report.Timing);
         Bands = DashboardTimeBand.Of(report.Timing);

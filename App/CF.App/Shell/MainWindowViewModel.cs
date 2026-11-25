@@ -34,7 +34,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")));
         Review = new ReviewViewModel(services.Review, services.Rules, services.Clock, opened, OpenRule);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
-        Dashboard = new DashboardViewModel(services.Stats, opened, OpenRule, ReviewFromDashboard);
+        Dashboard = new DashboardViewModel(services.Stats, opened, OpenDashboardRule, ReviewFromDashboard);
         Exemptions = new ExemptionsViewModel(services.Exemptions, services.Rules, opened, OpenRule, NarrowRule);
         Architecture = new ArchitectureViewModel(services.Structure, services.Clock, opened, new SettingsFileWatcher(opened.SettingsPath),
             Review.HoldsStructureJudgment, judgment =>
@@ -248,6 +248,16 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         Rules.Reveal(ruleId);
         ShowRules();
+    }
+
+    private void OpenDashboardRule(string ruleId)
+    {
+        if(string.Equals(ruleId, StatsRule.LayerDirectionId, StringComparison.OrdinalIgnoreCase))
+            CurrentScreen = Screen.Architecture;
+        else if(string.Equals(ruleId, StatsRule.MissingExemptionReasonId, StringComparison.OrdinalIgnoreCase))
+            CurrentScreen = Screen.Exemptions;
+        else
+            OpenRule(ruleId);
     }
 
     /// <summary>

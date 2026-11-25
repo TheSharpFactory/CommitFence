@@ -46,6 +46,15 @@ internal static class DashboardPictures
             host.Save(folder, "dashboard-light-760.png");
             window.Height = 1800;
             host.Save(folder, "dashboard-full-760.png");
+
+            var days = shell.Stats.Report.Days.ToList();
+            days[^1] = days[^1] with { Refused = 9, Incomplete = 2, Allowed = 30 };
+            shell.Stats.Report = shell.Stats.Report with { Days = days, ReadError = "The read was interrupted" };
+            await shell.Model.Dashboard.AgainCommand.ExecuteAsync(null);
+            window.Width = 1440;
+            window.Height = 900;
+            host.Save(folder, "dashboard-busy-day-read-error-1440.png");
+            shell.Stats.Report = Month();
         }
 
         shell.Stats.Report = shell.Stats.Report with { Oldest = null };

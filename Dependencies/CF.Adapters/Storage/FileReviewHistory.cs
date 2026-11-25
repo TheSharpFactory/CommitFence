@@ -13,13 +13,11 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
     {
         var records = new List<ReviewRecord>();
         var unreadable = 0;
+        var opened = false;
         try
         {
-            var path = PathOf(repository);
-            if(!File.Exists(path))
-                return new ReviewHistoryRead(records, unreadable);
-
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var file = new FileStream(PathOf(repository), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            opened = true;
             using var reader = new StreamReader(file);
             while(reader.ReadLine() is { } line)
             {
@@ -29,9 +27,13 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
                     unreadable++;
             }
         }
+        catch(Exception exception) when(!opened && exception is (FileNotFoundException or DirectoryNotFoundException))
+        {
+            // A repository can have no history yet.
+        }
         catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
         {
-            // An unavailable history leaves the records already read usable.
+            return new ReviewHistoryRead(records, unreadable, exception.Message);
         }
 
         return new ReviewHistoryRead(records, unreadable);

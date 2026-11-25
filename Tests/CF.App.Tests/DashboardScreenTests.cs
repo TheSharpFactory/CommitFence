@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -5,6 +6,7 @@ using CF.App.Dashboard;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Core.Changes;
+using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Services;
 using Xunit;
@@ -55,22 +57,69 @@ public sealed class DashboardScreenTests
     }
 
     [AvaloniaTheory]
-    [InlineData(false, 0)]
-    [InlineData(false, 3)]
-    [InlineData(true, 3)]
-    public async Task AnEmptyHistoryCanRunTheChangesAndUnreadableLinesHaveABanner(bool hasReviews, int unreadable)
+    [InlineData(40, "Each box is one review")]
+    [InlineData(41, "Each block is a day's reviews of one kind")]
+    public async Task ChartNamesItsScaleAndProductFindingsOpenTheirScreens(int total, string chartLabel)
     {
         using var shell = new ShellHost();
         var report = DashboardPictures.Month();
-        shell.Stats.Report = report with { Oldest = hasReviews ? report.Oldest : null, UnreadableLines = unreadable };
+        var days = report.Days.ToList();
+        days[^1] = days[^1] with { Allowed = total - 1 };
+        var architecture = new StatsRule("ARCH001", "A use breaks a direction", false, Severity.Block);
+        var exemption = new StatsRule("ALLOW001", "An exemption needs a reason", false, Severity.Block);
+        shell.Stats.Report = report with
+        {
+            Days = days,
+            MostBroken = [new StatsFindingCount(architecture.Id, 2, architecture), new StatsFindingCount(exemption.Id, 1, exemption)]
+        };
+        shell.Model.CurrentScreen = Screen.Dashboard;
+        var model = shell.Model.Dashboard;
+        await model.AgainCommand.ExecutionTask!;
+        var view = new DashboardView { DataContext = model };
+        using var host = new ViewHost(view, 1352, 900);
+        Assert.Contains(chartLabel, AutomationProperties.GetName(view.Chart), StringComparison.Ordinal);
+        Assert.All(model.BrokenRows, row => Assert.True(row.Blocks));
+        Assert.Equal(new List<string> { architecture.Title!, exemption.Title! }, model.BrokenRows.Select(row => row.Title));
+
+        var row = Assert.IsType<ListBoxItem>(view.BrokenList.ContainerFromIndex(0));
+        Assert.True(row.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        Assert.Equal(Screen.Architecture, shell.Model.CurrentScreen);
+
+        model.OpenRule(model.BrokenRows[1]);
+        Assert.Equal(Screen.Exemptions, shell.Model.CurrentScreen);
+        await Signals.Until(shell.Model.Exemptions, () => shell.Model.Exemptions.ShowsList);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, 0, null)]
+    [InlineData(false, 3, null)]
+    [InlineData(true, 3, null)]
+    [InlineData(false, 0, "Access denied")]
+    [InlineData(true, 3, "Read interrupted.")]
+    public async Task AnEmptyHistoryCanRunTheChangesAndReadProblemsHaveABanner(bool hasReviews, int unreadable, string? readError)
+    {
+        using var shell = new ShellHost();
+        var report = DashboardPictures.Month();
+        shell.Stats.Report = report with { Oldest = hasReviews ? report.Oldest : null, UnreadableLines = unreadable, ReadError = readError };
         shell.Model.CurrentScreen = Screen.Dashboard;
         var model = shell.Model.Dashboard;
         await model.AgainCommand.ExecutionTask!;
         using var host = new ViewHost(new DashboardView { DataContext = model }, 760, 1000);
-        Assert.Equal(!hasReviews, model.IsEmpty);
-        Assert.Equal(unreadable > 0, model.HasNotice);
+        Assert.Equal(!hasReviews && readError == null, model.IsEmpty);
+        Assert.Equal(hasReviews, model.HasReviews);
+        Assert.Equal(unreadable > 0 || readError != null, model.HasNotice);
         if(unreadable > 0)
-            Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == "3 reviews in the history could not be read and are left out."));
+            Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible &&
+                text.Text?.Contains("3 reviews in the history could not be read and are left out.", StringComparison.Ordinal) == true));
+
+        if(readError != null)
+        {
+            Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible &&
+                text.Text?.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}.", StringComparison.Ordinal) == true));
+            Assert.Null(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));
+            return;
+        }
 
         if(hasReviews)
             return;

@@ -85,7 +85,7 @@ internal sealed class CommandRunner
             ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
             ["init"] = Alone(RunInit),
             [DoctorCommandName] = Alone(RunDoctor),
-            ["stats"] = Alone(() => new StatsCommand(_stats ?? throw new InvalidOperationException("Stats is not configured."), _environment).Run()),
+            ["stats"] = args => new StatsCommand(_stats ?? throw new InvalidOperationException("Stats is not configured."), _environment).Run(args),
             ["install"] = RunInstall,
             [UpdateCommandName] = RunUpdate,
             ["catalog"] = RunCatalog,

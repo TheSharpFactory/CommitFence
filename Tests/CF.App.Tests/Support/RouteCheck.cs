@@ -50,14 +50,17 @@ internal static class RouteCheck
             foreach(var b in second)
             {
                 var upright = Upright(a);
-                if(upright != Upright(b))
+                if(upright == Upright(b))
                 {
-                    var (vertical, horizontal) = upright ? (a, b) : (b, a);
-                    if(Within(vertical.From.X, horizontal.From.X, horizontal.To.X) && Within(horizontal.From.Y, vertical.From.Y, vertical.To.Y))
-                        return "cross";
+                    if(Overlap(a, b, upright))
+                        return "overlap";
+
+                    continue;
                 }
-                else if(Overlap(a, b, upright))
-                    return "overlap";
+
+                var (vertical, horizontal) = upright ? (a, b) : (b, a);
+                if(Within(vertical.From.X, horizontal.From.X, horizontal.To.X) && Within(horizontal.From.Y, vertical.From.Y, vertical.To.Y))
+                    return "cross";
             }
         }
 

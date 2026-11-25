@@ -224,17 +224,15 @@ internal sealed class SideRouter
         {
             var target = route.At[rows[i]];
             var into = grid.RowTop[rows[i]] - DiagramLayout.ArrowGap;
-            if(Math.Abs(target - x) < .5)
-                points.Add(new DiagramPoint(x, into));
-            else
+            if(Math.Abs(target - x) >= .5)
             {
                 var track = route.TrackY[rows[i - 1]];
                 points.Add(new DiagramPoint(x, track));
                 points.Add(new DiagramPoint(target, track));
-                points.Add(new DiagramPoint(target, into));
                 x = target;
             }
 
+            points.Add(new DiagramPoint(x, into));
             if(i < rows.Count - 1)
                 points.Add(new DiagramPoint(x, grid.RowTop[rows[i]] + DiagramLayout.BoxHeight));
         }

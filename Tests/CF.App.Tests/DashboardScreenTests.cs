@@ -119,7 +119,8 @@ public sealed class DashboardScreenTests
         if(readError != null)
         {
             Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible &&
-                text.Text?.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}. The numbers below may leave reviews out.", StringComparison.Ordinal) == true));
+                text.Text?.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}.{(hasReviews ? " The numbers below may leave reviews out." : string.Empty)}", StringComparison.Ordinal) == true));
+            Assert.Equal(hasReviews, model.Notice!.Contains("The numbers below", StringComparison.Ordinal));
             Assert.Null(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));
 
             shell.Stats.Report = report;

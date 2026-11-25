@@ -46,7 +46,8 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
             if(error == null)
                 return unreadable;
 
-            var warning = error + " The numbers below may leave reviews out.";
+            // with nothing read there are no numbers on the page to warn about
+            var warning = Report?.Oldest == null ? error : error + " The numbers below may leave reviews out.";
             return unreadable == null ? warning : warning + "\n" + unreadable;
         }
     }

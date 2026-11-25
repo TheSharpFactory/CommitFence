@@ -9,7 +9,12 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal static class Samples
 {
-    public static readonly DateTimeOffset Now = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+    public const string InstallFolder = @"C:\Program Files\CommitFence";
+    public const string DataFolder = @"C:\Users\dev\AppData\Local\CommitFence";
+    public const string WaitingVersion = "1.0.1.0";
+
+    public static readonly string InstalledVersion = new ProductInfoService().Version;
+    public static readonly DateTimeOffset Now = new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero);
 
     public static Finding Finding(string file, int line, string ruleId, Severity severity, string message = "A finding.", FindingSource source = FindingSource.CodeRule)
     {

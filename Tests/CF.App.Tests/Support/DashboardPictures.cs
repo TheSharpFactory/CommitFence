@@ -59,6 +59,12 @@ internal static class DashboardPictures
             window.Height = 900;
             host.Save(folder, "dashboard-busy-day-read-error-1440.png");
             shell.Stats.Report = Month();
+            await shell.Model.Dashboard.AgainCommand.ExecuteAsync(null);
+            shell.Model.Dashboard.ShowBrokenCommand.Execute(null);
+            host.Pump();
+            var dashboard = host.Find<DashboardView>(view => view.IsEffectivelyVisible)!;
+            dashboard.BrokenList.ScrollIntoView(shell.Model.Dashboard.BrokenRows.Count - 1);
+            host.Save(folder, "dashboard-all-broken-1440.png");
         }
 
         shell.Stats.Report = shell.Stats.Report with { Oldest = null };

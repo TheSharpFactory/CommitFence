@@ -82,10 +82,14 @@ public sealed class DoctorScreenTests
         var other = new OpenedFolder("/work/billing", "/work/billing/commitfence.json", false, "billing", "main", true);
         var held = new TaskCompletionSource();
         var entered = new TaskCompletionSource();
+        var firstHeld = new TaskCompletionSource();
         _doctor.Answer = folder =>
         {
             if(folder == "/work/billing")
                 return FakeDoctorService.Report(heading: "2 checks fail");
+
+            if(_doctor.Folders.Count == 1)
+                firstHeld.Task.Wait();
 
             if(!held.Task.IsCompleted && _doctor.Folders.Count > 1)
             {
@@ -98,8 +102,20 @@ public sealed class DoctorScreenTests
         var model = Create(Samples.Folder("/work/invoicing"));
         using var host = new ViewHost(new DoctorView { DataContext = model }, 1440, 900);
 
+        var first = model.ShownAsync();
+        try
+        {
+            Assert.Equal("Checking", model.Heading);
+            Assert.Equal("Checking whether this machine is ready for pushes.", string.Concat(model.Sentence.Select(part => part.Text)));
+            Assert.Null(model.CheckedText);
+        }
+        finally
+        {
+            firstHeld.SetResult();
+        }
+
         // the first report, then "Check again": the verdict says Checking, the rows keep their results behind the busy ring
-        await model.ShownAsync();
+        await first;
         host.Pump();
         Assert.Equal("Ready for pushes", model.Heading);
         Assert.True(model.AgainCommand.CanExecute(null));
@@ -107,7 +123,8 @@ public sealed class DoctorScreenTests
         await entered.Task;
         host.Pump();
         Assert.Equal("Checking", model.Heading);
-        Assert.Equal("3 checks of git, the program, C# and CommitFence.", string.Concat(model.Sentence.Select(part => part.Text)));
+        Assert.Equal("3 checks: Git and the hook, C#.", string.Concat(model.Sentence.Select(part => part.Text)));
+        Assert.Equal($"Last checked today, {Samples.Now.ToLocalTime():HH:mm}", model.CheckedText);
         Assert.False(model.AgainCommand.CanExecute(null));
         Assert.False(host.Find<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Check again")!.IsEffectivelyEnabled);
         Assert.All(model.Groups.SelectMany(group => group.Checks), row => Assert.True(row.IsBusy && row.ShowsRing && !row.ShowsPass));

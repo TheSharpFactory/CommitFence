@@ -33,7 +33,7 @@ internal sealed partial class DoctorView : UserControl
             _model.OpenFileRequested -= OnOpenFileRequested;
             _model.OpenWebRequested -= OnOpenWebRequested;
             _model.FocusCheckAgainRequested -= OnFocusCheckAgainRequested;
-            _model.ChecksReplacing -= OnChecksReplacing;
+            _model.ChecksStarting -= OnChecksStarting;
         }
 
         _model = DataContext as DoctorViewModel;
@@ -43,7 +43,7 @@ internal sealed partial class DoctorView : UserControl
             _model.OpenFileRequested += OnOpenFileRequested;
             _model.OpenWebRequested += OnOpenWebRequested;
             _model.FocusCheckAgainRequested += OnFocusCheckAgainRequested;
-            _model.ChecksReplacing += OnChecksReplacing;
+            _model.ChecksStarting += OnChecksStarting;
             _model.Clipboard = new TopLevelClipboard(this);
         }
 
@@ -83,7 +83,7 @@ internal sealed partial class DoctorView : UserControl
     /// <summary>
     /// Only the buttons of a fix are controls among the checks, so the keyboard inside them is the keyboard inside a fix.
     /// </summary>
-    private void OnChecksReplacing()
+    private void OnChecksStarting()
     {
         _keyboardWasInFix = GroupList.IsKeyboardFocusWithin;
     }

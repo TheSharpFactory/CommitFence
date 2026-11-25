@@ -49,6 +49,24 @@ public sealed class DoctorTests
             Assert.Contains(result.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == HookLine.PrePush);
     }
 
+    [Fact]
+    public void ShowsTheFourthHookLineMovedDirectlyUnderTheShebang()
+    {
+        using var folder = new TestFolder();
+        var git = new DoctorGitStub(folder.Path);
+        var path = git.FindPrePushHook(git.Repository);
+        Write(path, _late);
+        var result = new PrePushDoctorCheck(git, _files).Run(Context(git.Repository));
+
+        var now = Assert.IsType<DoctorExcerpt>(result.Fix?.Excerpt);
+        Assert.Equal([3, 4], now.Lines.Where(line => now.Marks(line.Number)).Select(line => line.Number));
+        var after = Assert.IsType<DoctorExcerpt>(result.Fix?.AfterMove);
+        Assert.Equal([1, 2, 3, 4], after.Lines.Select(line => line.Number));
+        Assert.Equal(["#!/bin/sh", HookLine.PrePush, "# Git LFS", "git lfs pre-push"], after.Lines.Select(line => line.Text));
+        Assert.Equal(2, Assert.Single(after.Lines, line => after.Marks(line.Number)).Number);
+        Assert.Equal(_late, File.ReadAllText(path));
+    }
+
     [Theory]
     [InlineData(false, false, "1.2.3.0", DoctorOutcome.Fails, "commitfence.path is not set.")]
     [InlineData(true, false, "1.2.3.0", DoctorOutcome.Fails, "commitfence.path points at {path}, which is not there.")]
@@ -139,6 +157,18 @@ public sealed class DoctorTests
         Assert.Contains("[Pass] .editorconfig is found", failing.Output, StringComparison.Ordinal);
         Assert.Contains(verdict, failing.Output, StringComparison.Ordinal);
         Assert.Contains($"> {line} | " + script.Split('\n')[line - 1], failing.Output, StringComparison.Ordinal);
+        if(script == _late)
+        {
+            Assert.Contains("  Now", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("> 3 | git lfs pre-push", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("  After the move", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("> 2 | " + HookLine.PrePush, failing.Output, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain("After the move", failing.Output, StringComparison.Ordinal);
+        }
+
         Assert.Contains("This machine", failing.Output, StringComparison.Ordinal);
         Assert.Contains("Checked 1970-01-01 00:00:00 +00:00, in 0.0 s", failing.Output, StringComparison.Ordinal);
         Assert.Empty(failing.Error);

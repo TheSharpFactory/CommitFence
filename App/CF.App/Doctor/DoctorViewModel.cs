@@ -11,7 +11,7 @@ namespace CF.App.Doctor;
 
 /// <summary>
 /// The Doctor screen: whether this machine reviews the pushes of the repository. The checks run when the screen is first shown, on
-/// "Check again" and on F5, off the interface's thread; while they run each row keeps its last result. A report that comes back
+/// "Check again" and on F5, off the interface's thread; while they run each row shows its progress. A report that comes back
 /// after the screen has moved to another repository, or after a newer check began, is dropped. What the screen shows is what
 /// <see cref="IDoctorService"/> returns, in its words.
 /// </summary>
@@ -46,9 +46,9 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     public event Action<string>? OpenWebRequested;
 
     /// <summary>
-    /// The checks shown are about to be replaced by a new report: the screen notes where the keyboard is.
+    /// The checks are about to hide their results: the screen notes where the keyboard is.
     /// </summary>
-    public event Action? ChecksReplacing;
+    public event Action? ChecksStarting;
 
     /// <summary>
     /// A check that failed now passes: the keyboard goes to "Check again" if it was inside a fix, since the buttons it was on are gone.
@@ -199,20 +199,29 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         _started = true;
         var run = ++_run;
         var path = _folder.FolderPath;
+        ChecksStarting?.Invoke();
         IsChecking = true;
-        MarkRows(true);
+        var rows = Groups.SelectMany(group => group.Checks).ToList();
+        MarkRows(rows, true);
         RaiseVerdict();
+        var progress = new Progress<int>(started =>
+        {
+            if(run == _run && IsChecking)
+                MarkStartedRows(rows, started);
+        });
         DoctorReport? report = null;
         try
         {
-            report = await Task.Run(() => _doctor.Check(path));
+            report = await Task.Run(() => _doctor.Check(path, progress));
         }
         finally
         {
             if(run == _run)
             {
                 IsChecking = false;
-                MarkRows(false);
+                if(report == null)
+                    MarkRows(rows, false);
+
                 RaiseVerdict();
             }
         }
@@ -233,7 +242,6 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private void SetReport(DoctorReport? report)
     {
         var before = Groups.SelectMany(group => group.Checks).ToList();
-        ChecksReplacing?.Invoke();
         _report = report;
         Groups = report == null ? new List<DoctorGroupViewModel>() : GroupsOf(report);
         Machine = report == null ? new List<MachineRowViewModel>() : MachineOf(report.Machine);
@@ -254,12 +262,19 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         OnPropertyChanged(string.Empty);
     }
 
-    private void MarkRows(bool busy)
+    private static void MarkRows(IReadOnlyList<DoctorCheckViewModel> rows, bool busy)
     {
-        foreach(var check in Groups.SelectMany(group => group.Checks))
+        foreach(var check in rows)
         {
+            check.HasStarted = false;
             check.IsBusy = busy;
         }
+    }
+
+    private static void MarkStartedRows(IReadOnlyList<DoctorCheckViewModel> rows, int started)
+    {
+        foreach(var check in rows.Take(started))
+            check.HasStarted = true;
     }
 
     private List<DoctorGroupViewModel> GroupsOf(DoctorReport report)

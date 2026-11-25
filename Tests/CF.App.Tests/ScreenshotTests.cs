@@ -186,6 +186,13 @@ public sealed class ScreenshotTests
             await shell.Model.Doctor.CheckAsync();
             host.Pump();
             host.Save(folder, $"doctor-fail-{theme}-1440.png");
+            var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible)!;
+            Assert.True(checkAgain.Focus(NavigationMethod.Tab));
+            host.Press(PhysicalKey.Tab);
+            var openHook = host.Find<Button>(button => button.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(button) == "Open the hook script")!;
+            Assert.True(host.HasFocusWithin(openHook));
+            host.Save(folder, $"doctor-focus-{theme}-1440.png");
+            host.Window.FocusManager?.Focus(null);
             window.Width = 760;
             window.Height = 1700;
             host.Pump();
@@ -202,17 +209,28 @@ public sealed class ScreenshotTests
             host.Window.FocusManager?.Focus(null);
             host.Pump();
             host.Save(folder, $"doctor-ready-{theme}-1440.png");
+            shell.Doctor.Answer = _ => FakeDoctorService.Report(hookFails: true);
+            await shell.Model.Doctor.CheckAsync();
             using var held = new ManualResetEventSlim();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            shell.Doctor.StartedCount = 1;
             shell.Doctor.Answer = _ =>
             {
+                entered.SetResult();
                 held.Wait();
                 return FakeDoctorService.Report();
             };
             var checking = shell.Model.Doctor.CheckAsync();
-            host.Pump();
-            host.Save(folder, $"doctor-checking-{theme}-1440.png");
-            held.Set();
-            await checking;
+            try
+            {
+                await entered.Task;
+                host.Save(folder, $"doctor-checking-{theme}-1440.png");
+            }
+            finally
+            {
+                held.Set();
+                await checking;
+            }
 
             // Settings: up to date (1440 and 760), the notes of the version installed shown, a custom mapping in the file, then an update
             // that is available, downloading and failed (1440, and the whole page at 760)

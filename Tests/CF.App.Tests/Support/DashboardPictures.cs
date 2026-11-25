@@ -53,7 +53,7 @@ internal static class DashboardPictures
             var timing = shell.Stats.Report.Timing;
             var bands = timing.Bands.ToList();
             bands[1] = bands[1] with { Count = bands[1].Count + days[^1].Total - lastDay.Total };
-            shell.Stats.Report = shell.Stats.Report with { Days = days, Timing = timing with { Bands = bands }, ReadError = "The read was interrupted" };
+            shell.Stats.Report = shell.Stats.Report with { Days = days, Timing = timing with { Bands = bands }, ReadError = "The read was interrupted." };
             await shell.Model.Dashboard.AgainCommand.ExecuteAsync(null);
             window.Width = 1440;
             window.Height = 900;

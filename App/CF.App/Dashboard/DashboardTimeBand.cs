@@ -6,7 +6,7 @@ namespace CF.App.Dashboard;
 internal sealed record DashboardTimeBand(string Label, int Count, double Share)
 {
     public bool HasBar { get { return Count > 0; } }
-    public string SpokenName { get { return $"{Label}, {Count}"; } }
+    public string SpokenName { get { return $"{Label}, {Count} {(Count == 1 ? "review" : "reviews")}"; } }
 
     public static IReadOnlyList<DashboardTimeBand> Of(StatsTiming timing)
     {

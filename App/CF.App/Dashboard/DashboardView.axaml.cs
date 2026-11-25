@@ -31,7 +31,7 @@ internal sealed partial class DashboardView : UserControl
         _empty = (EmptyBlock)Resources["DashboardEmpty"]!;
         _empty.Heading = StatsReport.EmptyHeading;
         _empty.Lead = StatsReport.EmptySentence;
-        Frame.SizeChanged += (_, _) => SizeMainColumn();
+        Frame.SizeChanged += (_, _) => FitToWidth();
         SideColumn.SizeChanged += (_, _) => SizeMainColumn();
         Chart.DayChosen += day => _model?.ChooseDay(day);
         NeverList.AddHandler(KeyDownEvent, OnRuleKey, RoutingStrategies.Tunnel);
@@ -71,6 +71,9 @@ internal sealed partial class DashboardView : UserControl
         if(!ReferenceEquals(Frame.Panel, panel))
             Frame.Panel = panel;
 
+        if(panel != null)
+            FlattenPanelSurface();
+
         SizeMainColumn();
 
         if(_model?.IsEmpty == true)
@@ -79,6 +82,27 @@ internal sealed partial class DashboardView : UserControl
             Frame.Empty = _model?.BusyRing == true ? _busy : null;
 
         Frame.Sheet.IsVisible = Frame.Empty == null || _model is { IsEmpty: true, HasNotice: true };
+    }
+
+    /// <summary>
+    /// The two panels are cards of their own, 16 apart, on the page: the frame's surface round them keeps no colour and no room.
+    /// A style of this view cannot take them from the frame's own style, so they are set on the surface itself.
+    /// </summary>
+    private void FlattenPanelSurface()
+    {
+        var surface = SideColumn.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("panelsurface"));
+        if(surface == null || surface.Padding == default)
+            return;
+
+        surface.Padding = new Thickness(0);
+        surface.Bind(Border.BackgroundProperty, surface.GetResourceObservable("page"));
+    }
+
+    private void FitToWidth()
+    {
+        FlattenPanelSurface();
+        Chart.TwoColumns = PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Frame.Bounds.Width));
+        SizeMainColumn();
     }
 
     private void SizeMainColumn()

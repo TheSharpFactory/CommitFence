@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -21,29 +22,106 @@ namespace CF.App.Tests;
 public sealed class DashboardScreenTests
 {
     [Theory]
-    [InlineData(11, 6, 10, 5, "+1", 9, 1)]
-    [InlineData(41, 6, 10, 5, "+31", 9, 1)]
-    [InlineData(27, 11, 15, 5, "+12", 9, 2)]
-    [InlineData(24, 16, 20, 10, "+4", 9, 2)]
-    [InlineData(39, 23, 30, 10, "+9", 9, 2)]
-    [InlineData(11, 11, 15, 5, "", 9, 2)]
+    [InlineData(11, 6, 10, 9, 2)]
+    [InlineData(41, 6, 10, 9, 2)]
+    [InlineData(27, 11, 15, 9, 2)]
+    [InlineData(24, 16, 20, 9, 2)]
+    [InlineData(39, 23, 30, 9, 2)]
+    [InlineData(11, 11, 15, 9, 2)]
     public void TheChartUsesTheFourthBusiestDayAndDrawsRefusalsBeforeIncompleteAndAllowed(
-        int busiest, int fourth, long top, int interval, string cap, int refused, int incomplete)
+        int busiest, int fourth, long top, int refused, int incomplete)
     {
         var date = new DateOnly(2026, 11, 24);
         var day = new StatsDay(date, 9, 2, busiest - 11);
         var days = new List<StatsDay> { new StatsDay(date, 0, 0, fourth), day, day, day, new StatsDay(date, 0, 0, 1) };
-        Assert.Equal(top, DashboardChart.ScaleTop(days));
-        Assert.Equal(interval, DashboardChart.TickInterval(top));
-        Assert.Equal(cap, DashboardChart.CapLabel(day, top));
-        var allowed = Math.Min(busiest, top) - refused - incomplete;
-        var groups = DashboardChart.VisibleCounts(day, top).ToList();
-        Assert.Collection(groups.Take(2),
-            group => Assert.Equal((ReviewOutcome.Blocked, refused), (group.Kind, group.Count)),
-            group => Assert.Equal((ReviewOutcome.Incomplete, incomplete), (group.Kind, group.Count)));
-        Assert.Equal(allowed == 0 ? 2 : 3, groups.Count);
-        if(allowed > 0)
-            Assert.Equal((ReviewOutcome.Clean, allowed), (groups[2].Kind, groups[2].Count));
+        Assert.Equal(top, DashboardChartLayout.ScaleTop(days));
+        var blocks = DashboardChartLayout.BlocksOf(day, top, 280);
+        var allowed = busiest - refused - incomplete;
+        Assert.Equal(allowed == 0 ? 2 : 3, blocks.Count);
+        Assert.Equal(new[] { ReviewOutcome.Blocked, ReviewOutcome.Incomplete, ReviewOutcome.Clean }.Take(blocks.Count), blocks.Select(block => block.Kind));
+    }
+
+    [Fact]
+    public void ABusyDayIsDrawnInItsShareUnderItsTotalAndInsideTheTopLine()
+    {
+        var date = new DateOnly(2026, 11, 24);
+        var busy = new StatsDay(date, 9, 2, 30);
+        var blocks = DashboardChartLayout.BlocksOf(busy, 10, 280);
+        Assert.Equal(new List<double> { 58.8, 24, 185.2 }, blocks.Select(block => Math.Round(block.Height, 1)));
+        Assert.Equal(276, DashboardChartLayout.ColumnHeight(busy, 10, 280), 6);
+        Assert.Equal(268, blocks.Sum(block => block.Height), 6);
+
+        var lopsided = DashboardChartLayout.BlocksOf(new StatsDay(date, 1, 1, 100), 10, 240);
+        Assert.All(lopsided, block => Assert.True(block.Height >= 20));
+        Assert.Equal(236, DashboardChartLayout.ColumnHeight(new StatsDay(date, 1, 1, 100), 10, 240), 6);
+        Assert.Equal("41 reviews", busy.ReviewsText);
+
+        var days = Enumerable.Range(0, 30).Select(day => new StatsDay(date.AddDays(day - 29), 0, 0, 2)).ToList();
+        days[29] = busy;
+        days[28] = new StatsDay(days[28].Date, 0, 0, 25);
+        var frame = new ChartFrame(1000, 30);
+        var totals = DashboardChartLayout.TotalLabels(days, 10, frame, TextWidth);
+        var kept = Assert.Single(totals);
+        Assert.Equal((29, "41 reviews"), (kept.Day, kept.Text));
+        Assert.Equal(1000 - 70, kept.Left, 6);
+
+        days[28] = new StatsDay(days[28].Date, 0, 0, 2);
+        days[10] = new StatsDay(days[10].Date, 0, 0, 25);
+        Assert.Equal(new List<int> { 10, 29 }, DashboardChartLayout.TotalLabels(days, 10, frame, TextWidth).Select(label => label.Day));
+    }
+
+    [Fact]
+    public void TheAxisKeepsFewLinesAndSmallBlocksNeverPaintOverEachOther()
+    {
+        Assert.Equal(new List<long> { 5, 10 }, DashboardChartLayout.AxisLines(10));
+        Assert.Equal(new List<long> { 10, 20 }, DashboardChartLayout.AxisLines(20));
+        Assert.Equal(new List<long> { 150, 300 }, DashboardChartLayout.AxisLines(300));
+
+        var date = new DateOnly(2026, 11, 24);
+        var small = DashboardChartLayout.BlocksOf(new StatsDay(date, 1, 1, 1), 300, 240);
+        Assert.Equal(new List<double> { 4.0, 4.0, 4.0 }, small.Select(block => block.Height));
+        Assert.Equal(20, DashboardChartLayout.ColumnHeight(new StatsDay(date, 1, 1, 1), 300, 240));
+
+        var full = new StatsDay(date, 1, 1, 298);
+        var blocks = DashboardChartLayout.BlocksOf(full, 300, 240);
+        Assert.All(blocks, block => Assert.True(block.Height >= 4));
+        Assert.True(DashboardChartLayout.ColumnHeight(full, 300, 240) <= 236 + 1e-9);
+    }
+
+    [AvaloniaFact]
+    public void TheDatesUnderTheAxisGiveTheChosenDayItsPlaceAndTheChartsLineWraps()
+    {
+        var days = DashboardPictures.Month().Days;
+        var wide = new ChartFrame(1000, 30);
+        var narrow = new ChartFrame(400, 30);
+        Assert.Equal(new List<string> { "26 Oct", "2 Nov", "9 Nov", "16 Nov", "Today" }, TextsOf(DashboardChartLayout.DateLabels(days, 29, wide, TextWidth)));
+        Assert.DoesNotContain("Today", TextsOf(DashboardChartLayout.DateLabels(days, 28, wide, TextWidth)));
+        Assert.Contains("23 Nov", TextsOf(DashboardChartLayout.DateLabels(days, 28, wide, TextWidth)));
+        Assert.Contains("Today", TextsOf(DashboardChartLayout.DateLabels(days, 27, wide, TextWidth)));
+        Assert.DoesNotContain("Today", TextsOf(DashboardChartLayout.DateLabels(days, 25, narrow, TextWidth)));
+        Assert.Contains("20 Nov", TextsOf(DashboardChartLayout.DateLabels(days, 25, narrow, TextWidth)));
+        Assert.Contains("Today", TextsOf(DashboardChartLayout.DateLabels(days, 22, narrow, TextWidth)));
+
+        var sizes = new List<double>();
+        foreach(var chartWidth in new[] { 1000.0, 300.0 })
+        {
+            var chart = new DashboardChart { Days = days, SelectedDay = 29 };
+            using var host = new ViewHost(new StackPanel { Children = { chart } }, chartWidth, 600);
+            sizes.Add(chart.DesiredSize.Height);
+        }
+
+        Assert.True(sizes[1] >= sizes[0] + 18);
+        Assert.Equal(0, (sizes[1] - sizes[0]) % 18, 6);
+    }
+
+    private static double TextWidth(string text)
+    {
+        return text.Length * 7;
+    }
+
+    private static List<string> TextsOf(IReadOnlyList<ChartLabel> labels)
+    {
+        return labels.Select(label => label.Text).ToList();
     }
 
     [Theory]
@@ -89,7 +167,9 @@ public sealed class DashboardScreenTests
         var row = Assert.IsType<ListBoxItem>(view.BrokenList.ContainerFromIndex(3));
         var content = Assert.Single(row.GetVisualDescendants(), visual =>
             AutomationProperties.GetName(visual) == "IDE0005 Remove unnecessary usings, Off, 9 findings");
-        Assert.Contains(content.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Off");
+        Assert.Contains(content.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Inlines != null &&
+            text.Inlines.OfType<Run>().Any(run => run.Text == "Remove unnecessary usings") &&
+            text.Inlines.OfType<Run>().Any(run => run.Text == "\u00A0\u00A0Off"));
         Assert.Contains(content.GetVisualDescendants().OfType<EffectMark>(), mark => mark.IsEffectivelyVisible && mark.Kind == EffectKind.Off);
         var bar = Assert.Single(content.GetVisualDescendants().OfType<FractionBar>(), bar => bar.IsEffectivelyVisible);
         Assert.Equal(rule.Share, bar.Fraction);
@@ -118,7 +198,7 @@ public sealed class DashboardScreenTests
         Assert.Equal(new List<int> { 12, 4, 68 }, model.Counts.Select(piece => piece.Count));
         Assert.Equal("Today, 24 Nov. 3 reviews: 1 refused a push, 2 allowed.", model.DayDescription);
         Assert.Equal(3, model.NeverRows.Count);
-        Assert.Equal(8, model.BrokenRows.Count);
+        Assert.Equal(7, model.BrokenRows.Count);
 
         Assert.True(view.Chart.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.ArrowLeft);
@@ -205,9 +285,11 @@ public sealed class DashboardScreenTests
         var readAgain = host.Find<Button>(button => button.IsEffectivelyVisible && Equals(button.Content, "Read again"));
         if(readError != null)
         {
-            Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible &&
-                text.Text?.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}.{(hasReviews ? " The numbers below may leave reviews out." : string.Empty)}", StringComparison.Ordinal) == true));
-            Assert.Equal(hasReviews, model.Notice!.Contains("The numbers below", StringComparison.Ordinal));
+            var banner = hasReviews ?
+                $"The history of reviews could not be read in full, so the numbers below may leave reviews out. What the system said: {readError}" :
+                $"The history of reviews could not be read: {readError.TrimEnd('.')}.";
+            Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text?.StartsWith(banner, StringComparison.Ordinal) == true));
+            Assert.Equal(hasReviews, model.Notice!.Contains("so the numbers below may leave reviews out", StringComparison.Ordinal));
             Assert.Null(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));
 
             shell.Stats.Report = report;

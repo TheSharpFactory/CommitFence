@@ -12,7 +12,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     : ObservableObject, IScreenModel
 {
     private const int _firstNever = 3;
-    private const int _firstBroken = 8;
+    private const int _firstBroken = 7;
 
     private List<DashboardRuleRow> _never = [];
     private List<DashboardRuleRow> _broken = [];
@@ -42,13 +42,12 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     {
         get
         {
-            var error = Report?.ReadErrorNotice;
             var unreadable = Report?.UnreadableNotice;
-            if(error == null)
+            if(Report?.ReadError == null)
                 return unreadable;
 
             // with nothing read there are no numbers on the page to warn about
-            var warning = Report?.Oldest == null ? error : error + " The numbers below may leave reviews out.";
+            var warning = Report.Oldest == null ? Report.ReadErrorNotice : PartialReadNotice(Report.ReadError);
             return unreadable == null ? warning : warning + "\n" + unreadable;
         }
     }
@@ -97,6 +96,12 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     public string BrokenButton { get { return $"Show all {_broken.Count}"; } }
     public IReadOnlyList<DashboardRuleRow> NeverRows { get { return AllNever ? _never : _never.Take(_firstNever).ToList(); } }
     public IReadOnlyList<DashboardRuleRow> BrokenRows { get { return AllBroken ? _broken : _broken.Take(_firstBroken).ToList(); } }
+
+    /// <summary>The banner over numbers that may be missing reviews; the reason keeps its own capital letter and stop.</summary>
+    public static string PartialReadNotice(string reason)
+    {
+        return "The history of reviews could not be read in full, so the numbers below may leave reviews out. What the system said: " + reason;
+    }
 
     public static string VerdictFor(StatsDay totals)
     {
@@ -180,7 +185,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
         var totals = report.Totals;
         Counts = totals.Counts();
         var all = totals.Total == 0 ? totals.ReviewsText : $"{totals.ReviewsText}: {totals.CountsText()}";
-        var scale = DashboardChart.ScaleLabel(DashboardChart.ScaleTop(Days));
+        var scale = DashboardChartLayout.ScaleLabel(DashboardChartLayout.ScaleTop(Days));
         ChartName = $"Reviews by day, the last 30 days, {char.ToLowerInvariant(scale[0]) + scale[1..]}. {all}. Left and Right choose a day.";
         Verdict = VerdictFor(totals);
         TimingLine = DashboardTimeBand.Summary(report.Timing);

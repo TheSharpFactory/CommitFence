@@ -2,6 +2,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using CF.App.Architecture;
 using CF.App.Tests.Support;
 using CF.Core.Ports;
@@ -14,55 +15,69 @@ namespace CF.App.Tests;
 public sealed class ArchitectureScreenTests
 {
     [Fact]
-    public void CommitFenceModulesAreAboveWhatTheyUseInADeterministicLayout()
+    public void RandomModuleSetsAreRoutedWithoutCrossingOverlapOrLeavingTheCanvas()
+    {
+        var drawings = 0;
+        var lines = 0;
+        foreach(var (count, density, sets) in new List<(int, double, int)> { (11, .3, 4), (30, .12, 2), (60, .08, 1) })
+        {
+            for(var seed = 1; seed <= sets; seed++)
+            {
+                var random = new Random((seed * 7919) + count);
+                var report = RandomSet(count, density, random);
+                var layers = new ModuleLayers(report);
+                foreach(var module in report.Modules)
+                {
+                    var others = report.Modules.Where(other => other.Name != module.Name && !report.AllowedDirections.Contains(new StructureDirection(module.Name, other.Name))).ToList();
+                    var target = others[random.Next(others.Count)].Name;
+                    var breaches = new List<StructureBreach?>
+                    {
+                        null,
+                        new StructureBreach(module.Name, target, "A.B", "C", "src/a.cs", 1),
+                        new StructureBreach(target, module.Name, "A.B", "C", "src/a.cs", 1)
+                    };
+                    foreach(var breach in breaches)
+                    {
+                        var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, 876);
+                        Assert.Equal(string.Empty, RouteCheck.Problem(layout));
+                        var again = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, 876);
+                        Assert.Equal(layout.Boxes.Values, again.Boxes.Values);
+                        Assert.Equal(layout.Lines.SelectMany(line => line.Points), again.Lines.SelectMany(line => line.Points));
+                        drawings++;
+                        lines += layout.Lines.Count;
+                    }
+                }
+            }
+        }
+
+        Assert.True(drawings > 300);
+        Assert.True(lines > 1000);
+    }
+
+    [Fact]
+    public void CommitFenceModulesStandAboveWhatTheyUseInTheSameOrderWhicheverIsChosen()
     {
         var report = StructureSamples.Own();
         Assert.Equal(11, report.Modules.Count);
         Assert.Equal(28, report.AllowedDirections.Count);
         var layers = new ModuleLayers(report);
-        var diagram = new DiagramLayout(layers, "core-review", report.AllowedDirections, null, 876);
-        var again = new DiagramLayout(new ModuleLayers(report), "core-review", report.AllowedDirections, null, 876);
-        Assert.All(report.AllowedDirections, edge =>
+        var breach = new StructureBreach("core-rules", "core-review", "A.B", "C", "src/a.cs", 1);
+        var rowsOf = new List<List<List<string>>>();
+        foreach(var module in report.Modules)
         {
-            Assert.True(layers.Level[edge.From] > layers.Level[edge.To]);
-            Assert.True(diagram.Boxes[edge.From].Bottom < diagram.Boxes[edge.To].Y);
-        });
-        Assert.Equal(diagram.Boxes.Values, again.Boxes.Values);
-        Assert.Equal(diagram.Lines.SelectMany(line => line.Points), again.Lines.SelectMany(line => line.Points));
-    }
-
-    [Theory]
-    [InlineData(4)]
-    [InlineData(24)]
-    public void IncomingLinesFromSeveralLayersHaveDistinctPortsAndUncrossedSegments(int users)
-    {
-        var names = Enumerable.Range(0, users + 2).Select(i => $"module-{i:D2}").ToList();
-        var selected = names[^1];
-        var directions = new List<StructureDirection>();
-        for(var i = 0; i < names.Count - 1; i++)
-            directions.Add(new StructureDirection(names[i], names[i + 1]));
-
-        directions.AddRange(names.Take(users).Select(name => new StructureDirection(name, selected)));
-        var report = FakeStructureService.Build(names.Select(name => StructureSamples.Module(name, name)), directions);
-        var layout = new DiagramLayout(new ModuleLayers(report), selected, report.AllowedDirections, null, 750);
-        var lines = layout.Lines.Where(line => line.Kind == DiagramLineKind.Incoming).ToList();
-        Assert.Equal(users + 1, lines.Count);
-        Assert.Equal(lines.SelectMany(line => line.Points).Count(), lines.SelectMany(line => line.Points).Distinct().Count());
-        var paths = lines.Select(line => line.Points.Zip(line.Points.Skip(1)).ToList()).ToList();
-        for(var i = 0; i < paths.Count; i++)
-        {
-            foreach(var other in paths.Skip(i + 1))
-                Assert.DoesNotContain(paths[i], left => other.Exists(right => Cross(left, right)));
+            foreach(var drawn in new List<StructureBreach?> { null, breach })
+            {
+                var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, drawn, 876);
+                Assert.All(report.AllowedDirections, edge =>
+                {
+                    Assert.True(layers.Level[edge.From] > layers.Level[edge.To]);
+                    Assert.True(layout.Boxes[edge.From].Bottom < layout.Boxes[edge.To].Y);
+                });
+                rowsOf.Add(layers.Rows.Select(row => row.OrderBy(name => layout.Boxes[name].X).ToList()).ToList());
+            }
         }
 
-        var ports = lines.Select(line => line.Points[^1].X).Order().ToList();
-        Assert.All(ports.Zip(ports.Skip(1)), pair => Assert.Equal(22, pair.Second - pair.First));
-        var reversed = FakeStructureService.Build(report.Modules, directions.Select(edge => new StructureDirection(edge.To, edge.From)));
-        var outLayout = new DiagramLayout(new ModuleLayers(reversed), selected, reversed.AllowedDirections, null, 750);
-        var outPorts = outLayout.Lines.Select(line => line.Points[0].X).Order().ToList();
-        Assert.Equal(users + 1, outPorts.Count);
-        Assert.All(outPorts.Zip(outPorts.Skip(1)), pair => Assert.Equal(16, pair.Second - pair.First));
-        Assert.All(outLayout.Lines.SelectMany(line => line.Points), point => Assert.InRange(point.X, 0, outLayout.Width));
+        Assert.All(rowsOf, rows => Assert.Equal(layers.Rows.Select(row => row.ToList()), rows));
     }
 
     [Fact]
@@ -101,10 +116,6 @@ public sealed class ArchitectureScreenTests
         host.Pump();
         Assert.Contains("stop allowing " + direction, shell.Structure.Calls);
         Assert.DoesNotContain(direction, model.Directions);
-        view.Mode.SelectedIndex = 1;
-        host.Pump();
-        Assert.NotNull(host.Find<Button>(button => AutomationProperties.GetName(button) == module + " to core-review: not allowed"));
-        view.Mode.SelectedIndex = 0;
         view.AllowAnother.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         host.Pump();
         host.Press(PhysicalKey.Enter);
@@ -120,7 +131,7 @@ public sealed class ArchitectureScreenTests
     }
 
     [AvaloniaFact]
-    public void SpaceAllowsTheMarkedDirectionAndAWriteRefusalDisablesEditing()
+    public void AllowingTheBrokenDirectionFromThePanelRedrawsItAndAWriteRefusalDisablesEditing()
     {
         using var shell = new ShellHost();
         var broken = StructureSamples.Own(StructureSamples.Broken());
@@ -130,22 +141,62 @@ public sealed class ArchitectureScreenTests
         model.AgainCommand.Execute(null);
         var view = new ArchitectureView { DataContext = model };
         using var host = new ViewHost(view, 1440, 900);
-        view.Mode.SelectedIndex = 1;
+        Assert.Equal("core-rules", model.SelectedName);
+        var allow = Assert.IsType<Button>(host.Find<Button>(button => button.IsEffectivelyVisible && TextsIn(button).Contains("Allow this direction")));
+        Assert.True(allow.IsEffectivelyEnabled);
+        allow.Command!.Execute(null);
         host.Pump();
-        FindButton(host, "core-rules to core-review: breaks").Focus();
-        host.Press(PhysicalKey.Space);
         Assert.Contains("allow core-rules -> core-review", shell.Structure.Calls);
         Assert.Empty(model.ActiveBreaches);
         var layout = new DiagramLayout(model.Layers, model.SelectedName, model.Directions, model.DrawnBreach, 876);
         Assert.Contains(layout.Lines, line => line.Kind == DiagramLineKind.Outgoing && line.Direction == new StructureDirection("core-rules", "core-review"));
 
         shell.Structure.RefuseWrite = true;
-        FindButton(host, "core-rules to core-review: allowed").Focus();
-        host.Press(PhysicalKey.Space);
+        FindButton(host, "Stop allowing core-review").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        host.Pump();
         Assert.Equal("commitfence.json cannot be written: it is read-only.", model.Banner);
         Assert.False(model.CanEdit);
         Assert.False(view.NewButton.IsEffectivelyEnabled);
-        Assert.All(host.FindAll<Button>(button => button.Classes.Contains("arch-cell")), button => Assert.False(button.IsEffectivelyEnabled));
+    }
+
+    [AvaloniaFact]
+    public void EveryDirectionListsTheModulesByLayerMarksTheChosenOneAndTheArrowKeysChoose()
+    {
+        using var shell = new ShellHost();
+        shell.Structure.Report = StructureSamples.Own(StructureSamples.Broken());
+        var model = shell.Model.Architecture;
+        model.AgainCommand.Execute(null);
+        model.Choose("core-review");
+        var view = new ArchitectureView { DataContext = model };
+        using var host = new ViewHost(view, 1440, 1000);
+        view.Mode.SelectedIndex = 1;
+        host.Pump();
+        var rows = host.FindAll<Button>(button => button.Classes.Contains("arch-row"));
+        Assert.Equal(model.Layers.Order, rows.Select(row => (string)row.Tag!));
+        Assert.Equal(model.Layers.Rows.Count, host.FindAll<TextBlock>(text => text.Text?.StartsWith("Layer ", StringComparison.Ordinal) == true).Count);
+        var chosen = Assert.Single(rows, row => row.Classes.Contains("chosen"));
+        Assert.Equal("core-review", chosen.Tag);
+        Assert.Single(rows, row => row.IsTabStop);
+        Assert.Equal(rows.Count, host.FindAll<Button>(button => button.IsEffectivelyVisible && button.GetVisualAncestors().Contains(view.Every)).Count);
+
+        var rules = rows.Single(row => (string)row.Tag! == "core-rules");
+        Assert.Contains("which breaks a direction", AutomationProperties.GetName(rules), StringComparison.Ordinal);
+        var texts = TextsIn(rules);
+        Assert.Equal("core-rules", texts[0]);
+        Assert.Equal(new List<string> { "core-review", "Breaks" }, texts.Skip(1).Take(2).ToList());
+        Assert.Contains("core-rules, in layer 5, uses core-review, in layer 4: that use breaks a direction.", view.Foot.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Every direction: 28. Each row is a module and the modules it may use.", view.Foot.Text, StringComparison.Ordinal);
+
+        var order = model.Layers.Order.ToList();
+        var at = order.IndexOf("core-review");
+        FindRow(host, "core-review").Focus();
+        host.Press(PhysicalKey.ArrowDown);
+        Assert.Equal(order[at + 1], model.SelectedName);
+        Assert.True(host.HasFocusWithin(FindRow(host, order[at + 1])));
+        host.Press(PhysicalKey.End);
+        Assert.Equal(order[^1], model.SelectedName);
+        host.Press(PhysicalKey.Home);
+        Assert.Equal(order[0], model.SelectedName);
     }
 
     [AvaloniaFact]
@@ -239,25 +290,39 @@ public sealed class ArchitectureScreenTests
         Assert.Null(model.DirectionRefusal("a", "b"));
         Assert.Null(model.DirectionRefusal("b", "a"));
 
-        model.ToggleDirection("a", "b");
+        model.SetDirection("a", "b", true);
         Assert.True(model.IsAllowed("a", "b"));
         Assert.NotNull(model.DirectionRefusal("b", "a"));
-        model.ToggleDirection("a", "b");
+        model.SetDirection("a", "b", false);
         Assert.Empty(model.Directions);
-        model.ToggleDirection("b", "a");
+        model.SetDirection("b", "a", true);
         Assert.True(model.IsAllowed("b", "a"));
     }
 
-    private static bool Cross((DiagramPoint First, DiagramPoint Second) left, (DiagramPoint First, DiagramPoint Second) right)
+    private static StructureReport RandomSet(int count, double density, Random random)
     {
-        var top = Math.Max(left.First.Y, right.First.Y);
-        var bottom = Math.Min(left.Second.Y, right.Second.Y);
-        return top <= bottom && (At(left, top) - At(right, top)) * (At(left, bottom) - At(right, bottom)) <= 0;
+        var names = Enumerable.Range(0, count).Select(i => $"m{i}-{new string('x', random.Next(10))}").ToList();
+        var directions = new List<StructureDirection>();
+        for(var i = 0; i < count; i++)
+        {
+            for(var j = i + 1; j < count; j++)
+            {
+                if(random.NextDouble() < density)
+                    directions.Add(new StructureDirection(names[i], names[j]));
+            }
+        }
+
+        return FakeStructureService.Build(names.Select(name => StructureSamples.Module(name, name)), directions);
     }
 
-    private static double At((DiagramPoint First, DiagramPoint Second) segment, double y)
+    private static List<string> TextsIn(Button row)
     {
-        return segment.First.X + ((segment.Second.X - segment.First.X) * (y - segment.First.Y) / (segment.Second.Y - segment.First.Y));
+        return row.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToList();
+    }
+
+    private static Button FindRow(ViewHost host, string name)
+    {
+        return Assert.IsType<Button>(host.Find<Button>(button => button.Classes.Contains("arch-row") && (string?)button.Tag == name));
     }
 
     private static Button FindButton(ViewHost host, string name)

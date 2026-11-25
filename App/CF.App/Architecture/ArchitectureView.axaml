@@ -20,25 +20,23 @@
       <Setter Property="Padding" Value="0"/>
     </Style>
     <Style Selector="Button.arch-module.unlinked">
-      <Setter Property="Background" Value="{DynamicResource line}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource line}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource line-strong}"/>
+    </Style>
+    <Style Selector="Button.arch-module.unlinked TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
+    </Style>
+    <Style Selector="Button.arch-module.unlinked:pointerover TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource ink}"/>
     </Style>
     <Style Selector="Button.arch-module:pointerover">
       <Setter Property="Background" Value="{DynamicResource hover}"/>
-    </Style>
-    <Style Selector="Button.arch-module.unlinked:pointerover">
-      <Setter Property="Background" Value="{DynamicResource line-strong}"/>
     </Style>
     <Style Selector="Button.arch-module.current">
       <Setter Property="BorderBrush" Value="{DynamicResource ink}"/>
       <Setter Property="BorderThickness" Value="2"/>
     </Style>
-    <Style Selector="Button.arch-cell">
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="CornerRadius" Value="0"/>
-    </Style>
-    <Style Selector="Button.arch-cell:pointerover">
-      <Setter Property="Background" Value="{DynamicResource hover}"/>
+    <Style Selector="Button.arch-row.chosen">
+      <Setter Property="Background" Value="{DynamicResource page}"/>
     </Style>
     <Style Selector="StackPanel.arch-key > TextBlock">
       <Setter Property="Theme" Value="{StaticResource type-meta}"/>
@@ -116,7 +114,7 @@
                 <parts:SegmentedList Name="Mode" Classes="segmented" SelectedIndex="0"
                                      AutomationProperties.Name="Show the modules as" SelectionChanged="OnModeChanged">
                   <ListBoxItem Height="28"><TextBlock Name="DiagramLabel" Classes="segment" Theme="{StaticResource type-meta}" Text="Diagram"/></ListBoxItem>
-                  <ListBoxItem Height="28"><TextBlock Classes="segment" Theme="{StaticResource type-meta}" Text="Table"/></ListBoxItem>
+                  <ListBoxItem Height="28"><TextBlock Classes="segment" Theme="{StaticResource type-meta}" Text="Every direction"/></ListBoxItem>
                 </parts:SegmentedList>
                 <Button Name="SwitchModule" Classes="cf outlined" Click="OnSwitchModule" KeyDown="OnSwitchKey"
                         AutomationProperties.Name="Choose a module" Padding="12,0,10,0">
@@ -129,7 +127,7 @@
                 <WrapPanel Name="Legend" parts:WrapRow.AtEnd="True" ItemSpacing="18" LineSpacing="6" VerticalAlignment="Center"/>
               </parts:WrapRow>
               <screen:ModuleDiagram Name="Diagram"/>
-              <screen:DirectionTable Name="Table" IsVisible="False"/>
+              <screen:DirectionList Name="Every" IsVisible="False"/>
               <TextBlock Name="Foot" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap"/>
               <StackPanel Name="ScrollCue" Orientation="Horizontal" Spacing="6" IsVisible="False">
                 <parts:Icon Data="{StaticResource i-right}" Width="14" Height="14" Stroke="{DynamicResource ink}"/>

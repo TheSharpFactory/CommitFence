@@ -133,30 +133,25 @@ internal sealed partial class ArchitectureView : UserControl
             return;
 
         var onePane = Frame.IsOnePane;
-        var showsTable = Mode.SelectedIndex == 1;
-        DiagramLabel.Text = onePane ? "List" : "Diagram";
-        SwitchModule.IsVisible = onePane && !showsTable;
-        Table.IsVisible = showsTable;
-        Diagram.IsVisible = !onePane && !showsTable;
+        var showsList = Mode.SelectedIndex == 1;
+        DiagramLabel.Text = onePane ? "One module" : "Diagram";
+        SwitchModule.IsVisible = onePane && !showsList;
+        Every.IsVisible = showsList;
+        Diagram.IsVisible = !onePane && !showsList;
         ScrollCue.IsVisible = Diagram.IsVisible && _diagramWider;
-        Table.Show(_model);
+        Every.Show(_model, onePane);
         Diagram.Show(_model);
-        WriteLegend(_model, showsTable, onePane);
+        WriteLegend(_model, showsList, onePane);
         FitPanel();
     }
 
-    private void WriteLegend(ArchitectureViewModel model, bool showsTable, bool onePane)
+    private void WriteLegend(ArchitectureViewModel model, bool showsList, bool onePane)
     {
         Legend.Children.Clear();
         var name = model.SelectedName;
-        if(showsTable)
+        if(showsList)
         {
-            AddKey(ArchitectureVisuals.Fill("solid", 12, 12, 3), "Row may use column");
-            if(model.DrawnBreach != null)
-                AddKey(ArchitectureVisuals.Fill("block", 12, 12, 3), "Breaks");
-
-            Foot.Text = $"Every direction: {model.Directions.Count}. A heavier line starts each layer; an allowed direction always points to a layer below, right of the dashes." +
-                (model.DrawnBreach == null ? string.Empty : " The red mark is the use that breaks one.");
+            WriteListLegend(model, name);
             return;
         }
 
@@ -169,10 +164,58 @@ internal sealed partial class ArchitectureView : UserControl
         AddKey(LineSample("ink", 2), name + " may use");
         AddKey(LineSample("ink-2", 1.75, true), "Uses " + name);
         if(model.DrawnBreach != null)
-            AddKey(LineSample("block", 3), "Breaks");
+            AddKey(LineSample("block", 3), "Breaks a direction");
 
-        AddKey(ArchitectureVisuals.Fill("line", 22, 14, 4), "Not linked to " + name);
-        Foot.Text = $"Each module stands above the ones it may use. The lines of {name} are drawn; choose a module to see its own, or the table to see every direction.";
+        AddKey(NotLinkedSample(), "Not linked to " + name);
+        Foot.Text = $"Each module stands above the ones it may use. The lines of {name} are drawn; choose any module to see its own, or Every direction to see them all.";
+    }
+
+    private void WriteListLegend(ArchitectureViewModel model, string name)
+    {
+        AddKey(KeyToken(name, false), "Uses " + name);
+        if(model.DrawnBreach != null)
+            AddKey(KeyToken("Breaks", true), "A use that breaks a direction");
+
+        var layers = model.Layers.Rows.SelectMany((row, index) => row.Select(module => (module, layer: index + 1))).ToDictionary(pair => pair.module, pair => pair.layer, StringComparer.Ordinal);
+        var breaks = model.ActiveBreaches.Select(breach => (breach.FromModule, breach.ToModule)).Distinct().ToList();
+        var sentences = breaks.Take(3).Select(pair =>
+            $"{pair.FromModule}, in layer {layers.GetValueOrDefault(pair.FromModule)}, uses {pair.ToModule}, in layer {layers.GetValueOrDefault(pair.ToModule)}: that use breaks a direction.").ToList();
+        if(breaks.Count > 3)
+            sentences.Add($"And {breaks.Count - 3} more.");
+
+        Foot.Text = $"Every direction: {model.Directions.Count}. Each row is a module and the modules it may use. Layer 1 is the top; " +
+            "a module may use only modules in the layers after its own." + string.Concat(sentences.Select(sentence => " " + sentence));
+    }
+
+    /// <summary>The key of the list: the chosen module's token, or the red token of a use that breaks a direction.</summary>
+    private static Border KeyToken(string text, bool breaks)
+    {
+        var token = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0) };
+        if(breaks)
+        {
+            token.Bind(Border.BackgroundProperty, token.GetResourceObservable("block"));
+            var mark = new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, VerticalAlignment = VerticalAlignment.Center };
+            mark.Bind(EffectMark.ShapeProperty, mark.GetResourceObservable("on-block"));
+            mark.Bind(EffectMark.SignProperty, mark.GetResourceObservable("block"));
+            var word = ArchitectureVisuals.Text(text, "type-label", "on-block");
+            token.Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { mark, word } };
+            return token;
+        }
+
+        token.BorderThickness = new Thickness(1.5);
+        token.Bind(Border.BackgroundProperty, token.GetResourceObservable("page"));
+        token.Bind(Border.BorderBrushProperty, token.GetResourceObservable("ink"));
+        token.Child = ArchitectureVisuals.Text(text, "code-strong", "ink");
+        return token;
+    }
+
+    /// <summary>A small module that is not linked: the white button with the quiet edge.</summary>
+    private static Border NotLinkedSample()
+    {
+        var sample = new Border { Width = 22, Height = 14, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
+        sample.Bind(Border.BackgroundProperty, sample.GetResourceObservable("page"));
+        sample.Bind(Border.BorderBrushProperty, sample.GetResourceObservable("line-strong"));
+        return sample;
     }
 
     private void AddKey(Control mark, string text)

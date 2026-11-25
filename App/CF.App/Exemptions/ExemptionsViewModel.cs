@@ -103,6 +103,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     public partial IReadOnlyList<ExemptionRuleRowViewModel> RuleRows { get; private set; } = [];
 
     [ObservableProperty]
+    public partial IReadOnlyList<object> RulePanelItems { get; private set; } = [];
+
+    [ObservableProperty]
     public partial string RulesHead { get; private set; } = string.Empty;
 
     [ObservableProperty]
@@ -578,8 +581,22 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             IsChosen = _filter == ExemptionFilter.Rule && rule.RuleId == _filterRuleId,
             IsSteppedBack = _filter == ExemptionFilter.Rule && rule.RuleId != _filterRuleId
         }).ToList();
+        var items = new List<object>();
+        AddRuleGroup(items, "Custom rules", RuleRows.Where(row => row.Rule.IsCustom).ToList(), isCustom: true);
+        AddRuleGroup(items, "Rules of .editorconfig", RuleRows.Where(row => row.Rule.IsFromFile).ToList(), isCustom: false);
+        items.AddRange(RuleRows.Where(row => !row.Rule.IsKnown));
+        RulePanelItems = items;
         var count = _all.Rules.Count;
         RulesHead = _filter == ExemptionFilter.Rule ? $"1 of {count.ToString(CultureInfo.InvariantCulture)} rules shown" : $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? "rule" : "rules")}";
+    }
+
+    private static void AddRuleGroup(List<object> items, string title, List<ExemptionRuleRowViewModel> rows, bool isCustom)
+    {
+        if(rows.Count == 0)
+            return;
+
+        items.Add(new ExemptionRuleGroupHeading(title, rows.Count.ToString(CultureInfo.InvariantCulture), isCustom, items.Count > 0));
+        items.AddRange(rows);
     }
 
     private void ShowChosen()

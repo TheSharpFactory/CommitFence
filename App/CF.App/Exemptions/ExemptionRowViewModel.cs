@@ -78,11 +78,6 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
         get { return HasReason ? string.Empty : ExemptionWords.NoReason; }
     }
 
-    public string FindingLead
-    {
-        get { return IsFinding ? "A finding: an exemption needs a reason" : string.Empty; }
-    }
-
     public bool HasRuleTitle
     {
         get { return Rule.HasTitle; }
@@ -121,7 +116,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// </summary>
     public string HintMarked
     {
-        get { return $"Write why after the rule: `// {AllowComment.Marker} {Entry.RuleId}: ` and the reason. Until then this line is a finding of its own."; }
+        get { return $"**This line is a finding:** an exemption needs a reason. Write why after the rule: `// {AllowComment.Marker} {Entry.RuleId}: ` and the reason."; }
     }
 
     public bool CanOpenRule

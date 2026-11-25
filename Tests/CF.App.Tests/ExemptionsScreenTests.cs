@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -60,8 +61,8 @@ public sealed class ExemptionsScreenTests
         Assert.Equal([false, false, true, false], rows.Select(row => row.HasQuietNoReason));
         Assert.Equal([null, null, "#pragma warning disable", "[SuppressMessage]"], rows.Select(row => row.FormText));
         Assert.Equal("No reason given", rows[1].NoReason);
-        Assert.Equal("A finding: an exemption needs a reason", rows[1].FindingLead);
-        Assert.Equal("Write why after the rule: `// commitfence:allow TEAM001: ` and the reason. Until then this line is a finding of its own.", rows[1].HintMarked);
+        Assert.Equal("No braces around a single-line if", rows[1].RuleTitle);
+        Assert.Equal("**This line is a finding:** an exemption needs a reason. Write why after the rule: `// commitfence:allow TEAM001: ` and the reason.", rows[1].HintMarked);
         Assert.False(rows[3].Rule.IsKnown);
 
         // "Open at line n" resolves the path against the top of the working tree the scan read, not the folder the app was opened on
@@ -85,6 +86,59 @@ public sealed class ExemptionsScreenTests
         host.Pump();
         Assert.True(model.Items.Count > 400);
         Assert.InRange(host.FindAll<Button>(button => button.Classes.Contains("exrow")).Count, 1, 60);
+    }
+
+    [AvaloniaFact]
+    public async Task RulesAreGroupedBySourceAndTheKeyboardMovesAcrossHeadings()
+    {
+        using var shell = new ShellHost(SettingsText.Exempted, FileRules());
+        var model = shell.Model.Exemptions;
+        using var host = new ViewHost(new ExemptionsView { DataContext = model }, 760, 1000);
+        await model.ShownAsync();
+        host.Pump();
+
+        Assert.Empty(VisibleGroupNames());
+        var toggle = host.Find<Button>(button => button.Name == "PanelToggleButton")!;
+        toggle.Command!.Execute(null);
+        host.Pump();
+
+        Assert.Equal(["Custom rules, 4", "Rules of .editorconfig, 4"], VisibleGroupNames());
+        var rows = host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("exrule"));
+        Assert.Equal(["TEAM001", "TEAM013", "TEAM011", "TEAM012", "CA1822", "CA1051", "IDE0051", "IDE0055"],
+            rows.Select(button => Assert.IsType<ExemptionRuleRowViewModel>(button.DataContext).RuleId));
+        Assert.EndsWith(", Custom rule", AutomationProperties.GetName(rows[3]), StringComparison.Ordinal);
+        Assert.EndsWith(", Rule of .editorconfig", AutomationProperties.GetName(rows[4]), StringComparison.Ordinal);
+        rows[3].Focus();
+        host.Press(PhysicalKey.ArrowDown);
+        Assert.True(rows[4].IsFocused);
+        host.Press(PhysicalKey.ArrowUp);
+        Assert.True(rows[3].IsFocused);
+        host.Press(PhysicalKey.Tab, Avalonia.Input.RawInputModifiers.Shift);
+        Assert.True(toggle.IsFocused);
+
+        shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), [
+            Entry("src/A.cs", 5, "CA1822", ExemptionForm.Pragma, "Kept")]);
+        await model.ShownAsync();
+        host.Pump();
+        Assert.Equal(["Rules of .editorconfig, 1"], VisibleGroupNames());
+
+        IEnumerable<string?> VisibleGroupNames()
+        {
+            return host.FindAll<TextBlock>(block => block.IsEffectivelyVisible && block.DataContext is ExemptionRuleGroupHeading
+                && AutomationProperties.GetName(block) != null).Select(AutomationProperties.GetName);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(56, 1.0 / 7, 46, 10)]
+    [InlineData(21, 6.0 / 7, 4, 17)]
+    [InlineData(84, 1.0 / 7, 72, 12)]
+    public void TheBarMakesBothSegmentsVisibleWithinTheSameLength(double available, double redFraction, double neutral, double red)
+    {
+        var bar = new ExemptionBar { Fraction = 1, RedFraction = redFraction };
+        var widths = bar.SegmentWidths(available);
+        Assert.Equal(neutral, widths.Neutral, 8);
+        Assert.Equal(red, widths.Red, 8);
     }
 
     [AvaloniaFact]

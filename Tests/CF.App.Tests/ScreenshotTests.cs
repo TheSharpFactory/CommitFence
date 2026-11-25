@@ -305,6 +305,9 @@ public sealed class ScreenshotTests
         window.Height = 1300;
         host.Pump();
         host.Save(folder, $"exemptions-{theme}-760.png");
+        model.TogglePanelCommand.Execute(null);
+        host.Save(folder, $"exemptions-by-rule-{theme}-760.png");
+        model.TogglePanelCommand.Execute(null);
         window.Width = 1440;
         window.Height = 900;
 

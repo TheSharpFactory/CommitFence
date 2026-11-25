@@ -226,6 +226,11 @@ public sealed class ScreenshotTests
             host.Window.FocusManager?.Focus(null);
             host.Pump();
             host.Save(folder, $"settings-{theme}-1440.png");
+            var strictness = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice" && list.IsEffectivelyVisible)!;
+            Assert.True(strictness.ContainerFromIndex(strictness.SelectedIndex)!.Focus(NavigationMethod.Tab));
+            host.Pump();
+            host.Save(folder, $"settings-focus-{theme}-1440.png");
+            host.Window.FocusManager?.Focus(null);
             window.Width = 760;
             window.Height = 1300;
             host.Pump();
@@ -277,6 +282,10 @@ public sealed class ScreenshotTests
             await settingsInstall;
             host.Pump();
             host.Save(folder, $"settings-failed-{theme}-1440.png");
+            Assert.True(host.Find<Button>(button => button.Name == "TryUpdateAgainButton" && button.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab));
+            host.Pump();
+            host.Save(folder, $"settings-failed-focus-{theme}-1440.png");
+            host.Window.FocusManager?.Focus(null);
             window.Width = 760;
             window.Height = 1500;
             host.Pump();

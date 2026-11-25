@@ -64,6 +64,15 @@ public sealed class ExemptionsScreenTests
         Assert.Equal("Write why after the rule: `// commitfence:allow TEAM010: ` and the reason. Until then this line is a finding of its own.", rows[1].HintMarked);
         Assert.False(rows[3].Rule.IsKnown);
 
+        // "Open at line n" resolves the path against the top of the working tree the scan read, not the folder the app was opened on
+        var work = Path.Combine(Path.GetTempPath(), "shop-top");
+        shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), [Entry("src/A.cs", 5, "TEAM010", ExemptionForm.AllowComment, "Kept")], work);
+        await model.ShownAsync();
+        var opened = new List<(string Path, int Line)>();
+        model.OpenLineRequested += (path, line) => opened.Add((path, line));
+        model.Items.OfType<ExemptionRowViewModel>().Single().OpenLineCommand.Execute(null);
+        Assert.Equal([(Path.Combine(work, "src", "A.cs"), 5)], opened);
+
         // over twenty exemptions every file but the first starts folded, and the list of a long scan recycles its rows
         shell.Exemptions.Answer = () => ExemptionSamples.Many(60, 8);
         await model.ShownAsync();

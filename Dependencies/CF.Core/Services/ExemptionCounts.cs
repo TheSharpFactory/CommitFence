@@ -44,10 +44,16 @@ public sealed class ExemptionCounts
     /// <summary>The rules, the one named most often first.</summary>
     public IReadOnlyList<ExemptionRuleCount> Rules { get; }
 
-    /// <summary>How many exemptions there are.</summary>
-    public int Lines
+    /// <summary>How many exemptions there are: one for each rule a line names.</summary>
+    public int Entries
     {
         get { return Exemptions.Count; }
+    }
+
+    /// <summary>How many lines set a rule aside: one line that names two rules counts once.</summary>
+    public int Lines
+    {
+        get { return LinesOf(Exemptions); }
     }
 
     /// <summary>How many of them are findings: an allow comment with no reason.</summary>
@@ -99,13 +105,13 @@ public sealed class ExemptionCounts
     /// </summary>
     public static string SetAside(IReadOnlyList<ExemptionEntry> ofOneRule, string subject, bool namesFolder = true)
     {
-        var count = ofOneRule.Count;
+        var count = LinesOf(ofOneRule);
         var sentence = $"{Number(count)} {Plural(count, "line")} {(count == 1 ? "sets" : "set")} {subject} aside";
         var folder = namesFolder && count > 1 ? DeepestMajorityFolder(ofOneRule) : null;
         if(folder == null)
             return sentence + ".";
 
-        var inside = ofOneRule.Count(entry => entry.File.StartsWith(folder + "/", StringComparison.Ordinal));
+        var inside = LinesOf(ofOneRule.Where(entry => entry.File.StartsWith(folder + "/", StringComparison.Ordinal)));
         var of = inside == count ? "all of them" : $"{Number(inside)} of them";
         return $"{sentence}, {of} in {folder}.";
     }
@@ -139,6 +145,11 @@ public sealed class ExemptionCounts
             yield return path[..at];
             at = path.IndexOf('/', at + 1);
         }
+    }
+
+    private static int LinesOf(IEnumerable<ExemptionEntry> exemptions)
+    {
+        return exemptions.Select(entry => (entry.File, entry.Line)).Distinct().Count();
     }
 
     private static string Number(int count)

@@ -62,6 +62,10 @@ public sealed class SettingsScreenTests
         Assert.Equal("Strict", model.SelectedChoice?.Label);
         Assert.Equal([StrictnessPreset.Strict], shell.SettingsService.Saved);
 
+        // the note's words never change; whether it shows is decided by IsCustom alone, so a screen bound early shows it when the report arrives
+        Assert.False(model.IsCustom);
+        Assert.Equal("This repository has a mapping of its own in commitfence.json. Remove it there to choose a preset.", model.CustomNote);
+
         // "Custom" stands only while the file holds a mapping of its own; a preset is not applied over it
         shell.SettingsService.SaveFailure = null;
         shell.SettingsService.Custom = new Strictness(StrictnessPreset.Custom, null, Severity.Block, Severity.Warn);

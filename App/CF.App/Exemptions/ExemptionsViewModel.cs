@@ -228,7 +228,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     /// </summary>
     public bool HasNothingFound
     {
-        get { return HasSearch && _visible.Lines == 0 && _narrowed.Lines > 0; }
+        get { return HasSearch && _visible.Entries == 0 && _narrowed.Entries > 0; }
     }
 
     public string NothingFoundText
@@ -401,7 +401,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
 
         try
         {
-            var scan = _exemptions.Scan(_folder.FolderPath, cancellationToken);
+            var scan = _exemptions.Scan(_folder.FolderPath, true, cancellationToken);
             return new ReadResult(scan, null, scan.HasNoCommit ? new Dictionary<string, ExemptionRuleInfo>() : ReadRules());
         }
         catch(ExemptionScanException exception)
@@ -537,8 +537,8 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     /// </summary>
     private void ShowSummary()
     {
-        var total = _all.Lines.ToString(CultureInfo.InvariantCulture);
-        var every = $"Show all {total} {(_all.Lines == 1 ? "exemption" : "exemptions")}";
+        var total = _all.Entries.ToString(CultureInfo.InvariantCulture);
+        var every = $"Show all {total} {(_all.Entries == 1 ? "exemption" : "exemptions")}";
         switch(_filter)
         {
             case ExemptionFilter.WithoutReason:
@@ -628,7 +628,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             Items.RemoveAt(Items.Count - 1);
         }
 
-        var allOpen = _visible.Lines <= _fewest;
+        var allOpen = _visible.Entries <= _fewest;
         var shown = _showsAllFiles ? _visible.Files : _visible.Files.Take(_mostFiles).ToList();
         for(var index = 0; index < shown.Count; index++)
         {
@@ -700,7 +700,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
 
     private void OpenLine(ExemptionRowViewModel row)
     {
-        OpenLineRequested?.Invoke(Path.Combine(_folder.FolderPath, row.Entry.File.Replace('/', Path.DirectorySeparatorChar)), row.Entry.Line);
+        OpenLineRequested?.Invoke(Path.Combine(_scan?.WorkFolder ?? _folder.FolderPath, row.Entry.File.Replace('/', Path.DirectorySeparatorChar)), row.Entry.Line);
     }
 
     private sealed record ReadResult(ExemptionScan? Scan, string? Failure, Dictionary<string, ExemptionRuleInfo> Rules);

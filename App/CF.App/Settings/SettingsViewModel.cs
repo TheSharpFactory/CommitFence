@@ -136,12 +136,10 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     }
 
     /// <summary>
-    /// Said under the choice while the file holds a mapping of its own: the presets are off until it is removed there.
+    /// Said under the choice while the file holds a mapping of its own: the presets are off until it is removed there. The words
+    /// never change; <see cref="IsCustom"/> decides whether they show.
     /// </summary>
-    public string CustomNote
-    {
-        get { return IsCustom ? "This repository has a mapping of its own in commitfence.json. Remove it there to choose a preset." : string.Empty; }
-    }
+    public string CustomNote { get; } = "This repository has a mapping of its own in commitfence.json. Remove it there to choose a preset.";
 
     /// <summary>
     /// Whether the "Reduce motion" switch stands (Linux and macOS); Windows says it itself and the row is text.

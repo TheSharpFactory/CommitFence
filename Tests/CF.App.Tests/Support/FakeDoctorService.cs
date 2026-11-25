@@ -78,7 +78,7 @@ internal sealed class FakeDoctorService : IDoctorService
             new DoctorAction(DoctorActionKind.OpenFile, "Open global.json", "/work/invoicing/global.json", 3),
             new DoctorAction(DoctorActionKind.OpenWeb, "Open the .NET download page", "https://dotnet.microsoft.com/download")
         };
-        var fix = new DoctorFix(text, actions, DoctorExcerpt.Around("/work/invoicing/global.json", lines, 3));
+        var fix = new DoctorFix(text, actions, DoctorExcerpt.Around("/work/invoicing/global.json", lines, 3, 4));
         var checks = report.Checks.ToList();
         checks[2] = new DoctorCheckResult("C#", "The .NET SDK the repository needs is installed", DoctorOutcome.Fails, found, fix, DoctorImpact.Sdk);
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };

@@ -15,12 +15,19 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
         return number == Line || number == RelatedLine;
     }
 
-    /// <summary>Shows three lines on either side of a location, or the start of the file.</summary>
-    public static DoctorExcerpt Around(string path, IReadOnlyList<string> lines, int? line)
+    /// <summary>Shows the marked lines with three lines of context, or the start of the file.</summary>
+    public static DoctorExcerpt Around(string path, IReadOnlyList<string> lines, int? line, int? relatedLine = null)
     {
-        var first = Math.Max(1, line.GetValueOrDefault(1) - 3);
-        var last = Math.Min(lines.Count, line.HasValue ? line.Value + 3 : 5);
-        return new DoctorExcerpt(path, line, NumberedLines(lines, first, last));
+        var first = 1;
+        var last = 5;
+        if((line ?? relatedLine) is int anchor)
+        {
+            var other = relatedLine ?? anchor;
+            first = Math.Max(1, Math.Min(anchor, other) - 3);
+            last = Math.Max(anchor, other) + 3;
+        }
+
+        return new DoctorExcerpt(path, line, NumberedLines(lines, first, Math.Min(lines.Count, last)), relatedLine);
     }
 
     /// <summary>Shows the opening of a hook as it is and with its review command moved.</summary>

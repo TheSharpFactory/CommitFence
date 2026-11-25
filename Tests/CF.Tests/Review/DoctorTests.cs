@@ -111,6 +111,24 @@ public sealed class DoctorTests
         Assert.Equal(selected ? (int?)null : 3, result.Fix?.Excerpt?.Line);
     }
 
+    [Theory]
+    [InlineData(_global, 3, 4)]
+    [InlineData("{\r\n  \"version\": \"10.0.100\",\r\n  \"sdk\": {\r\n    \"rollForward\": \"disable\",\r\n    \"extra\": {\"version\": \"10.0.100\"},\r\n    // The pinned SDK\r\n\r\n    \"version\":\r\n      \"10.0.100\",\r\n  },\r\n  \"rollForward\": \"latestMajor\"\r\n}", 8, 4)]
+    public void MarksTheSdkVersionAndRollForwardPolicy(string globalJson, int versionLine, int rollForwardLine)
+    {
+        using var folder = new TestFolder();
+        var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
+        Write(Path.Combine(folder.Path, "global.json"), globalJson);
+        var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files, new FolderOfTest(folder.Path));
+
+        var result = language.DoctorChecks[0].Run(Context(repository));
+
+        var fix = Assert.IsType<DoctorFix>(result.Fix);
+        var excerpt = Assert.IsType<DoctorExcerpt>(fix.Excerpt);
+        Assert.Equal(versionLine, Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.OpenFile).Line);
+        Assert.Equal(new List<int> { versionLine, rollForwardLine }.Order(), excerpt.Lines.Where(line => excerpt.Marks(line.Number)).Select(line => line.Number));
+    }
+
     [Fact]
     public void WithoutGitOnlyTheFirstCheckFails()
     {

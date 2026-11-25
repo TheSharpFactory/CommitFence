@@ -62,9 +62,13 @@ internal sealed class RowGrid
         return row[^1] == name;
     }
 
-    public Slot First(int row)
+    /// <summary>For a row, the room kept free above it for the lines drawn over its modules.</summary>
+    public Dictionary<int, double> Reserve { get; } = new Dictionary<int, double>();
+
+    /// <summary>The room a row keeps above it, between the lines' tracks and its modules' top edge.</summary>
+    public double RoomAbove(int row)
     {
-        return Slots[Rows[row][0]];
+        return Math.Max(DiagramLayout.ArrowGap, Reserve.GetValueOrDefault(row));
     }
 
     public Slot Last(int row)
@@ -163,7 +167,7 @@ internal sealed class SideRouter
     }
 
     /// <summary>Gives each line the track it runs sideways on, in each gap; returns how much each gap must grow.</summary>
-    public static Dictionary<int, double> AssignTracks(List<Route> routes)
+    public static Dictionary<int, double> AssignTracks(RowGrid grid, List<Route> routes)
     {
         var growth = new Dictionary<int, double>();
         var byGap = new SortedDictionary<int, List<(Route Route, double From, double To)>>();
@@ -187,7 +191,7 @@ internal sealed class SideRouter
             var ordered = spans.OrderBy(span => span.From).ThenBy(span => span.To).ToList();
             var tracks = TracksOf(ordered);
             var count = tracks.Max() + 1;
-            growth[gap] = Math.Max(0, ((count - 1) * 6) - (DiagramLayout.RowGap - 8 - 16));
+            growth[gap] = Math.Max(0, ((count - 1) * 6) - (DiagramLayout.RowGap - grid.RoomAbove(gap + 1) - 16));
             for(var i = 0; i < ordered.Count; i++)
                 ordered[i].Route.Tracks[gap] = (tracks[i], count);
         }
@@ -203,7 +207,7 @@ internal sealed class SideRouter
             foreach(var (gap, slot) in route.Tracks)
             {
                 var top = grid.RowTop[gap] + DiagramLayout.BoxHeight;
-                var bottom = grid.RowTop[gap + 1] - DiagramLayout.ArrowGap;
+                var bottom = grid.RowTop[gap + 1] - grid.RoomAbove(gap + 1);
                 var spacing = slot.Count > 1 ? Math.Clamp((bottom - top - 16) / (slot.Count - 1), 6, 12) : 0;
                 route.TrackY[gap] = ((top + bottom) / 2) - ((slot.Count - 1) / 2.0 * spacing) + (slot.Track * spacing);
             }

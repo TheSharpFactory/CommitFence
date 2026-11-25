@@ -17,6 +17,7 @@ internal sealed class DashboardChart : Control
     private const double _plotTop = 30;
     private const double _labels = 28;
     private const double _busyHeight = 240;
+    private const int _maximumIndividualReviews = 40;
 
     public static readonly StyledProperty<IReadOnlyList<StatsDay>> DaysProperty =
         AvaloniaProperty.Register<DashboardChart, IReadOnlyList<StatsDay>>(nameof(Days), []);
@@ -68,11 +69,19 @@ internal sealed class DashboardChart : Control
         set { SetValue(SelectedDayProperty, value); }
     }
 
-    private int Maximum { get { return Days.Select(day => day.Total).DefaultIfEmpty(0).Max(); } }
+    public static int MaximumOf(IReadOnlyList<StatsDay> days)
+    {
+        return days.Select(day => day.Total).DefaultIfEmpty(0).Max();
+    }
+
+    public static string ScaleLabel(int maximum)
+    {
+        return maximum > _maximumIndividualReviews ? "Each block is a day's reviews of one kind" : "Each box is one review";
+    }
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        return new Size(0, _plotTop + PlotHeight(Maximum) + _labels);
+        return new Size(0, _plotTop + PlotHeight(MaximumOf(Days)) + _labels);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -114,7 +123,8 @@ internal sealed class DashboardChart : Control
             return;
 
         context.DrawRectangle(ThemeBrushes.Find(this, "page"), null, new Rect(Bounds.Size));
-        var maximum = Maximum;
+        var maximum = MaximumOf(Days);
+        var aggregate = maximum > _maximumIndividualReviews;
         var plotHeight = PlotHeight(maximum);
         var baseline = _plotTop + plotHeight;
         var step = maximum == 0 ? 24 : plotHeight / maximum;
@@ -129,7 +139,7 @@ internal sealed class DashboardChart : Control
             DrawAxis(context, tick, baseline - (tick * step), "line");
 
         DrawAxis(context, 0, baseline, "line-strong");
-        Label(context, "Each box is one review", Bounds.Width - 2, 3, "ink-2", true);
+        Label(context, ScaleLabel(maximum), Bounds.Width - 2, 3, "ink-2", true);
         var refused = ReviewMark.InkOf(this, ReviewOutcome.Blocked);
         var incomplete = ReviewMark.InkOf(this, ReviewOutcome.Incomplete);
         var allowed = ReviewMark.InkOf(this, ReviewOutcome.Clean);
@@ -138,9 +148,9 @@ internal sealed class DashboardChart : Control
             var x = _gutter + (day * column) + ((column - boxWidth) / 2);
             var data = Days[day];
             var y = baseline;
-            y = DrawStack(context, x, y, boxWidth, step, data.Refused, ReviewOutcome.Blocked, refused, maximum > 40);
-            y = DrawStack(context, x, y, boxWidth, step, data.Incomplete, ReviewOutcome.Incomplete, incomplete, maximum > 40);
-            DrawStack(context, x, y, boxWidth, step, data.Allowed, ReviewOutcome.Clean, allowed, maximum > 40);
+            y = DrawStack(context, x, y, boxWidth, step, data.Refused, ReviewOutcome.Blocked, refused, aggregate);
+            y = DrawStack(context, x, y, boxWidth, step, data.Incomplete, ReviewOutcome.Incomplete, incomplete, aggregate);
+            DrawStack(context, x, y, boxWidth, step, data.Allowed, ReviewOutcome.Clean, allowed, aggregate);
             if(day == Days.Count - 1)
                 Label(context, "Today", x + boxWidth, baseline + 7, "ink", true, FontWeight.SemiBold);
             else if(day < Days.Count - 3 && data.Date.DayOfWeek == DayOfWeek.Monday)

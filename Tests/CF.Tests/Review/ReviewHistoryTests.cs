@@ -113,6 +113,7 @@ public sealed class ReviewHistoryTests
         var next = Entry(_today.AddDays(1), RecordedReviewOutcome.Warned, 8200, true);
         history.Append(repo, next);
         var read = history.Read(repo);
+        Assert.Null(read.ReadError);
         Assert.Equal(unreadable, read.UnreadableLines);
         Assert.Equal(count, read.Records.Count);
         Assert.Equal(next.EndedAt, read.Records[^1].EndedAt);
@@ -125,73 +126,121 @@ public sealed class ReviewHistoryTests
     }
 
     [Fact]
+    public void MissingHistoryIsEmptyButAnUnopenableHistoryHasAnError()
+    {
+        using var temp = new TestFolder();
+        var repo = new RepositoryLocation(temp.Path, Path.Combine(temp.Path, ".git"));
+        var history = new FileReviewHistory(new FixedDataFolder(temp.Path));
+        var missing = history.Read(repo);
+        Assert.Empty(missing.Records);
+        Assert.Null(missing.ReadError);
+
+        var path = Path.Combine(RepositoryDataFolder.For(temp.Path, repo), "history.jsonl");
+        Directory.CreateDirectory(path);
+        var failed = history.Read(repo);
+        Assert.Empty(failed.Records);
+        Assert.False(string.IsNullOrWhiteSpace(failed.ReadError));
+    }
+
+    [Fact]
     public void StatisticsUseThirtyLocalDaysAndCurrentRules()
     {
         using var temp = new TestFolder();
         var report = Assert.IsType<StatsReport>(Service(temp.Path, false).Read(temp.Path));
         Assert.Equal(30, report.Days.Count);
         Assert.Equal(new DateOnly(2026, 10, 25), report.Oldest);
-        Assert.Equal(new StatsDay(new DateOnly(2026, 11, 24), 1, 1, 1), report.Days[^1]);
+        Assert.Equal(new StatsDay(new DateOnly(2026, 11, 24), 1, 1, 2), report.Days[^1]);
         Assert.Equal(new StatsDay(new DateOnly(2026, 11, 23), 0, 0, 1), report.Days[^2]);
-        Assert.Equal(new StatsDay(new DateOnly(2026, 11, 24), 1, 1, 2), report.Totals);
+        Assert.Equal(new StatsDay(new DateOnly(2026, 11, 24), 1, 1, 3), report.Totals);
         Assert.Equal(12000, report.Timing.TypicalMilliseconds);
         Assert.Equal(48000, report.Timing.Slowest?.Milliseconds);
         Assert.Equal(4, report.Timing.Slowest?.FilesReviewed);
-        Assert.Equal(new List<int> { 1, 1, 1, 1 }, report.Timing.Bands.Select(band => band.Count));
+        Assert.Equal(new List<int> { 1, 2, 1, 1 }, report.Timing.Bands.Select(band => band.Count));
+        Assert.Equal("1 of them quick review, which build nothing", report.Timing.Bands[0].Note);
+        Assert.Empty(report.Timing.Bands[1].Note);
         Assert.Equal(2, report.UnreadableLines);
-        Assert.Equal(new List<(string, long)> { ("TEAM010", 5L), ("REMOVED01", 2L) },
+        Assert.Equal(new List<(string, long)> { ("TEAM010", 5L), ("REMOVED01", 2L), ("ALLOW001", 1L), ("ARCH001", 1L) },
             report.MostBroken.Select(row => (row.Id, row.Count)));
         Assert.Equal(Severity.Block, report.MostBroken[0].Rule?.Effect);
         Assert.Null(report.MostBroken[1].Rule);
-        Assert.Equal(3, report.RulesInForce);
-        Assert.Equal(new List<string> { "TEAM011", "IDE0055" }, report.NeverFired.Select(rule => rule.Id));
+        Assert.Equal(new StatsRule("ALLOW001", "An exemption needs a reason", false, Severity.Block), report.MostBroken[2].Rule);
+        Assert.Equal(new StatsRule("ARCH001", "A use breaks a direction", false, Severity.Block), report.MostBroken[3].Rule);
+        Assert.Equal(5, report.RulesInForce);
+        Assert.Equal(new List<string> { "TEAM011", "CA1822", "IDE0005", "IDE0055" }, report.NeverFired.Select(rule => rule.Id));
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StatsPrintsTheSharedFactsAndTheEmptyState(bool empty)
+    [InlineData(false, false, null)]
+    [InlineData(false, true, null)]
+    [InlineData(true, false, null)]
+    [InlineData(false, false, "Read interrupted.")]
+    [InlineData(true, false, "Access denied")]
+    public void StatsPrintsTheSharedFactsAndTheEmptyState(bool empty, bool showAll, string? readError)
     {
         using var temp = new TestFolder();
         using var output = new StringWriter();
         using var error = new StringWriter();
         var environment = new CommandEnvironment(temp.Path, "/program", "/program/commitfence", TextReader.Null, output, error, false);
-        var runner = new CommandRunner(null!, null!, null!, null!, null!, environment, stats: Service(temp.Path, empty));
-        var code = runner.Run(["stats"]);
+        var runner = new CommandRunner(null!, null!, null!, null!, null!, environment, stats: Service(temp.Path, empty, readError));
+        var code = runner.Run(showAll ? ["stats", "--all"] : ["stats"]);
 
         Assert.Equal(ExitCode.Passed, code);
         Assert.Empty(error.ToString());
         var text = output.ToString().ReplaceLineEndings("\n");
+        if(readError != null)
+            Assert.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}.\n", text, StringComparison.Ordinal);
+
         if(empty)
         {
-            Assert.Equal(StatsReport.EmptyHeading + "\n" + StatsReport.EmptySentence + "\n", text);
+            if(readError == null)
+                Assert.Equal(StatsReport.EmptyHeading + "\n" + StatsReport.EmptySentence + "\n", text);
+            else
+                Assert.DoesNotContain(StatsReport.EmptyHeading, text, StringComparison.Ordinal);
+
             return;
         }
 
-        Assert.Contains("1 refused a push, 1 incomplete, 2 allowed\n12 s typical, 48 s slowest", text, StringComparison.Ordinal);
-        Assert.Contains("Today, 24 Nov: 3 reviews, 1 refused a push, 1 incomplete, 1 allowed", text, StringComparison.Ordinal);
-        Assert.Contains("Most broken\n2 rules had findings", text, StringComparison.Ordinal);
+        Assert.Contains("1 refused a push, 1 incomplete, 3 allowed\n12 s typical, 48 s slowest", text, StringComparison.Ordinal);
+        Assert.Contains("Today, 24 Nov: 4 reviews, 1 refused a push, 1 incomplete, 2 allowed", text, StringComparison.Ordinal);
+        Assert.Contains("Most broken\n4 rules had findings", text, StringComparison.Ordinal);
         Assert.Contains("REMOVED01: 2", text, StringComparison.Ordinal);
-        Assert.Contains("2 of the 3 rules in force found nothing in 30 days.", text, StringComparison.Ordinal);
+        Assert.Contains("ALLOW001 An exemption needs a reason (Blocks): 1", text, StringComparison.Ordinal);
+        Assert.Contains("ARCH001 A use breaks a direction (Blocks): 1", text, StringComparison.Ordinal);
+        Assert.Contains("4 of the 5 rules in force found nothing in 30 days.", text, StringComparison.Ordinal);
+        Assert.Contains("  IDE0005 ", text, StringComparison.Ordinal);
+        if(showAll)
+        {
+            Assert.Contains("  IDE0055 ", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("more: commitfence stats --all", text, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain("  IDE0055 ", text, StringComparison.Ordinal);
+            Assert.Contains("and 1 more: commitfence stats --all", text, StringComparison.Ordinal);
+        }
+
         Assert.Contains("Over 20 s: 1 - The slowest: 48 s, Tue 24 Nov, 00:30, 4 files", text, StringComparison.Ordinal);
     }
 
-    private static StatsService Service(string folder, bool empty)
+    private static StatsService Service(string folder, bool empty, string? readError = null)
     {
         File.WriteAllText(Path.Combine(folder, _settings), ReviewSources.Settings(ReviewSources.Team010, RulesFixture.MethodRule));
-        File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n\n[*.cs]\ndotnet_diagnostic.IDE0055.severity = warning\n");
+        File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n\n[*.cs]\n" +
+            "dotnet_diagnostic.IDE0055.severity = warning\ndotnet_diagnostic.CA1822.severity = warning\ndotnet_diagnostic.IDE0005.severity = warning\n");
         var files = new SystemFileSystem();
         var data = new FixedDataFolder(Path.Combine(folder, "data"));
         var languages = new List<ILanguage> { new CSharpLanguage(new ProcessRunner(), files, data) };
-        var memory = new MemoryHistory();
+        var memory = new MemoryHistory { ReadError = readError };
         if(!empty)
         {
             memory.Records.AddRange([
                 Entry(_today.AddDays(-30), RecordedReviewOutcome.Blocked, 60000, true, new RecordedRuleCount("TEAM011", 99)),
                 Entry(_today.AddHours(-1), RecordedReviewOutcome.Warned, 8000, true, new RecordedRuleCount("TEAM010", 2)),
-                Entry(_today, RecordedReviewOutcome.Blocked, 48000, true, new RecordedRuleCount("TEAM010", 3)),
+                Entry(_today, RecordedReviewOutcome.Blocked, 48000, true, new RecordedRuleCount("TEAM010", 3),
+                    new RecordedRuleCount("ALLOW001", 1), new RecordedRuleCount("ARCH001", 1)),
                 Entry(_today, RecordedReviewOutcome.Incomplete, 12000, true, new RecordedRuleCount("REMOVED01", 2)),
-                Entry(_today, RecordedReviewOutcome.Clean, 9000, false)
+                Entry(_today, RecordedReviewOutcome.Clean, 9000, false),
+                Entry(_today, RecordedReviewOutcome.Clean, 3000, false)
             ]);
             memory.Unreadable = 2;
         }
@@ -229,13 +278,14 @@ public sealed class ReviewHistoryTests
     private sealed class MemoryHistory : IReviewHistory
     {
         public bool Fail { get; init; }
+        public string? ReadError { get; init; }
         public List<ReviewRecord> Records { get; } = new List<ReviewRecord>();
         public int Unreadable { get; set; }
         public int Appends { get; private set; }
 
         public ReviewHistoryRead Read(RepositoryLocation repository)
         {
-            return new ReviewHistoryRead(Records, Unreadable);
+            return new ReviewHistoryRead(Records, Unreadable, ReadError);
         }
 
         public void Append(RepositoryLocation repository, ReviewRecord record)

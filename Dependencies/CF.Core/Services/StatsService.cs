@@ -1,4 +1,5 @@
 using CF.Core.Code;
+using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -9,6 +10,11 @@ namespace CF.Core.Services;
 public sealed class StatsService(IGit git, IClock clock, IReviewHistory history, IRuleService rules) : IStatsService
 {
     private const int _days = 30;
+    private static readonly Dictionary<string, StatsRule> _productFindings = new Dictionary<string, StatsRule>(StringComparer.OrdinalIgnoreCase)
+    {
+        [StatsRule.LayerDirectionId] = new StatsRule(StatsRule.LayerDirectionId, "A use breaks a direction", false, Severity.Block),
+        [StatsRule.MissingExemptionReasonId] = new StatsRule(StatsRule.MissingExemptionReasonId, "An exemption needs a reason", false, Severity.Block)
+    };
 
     /// <inheritdoc />
     public StatsReport? Read(string folder)
@@ -28,14 +34,15 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
             .ToDictionary(group => group.Key, group => group.Sum(finding => (long)finding.Count), StringComparer.OrdinalIgnoreCase);
         var known = CurrentRules(SettingsFileName.PathIn(repository.WorkFolder));
         var byId = known.ToLookup(rule => rule.Id, StringComparer.OrdinalIgnoreCase);
-        var broken = recorded.Select(pair => new StatsFindingCount(pair.Key, pair.Value, byId[pair.Key].FirstOrDefault()))
+        var broken = recorded.Select(pair => new StatsFindingCount(pair.Key, pair.Value,
+                _productFindings.TryGetValue(pair.Key, out var productRule) ? productRule : byId[pair.Key].FirstOrDefault()))
             .OrderByDescending(row => row.Count).ThenBy(row => row.Id, StringComparer.Ordinal).ToList();
         var active = known.Where(rule => rule.Effect != null).ToList();
         var never = active.Where(rule => !recorded.ContainsKey(rule.Id)).ToList();
 
         return new StatsReport(days, oldest, stored.UnreadableLines, StatsTimings.From(recent.Select(review =>
             (new StatsReviewTime(review.EndedAt, review.Record.DurationMilliseconds, review.Record.FilesReviewed), review.Record.Full)).ToList()),
-            broken, never, active.Count);
+            broken, never, active.Count, stored.ReadError);
     }
 
     private static List<StatsDay> DaysFrom(DateOnly first, List<LocalReview> recent)

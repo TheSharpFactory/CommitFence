@@ -69,7 +69,7 @@ of the push.
 | `commitfence init` | Starts `commitfence.json` in a repository and prints the hook line |
 | `commitfence doctor` | Checks whether pushes from this repository will be reviewed and explains how to fix failed checks |
 | `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes what the severity words in `.editorconfig` do to a push |
-| `commitfence stats` | Shows local push reviews from the last 30 days, the rules they found and how long they took |
+| `commitfence stats [--all]` | Shows local push reviews from the last 30 days, the rules they found and how long they took. Use `--all` to list every rule that never fired |
 | `commitfence structure show`, `structure set` | Shows modules, allowed directions and the last structure judgment, or edits a module, part or direction |
 | `commitfence exemptions list [--rule <id>]` | Lists the lines of the last commit that set a rule aside, by file, with the reason each one gives |
 | `commitfence catalog [<language> [<artifact type>]]` | Lists what a rule can be about and the properties it can look at |

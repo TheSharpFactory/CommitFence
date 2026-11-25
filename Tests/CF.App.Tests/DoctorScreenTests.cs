@@ -187,6 +187,9 @@ public sealed class DoctorScreenTests
             await Task.Yield();
         }
 
+        // the report may arrive after the last pump of the wait: lay the rows out before looking for a button of theirs
+        host.Pump();
+
         // F5 held down: the check that runs is the only one
         var held = new TaskCompletionSource();
         shell.Doctor.Answer = _ =>

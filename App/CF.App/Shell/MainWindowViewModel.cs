@@ -286,7 +286,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     }
 
     /// <summary>
-    /// "What's new" in the update notice: Settings opens at the version row with the notes shown. The notice stays.
+    /// "What's new" in the update notice: Settings opens at the version row with the notes shown.
     /// </summary>
     private void ShowVersionNotes()
     {

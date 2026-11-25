@@ -276,7 +276,7 @@ public sealed class UpdateNoticeTests
     }
 
     [AvaloniaFact]
-    public async Task LaterSendsTheVersionAwayAndWhatsNewOpensSettingsWithTheNoticeStaying()
+    public async Task WhatsNewFocusesUpdateNowInSettingsAndTheNoticeReturnsOnOtherScreens()
     {
         using var shell = new ShellHost();
         shell.Updater.Result = FakeUpdater.Available("9.0.0.0");
@@ -296,13 +296,29 @@ public sealed class UpdateNoticeTests
 
         Assert.True(reached);
 
-        // "What's new" opens Settings and shows the notes; the notice stays
-        host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible)!.Command!.Execute(null);
-        host.Pump();
+        // "What's new" opens Settings and shows the notes with the keyboard on its update button.
+        var whatsNew = host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible)!;
+        Assert.True(whatsNew.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
         Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
         Assert.True(shell.Model.Settings.ShowsNotes);
-        Assert.True(shell.Model.Updates.IsNoticeVisible);
-        Assert.True(notice.IsVisible);
+        Assert.False(notice.IsEffectivelyVisible);
+        var updateNow = Assert.Single(host.FindAll<Button>(button => button.Name == "UpdateNowButton" && button.IsEffectivelyVisible));
+        Assert.Same(updateNow, host.Window.FocusManager?.GetFocusedElement());
+
+        host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
+        Assert.Equal(Screen.Dashboard, shell.Model.CurrentScreen);
+        Assert.True(notice.IsEffectivelyVisible);
+        var rail = host.Find<ListBox>(list => list.Name == "Rail")!;
+        Assert.True(host.HasFocusWithin(rail));
+
+        Assert.True(whatsNew.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Digit6, RawInputModifiers.Control);
+        Assert.False(notice.IsEffectivelyVisible);
+        Assert.True(host.HasFocusWithin(rail));
+
+        host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
+        Assert.True(notice.IsEffectivelyVisible);
 
         // "Later" sends the version away: the notice leaves, and the same version does not come back by itself
         host.Find<Button>(button => button.Name == "LaterButton" && button.IsEffectivelyVisible)!.Command!.Execute(null);

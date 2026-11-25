@@ -43,11 +43,10 @@ internal sealed class DashboardChart : Control
 
     private FontFamily _labelFamily = FontFamily.Default;
     private double _labelSize;
-    private bool _keyboardFocus;
 
     public event Action<int>? DayChosen;
 
-    public bool KeyboardFocus { get { return _keyboardFocus; } }
+    public bool KeyboardFocus { get; private set; }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -161,7 +160,7 @@ internal sealed class DashboardChart : Control
 
     private void SetKeyboardFocus(bool keyboard)
     {
-        _keyboardFocus = keyboard;
+        KeyboardFocus = keyboard;
         InvalidateVisual();
     }
 

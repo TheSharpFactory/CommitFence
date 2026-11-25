@@ -176,15 +176,7 @@ internal sealed partial class ArchitectureView : UserControl
         if(model.DrawnBreach != null)
             AddKey(KeyToken("Breaks", true), "A use that breaks a direction");
 
-        var layers = model.Layers.Rows.SelectMany((row, index) => row.Select(module => (module, layer: index + 1))).ToDictionary(pair => pair.module, pair => pair.layer, StringComparer.Ordinal);
-        var breaks = model.ActiveBreaches.Select(breach => (breach.FromModule, breach.ToModule)).Distinct().ToList();
-        var sentences = breaks.Take(3).Select(pair =>
-            $"{pair.FromModule}, in layer {layers.GetValueOrDefault(pair.FromModule)}, uses {pair.ToModule}, in layer {layers.GetValueOrDefault(pair.ToModule)}: that use breaks a direction.").ToList();
-        if(breaks.Count > 3)
-            sentences.Add($"And {breaks.Count - 3} more.");
-
-        Foot.Text = $"Every direction: {model.Directions.Count}. Each row is a module and the modules it may use. Layer 1 is the top; " +
-            "a module may use only modules in the layers after its own." + string.Concat(sentences.Select(sentence => " " + sentence));
+        Foot.Text = ListFoot.Text(model.Layers, model.Directions.Count, model.ActiveBreaches);
     }
 
     /// <summary>The key of the list: the chosen module's token, or the red token of a use that breaks a direction.</summary>

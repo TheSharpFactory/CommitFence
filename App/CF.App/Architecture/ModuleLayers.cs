@@ -18,6 +18,8 @@ internal sealed class ModuleLayers
             Height(group, lower, levels);
 
         Level = names.ToDictionary(name => name, name => levels[groups[name]], StringComparer.Ordinal);
+        Cycles = names.GroupBy(name => groups[name]).Where(group => group.Count() > 1).Select(group => (IReadOnlyList<string>)group.Order(StringComparer.Ordinal).ToList())
+            .OrderBy(group => group[0], StringComparer.Ordinal).ToList();
         var rows = names.GroupBy(name => Level[name]).OrderByDescending(row => row.Key)
             .Select(row => row.Order(StringComparer.Ordinal).ToList()).ToList();
         var linked = report.AllowedDirections.Where(edge => edge.From != edge.To && Level.ContainsKey(edge.From) && Level.ContainsKey(edge.To))
@@ -33,6 +35,9 @@ internal sealed class ModuleLayers
     public IReadOnlyList<string> Order { get; }
 
     public IReadOnlyDictionary<string, int> Level { get; }
+
+    /// <summary>The groups of modules that may use each other, directly or through others. Each group shares a layer.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Cycles { get; }
 
     private static HashSet<string> Reach(string start, ILookup<string, string> edges)
     {

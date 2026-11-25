@@ -69,10 +69,31 @@ internal static class DashboardChartLayout
         return top > _mostBoxes ? _blocksCaption : _boxesCaption;
     }
 
-    /// <summary>Whether a day is drawn as blocks of its kinds, not as one box for each review.</summary>
-    public static bool UsesBlocks(StatsDay day, long top)
+    /// <summary>Whether the scale draws a day as blocks of its kinds, not as one box for each review.</summary>
+    public static bool UsesBlocks(long top)
     {
-        return top > _mostBoxes || day.Total > top;
+        return top > _mostBoxes;
+    }
+
+    /// <summary>
+    /// The boxes of a day, one for each review, as counts by kind in the order refused, incomplete, allowed. A day with more
+    /// reviews than the top line holds keeps the first reviews that fit under it.
+    /// </summary>
+    public static IReadOnlyList<StatsReviewCount> BoxesOf(StatsDay day, long top)
+    {
+        var room = top;
+        var boxes = new List<StatsReviewCount>();
+        foreach(var count in day.Counts())
+        {
+            if(room <= 0)
+                break;
+
+            var drawn = (int)Math.Min(room, count.Count);
+            boxes.Add(count with { Count = drawn });
+            room -= drawn;
+        }
+
+        return boxes;
     }
 
     /// <summary>
@@ -107,8 +128,8 @@ internal static class DashboardChartLayout
         if(day.Total == 0)
             return Math.Max(_leastBlock, step - _gap);
 
-        if(!UsesBlocks(day, top))
-            return (day.Total * step) - _gap;
+        if(!UsesBlocks(top))
+            return (Math.Min(day.Total, top) * step) - _gap;
 
         var blocks = BlocksOf(day, top, scaleHeight);
         return blocks.Sum(block => block.Height) + (_gap * (blocks.Count - 1));
@@ -120,8 +141,14 @@ internal static class DashboardChartLayout
         return (capped ? 60 : 30) + (CaptionLine * (Math.Max(1, captionLines) - 1));
     }
 
+    /// <summary>What stands over a day taller than the top line: the reviews not drawn when the scale draws boxes, else its count.</summary>
+    public static string TotalText(StatsDay day, long top)
+    {
+        return UsesBlocks(top) ? day.ReviewsText : $"{day.Total - top} more";
+    }
+
     /// <summary>
-    /// The totals of the days above the top line, each centred on its column and kept inside the columns. When two come within
+    /// The words over the days above the top line, each centred on its column and kept inside the columns. When two come within
     /// 8 of each other, the lesser day's is left out.
     /// </summary>
     public static IReadOnlyList<ChartLabel> TotalLabels(IReadOnlyList<StatsDay> days, long top, ChartFrame frame, Func<string, double> width)
@@ -131,7 +158,7 @@ internal static class DashboardChartLayout
             .OrderByDescending(day => days[day].Total).ThenByDescending(day => day);
         foreach(var day in busiest)
         {
-            var text = days[day].ReviewsText;
+            var text = TotalText(days[day], top);
             var size = width(text);
             var centre = frame.BoxLeft(day) + (frame.Box / 2);
             var left = Math.Clamp(centre - (size / 2), ChartFrame.Gutter, Math.Max(ChartFrame.Gutter, frame.Width - size));

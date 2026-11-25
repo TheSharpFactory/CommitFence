@@ -188,7 +188,11 @@ public sealed class ReviewHistoryTests
         Assert.Empty(error.ToString());
         var text = output.ToString().ReplaceLineEndings("\n");
         if(readError != null)
-            Assert.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}.\n", text, StringComparison.Ordinal);
+        {
+            var notice = empty ? "The history of reviews could not be read (access denied)." :
+                "The history of reviews could not be read in full (read interrupted), so the numbers below may leave reviews out.";
+            Assert.StartsWith(notice + "\n", text, StringComparison.Ordinal);
+        }
 
         if(empty)
         {

@@ -22,39 +22,45 @@ namespace CF.App.Tests;
 public sealed class DashboardScreenTests
 {
     [Theory]
-    [InlineData(11, 6, 10, 9, 2)]
-    [InlineData(41, 6, 10, 9, 2)]
-    [InlineData(27, 11, 15, 9, 2)]
-    [InlineData(24, 16, 20, 9, 2)]
-    [InlineData(39, 23, 30, 9, 2)]
-    [InlineData(11, 11, 15, 9, 2)]
+    [InlineData(11, 6, 10, 2)]
+    [InlineData(41, 6, 10, 2)]
+    [InlineData(27, 11, 15, 3)]
+    [InlineData(24, 16, 20, 3)]
+    [InlineData(39, 23, 30, 3)]
+    [InlineData(11, 11, 15, 2)]
     public void TheChartUsesTheFourthBusiestDayAndDrawsRefusalsBeforeIncompleteAndAllowed(
-        int busiest, int fourth, long top, int refused, int incomplete)
+        int busiest, int fourth, long top, int kindsDrawn)
     {
         var date = new DateOnly(2026, 11, 24);
         var day = new StatsDay(date, 9, 2, busiest - 11);
         var days = new List<StatsDay> { new StatsDay(date, 0, 0, fourth), day, day, day, new StatsDay(date, 0, 0, 1) };
         Assert.Equal(top, DashboardChartLayout.ScaleTop(days));
-        var blocks = DashboardChartLayout.BlocksOf(day, top, 280);
-        var allowed = busiest - refused - incomplete;
-        Assert.Equal(allowed == 0 ? 2 : 3, blocks.Count);
-        Assert.Equal(new[] { ReviewOutcome.Blocked, ReviewOutcome.Incomplete, ReviewOutcome.Clean }.Take(blocks.Count), blocks.Select(block => block.Kind));
+        var drawn = DashboardChartLayout.UsesBlocks(top) ?
+            DashboardChartLayout.BlocksOf(day, top, 280).Select(block => block.Kind).ToList() :
+            DashboardChartLayout.BoxesOf(day, top).Select(group => group.Kind).ToList();
+        Assert.Equal(new[] { ReviewOutcome.Blocked, ReviewOutcome.Incomplete, ReviewOutcome.Clean }.Take(kindsDrawn), drawn);
     }
 
     [Fact]
-    public void ABusyDayIsDrawnInItsShareUnderItsTotalAndInsideTheTopLine()
+    public void ABusyDayIsOneBoxPerReviewUpToTheTopLineWithTheRestCountedAboveIt()
     {
         var date = new DateOnly(2026, 11, 24);
         var busy = new StatsDay(date, 9, 2, 30);
-        var blocks = DashboardChartLayout.BlocksOf(busy, 10, 280);
-        Assert.Equal(new List<double> { 58.8, 24, 185.2 }, blocks.Select(block => Math.Round(block.Height, 1)));
+        var boxes = DashboardChartLayout.BoxesOf(busy, 10);
+        Assert.Equal(new List<(ReviewOutcome, int)> { (ReviewOutcome.Blocked, 9), (ReviewOutcome.Incomplete, 1) }, boxes.Select(group => (group.Kind, group.Count)));
         Assert.Equal(276, DashboardChartLayout.ColumnHeight(busy, 10, 280), 6);
+        Assert.Equal("31 more", DashboardChartLayout.TotalText(busy, 10));
+        Assert.Equal("41 reviews", DashboardChartLayout.TotalText(busy, 30));
+        Assert.Equal("41 reviews", busy.ReviewsText);
+
+        var blocks = DashboardChartLayout.BlocksOf(busy, 30, 280);
+        Assert.Equal(new List<double> { 58.8, 13.1, 196.1 }, blocks.Select(block => Math.Round(block.Height, 1)));
+        Assert.Equal(276, DashboardChartLayout.ColumnHeight(busy, 30, 280), 6);
         Assert.Equal(268, blocks.Sum(block => block.Height), 6);
 
-        var lopsided = DashboardChartLayout.BlocksOf(new StatsDay(date, 1, 1, 100), 10, 240);
-        Assert.All(lopsided, block => Assert.True(block.Height >= 20));
-        Assert.Equal(236, DashboardChartLayout.ColumnHeight(new StatsDay(date, 1, 1, 100), 10, 240), 6);
-        Assert.Equal("41 reviews", busy.ReviewsText);
+        var lopsided = DashboardChartLayout.BlocksOf(new StatsDay(date, 1, 1, 100), 30, 240);
+        Assert.All(lopsided, block => Assert.True(block.Height >= 4));
+        Assert.Equal(236, DashboardChartLayout.ColumnHeight(new StatsDay(date, 1, 1, 100), 30, 240), 6);
 
         var days = Enumerable.Range(0, 30).Select(day => new StatsDay(date.AddDays(day - 29), 0, 0, 2)).ToList();
         days[29] = busy;
@@ -62,8 +68,8 @@ public sealed class DashboardScreenTests
         var frame = new ChartFrame(1000, 30);
         var totals = DashboardChartLayout.TotalLabels(days, 10, frame, TextWidth);
         var kept = Assert.Single(totals);
-        Assert.Equal((29, "41 reviews"), (kept.Day, kept.Text));
-        Assert.Equal(1000 - 70, kept.Left, 6);
+        Assert.Equal((29, "31 more"), (kept.Day, kept.Text));
+        Assert.Equal(1000 - 49, kept.Left, 6);
 
         days[28] = new StatsDay(days[28].Date, 0, 0, 2);
         days[10] = new StatsDay(days[10].Date, 0, 0, 25);
@@ -286,8 +292,8 @@ public sealed class DashboardScreenTests
         if(readError != null)
         {
             var banner = hasReviews ?
-                $"The history of reviews could not be read in full, so the numbers below may leave reviews out. What the system said: {readError}" :
-                $"The history of reviews could not be read: {readError.TrimEnd('.')}.";
+                "The history of reviews could not be read in full (read interrupted), so the numbers below may leave reviews out." :
+                "The history of reviews could not be read (access denied).";
             Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text?.StartsWith(banner, StringComparison.Ordinal) == true));
             Assert.Equal(hasReviews, model.Notice!.Contains("so the numbers below may leave reviews out", StringComparison.Ordinal));
             Assert.Null(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));

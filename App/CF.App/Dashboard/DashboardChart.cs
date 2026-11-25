@@ -220,7 +220,7 @@ internal sealed class DashboardChart : Control
     private void DrawDay(DrawingContext context, StatsDay day, double x, double baseline, double width, long top)
     {
         var bottom = baseline;
-        if(DashboardChartLayout.UsesBlocks(day, top))
+        if(DashboardChartLayout.UsesBlocks(top))
         {
             foreach(var block in DashboardChartLayout.BlocksOf(day, top, ScaleHeight))
             {
@@ -232,7 +232,7 @@ internal sealed class DashboardChart : Control
         }
 
         var step = ScaleHeight / top;
-        foreach(var group in day.Counts())
+        foreach(var group in DashboardChartLayout.BoxesOf(day, top))
         {
             var ink = ReviewMark.InkOf(this, group.Kind);
             for(var i = 0; i < group.Count; i++)

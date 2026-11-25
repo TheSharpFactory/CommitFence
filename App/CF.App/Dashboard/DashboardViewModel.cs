@@ -46,8 +46,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
             if(Report?.ReadError == null)
                 return unreadable;
 
-            // with nothing read there are no numbers on the page to warn about
-            var warning = Report.Oldest == null ? Report.ReadErrorNotice : PartialReadNotice(Report.ReadError);
+            var warning = Report.ReadErrorNotice;
             return unreadable == null ? warning : warning + "\n" + unreadable;
         }
     }
@@ -96,12 +95,6 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     public string BrokenButton { get { return $"Show all {_broken.Count}"; } }
     public IReadOnlyList<DashboardRuleRow> NeverRows { get { return AllNever ? _never : _never.Take(_firstNever).ToList(); } }
     public IReadOnlyList<DashboardRuleRow> BrokenRows { get { return AllBroken ? _broken : _broken.Take(_firstBroken).ToList(); } }
-
-    /// <summary>The banner over numbers that may be missing reviews; the reason keeps its own capital letter and stop.</summary>
-    public static string PartialReadNotice(string reason)
-    {
-        return "The history of reviews could not be read in full, so the numbers below may leave reviews out. What the system said: " + reason;
-    }
 
     public static string VerdictFor(StatsDay totals)
     {

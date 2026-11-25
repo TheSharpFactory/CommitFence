@@ -14,6 +14,7 @@ internal static class UsageText
         "  commitfence update [--check]    (installs the newest release; --check only says whether there is one)",
         "  commitfence init",
         "  commitfence doctor",
+        "  commitfence stats",
         "  commitfence settings show",
         "  commitfence settings set strictness <quiet|standard|strict>",
         "  commitfence structure show",

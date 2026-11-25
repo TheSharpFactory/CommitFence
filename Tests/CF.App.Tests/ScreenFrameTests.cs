@@ -53,7 +53,9 @@ public sealed class ScreenFrameTests
     public async Task FrameHasThePanelBesideTheMainColumnFrom1304AndOneColumnUnder()
     {
         using var shell = new ShellHost();
+        shell.Stats.Report = DashboardPictures.Month();
         shell.Model.CurrentScreen = Screen.Dashboard;
+        await shell.Model.Dashboard.AgainCommand.ExecutionTask!;
         var window = new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 };
         using var host = new ViewHost(window);
         var frame = host.Find<ScreenFrame>(candidate => candidate.IsEffectivelyVisible)!;

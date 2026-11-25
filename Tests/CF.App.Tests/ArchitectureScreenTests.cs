@@ -123,7 +123,9 @@ public sealed class ArchitectureScreenTests
     public void SpaceAllowsTheMarkedDirectionAndAWriteRefusalDisablesEditing()
     {
         using var shell = new ShellHost();
-        shell.Structure.Report = StructureSamples.Own(StructureSamples.Broken());
+        var broken = StructureSamples.Own(StructureSamples.Broken());
+        var reverse = new StructureDirection("core-review", "core-rules");
+        shell.Structure.Report = FakeStructureService.Build(broken.Modules, broken.AllowedDirections.Where(edge => edge != reverse), broken.LastJudgment);
         var model = shell.Model.Architecture;
         model.AgainCommand.Execute(null);
         var view = new ArchitectureView { DataContext = model };
@@ -171,12 +173,26 @@ public sealed class ArchitectureScreenTests
         model.AgainCommand.Execute(null);
         model.Choose("core-rules");
         Assert.Equal("1 use breaks a direction", model.Judgment);
-        Assert.Contains("SettingsScanner.Scan uses ReadingRules", Assert.Single(model.BreachSentences), StringComparison.Ordinal);
+        Assert.Contains("SettingsScanner.Scan uses ReadingRules", Assert.Single(model.ShownBreaches).Sentence, StringComparison.Ordinal);
+        Assert.NotNull(model.DirectionRefusal("core-rules", "core-review"));
         Assert.True(model.CanOpenReview);
         model.OpenReviewCommand.Execute(null);
         Assert.Same(held, requested);
         held = null;
         Assert.False(model.CanOpenReview);
+
+        var modules = model.Report.Modules.Take(3).ToList();
+        shell.Structure.Report = FakeStructureService.Build(modules, [], requested) with
+        {
+            Directions = new StructureDirectionLists(null, null)
+        };
+        changes.Raise();
+        Assert.Equal("3 modules, no directions set: every use is allowed", model.Count);
+        Assert.False(model.HasJudgedBreaches);
+        Assert.Null(model.DrawnBreach);
+        Assert.Empty(model.ShownBreaches);
+        model.AllowBreachCommand.Execute(null);
+        Assert.Empty(shell.Structure.Calls);
     }
 
     [AvaloniaFact]
@@ -202,6 +218,34 @@ public sealed class ArchitectureScreenTests
         model.FinishName("tools");
         Assert.Equal("tools", model.SelectedName);
         Assert.False(model.EditingName);
+
+        model.StartRename();
+        shell.Structure.Report = StructureSamples.Own();
+        changes.Raise();
+        Assert.False(model.EditingName);
+        var fallback = model.SelectedName;
+        model.FinishName("renamed");
+        Assert.Equal(fallback, model.SelectedName);
+        Assert.DoesNotContain("rename " + fallback, shell.Structure.Calls);
+    }
+
+    [AvaloniaFact]
+    public void EitherDirectionCanBeFirstAndRemovingItLetsTheOtherBeAdded()
+    {
+        using var shell = new ShellHost();
+        shell.Structure.Report = FakeStructureService.Build([StructureSamples.Module("a", "A"), StructureSamples.Module("b", "B")], []);
+        var model = shell.Model.Architecture;
+        model.AgainCommand.Execute(null);
+        Assert.Null(model.DirectionRefusal("a", "b"));
+        Assert.Null(model.DirectionRefusal("b", "a"));
+
+        model.ToggleDirection("a", "b");
+        Assert.True(model.IsAllowed("a", "b"));
+        Assert.NotNull(model.DirectionRefusal("b", "a"));
+        model.ToggleDirection("a", "b");
+        Assert.Empty(model.Directions);
+        model.ToggleDirection("b", "a");
+        Assert.True(model.IsAllowed("b", "a"));
     }
 
     private static bool Cross((DiagramPoint First, DiagramPoint Second) left, (DiagramPoint First, DiagramPoint Second) right)

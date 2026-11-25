@@ -34,7 +34,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")));
         Review = new ReviewViewModel(services.Review, services.Rules, services.Clock, opened, OpenRule);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
-        Dashboard = new DashboardViewModel();
+        Dashboard = new DashboardViewModel(services.Stats, opened, OpenRule, ReviewFromDashboard);
         Exemptions = new ExemptionsViewModel(services.Exemptions, services.Rules, opened, OpenRule, NarrowRule);
         Architecture = new ArchitectureViewModel(services.Structure, services.Clock, opened, new SettingsFileWatcher(opened.SettingsPath),
             Review.HoldsStructureJudgment, judgment =>
@@ -204,6 +204,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     partial void OnCurrentScreenChanged(Screen value)
     {
+        if(value == Screen.Dashboard)
+            Dashboard.AgainCommand.Execute(null);
+
         if(value == Screen.Architecture)
             Architecture.AgainCommand.Execute(null);
 
@@ -231,6 +234,14 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     private void ShowRulesLine()
     {
         Review.ShowRulesLine(Rules.RuleCountsAreKnown ? new RulesOn(Rules.CountOf(RuleFilter.Blocks), Rules.CountOf(RuleFilter.Warns)) : null);
+    }
+
+    private void ReviewFromDashboard()
+    {
+        ShowReview();
+        Review.SelectedChoice = Review.Choices[0];
+        if(Review.RunCommand.CanExecute(null))
+            Review.RunCommand.Execute(null);
     }
 
     private void OpenRule(string ruleId)

@@ -269,6 +269,7 @@ public sealed class ScreenshotTests
             await ArchitecturePictures.SaveAsync(folder, theme);
 
             await SaveExemptions(folder, theme);
+            await DashboardPictures.SaveAsync(folder, theme);
         }
     }
 

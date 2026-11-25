@@ -1,5 +1,4 @@
 using Avalonia.Threading;
-using CF.App.Doctor;
 using CF.App.Rules;
 using CF.App.Shell;
 using CF.Core.Ports;
@@ -106,11 +105,11 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     }
     public bool IsClean
     {
-        get { return Report.LastJudgment is { Breaches.Count: 0 }; }
+        get { return !IsUnjudged && ActiveBreaches.Count == 0; }
     }
     public bool HasJudgedBreaches
     {
-        get { return Report.LastJudgment is { Breaches.Count: > 0 }; }
+        get { return ActiveBreaches.Count > 0; }
     }
     public IReadOnlyList<StructureDirection> Directions
     {
@@ -137,12 +136,11 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         get { return HasSelectedBreach && Report.LastJudgment is { } judgment && _holdsReview(judgment); }
     }
-    public IReadOnlyList<string> BreachSentences
+    public IReadOnlyList<StructureBreach> ShownBreaches
     {
         get
         {
-            return ActiveBreaches.Where(breach => breach.FromModule == SelectedName).Take(3)
-                .Select(breach => PathBreaks.After(breach.Sentence)).ToList();
+            return ActiveBreaches.Where(breach => breach.FromModule == SelectedName).Take(3).ToList();
         }
     }
 
@@ -185,10 +183,25 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         if(from == to)
             return "A module may always use itself.";
 
-        if(IsAllowed(from, to) || ActiveBreaches.Any(breach => breach.FromModule == from && breach.ToModule == to) || ListsAreAbsent)
+        if(IsAllowed(from, to) || ListsAreAbsent)
             return null;
 
-        return Layers.Level[from] <= Layers.Level[to] ? $"{from} may not use a module above it" : null;
+        var remaining = new Stack<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        remaining.Push(to);
+        while(remaining.TryPop(out var name))
+        {
+            if(name == from)
+                return $"{from} may not use a module above it";
+
+            if(seen.Add(name) && FindModule(name) is { } module)
+            {
+                foreach(var target in module.MayUse)
+                    remaining.Push(target);
+            }
+        }
+
+        return null;
     }
 
     public bool IsAllowed(string from, string to)
@@ -213,6 +226,13 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
     public void SetDirection(string from, string to, bool allow)
     {
+        if(allow && DirectionRefusal(from, to) is { } refusal)
+        {
+            Notice = refusal;
+            Publish();
+            return;
+        }
+
         Apply(folder => _service.SetDirection(folder, from, to, allow));
     }
 
@@ -391,8 +411,13 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         {
             Report = _service.Show(_folder.FolderPath);
             Layers = new ModuleLayers(Report with { AllowedDirections = Directions });
-            ActiveBreaches = Report.LastJudgment?.Breaches.Where(breach => FindModule(breach.FromModule) != null &&
-                FindModule(breach.ToModule) != null && !IsAllowed(breach.FromModule, breach.ToModule)).ToList() ?? [];
+            ActiveBreaches = Report.ActiveBreaches;
+            if(EditingName && FindModule(current) == null)
+            {
+                EditingName = false;
+                _created = null;
+            }
+
             Selected = FindModule(current) ?? FindModule(DrawnBreach?.FromModule) ??
                 Report.Modules.OrderByDescending(module => module.MayUse.Count + module.UsedBy.Count).FirstOrDefault();
             IsWritable = CanOpenFile && !new FileInfo(_folder.SettingsPath).IsReadOnly;

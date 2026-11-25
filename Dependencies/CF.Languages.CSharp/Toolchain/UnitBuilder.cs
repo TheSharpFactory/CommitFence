@@ -50,6 +50,8 @@ internal sealed class UnitBuilder
         _meaningPath = meaningPath;
     }
 
+    public bool RanBuild { get; private set; }
+
     /// <summary>
     /// Builds the unit.
     /// </summary>
@@ -160,6 +162,7 @@ internal sealed class UnitBuilder
             _fileSystem.DeleteFile(unit.IntermediateAssembly);
         }
 
+        RanBuild = true;
         var result = _dotnet.Run(_treeFolder, CreateArguments(unit, logPath, letThrough), DotnetTimeLimits.Build);
 
         return ForgetKeptWhenCompiled(unit, logPath) ?? BuildAttempt.Ran(result, logPath);

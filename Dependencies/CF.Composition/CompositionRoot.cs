@@ -35,11 +35,12 @@ public static class CompositionRoot
         var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages);
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
         var judgments = new FileStructureJudgments(dataFolder, fileSystem);
-        var review = CreateReviewService(parts, languages, settingsFile, judgments);
+        var history = new FileReviewHistory(dataFolder);
+        var review = CreateReviewService(parts, languages, settingsFile, judgments, history);
         var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem);
 
         var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments), new LanguageService(git, languages), new FileMachineSettings(dataFolder), new ExemptionService(git, languages));
+        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments), new LanguageService(git, languages), new FileMachineSettings(dataFolder), new ExemptionService(git, languages), new StatsService(git, parts.Clock, history, rules));
     }
 
     /// <summary>
@@ -52,13 +53,13 @@ public static class CompositionRoot
         return string.IsNullOrEmpty(name) ? "commitfence" : name;
     }
 
-    private static ReviewService CreateReviewService(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile, IStructureJudgments judgments)
+    private static ReviewService CreateReviewService(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile, IStructureJudgments judgments, IReviewHistory history)
     {
         var settings = new SettingsInTree(parts.FileSystem, settingsFile, parts.ProductInfo.Version);
         var fileReviewer = new FileReviewer(parts.FileSystem, languages);
         var namedFiles = new NamedFilesReview(parts.Clock, languages, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(parts, languages, settingsFile, settings, fileReviewer);
-        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new FileProgramLock(), new ChangeResolver(parts.Git, languages), changeSetReview, judgments);
+        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new FileProgramLock(), new ChangeResolver(parts.Git, languages), changeSetReview, judgments, history);
 
         return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git));
     }

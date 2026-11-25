@@ -11,6 +11,7 @@ using CF.App.Tests.Support;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
+using CF.Core.Review;
 using CF.Core.Services;
 using Xunit;
 
@@ -20,13 +21,56 @@ namespace CF.App.Tests;
 public sealed class DashboardScreenTests
 {
     [Theory]
-    [InlineData(7, 5, 10)]
-    [InlineData(10, 5, 10)]
-    [InlineData(11, 10, 20)]
-    [InlineData(41, 25, 50)]
-    public void TheChartAxisUsesRoundTicks(int busiestDay, long middle, long top)
+    [InlineData(11, 6, 10, 5, "+1", 9, 1)]
+    [InlineData(41, 6, 10, 5, "+31", 9, 1)]
+    [InlineData(27, 11, 15, 5, "+12", 9, 2)]
+    [InlineData(24, 16, 20, 10, "+4", 9, 2)]
+    [InlineData(39, 23, 30, 10, "+9", 9, 2)]
+    [InlineData(11, 11, 15, 5, "", 9, 2)]
+    public void TheChartUsesTheFourthBusiestDayAndDrawsRefusalsBeforeIncompleteAndAllowed(
+        int busiest, int fourth, long top, int interval, string cap, int refused, int incomplete)
     {
-        Assert.Equal(new List<long> { 0, middle, top }, DashboardChart.AxisTicks(busiestDay));
+        var date = new DateOnly(2026, 11, 24);
+        var day = new StatsDay(date, 9, 2, busiest - 11);
+        var days = new List<StatsDay> { new StatsDay(date, 0, 0, fourth), day, day, day, new StatsDay(date, 0, 0, 1) };
+        Assert.Equal(top, DashboardChart.ScaleTop(days));
+        Assert.Equal(interval, DashboardChart.TickInterval(top));
+        Assert.Equal(cap, DashboardChart.CapLabel(day, top));
+        var allowed = Math.Min(busiest, top) - refused - incomplete;
+        var groups = DashboardChart.VisibleCounts(day, top).ToList();
+        Assert.Collection(groups.Take(2),
+            group => Assert.Equal((ReviewOutcome.Blocked, refused), (group.Kind, group.Count)),
+            group => Assert.Equal((ReviewOutcome.Incomplete, incomplete), (group.Kind, group.Count)));
+        Assert.Equal(allowed == 0 ? 2 : 3, groups.Count);
+        if(allowed > 0)
+            Assert.Equal((ReviewOutcome.Clean, allowed), (groups[2].Kind, groups[2].Count));
+    }
+
+    [Theory]
+    [InlineData(12, 84, "12 of 84 reviews refused a push")]
+    [InlineData(1, 1, "1 of 1 review refused a push")]
+    [InlineData(1, 2, "1 of 2 reviews refused a push")]
+    [InlineData(0, 2, "None of 2 reviews refused a push")]
+    [InlineData(0, 1, "The one review did not refuse a push")]
+    [InlineData(0, 0, "No review")]
+    public void TheVerdictDescribesRefusalsForThePeriod(int refused, int total, string expected)
+    {
+        Assert.Equal(expected, DashboardViewModel.VerdictFor(new StatsDay(default, refused, 0, total - refused)));
+    }
+
+    [AvaloniaFact]
+    public async Task TheEmptyDashboardOpensDoctor()
+    {
+        using var shell = new ShellHost();
+        shell.Stats.Report = DashboardPictures.Month() with { Oldest = null };
+        shell.Model.CurrentScreen = Screen.Dashboard;
+        await shell.Model.Dashboard.AgainCommand.ExecutionTask!;
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 760, Height = 1000 });
+        var doctor = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open Doctor");
+        Assert.NotNull(doctor);
+        Assert.True(doctor.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        Assert.Equal(Screen.Doctor, shell.Model.CurrentScreen);
     }
 
     [AvaloniaFact]
@@ -68,7 +112,9 @@ public sealed class DashboardScreenTests
         await model.AgainCommand.ExecutionTask!;
         var view = new DashboardView { DataContext = model };
         using var host = new ViewHost(view, 1352, 900);
-        Assert.Equal("84 in 30 days, by the hook and on Review", model.ReviewNote);
+        Assert.Equal("Reviews on this machine, by the hook and on Review, 26 Oct to 24 Nov", model.Period);
+        Assert.Equal("**32** of the **47** rules in force found nothing in 30 days", model.NeverSentence);
+        Assert.Equal("The slowest: **48 s**, Tue 17 Nov, 09:12, 38 files", model.SlowestLine);
         Assert.Equal(new List<int> { 12, 4, 68 }, model.Counts.Select(piece => piece.Count));
         Assert.Equal("Today, 24 Nov. 3 reviews: 1 refused a push, 2 allowed.", model.DayDescription);
         Assert.Equal(3, model.NeverRows.Count);
@@ -77,7 +123,7 @@ public sealed class DashboardScreenTests
         Assert.True(view.Chart.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.ArrowLeft);
         Assert.Equal("Monday 23 Nov. 4 reviews: 1 incomplete, 3 allowed.", model.DayDescription);
-        Assert.True(view.ChartRing.IsVisible);
+        Assert.True(view.Chart.KeyboardFocus);
         host.Press(PhysicalKey.Home);
         Assert.Equal(0, model.DayIndex);
         host.Press(PhysicalKey.End);
@@ -98,14 +144,14 @@ public sealed class DashboardScreenTests
     }
 
     [AvaloniaTheory]
-    [InlineData(40, "Each box is one review")]
-    [InlineData(41, "A day here has more reviews than fit as boxes: each block is a day's reviews of one kind.")]
-    public async Task ChartNamesItsScaleAndProductFindingsOpenTheirScreens(int total, string chartLabel)
+    [InlineData(false, "each box is one review")]
+    [InlineData(true, "each block is a day's reviews of one kind")]
+    public async Task ChartNamesItsScaleAndProductFindingsOpenTheirScreens(bool grouped, string chartLabel)
     {
         using var shell = new ShellHost();
         var report = DashboardPictures.Month();
-        var days = report.Days.ToList();
-        days[^1] = days[^1] with { Allowed = total - 1 };
+        var days = report.Days.Select(day => grouped ? day with { Allowed = day.Allowed + 25 } : day).ToList();
+        days[^1] = days[^1] with { Allowed = 40 };
         var architecture = new StatsRule("ARCH001", "A use breaks a direction", false, Severity.Block);
         var exemption = new StatsRule("ALLOW001", "An exemption needs a reason", false, Severity.Block);
         shell.Stats.Report = report with

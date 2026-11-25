@@ -3,9 +3,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Styling;
 using CF.App.Rules.Page.Code;
-using CF.Core.Review;
 using CF.Core.Services;
 
 namespace CF.App.Dashboard;
@@ -14,12 +14,12 @@ namespace CF.App.Dashboard;
 internal sealed class DashboardChart : Control
 {
     private const double _gutter = 40;
-    private const double _plotTop = 30;
     private const double _labels = 28;
-    private const double _busyHeight = 240;
-    private const double _boxStep = 24;
-    private const int _fullSizeMaximum = 10;
-    private const int _maximumIndividualReviews = 40;
+    private const double _plotHeight = 240;
+    private const int _maximumIndividualReviews = 20;
+    private const string _boxesCaption = "Each box is one review";
+    private const string _blocksCaption = "Each block is a day's reviews of one kind";
+    private static readonly FontFeatureCollection _tabularNumbers = FontFeatureCollection.Parse("+tnum");
 
     public static readonly StyledProperty<IReadOnlyList<StatsDay>> DaysProperty =
         AvaloniaProperty.Register<DashboardChart, IReadOnlyList<StatsDay>>(nameof(Days), []);
@@ -36,13 +36,18 @@ internal sealed class DashboardChart : Control
     public DashboardChart()
     {
         Focusable = true;
+        FocusAdorner = null;
+        LostFocus += (_, _) => SetKeyboardFocus(false);
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
     private FontFamily _labelFamily = FontFamily.Default;
     private double _labelSize;
+    private bool _keyboardFocus;
 
     public event Action<int>? DayChosen;
+
+    public bool KeyboardFocus { get { return _keyboardFocus; } }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -71,23 +76,50 @@ internal sealed class DashboardChart : Control
         set { SetValue(SelectedDayProperty, value); }
     }
 
-    public static int MaximumOf(IReadOnlyList<StatsDay> days)
+    public static long ScaleTop(IReadOnlyList<StatsDay> days)
     {
-        return days.Select(day => day.Total).DefaultIfEmpty(0).Max();
+        var fourth = days.Select(day => day.Total).OrderDescending().Skip(3).FirstOrDefault();
+        var interval = fourth <= 15 ? 5L : 10L;
+        return Math.Max(10, ((fourth + interval - 1) / interval) * interval);
     }
 
-    public static string ScaleLabel(int maximum)
+    public static int TickInterval(long top)
     {
-        return maximum > _maximumIndividualReviews
-            ? "A day here has more reviews than fit as boxes: each block is a day's reviews of one kind."
-            : "Each box is one review";
+        return top <= 15 ? 5 : 10;
+    }
+
+    public static string ScaleLabel(long top)
+    {
+        return top > _maximumIndividualReviews ? _blocksCaption : _boxesCaption;
+    }
+
+    public static string CapLabel(StatsDay day, long top)
+    {
+        return day.Total > top ? "+" + (day.Total - top).ToString(CultureInfo.InvariantCulture) : string.Empty;
+    }
+
+    public static IEnumerable<StatsReviewCount> VisibleCounts(StatsDay day, long top)
+    {
+        foreach(var count in day.Counts())
+        {
+            if(top <= 0)
+                yield break;
+
+            var visible = (int)Math.Min(top, count.Count);
+            yield return count with { Count = visible };
+            top -= visible;
+        }
     }
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var maximum = MaximumOf(Days);
-        var top = AxisTicks(maximum)[^1];
-        return new Size(0, _plotTop + (top * StepFor(maximum, top)) + _labels);
+        return new Size(0, PlotTop(ScaleTop(Days)) + _plotHeight + _labels);
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        SetKeyboardFocus(e.NavigationMethod != NavigationMethod.Pointer);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -96,18 +128,21 @@ internal sealed class DashboardChart : Control
         if(Days.Count == 0 || e.Key is not (Key.Left or Key.Right or Key.Home or Key.End))
             return;
 
-        var day = SelectedDay;
-        if(e.Key == Key.Left)
-            day--;
-        else if(e.Key == Key.Right)
-            day++;
-        else if(e.Key == Key.Home)
-            day = 0;
-        else
-            day = Days.Count - 1;
-
-        DayChosen?.Invoke(Math.Clamp(day, 0, Days.Count - 1));
+        SetKeyboardFocus(true);
+        DayChosen?.Invoke(Math.Clamp(DayForKey(e.Key), 0, Days.Count - 1));
         e.Handled = true;
+    }
+
+    /// <summary>The day a key moves to: Left and Right one day, Home the first, End the last.</summary>
+    private int DayForKey(Key key)
+    {
+        if(key == Key.Left)
+            return SelectedDay - 1;
+
+        if(key == Key.Right)
+            return SelectedDay + 1;
+
+        return key == Key.Home ? 0 : Days.Count - 1;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -118,9 +153,16 @@ internal sealed class DashboardChart : Control
             return;
 
         Focus(NavigationMethod.Pointer);
+        SetKeyboardFocus(false);
         var day = (int)((x - _gutter) * Days.Count / (Bounds.Width - _gutter));
         DayChosen?.Invoke(Math.Min(day, Days.Count - 1));
         e.Handled = true;
+    }
+
+    private void SetKeyboardFocus(bool keyboard)
+    {
+        _keyboardFocus = keyboard;
+        InvalidateVisual();
     }
 
     public override void Render(DrawingContext context)
@@ -129,102 +171,111 @@ internal sealed class DashboardChart : Control
             return;
 
         context.DrawRectangle(ThemeBrushes.Find(this, "page"), null, new Rect(Bounds.Size));
-        var maximum = MaximumOf(Days);
-        var aggregate = maximum > _maximumIndividualReviews;
-        var ticks = AxisTicks(maximum);
-        var top = ticks[^1];
-        var step = StepFor(maximum, top);
-        var baseline = _plotTop + (top * step);
+        var top = ScaleTop(Days);
+        var plotTop = PlotTop(top);
+        var baseline = plotTop + _plotHeight;
+        var step = _plotHeight / top;
         var column = (Bounds.Width - _gutter) / Days.Count;
         var boxWidth = Math.Clamp(column - 6, 10, 26);
-        var selected = Days[Math.Clamp(SelectedDay, 0, Days.Count - 1)];
-        var selectedHeight = Math.Max(1, selected.Total) * step + 4;
-        var selectedLeft = _gutter + (Math.Clamp(SelectedDay, 0, Days.Count - 1) * column) + ((column - boxWidth) / 2);
-        context.DrawRectangle(ThemeBrushes.Find(this, "hover"), null,
-            new Rect(selectedLeft - 5, baseline - selectedHeight, boxWidth + 10, selectedHeight), 7, 7);
-        foreach(var tick in ticks)
-            DrawAxis(context, tick, baseline - (tick * step), tick == 0 ? "line-strong" : "line");
-        Label(context, ScaleLabel(maximum), Bounds.Width - 2, 3, "ink-2", true);
-        var refused = ReviewMark.InkOf(this, ReviewOutcome.Blocked);
-        var incomplete = ReviewMark.InkOf(this, ReviewOutcome.Incomplete);
-        var allowed = ReviewMark.InkOf(this, ReviewOutcome.Clean);
+        var selected = Math.Clamp(SelectedDay, 0, Days.Count - 1);
+        var interval = TickInterval(top);
+        for(var tick = (long)interval; tick <= top; tick += interval)
+            DrawAxis(context, tick, baseline - (tick * step), "line");
+
+        Label(context, ScaleLabel(top) + ". Click a day, or use Left and Right, for its numbers.",
+            Bounds.Width, 18, "ink-2", TextAlignment.Right);
+        var left = _gutter + ((column - boxWidth) / 2);
+        DrawSelection(context, left + (selected * column), boxWidth, baseline, step, Math.Min(Math.Max(1, Days[selected].Total), top));
+
         for(var day = 0; day < Days.Count; day++)
         {
-            var x = _gutter + (day * column) + ((column - boxWidth) / 2);
+            var x = left + (day * column);
             var data = Days[day];
-            var y = baseline;
-            y = DrawStack(context, x, y, boxWidth, step, data.Refused, ReviewOutcome.Blocked, refused, aggregate);
-            y = DrawStack(context, x, y, boxWidth, step, data.Incomplete, ReviewOutcome.Incomplete, incomplete, aggregate);
-            DrawStack(context, x, y, boxWidth, step, data.Allowed, ReviewOutcome.Clean, allowed, aggregate);
-            if(day == Days.Count - 1)
-                Label(context, "Today", x + boxWidth, baseline + 7, "ink", true, FontWeight.SemiBold);
-            else if(day < Days.Count - 3 && data.Date.DayOfWeek == DayOfWeek.Monday)
-                Label(context, data.Date.ToString("d MMM", CultureInfo.InvariantCulture), x, baseline + 7, "ink-3", false);
+            DrawDay(context, data, x, baseline, boxWidth, step, top);
+            var cap = CapLabel(data, top);
+            if(cap.Length != 0)
+                Label(context, cap, x + (boxWidth / 2), plotTop - 10, "ink", TextAlignment.Center, FontWeight.SemiBold);
+
+            DrawDate(context, day, selected, x, boxWidth, baseline + 22);
+        }
+
+        DrawAxis(context, 0, baseline, "line-strong");
+    }
+
+    private double PlotTop(long top)
+    {
+        return Days.Any(day => day.Total > top) ? 48 : 30;
+    }
+
+    private void DrawSelection(DrawingContext context, double x, double width, double baseline, double step, long count)
+    {
+        var thickness = KeyboardFocus ? 2.0 : 1.0;
+        var inset = thickness / 2;
+        var height = Math.Max(4, (count * step) - 1);
+        var pen = new Pen(ThemeBrushes.Find(this, KeyboardFocus ? "focus" : "ink-3"), thickness);
+        context.DrawRectangle(ThemeBrushes.Find(this, "hover"), pen,
+            new Rect(x - 3 + inset, baseline - height + inset, width + 6 - thickness, height - thickness), 7 - inset, 7 - inset);
+    }
+
+    private void DrawDay(DrawingContext context, StatsDay day, double x, double baseline, double width, double step, long top)
+    {
+        var bottom = baseline;
+        foreach(var group in VisibleCounts(day, top))
+        {
+            var ink = ReviewMark.InkOf(this, group.Kind);
+            if(top > _maximumIndividualReviews)
+            {
+                var band = group.Count * step;
+                var height = Math.Max(4, band - 4);
+                ReviewMark.Draw(context, new Rect(x, bottom - height, width, height), group.Kind, ink, false);
+                bottom -= band;
+            }
+            else
+            {
+                var boxHeight = step - 4;
+                for(var i = 0; i < group.Count; i++)
+                {
+                    ReviewMark.Draw(context, new Rect(x, bottom - boxHeight, width, boxHeight), group.Kind, ink, boxHeight >= 12);
+                    bottom -= step;
+                }
+            }
         }
     }
 
-    private static double StepFor(int maximum, long top)
+    private void DrawDate(DrawingContext context, int day, int selected, double x, double width, double baseline)
     {
-        if(maximum <= _fullSizeMaximum)
-            return _boxStep;
-
-        // Keep individual boxes the same size. Grouped days share a fixed plot height.
-        return _busyHeight / (maximum <= _maximumIndividualReviews ? maximum : top);
-    }
-
-    public static IReadOnlyList<long> AxisTicks(int maximum)
-    {
-        if(maximum <= _fullSizeMaximum)
-            return [0, 5, 10];
-
-        long magnitude = 1;
-        while(maximum > 100 * magnitude)
-            magnitude *= 10;
-
-        var (middle, top) = (maximum / (double)magnitude) switch
+        if(day == Days.Count - 1)
         {
-            <= 20 => (10, 20),
-            <= 25 => (10, 25),
-            <= 50 => (25, 50),
-            _ => (50, 100)
-        };
-        return [0, middle * magnitude, top * magnitude];
-    }
-
-    private static double DrawStack(DrawingContext context, double x, double bottom, double width, double step, int count,
-        ReviewOutcome outcome, ReviewMarkInk ink, bool aggregate)
-    {
-        if(aggregate && count > 0)
-        {
-            var band = count * step;
-            var height = Math.Max(1, band - 4);
-            ReviewMark.Draw(context, new Rect(x, bottom - height, width, height), outcome, ink, false);
-            return bottom - band;
+            Label(context, "Today", x + width, baseline, "ink", TextAlignment.Right, FontWeight.SemiBold);
+            return;
         }
 
-        var boxHeight = step - 4;
-        for(var i = 0; i < count; i++)
-        {
-            ReviewMark.Draw(context, new Rect(x, bottom - boxHeight, width, boxHeight), outcome, ink, boxHeight >= 12);
-            bottom -= step;
-        }
-
-        return bottom;
+        var date = Days[day].Date;
+        if(day == selected)
+            Label(context, date.ToString("d MMM", CultureInfo.InvariantCulture), x + (width / 2), baseline, "ink", TextAlignment.Center, FontWeight.SemiBold);
+        else if(day < Days.Count - 3 && Math.Abs(day - selected) > 2 && date.DayOfWeek == DayOfWeek.Monday)
+            Label(context, date.ToString("d MMM", CultureInfo.InvariantCulture), x, baseline, "ink-3", TextAlignment.Left);
     }
 
     private void DrawAxis(DrawingContext context, long value, double y, string line)
     {
         context.DrawRectangle(ThemeBrushes.Find(this, line), null, new Rect(_gutter, y, Bounds.Width - _gutter, 1));
-        Label(context, value.ToString(CultureInfo.InvariantCulture), _gutter - 12, y - 8, "ink-3", true);
+        Label(context, value.ToString(CultureInfo.InvariantCulture), _gutter - 12, y + 5, "ink-3", TextAlignment.Right);
     }
 
-    private void Label(DrawingContext context, string label, double x, double y, string token, bool right, FontWeight weight = FontWeight.Normal)
+    private void Label(DrawingContext context, string label, double x, double baseline, string token, TextAlignment alignment, FontWeight weight = FontWeight.Normal)
     {
         if(_labelSize <= 0)
             return;
 
         var type = new Typeface(_labelFamily, weight: weight);
-        var text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, type, _labelSize, ThemeBrushes.Find(this, token));
-        context.DrawText(text, new Point(right ? x - text.Width : x, y));
+        using var text = new TextLayout(label, type, _labelSize, ThemeBrushes.Find(this, token), fontFeatures: _tabularNumbers);
+        var left = x;
+        if(alignment == TextAlignment.Right)
+            left = x - text.Width;
+        else if(alignment == TextAlignment.Center)
+            left = x - (text.Width / 2);
+
+        text.Draw(context, new Point(left, baseline - text.TextLines[0].Baseline));
     }
 }

@@ -110,8 +110,10 @@ public sealed class DashboardScreenTests
         Assert.Equal(hasReviews, model.HasReviews);
         Assert.Equal(unreadable > 0 || readError != null, model.HasNotice);
         if(unreadable > 0)
+        {
             Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible &&
                 text.Text?.Contains("3 reviews in the history could not be read and are left out.", StringComparison.Ordinal) == true));
+        }
 
         if(readError != null)
         {

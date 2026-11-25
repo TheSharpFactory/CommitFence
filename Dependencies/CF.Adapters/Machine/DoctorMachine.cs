@@ -1,13 +1,12 @@
 using System.Diagnostics;
 using CF.Adapters.Updates;
 using CF.Core.Ports;
-using CF.Core.Services;
 using CF.Core.Setup;
 
 namespace CF.Adapters.Machine;
 
-/// <summary>Reads executable paths and versions without starting a configured program.</summary>
-public sealed class DoctorMachine(IFileSystem files) : IDoctorMachine
+/// <summary>Reads executable paths and versions without starting a configured program. The running program's own version is given.</summary>
+public sealed class DoctorMachine(IFileSystem files, string ownVersion) : IDoctorMachine
 {
     private const UnixFileMode _executeBits = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
@@ -49,7 +48,7 @@ public sealed class DoctorMachine(IFileSystem files) : IDoctorMachine
     {
         var running = Environment.ProcessPath;
         if(running != null && SamePath(path, running) && SamePath(running, ProgramPath))
-            return ProductVersion.TryParseOwn(new ProductInfoService().Version)?.ToString();
+            return ProductVersion.TryParseOwn(ownVersion)?.ToString();
 
         var version = FileVersionInfo.GetVersionInfo(path);
         if(version.ProductName == "CommitFence" || version.ProductName == InstallLocation.CommandLineName || version.ProductName == "CF.Meaning")

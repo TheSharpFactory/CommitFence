@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Styling;
 using CF.App.Exemptions;
 using CF.App.Parts;
@@ -142,6 +143,9 @@ public sealed class ScreenshotTests
             shell.Model.CurrentScreen = Screen.Dashboard;
             host.Pump();
             host.Save(folder, $"notice-available-{theme}-1440.png");
+            Assert.True(host.Find<Button>(button => button.Name == "UpdateNowButton" && button.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab));
+            host.Save(folder, $"notice-focus-{theme}-1440.png");
+            host.Window.FocusManager?.Focus(null);
             window.Width = 760;
             window.Height = 1000;
             host.Pump();
@@ -161,6 +165,9 @@ public sealed class ScreenshotTests
             await install;
             host.Pump();
             host.Save(folder, $"notice-failed-{theme}-1440.png");
+            Assert.True(host.Find<Button>(button => button.Name == "TryAgainButton" && button.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab));
+            host.Save(folder, $"notice-failed-focus-{theme}-1440.png");
+            host.Window.FocusManager?.Focus(null);
             window.Width = 760;
             window.Height = 560;
             host.Pump();

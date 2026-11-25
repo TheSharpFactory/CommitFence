@@ -18,19 +18,19 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         _result = result;
         Lines = LinesOf(result.Fix?.Excerpt, false);
         AfterMoveLines = LinesOf(result.Fix?.AfterMove, true);
-        Actions = (result.Fix?.Actions ?? new List<DoctorAction>()).Select(action => new DoctorActionViewModel(action, open, clipboard)).ToList();
+        Actions = (result.Fix?.Actions ?? new List<DoctorAction>()).Select((action, index) => new DoctorActionViewModel(action, index == 0, open, clipboard)).ToList();
     }
 
     /// <summary>
     /// The report is being refreshed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsResult))]
+    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsWaiting), nameof(ShowsResult))]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasLines), nameof(HasActions), nameof(SpokenName))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsRing), nameof(ProgressText), nameof(SpokenName))]
+    [NotifyPropertyChangedFor(nameof(ShowsRing), nameof(ShowsWaiting), nameof(ProgressText), nameof(SpokenName))]
     public partial bool HasStarted { get; set; }
 
     public bool ShowsResult
@@ -115,6 +115,11 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     public bool ShowsRing
     {
         get { return IsBusy && HasStarted; }
+    }
+
+    public bool ShowsWaiting
+    {
+        get { return IsBusy && !HasStarted; }
     }
 
     /// <summary>

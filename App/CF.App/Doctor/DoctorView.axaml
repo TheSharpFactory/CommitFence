@@ -23,6 +23,10 @@
     <Style Selector="Border.checkrow.failed Grid.checksummary">
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
+    <Style Selector="Border.checkrow.failed screen|DoctorTextBlock.finding">
+      <Setter Property="MaxWidth" Value="680"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
     <Style Selector="Border.checkrow.failed StackPanel.checkfix">
       <Setter Property="Margin" Value="36,0,0,0"/>
     </Style>
@@ -89,9 +93,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="screen:DoctorGroupViewModel" x:DataType="screen:DoctorGroupViewModel">
               <StackPanel Margin="0,28,0,0">
-                <Border MinHeight="36" Padding="8,0,0,4">
-                  <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="{Binding Name}"/>
-                </Border>
+                <TextBlock Theme="{StaticResource type-meta-strong}" Foreground="{DynamicResource ink-2}" Margin="8,0,0,8" Text="{Binding Name}"/>
                 <Border BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0">
                   <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
                     <ItemsControl.ItemTemplate>
@@ -116,10 +118,12 @@
                                   <parts:Icon IsVisible="{Binding ShowsNotChecked}" Data="{StaticResource i-off}" Width="16" Height="16" Stroke="{DynamicResource off}"
                                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0"/>
                                   <parts:TurningRing IsVisible="{Binding ShowsRing}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                                  <parts:Icon IsVisible="{Binding ShowsWaiting}" Data="{StaticResource i-time}" Width="16" Height="16" Stroke="{DynamicResource ink-3}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0"/>
                                 </Panel>
                                 <StackPanel Grid.Column="1" Spacing="2">
                                   <TextBlock Theme="{StaticResource type-body-strong}" TextWrapping="Wrap" Text="{Binding Title}"/>
-                                  <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
+                                  <screen:DoctorTextBlock Classes="finding" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
                                                           IsVisible="{Binding ShowsResult}" Parts="{Binding Found}"/>
                                   <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
                                              IsVisible="{Binding IsBusy}" Text="{Binding ProgressText}"/>
@@ -128,7 +132,7 @@
 
                               <!-- The fix of a failing check, in the line of the title. -->
                               <StackPanel Classes="checkfix" IsVisible="{Binding HasFix}">
-                                <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" MaxWidth="640"
+                                <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" MaxWidth="680"
                                                         HorizontalAlignment="Left" Parts="{Binding FixText}"/>
                                 <StackPanel IsVisible="{Binding HasLines}" Margin="0,12,0,0">
                                   <TextBlock IsVisible="{Binding HasAfterMove}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
@@ -159,7 +163,8 @@
                                           <Panel IsVisible="{Binding IsCopy}">
                                             <review:CopyButton DataContext="{Binding Copy}"/>
                                           </Panel>
-                                          <Button IsVisible="{Binding IsOpen}" Classes="cf outlined" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}">
+                                          <Button IsVisible="{Binding IsOpen}" Classes="cf" Classes.main="{Binding IsPrimary}" Classes.outlined="{Binding !IsPrimary}"
+                                                  Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                               <parts:Icon Data="{StaticResource i-open}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
                                               <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding Label}"/>

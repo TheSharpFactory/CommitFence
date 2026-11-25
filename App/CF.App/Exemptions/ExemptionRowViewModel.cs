@@ -1,6 +1,4 @@
 using System.Globalization;
-using CF.App.Parts;
-using CF.Core.Code;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,18 +6,19 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Exemptions;
 
 /// <summary>
-/// One exemption: the rule's id, its reason (or "No reason given", which is a finding for an allow comment), the rule's title and the
-/// form of a pragma or an attribute, its line, and, opened, the lines around it with "Open at line" and "Open the rule".
+/// The exemptions of one rule with the same reason in a file, with an excerpt for each line.
 /// </summary>
 internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 {
-    private readonly Action<ExemptionRowViewModel> _openLine;
+    private readonly IReadOnlyList<ExemptionEntry> _entries;
+    private readonly Action<ExemptionEntry> _openLine;
     private readonly Action<string> _openRule;
 
-    public ExemptionRowViewModel(ExemptionEntry entry, ExemptionRuleInfo rule, bool startsOpen, Action<ExemptionRowViewModel> openLine, Action<string> openRule)
+    public ExemptionRowViewModel(IReadOnlyList<ExemptionEntry> entries, ExemptionRuleInfo rule, bool startsOpen, Action<ExemptionEntry> openLine, Action<string> openRule)
     {
-        Entry = entry;
+        _entries = entries;
         Rule = rule;
+        IsFinding = entries.Any(entry => entry.IsFinding);
         _openLine = openLine;
         _openRule = openRule;
         IsOpen = startsOpen;
@@ -31,46 +30,41 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public ExemptionRuleInfo Rule { get; }
 
-    public ExemptionEntry Entry { get; }
-
     public string RuleId
     {
-        get { return Entry.RuleId; }
+        get { return Rule.Id; }
     }
 
-    /// <summary>
-    /// The lines around the exemption, from the commit, the exemption's own line marked. They are coloured when the row is first drawn
-    /// open, not when the list is laid out.
-    /// </summary>
-    public IReadOnlyList<FileLineViewModel> Lines
+    public IReadOnlyList<ExemptionExcerptViewModel> Excerpts
     {
-        get { return field ??= ExemptionCode.Lines(Entry); }
+        get
+        {
+            return field ??= _entries.Select((entry, index) => new ExemptionExcerptViewModel(
+                entry, _openLine, Rule.IsKnown && index == _entries.Count - 1 ? OpenRuleCommand : null)).ToList();
+        }
     }
 
     /// <summary>
     /// A finding: an allow comment with no reason. Its title is the stop sign and "No reason given".
     /// </summary>
-    public bool IsFinding
-    {
-        get { return Entry.IsFinding; }
-    }
+    public bool IsFinding { get; }
 
     /// <summary>
     /// A pragma or an attribute with no reason: "No reason given" in the quiet type, with no mark (it is not a finding).
     /// </summary>
     public bool HasQuietNoReason
     {
-        get { return !Entry.IsFinding && string.IsNullOrWhiteSpace(Entry.Reason); }
+        get { return !IsFinding && !HasReason; }
     }
 
     public bool HasReason
     {
-        get { return !string.IsNullOrWhiteSpace(Entry.Reason); }
+        get { return !string.IsNullOrWhiteSpace(Reason); }
     }
 
     public string Reason
     {
-        get { return Entry.Reason ?? string.Empty; }
+        get { return _entries[0].Reason ?? string.Empty; }
     }
 
     public string NoReason
@@ -89,11 +83,18 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     }
 
     /// <summary>
-    /// "#pragma warning disable" or "[SuppressMessage]"; none for the allow comment, which stands in the code when the row opens.
+    /// The forms used by directives or attributes. Allow comments stand in the code when the row opens.
     /// </summary>
     public string? FormText
     {
-        get { return ExemptionWords.FormOf(Entry.Form); }
+        get
+        {
+            if(!HasMultipleLines)
+                return ExemptionWords.FormOf(_entries[0].Form);
+
+            var forms = string.Join(", ", _entries.Select(entry => ExemptionWords.FormOf(entry.Form)).OfType<string>().Distinct(StringComparer.Ordinal));
+            return forms.Length == 0 ? null : forms;
+        }
     }
 
     public bool HasForm
@@ -103,34 +104,48 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public string LineText
     {
-        get { return "line " + Entry.Line.ToString(CultureInfo.InvariantCulture); }
+        get { return HasMultipleLines ? CountText + " lines" : "line " + LineNumber(_entries[0]); }
     }
 
-    public string OpenLineText
+    public bool HasMultipleLines
     {
-        get { return "Open at line " + Entry.Line.ToString(CultureInfo.InvariantCulture); }
+        get { return _entries.Count > 1; }
     }
 
-    /// <summary>
-    /// What a finding asks for: the reason, written after the rule, with the code to write marked as code.
-    /// </summary>
-    public string HintMarked
+    public string LinesMeta
     {
-        get { return $"**This line is a finding:** an exemption needs a reason. Write why after the rule: `// {AllowComment.Marker} {Entry.RuleId}: ` and the reason."; }
+        get { return HasMultipleLines ? "lines " + LineNumbers : string.Empty; }
     }
 
-    public bool CanOpenRule
+    private string CountText
     {
-        get { return Rule.IsKnown; }
+        get { return _entries.Count.ToString(CultureInfo.InvariantCulture); }
+    }
+
+    private string LineNumbers
+    {
+        get
+        {
+            if(_entries.Count > 6)
+                return $"{string.Join(", ", _entries.Take(3).Select(LineNumber))} and {(_entries.Count - 3).ToString(CultureInfo.InvariantCulture)} more";
+
+            return $"{string.Join(", ", _entries.Take(_entries.Count - 1).Select(LineNumber))} and {LineNumber(_entries[^1])}";
+        }
     }
 
     public string SpokenName
     {
         get
         {
-            var reason = Entry.IsFinding ? $"{ExemptionWords.NoReason}, a finding" : ExemptionWords.ReasonOf(Entry);
-            return $"{Entry.RuleId}, {reason}, line {Entry.Line.ToString(CultureInfo.InvariantCulture)}, {(IsOpen ? "expanded" : "folded")}";
+            var reason = IsFinding ? $"{ExemptionWords.NoReason}, a finding" : ExemptionWords.ReasonOf(_entries[0]);
+            var lines = HasMultipleLines ? $"{LineText}: {LineNumbers}" : LineText;
+            return $"{RuleId}, {reason}, {lines}, {(IsOpen ? "expanded" : "folded")}";
         }
+    }
+
+    private static string LineNumber(ExemptionEntry entry)
+    {
+        return entry.Line.ToString(CultureInfo.InvariantCulture);
     }
 
     [RelayCommand]
@@ -140,14 +155,8 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     }
 
     [RelayCommand]
-    private void OpenLine()
-    {
-        _openLine(this);
-    }
-
-    [RelayCommand]
     private void OpenRule()
     {
-        _openRule(Entry.RuleId);
+        _openRule(RuleId);
     }
 }

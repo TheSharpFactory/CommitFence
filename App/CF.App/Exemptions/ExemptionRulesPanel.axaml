@@ -66,11 +66,13 @@
   <Border Background="{DynamicResource side}" CornerRadius="16" Padding="8,12,8,8">
     <StackPanel Name="RulePanel">
 
-      <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0,0,8" MinHeight="28">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,0,0,8" MinHeight="28">
         <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="By rule"/>
         <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Margin="10,2,8,0" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Text="{Binding RulesHead}"/>
-        <Button Grid.Column="2" Name="PanelToggleButton" Classes="cf quiet small" IsVisible="{Binding IsOnePane}" VerticalAlignment="Center"
+        <TextBlock Grid.Column="2" IsVisible="{Binding PanelIsListed}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
+                   Margin="0,0,12,0" VerticalAlignment="Center" Text="Exemptions" AutomationProperties.AccessibilityView="Raw"/>
+        <Button Grid.Column="3" Name="PanelToggleButton" Classes="cf quiet small" IsVisible="{Binding IsOnePane}" VerticalAlignment="Center"
                 Command="{Binding TogglePanelCommand}" AutomationProperties.Name="{Binding PanelToggleText, StringFormat='{}{0} the count by rule'}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding PanelToggleText}"/>
@@ -79,7 +81,8 @@
         </Button>
       </Grid>
 
-      <ItemsControl Name="RuleList" ItemsSource="{Binding RulePanelItems}" IsVisible="{Binding PanelIsListed}" KeyboardNavigation.TabNavigation="Once">
+      <ItemsControl Name="RuleList" ItemsSource="{Binding RulePanelItems}" IsVisible="{Binding PanelIsListed}"
+                    Grid.IsSharedSizeScope="True" KeyboardNavigation.TabNavigation="Once">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <StackPanel Spacing="2"/>
@@ -106,12 +109,16 @@
               <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                 <TextBlock Classes="title" Theme="{StaticResource type-body-strong}" TextWrapping="Wrap" Text="{Binding Title}"/>
                 <TextBlock Grid.Column="1" Classes="number" Theme="{StaticResource type-card}" FontFeatures="+tnum" MinWidth="24" TextAlignment="Right" Text="{Binding CountText}"/>
-                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Height="18" Margin="0,3,0,0">
-                  <TextBlock IsVisible="{Binding ShowsId}" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" MinWidth="58" VerticalAlignment="Center" Text="{Binding RuleId}"/>
-                  <screen:ExemptionBar Grid.Column="1" Margin="10,0,0,0" Fraction="{Binding Fraction}" RedFraction="{Binding RedFraction}"
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" RowDefinitions="18,Auto" ColumnSpacing="10" Margin="0,3,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" MinWidth="58" SharedSizeGroup="RuleId"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock IsVisible="{Binding ShowsId}" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="{Binding RuleId}"/>
+                  <screen:ExemptionBar Grid.Column="1" Fraction="{Binding Fraction}" RedFraction="{Binding RedFraction}"
                                        RedFill="{DynamicResource block}"/>
-                  <TextBlock Grid.Column="2" IsVisible="{Binding HasWithoutReason}" Margin="10,0,0,0" Theme="{StaticResource type-meta}" FontWeight="600"
-                             Foreground="{DynamicResource block-ink}" VerticalAlignment="Center" Text="{Binding WithoutReasonText}"/>
+                  <TextBlock Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasWithoutReason}" Margin="0,2,0,0" Theme="{StaticResource type-meta}"
+                             FontWeight="600" Foreground="{DynamicResource block-ink}" Text="{Binding WithoutReasonText}"/>
                 </Grid>
               </Grid>
             </Button>

@@ -502,7 +502,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
                 _ => throw new ArgumentOutOfRangeException(nameof(_filter))
             };
             _narrowed = new ExemptionCounts(narrowed);
-            _visible = new ExemptionCounts(narrowed.Where(Matches).ToList());
+            _visible = HasSearch ? new ExemptionCounts(_narrowed.Files.SelectMany(MatchingEntries).ToList()) : _narrowed;
             ShowSummary();
             ShowPanel();
             ShowChosen();
@@ -524,11 +524,18 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         OnPropertyChanged(nameof(HasChosen));
     }
 
+    private IEnumerable<ExemptionEntry> MatchingEntries(ExemptionFileGroup file)
+    {
+        return GroupRows(file).Where(row => row.Any(Matches)).SelectMany(row => row);
+    }
+
+    private static IEnumerable<IGrouping<(string RuleId, string? Reason), ExemptionEntry>> GroupRows(ExemptionFileGroup file)
+    {
+        return file.Exemptions.GroupBy(entry => (entry.RuleId, Reason: string.IsNullOrWhiteSpace(entry.Reason) ? null : entry.Reason.Trim()));
+    }
+
     private bool Matches(ExemptionEntry entry)
     {
-        if(SearchText.Length == 0)
-            return true;
-
         return entry.RuleId.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
             || entry.File.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
             || (entry.Reason?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false);
@@ -650,8 +657,10 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         for(var index = 0; index < shown.Count; index++)
         {
             var file = shown[index];
-            var rows = file.Exemptions.Select((entry, at) => new ExemptionRowViewModel(entry, InfoOf(entry.RuleId), _filter == ExemptionFilter.WithoutReason || (index == 0 && at == 0), OpenLine, _openRule)).ToList();
-            var item = new ExemptionFileViewModel(file.Path, rows, _inFile.GetValueOrDefault(file.Path, rows.Count), allOpen || index == 0, FileToggled);
+            var rows = GroupRows(file).Select((row, at) => new ExemptionRowViewModel(row.ToList(), InfoOf(row.Key.RuleId),
+                _filter == ExemptionFilter.WithoutReason || (index == 0 && at == 0), OpenLine, _openRule)).ToList();
+            var shownInFile = file.Exemptions.Count;
+            var item = new ExemptionFileViewModel(file.Path, rows, shownInFile, _inFile.GetValueOrDefault(file.Path, shownInFile), allOpen || index == 0, FileToggled);
             Items.Add(item);
             if(item.IsOpen)
                 AddRows(Items.Count, rows);
@@ -715,9 +724,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         OpenAllText = Items.OfType<ExemptionFileViewModel>().Any(item => !item.IsOpen) ? "Open all" : "Fold all";
     }
 
-    private void OpenLine(ExemptionRowViewModel row)
+    private void OpenLine(ExemptionEntry entry)
     {
-        OpenLineRequested?.Invoke(Path.Combine(_scan?.WorkFolder ?? _folder.FolderPath, row.Entry.File.Replace('/', Path.DirectorySeparatorChar)), row.Entry.Line);
+        OpenLineRequested?.Invoke(Path.Combine(_scan?.WorkFolder ?? _folder.FolderPath, entry.File.Replace('/', Path.DirectorySeparatorChar)), entry.Line);
     }
 
     private sealed record ReadResult(ExemptionScan? Scan, string? Failure, Dictionary<string, ExemptionRuleInfo> Rules);

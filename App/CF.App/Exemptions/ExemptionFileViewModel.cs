@@ -12,10 +12,11 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 {
     private readonly Action<ExemptionFileViewModel> _toggled = _ => { };
 
-    public ExemptionFileViewModel(string path, IReadOnlyList<ExemptionRowViewModel> rows, int totalInFile, bool startsOpen, Action<ExemptionFileViewModel> toggled)
+    public ExemptionFileViewModel(string path, IReadOnlyList<ExemptionRowViewModel> rows, int shownInFile, int totalInFile, bool startsOpen, Action<ExemptionFileViewModel> toggled)
     {
         Path = path;
         Rows = rows;
+        ShownInFile = shownInFile;
         TotalInFile = totalInFile;
         var slash = path.LastIndexOf('/');
         Folders = slash < 0 ? string.Empty : path[..(slash + 1)];
@@ -44,6 +45,8 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 
     public IReadOnlyList<ExemptionRowViewModel> Rows { get; }
 
+    public int ShownInFile { get; }
+
     /// <summary>
     /// How many exemptions the file holds in all.
     /// </summary>
@@ -51,7 +54,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 
     public bool IsPartial
     {
-        get { return Rows.Count < TotalInFile; }
+        get { return ShownInFile < TotalInFile; }
     }
 
     /// <summary>
@@ -59,7 +62,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
     /// </summary>
     public string TallyNumber
     {
-        get { return Rows.Count.ToString(CultureInfo.InvariantCulture); }
+        get { return ShownInFile.ToString(CultureInfo.InvariantCulture); }
     }
 
     /// <summary>

@@ -78,7 +78,7 @@ internal sealed partial class ExemptionRuleRowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// "1 without a reason": the number in words beside a bar with a red part.
+    /// "1 without a reason": the number in words below a bar with a red part.
     /// </summary>
     public string WithoutReasonText
     {

@@ -35,18 +35,19 @@ public sealed class ExemptionsScreenTests
         Assert.Equal("8 rules", model.RulesHead);
         Assert.Equal("17 files, most exemptions first", model.FilesLine);
 
-        // the files, the one with most first, equal ones by path; at most twenty-eight lines: every file starts open, the first with its first row open
+        // the files, the one with most first, equal ones by path; the first file starts with its first row open
         var files = model.Items.OfType<ExemptionFileViewModel>().ToList();
         Assert.Equal(["Dependencies/CF.Adapters/Updates/ReleaseUpdater.cs", "App/CF.App/Rules/RulesViewModel.FileRules.cs", "App/CF.App/Review/SentencePieces.axaml.cs"], files.Take(3).Select(file => file.Path));
         Assert.Equal(["5", "3", "2"], files.Take(3).Select(file => file.TallyNumber));
         Assert.Equal("exemptions", files[0].TallyWords);
-        Assert.Equal([true, false, false, false, false], files[0].Rows.Select(row => row.IsOpen));
+        Assert.Equal([true, false], files[0].Rows.Select(row => row.IsOpen));
 
         // a row: the reason, the rule's title, the form of a pragma or an attribute, the line; the rule is a team rule or a rule of the file
         var first = files[0].Rows[1];
         Assert.Equal("Copied from Sharp Factory's updater, kept as it is there", first.Reason);
         Assert.Equal("No braces around a single-line if", first.RuleTitle);
-        Assert.Equal("line 208", first.LineText);
+        Assert.Equal("4 lines", first.LineText);
+        Assert.Equal("lines 208, 241, 263 and 302", first.LinesMeta);
         Assert.True(first.Rule.IsCustom);
 
         // each form, and no reason: an allow comment with none is a finding; a pragma or an attribute with none is not
@@ -62,7 +63,7 @@ public sealed class ExemptionsScreenTests
         Assert.Equal([null, null, "#pragma warning disable", "[SuppressMessage]"], rows.Select(row => row.FormText));
         Assert.Equal("No reason given", rows[1].NoReason);
         Assert.Equal("No braces around a single-line if", rows[1].RuleTitle);
-        Assert.Equal("**This line is a finding:** an exemption needs a reason. Write why after the rule: `// commitfence:allow TEAM001: ` and the reason.", rows[1].HintMarked);
+        Assert.Equal("**This line is a finding:** an exemption needs a reason. Write why after the rule: `// commitfence:allow TEAM001: ` and the reason.", rows[1].Excerpts[0].HintMarked);
         Assert.False(rows[3].Rule.IsKnown);
 
         // "Open at line n" resolves the path against the top of the working tree the scan read, not the folder the app was opened on
@@ -71,7 +72,7 @@ public sealed class ExemptionsScreenTests
         await model.ShownAsync();
         var opened = new List<(string Path, int Line)>();
         model.OpenLineRequested += (path, line) => opened.Add((path, line));
-        model.Items.OfType<ExemptionRowViewModel>().Single().OpenLineCommand.Execute(null);
+        model.Items.OfType<ExemptionRowViewModel>().Single().Excerpts[0].OpenLineCommand.Execute(null);
         Assert.Equal([(Path.Combine(work, "src", "A.cs"), 5)], opened);
 
         // over twenty exemptions every file but the first starts folded, and the list of a long scan recycles its rows
@@ -86,6 +87,38 @@ public sealed class ExemptionsScreenTests
         host.Pump();
         Assert.True(model.Items.Count > 400);
         Assert.InRange(host.FindAll<Button>(button => button.Classes.Contains("exrow")).Count, 1, 60);
+    }
+
+    [AvaloniaFact]
+    public async Task RowsMergeByRuleAndTrimmedReasonAndSearchKeepsEveryMatchingRowsLine()
+    {
+        using var shell = new ShellHost(SettingsText.Exempted, FileRules());
+        var model = shell.Model.Exemptions;
+        using var host = new ViewHost(new ExemptionsView { DataContext = model }, 1440, 900);
+        shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), [
+            Entry("src/A.cs", 40, "TEAM001", ExemptionForm.AllowComment, "Kept "),
+            Entry("src/A.cs", 20, "TEAM001", ExemptionForm.AllowComment, null),
+            Entry("src/A.cs", 10, "TEAM001", ExemptionForm.AllowComment, "Kept"),
+            Entry("src/A.cs", 30, "TEAM011", ExemptionForm.AllowComment, "Kept"),
+            Entry("src/A.cs", 50, "TEAM001", ExemptionForm.AllowComment, null)]);
+        await model.ShownAsync();
+        host.Pump();
+
+        var file = Assert.Single(model.Items.OfType<ExemptionFileViewModel>());
+        Assert.Equal(("5", "exemptions"), (file.TallyNumber, file.TallyWords));
+        Assert.Equal(["2 lines", "2 lines", "line 30"], file.Rows.Select(row => row.LineText));
+        Assert.Equal("lines 10 and 40", file.Rows[0].LinesMeta);
+        Assert.Equal("lines 20 and 50", file.Rows[1].LinesMeta);
+        Assert.Equal("No reason given", file.Rows[1].NoReason);
+        var row = host.FindAll<Button>(button => button.Classes.Contains("exrow") && ReferenceEquals(button.DataContext, file.Rows[0])).Single();
+        Assert.Equal("TEAM001, Kept, 2 lines: 10 and 40, expanded", AutomationProperties.GetName(row));
+        Assert.Equal(["Open at line 10", "Open at line 40"], file.Rows[0].Excerpts.Select(excerpt => excerpt.OpenLineText));
+        Assert.Same(file.Rows[0].Excerpts[1], Assert.Single(file.Rows[0].Excerpts, excerpt => excerpt.CanOpenRule));
+
+        model.SearchText = "Kept ";
+        file = Assert.Single(model.Items.OfType<ExemptionFileViewModel>());
+        Assert.Equal(("2", "of 5 exemptions"), (file.TallyNumber, file.TallyWords));
+        Assert.Equal("lines 10 and 40", Assert.Single(file.Rows).LinesMeta);
     }
 
     [AvaloniaFact]
@@ -108,6 +141,8 @@ public sealed class ExemptionsScreenTests
             rows.Select(button => Assert.IsType<ExemptionRuleRowViewModel>(button.DataContext).RuleId));
         Assert.EndsWith(", Custom rule", AutomationProperties.GetName(rows[3]), StringComparison.Ordinal);
         Assert.EndsWith(", Rule of .editorconfig", AutomationProperties.GetName(rows[4]), StringComparison.Ordinal);
+        var bars = host.FindAll<ExemptionBar>(bar => bar.IsEffectivelyVisible).ToDictionary(bar => Assert.IsType<ExemptionRuleRowViewModel>(bar.DataContext).RuleId);
+        Assert.Equal(bars["TEAM001"].Bounds.Width, bars["TEAM013"].Bounds.Width);
         rows[3].Focus();
         host.Press(PhysicalKey.ArrowDown);
         Assert.True(rows[4].IsFocused);

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
+using CF.App.Exemptions;
 using CF.App.Parts;
 using CF.App.Review;
 using CF.App.Rules;
@@ -301,6 +302,17 @@ public sealed class ScreenshotTests
         host.Window.FocusManager?.Focus(null);
         host.Pump();
         host.Save(folder, $"exemptions-{theme}-1440.png");
+        if(theme == "light")
+        {
+            var rows = model.Items.OfType<ExemptionFileViewModel>().First().Rows;
+            rows[0].IsOpen = false;
+            rows[1].IsOpen = true;
+            window.Height = 1400;
+            host.Save(folder, "exemptions-merged-light-1440.png");
+            rows[1].IsOpen = false;
+            rows[0].IsOpen = true;
+        }
+
         window.Width = 760;
         window.Height = 1300;
         host.Pump();

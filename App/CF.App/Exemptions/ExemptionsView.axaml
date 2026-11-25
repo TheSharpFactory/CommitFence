@@ -316,7 +316,10 @@
                           <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="2">
                             <TextBlock IsVisible="{Binding HasRuleTitle}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap"
                                        VerticalAlignment="Center" Text="{Binding RuleTitle}"/>
-                            <TextBlock IsVisible="{Binding HasForm}" Theme="{StaticResource code}" Foreground="{DynamicResource ink-3}" VerticalAlignment="Center" Text="{Binding FormText}"/>
+                            <TextBlock IsVisible="{Binding HasMultipleLines}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
+                                       FontFeatures="+tnum" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding LinesMeta}"/>
+                            <TextBlock IsVisible="{Binding HasForm}" Theme="{StaticResource code}" Foreground="{DynamicResource ink-3}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding FormText}"/>
                           </WrapPanel>
                         </StackPanel>
                         <TextBlock Grid.Column="2" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Top" Text="{Binding LineText}"/>
@@ -325,25 +328,38 @@
                       </Grid>
                     </Button>
                     <StackPanel Classes="exbody" IsVisible="{Binding IsOpen}">
-                      <settings:MarkedText IsVisible="{Binding IsFinding}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Margin="0,0,0,12"
-                                           Marked="{Binding HintMarked}"/>
-                      <Border CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource line}" Padding="0,8" ClipToBounds="True" Background="{DynamicResource page}">
-                        <parts:FileLines ItemsSource="{Binding Lines}" NumberWidth="44" NumberGap="14"/>
-                      </Border>
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" Margin="0,12,0,0">
-                        <Button Classes="cf outlined small" Command="{Binding OpenLineCommand}" AutomationProperties.Name="{Binding OpenLineText}">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
-                            <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding OpenLineText}"/>
-                          </StackPanel>
-                        </Button>
-                        <Button Classes="cf outlined small" IsVisible="{Binding CanOpenRule}" Command="{Binding OpenRuleCommand}" AutomationProperties.Name="Open the rule">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <parts:Icon Data="{StaticResource i-rules}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
-                            <TextBlock Theme="{StaticResource type-meta-strong}" Text="Open the rule"/>
-                          </StackPanel>
-                        </Button>
-                      </WrapPanel>
+                      <ItemsControl ItemsSource="{Binding Excerpts}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="12"/>
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="screen:ExemptionExcerptViewModel">
+                            <StackPanel Spacing="12">
+                              <settings:MarkedText IsVisible="{Binding IsFinding}" Theme="{StaticResource type-body}"
+                                                   Foreground="{DynamicResource ink-2}" Marked="{Binding HintMarked}"/>
+                              <Border CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource line}" Padding="0,8" ClipToBounds="True" Background="{DynamicResource page}">
+                                <parts:FileLines ItemsSource="{Binding Lines}" NumberWidth="44" NumberGap="14"/>
+                              </Border>
+                              <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                                <Button Classes="cf outlined small" Command="{Binding OpenLineCommand}" AutomationProperties.Name="{Binding OpenLineText}">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
+                                    <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding OpenLineText}"/>
+                                  </StackPanel>
+                                </Button>
+                                <Button Classes="cf outlined small" IsVisible="{Binding CanOpenRule}" Command="{Binding OpenRuleCommand}" AutomationProperties.Name="Open the rule">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <parts:Icon Data="{StaticResource i-rules}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
+                                    <TextBlock Theme="{StaticResource type-meta-strong}" Text="Open the rule"/>
+                                  </StackPanel>
+                                </Button>
+                              </WrapPanel>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
                   </StackPanel>
                 </Border>

@@ -1,4 +1,5 @@
 using CF.Adapters.Git;
+using CF.Adapters.Machine;
 using CF.Cli.Commands;
 using CF.Core.Code;
 using CF.Core.Review;
@@ -55,8 +56,9 @@ public sealed class ExemptionTests
         repository.Write("src/Orders.cs", "// commitfence:allow TEAM099: only in the working folder\n" + _first.Replace("TEAM010", "TEAM777", StringComparison.Ordinal));
         var scan = service.Scan(Path.Combine(repository.Folder, "src"), true, CancellationToken.None);
 
-        // asked from a subfolder, the scan says where the top of the working tree is: the paths below are relative to it
-        Assert.Equal(Path.GetFullPath(repository.Folder), Path.GetFullPath(scan.WorkFolder!));
+        // asked from a subfolder, the scan says where the top of the working tree is (git names the folder behind a link): the paths below are relative to it
+        var realFiles = new SystemFileSystem();
+        Assert.Equal(realFiles.ResolveRealPath(repository.Folder), realFiles.ResolveRealPath(scan.WorkFolder!));
         Assert.StartsWith("In the last commit of main, ", scan.HeadLine, StringComparison.Ordinal);
         Assert.Equal(7, scan.Commit!.Length);
         Assert.Equal(

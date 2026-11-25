@@ -76,7 +76,9 @@ internal sealed class DashboardChart : Control
 
     public static string ScaleLabel(int maximum)
     {
-        return maximum > _maximumIndividualReviews ? "Each block is a day's reviews of one kind" : "Each box is one review";
+        return maximum > _maximumIndividualReviews
+            ? "A day here has more reviews than fit as boxes: each block is a day's reviews of one kind."
+            : "Each box is one review";
     }
 
     protected override Size MeasureOverride(Size availableSize)

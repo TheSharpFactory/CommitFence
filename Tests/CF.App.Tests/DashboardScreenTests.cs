@@ -58,7 +58,7 @@ public sealed class DashboardScreenTests
 
     [AvaloniaTheory]
     [InlineData(40, "Each box is one review")]
-    [InlineData(41, "Each block is a day's reviews of one kind")]
+    [InlineData(41, "A day here has more reviews than fit as boxes: each block is a day's reviews of one kind.")]
     public async Task ChartNamesItsScaleAndProductFindingsOpenTheirScreens(int total, string chartLabel)
     {
         using var shell = new ShellHost();
@@ -115,13 +115,26 @@ public sealed class DashboardScreenTests
                 text.Text?.Contains("3 reviews in the history could not be read and are left out.", StringComparison.Ordinal) == true));
         }
 
+        var readAgain = host.Find<Button>(button => button.IsEffectivelyVisible && Equals(button.Content, "Read again"));
         if(readError != null)
         {
             Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible &&
-                text.Text?.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}.", StringComparison.Ordinal) == true));
+                text.Text?.StartsWith($"The history of reviews could not be read: {readError.TrimEnd('.')}. The numbers below may leave reviews out.", StringComparison.Ordinal) == true));
             Assert.Null(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));
+
+            shell.Stats.Report = report;
+            Assert.NotNull(readAgain);
+            Assert.True(readAgain.Focus(NavigationMethod.Tab));
+            host.Press(PhysicalKey.Enter);
+            await model.AgainCommand.ExecutionTask!;
+            host.Pump();
+            Assert.Same(report, model.Report);
+            Assert.False(model.HasNotice);
+            Assert.False(readAgain.IsEffectivelyVisible);
             return;
         }
+
+        Assert.Null(readAgain);
 
         if(hasReviews)
             return;

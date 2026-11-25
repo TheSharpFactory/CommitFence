@@ -77,9 +77,10 @@
     <parts:ScreenFrame.Main>
       <StackPanel>
         <Border IsVisible="{Binding HasNotice}" Background="{DynamicResource warn-tint}" CornerRadius="12" Padding="16,12" Margin="0,0,0,16">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <Grid ColumnDefinitions="Auto,*,Auto">
             <parts:EffectMark Classes="warn" Kind="Warn" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0"/>
-            <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" TextWrapping="Wrap" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Grid.Column="1" Margin="10,0,0,0" Theme="{StaticResource type-body}" TextWrapping="Wrap" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite"/>
+            <Button Grid.Column="2" Margin="10,0,0,0" Classes="cf outlined small" IsVisible="{Binding CanReadAgain}" Command="{Binding AgainCommand}" Content="Read again"/>
           </Grid>
         </Border>
         <StackPanel IsVisible="{Binding HasReviews}">

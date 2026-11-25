@@ -23,6 +23,9 @@ internal sealed record ModuleBox(string Name, int Row, double X, double Y, doubl
     }
 }
 
+/// <summary>A row of the diagram: its number counted from the top (the list's layer), where it starts, and whether the chosen module stands in it.</summary>
+internal sealed record LayerMark(int Number, double Top, bool HoldsChosen);
+
 internal enum DiagramLineKind
 {
     Incoming,
@@ -135,6 +138,16 @@ internal sealed class DiagramLayout
 
     public double Height { get; private set; }
 
+    /// <summary>The rows, numbered from the top as the layers of the list are, each with its top and whether it holds the chosen module.</summary>
+    public IReadOnlyList<LayerMark> Layers
+    {
+        get
+        {
+            return _boxes.Values.GroupBy(box => box.Row).OrderBy(group => group.Key)
+                .Select(group => new LayerMark(group.Key + 1, group.Min(box => box.Y), group.Any(box => box.Name == _chosen))).ToList();
+        }
+    }
+
     public string? Nearest(string selected, int horizontal, int vertical)
     {
         var origin = _boxes[selected];
@@ -205,13 +218,14 @@ internal sealed class DiagramLayout
 
     private double WidthOf(string name, int users, int uses)
     {
-        var width = (name.Length * 8.0) + 26 + (name == _marked?.FromModule ? 20 : 0);
+        // A name's width: Cascadia Mono sets 13 pixel text 7.62 wide a character; 7.7 leaves room for the faces that stand in for it.
+        var width = (name.Length * 7.7) + 22 + (name == _marked?.FromModule ? 20 : 0);
         if(name != _chosen)
             return RoomForEnds(name, width);
 
         var below = uses + (_form == BreachForm.Below ? 1 : 0);
         var above = users + (_form == BreachForm.Above ? 1 : 0) + Over(-1).Count + Over(1).Count;
-        return Math.Max(width + 6, Math.Max((below * _mayUsePort) + 24, (above * _usesPin) + 24));
+        return Math.Max(width + 2, Math.Max((below * _mayUsePort) + 24, (above * _usesPin) + 24));
     }
 
     // A module at the far end of lines over the row keeps a port of its own for each.

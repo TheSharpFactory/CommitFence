@@ -1,7 +1,9 @@
+using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using CF.App.Architecture;
 using CF.App.Tests.Support;
@@ -127,15 +129,19 @@ public sealed class ArchitectureScreenTests
     public void ThirtyModulesStayWithinTheCanvasAndNeverOverlap()
     {
         var report = StructureSamples.Large();
-        var diagram = new DiagramLayout(new ModuleLayers(report), "invoicing-app", report.AllowedDirections, null, 876);
-        var boxes = diagram.Boxes.Values.ToList();
-        Assert.Equal(30, boxes.Count);
-        for(var i = 0; i < boxes.Count; i++)
+        foreach(var viewport in new List<double> { 848, 818 })
         {
-            var box = boxes[i];
-            Assert.InRange(box.X, 0, diagram.Width - box.Width);
-            Assert.InRange(box.Y, 0, diagram.Height - DiagramLayout.BoxHeight);
-            Assert.DoesNotContain(boxes.Skip(i + 1), other => box.Row == other.Row && box.X < other.Right && other.X < box.Right);
+            var diagram = new DiagramLayout(new ModuleLayers(report), "invoicing-app", report.AllowedDirections, null, viewport);
+            Assert.True(diagram.Width <= viewport, "Thirty modules fit the canvas of a 1440 window, with or without a scrollbar.");
+            var boxes = diagram.Boxes.Values.ToList();
+            Assert.Equal(30, boxes.Count);
+            for(var i = 0; i < boxes.Count; i++)
+            {
+                var box = boxes[i];
+                Assert.InRange(box.X, 0, diagram.Width - box.Width);
+                Assert.InRange(box.Y, 0, diagram.Height - DiagramLayout.BoxHeight);
+                Assert.DoesNotContain(boxes.Skip(i + 1), other => box.Row == other.Row && box.X < other.Right && other.X < box.Right);
+            }
         }
     }
 
@@ -149,7 +155,7 @@ public sealed class ArchitectureScreenTests
         model.Choose("core-review");
         var view = new ArchitectureView { DataContext = model };
         using var host = new ViewHost(view, 1440, 900);
-        FindButton(host, "core-review").Focus();
+        FindButton(host, "core-review, layer 4").Focus();
         host.Press(PhysicalKey.ArrowUp);
         Assert.Equal("core-services", model.SelectedName);
 
@@ -171,6 +177,28 @@ public sealed class ArchitectureScreenTests
         model.UndoCommand.Execute(null);
         Assert.Equal(module, model.SelectedName);
         Assert.Contains(model.Directions, edge => "allow " + edge == added);
+    }
+
+    [AvaloniaFact]
+    public void TheDiagramNumbersItsRowsFromTheTopAndOnlyTheChosenModulesNumberIsBold()
+    {
+        using var shell = new ShellHost();
+        shell.Structure.Report = StructureSamples.Own();
+        var model = shell.Model.Architecture;
+        model.AgainCommand.Execute(null);
+        model.Choose("core-review");
+        var view = new ArchitectureView { DataContext = model };
+        using var host = new ViewHost(view, 1440, 900);
+        var numbers = host.FindAll<TextBlock>(text => text.GetVisualAncestors().Contains(view.Diagram) && text.Text?.All(char.IsDigit) == true);
+        Assert.Equal(Enumerable.Range(1, model.Layers.Rows.Count).Select(layer => layer.ToString(CultureInfo.InvariantCulture)), numbers.Select(number => number.Text));
+        var bold = Assert.Single(numbers, number => number.FontWeight == FontWeight.SemiBold);
+        Assert.Equal("4", bold.Text);
+        Assert.Equal(Canvas.GetTop(FindButton(host, "core-review, layer 4")) + 9, Canvas.GetTop(bold));
+
+        model.Choose("core-rules");
+        host.Pump();
+        numbers = host.FindAll<TextBlock>(text => text.GetVisualAncestors().Contains(view.Diagram) && text.Text?.All(char.IsDigit) == true);
+        Assert.Equal("5", Assert.Single(numbers, number => number.FontWeight == FontWeight.SemiBold).Text);
     }
 
     [AvaloniaFact]

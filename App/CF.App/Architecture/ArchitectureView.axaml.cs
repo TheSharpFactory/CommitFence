@@ -157,7 +157,7 @@ internal sealed partial class ArchitectureView : UserControl
 
         if(onePane)
         {
-            Foot.Text = $"The diagram needs a wide window. Here {name} is shown as its list, below: choose another module above, or in Used by.";
+            Foot.Text = $"The diagram needs a wider window. Below, {name} as a list.";
             return;
         }
 
@@ -166,8 +166,10 @@ internal sealed partial class ArchitectureView : UserControl
         if(model.DrawnBreach != null)
             AddKey(LineSample("block", 3), "Breaks a direction");
 
-        AddKey(NotLinkedSample(), "Not linked to " + name);
-        Foot.Text = $"Each module stands above the ones it may use. The lines of {name} are drawn; choose any module to see its own, or Every direction to see them all.";
+        AddKey(NotLinkedSample(), "Not linked");
+        var rows = model.Layers.Rows.Count;
+        var layers = rows == 1 ? "The row is layer 1" : $"The rows are the layers 1 to {rows}";
+        Foot.Text = $"{layers} of Every direction: each module stands above the ones it may use. The lines of {name} are drawn; choose any module to see its own.";
     }
 
     private void WriteListLegend(ArchitectureViewModel model, string name)
@@ -201,12 +203,15 @@ internal sealed partial class ArchitectureView : UserControl
         return token;
     }
 
-    /// <summary>A small module that is not linked: the white button with the quiet edge.</summary>
+    /// <summary>A small module that is not linked: the white button with the control edge and a word in it, as a module is drawn.</summary>
     private static Border NotLinkedSample()
     {
-        var sample = new Border { Width = 22, Height = 14, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
+        var sample = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0), BorderThickness = new Thickness(1) };
         sample.Bind(Border.BackgroundProperty, sample.GetResourceObservable("page"));
-        sample.Bind(Border.BorderBrushProperty, sample.GetResourceObservable("line-strong"));
+        sample.Bind(Border.BorderBrushProperty, sample.GetResourceObservable("line-control"));
+        var word = ArchitectureVisuals.Text("module", "code", "ink");
+        word.LineHeight = 18;
+        sample.Child = word;
         return sample;
     }
 

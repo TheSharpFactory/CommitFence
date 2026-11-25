@@ -54,7 +54,7 @@ internal sealed class ModuleDiagram : UserControl
         var hadFocus = _buttons.Values.Any(button => button.IsFocused);
         _canvas.Children.Clear();
         _buttons.Clear();
-        var breach = _model.DrawnBreach;
+        var breach = _model.ActiveBreaches.FirstOrDefault(item => item.FromModule == selected.Name || item.ToModule == selected.Name) ?? _model.DrawnBreach;
         _layout = new DiagramLayout(_model.Layers, selected.Name, _model.Directions, breach, Bounds.Width);
         _canvas.Width = _layout.Width;
         _canvas.Height = _layout.Height;
@@ -96,7 +96,7 @@ internal sealed class ModuleDiagram : UserControl
         if(breaks)
             content.Children.Add(new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, Classes = { "block" } });
 
-        content.Children.Add(ArchitectureVisuals.Text(box.Name, current || linked ? "code-strong" : "code", current || linked ? "ink" : "ink-2"));
+        content.Children.Add(ArchitectureVisuals.Text(box.Name, current || linked ? "code-strong" : "code", current || linked ? "ink" : null));
         if(current)
             content.Margin = new Thickness(5, 0, 0, 0);
 
@@ -132,11 +132,12 @@ internal sealed class ModuleDiagram : UserControl
 
     private void AddLine(DiagramLine line)
     {
-        var brush = line.Kind == DiagramLineKind.Breach ? "block" : line.Kind == DiagramLineKind.Incoming ? "ink-2" : "ink";
+        var breach = line.Kind == DiagramLineKind.Breach;
+        var brush = breach ? "block" : line.Kind == DiagramLineKind.Incoming ? "ink-2" : "ink";
         var path = new Avalonia.Controls.Shapes.Path
         {
             Data = PathOf(line),
-            StrokeThickness = line.Kind == DiagramLineKind.Breach ? 3 : line.Kind == DiagramLineKind.Incoming ? 1.75 : 2,
+            StrokeThickness = breach ? 3 : line.Kind == DiagramLineKind.Incoming ? 1.75 : 2,
             StrokeJoin = PenLineJoin.Round,
             IsHitTestVisible = false
         };
@@ -146,43 +147,17 @@ internal sealed class ModuleDiagram : UserControl
 
         _canvas.Children.Add(path);
         AddArrow(line, brush);
-        if(line.Kind == DiagramLineKind.Breach)
-            AddBreachLabel(line.Points);
+        if(line.Word is { } word)
+            AddBreachLabel(word);
     }
 
+    /// <summary>The line's corners, each rounded by the line's radius (less where a run is too short for it).</summary>
     private static StreamGeometry PathOf(DiagramLine line)
     {
         var geometry = new StreamGeometry();
         using var drawn = geometry.Open();
         var points = line.Points;
         drawn.BeginFigure(new Point(points[0].X, points[0].Y), false);
-        if(line.Kind == DiagramLineKind.Breach)
-        {
-            RoundCorners(drawn, points);
-            drawn.EndFigure(false);
-            return geometry;
-        }
-
-        for(var i = 1; i < points.Count; i++)
-        {
-            var start = points[i - 1];
-            var end = points[i];
-            if(Math.Abs(start.X - end.X) < .5)
-            {
-                drawn.LineTo(new Point(end.X, end.Y));
-                continue;
-            }
-
-            var middle = (start.Y + end.Y) / 2;
-            drawn.CubicBezierTo(new Point(start.X, middle), new Point(end.X, middle), new Point(end.X, end.Y));
-        }
-
-        drawn.EndFigure(false);
-        return geometry;
-    }
-
-    private static void RoundCorners(StreamGeometryContext drawn, IReadOnlyList<DiagramPoint> points)
-    {
         for(var i = 1; i < points.Count - 1; i++)
         {
             var corner = new Point(points[i].X, points[i].Y);
@@ -191,39 +166,51 @@ internal sealed class ModuleDiagram : UserControl
             if(before.Length == 0 || after.Length == 0)
                 continue;
 
-            var radius = Math.Min(12, Math.Min(before.Length, after.Length) / 2);
+            var radius = Math.Min(line.Radius, Math.Min(before.Length, after.Length) / 2);
             drawn.LineTo(corner + (before * (radius / before.Length)));
             drawn.QuadraticBezierTo(corner, corner + (after * (radius / after.Length)));
         }
 
         drawn.LineTo(new Point(points[^1].X, points[^1].Y));
+        drawn.EndFigure(false);
+        return geometry;
     }
 
     private void AddArrow(DiagramLine line, string brush)
     {
-        var last = line.Points[^1];
+        var tip = line.Arrow.Tip;
+        var breach = line.Kind == DiagramLineKind.Breach;
+        var half = breach ? 6 : 4.5;
+        var length = breach ? 10 : 8;
         var arrow = new Polygon { IsHitTestVisible = false };
         arrow.Bind(Shape.FillProperty, arrow.GetResourceObservable(brush));
-        if(line.Kind == DiagramLineKind.Breach)
-            arrow.Points = new List<Point> { new Point(last.X, last.Y - 6), new Point(last.X, last.Y + 6), new Point(last.X - 10, last.Y) };
-        else
-            arrow.Points = new List<Point> { new Point(last.X - 4.5, last.Y), new Point(last.X + 4.5, last.Y), new Point(last.X, last.Y + (line.ArrowUp ? -8 : 8)) };
-
+        arrow.Points = line.Arrow.Pointing switch
+        {
+            ArrowPointing.Left => new List<Point> { new Point(tip.X + length, tip.Y - half), new Point(tip.X + length, tip.Y + half), new Point(tip.X, tip.Y) },
+            ArrowPointing.Right => new List<Point> { new Point(tip.X - length, tip.Y - half), new Point(tip.X - length, tip.Y + half), new Point(tip.X, tip.Y) },
+            ArrowPointing.Up => new List<Point> { new Point(tip.X - half, tip.Y + length), new Point(tip.X + half, tip.Y + length), new Point(tip.X, tip.Y) },
+            ArrowPointing.Down => new List<Point> { new Point(tip.X - half, tip.Y - length), new Point(tip.X + half, tip.Y - length), new Point(tip.X, tip.Y) },
+            _ => throw new InvalidOperationException("An arrow points left, right, up or down.")
+        };
         _canvas.Children.Add(arrow);
     }
 
-    private void AddBreachLabel(IReadOnlyList<DiagramPoint> points)
+    /// <summary>The word "Breaks" in a 54 by 22 shape, set in an edge of the panel's colour that parts it from any line beneath.</summary>
+    private void AddBreachLabel(DiagramPoint centre)
     {
-        var right = points.Max(point => point.X);
-        var onLane = points.Where(point => point.X == right).ToList();
+        var edge = ArchitectureVisuals.Fill("side", 60, 28, 9);
+        edge.IsHitTestVisible = false;
+        Canvas.SetLeft(edge, centre.X - 30);
+        Canvas.SetTop(edge, centre.Y - 14);
+        _canvas.Children.Add(edge);
         var label = ArchitectureVisuals.Fill("block", 54, 22, 6);
         var words = ArchitectureVisuals.Text("Breaks", "type-meta-strong", "on-block");
         words.FontSize = 12;
         words.HorizontalAlignment = HorizontalAlignment.Center;
         label.Child = words;
         label.IsHitTestVisible = false;
-        Canvas.SetLeft(label, right - 27);
-        Canvas.SetTop(label, (onLane.Average(point => point.Y)) - 11);
+        Canvas.SetLeft(label, centre.X - 27);
+        Canvas.SetTop(label, centre.Y - 11);
         _canvas.Children.Add(label);
     }
 }

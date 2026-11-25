@@ -30,46 +30,84 @@ internal enum DiagramLineKind
     Breach
 }
 
-internal sealed record DiagramLine(StructureDirection Direction, DiagramLineKind Kind, IReadOnlyList<DiagramPoint> Points, bool ArrowUp = false);
+internal enum ArrowPointing
+{
+    Down,
+    Up,
+    Left,
+    Right
+}
 
-/// <summary>Places boxes and routes the selected module's connections independently of the desktop view.</summary>
+/// <summary>An arrow head: its point, and the way it points.</summary>
+internal sealed record DiagramArrow(DiagramPoint Tip, ArrowPointing Pointing);
+
+/// <summary>
+/// One line of the diagram: its corners (the view rounds them by <paramref name="Radius"/>), its arrow and, for the
+/// line of a use that breaks a direction, where its word stands.
+/// </summary>
+internal sealed record DiagramLine(StructureDirection Direction, DiagramLineKind Kind, IReadOnlyList<DiagramPoint> Points,
+    DiagramArrow Arrow, double Radius = 8, DiagramPoint? Word = null);
+
+/// <summary>
+/// Places the modules in rows and routes the chosen module's lines, with no interface code in it. Whatever the modules and
+/// their allowed directions, no two lines cross or run on one another, none passes through a module, and the canvas holds
+/// everything.
+/// </summary>
 internal sealed class DiagramLayout
 {
     public const double BoxHeight = 36;
-    private const double _incomingPort = 22;
-    private const double _outgoingPort = 16;
-    private const double _laneGap = 40;
-    private const double _arrowLength = 8;
+    public const double PlaceStep = 24;
+    public const double Clear = 10;
+    public const double RowGap = 56;
+    public const double ArrowGap = 8;
+    private const double _usesPin = 22;
+    private const double _mayUsePort = 16;
+    private const double _breachRoom = 72;
+    private const double _wordWidth = 54;
+    private const double _wordHeight = 22;
 
-    private readonly List<List<ModuleBox>> _rows = new List<List<ModuleBox>>();
-    private readonly Dictionary<string, ModuleBox> _boxes = new Dictionary<string, ModuleBox>(StringComparer.Ordinal);
     private readonly List<DiagramLine> _lines = new List<DiagramLine>();
+    private readonly Dictionary<string, ModuleBox> _boxes = new Dictionary<string, ModuleBox>(StringComparer.Ordinal);
+    private readonly string _chosen;
+    private readonly StructureBreach? _marked;
+    private readonly StructureBreach? _breach;
+    private readonly RowGrid _grid;
+    private BreachForm _form;
+    private double _canvasWidth;
+    private double _lane;
 
+    private enum BreachForm
+    {
+        None,
+        Loop,
+        Above,
+        Below,
+        SideBySide,
+        Bracket
+    }
+
+    /// <param name="layers">The rows of modules, the top first.</param>
+    /// <param name="chosen">The module whose lines are drawn.</param>
+    /// <param name="directions">Every allowed direction.</param>
+    /// <param name="breach">The use that breaks a direction; its line is drawn when the chosen module is one of its ends.</param>
+    /// <param name="viewport">The width of the panel the diagram stands in.</param>
     public DiagramLayout(ModuleLayers layers, string chosen, IReadOnlyList<StructureDirection> directions, StructureBreach? breach, double viewport)
     {
-        var incoming = directions.Where(edge => edge.To == chosen).ToList();
-        var outgoing = directions.Where(edge => edge.From == chosen).ToList();
-        var widths = layers.Order.ToDictionary(name => name, name => WidthOf(name, chosen, incoming.Count, outgoing.Count, breach), StringComparer.Ordinal);
-        var bodyWidth = layers.Rows.Select(row => row.Sum(name => widths[name]) + (20 * (row.Count - 1)) + 16).DefaultIfEmpty(0).Max();
-        Width = Math.Max(viewport, bodyWidth);
-        if(!layers.Level.TryGetValue(chosen, out var level))
+        _chosen = chosen;
+        _marked = breach;
+        _grid = new RowGrid(layers.Rows);
+        if(!layers.Level.ContainsKey(chosen))
             return;
 
-        var acrossIn = incoming.Where(edge => layers.Level[edge.From] == level).ToList();
-        var acrossOut = outgoing.Where(edge => layers.Level[edge.To] == level).ToList();
-        var rowGap = Math.Max(56, 24 + (Math.Max(acrossIn.Count, acrossOut.Count) * 12));
-        PlaceRows(layers, widths, Width, rowGap);
-        if(!_boxes.TryGetValue(chosen, out var selected))
-            return;
-
-        RouteIncoming(incoming.Where(edge => _boxes[edge.From].Row < selected.Row).ToList(), selected, breach != null, acrossIn.Count);
-        RouteAcross(selected, acrossIn, incoming.Count, true);
-        RouteOutgoing(outgoing.Where(edge => _boxes[edge.To].Row > selected.Row).ToList(), selected, breach, acrossOut.Count);
-        RouteAcross(selected, acrossOut, outgoing.Count, false);
-        if(breach != null && _boxes.TryGetValue(breach.FromModule, out var from) && _boxes.TryGetValue(breach.ToModule, out var to))
-            RouteBreach(from, to);
-
-        IncludeLines();
+        _breach = breach != null && breach.FromModule != breach.ToModule && (breach.FromModule == chosen || breach.ToModule == chosen) &&
+            layers.Level.ContainsKey(breach.FromModule) && layers.Level.ContainsKey(breach.ToModule) ? breach : null;
+        var chosenRow = _grid.RowOf[chosen];
+        var users = directions.Where(edge => edge.To == chosen && _grid.RowOf.TryGetValue(edge.From, out var row) && row < chosenRow).Distinct().ToList();
+        var uses = directions.Where(edge => edge.From == chosen && _grid.RowOf.TryGetValue(edge.To, out var row) && row > chosenRow).Distinct().ToList();
+        ChooseForm();
+        PlaceRows(viewport, users.Count, uses.Count);
+        RouteLines(users, uses);
+        IncludeEverything();
     }
 
     public IReadOnlyDictionary<string, ModuleBox> Boxes
@@ -103,233 +141,330 @@ internal sealed class DiagramLayout
         return horizontal ? (dx * dx) + (4 * dy * dy) : (4 * dx * dx) + (dy * dy);
     }
 
-    private static double WidthOf(string name, string chosen, int incoming, int outgoing, StructureBreach? breach)
+    private string Far
     {
-        var width = (name.Length * 8.0) + 26 + (name == breach?.FromModule ? 20 : 0);
-        return name == chosen ? Math.Max(width + 6, Math.Max((incoming * _incomingPort) + 24, (outgoing * _outgoingPort) + 24)) : width;
+        get { return _breach!.FromModule == _chosen ? _breach.ToModule : _breach.FromModule; }
     }
 
-    private void PlaceRows(ModuleLayers layers, Dictionary<string, double> widths, double width, double rowGap)
+    // The red line takes the first form that fits. The loop: its two modules are in different rows and each ends its row.
+    // Otherwise it is one more line of the side its other module is on, or a line in the row they share.
+    private void ChooseForm()
     {
-        foreach(var row in layers.Rows)
+        if(_breach == null)
+            return;
+
+        var from = _grid.RowOf[_breach.FromModule];
+        var to = _grid.RowOf[_breach.ToModule];
+        var far = _grid.RowOf[Far];
+        var chosen = _grid.RowOf[_chosen];
+        _form = from != to && _grid.EndsItsRow(_breach.FromModule) && _grid.EndsItsRow(_breach.ToModule) ? BreachForm.Loop :
+            far < chosen ? BreachForm.Above : far > chosen ? BreachForm.Below : BreachForm.SideBySide;
+        var row = _grid.Rows[chosen].ToList();
+        if(_form == BreachForm.SideBySide && Math.Abs(row.IndexOf(_chosen) - row.IndexOf(Far)) > 1)
+            _form = BreachForm.Bracket;
+    }
+
+    private double WidthOf(string name, int users, int uses)
+    {
+        var width = (name.Length * 8.0) + 26 + (name == _marked?.FromModule ? 20 : 0);
+        if(name != _chosen)
+            return width;
+
+        var below = uses + (_form == BreachForm.Below ? 1 : 0);
+        var above = users + (_form == BreachForm.Above || _form == BreachForm.Bracket ? 1 : 0);
+        return Math.Max(width + 6, Math.Max((below * _mayUsePort) + 24, (above * _usesPin) + 24));
+    }
+
+    // Every layer is one row, never wrapped. A row of n modules is spread over the canvas: each module in the middle of its
+    // own n-th when that leaves at least 32 between neighbours, otherwise evenly spaced, at least 20 apart, filling the
+    // width. While a use breaks a direction, the right 72 are kept free for the red line's lane.
+    private void PlaceRows(double viewport, int users, int uses)
+    {
+        var widths = _grid.Rows.SelectMany(row => row).ToDictionary(name => name, name => WidthOf(name, users, uses), StringComparer.Ordinal);
+        var reserve = _marked == null ? 0 : _breachRoom;
+        var need = _grid.Rows.Select(row => Math.Ceiling(row.Sum(name => widths[name]) + (20 * (row.Count - 1)) + 16)).DefaultIfEmpty(0).Max();
+        var room = Math.Max(viewport - reserve, need);
+        _canvasWidth = Math.Max(viewport, need + reserve);
+        var top = 0.0;
+        foreach(var row in _grid.Rows)
         {
-            var sum = row.Sum(name => widths[name]);
-            var gaps = row.Count - 1;
-            var gap = gaps == 0 ? 0 : Math.Clamp((width - 16 - sum) / gaps, 20, 112);
-            var x = (width - sum - (gap * gaps)) / 2;
-            var index = _rows.Count;
-            var boxes = new List<ModuleBox>();
-            foreach(var name in row)
+            var slots = SpreadRow(row, widths, room);
+            for(var i = 0; i < row.Count; i++)
             {
-                var box = new ModuleBox(name, index, x, index * (BoxHeight + rowGap), widths[name]);
-                _boxes.Add(name, box);
-                boxes.Add(box);
-                x += box.Width + gap;
+                slots[i].Y = top;
+                _grid.Slots[row[i]] = slots[i];
             }
 
-            _rows.Add(boxes);
+            _grid.RowTop.Add(top);
+            top += BoxHeight + RowGap;
         }
 
-        Height = _rows.Count == 0 ? 0 : (_rows.Count * (BoxHeight + rowGap)) - rowGap;
+        Height = top - RowGap;
+        if(_form == BreachForm.Loop)
+            MakeLane();
     }
 
-    private void RouteIncoming(List<StructureDirection> incoming, ModuleBox selected, bool reserveRight, int extra)
+    private static List<Slot> SpreadRow(IReadOnlyList<string> row, Dictionary<string, double> widths, double room)
     {
-        var sources = incoming.Select(edge => _boxes[edge.From]).OrderBy(box => box.Middle).ThenBy(box => box.Row).ToList();
-        var lanes = new Dictionary<string, double>(StringComparer.Ordinal);
-        if(reserveRight || !TryNaturalLanes(sources, selected, lanes))
+        var n = row.Count;
+        var column = (room - 16) / n;
+        var even = true;
+        for(var i = 0; i < n - 1; i++)
+            even &= column - ((widths[row[i]] + widths[row[i + 1]]) / 2) >= 32;
+
+        if(even)
+            return row.Select((name, i) => new Slot(8 + ((i + .5) * column) - (widths[name] / 2), widths[name])).ToList();
+
+        var sum = row.Sum(name => widths[name]);
+        var gap = n > 1 ? Math.Max(20, (room - 16 - sum) / (n - 1)) : 0;
+        var x = (room - sum - (gap * (n - 1))) / 2;
+        var slots = new List<Slot>();
+        foreach(var name in row)
         {
-            lanes.Clear();
-            var earlierLane = double.PositiveInfinity;
-            foreach(var box in sources.Where(box => box.Row < selected.Row - 1).OrderByDescending(box => box.Row).ThenByDescending(box => box.Middle))
-            {
-                var left = _rows.Skip(box.Row + 1).Take(selected.Row - box.Row - 1).Min(row => row[0].X);
-                var lane = Math.Min(left - 16, earlierLane - _laneGap);
-                lanes.Add(box.Name, lane);
-                earlierLane = lane;
-            }
+            slots.Add(new Slot(x, widths[name]));
+            x += widths[name] + gap;
         }
 
-        var ordered = sources.OrderBy(source => lanes.GetValueOrDefault(source.Name, source.Middle)).ToList();
-        for(var i = 0; i < ordered.Count; i++)
-        {
-            var source = ordered[i];
-            var path = new List<DiagramPoint> { new DiagramPoint(source.Middle, source.Bottom) };
-            if(lanes.TryGetValue(source.Name, out var lane))
-            {
-                path.Add(new DiagramPoint(lane, source.Bottom + 48));
-                path.Add(new DiagramPoint(lane, _rows[selected.Row - 1][0].Bottom));
-            }
-
-            path.Add(new DiagramPoint(Port(selected.Middle, i, ordered.Count + extra, _incomingPort), selected.Y - _arrowLength));
-            _lines.Add(new DiagramLine(new StructureDirection(source.Name, selected.Name), DiagramLineKind.Incoming, path));
-        }
+        return slots;
     }
 
-    private bool TryNaturalLanes(List<ModuleBox> sources, ModuleBox selected, Dictionary<string, double> lanes)
+    // The loop's lane is 48 right of the rightmost module of every row from one end to the other. Other lines keep out of
+    // its way: in the rows between, right of the lane less 24; in the row of each end, right of that module.
+    private void MakeLane()
     {
-        var previous = double.NegativeInfinity;
-        foreach(var source in sources.Where(box => box.Row < selected.Row - 1))
-        {
-            var lo = Math.Max(4, previous + _laneGap);
-            var blocked = _rows.Skip(source.Row + 1).Take(selected.Row - source.Row - 1).SelectMany(row => row).ToList();
-            var candidates = blocked.SelectMany(box => new List<double> { box.X - 10, box.Right + 10 }).Append(lo).Append(Math.Clamp(source.Middle, 4, Width - 4));
-            var lane = candidates.Where(x => x >= lo && x <= Width - 4 && blocked.All(box => x <= box.X - 10 || x >= box.Right + 10))
-                .OrderBy(x => Math.Abs(x - source.Middle)).DefaultIfEmpty(double.NaN).First();
-            if(double.IsNaN(lane))
-                return false;
+        var first = Math.Min(_grid.RowOf[_breach!.FromModule], _grid.RowOf[_breach.ToModule]);
+        var last = Math.Max(_grid.RowOf[_breach.FromModule], _grid.RowOf[_breach.ToModule]);
+        _lane = Enumerable.Range(first, last - first + 1).Max(row => _grid.Last(row).Right) + 48;
+        _canvasWidth = Math.Max(_canvasWidth, _lane + 24);
+        for(var row = first + 1; row < last; row++)
+            _grid.Blocked[row] = _lane - 24;
 
-            lanes.Add(source.Name, lane);
-            previous = lane;
-        }
-
-        // A newcomer must start on the same side of each older lane as its own lane (or its final gap).
-        foreach(var source in sources)
-        {
-            var end = lanes.GetValueOrDefault(source.Name, source.Middle);
-            foreach(var older in sources.Where(box => box.Row < source.Row))
-            {
-                var olderLane = lanes[older.Name];
-                if((source.Middle - olderLane) * (end - olderLane) <= 0)
-                    return false;
-            }
-        }
-
-        return true;
+        foreach(var name in new List<string> { _breach.FromModule, _breach.ToModule })
+            _grid.Blocked[_grid.RowOf[name]] = _grid.Slots[name].Right;
     }
 
-    private void RouteOutgoing(List<StructureDirection> outgoing, ModuleBox selected, StructureBreach? breach, int extra)
+    private void RouteLines(List<StructureDirection> users, List<StructureDirection> uses)
     {
-        var taken = new Dictionary<int, List<double>>();
-        var trial = outgoing.Select(edge => (Edge: edge, Path: OutPath(selected, _boxes[edge.To], selected.Middle, taken, breach)))
-            .OrderBy(item => item.Path[1].X).ThenBy(item => _boxes[item.Edge.To].Middle).ToList();
-        for(var i = 0; i < trial.Count; i++)
-        {
-            var (edge, path) = trial[i];
-            var start = Port(selected.Middle, i, trial.Count + extra, _outgoingPort);
-            path[0] = new DiagramPoint(start, selected.Bottom);
-            _lines.Add(new DiagramLine(edge, DiagramLineKind.Outgoing, path));
-        }
+        var chosenRow = _grid.RowOf[_chosen];
+        var chosen = _grid.Slots[_chosen];
+        var above = users.Select(edge => NewRoute(RouteKind.Uses, edge.From)).ToList();
+        var below = uses.Select(edge => NewRoute(RouteKind.MayUse, edge.To)).ToList();
+        if(_form == BreachForm.Above)
+            above.Add(NewRoute(RouteKind.Breach, Far));
+
+        if(_form == BreachForm.Below)
+            below.Add(NewRoute(RouteKind.Breach, Far));
+
+        var topRouter = new SideRouter(_grid, -1, chosenRow, chosen.Middle);
+        var bottomRouter = new SideRouter(_grid, 1, chosenRow, chosen.Middle);
+        var topLimits = TopLimits(chosen);
+        var upper = topRouter.Fan(above, topLimits.Low, topLimits.High, _usesPin);
+        var lower = bottomRouter.Fan(below, chosen.X + 12, chosen.Right - 12, _mayUsePort);
+        var growth = SideRouter.AssignTracks(upper);
+        foreach(var (gap, extra) in SideRouter.AssignTracks(lower))
+            growth[gap] = Math.Max(growth.GetValueOrDefault(gap), extra);
+
+        MoveRowsDown(growth);
+        SideRouter.PlaceTracks(_grid, upper);
+        SideRouter.PlaceTracks(_grid, lower);
+        foreach(var route in upper.Where(route => route.Kind == RouteKind.Uses))
+            AddPlain(route, DiagramLineKind.Incoming, new StructureDirection(route.Far, _chosen));
+
+        foreach(var route in lower.Where(route => route.Kind == RouteKind.MayUse))
+            AddPlain(route, DiagramLineKind.Outgoing, new StructureDirection(_chosen, route.Far));
+
+        foreach(var route in upper.Concat(lower).Where(route => route.Kind == RouteKind.Breach))
+            AddBreachInOrder(route, upper.Contains(route) ? -1 : 1);
+
+        AddOtherBreachForms();
+        foreach(var name in _grid.Rows.SelectMany(row => row))
+            CopyBox(name);
     }
 
-    private void RouteAcross(ModuleBox selected, List<StructureDirection> directions, int total, bool incoming)
+    private (double Low, double High) TopLimits(Slot chosen)
     {
-        var ordered = directions.OrderBy(edge => _boxes[incoming ? edge.From : edge.To].Middle).ToList();
-        for(var i = 0; i < ordered.Count; i++)
+        var low = chosen.X + 12;
+        var high = chosen.Right - 12;
+        if(_form == BreachForm.Bracket)
         {
-            var edge = ordered[i];
-            var other = _boxes[incoming ? edge.From : edge.To];
-            var y = incoming ? selected.Y : selected.Bottom;
-            var lane = y + ((incoming ? -1 : 1) * (20 + (i * 12)));
-            var port = Port(selected.Middle, total - ordered.Count + i, total, incoming ? _incomingPort : _outgoingPort);
-            var from = incoming ? other.Middle : port;
-            var to = incoming ? port : other.Middle;
-            var points = new List<DiagramPoint> { new DiagramPoint(from, y), new DiagramPoint(from, lane), new DiagramPoint(to, lane),
-                new DiagramPoint(to, y + (incoming ? -_arrowLength : _arrowLength)) };
-            _lines.Add(new DiagramLine(edge, incoming ? DiagramLineKind.Incoming : DiagramLineKind.Outgoing, points, !incoming));
+            if(_grid.Slots[Far].Middle > chosen.Middle)
+                high -= _usesPin;
+            else
+                low += _usesPin;
         }
+
+        return (low, high);
     }
 
-    private List<DiagramPoint> OutPath(ModuleBox source, ModuleBox target, double start, Dictionary<int, List<double>> taken, StructureBreach? breach)
+    private Route NewRoute(RouteKind kind, string far)
     {
-        var path = new List<DiagramPoint> { new DiagramPoint(start, source.Bottom) };
-        for(var row = source.Row + 1; row < target.Row; row++)
-        {
-            var ideal = start + ((target.Middle - start) * (row - source.Row) / (target.Row - source.Row));
-            if(!taken.TryGetValue(row, out var used))
-            {
-                used = new List<double>();
-                taken.Add(row, used);
-            }
-
-            var x = GapAt(row, ideal, used, breach);
-            used.Add(x);
-            path.Add(new DiagramPoint(x, _rows[row][0].Y));
-            path.Add(new DiagramPoint(x, _rows[row][0].Bottom));
-        }
-
-        path.Add(new DiagramPoint(target.Middle, target.Y - _arrowLength));
-        return path;
+        return new Route(kind, far, _grid.RowOf[far], _grid.Slots[far].Middle);
     }
 
-    private double GapAt(int rowIndex, double ideal, List<double> used, StructureBreach? breach)
+    // A gap that needs more than six tracks grows by what its tracks lack, and the rows below move down.
+    private void MoveRowsDown(Dictionary<int, double> growth)
     {
-        var row = _rows[rowIndex];
-        var slots = new List<double>();
-        for(var i = 1; i < row.Count; i++)
+        var added = 0.0;
+        for(var row = 0; row < _grid.Rows.Count; row++)
         {
-            var middle = (row[i - 1].Right + row[i].X) / 2;
-            for(var step = 0; middle + (step * 12) <= row[i].X - 8; step++)
-            {
-                slots.Add(middle + (step * 12));
-                if(step > 0)
-                    slots.Add(middle - (step * 12));
-            }
+            _grid.RowTop[row] += added;
+            foreach(var name in _grid.Rows[row])
+                _grid.Slots[name].Y = _grid.RowTop[row];
+
+            added += growth.GetValueOrDefault(row);
         }
 
-        for(var i = 0; i <= used.Count; i++)
-        {
-            slots.Add(row[0].X - 16 - (i * 12));
-            slots.Add(row[^1].Right + 16 + (i * 12));
-        }
-
-        var barrier = row.Where(box => box.Name == breach?.FromModule || box.Name == breach?.ToModule)
-            .Select(box => box.Right - 8).DefaultIfEmpty(double.PositiveInfinity).Min();
-        return slots.Where(x => x < barrier && used.All(other => Math.Abs(x - other) >= 10)).OrderBy(x => Math.Abs(x - ideal)).First();
+        Height += added;
     }
 
-    private void RouteBreach(ModuleBox from, ModuleBox to)
+    private void CopyBox(string name)
     {
-        var first = Math.Min(from.Row, to.Row);
-        var last = Math.Max(from.Row, to.Row);
-        var lane = _rows.Skip(first).Take(last - first + 1).Select(row => row[^1].Right).Max() + 48;
+        var slot = _grid.Slots[name];
+        _boxes[name] = new ModuleBox(name, _grid.RowOf[name], slot.X, slot.Y, slot.Width);
+    }
+
+    private void AddPlain(Route route, DiagramLineKind kind, StructureDirection direction)
+    {
+        var way = SideRouter.Way(_grid, route, 0);
+        var tip = new DiagramPoint(way.End.X, way.End.Y + ArrowGap);
+        _lines.Add(new DiagramLine(direction, kind, way.Points, new DiagramArrow(tip, ArrowPointing.Down)));
+    }
+
+    // The red line in the order of its side. Its arrow points at the module that may not be used: at the far module, or at
+    // the chosen one when that is the module used.
+    private void AddBreachInOrder(Route route, int side)
+    {
+        var atFar = _breach!.ToModule == route.Far;
+        var arrowAtStart = side < 0 ? atFar : !atFar;
+        var way = SideRouter.Way(_grid, route, arrowAtStart ? 10 : 0);
+        var direction = new StructureDirection(_breach.FromModule, _breach.ToModule);
+        var arrow = arrowAtStart
+            ? new DiagramArrow(new DiagramPoint(way.Start.X, way.Start.Y), ArrowPointing.Up)
+            : new DiagramArrow(new DiagramPoint(way.End.X, way.End.Y + ArrowGap), ArrowPointing.Down);
+        var fallback = side < 0
+            ? new DiagramPoint(way.Start.X, way.Start.Y + (RowGap / 2))
+            : new DiagramPoint(way.End.X, way.End.Y - (RowGap / 2) + 8);
+        _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, way.Points, arrow, 8, WordAt(way.Runs, fallback)));
+    }
+
+    private void AddOtherBreachForms()
+    {
+        if(_breach == null)
+            return;
+
+        var from = _grid.Slots[_breach.FromModule];
+        var to = _grid.Slots[_breach.ToModule];
+        var direction = new StructureDirection(_breach.FromModule, _breach.ToModule);
+        if(_form == BreachForm.Loop)
+            AddLoop(direction, from, to);
+        else if(_form == BreachForm.SideBySide)
+            AddStraight(direction, from, to);
+        else if(_form == BreachForm.Bracket)
+            AddBracket(direction, from, to);
+    }
+
+    // Out of the user's right edge at mid-height, right to the lane, along it, and left into the right edge of the module
+    // it may not use. Nothing else uses the lane or the rows' right ends that it passes.
+    private void AddLoop(StructureDirection direction, Slot from, Slot to)
+    {
         var fromY = from.Y + (BoxHeight / 2);
         var toY = to.Y + (BoxHeight / 2);
-        var path = new List<DiagramPoint> { new DiagramPoint(from.Right, fromY) };
-        AddRedEnd(path, from, lane, fromY, false);
-        AddRedEnd(path, to, lane, toY, true);
-        path.Add(new DiagramPoint(to.Right + 10, toY));
-        _lines.Add(new DiagramLine(new StructureDirection(from.Name, to.Name), DiagramLineKind.Breach, path));
+        var points = new List<DiagramPoint>
+        {
+            new DiagramPoint(from.Right, fromY), new DiagramPoint(_lane, fromY), new DiagramPoint(_lane, toY), new DiagramPoint(to.Right + 10, toY)
+        };
+        var runs = new List<(DiagramPoint, DiagramPoint)> { (points[1], points[2]) };
+        _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, points, new DiagramArrow(new DiagramPoint(to.Right, toY), ArrowPointing.Left),
+            12, WordAt(runs, null)));
     }
 
-    private void AddRedEnd(List<DiagramPoint> path, ModuleBox box, double lane, double middle, bool arrives)
+    // In one row with no module between them: one straight line, from the facing edge of the user to the other's.
+    private void AddStraight(StructureDirection direction, Slot from, Slot to)
     {
-        if(box == _rows[box.Row][^1])
+        var toRight = to.Middle > from.Middle;
+        var y = from.Y + (BoxHeight / 2);
+        var points = new List<DiagramPoint>
         {
-            path.Add(new DiagramPoint(lane, middle));
-            return;
+            new DiagramPoint(toRight ? from.Right : from.X, y), new DiagramPoint(toRight ? to.X - 10 : to.Right + 10, y)
+        };
+        var arrow = new DiagramArrow(new DiagramPoint(toRight ? to.X : to.Right, y), toRight ? ArrowPointing.Right : ArrowPointing.Left);
+        var fallback = new DiagramPoint(points[1].X, from.Y - (RowGap / 2));
+        _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, points, arrow, 12, WordAt(SideRouter.RunsOf(points), fallback)));
+    }
+
+    // In one row with others between: up 12 from the user's top edge (10 in from its corner on the other's side), along, and
+    // down into the other's top edge.
+    private void AddBracket(StructureDirection direction, Slot from, Slot to)
+    {
+        var toRight = to.Middle > from.Middle;
+        var startX = toRight ? from.Right - 10 : from.X + 10;
+        var endX = toRight ? to.X + 10 : to.Right - 10;
+        var over = from.Y - 12;
+        var points = new List<DiagramPoint>
+        {
+            new DiagramPoint(startX, from.Y), new DiagramPoint(startX, over), new DiagramPoint(endX, over), new DiagramPoint(endX, to.Y - 10)
+        };
+        var arrow = new DiagramArrow(new DiagramPoint(endX, to.Y), ArrowPointing.Down);
+        var fallback = new DiagramPoint(endX, from.Y - (RowGap / 2));
+        _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, points, arrow, 12, WordAt(SideRouter.RunsOf(points), fallback)));
+    }
+
+    // The word stands on the line's longest upright part when that is at least 40 long; otherwise on its longest sideways
+    // part when that is at least 64 long; otherwise 37 right of the line's far end.
+    private static DiagramPoint WordAt(List<(DiagramPoint From, DiagramPoint To)> runs, DiagramPoint? fallback)
+    {
+        var upright = runs.Where(run => Math.Abs(run.From.X - run.To.X) < .5).OrderByDescending(run => Math.Abs(run.To.Y - run.From.Y))
+            .Select(run => ((DiagramPoint From, DiagramPoint To)?)run).FirstOrDefault();
+        var sideways = runs.Where(run => Math.Abs(run.From.X - run.To.X) >= .5).OrderByDescending(run => Math.Abs(run.To.X - run.From.X))
+            .Select(run => ((DiagramPoint From, DiagramPoint To)?)run).FirstOrDefault();
+        if(upright is { } up && Math.Abs(up.To.Y - up.From.Y) >= 40)
+            return new DiagramPoint(up.From.X, (up.From.Y + up.To.Y) / 2);
+
+        if(sideways is { } side && Math.Abs(side.To.X - side.From.X) >= 64)
+            return new DiagramPoint((side.From.X + side.To.X) / 2, side.From.Y);
+
+        var far = fallback ?? new DiagramPoint(0, 0);
+        return new DiagramPoint(far.X + 37, far.Y);
+    }
+
+    // The canvas holds every module, line, arrow and word: it grows to the right and downwards, and everything moves right
+    // or down when a line or a word stands left of or above the first module.
+    private void IncludeEverything()
+    {
+        var reach = new List<DiagramPoint>();
+        foreach(var line in _lines)
+        {
+            reach.AddRange(line.Points.SelectMany(point => new List<DiagramPoint> { new DiagramPoint(point.X - 4, point.Y - 4), new DiagramPoint(point.X + 4, point.Y + 4) }));
+            reach.Add(new DiagramPoint(line.Arrow.Tip.X - 6, line.Arrow.Tip.Y - 10));
+            reach.Add(new DiagramPoint(line.Arrow.Tip.X + 6, line.Arrow.Tip.Y + 10));
+            if(line.Word is { } word)
+            {
+                reach.Add(new DiagramPoint(word.X - (_wordWidth / 2) - 3, word.Y - (_wordHeight / 2) - 3));
+                reach.Add(new DiagramPoint(word.X + (_wordWidth / 2) + 3, word.Y + (_wordHeight / 2) + 3));
+            }
         }
 
-        var x = (box.Right + _rows[box.Row].First(next => next.X > box.Right).X) / 2;
-        var y = arrives ? box.Y - 14 : box.Bottom + 14;
-        var points = new List<DiagramPoint> { new DiagramPoint(x, middle), new DiagramPoint(x, y), new DiagramPoint(lane, y) };
-        if(arrives)
-            points.Reverse();
-
-        path.AddRange(points);
-    }
-
-    private void IncludeLines()
-    {
-        var left = _lines.SelectMany(line => line.Points).Select(point => point.X - 4).DefaultIfEmpty(0).Min();
-        var shift = Math.Max(0, -left);
-        var right = _lines.SelectMany(line => line.Points.Select(point => point.X + (line.Kind == DiagramLineKind.Breach ? 30 : 4))).DefaultIfEmpty(0).Max();
-        Width = Math.Max(Width, right) + shift;
-        var top = _lines.SelectMany(line => line.Points).Select(point => point.Y - 4).DefaultIfEmpty(0).Min();
-        var down = Math.Max(0, -top);
-        Height = Math.Max(Height, _lines.SelectMany(line => line.Points).Select(point => point.Y + 4).DefaultIfEmpty(0).Max()) + down;
+        var shift = Math.Max(0, -reach.Select(point => point.X).DefaultIfEmpty(0).Min());
+        var down = Math.Max(0, -reach.Select(point => point.Y).DefaultIfEmpty(0).Min());
+        Width = Math.Max(_canvasWidth, reach.Select(point => point.X).DefaultIfEmpty(0).Max()) + shift;
+        Height = Math.Max(Height, reach.Select(point => point.Y).DefaultIfEmpty(0).Max()) + down;
         if(shift == 0 && down == 0)
             return;
 
-        foreach(var box in _boxes.Values.ToList())
-            _boxes[box.Name] = box with { X = box.X + shift, Y = box.Y + down };
+        foreach(var name in _boxes.Keys.ToList())
+            _boxes[name] = _boxes[name] with { X = _boxes[name].X + shift, Y = _boxes[name].Y + down };
 
         for(var i = 0; i < _lines.Count; i++)
-            _lines[i] = _lines[i] with { Points = _lines[i].Points.Select(point => new DiagramPoint(point.X + shift, point.Y + down)).ToList() };
+            _lines[i] = Moved(_lines[i], shift, down);
     }
 
-    private static double Port(double middle, int index, int count, double spacing)
+    private static DiagramLine Moved(DiagramLine line, double dx, double dy)
     {
-        return middle + ((index - ((count - 1) / 2.0)) * spacing);
+        return line with
+        {
+            Points = line.Points.Select(point => new DiagramPoint(point.X + dx, point.Y + dy)).ToList(),
+            Arrow = line.Arrow with { Tip = new DiagramPoint(line.Arrow.Tip.X + dx, line.Arrow.Tip.Y + dy) },
+            Word = line.Word is { } word ? new DiagramPoint(word.X + dx, word.Y + dy) : null
+        };
     }
 }

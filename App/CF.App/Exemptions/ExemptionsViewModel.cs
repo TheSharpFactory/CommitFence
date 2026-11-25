@@ -642,8 +642,8 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     }
 
     /// <summary>
-    /// The list under the head. Up to 20 exemptions: every file starts open. More: every file starts folded but the first. The first
-    /// exemption of the first file starts open (every one does in the view of those with no reason). Past 50 files the rest wait for "Show".
+    /// The list under the head. Up to 20 exemptions: every file starts open. More: every file starts folded but the first.
+    /// Rows start closed, except in the view of those with no reason. Past 50 files the rest wait for "Show".
     /// </summary>
     private void LayOutItems()
     {
@@ -657,10 +657,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         for(var index = 0; index < shown.Count; index++)
         {
             var file = shown[index];
-            var rows = GroupRows(file).Select((row, at) => new ExemptionRowViewModel(row.ToList(), InfoOf(row.Key.RuleId),
-                _filter == ExemptionFilter.WithoutReason || (index == 0 && at == 0), OpenLine, _openRule)).ToList();
-            var shownInFile = file.Exemptions.Count;
-            var item = new ExemptionFileViewModel(file.Path, rows, shownInFile, _inFile.GetValueOrDefault(file.Path, shownInFile), allOpen || index == 0, FileToggled);
+            var rows = GroupRows(file).Select(row => new ExemptionRowViewModel(row.ToList(), InfoOf(row.Key.RuleId),
+                _filter == ExemptionFilter.WithoutReason, OpenLine, _openRule)).ToList();
+            var item = new ExemptionFileViewModel(file, rows, _inFile.GetValueOrDefault(file.Path, file.Exemptions.Count), allOpen || index == 0, FileToggled);
             Items.Add(item);
             if(item.IsOpen)
                 AddRows(Items.Count, rows);

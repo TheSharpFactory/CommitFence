@@ -304,13 +304,10 @@ public sealed class ScreenshotTests
         host.Save(folder, $"exemptions-{theme}-1440.png");
         if(theme == "light")
         {
-            var rows = model.Items.OfType<ExemptionFileViewModel>().First().Rows;
-            rows[0].IsOpen = false;
-            rows[1].IsOpen = true;
-            window.Height = 1400;
+            var merged = model.Items.OfType<ExemptionFileViewModel>().First().Rows.Single(row => row.HasMultipleLines);
+            merged.IsOpen = true;
             host.Save(folder, "exemptions-merged-light-1440.png");
-            rows[1].IsOpen = false;
-            rows[0].IsOpen = true;
+            merged.IsOpen = false;
         }
 
         window.Width = 760;

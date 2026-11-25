@@ -1,4 +1,5 @@
 using System.Globalization;
+using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -12,15 +13,16 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 {
     private readonly Action<ExemptionFileViewModel> _toggled = _ => { };
 
-    public ExemptionFileViewModel(string path, IReadOnlyList<ExemptionRowViewModel> rows, int shownInFile, int totalInFile, bool startsOpen, Action<ExemptionFileViewModel> toggled)
+    public ExemptionFileViewModel(ExemptionFileGroup file, IReadOnlyList<ExemptionRowViewModel> rows, int totalInFile, bool startsOpen, Action<ExemptionFileViewModel> toggled)
     {
-        Path = path;
+        Path = file.Path;
         Rows = rows;
-        ShownInFile = shownInFile;
+        ShownInFile = file.Exemptions.Count;
         TotalInFile = totalInFile;
-        var slash = path.LastIndexOf('/');
-        Folders = slash < 0 ? string.Empty : path[..(slash + 1)];
-        Name = path[(slash + 1)..];
+        WithoutReason = file.Exemptions.Count(entry => entry.IsFinding);
+        var slash = Path.LastIndexOf('/');
+        Folders = slash < 0 ? string.Empty : Path[..(slash + 1)];
+        Name = Path[(slash + 1)..];
         IsOpen = startsOpen;
 
         // the list is told of a change the person makes, not of how the line starts
@@ -52,6 +54,18 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
     /// </summary>
     public int TotalInFile { get; }
 
+    private int WithoutReason { get; }
+
+    public bool HasWithoutReason
+    {
+        get { return WithoutReason > 0; }
+    }
+
+    public string WithoutReasonText
+    {
+        get { return $"{WithoutReason.ToString(CultureInfo.InvariantCulture)} without a reason"; }
+    }
+
     public bool IsPartial
     {
         get { return ShownInFile < TotalInFile; }
@@ -79,7 +93,11 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 
     public string SpokenName
     {
-        get { return $"{Path}, {TallyNumber} {TallyWords}, {(IsOpen ? "expanded" : "folded")}"; }
+        get
+        {
+            var withoutReason = HasWithoutReason ? $", {WithoutReasonText}" : string.Empty;
+            return $"{Path}, {TallyNumber} {TallyWords}, {(IsOpen ? "expanded" : "folded")}{withoutReason}";
+        }
     }
 
     [RelayCommand]

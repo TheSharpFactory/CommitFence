@@ -1,4 +1,6 @@
 using System.Globalization;
+using CF.App.Parts;
+using CF.Core.Code;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,13 +8,15 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Exemptions;
 
 /// <summary>
-/// The exemptions of one rule with the same reason in a file, with an excerpt for each line.
+/// The exemptions of one rule with the same reason in a file, with an excerpt around the first line.
 /// </summary>
 internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 {
+    private const int _initialActions = 6;
     private readonly IReadOnlyList<ExemptionEntry> _entries;
     private readonly Action<ExemptionEntry> _openLine;
     private readonly Action<string> _openRule;
+    private bool _showsAllLines;
 
     public ExemptionRowViewModel(IReadOnlyList<ExemptionEntry> entries, ExemptionRuleInfo rule, bool startsOpen, Action<ExemptionEntry> openLine, Action<string> openRule)
     {
@@ -35,13 +39,25 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
         get { return Rule.Id; }
     }
 
-    public IReadOnlyList<ExemptionExcerptViewModel> Excerpts
+    public IReadOnlyList<FileLineViewModel> ExcerptLines
     {
-        get
-        {
-            return field ??= _entries.Select((entry, index) => new ExemptionExcerptViewModel(
-                entry, _openLine, Rule.IsKnown && index == _entries.Count - 1 ? OpenRuleCommand : null)).ToList();
-        }
+        get { return field ??= ExemptionCode.Lines(_entries[0]); }
+    }
+
+    public bool ExcerptIsFinding
+    {
+        get { return _entries[0].IsFinding; }
+    }
+
+    public string HintMarked
+    {
+        get { return $"**This line is a finding:** an exemption needs a reason. Write why after the rule: `// {AllowComment.Marker} {RuleId}: ` and the reason."; }
+    }
+
+    public IReadOnlyList<ExemptionRowAction> Actions
+    {
+        get { return field ??= MakeActions(); }
+        private set;
     }
 
     /// <summary>
@@ -114,7 +130,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public string LinesMeta
     {
-        get { return HasMultipleLines ? "lines " + LineNumbers : string.Empty; }
+        get { return HasMultipleLines ? "Lines " + LineNumbers : string.Empty; }
     }
 
     private string CountText
@@ -146,6 +162,28 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     private static string LineNumber(ExemptionEntry entry)
     {
         return entry.Line.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private List<ExemptionRowAction> MakeActions()
+    {
+        var showMore = !_showsAllLines && _entries.Count > _initialActions;
+        var entries = showMore ? _entries.Take(_initialActions) : _entries;
+        var actions = entries.Select(entry => new ExemptionRowAction(
+            "Open at line " + LineNumber(entry), new RelayCommand(() => _openLine(entry)), OpensLine: true)).ToList();
+        if(showMore)
+            actions.Add(new ExemptionRowAction($"Show all {CountText} lines", ShowAllLinesCommand));
+        if(Rule.IsKnown)
+            actions.Add(new ExemptionRowAction("Open the rule", OpenRuleCommand, OpensRule: true));
+
+        return actions;
+    }
+
+    [RelayCommand]
+    private void ShowAllLines()
+    {
+        _showsAllLines = true;
+        Actions = MakeActions();
+        OnPropertyChanged(nameof(Actions));
     }
 
     [RelayCommand]

@@ -19,7 +19,7 @@ public sealed class ArchitectureScreenTests
     {
         var drawings = 0;
         var lines = 0;
-        foreach(var (count, density, sets) in new List<(int, double, int)> { (11, .3, 4), (30, .12, 2), (60, .08, 1) })
+        foreach(var (count, density, sets, viewport) in new List<(int, double, int, double)> { (11, .3, 4, 876), (30, .12, 2, 876), (60, .08, 1, 876), (2, 0, 6, 400), (3, .1, 6, 520), (6, .4, 8, 420) })
         {
             for(var seed = 1; seed <= sets; seed++)
             {
@@ -29,18 +29,19 @@ public sealed class ArchitectureScreenTests
                 foreach(var module in report.Modules)
                 {
                     var others = report.Modules.Where(other => other.Name != module.Name && !report.AllowedDirections.Contains(new StructureDirection(module.Name, other.Name))).ToList();
-                    var target = others[random.Next(others.Count)].Name;
-                    var breaches = new List<StructureBreach?>
+                    var breaches = new List<StructureBreach?> { null };
+                    if(others.Count > 0)
                     {
-                        null,
-                        new StructureBreach(module.Name, target, "A.B", "C", "src/a.cs", 1),
-                        new StructureBreach(target, module.Name, "A.B", "C", "src/a.cs", 1)
-                    };
+                        var target = others[random.Next(others.Count)].Name;
+                        breaches.Add(new StructureBreach(module.Name, target, "A.B", "C", "src/a.cs", 1));
+                        breaches.Add(new StructureBreach(target, module.Name, "A.B", "C", "src/a.cs", 1));
+                    }
+
                     foreach(var breach in breaches)
                     {
-                        var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, 876);
+                        var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, viewport);
                         Assert.Equal(string.Empty, RouteCheck.Problem(layout));
-                        var again = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, 876);
+                        var again = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, viewport);
                         Assert.Equal(layout.Boxes.Values, again.Boxes.Values);
                         Assert.Equal(layout.Lines.SelectMany(line => line.Points), again.Lines.SelectMany(line => line.Points));
                         drawings++;
@@ -52,6 +53,48 @@ public sealed class ArchitectureScreenTests
 
         Assert.True(drawings > 300);
         Assert.True(lines > 1000);
+    }
+
+    [Fact]
+    public void ModulesThatMayUseEachOtherShareARowAndEveryDirectionBetweenThemIsDrawn()
+    {
+        var edges = new List<StructureDirection>();
+        foreach(var pair in "a>b b>a b>c c>a c>d e>a e>b".Split(' '))
+            edges.Add(new StructureDirection(pair[..1], pair[2..]));
+
+        var report = FakeStructureService.Build(new List<string> { "a", "b", "c", "d", "e" }.Select(name => StructureSamples.Module(name, name)), edges);
+        var layers = new ModuleLayers(report);
+        Assert.Equal(new List<string> { "a", "b", "c" }, layers.Rows.Single(row => row.Count == 3).Order().ToList());
+        var foot = ListFoot.Text(layers, edges.Count, []);
+        Assert.DoesNotContain("only modules in the layers after its own", foot, StringComparison.Ordinal);
+        Assert.Contains("a, b and c may use each other: they share a layer.", foot, StringComparison.Ordinal);
+        foreach(var chosen in new List<string> { "a", "b", "c" })
+        {
+            foreach(var breach in new List<StructureBreach?> { null, new StructureBreach(chosen, "d", "A.B", "C", "src/a.cs", 1) })
+            {
+                var layout = new DiagramLayout(layers, chosen, edges, breach, 876);
+                Assert.Equal(string.Empty, RouteCheck.Problem(layout));
+                var drawn = layout.Lines.Where(line => line.Kind != DiagramLineKind.Breach).Select(line => line.Direction).ToList();
+                Assert.Equal(edges.Where(edge => edge.From == chosen || edge.To == chosen).OrderBy(edge => edge.ToString()), drawn.OrderBy(edge => edge.ToString()));
+            }
+        }
+    }
+
+    [Fact]
+    public void BoxesOfVeryUnequalWidthsStayInsideTheCanvas()
+    {
+        var wide = new string('w', 27);
+        var report = FakeStructureService.Build(new List<string> { wide, "ab" }.Select(name => StructureSamples.Module(name, name)), []);
+        var layers = new ModuleLayers(report);
+        foreach(var viewport in new List<double> { 400, 340, 876 })
+        {
+            foreach(var chosen in new List<string> { wide, "ab" })
+            {
+                var layout = new DiagramLayout(layers, chosen, [], null, viewport);
+                Assert.Equal(string.Empty, RouteCheck.Problem(layout));
+                Assert.All(layout.Boxes.Values, box => Assert.InRange(box.X, 0, layout.Width - box.Width));
+            }
+        }
     }
 
     [Fact]
@@ -173,7 +216,8 @@ public sealed class ArchitectureScreenTests
         host.Pump();
         var rows = host.FindAll<Button>(button => button.Classes.Contains("arch-row"));
         Assert.Equal(model.Layers.Order, rows.Select(row => (string)row.Tag!));
-        Assert.Equal(model.Layers.Rows.Count, host.FindAll<TextBlock>(text => text.Text?.StartsWith("Layer ", StringComparison.Ordinal) == true).Count);
+        Assert.Equal(Enumerable.Range(1, model.Layers.Rows.Count).Select(layer => $"Layer {layer}"),
+            host.FindAll<TextBlock>(text => text.Text?.StartsWith("Layer ", StringComparison.Ordinal) == true).Select(text => text.Text));
         var chosen = Assert.Single(rows, row => row.Classes.Contains("chosen"));
         Assert.Equal("core-review", chosen.Tag);
         Assert.Single(rows, row => row.IsTabStop);
@@ -197,6 +241,36 @@ public sealed class ArchitectureScreenTests
         Assert.Equal(order[^1], model.SelectedName);
         host.Press(PhysicalKey.Home);
         Assert.Equal(order[0], model.SelectedName);
+    }
+
+    [AvaloniaFact]
+    public void ChoosingAModuleRestylesTheListWhereItStandsAndAChangedStructureRebuildsIt()
+    {
+        using var shell = new ShellHost();
+        shell.Structure.Report = StructureSamples.Own(StructureSamples.Broken());
+        var model = shell.Model.Architecture;
+        model.AgainCommand.Execute(null);
+        model.Choose("core-review");
+        var view = new ArchitectureView { DataContext = model };
+        using var host = new ViewHost(view, 1440, 1000);
+        view.Mode.SelectedIndex = 1;
+        host.Pump();
+        var before = host.FindAll<Button>(button => button.Classes.Contains("arch-row"));
+        FindRow(host, "core-review").Focus();
+        host.Press(PhysicalKey.ArrowDown);
+        var after = host.FindAll<Button>(button => button.Classes.Contains("arch-row"));
+        Assert.Equal(before, after);
+        Assert.Equal("core-rules", Assert.Single(after, row => row.Classes.Contains("chosen")).Tag);
+        Assert.Equal("core-rules", Assert.Single(after, row => row.IsTabStop).Tag);
+        Assert.True(host.HasFocusWithin(FindRow(host, "core-rules")));
+        var tokensOfRules = host.FindAll<Border>(border => border.BorderThickness.Left > 1 && TextsIn(border).SequenceEqual(new List<string> { "core-rules" }));
+        Assert.NotEmpty(tokensOfRules);
+        Assert.DoesNotContain(host.FindAll<Border>(border => border.BorderThickness.Left > 1 && TextsIn(border).SequenceEqual(new List<string> { "core-review" })), border => border.Height == 26);
+
+        model.SetDirection("core-rules", "csharp", true);
+        host.Pump();
+        Assert.DoesNotContain(FindRow(host, "core-rules"), before);
+        Assert.Contains("csharp", TextsIn(FindRow(host, "core-rules")));
     }
 
     [AvaloniaFact]
@@ -299,23 +373,27 @@ public sealed class ArchitectureScreenTests
         Assert.True(model.IsAllowed("b", "a"));
     }
 
+    // Forward directions, a few that go back (so some modules may use each other), and names from one letter to thirty.
     private static StructureReport RandomSet(int count, double density, Random random)
     {
-        var names = Enumerable.Range(0, count).Select(i => $"m{i}-{new string('x', random.Next(10))}").ToList();
+        var names = Enumerable.Range(0, count).Select(i => i % 4 == 0 ? $"m{i}-{new string('x', 20 + random.Next(9))}" : i % 4 == 1 ? "m" : $"m{i}-{new string('x', random.Next(10))}").Distinct().ToList();
         var directions = new List<StructureDirection>();
-        for(var i = 0; i < count; i++)
+        for(var i = 0; i < names.Count; i++)
         {
-            for(var j = i + 1; j < count; j++)
+            for(var j = i + 1; j < names.Count; j++)
             {
                 if(random.NextDouble() < density)
                     directions.Add(new StructureDirection(names[i], names[j]));
+
+                if(random.NextDouble() < density / 4)
+                    directions.Add(new StructureDirection(names[j], names[i]));
             }
         }
 
         return FakeStructureService.Build(names.Select(name => StructureSamples.Module(name, name)), directions);
     }
 
-    private static List<string> TextsIn(Button row)
+    private static List<string> TextsIn(Control row)
     {
         return row.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToList();
     }

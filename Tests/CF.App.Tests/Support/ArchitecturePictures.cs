@@ -60,6 +60,13 @@ internal static class ArchitecturePictures
         var other = new StructureJudgment(Samples.Now, null,
             [new StructureBreach("csharp", "core-rules", "CSharpReader.Read", "RuleSet", "Dependencies/CF.Languages.CSharp/CSharpReader.cs", 41)]);
         shell.Structure.Report = StructureSamples.Own(other);
+        shell.Review.Result = _ => new ReviewResult(ReviewOutcome.Blocked, [], [], [], "The push is blocked.", TimeSpan.Zero)
+        {
+            StructureJudgment = other
+        };
+        shell.Model.ShowReview();
+        await shell.Model.Review.RunCommand.ExecuteAsync(null);
+        shell.Model.CurrentScreen = Screen.Architecture;
         model.AgainCommand.Execute(null);
         model.Choose("csharp");
         window.Width = 1440;

@@ -24,7 +24,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Id), nameof(Title), nameof(HasTitle), nameof(StateWord), nameof(StateSpokenName), nameof(StateToolTip), nameof(LineHeadText), nameof(LinesSpokenName))]
+    [NotifyPropertyChangedFor(nameof(Id), nameof(Title), nameof(HasTitle), nameof(StateWord), nameof(StateSpokenName), nameof(StateToolTip), nameof(Note), nameof(HasNote), nameof(LineHeadText), nameof(LinesSpokenName))]
     public partial FileRule? Rule { get; set; }
 
     /// <summary>
@@ -61,20 +61,28 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return IsUnknown ? "not known" : Rule?.Main?.Effect ?? "Not set";
+            return Rule?.Main?.Effect ?? "Not set";
         }
     }
 
-    public bool IsUnknown
+    /// <summary>
+    /// What is said under the title when CommitFence has no description of the ID, otherwise empty.
+    /// </summary>
+    public string Note
     {
-        get { return Rule?.State == FileRuleState.NotKnown; }
+        get { return Rule?.Note ?? string.Empty; }
+    }
+
+    public bool HasNote
+    {
+        get { return Rule?.Note != null; }
     }
 
     public string StateSpokenName
     {
         get
         {
-            return IsUnknown ? StateWord + ". " + FileRule.UnknownIdReason : StateWord + StateSuffix;
+            return StateWord + StateSuffix;
         }
     }
 
@@ -88,9 +96,6 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
 
     public static EffectKind PlaceKind(FileRulePlace place)
     {
-        if(place.State == FileRuleState.NotKnown)
-            return EffectKind.Unset;
-
         return place.Severity switch
         {
             Severity.Block => EffectKind.Block,
@@ -127,9 +132,6 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            if(IsUnknown)
-                return string.Empty;
-
             var count = Rule?.Exceptions.Count > 0 ? ", " + Rule.ExceptionCount : string.Empty;
             return $" for all {Rule?.Language} files{count}" + (Rule?.Main == null ? " in the file" : ", set in the file");
         }
@@ -139,9 +141,6 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            if(IsUnknown)
-                return FileRule.UnknownIdReason;
-
             if(Rule?.Main == null)
                 return StateSpokenName;
 

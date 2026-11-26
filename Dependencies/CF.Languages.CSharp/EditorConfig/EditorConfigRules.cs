@@ -100,13 +100,16 @@ internal sealed class EditorConfigRules : IRepositoryRules
         var named = primary ?? settings.First();
         var analyzerTitle = titles.Find(named.Id);
         var title = analyzerTitle ?? CommentTitle.From(named.TrailingComment) ?? CommentTitle.From(named.CommentAbove);
-        if(analyzerTitle == null)
-        {
-            main = main == null ? null : main with { State = FileRuleState.NotKnown };
-            exceptions = exceptions.Select(place => place with { State = FileRuleState.NotKnown }).ToList();
-        }
 
-        return new FileRule(named.Id, title, _fileName, "C#", main, exceptions);
+        // A missing title is not evidence that nothing checks the ID: the compiler's own IDs are never titled, and an
+        // analyzer package of the build may report others.
+        var undescribed = analyzerTitle == null && !IsCompilerId(named.Id);
+        return new FileRule(named.Id, title, _fileName, "C#", main, exceptions) { IsUndescribed = undescribed };
+    }
+
+    private static bool IsCompilerId(string id)
+    {
+        return id.Length > 2 && id.StartsWith("CS", StringComparison.OrdinalIgnoreCase) && id.Skip(2).All(char.IsAsciiDigit);
     }
 
     private static bool IsDifferentSetting(FileRulePlace main, FileRulePlace place)

@@ -1,5 +1,6 @@
 using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Fixes;
 using CF.Core.Prompts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -18,6 +19,73 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private readonly RuleInfo _rule;
     private readonly string? _content;
     private readonly Action<string> _openRule;
+    private readonly Func<Task<FixAnswer>>? _prepare;
+    private readonly ReviewFixQueue? _fixes;
+    private Fix? _preview;
+
+    public event Action<FindingViewModel>? FixFinished;
+
+    public Task? Preparation { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsNoFix))]
+    public partial bool IsPreparing { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasCode), nameof(ShowsNoFix), nameof(ShowsConfigLine))]
+    public partial IReadOnlyList<FixDiffLine> Difference { get; private set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPreparationProblem), nameof(ShowsNoFix))]
+    public partial string? PreparationProblem { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFixProblem))]
+    public partial string? FixProblem { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApplyText))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
+    public partial bool Applied { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectWord), nameof(ShowsBlock), nameof(ShowsWarn), nameof(SpokenName), nameof(HasFix))]
+    public partial bool IsFixed { get; private set; }
+
+    public bool HasFix
+    {
+        get { return Difference.Count > 0 && !IsFixed; }
+    }
+
+    public bool ShowsNoFix
+    {
+        get { return !IsPreparing && !HasFix && !HasPreparationProblem; }
+    }
+
+    public bool HasPreparationProblem
+    {
+        get { return PreparationProblem != null; }
+    }
+
+    public bool ShowsConfigLine
+    {
+        get { return HasSetting && !HasFix; }
+    }
+
+    public bool HasFixProblem
+    {
+        get { return FixProblem != null; }
+    }
+
+    public string ReachText
+    {
+        get { return _preview?.DescribeReach(IsFolderReview) ?? string.Empty; }
+    }
+
+    public string ApplyText
+    {
+        get { return Applied ? "Fix applied" : "Apply fix"; }
+    }
 
     [ObservableProperty]
     public partial bool IsOpen { get; set; }
@@ -26,7 +94,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     [NotifyPropertyChangedFor(nameof(HasCode))]
     public partial IReadOnlyList<CodeLineViewModel> Lines { get; set; } = new List<CodeLineViewModel>();
 
-    public FindingViewModel(Finding finding, RuleInfo rule, string? content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard?> clipboard, Action<int>? openLine = null)
+    public FindingViewModel(Finding finding, RuleInfo rule, string? content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard?> clipboard, Action<int>? openLine = null, ReviewFixQueue? fixes = null, Func<Task<FixAnswer>>? prepare = null)
     {
         Copy = new CopyButtonViewModel("Copy as a prompt", () => AgentPrompt.ForFinding(finding, rule.Prompt, content), clipboard);
         IsFolderReview = isFolderReview;
@@ -37,6 +105,8 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         _rule = rule;
         _content = content;
         _openRule = openRule;
+        _fixes = fixes;
+        _prepare = prepare;
         IsOpen = startsOpen;
     }
 
@@ -53,18 +123,23 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
-    public bool IsWarn
+    public bool ShowsBlock
     {
-        get
-        {
-            return !IsBlock;
-        }
+        get { return !IsFixed && IsBlock; }
+    }
+
+    public bool ShowsWarn
+    {
+        get { return !IsFixed && !IsBlock; }
     }
 
     public string EffectWord
     {
         get
         {
+            if(IsFixed)
+                return "Fixed";
+
             if(IsFolderReview)
                 return IsBlock ? "Would block" : "Would warn";
 
@@ -205,7 +280,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return Lines.Count > 0;
+            return Lines.Count > 0 && !HasFix;
         }
     }
 
@@ -254,12 +329,67 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         OnPropertyChanged(nameof(SpokenName));
         if(value && Lines.Count == 0 && _content != null && _finding.Line != null)
             Lines = CodeAround.Cut(_content, _finding.Line.Value);
+
+        if(value && _prepare != null && Preparation == null)
+            Preparation = PrepareAsync(_prepare);
+    }
+
+    private async Task PrepareAsync(Func<Task<FixAnswer>> prepare)
+    {
+        IsPreparing = true;
+        try
+        {
+            var answer = await prepare();
+            _preview = answer.Fix;
+            if(_preview == null)
+            {
+                if(answer.Reason != null)
+                    PreparationProblem = answer.NoFixText;
+
+                return;
+            }
+
+            OnPropertyChanged(nameof(ReachText));
+            Difference = FixDiff.Read(_preview);
+        }
+        finally
+        {
+            IsPreparing = false;
+        }
+    }
+
+    private bool CanApplyFix()
+    {
+        return !Applied;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanApplyFix))]
+    private async Task ApplyFixAsync()
+    {
+        if(_preview == null || _fixes == null || Applied)
+            return;
+
+        FixProblem = null;
+        var applied = await _fixes.ApplyAsync(_preview);
+        if(!applied.Succeeded)
+        {
+            FixProblem = applied.Reason;
+            return;
+        }
+
+        Applied = true;
+        await Task.Delay(TimeSpan.FromMilliseconds(400));
+
+        IsOpen = false;
+        IsFixed = true;
+        FixFinished?.Invoke(this);
     }
 
     [RelayCommand]
     private void Toggle()
     {
-        IsOpen = !IsOpen;
+        if(!IsFixed)
+            IsOpen = !IsOpen;
     }
 
     [RelayCommand]

@@ -13,6 +13,7 @@ using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Updates;
+using CF.Integration.Tests;
 using Xunit;
 
 namespace CF.App.Tests;
@@ -108,6 +109,7 @@ public sealed class ScreenshotTests
             host.Save(folder, $"review-places-{theme}-760.png");
             window.Width = 1440;
             window.Height = 900;
+            await SaveFixStates(folder, theme, host);
             using var cleanShell = new ShellHost(fileRules: fileRules);
             shell = cleanShell;
             window.DataContext = shell.Model;
@@ -372,6 +374,54 @@ public sealed class ScreenshotTests
         await model.ScanAsync();
         host.Pump();
         host.Save(folder, $"exemptions-empty-{theme}-1440.png");
+    }
+
+    private static async Task SaveFixStates(string folder, string theme, ViewHost host)
+    {
+        using var scratch = new TestFolder();
+        using var gate = new ManualResetEventSlim();
+        var fixture = new FixReviewFixture(scratch.Path) { Gate = gate };
+        using var shell = new ShellHost(fileRules: FixReviewFixture.FileRules, fixes: fixture, parentFolder: scratch.Path);
+        File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+        shell.Review.Result = _ => fixture.Result();
+        var window = host.Window;
+        window.DataContext = shell.Model;
+        window.Height = 1120;
+        shell.Model.ShowReview();
+        await shell.Model.Review.RunCommand.ExecuteAsync(null);
+        var findings = Assert.Single(shell.Model.Review.FileGroups).Findings;
+        var first = findings[0];
+        try
+        {
+            Assert.True(first.IsPreparing);
+            host.Save(folder, $"review-fix-preparing-{theme}-1440.png");
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        await first.Preparation!;
+        Assert.True(first.HasFix);
+        host.Save(folder, $"review-fix-ready-{theme}-1440.png");
+        window.Width = 760;
+        host.Save(folder, $"review-fix-ready-{theme}-760.png");
+        window.Width = 1440;
+        await first.ApplyFixCommand.ExecuteAsync(null);
+        Assert.True(first.IsFixed);
+        host.Save(folder, $"review-fix-fixed-{theme}-1440.png");
+
+        findings[1].IsOpen = true;
+        await findings[1].Preparation!;
+        await findings[1].ApplyFixCommand.ExecuteAsync(null);
+        Assert.True(findings[1].HasFixProblem);
+        host.Save(folder, $"review-fix-refused-{theme}-1440.png");
+
+        findings[1].IsOpen = false;
+        findings[2].IsOpen = true;
+        Assert.True(findings[2].ShowsNoFix);
+        host.Save(folder, $"review-fix-unavailable-{theme}-1440.png");
+        window.Height = 900;
     }
 
     private static ReviewResult ScopedPush()

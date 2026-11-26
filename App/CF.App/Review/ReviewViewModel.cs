@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using CF.Core.Changes;
 using CF.Core.Findings;
+using CF.Core.Fixes;
 using CF.Core.Ports;
 using CF.Core.Prompts;
 using CF.Core.Review;
@@ -34,6 +36,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private bool _itemsPaused;
 
     private readonly IReviewService _review;
+    private readonly ReviewFixQueue? _fixes;
+    private readonly ConditionalWeakTable<ReviewResult, ReviewFixSession> _fixSessions = new();
     private readonly IRuleService _rules;
     private readonly IClock _clock;
     private readonly OpenedFolder _folder;
@@ -163,9 +167,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<FolderPickerEntryViewModel> PickerEntries { get; set; } = new List<FolderPickerEntryViewModel>();
 
-    public ReviewViewModel(IReviewService review, IRuleService rules, IClock clock, OpenedFolder folder, Action<string> showRule)
+    public ReviewViewModel(IReviewService review, IRuleService rules, IClock clock, OpenedFolder folder, Action<string> showRule, IFixService? fixes = null)
     {
         _review = review;
+        _fixes = fixes == null ? null : new ReviewFixQueue(fixes);
         _rules = rules;
         _clock = clock;
         _folder = folder;
@@ -194,6 +199,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// Raised when a file of the panel asks to be brought to the top of the sheet.
     /// </summary>
     public event Action<FileGroupViewModel>? FileRevealRequested;
+
+    public event Action<FindingViewModel>? FindingFocusRequested;
 
     /// <summary>
     /// Raised when the banner asks to open the settings file in the program the system uses for it.
@@ -1071,11 +1078,54 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var findings = onlyRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == onlyRule).ToList();
         foreach(var byFile in findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
-            var models = byFile.Select(finding => new FindingViewModel(finding, rules[finding.RuleId], ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block, _showRule, isFolder, () => Clipboard, OpenConfigLine)).ToList();
+            var models = byFile.Select(finding => FindingModel(result, finding, rules[finding.RuleId], isFolder)).ToList();
             groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
         }
 
         return groups.OrderByDescending(group => group.Total).ThenBy(group => group.Path, StringComparer.Ordinal).ToList();
+    }
+
+    private FindingViewModel FindingModel(ReviewResult result, Finding finding, RuleInfo rule, bool isFolder)
+    {
+        var session = _fixSessions.GetOrCreateValue(result);
+        if(session.Models.TryGetValue(finding, out var model))
+            return model;
+
+        Func<Task<FixAnswer>>? prepare = null;
+        var tree = result.TreeOf(finding);
+        if(_fixes != null && result.Repository != null && tree != null && finding.Source == FindingSource.EditorConfig)
+        {
+            var request = new FixRequest(result.Repository, tree, finding);
+            prepare = () => session.PrepareAsync(_fixes, request);
+        }
+
+        model = new FindingViewModel(finding, rule, ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block,
+            _showRule, isFolder, () => Clipboard, OpenConfigLine, _fixes, prepare);
+        model.FixFinished += FocusNextFinding;
+        session.Models.Add(finding, model);
+        return model;
+    }
+
+    private void FocusNextFinding(FindingViewModel completed)
+    {
+        var found = false;
+        foreach(var group in FileGroups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                if(found)
+                {
+                    group.IsOpen = true;
+                    FindingFocusRequested?.Invoke(finding);
+                    return;
+                }
+
+                found = ReferenceEquals(completed, finding);
+            }
+        }
+
+        if(found)
+            FindingFocusRequested?.Invoke(completed);
     }
 
     /// <summary>

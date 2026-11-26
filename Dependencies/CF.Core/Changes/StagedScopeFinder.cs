@@ -8,6 +8,8 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedScopeFinder
 {
+    private const int _shortCommit = 7;
+
     private readonly IGit _git;
     private readonly IWorkingStatus _status;
 
@@ -32,8 +34,8 @@ public sealed class StagedScopeFinder
                 return StagedAnswer.Unknown("The folder is not inside a git repository.");
 
             var status = _status.Read(repository);
-            var hasCommit = _git.ResolveCommit(repository, "HEAD") != null;
-            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, hasCommit);
+            var head = _git.ResolveCommit(repository, "HEAD");
+            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, head == null ? string.Empty : head[.._shortCommit]);
         }
         catch(GitException exception)
         {

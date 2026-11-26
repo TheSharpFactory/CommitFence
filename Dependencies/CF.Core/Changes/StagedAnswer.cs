@@ -6,12 +6,12 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedAnswer
 {
-    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, bool hasCommit, string reason)
+    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason)
     {
         Staged = staged;
         UnstagedCount = unstagedCount;
         StagedFileHasUnstagedChanges = stagedFileHasUnstagedChanges;
-        HasCommit = hasCommit;
+        HeadCommit = headCommit;
         Reason = reason;
     }
 
@@ -24,8 +24,14 @@ public sealed class StagedAnswer
     /// <summary>Whether a staged file has further changes that are not staged.</summary>
     public bool StagedFileHasUnstagedChanges { get; }
 
+    /// <summary>The short id of the last commit, which the staged changes are against; empty when the repository has no commit yet.</summary>
+    public string HeadCommit { get; }
+
     /// <summary>Whether the repository has a commit: the staged changes are against it, or against nothing when it has none.</summary>
-    public bool HasCommit { get; }
+    public bool HasCommit
+    {
+        get { return HeadCommit.Length > 0; }
+    }
 
     /// <summary>Why git could not say, or empty.</summary>
     public string Reason { get; }
@@ -37,14 +43,14 @@ public sealed class StagedAnswer
     }
 
     /// <summary>The answer when git could say.</summary>
-    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, bool hasCommit)
+    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit)
     {
-        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, hasCommit, string.Empty);
+        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty);
     }
 
     /// <summary>The answer when git could not say.</summary>
     public static StagedAnswer Unknown(string reason)
     {
-        return new StagedAnswer(new List<string>(), 0, false, true, reason);
+        return new StagedAnswer(new List<string>(), 0, false, string.Empty, reason);
     }
 }

@@ -112,10 +112,12 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public IReadOnlyList<DoctorTextPart>? HookLineNote
     {
-        get { return Addition == null ? null : OneLineNote(Addition.After.Line, "Copy the hook line"); }
+        get
+        {
+            return Addition == null ? null : [$"Line {Addition.After.Line} is one line in the file, shown broken at ",
+                DoctorTextPart.CodeText(";"), " and ", DoctorTextPart.CodeText("||"), " to read. Copy the hook line gives it as one line."];
+        }
     }
-
-    public IReadOnlyList<DoctorTextPart> EntryLineNote { get; } = OneLineNote(4, "Copy the lefthook entry");
 
     public SetupNextStep? CommitHook { get; }
 
@@ -310,12 +312,6 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         model.Take(line, false);
         model.Segments = HookSegments(line.Text);
         return model;
-    }
-
-    private static IReadOnlyList<DoctorTextPart> OneLineNote(int? line, string copy)
-    {
-        return [$"Line {line} is one line in the file, shown broken at ", DoctorTextPart.CodeText(";"),
-            " and ", DoctorTextPart.CodeText("||"), $" to read. {copy} gives it as one line."];
     }
 
     private static List<CodeSegment> HookSegments(string text)

@@ -132,6 +132,31 @@ public sealed class RulesHeadAndTokensTests
         Assert.EndsWith("ync", name, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ShorteningNeverLengthensAValueOrLeavesItWiderThanItsRoom()
+    {
+        static double Measure(string text)
+        {
+            return text.Length * 10;
+        }
+
+        static double More(int count)
+        {
+            return 40;
+        }
+
+        // one character of room: a short name becomes an ellipsis alone, never longer than itself
+        Assert.Equal("…", ValueShortening.CutMiddle("ab", 10, Measure));
+        Assert.True(ValueShortening.CutMiddle("abcdef", 30, Measure).Length <= 6);
+
+        // the list's first value and its "+N" are fitted together; when the badge alone leaves no room, an ellipsis stands alone
+        var names = new List<string> { "DisposeAsync", "StartAsync" };
+        Assert.Equal(new ValueShortening.Shown("…", 0), ValueShortening.Shorten(names, true, 30, Measure, More));
+        var fitted = ValueShortening.Shorten(names, true, 100, Measure, More);
+        Assert.Equal(1, fitted.More);
+        Assert.True(Measure(fitted.Text) + More(1) <= 100);
+    }
+
     [AvaloniaFact]
     public async Task TheHeadSaysSavedUnsavedOrCannotSaveAndTheLineUnderTheTitleIsNeverEmpty()
     {

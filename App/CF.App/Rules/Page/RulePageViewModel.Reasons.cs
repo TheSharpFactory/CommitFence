@@ -60,11 +60,11 @@ internal sealed partial class RulePageViewModel
     }
 
     /// <summary>
-    /// The whole reason of a clause, in the picker instead of under the clause while the picker of a refused token is open.
+    /// The whole reason of a clause, in the picker instead of under the clause while an open picker shows that same reason.
     /// </summary>
     private string? ReasonOf(string clause)
     {
-        return RefusedPickerIsOpen() ? null : ReasonRaw(clause);
+        return PickerShowsReasonOf(clause) ? null : ReasonRaw(clause);
     }
 
     private string? ReasonRaw(string clause)
@@ -80,13 +80,18 @@ internal sealed partial class RulePageViewModel
         return condition.IsConflicted || condition.IsInvalid ? ReasonRaw(condition.IsWhereClause ? "Where" : "Require") : null;
     }
 
-    private bool RefusedPickerIsOpen()
+    /// <summary>
+    /// Whether an open picker of the clause carries the clause's reason: the path's picker while it holds the pattern the page refuses
+    /// (what it shows is the reason of what is typed), or the comparison's picker of a refused condition. The property picker shows no
+    /// reason, so opening it leaves the reason under its clause.
+    /// </summary>
+    private bool PickerShowsReasonOf(string clause)
     {
-        if(Paths.Any(path => path.IsOpen && path.IsInvalid))
-            return true;
+        if(clause == "Within")
+            return Paths.Any(path => path.IsOpen && path.IsInvalid && path.Problem == path.InvalidText);
 
-        return WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow)
-            .Any(condition => (condition.IsConflicted || condition.IsInvalid) && (condition.ComparisonPicker.IsOpen || condition.PropertyPicker.IsOpen));
+        var conditions = clause == "Where" ? WhereFlow.OfType<ConditionViewModel>() : RequireFlow;
+        return conditions.Any(condition => (condition.IsConflicted || condition.IsInvalid) && condition.ComparisonPicker.IsOpen);
     }
 
     private void RefreshReasons()

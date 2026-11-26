@@ -63,6 +63,8 @@ internal sealed partial class ShortValueText : UserControl
     /// </summary>
     public bool IsShortened { get; private set; }
 
+    private string _announced = string.Empty;
+
     /// <summary>
     /// The whole value, as the tooltip says it.
     /// </summary>
@@ -72,7 +74,7 @@ internal sealed partial class ShortValueText : UserControl
     }
 
     /// <summary>
-    /// Raised when the value starts or stops being shortened.
+    /// Raised when what the tooltip says changes: the value starts or stops being shortened, or a shortened value is replaced by another.
     /// </summary>
     public event Action? ShortenedChanged;
 
@@ -83,6 +85,7 @@ internal sealed partial class ShortValueText : UserControl
         {
             Text.Text = string.Empty;
             More.IsVisible = false;
+            Announce(string.Empty);
             return base.MeasureOverride(availableSize);
         }
 
@@ -90,16 +93,20 @@ internal sealed partial class ShortValueText : UserControl
         Text.Text = shown.Text;
         MoreText.Text = "+" + shown.More;
         More.IsVisible = shown.More > 0;
-        SetShortened(shown.Text != WholeText);
+        Announce(shown.Text != WholeText ? WholeText : string.Empty);
         return base.MeasureOverride(availableSize);
     }
 
-    private void SetShortened(bool shortened)
+    /// <summary>
+    /// Tells the token when the whole value it offers changed: the text of what is not fully drawn, or nothing when all of it is.
+    /// </summary>
+    private void Announce(string whole)
     {
-        if(shortened == IsShortened)
+        IsShortened = whole.Length > 0;
+        if(string.Equals(whole, _announced, StringComparison.Ordinal))
             return;
 
-        IsShortened = shortened;
+        _announced = whole;
         ShortenedChanged?.Invoke();
     }
 

@@ -87,12 +87,20 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The pattern as the list of values the token's text is drawn from: the pattern, or what is being typed while the picker refuses it,
-    /// so that the refused token shows what is refused.
+    /// The pattern the token stands for: the one being typed while the picker refuses it, so that the refused token shows, names and
+    /// explains what is refused, else the page's own.
+    /// </summary>
+    private string ActivePattern
+    {
+        get { return HasInvalidDraft ? FieldText.Trim() : Pattern; }
+    }
+
+    /// <summary>
+    /// The active pattern as the list of values the token's text is drawn from.
     /// </summary>
     public IReadOnlyList<string> PatternValues
     {
-        get { return [HasInvalidDraft && FieldText.Trim().Length > 0 ? FieldText.Trim() : Pattern]; }
+        get { return [ActivePattern]; }
     }
 
     /// <summary>
@@ -104,11 +112,11 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The reason the pattern is refused, for the assistive technology of the token it is about; empty while it is not.
+    /// The reason the active pattern is refused, for the assistive technology of the token it is about; empty while it is not.
     /// </summary>
     public string InvalidReasonSpoken
     {
-        get { return IsInvalid ? InvalidText : string.Empty; }
+        get { return HasInvalidDraft ? Problem ?? string.Empty : IsInvalid ? InvalidText : string.Empty; }
     }
 
     public string TokenText
@@ -118,7 +126,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
 
     public string SpokenName
     {
-        get { return IsNew ? "Files: not typed yet. Type a path" : $"Files: {Pattern}"; }
+        get { return IsNew ? "Files: not typed yet. Type a path" : $"Files: {ActivePattern}"; }
     }
 
     public string RemoveSpokenName
@@ -245,6 +253,8 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         OnPropertyChanged(nameof(HasInvalidDraft));
         OnPropertyChanged(nameof(ShowsRefused));
         OnPropertyChanged(nameof(PatternValues));
+        OnPropertyChanged(nameof(SpokenName));
+        OnPropertyChanged(nameof(InvalidReasonSpoken));
         _page.DraftChanged();
     }
 
@@ -253,6 +263,8 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         OnPropertyChanged(nameof(HasInvalidDraft));
         OnPropertyChanged(nameof(ShowsRefused));
         OnPropertyChanged(nameof(PatternValues));
+        OnPropertyChanged(nameof(SpokenName));
+        OnPropertyChanged(nameof(InvalidReasonSpoken));
         OnPropertyChanged(nameof(HasProblem));
         OnPropertyChanged(nameof(ShowsMatches));
     }

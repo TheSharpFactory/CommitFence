@@ -36,16 +36,27 @@ internal static class ValueShortening
 
         if(isList && values.Count > 1)
         {
-            var more = values.Count - 1;
-            return new Shown(CutMiddle(values[0], room - moreWidth(more), measure), more);
+            return ShortenList(values, room, measure, moreWidth);
         }
 
         return new Shown(CutMiddle(whole, room, measure), 0);
     }
 
     /// <summary>
+    /// The first value cut to the room left beside "+N". When the cut value and the badge still do not fit together, there is room for
+    /// an ellipsis alone, which says that more is there without claiming a width it does not have.
+    /// </summary>
+    private static Shown ShortenList(IReadOnlyList<string> values, double room, Func<string, double> measure, Func<int, double> moreWidth)
+    {
+        var more = values.Count - 1;
+        var badge = moreWidth(more);
+        var first = CutMiddle(values[0], room - badge, measure);
+        return measure(first) + badge <= room ? new Shown(first, more) : new Shown(_ellipsis, 0);
+    }
+
+    /// <summary>
     /// Cuts a text in the middle with "…" so that it fits. A path keeps its first folder and its last name; a name with no separator
-    /// keeps its start and its end.
+    /// keeps its start and its end; with no room for even that, an ellipsis alone. It is never longer than the text.
     /// </summary>
     public static string CutMiddle(string text, double room, Func<string, double> measure)
     {
@@ -58,10 +69,10 @@ internal static class ValueShortening
             return head + _ellipsis + tail;
 
         var kept = text.Length - 1;
-        while(kept > 2 && measure(Join(text, kept)) > room)
+        while(kept > 0 && measure(Join(text, kept)) > room)
             kept--;
 
-        return Join(text, kept);
+        return kept == 0 ? _ellipsis : Join(text, kept);
     }
 
     private static string Join(string text, int kept)

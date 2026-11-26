@@ -419,6 +419,20 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public async Task NewAndDuplicateGoOnWhenARuleIdHasAVeryLongNumber()
+    {
+        var settings = SettingsText.Four.Replace("TEAM004", "TEAM99999999999999999999", StringComparison.Ordinal);
+        using var host = new RulesHost(settings);
+        await host.Loaded;
+
+        host.Model.NewRule();
+        Assert.Equal("TEAM004", host.Model.CurrentPage?.Id);
+
+        host.Open("TEAM001").DuplicateRuleCommand.Execute(null);
+        Assert.Equal("TEAM004", host.Model.CurrentPage?.Id);
+    }
+
+    [AvaloniaFact]
     public async Task SlowFileListingLeavesTeamRulesUsable()
     {
         using var gate = new ManualResetEventSlim();

@@ -21,6 +21,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 {
     private static readonly TimeSpan _undoTime = TimeSpan.FromSeconds(10);
 
+    private const int _longestCountedNumber = 15;
     private const string _customName = "Custom";
     private const string _customNote = "Written here, kept in commitfence.json";
     private const string _fileGroupName = ".editorconfig";
@@ -759,8 +760,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private string NextId()
     {
-        var numbers = _definitions.Select(rule => TeamId().Match(rule.Id)).Where(match => match.Success).ToList();
-        var highest = numbers.Count == 0 ? 0 : numbers.Max(match => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture));
+        // a number with more digits than this is not one the next id could follow, so it is left out
+        var numbers = _definitions.Select(rule => TeamId().Match(rule.Id)).Where(match => match.Success && match.Groups["number"].Length <= _longestCountedNumber).ToList();
+        var highest = numbers.Count == 0 ? 0 : numbers.Max(match => long.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture));
         var width = Math.Max(3, numbers.Count == 0 ? 3 : numbers.Max(match => match.Groups["number"].Value.Length));
 
         return "TEAM" + (highest + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');

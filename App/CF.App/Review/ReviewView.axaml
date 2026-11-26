@@ -358,9 +358,13 @@
                  so it is no way to review unstaged changes). The index
                  cannot be read: Open Doctor, then Try again filled. When the row is too narrow for the slot it takes its own row under the title. -->
             <Grid Name="StagedHead" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" MinHeight="44">
-              <Border Classes="badge idle" VerticalAlignment="Top" Margin="0,0,14,0">
-                <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border Classes="badge" Classes.idle="{Binding !Verdict.IsUnreadable}" Classes.refused="{Binding Verdict.IsUnreadable}" VerticalAlignment="Top" Margin="0,0,14,0">
+                <Panel>
+                  <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
+                              IsVisible="{Binding !Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <parts:Icon Data="{StaticResource i-alert}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
+                              IsVisible="{Binding Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Panel>
               </Border>
               <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Verdict.Heading}"/>
               <StackPanel Name="StagedActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0,0,0">

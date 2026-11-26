@@ -146,6 +146,12 @@ is incomplete and asks to be updated.
 what it can look at in each. A rule can also forbid something altogether, apply only to some paths, and carry a message
 and a reason. This repository's own `commitfence.json` holds the rules it is reviewed by.
 
+An editor can complete and check `commitfence.json` as you type it: its JSON Schema is at
+`https://commitfence.com/schema/commitfence.schema.json`. In VS Code, add this to your user or workspace settings:
+`"json.schemas": [ { "fileMatch": [ "commitfence.json" ], "url": "https://commitfence.com/schema/commitfence.schema.json" } ]`.
+Or put `"$schema": "https://commitfence.com/schema/commitfence.schema.json"` first in the file, which needs CommitFence
+1.0.0.7 or newer on every machine that reads it.
+
 ## Good to know
 
 - **It updates itself.** The app says when a new release is out, shows its notes and installs it on "Update now".

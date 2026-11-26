@@ -26,6 +26,9 @@ internal sealed class SettingsWriter
     public string Write(RuleSettings settings, string? featureVersion = null)
     {
         var parts = new List<string>();
+        if(settings.Schema != null)
+            parts.Add(_indent + "\"$schema\": " + JsonText.Quote(settings.Schema));
+
         var requires = featureVersion ?? settings.Requires;
         if(requires != null)
             parts.Add(_indent + "\"requires\": " + JsonText.Quote(requires));

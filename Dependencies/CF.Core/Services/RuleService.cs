@@ -203,7 +203,7 @@ public sealed class RuleService : IRuleService
 
     private RuleTryResult TryAfterChecking(string currentText, RuleSettings settings, IReadOnlyList<RuleDefinition> rules, RuleDefinition rule, string sourceText, string? fileName)
     {
-        _settingsSaver.CheckWouldSave(new RuleSettings(settings.Requires, rules, settings.Structure, settings.ConfiguredStrictness), NewlineOf(currentText));
+        _settingsSaver.CheckWouldSave(new RuleSettings(settings.Requires, rules, settings.Structure, settings.ConfiguredStrictness, settings.Schema), NewlineOf(currentText));
 
         return Try(rule, sourceText, fileName);
     }
@@ -271,7 +271,7 @@ public sealed class RuleService : IRuleService
 
     private void Save(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleDefinition> rules)
     {
-        _settingsSaver.Save(settingsPath, currentText, new RuleSettings(settings.Requires, rules, settings.Structure, settings.ConfiguredStrictness));
+        _settingsSaver.Save(settingsPath, currentText, new RuleSettings(settings.Requires, rules, settings.Structure, settings.ConfiguredStrictness, settings.Schema));
     }
 
     private static string NewlineOf(string text)

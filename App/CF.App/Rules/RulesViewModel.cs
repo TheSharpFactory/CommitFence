@@ -780,7 +780,17 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var highest = numbers.Count == 0 ? 0 : numbers.Max(match => long.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture));
         var width = Math.Max(3, numbers.Count == 0 ? 3 : numbers.Max(match => match.Groups["number"].Value.Length));
 
-        return "TEAM" + (highest + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
+        // an id that is left out of the count above, for its length, can still be the one that follows: no id is proposed twice
+        var taken = new HashSet<string>(_definitions.Select(rule => rule.Id), StringComparer.OrdinalIgnoreCase);
+        string next;
+        do
+        {
+            highest++;
+            next = "TEAM" + highest.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
+        }
+        while(taken.Contains(next));
+
+        return next;
     }
 
     private void ClearUnfinishedDraftBanner()

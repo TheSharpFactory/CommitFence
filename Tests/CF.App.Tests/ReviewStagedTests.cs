@@ -195,11 +195,13 @@ public sealed class ReviewStagedTests
         Assert.Equal(7, Assert.Single(finding.Lines, line => line.IsBreaking).DiskNumber);
         Assert.Equal("Pushed line 5, on disk line 7", Assert.Single(finding.Lines, line => line.IsBreaking).SpokenNumbers);
 
-        // a line that is no longer on disk has no second number
+        // a line not matched on disk has no second number, and is not said to be gone
         File.WriteAllText(path, "// one\n// two\nclass Gateway\n{\n    void Charge2()\n    {\n        Send();\n    }\n}\n");
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Null(Assert.Single(finding.Lines, line => line.Number == 3).DiskNumber);
+        var unmatched = Assert.Single(finding.Lines, line => line.Number == 3);
+        Assert.Null(unmatched.DiskNumber);
+        Assert.Equal("Pushed line 3, not matched on disk", unmatched.SpokenNumbers);
     }
 
     [AvaloniaFact]

@@ -185,8 +185,9 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// The number of a reviewed line on the copy on disk, or nothing when that line is no longer there. The code was found as one block,
-    /// so the lines around it move as it did; a line whose text is not where it should be is left without a number.
+    /// The number of a reviewed line on the copy on disk, or nothing when that line was not matched there. The code was found as one block,
+    /// so the lines around it move as it did; a line whose text is not where it should be is left without a number, because it may
+    /// have moved on its own as well as gone.
     /// </summary>
     private int? DiskNumberOf(int number)
     {

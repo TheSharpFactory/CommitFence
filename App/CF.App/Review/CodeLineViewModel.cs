@@ -22,7 +22,7 @@ internal sealed class CodeLineViewModel
     public bool TwoNumbers { get; init; }
 
     /// <summary>
-    /// The number of the line on the copy on disk; nothing for a line that is no longer there.
+    /// The number of the line on the copy on disk; nothing for a line that was not matched there (it may have moved or gone).
     /// </summary>
     public int? DiskNumber { get; init; }
 
@@ -43,7 +43,7 @@ internal sealed class CodeLineViewModel
     {
         get
         {
-            var onDisk = DiskNumber == null ? "no longer on disk" : $"on disk line {DiskNumber}";
+            var onDisk = DiskNumber == null ? "not matched on disk" : $"on disk line {DiskNumber}";
             return $"{NumberHead} line {Number}, {onDisk}";
         }
     }

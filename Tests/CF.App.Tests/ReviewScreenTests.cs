@@ -259,6 +259,27 @@ public sealed class ReviewScreenTests
     }
 
     [Fact]
+    public async Task NoPushAfterARunWithFindingsRetiresTheEarlierResult()
+    {
+        using var host = new ReviewHost();
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new[] { Samples.Finding("a.cs", 3, "TEAM001", Severity.Block) }, new[] { Samples.Reviewed("a.cs") });
+        await host.RunAsync();
+        Assert.True(host.Model.HasResult);
+        Assert.True(host.Model.CanCopyAll);
+
+        host.Review.PushScope = _ => PushScopeAnswer.None("This repository has no remote, so the branch main has nowhere to be pushed.", "main");
+        await host.RunAsync();
+
+        var model = host.Model;
+        Assert.Equal(VerdictKind.NoPush, model.Verdict.Kind);
+        Assert.False(model.HasResult);
+        Assert.False(model.CanCopyAll);
+        Assert.False(model.HasBlocking);
+        Assert.Empty(model.FileGroups);
+        Assert.DoesNotContain(model.Items, item => item is FileGroupViewModel or FindingViewModel);
+    }
+
+    [Fact]
     public async Task FindingShowsReviewedSource()
     {
         using var host = new ReviewHost();

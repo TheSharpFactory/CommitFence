@@ -1033,7 +1033,16 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         if(ran.Result == null)
         {
-            Verdict = ran.Scope == null ? before : NoPush(ran.Scope);
+            if(ran.Scope == null)
+            {
+                Verdict = before;
+                return;
+            }
+
+            // no push this time: the result of an earlier run is gone, as on a first run
+            Blank(false);
+            BlockingCount = 0;
+            Verdict = NoPush(ran.Scope);
             return;
         }
 

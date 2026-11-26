@@ -32,6 +32,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private const int _shortCommit = 7;
     private const string _stagedNothingBlocks = "No blocking findings in the staged changes";
     private const int _mostStagedFilesListed = 8;
+    private const string _noFileGroup = "(no file)";
     private const string _noFolderYet = "No folder reviewed yet";
     private const string _noFolderLead = "It is read as the last commit holds it, old findings included.";
 
@@ -1014,12 +1015,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         ChosenRule = null;
         ApplyRule();
+        RefreshPanelFiles();
     }
 
     private void ChooseRule(RuleRowViewModel row)
     {
         ChosenRule = ChosenRule == row.RuleId ? null : row.RuleId;
         ApplyRule();
+        RefreshPanelFiles();
     }
 
     private static VerdictViewModel Starting()
@@ -1315,8 +1318,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         SetFiles(groups);
         BuildFileLists(result, groups, ReviewKind.Push);
         BuildReasons(result);
-        FilesLine = groups.Count == 1 ? "1 file with findings" : $"{groups.Count} files with findings, most findings first";
-        Verdict = Describe(result, groups.Count);
+        FilesLine = FilesWithFindingsLine(FilesOf(groups));
+        Verdict = Describe(result, FilesOf(groups));
         BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
         HasResult = true;
         UpdateOpenAllText();
@@ -1335,8 +1338,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         SetFiles(groups);
         BuildFileLists(result, groups, ReviewKind.Staged);
         BuildReasons(result);
-        FilesLine = groups.Count == 1 ? "1 file with findings" : $"{groups.Count} files with findings, most findings first";
-        Verdict = DescribeStaged(result, groups.Count, staged);
+        FilesLine = FilesWithFindingsLine(FilesOf(groups));
+        Verdict = DescribeStaged(result, FilesOf(groups), staged);
         BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
         HasResult = true;
         UpdateOpenAllText();
@@ -1407,7 +1410,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string? onlyRule, ReviewKind kind)
     {
         var groups = new List<FileGroupViewModel>();
-        foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
+        foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? _noFileGroup, StringComparer.Ordinal))
         {
             var models = byFile.Where(finding => onlyRule == null || finding.RuleId == onlyRule)
                 .Select(finding => FindingModel(result, finding, byFile, rules[finding], kind)).ToList();
@@ -1495,16 +1498,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private void BuildFileLists(ReviewResult result, IReadOnlyList<FileGroupViewModel> groups, ReviewKind kind)
     {
-        var byPath = groups.ToDictionary(group => group.Path, StringComparer.Ordinal);
-        var failures = result.Coverage.Where(entry => entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
-            .GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
-        var paths = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What)
-            .Concat(byPath.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var files = paths.Select(path =>
-        {
-            byPath.TryGetValue(path, out var group);
-            return new PanelFileViewModel(path, group, ShowFile, failures.GetValueOrDefault(path));
-        }).ToList();
+        var paths = FilePaths(result);
+        var files = PanelRows(result, paths, groups);
 
         if(result.Outcome == ReviewOutcome.Clean && files.All(file => file.IsClean))
         {
@@ -1515,15 +1510,76 @@ internal sealed partial class ReviewViewModel : ObservableObject
         SetCleanPush([], string.Empty, null);
         var clean = files.Where(file => file.IsClean).Select(file => file.Path).ToList();
         var collapse = clean.Count > _cleanFilesNamed;
-        PanelFiles = files.Where(file => (!collapse || !file.IsClean) && (kind != ReviewKind.Folder || !file.HasFindings)).ToList();
+        SetPanelRows(files, paths.Count, groups, kind, collapse);
         PanelClean = collapse ? new CleanFilesViewModel(clean, paths.Count, kind, true) : null;
+    }
+
+    /// <summary>
+    /// The files of a review: those it covered and those with findings that name a path. A finding with no file belongs to the
+    /// findings alone.
+    /// </summary>
+    private static List<string> FilePaths(ReviewResult result)
+    {
+        return result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What)
+            .Concat(result.Findings.Where(finding => finding.File != null).Select(finding => finding.File!))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// One row per file. A file whose findings all belong to rules the list is not showing keeps its place, marked as such.
+    /// </summary>
+    private List<PanelFileViewModel> PanelRows(ReviewResult result, List<string> paths, IReadOnlyList<FileGroupViewModel> groups)
+    {
+        var byPath = groups.Where(group => group.Path != _noFileGroup).ToDictionary(group => group.Path, StringComparer.Ordinal);
+        var withFindings = result.Findings.Where(finding => finding.File != null).Select(finding => finding.File).ToHashSet(StringComparer.Ordinal);
+        var failures = result.Coverage.Where(entry => entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
+            .GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
+        return paths.Select(path =>
+        {
+            byPath.TryGetValue(path, out var group);
+            return new PanelFileViewModel(path, group, ShowFile, failures.GetValueOrDefault(path), group == null && withFindings.Contains(path));
+        }).ToList();
+    }
+
+    /// <summary>
+    /// The rows of the panel and its head. A folder review shows its files with findings in the main list, so the panel leaves
+    /// those out; the others stay, and the clean ones go into the disclosure when it has them.
+    /// </summary>
+    private void SetPanelRows(List<PanelFileViewModel> files, int total, IReadOnlyList<FileGroupViewModel> groups, ReviewKind kind, bool collapse)
+    {
+        PanelFiles = files.Where(file => (!collapse || !file.IsClean) && (kind != ReviewKind.Folder || !file.HasFindings)).ToList();
+        var withFindings = FilesOf(groups);
         PanelHead = kind switch
         {
-            ReviewKind.Staged => $"{paths.Count} staged, {groups.Count} with findings",
-            ReviewKind.Folder => $"{paths.Count} in this folder, {groups.Count} with findings",
-            ReviewKind.Push => $"{paths.Count} in this push, {groups.Count} with findings",
+            ReviewKind.Staged => $"{total} staged, {withFindings} with findings",
+            ReviewKind.Folder when ChosenRule != null => $"{total} in this folder, {withFindings} with findings of {ChosenRule}",
+            ReviewKind.Folder => $"{total} in this folder, {withFindings} with findings",
+            ReviewKind.Push => $"{total} in this push, {withFindings} with findings",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
+    }
+
+    /// <summary>
+    /// Puts the panel of a folder review in step with the rule chosen: every file stays listed, here or in the main list.
+    /// </summary>
+    private void RefreshPanelFiles()
+    {
+        if(_result == null)
+            return;
+
+        var paths = FilePaths(_result);
+        var files = PanelRows(_result, paths, FileGroups);
+        SetPanelRows(files, paths.Count, FileGroups, ReviewKind.Folder, PanelClean != null);
+    }
+
+    private static int FilesOf(IReadOnlyList<FileGroupViewModel> groups)
+    {
+        return groups.Count(group => group.Path != _noFileGroup);
+    }
+
+    private static string FilesWithFindingsLine(int files)
+    {
+        return files == 1 ? "1 file with findings" : $"{files} files with findings, most findings first";
     }
 
     /// <summary>
@@ -1592,11 +1648,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         ShowAllText = $"Show all {total}";
         RulesHead = ChosenRule == null ? (RuleRows.Count == 1 ? "1 rule has findings" : $"{RuleRows.Count} rules have findings") : $"1 of {RuleRows.Count} rules shown";
         if(ChosenRule == null)
-            FilesLine = groups.Count == 1 ? "1 file with findings" : $"{groups.Count} files with findings, most findings first";
+            FilesLine = FilesWithFindingsLine(FilesOf(groups));
         else
-            FilesLine = $"{groups.Count} {(groups.Count == 1 ? "file" : "files")} with findings of {ChosenRule}, most findings first";
+            FilesLine = $"{FilesOf(groups)} {(FilesOf(groups) == 1 ? "file" : "files")} with findings of {ChosenRule}, most findings first";
 
-        Verdict = DescribeFolder(_result, groups.Count);
+        Verdict = DescribeFolder(_result, FilesOf(groups));
     }
 
     private void ShowFile(FileGroupViewModel group)

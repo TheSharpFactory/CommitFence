@@ -608,6 +608,64 @@ public sealed class ReviewScreenTests
         Assert.True(model.PanelFiles.Single(row => row.Path == "src/Skipped.cs").IsNotReviewed);
     }
 
+    [Fact]
+    public async Task ChoosingARuleKeepsEveryFileOfTheFolderListedOnce()
+    {
+        using var host = new ReviewHost();
+        var model = host.Model;
+        model.SelectedChoice = model.Choices[2];
+        var clean = Enumerable.Range(1, 10).Select(index => $"src/Clean{index:D2}.cs").ToList();
+        var coverage = clean.Prepend("src/b.cs").Prepend("src/a.cs").Select(Samples.Reviewed).ToList();
+        var findings = new[]
+        {
+            Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block),
+            Samples.Finding("src/a.cs", 9, "TEAM002", Severity.Warn),
+            Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn)
+        };
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, coverage);
+        await host.RunAsync();
+
+        model.RuleRows.Single(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
+
+        var listed = model.FileGroups.Select(group => group.Path)
+            .Concat(model.PanelFiles.Select(row => row.Path))
+            .Concat(model.PanelClean!.Rows.Select(row => row.Path)).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(coverage.Select(entry => entry.What).Order(StringComparer.Ordinal), listed);
+        var other = Assert.Single(model.PanelFiles);
+        Assert.Equal("src/b.cs", other.Path);
+        Assert.False(other.IsClean);
+        Assert.False(other.IsNotReviewed);
+        Assert.Equal("12 in this folder, 1 with findings of TEAM001", model.PanelHead);
+        Assert.Equal("All 12 files of the folder are listed: 2 above, 10 here.", model.PanelClean.Summary.Text);
+
+        model.ClearRuleCommand.Execute(null);
+
+        Assert.Empty(model.PanelFiles);
+        Assert.Equal("12 in this folder, 2 with findings", model.PanelHead);
+    }
+
+    [Theory]
+    [InlineData(0, "2 in this push, 1 with findings", new[] { "src/a.cs", "src/b.cs" })]
+    [InlineData(1, "2 staged, 1 with findings", new[] { "src/a.cs", "src/b.cs" })]
+    [InlineData(2, "2 in this folder, 1 with findings", new[] { "src/b.cs" })]
+    public async Task AFindingWithNoFileIsNotCountedOrListedAsAFile(int choice, string head, string[] panelPaths)
+    {
+        using var host = new ReviewHost();
+        var model = host.Model;
+        model.SelectedChoice = model.Choices[choice];
+        var noFile = new Finding("CS0246", FindingSource.Compiler, Severity.Block, "csharp", null, null, null, null, null, "The type could not be found.", null, null);
+        var findings = new[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), noFile };
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, [Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs")]);
+
+        await host.RunAsync();
+
+        Assert.Equal(2, model.FileGroups.Count);
+        Assert.Contains(model.FileGroups, group => group.Findings.Any(finding => finding.RuleId == "CS0246"));
+        Assert.Equal(panelPaths, model.PanelFiles.Select(row => row.Path));
+        Assert.Equal(head, model.PanelHead);
+        Assert.Equal("1 file with findings", model.FilesLine);
+    }
+
     [AvaloniaFact]
     public async Task CleanFilesDisclosureKeepsAndRestoresKeyboardFocus()
     {

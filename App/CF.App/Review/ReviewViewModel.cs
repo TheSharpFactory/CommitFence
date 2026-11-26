@@ -1102,13 +1102,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<string, RuleInfo> rules, string? onlyRule, bool isFolder)
     {
         var groups = new List<FileGroupViewModel>();
-        var session = _fixSessions.GetOrCreateValue(result);
         foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
             var models = byFile.Where(finding => onlyRule == null || finding.RuleId == onlyRule)
                 .Select(finding => FindingModel(result, finding, byFile, rules[finding.RuleId], isFolder)).ToList();
             if(models.Count > 0)
-                groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen) { FixedCount = session.FixedCountFor(byFile.Key) });
+                groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
         }
 
         return groups.OrderByDescending(group => group.Total).ThenBy(group => group.Path, StringComparer.Ordinal).ToList();
@@ -1141,7 +1140,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             _fixedFindings += covered;
             AppliedFixes++;
             foreach(var group in FileGroups)
-                group.FixedCount = session.FixedCountFor(group.Path);
+                group.RefreshFixedCount();
 
             FocusNextFinding(completed);
         };

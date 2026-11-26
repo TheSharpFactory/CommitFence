@@ -8,6 +8,7 @@ using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Cli.Commands;
 using CF.Core.Changes;
+using CF.Core.Findings;
 using CF.Core.Review;
 using Xunit;
 
@@ -109,5 +110,38 @@ public sealed class FixReviewTests
         Assert.Contains("0 blocking, 2 warning, 2 fixed", panelFile.SpokenName, StringComparison.Ordinal);
         Assert.Equal(2, fixture.Previews);
         Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
+    }
+
+    [AvaloniaFact]
+    public async Task ApplyMarksOnlyItsTreeAndFileCountsFollowTheRuleFilter()
+    {
+        using var scratch = new TestFolder();
+        var fixture = new FixReviewFixture(scratch.Path);
+        using var shell = new ShellHost(fileRules: FixReviewFixture.FileRules, fixes: fixture, parentFolder: scratch.Path);
+        shell.Review.Result = _ => fixture.Result(multipleTrees: true);
+        File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+        var review = shell.Model.Review;
+        review.SelectedChoice = review.Choices[1];
+        await review.RunCommand.ExecuteAsync(null);
+        review.RuleRows.Single(rule => rule.RuleId == "IDE0011").ChooseCommand.Execute(null);
+        var group = Assert.Single(review.FileGroups);
+        var fixable = group.Findings.Single(finding => finding.Line == 8);
+        fixable.IsOpen = true;
+        await fixable.Preparation!;
+        await fixable.ApplyFixCommand.ExecuteAsync(null);
+
+        Assert.Same(fixable, Assert.Single(group.Findings, finding => finding.IsFixed));
+        Assert.All(group.Findings.Where(finding => finding != fixable), finding => Assert.True(finding.FileChanged));
+        Assert.Equal("1 blocking, 1 warning, 1 fixed", group.SpokenCounts);
+        Assert.Contains("covering 1 finding", review.AppliedFixesText, StringComparison.Ordinal);
+
+        review.RuleRows.Single(rule => rule.RuleId == "IDE0055").ChooseCommand.Execute(null);
+        group = Assert.Single(review.FileGroups);
+        Assert.True(Assert.Single(group.Findings).FileChanged);
+        Assert.Equal(0, group.FixedCount);
+        Assert.Equal("0 blocking, 1 warning", group.SpokenCounts);
+
+        review.ClearRuleCommand.Execute(null);
+        Assert.Equal("1 blocking, 3 warning, 1 fixed", Assert.Single(review.FileGroups).SpokenCounts);
     }
 }

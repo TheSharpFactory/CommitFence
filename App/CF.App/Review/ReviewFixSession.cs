@@ -23,11 +23,6 @@ internal sealed class ReviewFixSession
         return covered.Count;
     }
 
-    public int FixedCountFor(string file)
-    {
-        return _applied.TryGetValue(file, out var covered) ? covered.Count : 0;
-    }
-
     public void UpdateFinding(Finding finding, FindingViewModel model)
     {
         if(finding.File != null && _applied.TryGetValue(finding.File, out var covered))

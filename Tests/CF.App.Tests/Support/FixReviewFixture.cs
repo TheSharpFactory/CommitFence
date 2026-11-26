@@ -117,17 +117,20 @@ internal sealed class FixReviewFixture : IFixService
         var second = Samples.Finding(Source, 8, "IDE0011", Severity.Warn, "Add braces to this if statement.", FindingSource.EditorConfig);
         var formatting = Samples.Finding(Source, 4, "IDE0055", Severity.Warn, "Fix the spacing around this declaration.", FindingSource.EditorConfig);
         var team = Samples.Finding(Source, 4, "TEAM002", Severity.Warn, "A method needs a documentation comment.");
+        var findings = new List<Finding> { first, second, formatting, team };
         var run = new ReviewRun { Tree = "tree" };
-        run.AddFindings([first, second, formatting, team]);
+        run.AddFindings(findings);
         run.ApplyPolicies(Strictness.Standard);
         if(multipleTrees)
         {
+            var other = Samples.Finding(Source, 10, "IDE0011", Severity.Warn, "Add braces on the other ref.", FindingSource.EditorConfig);
+            findings.Add(other);
             run.Tree = "other tree";
-            run.AddFindings([first]);
+            run.AddFindings([first, other]);
             run.ApplyPolicies(Strictness.Standard);
         }
 
-        return new ReviewResult(ReviewOutcome.Blocked, [first, second, formatting, team], [Samples.Reviewed(Source)], [], string.Empty, TimeSpan.FromSeconds(1),
+        return new ReviewResult(ReviewOutcome.Blocked, findings, [Samples.Reviewed(Source)], [], string.Empty, TimeSpan.FromSeconds(1),
             new Dictionary<string, string> { [Source] = _before })
         {
             Repository = _repository,

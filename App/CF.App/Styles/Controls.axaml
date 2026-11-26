@@ -125,6 +125,19 @@
     <Setter Property="BorderBrush" Value="{DynamicResource line}"/>
     <Setter Property="Foreground" Value="{DynamicResource ink-disabled}"/>
   </Style>
+  <Style Selector="Button.cf.busy">
+    <Setter Property="Cursor" Value="Wait"/>
+  </Style>
+  <Style Selector="Button.cf.main.busy">
+    <Setter Property="Background" Value="{DynamicResource solid}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource solid}"/>
+  </Style>
+  <Style Selector="Button.cf.outlined.busy">
+    <Setter Property="Background" Value="{DynamicResource page}"/>
+  </Style>
+  <Style Selector="Button.cf.busy /template/ Panel#Root">
+    <Setter Property="RenderTransform" Value="scale(1)"/>
+  </Style>
 
   <Style Selector="Button.cf.small /template/ parts|FocusRing#Ring">
     <Setter Property="ControlRadius" Value="8"/>

@@ -291,15 +291,15 @@
               </StackPanel>
             </Border>
           </Popup>
-          <Button Name="RunButton" Grid.Column="6" Classes="cf" IsVisible="{Binding ShowsBarRun}" Classes.main="{Binding RunIsMain}" Classes.outlined="{Binding RunIsSecond}"
-                  Command="{Binding RunCommand}" AutomationProperties.Name="{Binding RunText}">
+          <parts:BusyButton Name="RunButton" Grid.Column="6" Classes="cf" IsVisible="{Binding ShowsBarRun}" Classes.main="{Binding RunIsMain}" Classes.outlined="{Binding RunIsSecond}"
+                            IsBusy="{Binding IsBusy}" Command="{Binding RunCommand}" AutomationProperties.Name="{Binding RunName}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <parts:Icon Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"
                           IsVisible="{Binding RunShowsIcon}"/>
-              <parts:TurningRing Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>
+              <parts:TurningRing Classes="button-ring" Classes.on-solid="{Binding RunIsMain}" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>
               <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding RunText}"/>
             </StackPanel>
-          </Button>
+          </parts:BusyButton>
         </Grid>
       </Border>
     </Border>
@@ -314,7 +314,7 @@
         <TextBlock Theme="{StaticResource type-verdict}" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding Verdict.Heading}"/>
         <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
                    IsVisible="{Binding Verdict.HasLead}" AutomationProperties.Name="{Binding Verdict.Lead}">
-          <Run Text="{Binding Verdict.LeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="16" Foreground="{DynamicResource ink}" Text="{Binding Verdict.LeadCode}"/><Run Text="{Binding Verdict.LeadAfter}"/>
+          <Run Text="{Binding Verdict.LeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="16" Foreground="{DynamicResource ink}" Text="{Binding Verdict.LeadCode, Converter={x:Static parts:PathBreaks.Display}}"/><Run Text="{Binding Verdict.LeadAfter}"/>
         </TextBlock>
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,16,0,0" IsVisible="{Binding Verdict.HasContentLine}">
           <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
@@ -331,13 +331,14 @@
           </StackPanel>
           <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" IsVisible="{Binding HasNoRuleOn}" Text="No rule is on."/>
         </StackPanel>
-        <Button Name="BlockRunButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding Verdict.HasButton}"
-                Command="{Binding RunCommand}" AutomationProperties.Name="Review now">
+        <parts:BusyButton Name="BlockRunButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsBlockRun}"
+                          IsBusy="{Binding IsBusy}" Command="{Binding RunCommand}" AutomationProperties.Name="{Binding RunName}">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <parts:Icon Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-            <TextBlock Theme="{StaticResource type-body-strong}" Text="Review now"/>
+            <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+            <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>
+            <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding RunText}"/>
           </StackPanel>
-        </Button>
+        </parts:BusyButton>
       </StackPanel>
     </Panel>
 

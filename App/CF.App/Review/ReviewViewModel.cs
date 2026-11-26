@@ -58,10 +58,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private string _resultLabel = string.Empty;
     private bool _startsOpen;
     private bool _running;
+    private bool _busyInEmptyBlock;
+    private bool _busyRunIsMain;
     private int _generation;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
+    [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(ShowsBlockRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
     public partial VerdictViewModel Verdict { get; set; }
 
     private int _fixedFindings;
@@ -90,11 +92,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// The staged files are not the ones the review of the staged changes read: the run button says "Review now" and a line says so.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ResultMatches), nameof(RunText), nameof(RunIsMain), nameof(RunIsSecond), nameof(RunShowsIcon), nameof(ShowsStagedChanged))]
+    [NotifyPropertyChangedFor(nameof(ResultMatches), nameof(RunText), nameof(RunName), nameof(RunIsMain), nameof(RunIsSecond), nameof(RunShowsIcon), nameof(ShowsStagedChanged))]
     public partial bool StagedChanged { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RunText), nameof(CanRun), nameof(RunShowsIcon))]
+    [NotifyPropertyChangedFor(nameof(RunText), nameof(RunName), nameof(CanRun), nameof(RunShowsIcon), nameof(RunIsMain), nameof(RunIsSecond), nameof(ShowsEmptyBlock), nameof(ShowsBarRun), nameof(ShowsBlockRun))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -170,7 +172,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial bool PanelShown { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFolderChosen), nameof(HasPanel), nameof(HasRulePanel), nameof(RunText), nameof(RunIsMain), nameof(RunIsSecond), nameof(RunShowsIcon))]
+    [NotifyPropertyChangedFor(nameof(IsFolderChosen), nameof(HasPanel), nameof(HasRulePanel), nameof(RunText), nameof(RunName), nameof(RunIsMain), nameof(RunIsSecond), nameof(RunShowsIcon))]
     public partial ReviewChoiceViewModel SelectedChoice { get; set; }
 
     [ObservableProperty]
@@ -342,6 +344,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
     }
 
+    public string RunName { get { return IsBusy ? "Reviewing, busy" : RunText; } }
+
     /// <summary>
     /// "Review now" keeps its shield; "Review again", the second button, has its words alone.
     /// </summary>
@@ -360,7 +364,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return !ResultMatches || Verdict.IsIncomplete;
+            return IsBusy ? _busyRunIsMain : !ResultMatches || Verdict.IsIncomplete;
         }
     }
 
@@ -379,7 +383,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return Verdict.Kind is VerdictKind.NoReview or VerdictKind.NoPush or VerdictKind.NoRepository or VerdictKind.StagedReady or VerdictKind.NothingStaged && !HasBanner;
+            return IsBusy && _busyInEmptyBlock
+                || Verdict.Kind is VerdictKind.NoReview or VerdictKind.NoPush or VerdictKind.NoRepository or VerdictKind.StagedReady or VerdictKind.NothingStaged && !HasBanner;
         }
     }
 
@@ -390,9 +395,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return !(ShowsEmptyBlock && Verdict.Kind is VerdictKind.NoReview or VerdictKind.StagedReady or VerdictKind.NothingStaged);
+            return !(IsBusy && _busyInEmptyBlock)
+                && !(ShowsEmptyBlock && Verdict.Kind is VerdictKind.NoReview or VerdictKind.StagedReady or VerdictKind.NothingStaged);
         }
     }
+
+    public bool ShowsBlockRun { get { return Verdict.HasButton || (IsBusy && _busyInEmptyBlock); } }
 
     public bool HasReasons
     {
@@ -778,12 +786,19 @@ internal sealed partial class ReviewViewModel : ObservableObject
         OnPropertyChanged(nameof(RunShowsIcon));
     }
 
-    [RelayCommand(CanExecute = nameof(CanRun))]
+    private bool CanUseRunButton()
+    {
+        return IsBusy || CanRun;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseRunButton), AllowConcurrentExecutions = true)]
     private async Task RunAsync()
     {
-        if(_running)
+        if(_running || !CanRun)
             return;
 
+        _busyInEmptyBlock = ShowsEmptyBlock && Verdict.HasButton;
+        _busyRunIsMain = _busyInEmptyBlock || RunIsMain;
         _running = true;
         _fixedFindings = 0;
         AppliedFixes = 0;

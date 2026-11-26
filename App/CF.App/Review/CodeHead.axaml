@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:CF.App.Review"
+             xmlns:parts="using:CF.App.Parts"
+             x:Class="CF.App.Review.CodeHead"
+             x:ClassModifier="internal"
+             x:DataType="review:FindingViewModel">
+
+  <!-- The head of a finding's code: which version the lines are, and the way to open the file at the line; when the copy on disk
+       is not the reviewed one, it says so beside the action. The first row inside the box: at least 40 high, a hairline under it. -->
+  <Border IsVisible="{Binding HasCodeHead}" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}"
+          BorderThickness="0,0,0,1" MinHeight="40" Padding="12,6,6,6">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+        <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" IsVisible="{Binding !HasCopyNote}">
+          <Run Text="{Binding HeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Foreground="{DynamicResource ink}" Text="{Binding HeadCode}"/>
+        </TextBlock>
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasCopyNote}" AutomationProperties.Name="{Binding CopyNote}">
+          <parts:Icon Data="{StaticResource i-info}" Width="14" Height="14" Stroke="{DynamicResource ink-2}" VerticalAlignment="Top" Margin="0,3,0,0"/>
+          <TextBlock Theme="{StaticResource type-meta}" FontWeight="500" TextWrapping="Wrap" MaxWidth="560">
+            <Run Text="{Binding CopyNoteBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Text="{Binding CopyNoteCode}"/><Run Text="{Binding CopyNoteAfter}"/>
+          </TextBlock>
+        </StackPanel>
+      </StackPanel>
+      <Button Grid.Column="1" Classes="cf outlined small" VerticalAlignment="Top" Command="{Binding OpenSourceCommand}"
+              ToolTip.Tip="{Binding OpenSourceTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding OpenSourceSpokenName}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
+          <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding OpenSourceText}"/>
+        </StackPanel>
+      </Button>
+    </Grid>
+  </Border>
+
+</UserControl>

@@ -34,6 +34,12 @@ public interface IReviewService
     /// </summary>
     PushScopeAnswer FindPushScope(string folder);
 
+    /// <summary>
+    /// Tells what the index holds now: which files are staged, how many have changes that are not staged. A review of the staged
+    /// changes is <see cref="ReviewChanges" /> with <see cref="ReviewScope.ForStaged" />.
+    /// </summary>
+    StagedAnswer FindStaged(string folder);
+
     /// <summary>Finds what a push of the named local branch would send, without checking it out.</summary>
     PushScopeAnswer FindPushScope(string folder, string branch);
 }

@@ -1,0 +1,267 @@
+using System.Globalization;
+using CF.Core.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace CF.App.Rules.Page;
+
+/// <summary>
+/// One path of the within clause: the token with its pattern, and the picker it opens to type the pattern, with what the pattern
+/// names in the repository as it is typed. A path that is new has no pattern until the picker keeps one.
+/// </summary>
+internal sealed partial class PathPieceViewModel : ObservableObject
+{
+    private const int _filesListed = 5;
+
+    private readonly RulePageViewModel _page;
+
+    [ObservableProperty]
+    public partial string Pattern { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowsOr { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string FieldText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string? Problem { get; set; }
+
+    [ObservableProperty]
+    public partial string MatchesBefore { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string MatchesCount { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string MatchesAfter { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<PathFileLine> FilesShown { get; set; } = new List<PathFileLine>();
+
+    [ObservableProperty]
+    public partial string MoreText { get; set; } = string.Empty;
+
+    public PathPieceViewModel(RulePageViewModel page, string pattern)
+    {
+        _page = page;
+        Pattern = pattern;
+    }
+
+    public bool IsNew
+    {
+        get { return Pattern.Length == 0; }
+    }
+
+    /// <summary>
+    /// A pattern written by hand in the settings file that the picker would refuse.
+    /// </summary>
+    public bool IsInvalid
+    {
+        get { return Pattern.Length > 0 && PathPattern.Problem(Pattern, _page.RepositoryName) != null; }
+    }
+
+    public string InvalidText
+    {
+        get { return PathPattern.Problem(Pattern, _page.RepositoryName) ?? string.Empty; }
+    }
+
+    public string TokenText
+    {
+        get { return IsNew ? "type a path" : PathFileLine.Breakable(Pattern); }
+    }
+
+    public string SpokenName
+    {
+        get { return IsNew ? "Files: not typed yet. Type a path" : $"Files: {Pattern}"; }
+    }
+
+    public string RemoveSpokenName
+    {
+        get { return IsNew ? "Remove the path" : $"Remove the path {Pattern}"; }
+    }
+
+    public string FieldSpokenName
+    {
+        get { return $"Path, from the root of {_page.RepositoryName}"; }
+    }
+
+    public string RepositoryName
+    {
+        get { return _page.RepositoryName; }
+    }
+
+    public bool HasProblem
+    {
+        get { return Problem != null; }
+    }
+
+    public bool ShowsMatches
+    {
+        get { return Problem == null; }
+    }
+
+    public bool HasFiles
+    {
+        get { return FilesShown.Count > 0; }
+    }
+
+    public bool HasMore
+    {
+        get { return MoreText.Length > 0; }
+    }
+
+    public bool HasCount
+    {
+        get { return MatchesCount.Length > 0; }
+    }
+
+    /// <summary>
+    /// Opens the picker with the field holding the pattern, or the character that was typed on the token.
+    /// </summary>
+    public void Open(string? typed = null)
+    {
+        FieldText = typed ?? Pattern;
+        Refresh();
+        IsOpen = true;
+    }
+
+    /// <summary>
+    /// Keeps the pattern of the field and closes. An empty field removes the path. A pattern that is refused keeps nothing and
+    /// the picker stays open with its reason. Returns whether the picker closed.
+    /// </summary>
+    public bool Commit()
+    {
+        var typed = FieldText.Trim();
+        if(typed.Length == 0)
+        {
+            IsOpen = false;
+            _page.RemovePath(this);
+            return true;
+        }
+
+        if(PathPattern.Problem(typed, _page.RepositoryName) != null)
+        {
+            Refresh();
+            return false;
+        }
+
+        var changed = typed != Pattern;
+        Pattern = typed;
+        IsOpen = false;
+        if(changed)
+            _page.PathsChanged();
+
+        return true;
+    }
+
+    /// <summary>
+    /// Closes with no change. A path that was just added and has no pattern goes again.
+    /// </summary>
+    public void Cancel()
+    {
+        IsOpen = false;
+        if(IsNew)
+            _page.RemovePath(this);
+    }
+
+    public void RefreshWords()
+    {
+        OnPropertyChanged(nameof(IsInvalid));
+        OnPropertyChanged(nameof(InvalidText));
+    }
+
+    partial void OnPatternChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsNew));
+        OnPropertyChanged(nameof(TokenText));
+        OnPropertyChanged(nameof(SpokenName));
+        OnPropertyChanged(nameof(RemoveSpokenName));
+        RefreshWords();
+    }
+
+    partial void OnFieldTextChanged(string value)
+    {
+        Refresh();
+    }
+
+    partial void OnProblemChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasProblem));
+        OnPropertyChanged(nameof(ShowsMatches));
+    }
+
+    partial void OnFilesShownChanged(IReadOnlyList<PathFileLine> value)
+    {
+        OnPropertyChanged(nameof(HasFiles));
+    }
+
+    partial void OnMoreTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasMore));
+    }
+
+    partial void OnMatchesCountChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasCount));
+    }
+
+    [RelayCommand]
+    private void OpenPicker()
+    {
+        Open();
+    }
+
+    [RelayCommand]
+    private void Remove()
+    {
+        _page.RemovePath(this);
+    }
+
+    private void Refresh()
+    {
+        var typed = FieldText.Trim();
+        Problem = typed.Length == 0 ? null : PathPattern.Problem(typed, _page.RepositoryName);
+        if(typed.Length == 0 || Problem != null)
+        {
+            ShowNothing();
+            return;
+        }
+
+        var matches = _page.FindPathFiles(typed);
+        if(matches == null || matches.Count == 0)
+            ShowNoFiles();
+        else
+            ShowFiles(matches);
+    }
+
+    private void ShowNothing()
+    {
+        MatchesBefore = string.Empty;
+        MatchesCount = string.Empty;
+        MatchesAfter = string.Empty;
+        FilesShown = new List<PathFileLine>();
+        MoreText = string.Empty;
+    }
+
+    private void ShowNoFiles()
+    {
+        MatchesBefore = $"Matches no {_page.LanguageText} file in {_page.RepositoryName} now.";
+        MatchesCount = string.Empty;
+        MatchesAfter = string.Empty;
+        FilesShown = new List<PathFileLine>();
+        MoreText = string.Empty;
+    }
+
+    private void ShowFiles(PathMatches matches)
+    {
+        MatchesBefore = "Matches ";
+        MatchesCount = matches.Count.ToString(CultureInfo.InvariantCulture);
+        MatchesAfter = matches.Count == 1 ? $" {_page.LanguageText} file" : $" {_page.LanguageText} files";
+        FilesShown = matches.Files.Take(_filesListed).Select(path => new PathFileLine(path)).ToList();
+        MoreText = matches.Count > _filesListed ? $"and {(matches.Count - _filesListed).ToString(CultureInfo.InvariantCulture)} more" : string.Empty;
+    }
+}

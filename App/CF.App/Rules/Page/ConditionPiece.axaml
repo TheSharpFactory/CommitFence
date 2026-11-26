@@ -10,14 +10,14 @@
   <!-- One condition of the sentence, one piece that never breaks: two tokens joined (the property, then the comparison and its
        value), 2 apart, with the corners between them 3; the remove button, 4 after; then "and" when another condition
        follows. The require clause draws the same piece with no remove button. -->
-  <StackPanel Orientation="Horizontal" Spacing="4" Height="36">
+  <StackPanel Orientation="Horizontal" Spacing="4" MinHeight="36">
 
     <StackPanel Orientation="Horizontal" Spacing="2">
 
       <Panel>
-        <Button Name="PropertyButton" Classes="token start" Classes.where="{Binding IsWhereClause}"
+        <Button Name="PropertyButton" Classes="token start" VerticalAlignment="Top" Classes.where="{Binding IsWhereClause}"
                 Classes.req="{Binding !IsWhereClause}" Classes.empty="{Binding IsEmpty}"
-                Classes.invalid="{Binding IsInvalid}" Classes.open="{Binding PropertyPicker.IsOpen}"
+                Classes.invalid="{Binding ShowsInvalid}" Classes.open="{Binding PropertyPicker.IsOpen}"
                 Command="{Binding ChoosePropertyCommand}" ToolTip.Tip="{Binding PropertyTip}"
                 AutomationProperties.Name="{Binding PropertySpokenName}">
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -33,16 +33,17 @@
       </Panel>
 
       <Panel IsVisible="{Binding IsNotEmpty}">
-        <Button Name="ComparisonButton" Classes="token end comparison" Classes.where="{Binding IsWhereClause}"
-                Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding IsInvalid}"
+        <Button Name="ComparisonButton" Classes="token end comparison wraps" Classes.where="{Binding IsWhereClause}"
+                Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding ShowsInvalid}"
                 Classes.open="{Binding ComparisonPicker.IsOpen}" IsEnabled="{Binding CanEditComparison}" Command="{Binding ChooseComparisonCommand}"
                 ToolTip.Tip="Comparison and value" AutomationProperties.Name="{Binding ComparisonSpokenName}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Classes="comparison-word" Theme="{StaticResource type-token}" Text="{Binding ComparisonWord}"/>
-            <TextBlock Theme="{StaticResource type-token}" Text="{Binding ValueText}"/>
-            <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
-                        Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center"/>
-          </StackPanel>
+          <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6">
+            <TextBlock Name="Words" Theme="{StaticResource type-token}" TextWrapping="Wrap" MaxWidth="400" VerticalAlignment="Top">
+              <Run FontWeight="Normal" Text="{Binding ComparisonWord}"/><Run Text=" "/><Run FontFamily="{StaticResource code-font}" FontSize="18" Text="{Binding CodeValueText}"/><Run Text="{Binding PlainValueText}"/>
+            </TextBlock>
+            <parts:Icon Grid.Column="1" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
+                        Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
+          </Grid>
         </Button>
         <Popup IsOpen="{Binding ComparisonPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #ComparisonButton}"
                Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True" ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
@@ -52,14 +53,14 @@
 
     </StackPanel>
 
-    <Button Classes="remove" IsVisible="{Binding CanRemove}" Command="{Binding RemoveCommand}"
-            ToolTip.Tip="Remove this condition" AutomationProperties.Name="{Binding RemoveSpokenName}">
+    <Button Classes="remove" VerticalAlignment="Bottom" IsVisible="{Binding CanRemove}" Command="{Binding RemoveCommand}"
+            ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveSpokenName}">
       <parts:Icon Data="{StaticResource i-x}" Width="14" Height="14" StrokeThickness="1.8"
                   Stroke="{Binding $parent[Button].Foreground}"/>
     </Button>
 
     <TextBlock IsVisible="{Binding ShowsAnd}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
-               VerticalAlignment="Center" Text="and"/>
+               VerticalAlignment="Bottom" Text="and"/>
 
   </StackPanel>
 

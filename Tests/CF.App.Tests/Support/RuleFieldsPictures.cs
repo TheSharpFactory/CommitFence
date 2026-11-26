@@ -1,0 +1,244 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Styling;
+using CF.App.Rules;
+using CF.App.Rules.Page;
+using CF.App.Shell;
+using CF.Core.Changes;
+using CF.Core.Findings;
+using CF.Core.Review;
+using CF.Core.Rules;
+
+namespace CF.App.Tests.Support;
+
+/// <summary>
+/// The rule page with where it applies, what a finding says, several requirements and the comparisons, and Review of the staged
+/// changes with the way from a finding's code to the file.
+/// </summary>
+internal static class RuleFieldsPictures
+{
+    private const string _commit = "4f2a91c";
+
+    private const string _rule = """
+        {
+            "rules": [
+                {
+                    "id": "TEAM001", "language": "csharp", "for": "if-statement", "severity": "block",
+                    "title": "No braces around a single-line if",
+                    "where": { "statementsInBody": 1, "bodyFitsOnOneLine": true },
+                    "require": { "braces": false }
+                },
+                {
+                    "id": "TEAM005", "language": "csharp", "for": "method", "severity": "block",
+                    "title": "Short, documented async methods",
+                    "paths": ["src/Billing/**", "src/Payments/**"],
+                    "where": { "name": { "matches": "*Async" }, "declaredAccess": "public" },
+                    "require": { "documentationPresent": true, "lines": { "atMost": 40 } },
+                    "message": "A public async method in Billing is documented and at most 40 lines long.",
+                    "why": "These methods talk to the payment provider. When a payment fails at night, whoever is on call has to read them fast, so each one says what it does and fits on one screen."
+                }
+            ]
+        }
+        """;
+
+    private static readonly string[] _payments =
+    [
+        "src/Payments/CardCharge.cs", "src/Payments/PaymentRetry.cs", "src/Payments/PaymentStatus.cs", "src/Payments/Refunds/RefundQueue.cs",
+        "src/Payments/Refunds/RefundRequest.cs", "src/Payments/Refunds/RefundStatus.cs", "src/Payments/Webhooks/WebhookReader.cs",
+        "src/Payments/Webhooks/WebhookSigner.cs", "src/Payments/Webhooks/WebhookRetry.cs"
+    ];
+
+    public static async Task SaveAsync(string folder, string theme)
+    {
+        await SaveRulesAsync(folder, theme);
+        await SaveReviewAsync(folder, theme);
+    }
+
+    private static async Task SaveRulesAsync(string folder, string theme)
+    {
+        using var shell = new ShellHost(_rule);
+        shell.Languages.Tracked = _payments;
+        var window = new MainWindow
+        {
+            DataContext = shell.Model,
+            Width = 1440,
+            Height = 900,
+            RequestedThemeVariant = ThemeVariant.Dark
+        };
+        using var host = new ViewHost(window);
+        var rules = shell.Model.Rules;
+        shell.Model.ShowRules();
+        host.Pump();
+
+        rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
+        host.Pump();
+        host.Save(folder, $"rules-empty-{theme}-1440.png");
+
+        rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+        var page = rules.CurrentPage!;
+        host.Pump();
+        host.Save(folder, $"rules-fields-{theme}-1440.png");
+
+        var payments = page.Paths[1];
+        payments.Open();
+        host.Pump();
+        host.Save(folder, $"rules-pathedit-{theme}-1440.png");
+        payments.FieldText = "C:\\invoicing\\src\\Payments";
+        host.Pump();
+        host.Save(folder, $"rules-pathbad-{theme}-1440.png");
+        payments.Cancel();
+
+        page.AddRequirement();
+        var added = page.RequireFlow[^1];
+        added.OpenPropertyPicker(false);
+        host.Pump();
+        host.Save(folder, $"rules-reqadd-{theme}-1440.png");
+        added.PropertyPicker.Escape();
+
+        var lines = page.RequireFlow[1];
+        lines.OpenComparisonPicker(false);
+        host.Pump();
+        host.Save(folder, $"rules-cmpnum-{theme}-1440.png");
+        lines.ComparisonPicker.Escape();
+
+        var where = page.WhereFlow.OfType<ConditionViewModel>().ToList();
+        where[0].OpenComparisonPicker(false);
+        host.Pump();
+        host.Save(folder, $"rules-cmptext-{theme}-1440.png");
+        where[0].ComparisonPicker.Escape();
+
+        where[1].SetComparison(Comparison.IsNot);
+        where[1].SetValues(["internal", "private"]);
+        where[1].OpenComparisonPicker(false);
+        host.Pump();
+        host.Save(folder, $"rules-cmplist-{theme}-1440.png");
+        where[1].ComparisonPicker.Escape();
+
+        where[0].SetComparison(Comparison.IsNot);
+        where[0].SetValues(["DisposeAsync", "StartAsync"]);
+        where[0].OpenComparisonPicker(false);
+        host.Pump();
+        host.Save(folder, $"rules-valuelist-{theme}-1440.png");
+        where[0].ComparisonPicker.Escape();
+
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+        var current = page.RequireFlow[1];
+        current.SetComparison(Comparison.AtLeast);
+        current.SetValues(["50"]);
+        page.AddRequirement();
+        var upper = page.RequireFlow[^1];
+        upper.PropertyPicker.Escape();
+        page.RemoveCondition(upper);
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-range-{theme}-1440.png");
+
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+        var message = host.Find<TextBox>(box => box.Name == "MessageBox" && box.IsEffectivelyVisible)!;
+        message.BringIntoView();
+        message.Focus(NavigationMethod.Tab);
+        message.CaretIndex = message.Text?.Length ?? 0;
+        host.Save(folder, $"rules-focus-{theme}-1440.png");
+        await Task.CompletedTask;
+    }
+
+    private static async Task SaveReviewAsync(string folder, string theme)
+    {
+        using var scratch = new TestFolder();
+        using var shell = new ShellHost(_rule, parentFolder: scratch.Path);
+        var reviewed = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
+        var path = Path.Combine(shell.RepositoryPath, "src", "Billing", "PaymentGateway.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, reviewed);
+        var refs = PushedRefs.FromRefs([new PushedRef("refs/heads/main", _commit + new string('0', 33), "refs/heads/main", new string('0', 40))]);
+        shell.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+        var staged = new[] { "src/Billing/PaymentGateway.cs", "src/Billing/Ledger.cs", "src/Orders/OrderLine.cs", "tests/Billing/PaymentGatewayTests.cs" };
+        shell.Review.StagedNow = _ => StagedAnswer.Of(staged, 2, true, _commit);
+        shell.Review.Result = Findings;
+        var window = new MainWindow
+        {
+            DataContext = shell.Model,
+            Width = 1440,
+            Height = 900,
+            RequestedThemeVariant = ThemeVariant.Dark
+        };
+        using var host = new ViewHost(window);
+        var review = shell.Model.Review;
+        review.EditorName = "Visual Studio Code";
+        shell.Model.ShowReview();
+
+        // the staged changes: files staged and not reviewed yet, then the review
+        review.SelectedChoice = review.Choices[1];
+        await review.RefreshAsync();
+        host.Pump();
+        host.Save(folder, $"review-ready-{theme}-1440.png");
+        await review.RunCommand.ExecuteAsync(null);
+        foreach(var group in review.FileGroups)
+            group.IsOpen = true;
+
+        review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0].IsOpen = true;
+        window.Height = 1180;
+        host.Pump();
+        host.Save(folder, $"review-staged-{theme}-1440.png");
+        window.Height = 900;
+
+        // nothing is staged
+        shell.Review.StagedNow = _ => StagedAnswer.Of([], 5, false, _commit);
+        review.SelectedChoice = review.Choices[0];
+        review.SelectedChoice = review.Choices[1];
+        using var empty = new ShellHost(_rule);
+        empty.Review.StagedNow = _ => StagedAnswer.Of([], 5, false, _commit);
+        window.DataContext = empty.Model;
+        empty.Model.ShowReview();
+        empty.Model.Review.SelectedChoice = empty.Model.Review.Choices[1];
+        await empty.Model.Review.RefreshAsync();
+        host.Pump();
+        host.Save(folder, $"review-nothing-{theme}-1440.png");
+        window.DataContext = shell.Model;
+
+        // a push: the button on the code, focused; then the copy on disk has changed; then it is gone
+        review.SelectedChoice = review.Choices[0];
+        await review.RunCommand.ExecuteAsync(null);
+        foreach(var group in review.FileGroups)
+            group.IsOpen = true;
+
+        var pushed = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
+        pushed.IsOpen = true;
+        window.Height = 1180;
+        host.Pump();
+        var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.OpenSourceCommand)!;
+        open.Focus(NavigationMethod.Tab);
+        host.Save(folder, $"review-open-{theme}-1440.png");
+        File.WriteAllText(path, "// a note\n// another\n" + reviewed);
+        pushed.IsOpen = false;
+        pushed.IsOpen = true;
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"review-moved-{theme}-1440.png");
+        File.Delete(path);
+        pushed.IsOpen = false;
+        pushed.IsOpen = true;
+        host.Save(folder, $"review-gone-{theme}-1440.png");
+        window.Height = 900;
+    }
+
+    private static ReviewResult Findings(ReviewScope _)
+    {
+        var source = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
+        var findings = new[]
+        {
+            Samples.Finding("src/Billing/PaymentGateway.cs", 5, "TEAM005", Severity.Block, "A public async method in Billing is documented and at most 40 lines long."),
+            Samples.Finding("src/Billing/Ledger.cs", 3, "TEAM001", Severity.Warn, "No braces around a single-line if"),
+            Samples.Finding("src/Orders/OrderLine.cs", 12, "TEAM001", Severity.Block, "No braces around a single-line if")
+        };
+        var coverage = new[] { Samples.Reviewed("src/Billing/PaymentGateway.cs"), Samples.Reviewed("src/Billing/Ledger.cs"), Samples.Reviewed("src/Orders/OrderLine.cs"), Samples.Reviewed("tests/Billing/PaymentGatewayTests.cs") };
+        var sources = new Dictionary<string, string>
+        {
+            ["src/Billing/PaymentGateway.cs"] = source,
+            ["src/Billing/Ledger.cs"] = "namespace Billing;\n\npublic sealed class Ledger\n{\n}\n",
+            ["src/Orders/OrderLine.cs"] = "namespace Orders;\n\npublic sealed class OrderLine\n{\n    public int Quantity { get; set; }\n}\n"
+        };
+        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources);
+    }
+}

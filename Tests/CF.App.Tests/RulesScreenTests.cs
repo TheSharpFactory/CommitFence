@@ -251,12 +251,11 @@ public sealed class RulesScreenTests
 
         Assert.True(page.HasInvalidCondition);
         Assert.Contains("statements in body", page.InvalidText, StringComparison.Ordinal);
-        Assert.True(page.SaveCommand.CanExecute(null));
+        Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.Equal("Fix the sentence to save it.", page.SaveTip);
 
         page.SaveCommand.Execute(null);
 
-        Assert.True(page.HasError);
-        Assert.NotNull(page.ErrorText);
         Assert.True(page.IsDirty);
         Assert.Equal("method", page.ArtifactName);
         Assert.Equal(before, host.SettingsBytes());

@@ -21,6 +21,14 @@ internal sealed class FactViewModel
         }
     }
 
+    public bool IsStaged
+    {
+        get
+        {
+            return IconKey == "staged";
+        }
+    }
+
     public bool IsTime
     {
         get

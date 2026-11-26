@@ -31,7 +31,46 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public bool CanEditComparison
     {
-        get { return Comparison is Comparison.Is or Comparison.IsOneOf; }
+        get { return PropertyName != null; }
+    }
+
+    /// <summary>
+    /// A requirement that was just added and has no property yet: dismissing its first picker takes it away again.
+    /// </summary>
+    public bool IsJustAdded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsConflicted { get; set; }
+
+    /// <summary>
+    /// Whether the token is drawn with the edge of an invalid one: its property is missing, or it cannot hold with another.
+    /// </summary>
+    public bool ShowsInvalid
+    {
+        get { return IsInvalid || IsConflicted; }
+    }
+
+    /// <summary>
+    /// A pattern is typed code, so the value is drawn in the code style.
+    /// </summary>
+    public bool ValueIsCode
+    {
+        get { return Comparison == Comparison.Matches; }
+    }
+
+    public bool ValueIsNotCode
+    {
+        get { return !ValueIsCode; }
+    }
+
+    public string CodeValueText
+    {
+        get { return ValueIsCode ? ValueText : string.Empty; }
+    }
+
+    public string PlainValueText
+    {
+        get { return ValueIsCode ? string.Empty : ValueText; }
     }
 
     [ObservableProperty]
@@ -57,6 +96,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         IsWhereClause = clause == ClauseKind.Where;
         PropertyPicker = new PickerViewModel("Property", 340, "Find a property", "No property matches.");
         PropertyPicker.Chosen += OnPropertyChosen;
+        PropertyPicker.Dismissed += OnPropertyDismissed;
         ComparisonPicker = new ComparisonPickerViewModel(this);
     }
 
@@ -132,7 +172,33 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return CanEditComparison ? SentenceWords.Value(Values) : string.Join(", ", Values);
+            return SentenceWords.Value(Values);
+        }
+    }
+
+    public string RemoveTip
+    {
+        get { return IsWhereClause ? "Remove this condition" : "Remove this requirement"; }
+    }
+
+    /// <summary>
+    /// What this condition says of its property when it is named beside others on the same property: "at least 50", "not 40".
+    /// </summary>
+    public string ConflictPart
+    {
+        get
+        {
+            var values = SentenceWords.Value(Values);
+            return Comparison switch
+            {
+                Comparison.AtMost => $"at most {values}",
+                Comparison.AtLeast => $"at least {values}",
+                Comparison.IsNot => IsList ? $"none of {values}" : $"not {values}",
+                Comparison.IsOneOf => $"one of {values}",
+                Comparison.Matches => $"matching {values}",
+                Comparison.Is => $"equal to {values}",
+                _ => $"equal to {values}"
+            };
         }
     }
 
@@ -156,7 +222,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return $"Comparison: {ComparisonWord} {ValueText}";
+            return Comparison == Comparison.Matches ? $"Comparison: matches the pattern {ValueText}" : $"Comparison: {ComparisonWord} {ValueText}";
         }
     }
 
@@ -164,7 +230,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return $"Remove the condition: {PropertyWords} {ComparisonWord} {ValueText}";
+            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")}: {PropertyWords} {ComparisonWord} {ValueText}";
         }
     }
 
@@ -189,6 +255,11 @@ internal sealed partial class ConditionViewModel : ObservableObject
         return $"{PropertyName}|{Comparison}|{IsList}|{string.Join(",", Values)}";
     }
 
+    partial void OnIsConflictedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowsInvalid));
+    }
+
     /// <summary>
     /// Tells every binding that what this condition is made of may have changed: the artifact type changed, or the sentence
     /// was loaded again.
@@ -197,6 +268,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Descriptor));
         OnPropertyChanged(nameof(IsInvalid));
+        OnPropertyChanged(nameof(ShowsInvalid));
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(PropertyTip));
         OnPropertyChanged(nameof(InvalidText));
@@ -217,10 +289,16 @@ internal sealed partial class ConditionViewModel : ObservableObject
         PropertyPicker.Open(entries, byKeyboard);
     }
 
-    public void OpenComparisonPicker(bool byKeyboard)
+    /// <summary>
+    /// Opens the picker of the comparison and the value. Typed text goes into the value field when there is one that takes it;
+    /// the answer is whether it did.
+    /// </summary>
+    public bool OpenComparisonPicker(bool byKeyboard, string? typed = null)
     {
-        if(CanEditComparison)
-            ComparisonPicker.Open(byKeyboard);
+        if(!CanEditComparison)
+            return false;
+
+        return ComparisonPicker.Open(byKeyboard, typed);
     }
 
     /// <summary>
@@ -237,13 +315,26 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public void SetIsOneOf(bool isOneOf)
     {
-        if(!CanEditComparison || IsOneOf == isOneOf)
+        SetComparison(isOneOf ? Comparison.IsOneOf : Comparison.Is);
+    }
+
+    /// <summary>
+    /// Changes how the property is compared and keeps the value where it fits: "is 40" becomes "is at most 40", "is one of 0 1"
+    /// becomes "is 0", "is DisposeAsync" becomes "matches DisposeAsync".
+    /// </summary>
+    public void SetComparison(Comparison comparison)
+    {
+        if(!CanEditComparison || Comparison == comparison)
             return;
 
-        Comparison = isOneOf ? Comparison.IsOneOf : Comparison.Is;
-        IsList = isOneOf;
-        if(!isOneOf && Values.Count > 1)
+        var keepsMany = comparison is Comparison.IsOneOf or Comparison.IsNot;
+        Comparison = comparison;
+        IsList = comparison == Comparison.IsOneOf;
+        if(!keepsMany && Values.Count > 1)
             Values = new List<string> { Values[0] };
+
+        if(Values.Count == 0)
+            Values = new List<string> { FirstValueFor(Descriptor) };
 
         Changed();
     }
@@ -251,6 +342,9 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void SetValues(IReadOnlyList<string> values)
     {
         Values = values;
+        if(Comparison == Comparison.IsNot)
+            IsList = values.Count > 1;
+
         Changed();
     }
 
@@ -261,10 +355,9 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void SetProperty(string name)
     {
         var before = Descriptor;
-        var changedProperty = PropertyName != name;
         PropertyName = name;
         var after = Descriptor;
-        if(before == null || after == null || before.ValueType != after.ValueType || (changedProperty && !CanEditComparison))
+        if(before == null || after == null || before.ValueType != after.ValueType)
         {
             Comparison = Comparison.Is;
             IsList = false;
@@ -303,6 +396,12 @@ internal sealed partial class ConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(IsNotEmpty));
         OnPropertyChanged(nameof(IsOneOf));
+        OnPropertyChanged(nameof(ValueIsCode));
+        OnPropertyChanged(nameof(CodeValueText));
+        OnPropertyChanged(nameof(PlainValueText));
+        OnPropertyChanged(nameof(ValueIsNotCode));
+        OnPropertyChanged(nameof(ShowsInvalid));
+        OnPropertyChanged(nameof(RemoveTip));
         OnPropertyChanged(nameof(CanEditComparison));
         OnPropertyChanged(nameof(ComparisonWord));
         OnPropertyChanged(nameof(ValueText));
@@ -313,8 +412,15 @@ internal sealed partial class ConditionViewModel : ObservableObject
         _page.EditMade();
     }
 
+    private void OnPropertyDismissed()
+    {
+        if(IsJustAdded && IsEmpty)
+            _page.RemoveCondition(this);
+    }
+
     private void OnPropertyChosen(PickerEntryViewModel entry)
     {
+        IsJustAdded = false;
         SetProperty(entry.Key);
     }
 

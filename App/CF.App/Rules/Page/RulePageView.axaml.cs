@@ -35,6 +35,7 @@ internal sealed partial class RulePageView : UserControl
         LayoutUpdated += (_, _) => FitTryIt();
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnKeyUpTunnel, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
     }
 
     /// <summary>
@@ -67,14 +68,28 @@ internal sealed partial class RulePageView : UserControl
         TitleBox.CaretIndex = TitleBox.Text?.Length ?? 0;
     }
 
+    /// <summary>
+    /// The keyboard moves to the add button of the require clause: the remove button it was on went with the requirement.
+    /// </summary>
+    private void FocusRequireAdd()
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("addrequirement"))?.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if(_page != null)
+        {
             _page.RenameRequested -= FocusTitle;
+            _page.RequireAddFocusRequested -= FocusRequireAdd;
+        }
 
         _page = DataContext as RulePageViewModel;
         if(_page != null)
+        {
             _page.RenameRequested += FocusTitle;
+            _page.RequireAddFocusRequested += FocusRequireAdd;
+        }
 
         Fit();
     }
@@ -185,6 +200,26 @@ internal sealed partial class RulePageView : UserControl
             e.Handled = true;
     }
 
+    /// <summary>
+    /// Typing on a path token opens its picker with the character in the field; typing a number or a text on a comparison token
+    /// does the same for the value.
+    /// </summary>
+    private static void OnTextInputTunnel(object? sender, TextInputEventArgs e)
+    {
+        if(e.Source is not Button button || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+
+        if(button.DataContext is PathPieceViewModel path)
+        {
+            path.Open(e.Text);
+            e.Handled = true;
+            return;
+        }
+
+        if(button.DataContext is ConditionViewModel condition && button.Classes.Contains("comparison") && condition.OpenComparisonPicker(true, e.Text))
+            e.Handled = true;
+    }
+
     private void OnKeyUpTunnel(object? sender, KeyEventArgs e)
     {
         if(e.Key == Key.Space && e.Source is Button { DataContext: ConditionViewModel condition } button && button.Classes.Contains("comparison") && condition.Descriptor?.ValueType == CF.Core.Code.PropertyValueType.Boolean)
@@ -196,6 +231,12 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     private static bool OpenPickerOf(Button button)
     {
+        if(button.DataContext is PathPieceViewModel path)
+        {
+            path.Open();
+            return true;
+        }
+
         if(button.DataContext is ConditionViewModel condition)
         {
             if(button.Classes.Contains("comparison"))
@@ -230,6 +271,12 @@ internal sealed partial class RulePageView : UserControl
         var isToken = button.Classes.Contains("token") || button.Classes.Contains("kw");
         if(isToken && (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt))))
             return OpenPickerOf(button);
+
+        if(e.Key == Key.Delete && button.DataContext is PathPieceViewModel path)
+        {
+            path.RemoveCommand.Execute(null);
+            return true;
+        }
 
         if(button.DataContext is not ConditionViewModel condition)
             return false;

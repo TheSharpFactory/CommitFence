@@ -42,6 +42,8 @@ public sealed class SetupScreenTests
         Assert.Equal("No rules yet", rules.NoRuleHeading);
         Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.SetupConfirmation);
         Assert.Equal("Today, 12:00", rules.SetupWrittenAt);
+        Assert.Equal("Commit and share commitfence.json so the team gets the same rules.", rules.CommitSettings.Lead + rules.CommitSettings.Detail);
+        Assert.Equal("git add commitfence.json && git commit -m \"Add CommitFence settings\" -- commitfence.json", rules.CommitSettings.Command);
         Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
         Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Command == rules.OpenSettingsFileCommand));
         var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
@@ -236,10 +238,11 @@ public sealed class SetupScreenTests
         await doctor.Groups[0].Checks[0].AddCommand.ExecuteAsync(null);
         var step = Assert.IsType<SetupNextStep>(doctor.Groups[0].Checks[0].CommitHook);
 
-        Assert.Equal("Commit hooks/team-pre-push so the team gets it.", step.Lead);
+        Assert.Equal("Commit and share hooks/team-pre-push so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
+            step.Lead + step.Detail);
         await step.Copy.CopyCommand.ExecuteAsync(null);
         step.Copy.EndCopied();
-        Assert.Equal("git add hooks/team-pre-push && git commit -m \"Run CommitFence before a push\"", clipboard.Text);
+        Assert.Equal("git add hooks/team-pre-push && git commit -m \"Run CommitFence before each push\" -- hooks/team-pre-push", clipboard.Text);
     }
 
     [AvaloniaFact]

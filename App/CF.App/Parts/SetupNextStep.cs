@@ -7,13 +7,14 @@ internal sealed class SetupNextStep
 {
     public SetupNextStep(string path, string detail, string message, Func<ITextClipboard?> clipboard)
     {
-        Lead = $"Commit {path} so the team gets it.";
+        Lead = $"Commit and share {path}";
         Detail = " " + detail;
-        var add = path.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '/' or '_' or '-')
-            && !path.StartsWith('-')
-            ? $"git add {path}"
-            : $"git --literal-pathspecs add -- '{path.Replace("'", "'\"'\"'", StringComparison.Ordinal)}'";
-        Command = $"{add} && git commit -m \"{message}\"";
+        var plainPath = path.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '/' or '_' or '-')
+            && !path.StartsWith('-');
+        var pathArgument = plainPath ? path : $"'{path.Replace("'", "'\"'\"'", StringComparison.Ordinal)}'";
+        var git = plainPath ? "git" : "git --literal-pathspecs";
+        var add = plainPath ? $"{git} add {pathArgument}" : $"{git} add -- {pathArgument}";
+        Command = $"{add} && {git} commit -m \"{message}\" -- {pathArgument}";
         Copy = new CopyButtonViewModel("Copy", () => Command, clipboard, spokenName: "Copy the git command");
     }
 

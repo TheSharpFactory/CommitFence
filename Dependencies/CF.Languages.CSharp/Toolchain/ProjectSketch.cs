@@ -13,8 +13,10 @@ internal sealed class ProjectSketch
     private static readonly HashSet<string> _implicitInputElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "Sdk", "PackageReference",
-        "DirectoryBuildPropsPath", "DirectoryBuildTargetsPath", "MSBuildProjectExtensionsPath", "BaseIntermediateOutputPath",
+        "DirectoryBuildPropsPath", "DirectoryBuildTargetsPath", "ImportDirectoryBuildProps", "ImportDirectoryBuildTargets",
+        "MSBuildProjectExtensionsPath", "BaseIntermediateOutputPath",
         "CustomBeforeMicrosoftCommonProps", "CustomAfterMicrosoftCommonProps", "CustomBeforeMicrosoftCommonTargets", "CustomAfterMicrosoftCommonTargets",
+        "CustomBeforeMicrosoftCSharpTargets", "CustomAfterMicrosoftCSharpTargets",
         "CustomBeforeDirectoryBuildProps", "CustomAfterDirectoryBuildProps", "CustomBeforeDirectoryBuildTargets", "CustomAfterDirectoryBuildTargets"
     };
 
@@ -117,7 +119,7 @@ internal sealed class ProjectSketch
                 uncertain |= ReadItemPaths(element, folder, references);
             else if(string.Equals(name, "Output", StringComparison.OrdinalIgnoreCase) && IsTrackedItem((string?)element.Attribute("ItemName")))
                 uncertain = true;
-            else if(_implicitInputElements.Contains(name))
+            else if(_implicitInputElements.Contains(name) || name.StartsWith("_DirectoryBuild", StringComparison.OrdinalIgnoreCase))
                 uncertain = true;
         }
 
@@ -148,23 +150,42 @@ internal sealed class ProjectSketch
         return true;
     }
 
-    private static bool ReadItemPaths(XElement item, string folder, HashSet<string> references)
+    private bool ReadItemPaths(XElement item, string folder, HashSet<string> references)
     {
+        var isReference = string.Equals(item.Name.LocalName, "ProjectReference", StringComparison.OrdinalIgnoreCase);
         var uncertain = false;
         foreach(var attribute in item.Attributes().Where(attribute => _itemPathAttributes.Contains(attribute.Name.LocalName, StringComparer.OrdinalIgnoreCase)))
         {
+            var isInclude = string.Equals(attribute.Name.LocalName, "Include", StringComparison.OrdinalIgnoreCase);
             foreach(var path in attribute.Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
-                var isReference = string.Equals(item.Name.LocalName, "ProjectReference", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(attribute.Name.LocalName, "Include", StringComparison.OrdinalIgnoreCase);
-                uncertain |= !ReadItemPath(path, folder, isReference, references);
+                if(isReference)
+                    uncertain |= !ReadReferencePath(path, folder, isInclude, references);
+                else
+                    uncertain |= !IsLocalCompilePath(path, folder);
             }
         }
 
         return uncertain;
     }
 
-    private static bool ReadItemPath(string itemPath, string folder, bool isReference, HashSet<string> references)
+    private bool ReadReferencePath(string path, string folder, bool isInclude, HashSet<string> references)
+    {
+        // A glob does not give the sketch a complete list of prerequisites.
+        if(HasExpression(path) || path.AsSpan().IndexOfAny('*', '?') >= 0)
+            return false;
+
+        var fullPath = Resolve(folder, path);
+        if(fullPath == null || !ToolchainPaths.IsUnder(_treeFolder, fullPath))
+            return false;
+
+        if(isInclude)
+            references.Add(fullPath);
+
+        return true;
+    }
+
+    private static bool IsLocalCompilePath(string itemPath, string folder)
     {
         if(HasExpression(itemPath) || itemPath.Contains(':'))
             return false;
@@ -173,8 +194,7 @@ internal sealed class ProjectSketch
         var wildcard = path.IndexOfAny('*', '?');
         if(wildcard >= 0)
         {
-            // A project reference glob does not give the sketch a complete list of prerequisites.
-            if(isReference || path.Substring(wildcard).Split('/').Contains("..", StringComparer.Ordinal))
+            if(path.Substring(wildcard).Split('/').Contains("..", StringComparer.Ordinal))
                 return false;
 
             var slash = path.LastIndexOf('/', wildcard);
@@ -183,13 +203,7 @@ internal sealed class ProjectSketch
         }
 
         var fullPath = Resolve(folder, path);
-        if(fullPath == null)
-            return false;
-
-        if(isReference)
-            references.Add(fullPath);
-
-        return ToolchainPaths.IsUnder(folder, fullPath);
+        return fullPath != null && ToolchainPaths.IsUnder(folder, fullPath);
     }
 
     private static bool HasExpression(string path)

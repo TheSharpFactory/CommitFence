@@ -44,6 +44,69 @@ public sealed class ToolchainReachTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RedirectedDirectoryBuildTargetsRetainTheOwner(bool imported)
+    {
+        using(var folder = new TestFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+            const string redirect = "<PropertyGroup><_DirectoryBuildTargetsFile>Repo.Build.targets</_DirectoryBuildTargetsFile></PropertyGroup>";
+            if(imported)
+                TreeFiles.Write(tree, "build/redirect.props", $"<Project>{redirect}</Project>");
+
+            WriteProject(tree, "App/App.csproj", imported ? """<Import Project="../build/redirect.props" />""" : redirect);
+            TreeFiles.Write(tree, "Repo.Build.targets", """<Project><ItemGroup><Compile Include="../Shared/Changed.cs" /></ItemGroup></Project>""");
+            TreeFiles.Write(tree, "Shared/Changed.cs", TreeFiles.SourceText);
+
+            var review = Review(folder.Path, tree, ReviewHarness.Changed("Shared/Changed.cs"));
+
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+            AssertReviewed(review, "App");
+        }
+    }
+
+    [Fact]
+    public void SiblingProjectReferencesKeepEvaluationWithinTheChangedProduct()
+    {
+        var projects = new List<FakeProject>();
+        var changedProduct = new List<string>();
+        for(var index = 1; index <= 4; index++)
+        {
+            var product = $"Product{index}";
+            var core = $"{product}/P{index}Core/P{index}Core";
+            projects.Add(new FakeProject(core + ".csproj", new FakeUnit("net11.0", new List<string> { core + ".cs" }, new List<string>())));
+            var libraries = new List<string>();
+            for(var number = 1; number <= 8; number++)
+            {
+                var library = $"{product}/P{index}Lib{number}/P{index}Lib{number}";
+                libraries.Add(library + ".csproj");
+                projects.Add(new FakeProject(library + ".csproj", new FakeUnit("net11.0", new List<string> { library + ".cs" }, new List<string> { core + ".csproj" })));
+            }
+
+            var app = $"{product}/P{index}App/P{index}App";
+            projects.Add(new FakeProject(app + ".csproj", new FakeUnit("net11.0", new List<string> { app + ".cs" }, libraries)));
+            if(index == 1)
+                changedProduct.AddRange(projects.Select(project => project.Name));
+        }
+
+        using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, projects.ToArray()))
+        {
+            var review = fixture.Review(ReviewHarness.Changed("Product1/P1Lib3/P1Lib3.cs"));
+
+            var evaluated = fixture.Dotnet.Requests
+                .Where(request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal))
+                .Select(request => Path.GetFileNameWithoutExtension(request.Arguments[1]))
+                .Order(StringComparer.Ordinal);
+            Assert.Equal(changedProduct.Order(StringComparer.Ordinal), evaluated);
+            Assert.Contains("30 projects the change cannot reach were not loaded.", review.Summary, StringComparison.Ordinal);
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+            AssertReviewed(review, "P1Lib3");
+            AssertReviewed(review, "P1App");
+        }
+    }
+
     [Fact]
     public void ImportWildcardRetainsBothOwnersOfTheChangedSource()
     {

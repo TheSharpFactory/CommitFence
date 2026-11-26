@@ -16,7 +16,8 @@ internal static class CodeAround
     /// <param name="isBlock">Whether the finding blocks.</param>
     /// <param name="diskNumber">The number each line has on the copy on disk, or nothing for a line that is no longer there; given
     /// only when the code was found on another line there and the box shows two number columns.</param>
-    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?>? diskNumber = null)
+    /// <param name="numberHead">The word over the first number column, which a screen reader says before the number.</param>
+    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?>? diskNumber = null, string numberHead = "")
     {
         var cut = Excerpt.Around(content, line, _linesAround);
         if(cut.Count == 0)
@@ -26,7 +27,8 @@ internal static class CodeAround
         return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(content, excerpt.Start, excerpt.End, tokens), excerpt.Number == line, isBlock)
         {
             TwoNumbers = diskNumber != null,
-            DiskNumber = diskNumber?.Invoke(excerpt.Number)
+            DiskNumber = diskNumber?.Invoke(excerpt.Number),
+            NumberHead = numberHead
         }).ToList();
     }
 

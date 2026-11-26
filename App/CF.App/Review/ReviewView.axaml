@@ -739,9 +739,10 @@
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>
                                   </Grid>
                                   <Grid ColumnDefinitions="64,64,*" IsVisible="{Binding TwoNumbers}">
-                                    <TextBlock Theme="{StaticResource code}" Foreground="{DynamicResource ink-3}" TextAlignment="Right" Margin="0,0,14,0" Text="{Binding Number}"/>
+                                    <TextBlock Theme="{StaticResource code}" Foreground="{DynamicResource ink-3}" TextAlignment="Right" Margin="0,0,14,0" Text="{Binding Number}"
+                                               AutomationProperties.Name="{Binding SpokenNumbers}"/>
                                     <TextBlock Grid.Column="1" Theme="{StaticResource code}" TextAlignment="Right" Margin="0,0,14,0" Classes.found="{Binding IsBreaking}"
-                                               Text="{Binding DiskNumberText}"/>
+                                               Text="{Binding DiskNumberText}" AutomationProperties.AccessibilityView="Raw"/>
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>
                                   </Grid>
                                 </Panel>

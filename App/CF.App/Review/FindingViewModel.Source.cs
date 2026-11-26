@@ -44,16 +44,17 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// The line the button opens: the one the code is found on now when it moved, else the finding's own.
+    /// The line the button opens: the one the code is found on now when it moved, the top of the file when the code is not found in it
+    /// (a guessed line can be another method), else the finding's own.
     /// </summary>
     public int OpenLineNumber
     {
-        get { return _copy?.Line ?? _finding.Line ?? 1; }
+        get { return CopyState == SourceCopyState.Lost ? 1 : _copy?.Line ?? _finding.Line ?? 1; }
     }
 
     public string OpenSourceText
     {
-        get { return HasEditor ? $"Open at line {OpenLineNumber}" : "Open the file"; }
+        get { return HasEditor && CopyState != SourceCopyState.Lost ? $"Open at line {OpenLineNumber}" : "Open the file"; }
     }
 
     public bool CanOpenSource
@@ -78,7 +79,10 @@ internal sealed partial class FindingViewModel
     {
         get
         {
-            return HasEditor ? $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)" : _noEditorTip;
+            if(!HasEditor)
+                return _noEditorTip;
+
+            return CopyState == SourceCopyState.Lost ? $"Open {_finding.File} at its top in {EditorName} (Ctrl+O)" : $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)";
         }
     }
 
@@ -90,7 +94,12 @@ internal sealed partial class FindingViewModel
             if(!HasEditor)
                 return $"Open {name}";
 
-            return CopyState == SourceCopyState.Found ? $"Open {name} at line {OpenLineNumber}, where this code is now" : $"Open {name} at line {OpenLineNumber} in {EditorName}";
+            return CopyState switch
+            {
+                SourceCopyState.Found => $"Open {name} at line {OpenLineNumber}, where this code is now",
+                SourceCopyState.Lost => $"Open {name} at its top in {EditorName}",
+                _ => $"Open {name} at line {OpenLineNumber} in {EditorName}"
+            };
         }
     }
 
@@ -168,8 +177,8 @@ internal sealed partial class FindingViewModel
         {
             SourceCopyState.Same => " Your copy on disk is the same.",
             SourceCopyState.Found => $" Your copy on disk {changed}: this code is on line {OpenLineNumber} there.",
-            SourceCopyState.Lost => $" Your copy on disk {changed}, so line {OpenLineNumber} may hold other code there.",
-            SourceCopyState.Gone => $" `{Path.GetFileName(_finding.File ?? string.Empty)}` is not on disk now. If you renamed it, review again to find this code under its new name.",
+            SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it, so the file opens at the top.",
+            SourceCopyState.Gone => $" `{Path.GetFileName(_finding.File ?? string.Empty)}` is not on disk now. If you renamed or deleted it, commit that, then review again.",
             _ => string.Empty
         };
     }
@@ -196,7 +205,7 @@ internal sealed partial class FindingViewModel
         if(_content == null || _finding.Line == null)
             return;
 
-        Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock, HasTwoNumbers ? DiskNumberOf : null);
+        Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock, HasTwoNumbers ? DiskNumberOf : null, FirstNumberHead);
     }
 
     /// <summary>

@@ -80,6 +80,11 @@ public sealed class ReviewStagedTests
         await model.RefreshAsync();
         Assert.Equal("No file has changed since the last commit.", model.Verdict.ContentLine);
 
+        // with no commit yet, the block does not speak of a last commit
+        empty.Review.StagedNow = _ => StagedAnswer.Of([], 0, false, "");
+        await model.CheckAgainCommand.ExecuteAsync(null);
+        Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
+
         // "Check again" reads the index again: ten files are staged now, and the block lists eight of them
         empty.Review.StagedNow = _ => StagedAnswer.Of(Enumerable.Range(1, 10).Select(number => $"src/f{number}.cs").ToList(), 0, false, "");
         await model.CheckAgainCommand.ExecuteAsync(null);
@@ -87,6 +92,8 @@ public sealed class ReviewStagedTests
         Assert.Equal(8, model.Verdict.StagedFiles.Count);
         Assert.Equal("and 2 more", model.Verdict.MoreFiles);
         Assert.Equal("The first commit. Review them to see what the next commit would meet.", model.Verdict.Lead);
+        Assert.Equal("Review now", model.RunText);
+        Assert.True(model.RunCommand.CanExecute(null));
 
         // a staged review that could not finish says so, also when it found something
         using var unfinished = new ReviewHost();
@@ -132,22 +139,22 @@ public sealed class ReviewStagedTests
         Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since: this code is on line 9 there.", finding.CopyNote);
         Assert.Equal("Open at line 9", finding.OpenSourceText);
 
-        // the code is not found: the head says the line may hold other code, and the button opens the finding's own line
+        // the code is not found: the button opens the file at its top, and the head says so
         File.WriteAllText(path, "class Other\n{\n}\n");
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since, so line 7 may hold other code there.", finding.CopyNote);
-        Assert.Equal("Open at line 7", finding.OpenSourceText);
+        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.CopyNote);
+        Assert.Equal("Open the file", finding.OpenSourceText);
         Assert.True(finding.CanOpenSource);
         Assert.False(finding.HasTwoNumbers);
         finding.OpenSourceCommand.Execute(null);
-        Assert.Equal((path, 7), opened[^1]);
+        Assert.Equal((path, 1), opened[^1]);
 
         // the file is gone: the action is to review again, and nothing can be opened
         File.Delete(path);
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("The pushed copy, commit 4f2a91c. PaymentGateway.cs is not on disk now. If you renamed it, review again to find this code under its new name.", finding.CopyNote);
+        Assert.Equal("The pushed copy, commit 4f2a91c. PaymentGateway.cs is not on disk now. If you renamed or deleted it, commit that, then review again.", finding.CopyNote);
         Assert.True(finding.ShowsReviewAgain);
         Assert.False(finding.OpenSourceCommand.CanExecute(null));
 
@@ -186,6 +193,7 @@ public sealed class ReviewStagedTests
         Assert.Equal("Pushed", finding.FirstNumberHead);
         Assert.All(finding.Lines, line => Assert.Equal(line.Number + 2, line.DiskNumber));
         Assert.Equal(7, Assert.Single(finding.Lines, line => line.IsBreaking).DiskNumber);
+        Assert.Equal("Pushed line 5, on disk line 7", Assert.Single(finding.Lines, line => line.IsBreaking).SpokenNumbers);
 
         // a line that is no longer on disk has no second number
         File.WriteAllText(path, "// one\n// two\nclass Gateway\n{\n    void Charge2()\n    {\n        Send();\n    }\n}\n");
@@ -220,10 +228,10 @@ public sealed class ReviewStagedTests
         finding.OpenSourceCommand.Execute(null);
         Assert.Equal((path, 7), Assert.Single(opened));
 
-        // the same three lines are in two methods: nothing says which one the finding was in, so the file opens at the finding's own line
+        // the same three lines are in two methods: nothing says which one the finding was in, so the file opens at the top
         File.WriteAllText(path, "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n\n    void Refund()\n    {\n        Send();\n    }\n}\n");
         finding.OpenSourceCommand.Execute(null);
-        Assert.Equal((path, 5), opened[^1]);
-        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since, so line 5 may hold other code there.", finding.CopyNote);
+        Assert.Equal((path, 1), opened[^1]);
+        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.CopyNote);
     }
 }

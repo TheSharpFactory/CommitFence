@@ -31,6 +31,23 @@ internal sealed class CodeLineViewModel
         get { return !TwoNumbers; }
     }
 
+    /// <summary>
+    /// The word over the first number column ("Pushed", "Staged" or "Committed"): which copy the number is of.
+    /// </summary>
+    public string NumberHead { get; init; } = string.Empty;
+
+    /// <summary>
+    /// What a screen reader says for the numbers of the line when the box shows two: "Pushed line 24, on disk line 31".
+    /// </summary>
+    public string SpokenNumbers
+    {
+        get
+        {
+            var onDisk = DiskNumber == null ? "no longer on disk" : $"on disk line {DiskNumber}";
+            return $"{NumberHead} line {Number}, {onDisk}";
+        }
+    }
+
     public string DiskNumberText
     {
         get { return DiskNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty; }

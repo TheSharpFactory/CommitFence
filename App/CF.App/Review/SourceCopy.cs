@@ -1,8 +1,8 @@
 namespace CF.App.Review;
 
 /// <summary>
-/// How the copy of a file on disk stands to the text the review read: the same, changed (the code is found again on a line, or is
-/// not found), or gone.
+/// How the copy of a file on disk stands to the text the review read: the same, changed (the code is found again on one line, or is
+/// not found, or is found in more than one place), or gone.
 /// </summary>
 internal enum SourceCopyState
 {
@@ -16,7 +16,8 @@ internal enum SourceCopyState
 /// What the comparison of the reviewed text with the copy on disk found.
 /// </summary>
 /// <param name="State">The state of the copy.</param>
-/// <param name="Line">The line the code is on now: the finding's own line unless it was found on another.</param>
+/// <param name="Line">The line the code is on now: the finding's own line unless it was found on another. Meaningless when the code is
+/// lost: the file then opens at its top.</param>
 internal sealed record SourceCopyAnswer(SourceCopyState State, int Line);
 
 /// <summary>
@@ -58,7 +59,8 @@ internal static class SourceCopy
     }
 
     /// <summary>
-    /// The line of the copy on disk where the finding's line and the lines beside it are found together, or nothing.
+    /// The line of the copy on disk where the finding's line and the lines beside it are found together, or nothing when they are
+    /// not found or are found in more than one place: a block that occurs twice does not say which of the two it was.
     /// </summary>
     private static int? FindAgain(string[] reviewed, string[] disk, int line)
     {
@@ -68,12 +70,18 @@ internal static class SourceCopy
         if(block.Length == 0 || block.All(text => text.Length == 0))
             return null;
 
+        int? found = null;
         for(var start = 0; start + block.Length <= disk.Length; start++)
         {
-            if(block.AsSpan().SequenceEqual(disk.AsSpan(start, block.Length)))
-                return start + (line - 1 - first) + 1;
+            if(!block.AsSpan().SequenceEqual(disk.AsSpan(start, block.Length)))
+                continue;
+
+            if(found != null)
+                return null;
+
+            found = start + (line - 1 - first) + 1;
         }
 
-        return null;
+        return found;
     }
 }

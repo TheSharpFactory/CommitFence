@@ -73,16 +73,17 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// The line the button opens: the one the code is found on now when it moved, else the finding's own.
+    /// The line the button opens: the one the code is found on now when it moved, the top of the file when the code is not found
+    /// in it, else the finding's own.
     /// </summary>
     public int OpenLineNumber
     {
-        get { return _copy?.Line ?? _finding.Line ?? 1; }
+        get { return CopyState == SourceCopyState.Lost ? 1 : _copy?.Line ?? _finding.Line ?? 1; }
     }
 
     public string OpenSourceText
     {
-        get { return HasEditor ? $"Open at line {OpenLineNumber}" : "Open the file"; }
+        get { return HasEditor && CopyState != SourceCopyState.Lost ? $"Open at line {OpenLineNumber}" : "Open the file"; }
     }
 
     public bool CanOpenSource
@@ -97,6 +98,9 @@ internal sealed partial class FindingViewModel
             if(!HasEditor)
                 return _noEditorTip;
 
+            if(CopyState == SourceCopyState.Lost)
+                return $"Open {_finding.File} at its top in {EditorName} (Ctrl+O)";
+
             return $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)";
         }
     }
@@ -109,9 +113,13 @@ internal sealed partial class FindingViewModel
             if(!HasEditor)
                 return $"Open {name}";
 
-            return CopyState == SourceCopyState.Found
-                ? $"Open {name} at line {OpenLineNumber}, where this code is now"
-                : $"Open {name} at line {OpenLineNumber} in {EditorName}";
+            return CopyState switch
+            {
+                SourceCopyState.Found => $"Open {name} at line {OpenLineNumber}, where this code is now",
+                SourceCopyState.Lost => $"Open {name} at its top in {EditorName}",
+                SourceCopyState.Same or SourceCopyState.Gone => $"Open {name} at line {OpenLineNumber} in {EditorName}",
+                _ => $"Open {name} at line {OpenLineNumber} in {EditorName}"
+            };
         }
     }
 
@@ -131,13 +139,16 @@ internal sealed partial class FindingViewModel
             if(CopyState == SourceCopyState.Gone)
                 return $"{name} is no longer on disk.";
 
+            if(CopyState == SourceCopyState.Lost)
+                return "The line could not be found in the file on disk; it opens at the top.";
+
             return IsStagedOrigin ? "Your copy on disk has unstaged changes" : "Your copy on disk has changed since commit ";
         }
     }
 
     public string CopyNoteCode
     {
-        get { return CopyState == SourceCopyState.Gone || IsStagedOrigin ? string.Empty : HeadCode; }
+        get { return CopyState is SourceCopyState.Gone or SourceCopyState.Lost || IsStagedOrigin ? string.Empty : HeadCode; }
     }
 
     public string CopyNoteAfter
@@ -147,7 +158,7 @@ internal sealed partial class FindingViewModel
             return CopyState switch
             {
                 SourceCopyState.Found => $". This code is now on line {OpenLineNumber}.",
-                SourceCopyState.Lost => $", so line {OpenLineNumber} may hold other code now.",
+                SourceCopyState.Lost => string.Empty,
                 SourceCopyState.Gone => string.Empty,
                 SourceCopyState.Same => string.Empty,
                 _ => string.Empty
@@ -164,7 +175,8 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// Reads the copy on disk against what the review read, and tells every binding of the head.
+    /// Reads the copy on disk against what the review read, and tells every binding of the head. It is read when the finding opens
+    /// and again when the file is opened from it, because the file can change between the two.
     /// </summary>
     private void ReadCopy()
     {
@@ -183,6 +195,10 @@ internal sealed partial class FindingViewModel
     private void OpenSource()
     {
         if(Origin == null || _finding.File == null)
+            return;
+
+        ReadCopy();
+        if(CopyState == SourceCopyState.Gone)
             return;
 
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File.Replace('/', Path.DirectorySeparatorChar));

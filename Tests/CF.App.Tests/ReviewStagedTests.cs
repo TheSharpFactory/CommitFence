@@ -121,13 +121,15 @@ public sealed class ReviewStagedTests
         Assert.Equal("Your copy on disk has changed since commit 4f2a91c. This code is now on line 9.", finding.CopyNote);
         Assert.Equal("Open at line 9", finding.OpenSourceText);
 
-        // the code is not found: the finding's own line is kept, and said to be uncertain
+        // the code is not found: the file opens at its top, and the head says so
         File.WriteAllText(path, "class Other\n{\n}\n");
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("Your copy on disk has changed since commit 4f2a91c, so line 7 may hold other code now.", finding.CopyNote);
-        Assert.Equal("Open at line 7", finding.OpenSourceText);
+        Assert.Equal("The line could not be found in the file on disk; it opens at the top.", finding.CopyNote);
+        Assert.Equal("Open the file", finding.OpenSourceText);
         Assert.True(finding.CanOpenSource);
+        finding.OpenSourceCommand.Execute(null);
+        Assert.Equal((path, 1), opened[^1]);
 
         // the file is gone: the button is disabled
         File.Delete(path);
@@ -140,5 +142,38 @@ public sealed class ReviewStagedTests
         model.EditorName = null;
         Assert.Equal("Open the file", finding.OpenSourceText);
         Assert.Equal("No editor that opens at a line was found.", finding.OpenSourceTip);
+    }
+
+    [AvaloniaFact]
+    public async Task FindingReadsTheFileWhenItIsOpenedAndMovesOnlyToCodeThatIsThereOnce()
+    {
+        using var host = new ReviewHost();
+        var folder = Path.Combine(host.RepositoryPath, "src");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Gateway.cs");
+        var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
+        File.WriteAllText(path, reviewed);
+        var refs = PushedRefs.FromRefs([new PushedRef("refs/heads/main", _commit + new string('0', 33), "refs/heads/main", new string('0', 40))]);
+        host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+        const string file = "src/Gateway.cs";
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, [Samples.Finding(file, 5, "TEAM001", Severity.Block)], [Samples.Reviewed(file)], new Dictionary<string, string> { [file] = reviewed });
+        var model = host.Model;
+        model.EditorName = "Visual Studio Code";
+        var opened = new List<(string Path, int Line)>();
+        model.OpenLineRequested += (target, line) => opened.Add((target, line));
+        await host.RunAsync();
+        var finding = Assert.Single(Assert.Single(model.FileGroups).Findings);
+        finding.IsOpen = true;
+
+        // two lines are added above while the finding is open: the file is read again when the button is used
+        File.WriteAllText(path, "// one\n// two\n" + reviewed);
+        finding.OpenSourceCommand.Execute(null);
+        Assert.Equal((path, 7), Assert.Single(opened));
+
+        // the same three lines are in two methods: nothing says which one the finding was in, so the file opens at its top
+        File.WriteAllText(path, "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n\n    void Refund()\n    {\n        Send();\n    }\n}\n");
+        finding.OpenSourceCommand.Execute(null);
+        Assert.Equal((path, 1), opened[^1]);
+        Assert.Equal("The line could not be found in the file on disk; it opens at the top.", finding.CopyNote);
     }
 }

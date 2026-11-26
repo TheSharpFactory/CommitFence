@@ -59,8 +59,9 @@ runs the rule on the code you type or paste and marks each place that breaks it,
 ![The Rules screen: four team rules in a list, and the page of the rule "No braces around a single-line if" with its sentence and the code it was tried on](docs/images/rules-screen.png)
 
 **Review.** What the push would send: the verdict, every finding under its file with the code around it, and the files
-of the push. A finding of a rule of `.editorconfig` can be fixed there: the SDK's formatter prepares the change, you see
-all of it, and "Apply fix" writes it.
+of the push, or of the staged changes before a commit. "Open at line" opens a finding's file at its line, and says so
+when the code on disk has moved. A finding of a rule of `.editorconfig` can be fixed there: the SDK's formatter
+prepares the change, you see all of it, and "Apply fix" writes it.
 
 ![The Review screen after a refused push: two findings block it and one only warns, with the code of the first finding](docs/images/review-screen.png)
 
@@ -135,7 +136,11 @@ In `commitfence.json` it is:
 }
 ```
 
-Use a comparison object for a limit, a range, a wildcard pattern, or excluded values. For example, a method rule can set `"require": { "parameterCount": { "atLeast": 1, "atMost": 5 } }`.
+A condition can also be a comparison: `atLeast`, `atMost` (both make a range), `not`, or `matches` with a wildcard
+pattern (`*`, `?`). For example, a method rule can set `"require": { "parameterCount": { "atLeast": 1, "atMost": 5 } }`.
+A rule can also be about a whole file (`"for": "file"`, with its `name` and `typesInFile`). A rule that uses these
+needs CommitFence 1.0.0.6 or newer, so saving it writes `"requires": "1.0.0.6"`: an older program then says the review
+is incomplete and asks to be updated.
 
 `commitfence catalog csharp` lists what a rule can be about (an if statement, a method, a use of an API, and more) and
 what it can look at in each. A rule can also forbid something altogether, apply only to some paths, and carry a message

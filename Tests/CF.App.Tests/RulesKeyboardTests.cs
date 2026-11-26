@@ -7,6 +7,7 @@ using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Shell;
 using CF.App.Tests.Support;
+using CF.Core.Rules;
 using Xunit;
 
 namespace CF.App.Tests;
@@ -92,6 +93,61 @@ public sealed class RulesKeyboardTests
         window.Press(PhysicalKey.Escape);
         Assert.False(model.ShowsPage);
         Assert.True(window.HasFocusWithin(view.Rows));
+    }
+
+    [AvaloniaFact]
+    public async Task EscapeClosesAPickerAndPutsTheKeyboardBackOnItsTokenAndEveryRemoveButtonNamesWhatItRemoves()
+    {
+        const string rule = """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public","lines":{"atMost":40}},"require":{"documentationPresent":true}}]}""";
+        using var shell = new ShellHost(rule);
+        await Signals.FileRulesArrived(shell.Model.Rules);
+        using var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
+        shell.Model.ShowRules();
+        window.Pump();
+        shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single();
+        window.Pump();
+        var page = shell.Model.Rules.CurrentPage!;
+
+        // each × says what it removes
+        Assert.Equal("Remove the path src/Billing/**", page.Paths[0].RemoveSpokenName);
+        var where = page.WhereFlow.OfType<ConditionViewModel>().ToList();
+        Assert.Equal("Remove the condition lines is at most 40", where[1].RemoveSpokenName);
+
+        // a clause's own refusal is a live region that names its clause
+        where[1].SetProperty("declaredAccess");
+        where[1].SetComparison(Comparison.IsNot);
+        where[1].SetValues(["public"]);
+        window.Pump();
+        var refusal = window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control)?.StartsWith("Where clause: No method can have", StringComparison.Ordinal) == true)!;
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(refusal));
+        page.DiscardCommand.Execute(null);
+        window.Pump();
+        where = page.WhereFlow.OfType<ConditionViewModel>().ToList();
+
+        // Escape in each picker closes it and the keyboard stands on the token that opened it
+        var path = window.Find<Button>(button => button.Name == "PathButton" && button.IsEffectivelyVisible)!;
+        path.Command!.Execute(null);
+        window.Pump();
+        Assert.True(page.Paths[0].IsOpen);
+        window.Press(PhysicalKey.Escape);
+        Assert.False(page.Paths[0].IsOpen);
+        Assert.True(path.IsFocused);
+
+        var comparison = window.Find<Button>(button => button.Name == "ComparisonButton" && button.IsEffectivelyVisible)!;
+        comparison.Command!.Execute(null);
+        window.Pump();
+        Assert.True(where[0].ComparisonPicker.IsOpen);
+        window.Press(PhysicalKey.Escape);
+        Assert.False(where[0].ComparisonPicker.IsOpen);
+        Assert.True(comparison.IsFocused);
+
+        var property = window.Find<Button>(button => button.Name == "PropertyButton" && button.IsEffectivelyVisible)!;
+        property.Command!.Execute(null);
+        window.Pump();
+        Assert.True(where[0].PropertyPicker.IsOpen);
+        window.Press(PhysicalKey.Escape);
+        Assert.False(where[0].PropertyPicker.IsOpen);
+        Assert.True(property.IsFocused);
     }
 
     private static string? NameOfRow(ViewHost window, TeamRuleRowViewModel row)

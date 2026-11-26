@@ -1,3 +1,5 @@
+using CF.App.Rules.Page;
+
 namespace CF.App.Review;
 
 /// <summary>
@@ -48,6 +50,56 @@ internal sealed class VerdictViewModel
     /// The words of the lead drawn in the code face, such as git add, which stand inside the lead; empty when there are none.
     /// </summary>
     public string LeadCode { get; init; } = string.Empty;
+
+    /// <summary>
+    /// What to do next, under the content line: "Stage what belongs in the next commit, then check again.".
+    /// </summary>
+    public string AfterLine { get; init; } = string.Empty;
+
+    public bool HasAfterLine
+    {
+        get { return AfterLine.Length > 0; }
+    }
+
+    /// <summary>
+    /// The files that are staged and not reviewed yet, as the ready block lists them (the first few).
+    /// </summary>
+    public IReadOnlyList<PathFileLine> StagedFiles { get; init; } = new List<PathFileLine>();
+
+    /// <summary>
+    /// "and 5 more" when the staged files are more than the block lists.
+    /// </summary>
+    public string MoreFiles { get; init; } = string.Empty;
+
+    public bool HasStagedFiles
+    {
+        get { return StagedFiles.Count > 0; }
+    }
+
+    public bool HasMoreFiles
+    {
+        get { return MoreFiles.Length > 0; }
+    }
+
+    /// <summary>
+    /// Whether the line that says what the review leaves out is a quiet fact (the staged changes) and not a strip.
+    /// </summary>
+    public bool LeavesOutQuiet { get; init; }
+
+    public bool LeavesOutAsStrip
+    {
+        get { return LeavesOutUncommitted && !LeavesOutQuiet; }
+    }
+
+    public bool LeavesOutAsFact
+    {
+        get { return LeavesOutUncommitted && LeavesOutQuiet; }
+    }
+
+    public bool ShowsCheckAgain
+    {
+        get { return Kind == VerdictKind.NothingStaged; }
+    }
 
     public bool HasContentLine
     {

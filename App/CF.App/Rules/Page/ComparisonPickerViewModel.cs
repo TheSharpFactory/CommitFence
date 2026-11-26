@@ -191,6 +191,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         {
             Rows.Remove(row);
             RefreshRowNames();
+            RefreshComparisonNames();
             CommitList();
             return;
         }
@@ -237,6 +238,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             Rows.Add(new ValueRowViewModel(this, string.Empty));
 
         RefreshRowNames();
+        RefreshComparisonNames();
         RowFocusRequested?.Invoke(Rows[Math.Min(index, Rows.Count - 1)]);
     }
 
@@ -249,6 +251,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             row.Text = new string(row.Text.Where(char.IsAsciiDigit).ToArray());
 
         FieldIsRefused = false;
+        RefreshComparisonNames();
     }
 
     /// <summary>
@@ -394,7 +397,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         Comparisons.Clear();
         var offered = RuleComparisons.For(type);
         foreach(var comparison in offered)
-            Comparisons.Add(new PickerEntryViewModel(comparison.ToString(), RuleSentence.ComparisonWords(comparison), NoteFor(comparison, property), string.Empty, comparison == _condition.Comparison, false));
+            Comparisons.Add(new PickerEntryViewModel(comparison.ToString(), RuleSentence.ComparisonWords(comparison, comparison == Comparison.IsNot && _condition.Values.Count > 1), NoteFor(comparison, property), string.Empty, comparison == _condition.Comparison, false));
 
         ShowsComparisons = offered.Count > 1;
         ValueEntries.Clear();
@@ -412,7 +415,25 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         FieldText = string.Join(" ", _condition.Values);
         FieldIsRefused = false;
         FillRows();
+        RefreshComparisonNames();
         OnPropertyChanged(nameof(FieldName));
+    }
+
+    /// <summary>
+    /// How many values the sentence would have now: the filled rows of a list being edited, else the values the condition holds.
+    /// </summary>
+    private int ValueCountNow()
+    {
+        return ShowsList ? Rows.Count(row => row.Text.Trim().Length > 0) : _condition.Values.Count;
+    }
+
+    /// <summary>
+    /// "is not" says "is none of" once there are two values, in the entry as on the token.
+    /// </summary>
+    private void RefreshComparisonNames()
+    {
+        foreach(var entry in Comparisons.Where(entry => entry.Key == nameof(Comparison.IsNot)))
+            entry.Name = RuleSentence.ComparisonWords(Comparison.IsNot, ValueCountNow() > 1);
     }
 
     private void FillRows()

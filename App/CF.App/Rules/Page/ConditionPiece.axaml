@@ -7,61 +7,62 @@
              ClipToBounds="False"
              x:DataType="local:ConditionViewModel">
 
-  <!-- One condition of the sentence, one piece that never breaks: two tokens joined (the property, then the comparison and its
-       value), 2 apart, with the corners between them 3; the remove button, 4 after; then "and" when another condition
-       follows. The require clause draws the same piece with no remove button. -->
-  <StackPanel Orientation="Horizontal" Spacing="4" MinHeight="36">
+  <!-- One condition of the sentence: two tokens joined (the property, then the comparison and its value), 2 apart, with the corners
+       between them 3; the remove button, 4 after; then "and" when another condition follows. The piece is never wider than the line
+       it stands in: the comparison token takes the room that is left and, when its words and values do not fit on one line, the
+       values go under the words. The property token stays 36 and stands at the top; the remove button and "and" follow the last
+       line. The require clause draws the same piece with no remove button. -->
+  <DockPanel MinHeight="36" LastChildFill="True">
 
-    <StackPanel Orientation="Horizontal" Spacing="2">
+    <TextBlock DockPanel.Dock="Right" IsVisible="{Binding ShowsAnd}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
+               VerticalAlignment="Bottom" Margin="4,0,0,0" Text="and"/>
 
-      <Panel>
-        <Button Name="PropertyButton" Classes="token start" VerticalAlignment="Top" Classes.where="{Binding IsWhereClause}"
-                Classes.req="{Binding !IsWhereClause}" Classes.empty="{Binding IsEmpty}"
-                Classes.invalid="{Binding ShowsInvalid}" Classes.open="{Binding PropertyPicker.IsOpen}"
-                Command="{Binding ChoosePropertyCommand}" ToolTip.Tip="{Binding PropertyTip}"
-                AutomationProperties.Name="{Binding PropertySpokenName}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Classes="word" Theme="{StaticResource type-token}" Text="{Binding PropertyWords}"/>
-            <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
-                        Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center"/>
-          </StackPanel>
-        </Button>
-        <Popup IsOpen="{Binding PropertyPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #PropertyButton}"
-               Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True" ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
-          <local:PickerPanel DataContext="{Binding PropertyPicker}"/>
-        </Popup>
-      </Panel>
-
-      <Panel IsVisible="{Binding IsNotEmpty}">
-        <Button Name="ComparisonButton" Classes="token end comparison wraps" Classes.where="{Binding IsWhereClause}"
-                Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding ShowsInvalid}"
-                Classes.open="{Binding ComparisonPicker.IsOpen}" IsEnabled="{Binding CanEditComparison}" Command="{Binding ChooseComparisonCommand}"
-                ToolTip.Tip="Comparison and value" AutomationProperties.Name="{Binding ComparisonSpokenName}">
-          <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6">
-            <TextBlock Name="Words" Theme="{StaticResource type-token}" TextWrapping="Wrap" MaxWidth="400" VerticalAlignment="Top">
-              <Run FontWeight="Normal" Text="{Binding ComparisonWord}"/><Run Text=" "/><Run FontFamily="{StaticResource code-font}" FontSize="18" Text="{Binding CodeValueText}"/><Run Text="{Binding PlainValueText}"/>
-            </TextBlock>
-            <parts:Icon Grid.Column="1" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
-                        Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
-          </Grid>
-        </Button>
-        <Popup IsOpen="{Binding ComparisonPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #ComparisonButton}"
-               Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True" ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
-          <local:ComparisonPanel DataContext="{Binding ComparisonPicker}"/>
-        </Popup>
-      </Panel>
-
-    </StackPanel>
-
-    <Button Classes="remove" VerticalAlignment="Bottom" IsVisible="{Binding CanRemove}" Command="{Binding RemoveCommand}"
-            ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveSpokenName}">
-      <parts:Icon Data="{StaticResource i-x}" Width="14" Height="14" StrokeThickness="1.8"
+    <Button DockPanel.Dock="Right" Classes="remove boxed" VerticalAlignment="Bottom" Margin="4,0,0,0" IsVisible="{Binding CanRemove}"
+            Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveSpokenName}">
+      <parts:Icon Data="{StaticResource i-x}" Width="16" Height="16" StrokeThickness="1.8"
                   Stroke="{Binding $parent[Button].Foreground}"/>
     </Button>
 
-    <TextBlock IsVisible="{Binding ShowsAnd}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
-               VerticalAlignment="Bottom" Text="and"/>
+    <Panel DockPanel.Dock="Left" VerticalAlignment="Top">
+      <Button Name="PropertyButton" Classes="token start" VerticalAlignment="Top" Classes.where="{Binding IsWhereClause}"
+              Classes.req="{Binding !IsWhereClause}" Classes.empty="{Binding IsEmpty}"
+              Classes.invalid="{Binding ShowsInvalid}" Classes.open="{Binding PropertyPicker.IsOpen}"
+              Command="{Binding ChoosePropertyCommand}" ToolTip.Tip="{Binding PropertyTip}"
+              AutomationProperties.Name="{Binding PropertySpokenName}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Classes="word" Theme="{StaticResource type-token}" Text="{Binding PropertyWords}"/>
+          <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
+                      Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+      <Popup IsOpen="{Binding PropertyPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #PropertyButton}"
+             Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True" ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX">
+        <local:PickerPanel DataContext="{Binding PropertyPicker}"/>
+      </Popup>
+    </Panel>
 
-  </StackPanel>
+    <Panel IsVisible="{Binding IsNotEmpty}" Margin="2,0,0,0">
+      <Button Name="ComparisonButton" Classes="token end comparison wraps" Classes.where="{Binding IsWhereClause}"
+              Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding ShowsInvalid}"
+              Classes.open="{Binding ComparisonPicker.IsOpen}" IsEnabled="{Binding CanEditComparison}" Command="{Binding ChooseComparisonCommand}"
+              HorizontalAlignment="Left" ToolTip.Tip="Comparison and value" AutomationProperties.Name="{Binding ComparisonSpokenName}">
+        <DockPanel>
+          <parts:Icon DockPanel.Dock="Right" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
+                      Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="6,0,0,12"/>
+          <local:WordsAndValues Margin="0,-1">
+            <TextBlock Theme="{StaticResource type-token}" FontWeight="Normal" VerticalAlignment="Top" Text="{Binding ComparisonWord}"/>
+            <TextBlock Theme="{StaticResource type-token}" TextWrapping="Wrap" VerticalAlignment="Top">
+              <Run FontFamily="{StaticResource code-font}" FontSize="18" Text="{Binding CodeValueText}"/><Run Text="{Binding PlainValueText}"/>
+            </TextBlock>
+          </local:WordsAndValues>
+        </DockPanel>
+      </Button>
+      <Popup IsOpen="{Binding ComparisonPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #ComparisonButton}"
+             Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True" ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX">
+        <local:ComparisonPanel DataContext="{Binding ComparisonPicker}"/>
+      </Popup>
+    </Panel>
+
+  </DockPanel>
 
 </UserControl>

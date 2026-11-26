@@ -16,6 +16,43 @@ internal sealed class CodeLineViewModel
 
     public int Number { get; }
 
+    /// <summary>
+    /// Whether the box shows a second number, the line's number on the copy on disk.
+    /// </summary>
+    public bool TwoNumbers { get; init; }
+
+    /// <summary>
+    /// The number of the line on the copy on disk; nothing for a line that is no longer there.
+    /// </summary>
+    public int? DiskNumber { get; init; }
+
+    public bool OneNumber
+    {
+        get { return !TwoNumbers; }
+    }
+
+    /// <summary>
+    /// The word over the first number column ("Pushed", "Staged" or "Committed"): which copy the number is of.
+    /// </summary>
+    public string NumberHead { get; init; } = string.Empty;
+
+    /// <summary>
+    /// What a screen reader says for the numbers of the line when the box shows two: "Pushed line 24, on disk line 31".
+    /// </summary>
+    public string SpokenNumbers
+    {
+        get
+        {
+            var onDisk = DiskNumber == null ? "no longer on disk" : $"on disk line {DiskNumber}";
+            return $"{NumberHead} line {Number}, {onDisk}";
+        }
+    }
+
+    public string DiskNumberText
+    {
+        get { return DiskNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty; }
+    }
+
     public IReadOnlyList<CodeSegment> Segments { get; }
 
     public bool IsBreaking { get; }

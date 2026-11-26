@@ -55,7 +55,15 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public bool ValueIsCode
     {
-        get { return Comparison == Comparison.Matches; }
+        get { return Comparison == Comparison.Matches || ValuesAreTypedNames; }
+    }
+
+    /// <summary>
+    /// Names a person types (not words the property offers, and not numbers) are code, so they are drawn in the code face.
+    /// </summary>
+    private bool ValuesAreTypedNames
+    {
+        get { return Descriptor is { ValueType: PropertyValueType.Text, AllowedValues.Count: 0 } && Values.Count > 0; }
     }
 
     public bool ValueIsNotCode
@@ -230,7 +238,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")}: {PropertyWords} {ComparisonWord} {ValueText}";
+            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")} {PropertyWords} {ComparisonWord} {ValueText}";
         }
     }
 
@@ -329,12 +337,13 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
         var keepsMany = comparison is Comparison.IsOneOf or Comparison.IsNot;
         Comparison = comparison;
-        IsList = comparison == Comparison.IsOneOf;
         if(!keepsMany && Values.Count > 1)
             Values = new List<string> { Values[0] };
 
         if(Values.Count == 0)
             Values = new List<string> { FirstValueFor(Descriptor) };
+
+        IsList = comparison == Comparison.IsOneOf || (comparison == Comparison.IsNot && Values.Count > 1);
 
         Changed();
     }

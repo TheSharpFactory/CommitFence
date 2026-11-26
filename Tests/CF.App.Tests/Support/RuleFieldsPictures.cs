@@ -41,6 +41,18 @@ internal static class RuleFieldsPictures
         }
         """;
 
+    private const string _fileRule = """
+        {
+            "rules": [
+                {
+                    "id": "TEAM006", "language": "csharp", "for": "class", "severity": "block",
+                    "title": "A class is named like its file",
+                    "require": { "isNamedLikeFile": true }
+                }
+            ]
+        }
+        """;
+
     private static readonly string[] _payments =
     [
         "src/Payments/CardCharge.cs", "src/Payments/PaymentRetry.cs", "src/Payments/PaymentStatus.cs", "src/Payments/Refunds/RefundQueue.cs",
@@ -121,18 +133,43 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"rules-valuelist-{theme}-1440.png");
         where[0].ComparisonPicker.Escape();
 
+        // a range: two conditions on one property, each whole
         page.DiscardCommand.Execute(null);
         host.Pump();
-        var current = page.RequireFlow[1];
-        current.SetComparison(Comparison.AtLeast);
-        current.SetValues(["50"]);
-        page.AddRequirement();
-        var upper = page.RequireFlow[^1];
-        upper.PropertyPicker.Escape();
-        page.RemoveCondition(upper);
+        var first = page.WhereFlow.OfType<ConditionViewModel>().ToList()[1];
+        first.SetProperty("parameterCount");
+        first.SetComparison(Comparison.AtLeast);
+        first.SetValues(["1"]);
+        page.AddCondition();
+        host.Pump();
+        var second = page.WhereFlow.OfType<ConditionViewModel>().Last();
+        second.PropertyPicker.Escape();
+        second.SetProperty("parameterCount");
+        second.SetComparison(Comparison.AtMost);
+        second.SetValues(["5"]);
         host.Pump();
         host.Window.FocusManager?.Focus(null);
+        ScrollToTop(host);
         host.Save(folder, $"rules-range-{theme}-1440.png");
+
+        // the range no method can meet: the reason under the clauses and beside Save rule
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+        var least = page.RequireFlow[1];
+        least.SetComparison(Comparison.AtLeast);
+        least.SetValues(["50"]);
+        page.AddRequirement();
+        host.Pump();
+        var most = page.RequireFlow[^1];
+        most.IsJustAdded = false;
+        most.PropertyPicker.Escape();
+        most.SetProperty("lines");
+        most.SetComparison(Comparison.AtMost);
+        most.SetValues(["40"]);
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        ScrollToTop(host);
+        host.Save(folder, $"rules-rangebad-{theme}-1440.png");
 
         page.DiscardCommand.Execute(null);
         host.Pump();
@@ -141,7 +178,56 @@ internal static class RuleFieldsPictures
         message.Focus(NavigationMethod.Tab);
         message.CaretIndex = message.Text?.Length ?? 0;
         host.Save(folder, $"rules-focus-{theme}-1440.png");
+
+        // narrow: a value with no slash or space, wider than the room, and the last condition with its add button
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+        window.Width = 900;
+        host.Pump();
+        rules.OpenSelectedRule();
+        host.Pump();
+        var narrowWhere = page.WhereFlow.OfType<ConditionViewModel>().ToList();
+        narrowWhere[0].SetValues(["AVeryLongMethodNameThatHasNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsync"]);
+        page.AddCondition();
+        var narrowLast = page.WhereFlow.OfType<ConditionViewModel>().Last();
+        narrowLast.IsJustAdded = false;
+        narrowLast.PropertyPicker.Escape();
+        narrowLast.SetProperty("name");
+        narrowLast.SetComparison(Comparison.Matches);
+        narrowLast.SetValues(["*Payments/AVeryLongFolderNameWithNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsyncWithMore*"]);
+        narrowLast.PropertyPicker.Escape();
+        narrowLast.ComparisonPicker.Escape();
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-narrow-{theme}-900.png");
+        window.Width = 1440;
+        host.Pump();
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+
+        // a rule that cannot be tried on pasted code: the command to run in a terminal
+        using var fileShell = new ShellHost(_fileRule);
+        window.DataContext = fileShell.Model;
+        fileShell.Model.ShowRules();
+        host.Pump();
+        fileShell.Model.Rules.SelectedItem = fileShell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM006");
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-tryfile-{theme}-1440.png");
+
+        // the same rule with an unsaved change: the command runs the saved rule, so the box asks to save first
+        var filePage = fileShell.Model.Rules.CurrentPage!;
+        filePage.Title += " now";
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-tryfile-unsaved-{theme}-1440.png");
         await Task.CompletedTask;
+    }
+
+    private static void ScrollToTop(ViewHost host)
+    {
+        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible)!.Offset = default;
+        host.Pump();
     }
 
     private static async Task SaveReviewAsync(string folder, string theme)
@@ -179,7 +265,6 @@ internal static class RuleFieldsPictures
             group.IsOpen = true;
 
         review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0].IsOpen = true;
-        window.Height = 1180;
         host.Pump();
         host.Save(folder, $"review-staged-{theme}-1440.png");
         window.Height = 900;
@@ -206,7 +291,6 @@ internal static class RuleFieldsPictures
 
         var pushed = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
         pushed.IsOpen = true;
-        window.Height = 1180;
         host.Pump();
         var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.OpenSourceCommand)!;
         open.Focus(NavigationMethod.Tab);
@@ -229,6 +313,7 @@ internal static class RuleFieldsPictures
         var findings = new[]
         {
             Samples.Finding("src/Billing/PaymentGateway.cs", 5, "TEAM005", Severity.Block, "A public async method in Billing is documented and at most 40 lines long."),
+            Samples.Finding("src/Billing/PaymentGateway.cs", 8, "TEAM001", Severity.Warn, "No braces around a single-line if"),
             Samples.Finding("src/Billing/Ledger.cs", 3, "TEAM001", Severity.Warn, "No braces around a single-line if"),
             Samples.Finding("src/Orders/OrderLine.cs", 12, "TEAM001", Severity.Block, "No braces around a single-line if")
         };

@@ -7,7 +7,7 @@ namespace CF.App.Rules.Page;
 /// The add button that ends the where clause. It is one more piece of the clause's flow, so it wraps with the conditions;
 /// it says "and" after a condition and "add a condition" when there is none.
 /// </summary>
-internal sealed partial class AddConditionItem : ObservableObject
+internal sealed partial class AddConditionItem : ObservableObject, IFlowTail
 {
     private readonly RulePageViewModel _page;
 

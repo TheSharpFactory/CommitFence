@@ -18,7 +18,8 @@ internal enum SourceCopyState
 /// <param name="State">The state of the copy.</param>
 /// <param name="Line">The line the code is on now: the finding's own line unless it was found on another. Meaningless when the code is
 /// lost: the file then opens at its top.</param>
-internal sealed record SourceCopyAnswer(SourceCopyState State, int Line);
+/// <param name="Disk">The lines of the copy on disk, trimmed, when the code was found on another line of it; nothing otherwise.</param>
+internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOnlyList<string>? Disk = null);
 
 /// <summary>
 /// Compares the text a review read with the file on disk, as the fix does before it writes: when the two differ the finding's
@@ -49,8 +50,9 @@ internal static class SourceCopy
         if(string.Equals(disk, reviewed, StringComparison.Ordinal))
             return new SourceCopyAnswer(SourceCopyState.Same, line);
 
-        var found = FindAgain(Lines(reviewed), Lines(disk), line);
-        return found == null ? new SourceCopyAnswer(SourceCopyState.Lost, line) : new SourceCopyAnswer(SourceCopyState.Found, found.Value);
+        var onDisk = Lines(disk);
+        var found = FindAgain(Lines(reviewed), onDisk, line);
+        return found == null ? new SourceCopyAnswer(SourceCopyState.Lost, line) : new SourceCopyAnswer(SourceCopyState.Found, found.Value, onDisk);
     }
 
     private static string[] Lines(string text)

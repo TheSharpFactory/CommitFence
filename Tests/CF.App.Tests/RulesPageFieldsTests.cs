@@ -18,6 +18,41 @@ public sealed class RulesPageFieldsTests
     private static readonly string[] _textComparisons = ["Is", "IsOneOf", "IsNot", "Matches"];
 
     [AvaloniaFact]
+    public async Task ComparisonEntryAndTokenSayTheSameWordsByTheNumberOfValues()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        var page = host.Open("TEAM001");
+        page.AddRequirement();
+        var text = page.RequireFlow[^1];
+        text.IsJustAdded = false;
+        text.SetProperty("name");
+        text.SetComparison(Comparison.IsNot);
+        text.SetValues(["Run"]);
+
+        // one value: "is not" on the entry and on the token
+        text.OpenComparisonPicker(false);
+        var entry = text.ComparisonPicker.Comparisons.Single(candidate => candidate.Key == nameof(Comparison.IsNot));
+        Assert.Equal("is not", entry.Name);
+        Assert.Equal("is not", text.ComparisonWord);
+
+        // a second value typed in the list: the entry says "is none of" at once, and the token when the list is kept
+        text.ComparisonPicker.AddRowCommand.Execute(null);
+        text.ComparisonPicker.Rows[^1].Text = "Start";
+        Assert.Equal("is none of", entry.Name);
+        Assert.True(text.ComparisonPicker.CommitList());
+        Assert.Equal("is none of", text.ComparisonWord);
+        text.OpenComparisonPicker(false);
+        Assert.Equal("is none of", text.ComparisonPicker.Comparisons.Single(candidate => candidate.Key == nameof(Comparison.IsNot)).Name);
+
+        // choosing "is not" for a property that holds two values keeps both, under the same name
+        text.SetComparison(Comparison.Is);
+        text.SetValues(["Run", "Start"]);
+        text.SetComparison(Comparison.IsNot);
+        Assert.Equal("is none of", text.ComparisonWord);
+    }
+
+    [AvaloniaFact]
     public async Task PathsAreAddedEditedAndSaved()
     {
         using var host = new RulesHost();

@@ -12,6 +12,9 @@
        breaks it". Try it is the last part. The sheet scrolls; its content is never wider than
        900. In one pane the page has a back button, and its sides are 24. -->
   <UserControl.Styles>
+    <Style Selector="Popup">
+      <Setter Property="local:PickerRoom.Fits" Value="True"/>
+    </Style>
     <Style Selector="local|RulePageView Border.sheet">
       <Setter Property="Padding" Value="32,4,32,32"/>
     </Style>
@@ -47,8 +50,9 @@
         </Border>
 
         <!-- The first row: the tag and the id at the left; at the right the switch with its word, the save state, Discard,
-             Save rule and the menu. When it does not fit, everything from the switch on takes the second line, at the right. -->
-        <Grid Name="FirstRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" MinHeight="36">
+             Save rule and the menu. The switch stays at the right end of the first row; when the rest does not fit beside it, everything from
+             the save state on takes the second line, at the right. -->
+        <Grid Name="FirstRow" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" MinHeight="36">
           <StackPanel Name="LeftGroup" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <Button Classes="cf quiet back" Padding="8,0,12,0" Command="{Binding $parent[rules:RulesView].((rules:RulesViewModel)DataContext).BackCommand}"
                     AutomationProperties.Name="Back to the rules">
@@ -66,20 +70,22 @@
             <TextBlock Theme="{StaticResource code-strong}" VerticalAlignment="Center" Text="{Binding Id}"/>
           </StackPanel>
 
-          <StackPanel Name="RightGroup" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+          <StackPanel Name="SwitchGroup" Grid.Column="1" Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSaved}"
+                      VerticalAlignment="Center" HorizontalAlignment="Right">
+            <TextBlock Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
+                       VerticalAlignment="Center" Text="{Binding SwitchWord}"/>
+            <ToggleButton Classes="cfswitch" Focusable="True" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleSwitchCommand}"
+                          AutomationProperties.Name="{Binding SwitchSpokenName}"/>
+          </StackPanel>
+
+          <StackPanel Name="RightGroup" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       HorizontalAlignment="Right">
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSaved}" Margin="0,0,4,0">
-              <TextBlock Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
-                         VerticalAlignment="Center" Text="{Binding SwitchWord}"/>
-              <ToggleButton Classes="cfswitch" Focusable="True" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleSwitchCommand}"
-                            AutomationProperties.Name="{Binding SwitchSpokenName}"/>
-            </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDirty}"
                         AutomationProperties.Name="{Binding SaveStateSpokenName}" AutomationProperties.LiveSetting="Polite">
               <Ellipse Width="7" Height="7" Fill="{DynamicResource ink}" VerticalAlignment="Center"/>
               <TextBlock Classes="save-state" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink}"
-                         VerticalAlignment="Center" Text="Unsaved"/>
+                         FontWeight="Medium" VerticalAlignment="Center" Text="{Binding SaveStateText}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowsSaved}"
                         AutomationProperties.Name="{Binding SaveStateSpokenName}" AutomationProperties.LiveSetting="Polite">
@@ -159,7 +165,7 @@
         </Border>
 
         <!-- The sentence: a panel of well; one grid for every clause, a label column of 90, 12, then the flow. -->
-        <Border Background="{DynamicResource well}" CornerRadius="16" Padding="24,16">
+        <Border Classes="sentence" Background="{DynamicResource well}" CornerRadius="16" Padding="24,16">
           <StackPanel Spacing="8">
 
             <Grid ColumnDefinitions="90,12,*">
@@ -210,7 +216,7 @@
               <ItemsControl Grid.Column="2" ItemsSource="{Binding WithinFlow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                    <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
@@ -224,7 +230,7 @@
                   </DataTemplate>
 
                   <DataTemplate DataType="local:AddPathItem" x:DataType="local:AddPathItem">
-                    <Button Classes="cf second" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a path"
+                    <Button Classes="cf second" VerticalAlignment="Bottom" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a path"
                             AutomationProperties.Name="{Binding SpokenName}">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <parts:Icon Data="{StaticResource i-plus}" Width="13" Height="13" StrokeThickness="1.8"
@@ -244,7 +250,7 @@
               <ItemsControl Grid.Column="2" ItemsSource="{Binding WhereFlow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                    <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
@@ -254,7 +260,7 @@
                   </DataTemplate>
 
                   <DataTemplate DataType="local:AddConditionItem" x:DataType="local:AddConditionItem">
-                    <Button Classes="cf second" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a condition"
+                    <Button Classes="cf second" VerticalAlignment="Bottom" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a condition"
                             AutomationProperties.Name="Add a condition">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <parts:Icon Data="{StaticResource i-plus}" Width="13" Height="13" StrokeThickness="1.8"
@@ -287,7 +293,7 @@
               <ItemsControl Grid.Column="2" ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                    <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
@@ -297,7 +303,7 @@
                   </DataTemplate>
 
                   <DataTemplate DataType="local:AddRequirementItem" x:DataType="local:AddRequirementItem">
-                    <Button Classes="cf second addrequirement" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a requirement"
+                    <Button Classes="cf second addrequirement" VerticalAlignment="Bottom" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a requirement"
                             AutomationProperties.Name="Add a requirement">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <parts:Icon Data="{StaticResource i-plus}" Width="13" Height="13" StrokeThickness="1.8"
@@ -314,12 +320,13 @@
             </Grid>
 
             <!-- A condition whose property the artifact type does not have: the reason, 8 below the clauses. -->
-            <StackPanel IsVisible="{Binding HasInvalidCondition}" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+            <Grid IsVisible="{Binding HasInvalidCondition}" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,8,0,0"
+                  AutomationProperties.Name="{Binding InvalidSpokenName}" AutomationProperties.LiveSetting="Polite">
               <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
-                                VerticalAlignment="Center"/>
-              <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"
+                                VerticalAlignment="Top" Margin="0,3,0,0"/>
+              <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"
                          Text="{Binding InvalidText}"/>
-            </StackPanel>
+            </Grid>
 
           </StackPanel>
         </Border>
@@ -349,7 +356,7 @@
           <StackPanel Spacing="6">
             <WrapPanel ItemSpacing="8">
               <TextBlock Theme="{StaticResource type-body-strong}" Text="Message"/>
-              <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+              <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
                          Text="One sentence. Left empty, a finding says the title."/>
             </WrapPanel>
             <Border Classes="textfield">
@@ -361,7 +368,7 @@
           <StackPanel Spacing="6">
             <WrapPanel ItemSpacing="8">
               <TextBlock Theme="{StaticResource type-body-strong}" Text="Why"/>
-              <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+              <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
                          Text="Shown under the message on an open finding."/>
             </WrapPanel>
             <Border Classes="textfield">

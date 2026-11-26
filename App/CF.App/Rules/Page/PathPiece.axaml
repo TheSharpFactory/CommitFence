@@ -7,40 +7,40 @@
              ClipToBounds="False"
              x:DataType="local:PathPieceViewModel">
 
-  <!-- One path of the within clause, one piece that never breaks: the token in the For clause's colours, its remove button 4 after,
-       then "or" when another path follows. The pattern breaks after a / when it is wider than the line. A new path is an empty
-       token that says "type a path". -->
-  <StackPanel Orientation="Horizontal" Spacing="4" MinHeight="36">
+  <!-- One path of the within clause: the token in the For clause's colours, its remove button 4 after, then "or" when another path
+       follows. The piece is never wider than the line it stands in: a pattern breaks only after a / and the remove button and "or"
+       follow its last line. A new path is an empty token that says "type a path". -->
+  <DockPanel MinHeight="36" LastChildFill="True">
+
+    <TextBlock DockPanel.Dock="Right" IsVisible="{Binding ShowsOr}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
+               VerticalAlignment="Bottom" Margin="4,0,0,0" Text="or"/>
+
+    <Button DockPanel.Dock="Right" Classes="remove boxed" VerticalAlignment="Bottom" Margin="4,0,0,0" Command="{Binding RemoveCommand}"
+            ToolTip.Tip="Remove this path" AutomationProperties.Name="{Binding RemoveSpokenName}">
+      <parts:Icon Data="{StaticResource i-x}" Width="16" Height="16" StrokeThickness="1.8"
+                  Stroke="{Binding $parent[Button].Foreground}"/>
+    </Button>
 
     <Panel>
       <Button Name="PathButton" Classes="token for wraps" Classes.empty="{Binding IsNew}" Classes.invalid="{Binding IsInvalid}"
-              Classes.open="{Binding IsOpen}" VerticalAlignment="Top" Command="{Binding OpenPickerCommand}"
+              Classes.open="{Binding IsOpen}" VerticalAlignment="Top" HorizontalAlignment="Left" Command="{Binding OpenPickerCommand}"
               ToolTip.Tip="Files the rule applies to" AutomationProperties.Name="{Binding SpokenName}">
-        <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6">
-          <TextBlock Theme="{StaticResource code-token}" TextWrapping="Wrap" MaxWidth="460" VerticalAlignment="Top"
+        <DockPanel>
+          <parts:Icon DockPanel.Dock="Right" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
+                      Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="6,0,0,12"/>
+          <TextBlock Theme="{StaticResource code-token}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,-1"
                      IsVisible="{Binding !IsNew}" Text="{Binding TokenText}"/>
-          <TextBlock Classes="word" Theme="{StaticResource type-token}" VerticalAlignment="Top" IsVisible="{Binding IsNew}"
+          <TextBlock Classes="word" Theme="{StaticResource type-token}" VerticalAlignment="Top" Margin="0,-1" IsVisible="{Binding IsNew}"
                      Text="{Binding TokenText}"/>
-          <parts:Icon Grid.Column="1" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
-                      Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
-        </Grid>
+        </DockPanel>
       </Button>
       <Popup IsOpen="{Binding IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #PathButton}"
              Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True"
-             ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
+             ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX">
         <local:PathPanel/>
       </Popup>
     </Panel>
 
-    <Button Classes="remove" VerticalAlignment="Bottom" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this path"
-            AutomationProperties.Name="{Binding RemoveSpokenName}">
-      <parts:Icon Data="{StaticResource i-x}" Width="14" Height="14" StrokeThickness="1.8"
-                  Stroke="{Binding $parent[Button].Foreground}"/>
-    </Button>
-
-    <TextBlock IsVisible="{Binding ShowsOr}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
-               VerticalAlignment="Bottom" Text="or"/>
-
-  </StackPanel>
+  </DockPanel>
 
 </UserControl>

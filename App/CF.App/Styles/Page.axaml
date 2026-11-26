@@ -145,6 +145,27 @@
     <Setter Property="IsVisible" Value="True"/>
   </Style>
 
+  <!-- The remove button of the rule page: the hit area stays 32 by 36; the box that shows is 28 by 28, radius 8, centred, on the
+       pointer and when pressed; the sign is 16. Inside the sentence's panel the box is line, since the panel is already well. -->
+  <Style Selector="Button.remove.boxed">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border Name="Surface" Width="28" Height="28" CornerRadius="8" Background="Transparent" HorizontalAlignment="Center"
+                  VerticalAlignment="Center">
+            <ContentPresenter Name="ContentHost" Content="{TemplateBinding Content}" HorizontalContentAlignment="Center"
+                              VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+          </Border>
+          <Border Name="Ring" Width="28" Height="28" IsVisible="False" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2"
+                  BorderBrush="{DynamicResource focus}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.sentence Button.remove.boxed:pointerover /template/ Border#Surface">
+    <Setter Property="Background" Value="{DynamicResource line}"/>
+  </Style>
+
   <!-- The word require or forbid: a plain word of the sentence that opens a picker. 36 high, radius 10, padding 0 6 0 8. -->
   <Style Selector="Button.kw">
     <Setter Property="ClipToBounds" Value="False"/>

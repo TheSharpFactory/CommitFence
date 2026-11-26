@@ -41,7 +41,7 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
             first = FirstCommand(lines);
         }
 
-        var review = FindLine(lines, line => ReviewLine().IsMatch(line));
+        var review = FindLine(lines, line => ReviewArgumentsEnd(line) > 0);
         return ReadHook(context, path, lines, first, review);
     }
 
@@ -64,7 +64,7 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
         }
 
         var command = lines[review].Trim();
-        var argumentsEnd = ReviewLine().Match(command).Length;
+        var argumentsEnd = ReviewArgumentsEnd(command);
         if(!StopsPush().IsMatch(command.AsSpan(argumentsEnd)))
         {
             return ScriptFailure(path, lines, review + 1,
@@ -112,6 +112,17 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
     private static DoctorAction CopyLine()
     {
         return new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", HookLine.PrePush);
+    }
+
+    private static int ReviewArgumentsEnd(string line)
+    {
+        var command = HookLine.PrePushCommand;
+        var matches = line.StartsWith(command, StringComparison.Ordinal)
+            && (line.Length == command.Length || " \t;&|<>".Contains(line[command.Length], StringComparison.Ordinal));
+        if(matches)
+            return command.Length;
+
+        return ReviewLine().Match(line).Length;
     }
 
     private static int FirstCommand(IReadOnlyList<string> lines)

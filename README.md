@@ -41,7 +41,7 @@ and to read a review.
    prints the line to put first in the repository's `pre-push` hook (with husky, the file `.husky/pre-push`):
 
    ```
-   "$(git config --get commitfence.path)" review --hook pre-push "$@" || exit $?
+   p="$(git config --get commitfence.path)"; [ -n "$p" ] && [ -f "$p" ] || { echo "CommitFence is not set up on this machine: run commitfence install from the folder you unpacked it to." >&2; exit 1; }; "$p" review --hook pre-push "$@" || exit $?
    ```
 4. **Add a rule** (below), then push. A push that breaks a rule that blocks is refused and says why.
 5. **The app:** start `commitfenceapp.exe` from a terminal in the repository's folder, or give it the folder as its

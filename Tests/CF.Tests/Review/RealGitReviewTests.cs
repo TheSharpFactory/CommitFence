@@ -1,5 +1,6 @@
 using CF.Adapters.Git;
 using CF.Core.Changes;
+using CF.Core.Setup;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -135,6 +136,42 @@ public sealed class RealGitReviewTests
         var upstream = finder.Find(repository.Folder);
         Assert.Equal("origin", upstream.Scope!.RemoteName);
         Assert.Equal("refs/heads/integration", Assert.Single(upstream.Scope.PushedRefs.Refs).RemoteRef);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("wrong")]
+    [InlineData("right")]
+    public void HookExplainsAMissingProgramAndPropagatesItsExitCode(string setting)
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("hook-line");
+        repository.Write(".git/hooks/pre-push", "#!/bin/sh\n" + HookLine.PrePush + "\nexit 0\n");
+        repository.Write("stub", "#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 7\n");
+        SetExecutable(Path.Combine(repository.Folder, ".git", "hooks", "pre-push"));
+        var program = Path.Combine(repository.Folder, "stub");
+        SetExecutable(program);
+        if(setting != "missing")
+            repository.Git("config", HookLine.PathSetting, (setting == "right" ? program : program + "-missing").Replace('\\', '/'));
+
+        var result = sandbox.RunGit(repository.Folder, "hook", "run", "pre-push", "--", "origin", "remote-url");
+
+        if(setting == "right")
+        {
+            Assert.Equal(7, result.ExitCode);
+            Assert.Equal("review\n--hook\npre-push\norigin\nremote-url", (result.Output + result.Error).Trim().Replace("\r\n", "\n", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("CommitFence is not set up on this machine: run commitfence install from the folder you unpacked it to.", result.Error, StringComparison.Ordinal);
+        }
+    }
+
+    private static void SetExecutable(string path)
+    {
+        if(!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     [Fact]

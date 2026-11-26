@@ -23,7 +23,7 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
         if(!options.Any(option => option is "--push" or "--staged" or "--base" or "--all"))
             options.Add("--push");
 
-        var parsed = ReviewArguments.Parse(["review", .. options]);
+        var parsed = ReviewArguments.Parse(["review", .. options], allowPushHead: true);
         if(parsed.Arguments == null)
             return BadUsage(parsed.Error);
 
@@ -44,6 +44,14 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
         if(scope == null)
             return NoFix(push?.Reason);
 
+        if(arguments.Mode == ReviewMode.Push && arguments.HeadRevision.Length > 0)
+        {
+            var head = arguments.HeadRevision == "HEAD" ? push!.Branch : arguments.HeadRevision;
+            scope = SelectHead(scope, head);
+            if(scope == null)
+                return NoFix("Choose one of the pushed refs with --head, or choose a range with --base and --head.");
+        }
+
         var settings = arguments.SettingsPath == null ? null : Path.GetFullPath(arguments.SettingsPath, environment.CurrentFolder);
         var result = review.ReviewChanges(environment.CurrentFolder, scope, settings);
         if(result.Repository == null)
@@ -52,20 +60,24 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
         var file = Path.GetRelativePath(result.Repository.WorkFolder, path).Replace('\\', '/');
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var findings = result.Findings.Where(finding => finding.RuleId == rule && string.Equals(finding.File, file, comparison))
-            .Select(finding => (Finding: finding, Tree: result.TreeOf(finding))).Where(entry => entry.Tree != null).ToList();
+            .SelectMany(finding => result.TreesOf(finding).Select(tree => (Finding: finding, Tree: tree))).ToList();
         if(findings.Count == 0)
             return NoFix();
 
         if(findings.Any(entry => entry.Tree != findings[0].Tree))
-            return NoFix("The finding occurs in more than one reviewed tree. Choose a single range.");
+            return NoFix("The finding occurs in more than one reviewed tree. Choose a pushed ref with --head, or a range with --base and --head.");
 
-        var answer = fixes.SuggestFix(new FixRequest(result.Repository, findings[0].Tree!, findings[0].Finding));
+        var answer = fixes.SuggestFix(new FixRequest(result.Repository, findings[0].Tree, findings[0].Finding));
         if(answer.Fix == null)
             return NoFix(answer.Reason);
 
         if(!apply)
         {
-            environment.Output.WriteLine(answer.Fix.DescribeReach(arguments.Mode == ReviewMode.All));
+            if(answer.Fix.Patch.Length > 0)
+                environment.Output.WriteLine(answer.Fix.DescribeReach(arguments.Mode == ReviewMode.All));
+
+            if(answer.Fix.ByteChanges.Length > 0)
+                environment.Output.WriteLine(answer.Fix.ByteChanges);
             environment.Output.Write(answer.Fix.Patch);
             return ExitCode.Passed;
         }
@@ -79,6 +91,14 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
 
         environment.Output.WriteLine($"Applied the fix to {answer.Fix.File}. Review again before you push.");
         return ExitCode.Passed;
+    }
+
+    private static ReviewScope? SelectHead(ReviewScope scope, string head)
+    {
+        var refs = scope.PushedRefs.Refs.Where(pushed => !pushed.IsDeletion
+            && (pushed.LocalRef == head || pushed.LocalRef == "refs/heads/" + head || pushed.LocalObject == head)).ToList();
+        return refs.Count == 0 ? null
+            : ReviewScope.ForPush(scope.RemoteName, scope.RemoteUrl, PushedRefs.FromRefs(refs)).WithSource(scope.Source);
     }
 
     private ReviewScope? ScopeOf(ReviewArguments arguments, PushScopeAnswer? push)

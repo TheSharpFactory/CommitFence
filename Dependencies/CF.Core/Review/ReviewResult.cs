@@ -56,12 +56,19 @@ public sealed class ReviewResult
     /// <summary>The repository of the reviewed trees, when the review used git.</summary>
     public RepositoryLocation? Repository { get; internal init; }
 
-    internal IReadOnlyDictionary<Finding, string> FindingTrees { get; init; } = new Dictionary<Finding, string>();
+    internal IReadOnlyDictionary<Finding, IReadOnlyList<string>> FindingTrees { get; init; } = new Dictionary<Finding, IReadOnlyList<string>>();
 
-    /// <summary>The tree a finding was produced from, if it has one.</summary>
+    /// <summary>All distinct trees where the review reported this finding.</summary>
+    public IReadOnlyList<string> TreesOf(Finding finding)
+    {
+        return FindingTrees.GetValueOrDefault(finding) ?? [];
+    }
+
+    /// <summary>The tree a finding was produced from, when the review reported it in just one tree.</summary>
     public string? TreeOf(Finding finding)
     {
-        return FindingTrees.GetValueOrDefault(finding);
+        var trees = TreesOf(finding);
+        return trees.Count == 1 ? trees[0] : null;
     }
 
     /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>

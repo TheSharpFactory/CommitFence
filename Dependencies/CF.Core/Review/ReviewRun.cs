@@ -13,7 +13,7 @@ namespace CF.Core.Review;
 internal sealed class ReviewRun
 {
     private readonly List<Finding> _findings = new List<Finding>();
-    private readonly Dictionary<Finding, string> _findingTrees = new Dictionary<Finding, string>();
+    private readonly Dictionary<FindingKey, List<string>> _findingTrees = new();
     private readonly List<Finding> _pending = new List<Finding>();
     private readonly List<ExemptedFinding> _exempted = new List<ExemptedFinding>();
     private readonly ExemptionFilter _exemptions = new ExemptionFilter();
@@ -109,23 +109,24 @@ internal sealed class ReviewRun
         var judged = effect == finding.Severity ? finding : finding.WithSeverity(effect.Value);
         var key = KeyOf(finding);
         if(_findingPositions.TryAdd(key, _findings.Count))
-        {
             _findings.Add(judged);
-            RememberTree(judged);
-        }
         else if(judged.Severity == Severity.Block && _findings[_findingPositions[key]].Severity == Severity.Warn)
-        {
-            var position = _findingPositions[key];
-            _findingTrees.Remove(_findings[position]);
-            _findings[position] = judged;
-            RememberTree(judged);
-        }
+            _findings[_findingPositions[key]] = judged;
+
+        if(Tree != null && finding.Source == FindingSource.EditorConfig)
+            RememberTree(key, Tree);
     }
 
-    private void RememberTree(Finding finding)
+    private void RememberTree(FindingKey key, string tree)
     {
-        if(Tree != null && finding.Source == FindingSource.EditorConfig)
-            _findingTrees[finding] = Tree;
+        if(!_findingTrees.TryGetValue(key, out var trees))
+        {
+            trees = new List<string>();
+            _findingTrees.Add(key, trees);
+        }
+
+        if(!trees.Contains(tree, StringComparer.Ordinal))
+            trees.Add(tree);
     }
 
     private static Severity? StrictnessEffect(Finding finding, Strictness strictness)
@@ -204,7 +205,7 @@ internal sealed class ReviewRun
             LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted,
             Repository = repository,
-            FindingTrees = _findingTrees
+            FindingTrees = _findingTrees.ToDictionary(entry => _findings[_findingPositions[entry.Key]], entry => (IReadOnlyList<string>)entry.Value)
         };
     }
 

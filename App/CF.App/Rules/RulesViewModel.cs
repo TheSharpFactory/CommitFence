@@ -500,6 +500,23 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         IsPageOpen = true;
     }
 
+    /// <summary>
+    /// What names the files of a pattern in the picker of a path. Left out, a path picker lists no file.
+    /// </summary>
+    public ILanguageService? PathFiles { get; set; }
+
+    /// <inheritdoc />
+    public string RepositoryName
+    {
+        get { return _folder.Name; }
+    }
+
+    /// <inheritdoc />
+    public PathMatches? FindPathFiles(string languageId, string pattern)
+    {
+        return PathFiles?.FindFiles(_folder.FolderPath, languageId, pattern);
+    }
+
     /// <inheritdoc />
     public void DiscardDraft()
     {

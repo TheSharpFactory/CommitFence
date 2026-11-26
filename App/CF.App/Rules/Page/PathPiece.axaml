@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:CF.App.Rules.Page"
+             xmlns:parts="using:CF.App.Parts"
+             x:Class="CF.App.Rules.Page.PathPiece"
+             x:ClassModifier="internal"
+             ClipToBounds="False"
+             x:DataType="local:PathPieceViewModel">
+
+  <!-- One path of the within clause, one piece that never breaks: the token in the For clause's colours, its remove button 4 after,
+       then "or" when another path follows. The pattern breaks after a / when it is wider than the line. A new path is an empty
+       token that says "type a path". -->
+  <StackPanel Orientation="Horizontal" Spacing="4" MinHeight="36">
+
+    <Panel>
+      <Button Name="PathButton" Classes="token for wraps" Classes.empty="{Binding IsNew}" Classes.invalid="{Binding IsInvalid}"
+              Classes.open="{Binding IsOpen}" VerticalAlignment="Top" Command="{Binding OpenPickerCommand}"
+              ToolTip.Tip="Files the rule applies to" AutomationProperties.Name="{Binding SpokenName}">
+        <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6">
+          <TextBlock Theme="{StaticResource code-token}" TextWrapping="Wrap" MaxWidth="460" VerticalAlignment="Top"
+                     IsVisible="{Binding !IsNew}" Text="{Binding TokenText}"/>
+          <TextBlock Classes="word" Theme="{StaticResource type-token}" VerticalAlignment="Top" IsVisible="{Binding IsNew}"
+                     Text="{Binding TokenText}"/>
+          <parts:Icon Grid.Column="1" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
+                      Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
+        </Grid>
+      </Button>
+      <Popup IsOpen="{Binding IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #PathButton}"
+             Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True"
+             ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
+        <local:PathPanel/>
+      </Popup>
+    </Panel>
+
+    <Button Classes="remove" VerticalAlignment="Bottom" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this path"
+            AutomationProperties.Name="{Binding RemoveSpokenName}">
+      <parts:Icon Data="{StaticResource i-x}" Width="14" Height="14" StrokeThickness="1.8"
+                  Stroke="{Binding $parent[Button].Foreground}"/>
+    </Button>
+
+    <TextBlock IsVisible="{Binding ShowsOr}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
+               VerticalAlignment="Bottom" Text="or"/>
+
+  </StackPanel>
+
+</UserControl>

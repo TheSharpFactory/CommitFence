@@ -202,6 +202,42 @@
               </WrapPanel>
             </Grid>
 
+            <!-- Where the rule applies: the label "within", then a path token for each pattern, "or" between them, then the add button;
+                 "every file" and the add button while there is none. -->
+            <Grid ColumnDefinitions="90,12,*">
+              <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
+                         HorizontalAlignment="Right" Text="within"/>
+              <ItemsControl Grid.Column="2" ItemsSource="{Binding WithinFlow}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.DataTemplates>
+
+                  <DataTemplate DataType="local:PathPieceViewModel" x:DataType="local:PathPieceViewModel">
+                    <local:PathPiece/>
+                  </DataTemplate>
+
+                  <DataTemplate DataType="local:EveryFileItem" x:DataType="local:EveryFileItem">
+                    <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}" Text="every file"/>
+                  </DataTemplate>
+
+                  <DataTemplate DataType="local:AddPathItem" x:DataType="local:AddPathItem">
+                    <Button Classes="cf second" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a path"
+                            AutomationProperties.Name="{Binding SpokenName}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <parts:Icon Data="{StaticResource i-plus}" Width="13" Height="13" StrokeThickness="1.8"
+                                    Stroke="{Binding $parent[Button].Foreground}"/>
+                        <TextBlock Theme="{StaticResource type-card}" Text="{Binding Text}"/>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+
+                </ItemsControl.DataTemplates>
+              </ItemsControl>
+            </Grid>
+
             <Grid ColumnDefinitions="90,12,*">
               <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
                          HorizontalAlignment="Right" Text="where"/>
@@ -248,17 +284,30 @@
                   <local:PickerPanel DataContext="{Binding KindPicker}"/>
                 </Popup>
               </Panel>
-              <ItemsControl Grid.Column="2" ItemsSource="{Binding RequireFlow}" IsVisible="{Binding IsRequire}">
+              <ItemsControl Grid.Column="2" ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <WrapPanel ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
+                <ItemsControl.DataTemplates>
+
                   <DataTemplate DataType="local:ConditionViewModel" x:DataType="local:ConditionViewModel">
                     <local:ConditionPiece/>
                   </DataTemplate>
-                </ItemsControl.ItemTemplate>
+
+                  <DataTemplate DataType="local:AddRequirementItem" x:DataType="local:AddRequirementItem">
+                    <Button Classes="cf second addrequirement" Padding="10,0,13,0" Command="{Binding AddCommand}" ToolTip.Tip="Add a requirement"
+                            AutomationProperties.Name="Add a requirement">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <parts:Icon Data="{StaticResource i-plus}" Width="13" Height="13" StrokeThickness="1.8"
+                                    Stroke="{Binding $parent[Button].Foreground}"/>
+                        <TextBlock Theme="{StaticResource type-card}" Text="and"/>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+
+                </ItemsControl.DataTemplates>
               </ItemsControl>
               <TextBlock Grid.Column="2" IsVisible="{Binding IsForbid}" Theme="{StaticResource type-sentence}"
                          Foreground="{DynamicResource ink-2}" Text="any artifact that matches"/>
@@ -292,6 +341,37 @@
             </DataTemplate>
           </parts:SegmentedList.ItemTemplate>
         </parts:SegmentedList>
+
+        <!-- What a finding says: the message and the reason, two text fields. What the developer reads is a section of its own, after
+             the choice of what then happens to the push. -->
+        <TextBlock Theme="{StaticResource type-h2}" Margin="0,20,0,10" Text="What a finding says"/>
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="6">
+            <WrapPanel ItemSpacing="8">
+              <TextBlock Theme="{StaticResource type-body-strong}" Text="Message"/>
+              <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+                         Text="One sentence. Left empty, a finding says the title."/>
+            </WrapPanel>
+            <Border Classes="textfield">
+              <TextBox Name="MessageBox" Classes="bare" Text="{Binding Message, Mode=TwoWay}" PlaceholderText="{Binding MessagePlaceholder}"
+                       Height="NaN" TextWrapping="Wrap" AcceptsReturn="False" FontSize="14" MinHeight="22"
+                       AutomationProperties.Name="Message. Left empty, a finding says the title"/>
+            </Border>
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <WrapPanel ItemSpacing="8">
+              <TextBlock Theme="{StaticResource type-body-strong}" Text="Why"/>
+              <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+                         Text="Shown under the message on an open finding."/>
+            </WrapPanel>
+            <Border Classes="textfield">
+              <TextBox Name="WhyBox" Classes="bare" Text="{Binding Why, Mode=TwoWay}"
+                       PlaceholderText="Why the team wants this, in a sentence or two."
+                       Height="NaN" TextWrapping="Wrap" AcceptsReturn="True" FontSize="14" MinHeight="62" MaxHeight="162" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       AutomationProperties.Name="Why. Shown under the message on an open finding"/>
+            </Border>
+          </StackPanel>
+        </StackPanel>
 
         <!-- Try it: the code box takes the height the page has left (the view fits it, see RulePageView.FitTryIt). -->
         <local:TryItView Name="TryIt" DataContext="{Binding TryIt}"/>

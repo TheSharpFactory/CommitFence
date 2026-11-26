@@ -80,7 +80,7 @@ internal sealed partial class PickerPanel : UserControl
                 GiveKeyboardBack();
                 return true;
             case Key.Escape:
-                model.Close();
+                model.Escape();
                 GiveKeyboardBack();
                 return true;
             default:

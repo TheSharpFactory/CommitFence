@@ -51,6 +51,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private IReadOnlyList<string> _fileNotes = new List<string>();
     private string? _fileName;
     private string? _fileProblem;
+    private Strictness _fileStrictness = Strictness.Standard;
     private int _fileReading;
 
     [ObservableProperty]
@@ -574,7 +575,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             EndNarrowing();
 
         if(value is FileRuleRowViewModel fileRow)
-            FilePage.Show(fileRow.Rule);
+            FilePage.Show(fileRow.Rule, _fileStrictness);
 
         RefreshBeside();
     }

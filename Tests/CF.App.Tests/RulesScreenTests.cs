@@ -399,6 +399,25 @@ public sealed class RulesScreenTests
         Assert.IsType<TeamRuleRowViewModel>(model.SelectedItem);
     }
 
+    [AvaloniaTheory]
+    [InlineData("quiet", "Blocks:error|Warns:warning|Off:suggestion, silent, none")]
+    [InlineData("standard", "Blocks:error|Warns:warning, suggestion|Off:silent, none")]
+    [InlineData("strict", "Blocks:error, warning|Warns:suggestion|Off:silent, none")]
+    public async Task FileRulePageTableFollowsTheStrictnessInForce(string strictness, string expectedRows)
+    {
+        var settings = SettingsText.Four.Replace("\"rules\": [", $"\"strictness\": \"{strictness}\",\n    \"rules\": [", StringComparison.Ordinal);
+        var severity = strictness == "strict" ? Severity.Block : Severity.Warn;
+        var rule = RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, severity, 4, "warning");
+        using var host = new RulesHost(settings, new[] { rule });
+        await host.Loaded;
+
+        host.Model.SelectedItem = Assert.Single(host.Model.Items.OfType<FileRuleRowViewModel>());
+
+        var rows = host.Model.FilePage.Settings;
+        Assert.Equal(expectedRows, string.Join("|", rows.Select(row => $"{row.EffectWord}:{row.Words}")));
+        Assert.Contains("warning", Assert.Single(rows, row => row.IsCurrent).Words, StringComparison.Ordinal);
+    }
+
     [AvaloniaFact]
     public async Task SlowFileListingLeavesTeamRulesUsable()
     {

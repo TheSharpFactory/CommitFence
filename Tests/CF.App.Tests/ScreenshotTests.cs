@@ -40,7 +40,8 @@ public sealed class ScreenshotTests
             && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here"));
         host.Save(folder, $"rules-start-{theme}-1440.png");
         var rules = shell.Model.Rules;
-        var failedStart = new SetupReport(["Could not write commitfence.json: the folder is read-only."], true);
+        var failedStart = new SetupReport(["Could not write commitfence.json: the folder is read-only.",
+            "Nothing was written. Make the folder writable and try again, or copy the three lines and create the file yourself."], true);
         setup.Start = _ => failedStart;
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Save(folder, $"rules-startfail-{theme}-1440.png");
@@ -103,10 +104,20 @@ public sealed class ScreenshotTests
                 "Nothing was changed. Make it writable and try again, or copy the line and add it by hand as line 2."], true);
         };
         host.Window.FocusManager?.Focus(null);
+        var openScript = host.Find<Button>(button => button.IsEffectivelyVisible
+            && Avalonia.Automation.AutomationProperties.GetName(button) == "Open the hook script")!;
         var adding = row.AddCommand.ExecuteAsync(null);
         try
         {
             await addEntered.Task;
+            host.Pump();
+            Assert.False(checkAgain.IsEffectivelyEnabled);
+            Assert.False(host.Find<Button>(button => button.IsEffectivelyVisible
+                && Avalonia.Automation.AutomationProperties.GetName(button) == "Copy the hook line")!.IsEffectivelyEnabled);
+            Assert.False(openScript.IsEffectivelyEnabled);
+            var status = host.Find<ItemsControl>(control => control.Name == "GroupList" && control.IsEffectivelyVisible)!;
+            Assert.Equal("Adding", Avalonia.Automation.AutomationProperties.GetName(status));
+            Assert.Equal(Avalonia.Automation.AutomationLiveSetting.Polite, Avalonia.Automation.AutomationProperties.GetLiveSetting(status));
             host.Save(folder, $"doctor-adding-{theme}-1440.png");
         }
         finally
@@ -115,6 +126,8 @@ public sealed class ScreenshotTests
             await adding;
         }
 
+        host.Pump();
+        Assert.True(openScript.IsEffectivelyEnabled);
         host.Save(folder, $"doctor-failed-{theme}-1440.png");
         setup.Add = (_, _) =>
         {
@@ -132,6 +145,10 @@ public sealed class ScreenshotTests
         await shell.Model.Doctor.CheckAsync();
         host.Window.FocusManager?.Focus(null);
         host.Pump();
+        var entry = shell.Model.Doctor.Groups[0].Checks[0].EntryLines;
+        Assert.NotEmpty(entry);
+        Assert.All(entry, line => Assert.False(line.HasNumber));
+        Assert.Equal(5, entry.Count(line => line.ShowsPlus));
         host.Save(folder, $"doctor-other-{theme}-1440.png");
     }
 

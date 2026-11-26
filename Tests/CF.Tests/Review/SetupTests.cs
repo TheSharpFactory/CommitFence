@@ -190,7 +190,7 @@ public sealed class SetupTests
     }
 
     [Fact]
-    public void AFailedStarterWriteReportsTheReasonAlone()
+    public void AFolderAtTheSettingsPathReportsTheReasonAndAGenericRemedy()
     {
         using var harness = new ReviewHarness();
         Directory.CreateDirectory(Path.Combine(harness.RepositoryFolder, "commitfence.json"));
@@ -198,8 +198,9 @@ public sealed class SetupTests
         var result = Service(harness, null).StartSettings(harness.RepositoryFolder);
 
         Assert.True(result.Failed);
-        var reason = Assert.Single(result.Lines);
-        Assert.StartsWith("Could not write commitfence.json: ", reason, StringComparison.Ordinal);
+        Assert.Collection(result.Lines,
+            reason => Assert.StartsWith("Could not write commitfence.json: ", reason, StringComparison.Ordinal),
+            remedy => Assert.Equal("Nothing was written. Try again, or copy the three lines and create the file yourself.", remedy));
     }
 
     [Fact]

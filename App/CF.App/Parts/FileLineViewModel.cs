@@ -80,7 +80,7 @@ internal sealed partial class FileLineViewModel : ObservableObject
                 return Text.TrimStart();
 
             if(IsAdded)
-                return $"Line {Number}, added: {Text}";
+                return HasNumber ? $"Line {Number}, added: {Text}" : $"Added: {Text.TrimStart()}";
 
             var mark = (IsCurrent, IsFinding, IsMoved) switch
             {

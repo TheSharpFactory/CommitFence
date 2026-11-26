@@ -10,6 +10,9 @@ public interface IFileSystem
     /// </summary>
     bool FileExists(string path);
 
+    /// <summary>Whether a folder exists at this path.</summary>
+    bool FolderExists(string path);
+
     /// <summary>Whether the file exists and the platform treats it as executable.</summary>
     bool IsExecutable(string path)
     {

@@ -122,7 +122,8 @@
     <Setter Property="Background" Value="{DynamicResource line}"/>
   </Style>
   <Style Selector="Button.cf.outlined:disabled">
-    <Setter Property="BorderBrush" Value="{DynamicResource line}"/>
+    <Setter Property="Background" Value="{DynamicResource hover}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource hover}"/>
     <Setter Property="Foreground" Value="{DynamicResource ink-disabled}"/>
   </Style>
   <Style Selector="Button.cf.busy">

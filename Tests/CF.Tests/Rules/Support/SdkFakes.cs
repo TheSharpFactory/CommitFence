@@ -56,6 +56,11 @@ internal sealed class DeniedFileSystem : IFileSystem
         return _inner.FileExists(path);
     }
 
+    public bool FolderExists(string path)
+    {
+        return _inner.FolderExists(path);
+    }
+
     public string ReadAllText(string path)
     {
         if(Path.GetFileName(path) == _deniedName)

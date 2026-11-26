@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -28,6 +29,7 @@ public sealed class SetupScreenTests
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = width, Height = 900 });
 
         Assert.True(rules.NeedsSetup);
+        Assert.Equal("Not written yet", rules.SetupState);
         Assert.Equal(!rules.IsOnePane, rules.ShowsNoRuleBlock);
         Assert.Contains(rules.Items, item => item is CF.App.Rules.FileRuleRowViewModel);
         Assert.Null(rules.SelectedItem);
@@ -39,12 +41,15 @@ public sealed class SetupScreenTests
 
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
+        Assert.Equal("Written", rules.SetupState);
         Assert.Equal("No rules yet", rules.NoRuleHeading);
         Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.SetupConfirmation);
         Assert.Equal("Today, 12:00", rules.SetupWrittenAt);
         var step = Assert.IsType<SetupNextStep>(rules.CommitSettings);
         Assert.Equal("Commit and share commitfence.json so the team gets the same rules.", step.Lead + step.Detail);
         var git = $"git -C \"{shell.RepositoryPath.Replace('\\', '/')}\"";
+        Assert.Equal($"{git} add commitfence.json", string.Join(' ', step.AddWords));
+        Assert.Equal($"{git} commit -m \"Add CommitFence settings\" -- commitfence.json", string.Join(' ', step.CommitWords));
         Assert.Equal($"{git} add commitfence.json && {git} commit -m \"Add CommitFence settings\" -- commitfence.json", step.Command);
         Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
         Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Command == rules.OpenSettingsFileCommand));
@@ -54,6 +59,96 @@ public sealed class SetupScreenTests
         Assert.Equal(SetupService.StarterSettings, File.ReadAllText(Path.Combine(shell.RepositoryPath, "commitfence.json")));
         shell.Model.CurrentScreen = Screen.Review;
         Assert.Null(rules.SetupConfirmation);
+    }
+
+    [AvaloniaFact]
+    public async Task TwoLineGitPreviewCopiesACommandThatCommitsOnlyTheSetupFile()
+    {
+        using var folder = new TestFolder();
+        var repository = Path.Combine(folder.Path, "repository with spaces");
+        Directory.CreateDirectory(repository);
+        var config = Path.Combine(folder.Path, "gitconfig");
+        File.WriteAllText(config, "[user]\n    name = Setup Test\n    email = setup@example.invalid\n");
+        var environment = new Dictionary<string, string?>
+        {
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GIT_CONFIG_GLOBAL"] = config,
+            ["GIT_DIR"] = null,
+            ["GIT_WORK_TREE"] = null,
+            ["GIT_INDEX_FILE"] = null
+        };
+        async Task<string> Run(string program, string workingFolder, IReadOnlyList<string> arguments, string? input = null)
+        {
+            var start = new ProcessStartInfo(program)
+            {
+                WorkingDirectory = workingFolder,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach(var argument in arguments)
+                start.ArgumentList.Add(argument);
+
+            foreach(var variable in environment)
+                start.Environment[variable.Key] = variable.Value;
+
+            using var process = Process.Start(start)!;
+            var cancellation = TestContext.Current.CancellationToken;
+            var output = process.StandardOutput.ReadToEndAsync(cancellation);
+            var error = process.StandardError.ReadToEndAsync(cancellation);
+            if(input != null)
+                await process.StandardInput.WriteAsync(input.AsMemory(), cancellation);
+
+            process.StandardInput.Close();
+            if(!process.WaitForExit(TimeSpan.FromSeconds(30)))
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail($"{program} did not finish.");
+            }
+
+            Assert.True(process.ExitCode == 0, await error);
+            return (await output).Trim();
+        }
+
+        Task<string> Git(params string[] arguments)
+        {
+            return Run("git", repository, arguments);
+        }
+
+        try
+        {
+            await Git("init");
+            File.WriteAllText(Path.Combine(repository, "commitfence.json"), SetupService.StarterSettings);
+            File.WriteAllText(Path.Combine(repository, "unrelated.txt"), "Already staged");
+            await Git("add", "unrelated.txt");
+
+            var clipboard = new FakeClipboard();
+            var step = new SetupNextStep(repository, "commitfence.json", "so the team gets the same rules.",
+                "Add CommitFence settings", () => clipboard);
+            await step.Copy.CopyCommand.ExecuteAsync(null);
+            step.Copy.EndCopied();
+            Assert.Contains($"\"{repository.Replace('\\', '/')}\"", step.AddWords);
+            Assert.Equal($"{string.Join(' ', step.AddWords)} && {string.Join(' ', step.CommitWords)}", clipboard.Text);
+
+            if(OperatingSystem.IsWindows())
+                await Run("cmd.exe", folder.Path, ["/d", "/q"], $"{clipboard.Text}\r\nexit /b %ERRORLEVEL%\r\n");
+            else
+                await Run("/bin/sh", folder.Path, [], clipboard.Text + "\n");
+
+            Assert.Equal("commitfence.json", await Git("show", "--format=", "--name-only", "HEAD"));
+            Assert.Equal("unrelated.txt", await Git("diff", "--cached", "--name-only"));
+        }
+        finally
+        {
+            // Git objects are read-only on Windows and would prevent the test folder from being removed.
+            if(OperatingSystem.IsWindows())
+            {
+                foreach(var file in Directory.EnumerateFiles(repository, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(file, FileAttributes.Normal);
+            }
+        }
     }
 
     [AvaloniaFact]
@@ -75,7 +170,9 @@ public sealed class SetupScreenTests
     [AvaloniaFact]
     public async Task FailedStartClearsItsErrorWhileRetryingAndLoadsTheFileWrittenByHand()
     {
-        var setup = new FakeSetupService { Start = _ => new SetupReport(["Could not write commitfence.json.", "The folder is read-only."], true) };
+        const string readOnly = "Could not write commitfence.json: the folder is read-only.";
+        const string remedy = "Nothing was written. Make the folder writable and try again, or copy the three lines and create the file yourself.";
+        var setup = new FakeSetupService { Start = _ => new SetupReport([readOnly, remedy], true) };
         using var shell = new ShellHost(settings: null, setup: setup);
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
         var clipboard = new FakeClipboard();
@@ -83,8 +180,9 @@ public sealed class SetupScreenTests
         rules.Clipboard = clipboard;
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Pump();
-        Assert.Equal("Could not write commitfence.json.", rules.SetupError);
-        Assert.Equal("The folder is read-only.", rules.SetupErrorDetail);
+        Assert.Equal("Not written", rules.SetupState);
+        Assert.Equal(readOnly, rules.SetupError);
+        Assert.Equal(remedy, rules.SetupErrorDetail);
 
         var copy = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Copy");
         Assert.NotNull(copy);
@@ -109,7 +207,7 @@ public sealed class SetupScreenTests
         {
             await entered.Task;
             host.Pump();
-            Assert.Equal("Writing", rules.SetupState);
+            Assert.Null(rules.SetupState);
             Assert.Null(rules.SetupError);
             Assert.Null(rules.SetupErrorDetail);
             Assert.False(copy.IsEffectivelyVisible);
@@ -219,7 +317,7 @@ public sealed class SetupScreenTests
             Assert.True(start.IsEffectivelyEnabled);
             Assert.True(host.HasFocusWithin(start));
             Assert.Equal("Starting, busy", AutomationProperties.GetName(start));
-            Assert.Equal("Writing", rules.SetupState);
+            Assert.Null(rules.SetupState);
             Assert.False(rules.NewRuleFromHeadCommand.CanExecute(null));
             Assert.False(newRule.IsEffectivelyEnabled);
             host.Press(PhysicalKey.Enter);
@@ -322,10 +420,16 @@ public sealed class SetupScreenTests
 
         Assert.True(row.CanAdd);
         Assert.Equal("After adding, 3 lines, line 2 added", row.PreviewName);
+        var open = row.Actions.Single(action => action.IsOpen).OpenCommand;
+        Assert.True(open.CanExecute(null));
         var adding = row.AddCommand.ExecuteAsync(null);
         try
         {
             await entered.Task;
+            Assert.False(doctor.AgainCommand.CanExecute(null));
+            var copy = row.Actions.Single(action => action.IsCopy).Copy!;
+            Assert.False(copy.CopyCommand.CanExecute(null));
+            Assert.False(open.CanExecute(null));
             doctor.AgainCommand.Execute(null);
             await doctor.CheckAsync();
             await row.AddCommand.ExecuteAsync(null);
@@ -341,6 +445,8 @@ public sealed class SetupScreenTests
         Assert.Equal(1, writes);
         Assert.Equal(2, shell.Doctor.Folders.Count);
         Assert.True(doctor.IsReady);
+        Assert.True(doctor.AgainCommand.CanExecute(null));
+        Assert.True(open.CanExecute(null));
         Assert.Contains(doctor.Groups[0].Checks[0].Found, part => part.Text.Contains("CommitFence added it at", StringComparison.Ordinal));
         Assert.Contains(".husky/pre-push", Assert.Single(announcements), StringComparison.Ordinal);
     }

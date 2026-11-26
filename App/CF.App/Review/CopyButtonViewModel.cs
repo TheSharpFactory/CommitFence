@@ -21,6 +21,10 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SpokenName))]
     public partial bool IsCopied { get; set; }
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CopyCommand))]
+    public partial bool IsAvailable { get; set; } = true;
+
     public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard?> clipboard, bool isPrimary = false, string? spokenName = null)
     {
         Label = label;
@@ -54,9 +58,12 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
         IsCopied = false;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsAvailable))]
     private async Task CopyAsync()
     {
+        if(!IsAvailable)
+            return;
+
         var clipboard = _clipboard();
         if(clipboard == null)
             return;

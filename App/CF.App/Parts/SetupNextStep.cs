@@ -12,11 +12,11 @@ internal sealed class SetupNextStep
         var plainPath = path.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '/' or '_' or '-')
             && !path.StartsWith('-');
         var pathArgument = plainPath ? path : $"'{path.Replace("'", "'\"'\"'", StringComparison.Ordinal)}'";
-        var git = $"git -C \"{EscapeRoot(worktreeRoot)}\"";
-        if(!plainPath)
-            git += " --literal-pathspecs";
-        var add = plainPath ? $"{git} add {pathArgument}" : $"{git} add -- {pathArgument}";
-        Command = $"{add} && {git} commit -m \"{message}\" -- {pathArgument}";
+        var rootArgument = $"\"{EscapeRoot(worktreeRoot)}\"";
+        IReadOnlyList<string> git = plainPath ? ["git", "-C", rootArgument] : ["git", "-C", rootArgument, "--literal-pathspecs"];
+        AddWords = plainPath ? [.. git, "add", pathArgument] : [.. git, "add", "--", pathArgument];
+        CommitWords = [.. git, "commit", "-m", .. $"\"{message}\"".Split(' '), "--", pathArgument];
+        Command = $"{string.Join(' ', AddWords)} && {string.Join(' ', CommitWords)}";
         Copy = new CopyButtonViewModel("Copy", () => Command, clipboard, spokenName: "Copy the git command");
     }
 
@@ -34,6 +34,8 @@ internal sealed class SetupNextStep
 
     public string Detail { get; }
 
+    public IReadOnlyList<string> AddWords { get; }
+    public IReadOnlyList<string> CommitWords { get; }
     public string Command { get; }
 
     public CopyButtonViewModel Copy { get; }

@@ -157,20 +157,40 @@ public sealed class SetupService : ISetupService
     /// <inheritdoc />
     public SetupReport StartSettings(string folder)
     {
+        string? repositoryFolder = null;
         try
         {
             var repository = _git.FindRepository(folder);
             if(repository == null)
-                return new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository.", "Nothing was written. Open a Git repository, then try again."], true);
+                return SettingsWriteFailure("the folder is not in a Git repository", false);
 
-            var (message, created) = WriteStarterSettings(repository.WorkFolder);
+            repositoryFolder = repository.WorkFolder;
+            var (message, created) = WriteStarterSettings(repositoryFolder);
             return new SetupReport([message], false) { SettingsCreated = created, WorktreeRoot = created ? repository.WorkFolder : null };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
-            return new SetupReport([$"Could not write {_settingsFile}: {reason}."], true);
+            var canMakeWritable = repositoryFolder != null && IsFolderAccessFailure(exception)
+                && !_fileSystem.FolderExists(Path.Combine(repositoryFolder, _settingsFile));
+            return SettingsWriteFailure(reason, canMakeWritable);
         }
+    }
+
+    private static bool IsFolderAccessFailure(Exception exception)
+    {
+        if(exception is UnauthorizedAccessException or SecurityException)
+            return true;
+
+        // Windows ERROR_WRITE_PROTECT and Unix EROFS surface as IOExceptions.
+        return exception is IOException && exception.HResult == (OperatingSystem.IsWindows() ? unchecked((int)0x80070013) : 30);
+    }
+
+    private static SetupReport SettingsWriteFailure(string reason, bool canMakeWritable)
+    {
+        var remedy = canMakeWritable ? "Make the folder writable and try again" : "Try again";
+        return new SetupReport([$"Could not write {_settingsFile}: {reason}.",
+            $"Nothing was written. {remedy}, or copy the three lines and create the file yourself."], true);
     }
 
     /// <inheritdoc />

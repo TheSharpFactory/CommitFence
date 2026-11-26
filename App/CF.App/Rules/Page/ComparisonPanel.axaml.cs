@@ -74,9 +74,7 @@ internal sealed partial class ComparisonPanel : UserControl
             Field.SelectAll();
         }
         else if(Model?.ShowsList == true && Model.Rows.Count > 0)
-        {
             FocusRow(Model.Rows[0]);
-        }
         else
         {
             Surface.Focus();

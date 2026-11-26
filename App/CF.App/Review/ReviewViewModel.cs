@@ -1155,7 +1155,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         _result = result;
         _ruleInfos = rules;
-        var commit = scope.Scope?.PushedRefs.Refs.FirstOrDefault()?.LocalObject ?? string.Empty;
+        var refs = scope.Scope?.PushedRefs.Refs;
+        var commit = refs is { Count: > 0 } ? refs[0].LocalObject : string.Empty;
         _pushCommit = commit.Length > _shortCommit ? commit[.._shortCommit] : commit;
         _startsOpen = result.Findings.Count <= _startOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Push);

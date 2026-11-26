@@ -215,9 +215,7 @@ internal sealed partial class RulePageView : UserControl
             e.Handled = true;
         }
         else if(button.DataContext is ConditionViewModel condition && button.Classes.Contains("comparison") && condition.OpenComparisonPicker(true, e.Text))
-        {
             e.Handled = true;
-        }
     }
 
     private void OnKeyUpTunnel(object? sender, KeyEventArgs e)

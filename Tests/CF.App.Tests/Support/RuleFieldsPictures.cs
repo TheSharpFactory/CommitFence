@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Styling;
-using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Shell;

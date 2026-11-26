@@ -552,6 +552,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void NewRule()
     {
+        if(IsStarting)
+            return;
+
         _draft ??= new RulePageViewModel(_catalog, this, NextId(), null);
         SelectedItem = null;
         IsDraftOpen = true;
@@ -583,9 +586,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void Reload()
     {
+        var missing = MissingSettings();
+        if(!missing)
+            SetupError = null;
+
         try
         {
-            _definitions = MissingSettings() ? [] : _rules.ListRules(_folder.SettingsPath);
+            _definitions = missing ? [] : _rules.ListRules(_folder.SettingsPath);
             _hasLoaded = true;
             BannerText = null;
             CanOpenSettingsFile = false;
@@ -650,7 +657,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         SearchText = string.Empty;
     }
 
-    [RelayCommand]
+    private bool CanNewRuleFromHead()
+    {
+        return !IsStarting;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanNewRuleFromHead))]
     private void NewRuleFromHead()
     {
         NewRule();
@@ -900,7 +912,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void AddRow(RuleDefinition rule)
     {
         var row = new TeamRuleRowViewModel(rule, _catalog.LanguageName(rule.Language), this);
-        var page = new RulePageViewModel(_catalog, this, rule.Id, rule);
+        var page = new RulePageViewModel(_catalog, this, rule.Id, rule) { IsSetupWriting = IsStarting };
         page.DirtyChanged += () => row.HasUnsavedEdits = page.IsDirty;
         _rows[rule.Id] = row;
         _pages[rule.Id] = page;

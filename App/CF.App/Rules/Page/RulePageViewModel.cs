@@ -65,6 +65,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public partial bool IsDirty { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    public partial bool IsSetupWriting { get; set; }
+
+    [ObservableProperty]
     public partial string? ErrorText { get; set; }
 
     [ObservableProperty]
@@ -431,7 +436,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return IsComplete && (IsDirty || IsDraft);
+            return !IsSetupWriting && IsComplete && (IsDirty || IsDraft);
         }
     }
 
@@ -753,6 +758,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
     {
+        if(!CanSave)
+            return;
+
         _justSaved = true;
         var message = _baseline == null ? _changes.AddRule(ToDraft(), _copyOf) : _changes.ChangeRule(Id, ToChange());
         if(message != null)

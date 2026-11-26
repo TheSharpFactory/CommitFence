@@ -67,7 +67,7 @@ public sealed class SetupScreenTests
     }
 
     [AvaloniaFact]
-    public async Task FailedStartCopiesTheExactStarterFile()
+    public async Task FailedStartConfirmsTheCopyAndRetryLoadsTheFileWrittenByHand()
     {
         var setup = new FakeSetupService { Start = _ => new SetupReport(["Could not write commitfence.json."], true) };
         using var shell = new ShellHost(settings: null, setup: setup);
@@ -77,6 +77,7 @@ public sealed class SetupScreenTests
         rules.Clipboard = clipboard;
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Pump();
+        Assert.Equal("Could not write commitfence.json.", rules.SetupError);
 
         var copy = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Copy");
         Assert.NotNull(copy);
@@ -84,7 +85,68 @@ public sealed class SetupScreenTests
         host.Press(PhysicalKey.Enter);
         await rules.CopyStarter.CopyCommand.ExecutionTask!;
         Assert.Equal(SetupService.StarterSettings, clipboard.Text);
+        Assert.Equal("Copied", AutomationProperties.GetName(copy));
         rules.CopyStarter.EndCopied();
+        Assert.Equal("Copy", AutomationProperties.GetName(copy));
+
+        File.WriteAllText(Path.Combine(shell.RepositoryPath, "commitfence.json"), SettingsText.Four);
+        setup.Start = _ => throw new InvalidOperationException("The starter must not write over a file.");
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        Assert.False(rules.NeedsSetup);
+        Assert.Null(rules.SetupError);
+        Assert.Contains(rules.Items, item => item is CF.App.Rules.TeamRuleRowViewModel);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(SettingsText.Four, true)]
+    [InlineData("{", false)]
+    public async Task StartReloadsAFileThatAppearsDuringAFailedWrite(string contents, bool isValid)
+    {
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var setup = new FakeSetupService
+        {
+            Start = folder =>
+            {
+                entered.SetResult();
+                release.Wait();
+                File.WriteAllText(Path.Combine(folder, "commitfence.json"), contents);
+                return new SetupReport(["Could not write commitfence.json: the file already exists."], true);
+            }
+        };
+        using var shell = new ShellHost(settings: null, setup: setup);
+        var rules = shell.Model.Rules;
+        rules.NewRule();
+        var draft = rules.CurrentPage!;
+        draft.Title = "No methods";
+        draft.ArtifactName = "method";
+        draft.IsForbid = true;
+        Assert.True(draft.SaveCommand.CanExecute(null));
+
+        var starting = rules.StartSettingsCommand.ExecuteAsync(null);
+        try
+        {
+            await entered.Task;
+            Assert.False(draft.SaveCommand.CanExecute(null));
+            draft.SaveCommand.Execute(null);
+            rules.SaveOpenRule();
+            Assert.False(File.Exists(Path.Combine(shell.RepositoryPath, "commitfence.json")));
+        }
+        finally
+        {
+            release.Set();
+            await starting;
+        }
+
+        Assert.True(draft.SaveCommand.CanExecute(null));
+        Assert.False(rules.NeedsSetup);
+        Assert.Null(rules.SetupError);
+        Assert.Null(rules.SetupConfirmation);
+        Assert.Equal(isValid, rules.Items.Any(item => item is CF.App.Rules.TeamRuleRowViewModel));
+        if(isValid)
+            Assert.Null(rules.BannerText);
+        else
+            Assert.Contains("commitfence.json", rules.BannerText, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -106,6 +168,8 @@ public sealed class SetupScreenTests
         };
         var start = host.Find<BusyButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Start CommitFence here");
         Assert.NotNull(start);
+        var rules = shell.Model.Rules;
+        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton")!;
         Assert.True(start.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
         var starting = shell.Model.Rules.StartSettingsCommand.ExecutionTask!;
@@ -115,6 +179,8 @@ public sealed class SetupScreenTests
             Assert.True(start.IsEffectivelyEnabled);
             Assert.True(host.HasFocusWithin(start));
             Assert.Equal("Starting, busy", AutomationProperties.GetName(start));
+            Assert.False(rules.NewRuleFromHeadCommand.CanExecute(null));
+            Assert.False(newRule.IsEffectivelyEnabled);
             host.Press(PhysicalKey.Enter);
             host.Press(PhysicalKey.Space);
             await shell.Model.Rules.StartSettingsCommand.ExecuteAsync(null);
@@ -126,6 +192,7 @@ public sealed class SetupScreenTests
         }
 
         Assert.Equal(1, starts);
+        Assert.True(rules.NewRuleFromHeadCommand.CanExecute(null));
         Assert.True(host.HasFocusWithin(start));
         Assert.Equal("Try again", AutomationProperties.GetName(start));
     }

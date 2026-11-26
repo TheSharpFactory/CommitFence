@@ -25,7 +25,17 @@ internal sealed partial class RulesViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(ShowsRetryIcon))]
     [NotifyCanExecuteChangedFor(nameof(StartSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NewRuleFromHeadCommand))]
     public partial bool IsStarting { get; set; }
+
+    partial void OnIsStartingChanged(bool value)
+    {
+        if(_draft != null)
+            _draft.IsSetupWriting = value;
+
+        foreach(var page in _pages.Values)
+            page.IsSetupWriting = value;
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(ShowsRetryIcon), nameof(SetupErrorParts), nameof(SetupState))]
@@ -93,19 +103,24 @@ internal sealed partial class RulesViewModel
         if(IsStarting || !NeedsSetup)
             return;
 
+        if(!MissingSettings())
+        {
+            Reload();
+            return;
+        }
+
         var visit = _setupVisit;
         IsStarting = true;
         try
         {
             var result = await Task.Run(() => _setup!.StartSettings(_folder.FolderPath));
-            if(result.Failed)
+            if(result.Failed && MissingSettings())
             {
                 SetupError = result.Lines[0];
                 return;
             }
 
-            SetupError = null;
-            _startedHere = true;
+            _startedHere = result.SettingsCreated;
             Reload();
             if(result.SettingsCreated && !NeedsSetup && _definitions.Count == 0 && visit == _setupVisit && _clock != null)
             {

@@ -44,6 +44,14 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
+    /// The lines are the same on disk, but the rest of the file is not what the review read.
+    /// </summary>
+    private bool ChangedElsewhere
+    {
+        get { return _copy?.ChangedElsewhere == true; }
+    }
+
+    /// <summary>
     /// The line the button opens: the one the code is found on now when it moved, the top of the file when the code is not found in it
     /// exactly once or the copy was not compared (a guessed line can be another method), else the finding's own.
     /// </summary>
@@ -222,6 +230,7 @@ internal sealed partial class FindingViewModel
         {
             ReviewKind.Staged => hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.",
             ReviewKind.Folder => hasCommit ? $"The copy in the last commit, `{commit}`." : "The copy in the last commit.",
+            ReviewKind.Push when ChangedElsewhere => hasCommit ? $"The pushed copy, commit `{commit}`." : "The pushed copy.",
             ReviewKind.Push => hasCommit ? $"Commit `{commit}` in this push." : "The copy in this push.",
             _ => string.Empty
         };
@@ -236,6 +245,7 @@ internal sealed partial class FindingViewModel
             SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it, so the file opens at the top.",
             SourceCopyState.Ambiguous => $" Your copy on disk {changed}, and this code is found in it more than once, so the file opens at the top.",
             SourceCopyState.NotCompared => $" Your copy on disk was not compared: {NotComparedReason()}.",
+            SourceCopyState.Same when ChangedElsewhere => " The file changed elsewhere since; these lines did not.",
             SourceCopyState.Same or SourceCopyState.Gone => string.Empty,
             _ => string.Empty
         };

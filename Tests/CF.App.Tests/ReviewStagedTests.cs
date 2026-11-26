@@ -263,6 +263,41 @@ public sealed class ReviewStagedTests
     }
 
     [AvaloniaFact]
+    public async Task ACopyThatDiffersOnlyElsewhereSaysTheFileChangedWhileItsLinesDidNot()
+    {
+        using var host = new ReviewHost();
+        var folder = Path.Combine(host.RepositoryPath, "src");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Gateway.cs");
+        var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
+        File.WriteAllText(path, reviewed);
+        const string file = "src/Gateway.cs";
+        var refs = PushedRefs.FromRefs([new PushedRef("refs/heads/main", _commit + new string('0', 33), "refs/heads/main", new string('0', 40))]);
+        host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+        host.Review.StagedNow = _ => StagedAnswer.Of([file], 0, false, _commit, "tree-1", "base-1");
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, [Samples.Finding(file, 5, "TEAM001", Severity.Warn)], [Samples.Reviewed(file)], new Dictionary<string, string> { [file] = reviewed }, "tree-1", "base-1", _commit + new string('0', 33));
+
+        // staged: a line added at the end of the file leaves the lines of the finding where they were
+        host.Model.SelectedChoice = host.Model.Choices[1];
+        await host.Model.RefreshAsync();
+        await host.RunAsync();
+        var staged = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
+        staged.IsOpen = true;
+        Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c.", staged.CopyNote);
+        File.WriteAllText(path, reviewed + "// a note\n");
+        staged.IsOpen = false;
+        staged.IsOpen = true;
+        Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c. The file changed elsewhere since; these lines did not.", staged.CopyNote);
+
+        // the push says the same with its own copy
+        host.Model.SelectedChoice = host.Model.Choices[0];
+        await host.RunAsync();
+        var pushed = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
+        pushed.IsOpen = true;
+        Assert.Equal("Same as on disk. The pushed copy, commit 4f2a91c. The file changed elsewhere since; these lines did not.", pushed.CopyNote);
+    }
+
+    [AvaloniaFact]
     public async Task MovedCodeShowsTheReviewedNumberAndTheNumberOnDisk()
     {
         using var host = new ReviewHost();

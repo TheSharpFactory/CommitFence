@@ -9,6 +9,12 @@ internal sealed class FixDiffLine(int? oldLine, int? newLine, IReadOnlyList<Code
     public string Text { get; } = string.Concat(parts.Select(part => part.Text));
     public int MarkStart { get; private set; }
     public int MarkLength { get; private set; }
+    public string PlaceLabel { get; set; } = string.Empty;
+
+    public bool HasPlaceLabel
+    {
+        get { return PlaceLabel.Length > 0; }
+    }
 
     public bool IsAdded
     {

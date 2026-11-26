@@ -55,6 +55,19 @@ public sealed class FixReviewTests
         await first.Preparation!;
         host.Pump();
 
+        var labels = first.Difference.Where(line => line.HasPlaceLabel).ToList();
+        Assert.Collection(labels,
+            line =>
+            {
+                Assert.Equal(6, line.OldLine);
+                Assert.Equal("This finding", line.PlaceLabel);
+            },
+            line =>
+            {
+                Assert.Equal(8, line.OldLine);
+                Assert.Equal("Also line 8, Warns", line.PlaceLabel);
+            });
+
         var header = host.Find<Button>(button => ReferenceEquals(button.DataContext, first) && button.Classes.Contains("findinghead"));
         Assert.NotNull(header);
         Assert.True(header.Focus());
@@ -85,14 +98,15 @@ public sealed class FixReviewTests
         Assert.True(findings[2].IsExcerptStale);
         Assert.True(findings[2].HasFixNotice);
         Assert.False(findings[2].ShowsNoFix);
-        Assert.Equal("A fix changed this file after the review, so this one cannot be fixed until you review again. Nothing else was written.", findings[2].FixNoticeText);
+        Assert.Equal("A fix changed this file after the review. Review again to prepare a fix for this finding.", findings[2].FixNoticeText);
         Assert.Equal("1 fix applied to your files, covering 2 findings. It is not committed yet: review again to update this verdict.", shell.Model.Review.AppliedFixesText);
-        Assert.Equal(1, group.BlockCount);
-        Assert.Equal(3, group.WarnCount);
+        Assert.Equal(0, group.BlockCount);
+        Assert.Equal(2, group.WarnCount);
+        Assert.Equal(1, shell.Model.Review.BlockingCount);
         Assert.Equal("2 fixed", group.FixedText);
         var panelFile = Assert.Single(shell.Model.Review.PanelFiles);
         Assert.Same(group, panelFile.Group);
-        Assert.Contains("2 fixed", panelFile.SpokenName, StringComparison.Ordinal);
+        Assert.Contains("0 blocking, 2 warning, 2 fixed", panelFile.SpokenName, StringComparison.Ordinal);
         Assert.Equal(2, fixture.Previews);
         Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
     }

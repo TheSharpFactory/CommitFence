@@ -15,14 +15,13 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFixedFindings), nameof(FixedText), nameof(SpokenCounts), nameof(SpokenName))]
+    [NotifyPropertyChangedFor(nameof(BlockCount), nameof(WarnCount), nameof(HasBlock), nameof(HasWarn), nameof(BlockText), nameof(WarnText))]
     public partial int FixedCount { get; set; }
 
     public FileGroupViewModel(string path, IReadOnlyList<FindingViewModel> findings, bool startsOpen)
     {
         Path = path;
         Findings = findings;
-        BlockCount = findings.Count(finding => finding.IsBlock);
-        WarnCount = findings.Count - BlockCount;
         IsOpen = startsOpen;
     }
 
@@ -30,9 +29,15 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
 
     public IReadOnlyList<FindingViewModel> Findings { get; }
 
-    public int BlockCount { get; }
+    public int BlockCount
+    {
+        get { return Findings.Count(finding => finding.ShowsBlock); }
+    }
 
-    public int WarnCount { get; }
+    public int WarnCount
+    {
+        get { return Findings.Count(finding => finding.ShowsWarn); }
+    }
 
     public bool HasBlock
     {

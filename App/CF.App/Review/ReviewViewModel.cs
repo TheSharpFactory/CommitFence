@@ -1103,17 +1103,18 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         var groups = new List<FileGroupViewModel>();
         var session = _fixSessions.GetOrCreateValue(result);
-        var findings = onlyRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == onlyRule).ToList();
-        foreach(var byFile in findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
+        foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
-            var models = byFile.Select(finding => FindingModel(result, finding, rules[finding.RuleId], isFolder)).ToList();
-            groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen) { FixedCount = session.FixedCountFor(byFile.Key) });
+            var models = byFile.Where(finding => onlyRule == null || finding.RuleId == onlyRule)
+                .Select(finding => FindingModel(result, finding, byFile, rules[finding.RuleId], isFolder)).ToList();
+            if(models.Count > 0)
+                groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen) { FixedCount = session.FixedCountFor(byFile.Key) });
         }
 
         return groups.OrderByDescending(group => group.Total).ThenBy(group => group.Path, StringComparer.Ordinal).ToList();
     }
 
-    private FindingViewModel FindingModel(ReviewResult result, Finding finding, RuleInfo rule, bool isFolder)
+    private FindingViewModel FindingModel(ReviewResult result, Finding finding, IEnumerable<Finding> fileFindings, RuleInfo rule, bool isFolder)
     {
         var session = _fixSessions.GetOrCreateValue(result);
         if(session.Models.TryGetValue(finding, out var model))
@@ -1127,7 +1128,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             prepare = () => session.PrepareAsync(_fixes, request);
         }
 
-        model = new FindingViewModel(finding, rule, ContentOf(result, finding), false,
+        model = new FindingViewModel(finding, fileFindings, rule, ContentOf(result, finding), false,
             _showRule, isFolder, () => Clipboard, OpenConfigLine, _fixes, prepare);
         session.Models.Add(finding, model);
         session.UpdateFinding(finding, model);

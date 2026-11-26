@@ -1,6 +1,7 @@
 using System.Globalization;
 using CF.App.Rules.Page.Code;
 using CF.Core.Code;
+using CF.Core.Findings;
 using CF.Core.Fixes;
 
 namespace CF.App.Review;
@@ -8,7 +9,7 @@ namespace CF.App.Review;
 /// <summary>Lines of a complete git patch, with syntax colour and the changed characters marked.</summary>
 internal sealed class FixDiff
 {
-    public static IReadOnlyList<FixDiffLine> Read(Fix fix)
+    public static IReadOnlyList<FixDiffLine> Read(Fix fix, Finding finding, IEnumerable<Finding> fileFindings, bool isFolderReview)
     {
         var before = new Source(fix.Before);
         var after = new Source(fix.After);
@@ -22,7 +23,7 @@ internal sealed class FixDiff
         {
             if(line.StartsWith("@@ ", StringComparison.Ordinal))
             {
-                MarkChanges(removed, added);
+                FinishPlace();
                 var ranges = line.Split(' ', 4);
                 oldLine = FirstLine(ranges[1]);
                 newLine = FirstLine(ranges[2]);
@@ -33,7 +34,7 @@ internal sealed class FixDiff
                 switch(line[0])
                 {
                     case ' ':
-                        MarkChanges(removed, added);
+                        FinishPlace();
                         rows.Add(after.Row(oldLine++, newLine++));
                         break;
                     case '-':
@@ -50,8 +51,37 @@ internal sealed class FixDiff
             }
         }
 
-        MarkChanges(removed, added);
+        FinishPlace();
         return rows;
+
+        void FinishPlace()
+        {
+            if(removed.Count > 0)
+            {
+                var firstChanged = rows[rows.Count - removed.Count - added.Count];
+                firstChanged.PlaceLabel = PlaceLabel(finding, fileFindings, isFolderReview, removed[0].OldLine!.Value, removed[^1].OldLine!.Value);
+            }
+
+            MarkChanges(removed, added);
+        }
+    }
+
+    private static string PlaceLabel(Finding finding, IEnumerable<Finding> fileFindings, bool isFolderReview, int first, int last)
+    {
+        if(ContainsLine(finding))
+            return "This finding";
+
+        var other = fileFindings.FirstOrDefault(ContainsLine);
+        if(other == null)
+            return string.Empty;
+
+        var effect = FindingViewModel.ReviewEffectWord(other.Severity, isFolderReview);
+        return string.Create(CultureInfo.InvariantCulture, $"Also line {other.Line}, {effect}");
+
+        bool ContainsLine(Finding candidate)
+        {
+            return candidate.Line is int line && line >= first && line <= last;
+        }
     }
 
     private static int FirstLine(string range)

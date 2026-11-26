@@ -60,38 +60,6 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         }
     }
 
-    public bool HasBlock
-    {
-        get
-        {
-            return Group?.HasBlock == true;
-        }
-    }
-
-    public bool HasWarn
-    {
-        get
-        {
-            return Group?.HasWarn == true;
-        }
-    }
-
-    public string BlockText
-    {
-        get
-        {
-            return Group?.BlockText ?? string.Empty;
-        }
-    }
-
-    public string WarnText
-    {
-        get
-        {
-            return Group?.WarnText ?? string.Empty;
-        }
-    }
-
     public string SpokenName
     {
         get

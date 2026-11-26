@@ -11,9 +11,13 @@ internal sealed class DiffCode : SelectableTextBlock
     public static readonly StyledProperty<IReadOnlyList<FixDiffLine>?> LinesProperty =
         AvaloniaProperty.Register<DiffCode, IReadOnlyList<FixDiffLine>?>(nameof(Lines));
 
+    public static readonly StyledProperty<double> PlaceLabelWidthProperty =
+        AvaloniaProperty.Register<DiffCode, double>(nameof(PlaceLabelWidth));
+
     static DiffCode()
     {
         LinesProperty.Changed.AddClassHandler<DiffCode>((code, _) => code.Fill());
+        AffectsMeasure<DiffCode>(PlaceLabelWidthProperty);
     }
 
     public DiffCode()
@@ -25,6 +29,32 @@ internal sealed class DiffCode : SelectableTextBlock
     {
         get { return GetValue(LinesProperty); }
         set { SetValue(LinesProperty, value); }
+    }
+
+    public double PlaceLabelWidth
+    {
+        get { return GetValue(PlaceLabelWidthProperty); }
+        set { SetValue(PlaceLabelWidthProperty, value); }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var size = base.MeasureOverride(availableSize);
+        var lines = Lines;
+        var labelWidth = PlaceLabelWidth;
+        if(lines == null || labelWidth <= 0)
+            return size;
+
+        // A labelled line needs enough extent to scroll its last character clear of the pinned label.
+        var width = size.Width;
+        var textLines = TextLayout.TextLines;
+        for(var index = 0; index < Math.Min(lines.Count, textLines.Count); index++)
+        {
+            if(lines[index].HasPlaceLabel)
+                width = Math.Max(width, textLines[index].WidthIncludingTrailingWhitespace + labelWidth);
+        }
+
+        return new Size(width, size.Height);
     }
 
     private void Fill()

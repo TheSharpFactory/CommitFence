@@ -1,7 +1,9 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Input;
 using CF.App.Parts;
+using CF.App.Doctor;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Core.Services;
@@ -13,24 +15,35 @@ namespace CF.App.Tests;
 /// <summary>Setup actions through the same view models as the two screens.</summary>
 public sealed class SetupScreenTests
 {
-    [AvaloniaFact]
-    public async Task RulesStartsSettingsAndLeavesTheEditorConfigListAvailable()
+    [AvaloniaTheory]
+    [InlineData(1100)]
+    [InlineData(1440)]
+    public async Task RulesStartsSettingsAndLeavesTheEditorConfigListAvailable(int width)
     {
         var setup = new FakeSetupService();
         using var shell = new ShellHost(settings: null, fileRules: [RulesHost.ScopedRule()], setup: setup);
         var rules = shell.Model.Rules;
         await Signals.FileRulesArrived(rules);
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = width, Height = 900 });
 
         Assert.True(rules.NeedsSetup);
-        Assert.True(rules.ShowsNoRuleBlock);
+        Assert.Equal(!rules.IsOnePane, rules.ShowsNoRuleBlock);
         Assert.Contains(rules.Items, item => item is CF.App.Rules.FileRuleRowViewModel);
         Assert.Null(rules.SelectedItem);
+        var start = host.Find<BusyButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Start CommitFence here");
+        Assert.NotNull(start);
+        Assert.True(start.Focus(NavigationMethod.Tab));
         await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Pump();
 
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
         Assert.Equal("No rules yet", rules.NoRuleHeading);
         Assert.Equal("Wrote commitfence.json at the root of invoicing, 12:00.", rules.SetupConfirmation);
+        Assert.Single(host.FindAll<DoctorTextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
+        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
+        Assert.NotNull(newRule);
+        Assert.True(host.HasFocusWithin(newRule));
         Assert.Equal(SetupService.StarterSettings, File.ReadAllText(Path.Combine(shell.RepositoryPath, "commitfence.json")));
         shell.Model.CurrentScreen = Screen.Review;
         Assert.Null(rules.SetupConfirmation);
@@ -57,6 +70,7 @@ public sealed class SetupScreenTests
         Assert.NotNull(start);
         Assert.True(start.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
+        var starting = shell.Model.Rules.StartSettingsCommand.ExecutionTask!;
         try
         {
             await entered.Task;
@@ -70,7 +84,7 @@ public sealed class SetupScreenTests
         finally
         {
             release.Set();
-            await shell.Model.Rules.StartSettingsCommand.ExecutionTask!;
+            await starting;
         }
 
         Assert.Equal(1, starts);

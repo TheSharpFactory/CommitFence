@@ -285,17 +285,20 @@ internal sealed partial class RulesView : UserControl
             ApplyLayout();
 
         if(e.PropertyName == nameof(RulesViewModel.SetupConfirmation) && _model?.SetupConfirmation != null)
-            Dispatcher.UIThread.Post(AnnounceSetupConfirmation, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(ShowSetupConfirmation, DispatcherPriority.Loaded);
     }
 
-    private void AnnounceSetupConfirmation()
+    private void ShowSetupConfirmation()
     {
         if(_model?.SetupConfirmation is not { } message)
             return;
 
         var confirmation = _model.IsOnePane ? ListSetupConfirmation : BlockSetupConfirmation;
         if(confirmation.IsEffectivelyVisible)
+        {
+            NewRuleButton.Focus(NavigationMethod.Tab);
             ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
+        }
     }
 
     private async void OnOpenLineRequested(string path, int line)

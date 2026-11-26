@@ -61,7 +61,8 @@ public sealed class SettingsSchemaTests
         {
             ["this repository"] = File.ReadAllText(Path.Combine(RepositoryFolder(), "commitfence.json")),
             ["the file setup writes"] = SetupService.StarterSettings,
-            ["every kind of condition"] = _allFeatures
+            ["every kind of condition"] = _allFeatures,
+            ["the same words spelled with escapes"] = """{ "rules": [ { "id": "A", "language": "c\u0073harp", "for": "m\u0065thod", "severity": "bl\u006fck", "title": "T", "forbid": true } ] }"""
         };
 
         foreach(var (name, text) in accepted)
@@ -103,7 +104,8 @@ public sealed class SettingsSchemaTests
             """{ "strictness": { "error": "block", "warning": "warn" }, "rules": [] }""",
             """{ "rules": [], "structure": { "modules": { "web": ["assembly:Core"] } } }""",
             """{ "rules": [], "structure": { "modules": { "web": [] }, "directions": { "allow": ["web => web"] } } }""",
-            """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }"""
+            """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }""",
+            """{ "requires": "1.0.0.6\n", "rules": [] }""",
         };
 
         foreach(var text in refused)

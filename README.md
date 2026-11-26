@@ -91,7 +91,7 @@ with how to fix it.
 | `commitfence rules list`, `show <id>` | Lists the rules, or shows one, including the rules `.editorconfig` sets |
 | `commitfence rules add`, `set`, `copy`, `remove` | Writes, changes, copies and removes a team rule |
 | `commitfence rules enable`, `disable`, `severity <id> block\|warn` | Switches a rule, or chooses whether it blocks or only warns |
-| `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input |
+| `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input if the rule does not read the file's name |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
 | `commitfence review --staged` | Reviews what is staged |
 | `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default. Select a local branch with `--head`, or use `--staged`, `--base` / `--head`, or `--all`. |

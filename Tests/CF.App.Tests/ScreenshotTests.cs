@@ -72,6 +72,21 @@ public sealed class ScreenshotTests
             await Signals.Idle(pathsTryIt);
             host.Pump();
             host.Save(folder, $"rules-try-paths-{theme}-1440x900.png");
+
+            using var fileNameShell = new ShellHost("""{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
+            window.DataContext = fileNameShell.Model;
+            var fileNameTryIt = fileNameShell.Model.Rules.CurrentPage!.TryIt;
+            fileNameTryIt.Code = "class Order {}";
+            await Signals.Idle(fileNameTryIt);
+            Assert.True(fileNameTryIt.ShowsMessage);
+            Assert.False(fileNameTryIt.ShowsCounts);
+            Assert.Equal("This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try NAME <file>.", fileNameTryIt.Message);
+            host.Save(folder, $"rules-try-file-name-{theme}-1440x900.png");
+            window.Width = 760;
+            host.Pump();
+            fileNameShell.Model.Rules.OpenSelectedRule();
+            host.Save(folder, $"rules-try-file-name-{theme}-760x900.png");
+            window.Width = 1440;
             window.DataContext = shell.Model;
             host.Pump();
 

@@ -1,10 +1,15 @@
+using CF.Adapters.Machine;
+using CF.Adapters.Storage;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
+using CF.Core.Services;
+using CF.Languages.CSharp;
 using CF.Languages.CSharp.Reader;
 using CF.Tests.Rules.Support;
+using CF.Tests.Toolchain.Support;
 using Xunit;
 
 namespace CF.Tests.Rules;
@@ -148,6 +153,29 @@ public sealed class RuleConditionsTests
         Assert.Equal(requires, fixture.Settings().Requires);
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "remove", "R").ExitCode);
         Assert.Equal(requires, fixture.Settings().Requires);
+    }
+
+    [Theory]
+    [InlineData("class", """ "require":{"isNamedLikeFile":true} """)]
+    [InlineData("file", """ "where":{"name":{"matches":"*.cs"}},"require":{"typesInFile":{"atLeast":1}} """)]
+    public void TryRuleNeedsAFileNameForConditionsThatReadIt(string artifact, string conditions)
+    {
+        const string source = "class Order {}";
+        const string refusal = "This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try NAME <file>.";
+        using var fixture = new RulesFixture($$"""{"rules":[{"id":"NAME","language":"csharp","for":"{{artifact}}","severity":"block","title":"File name",{{conditions}}}]}""");
+        var data = fixture.Commands.DataFolder;
+        var files = new SystemFileSystem();
+        var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(fixture.Folder), files, data) };
+        var service = new RuleService(files, new FileSettingsLock(data), languages);
+
+        var fromPaste = service.TryRule(fixture.SettingsPath, "NAME", source, null);
+        var fromFile = service.TryRule(fixture.SettingsPath, "NAME", source, "src/Order.cs");
+
+        Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
+        Assert.Empty(fromPaste.Verdicts);
+        Assert.Equal(refusal, fromPaste.Reason);
+        Assert.Equal(TryStatus.Tried, fromFile.Status);
+        Assert.Equal(TryOutcome.FollowsIt, Assert.Single(fromFile.Verdicts).Outcome);
     }
 
     private static PropertyValue Value(Comparison comparison, string text)

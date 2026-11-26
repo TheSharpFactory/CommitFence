@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
 using CF.App.Review;
@@ -162,10 +163,12 @@ internal static class RuleFieldsPictures
         host.Window.FocusManager?.Focus(null);
         ScrollToTop(host);
         var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]))!;
-        ToolTip.SetIsOpen(shortened, true);
+        ToolTip.SetShowDelay(shortened, 0);
+        var pointer = shortened.TranslatePoint(new Rect(shortened.Bounds.Size).Center, host.Window)!.Value;
+        host.Window.MouseMove(pointer, RawInputModifiers.None);
         host.Pump();
         host.Save(folder, $"rules-short-tooltip-{theme}-1440.png");
-        ToolTip.SetIsOpen(shortened, false);
+        host.Window.MouseMove(default, RawInputModifiers.None);
         host.Pump();
 
         // a range is one token: "is between 1 and 5"; the head says Unsaved while it is scrolled under

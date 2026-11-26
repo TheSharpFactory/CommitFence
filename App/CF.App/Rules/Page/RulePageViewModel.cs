@@ -65,6 +65,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public partial bool IsDirty { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    public partial bool IsSetupWriting { get; set; }
+
+    [ObservableProperty]
     public partial string? ErrorText { get; set; }
 
     [ObservableProperty]
@@ -395,7 +400,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return IsComplete && (IsDirty || IsDraft || HasOpenDraft);
+            return !IsSetupWriting && IsComplete && (IsDirty || IsDraft || HasOpenDraft);
         }
     }
 

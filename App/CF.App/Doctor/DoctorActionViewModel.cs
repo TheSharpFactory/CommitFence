@@ -14,16 +14,24 @@ internal sealed partial class DoctorActionViewModel : ObservableObject
     private readonly DoctorAction _action;
     private readonly Action<DoctorAction> _open;
 
-    public DoctorActionViewModel(DoctorAction action, bool isPrimary, Action<DoctorAction> open, Func<ITextClipboard?> clipboard, string? copyName = null)
+    public DoctorActionViewModel(DoctorAction action, bool isPrimary, Action<DoctorAction> open, Func<ITextClipboard?> clipboard,
+        string? copyName = null, bool isQuiet = false)
     {
         _action = action;
         _open = open;
         IsPrimary = isPrimary;
+        IsQuiet = isQuiet;
         if(action.Kind == DoctorActionKind.CopyText)
             Copy = new CopyButtonViewModel(action.Label, () => action.Value, clipboard, isPrimary, copyName);
     }
 
     public bool IsPrimary { get; }
+
+    public bool IsQuiet { get; }
+
+    public bool IsSecondary { get { return !IsPrimary && !IsQuiet; } }
+
+    public bool FollowsWithCheckAgain { get { return IsPrimary && IsCopy; } }
 
     public string Label
     {

@@ -66,7 +66,7 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
 
         foreach(var action in fix.Actions)
         {
-            if(action.Kind != DoctorActionKind.OpenFile)
+            if(action.Kind is not (DoctorActionKind.OpenFile or DoctorActionKind.OpenFolder))
                 output.WriteLine($"  {action.Label}: {action.Value}");
         }
 

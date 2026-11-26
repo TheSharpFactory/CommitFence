@@ -168,9 +168,8 @@ public sealed class SetupService : ISetupService
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
-            var reason = exception is UnauthorizedAccessException ? "the folder is read-only" : DoctorCheck.Message(exception).TrimEnd('.');
-            var next = exception is UnauthorizedAccessException ? "Make the folder writable, then try again." : "Correct the problem, then try again.";
-            return new SetupReport([$"Could not write {_settingsFile}: {reason}. {next}"], true);
+            var reason = DoctorCheck.Message(exception).TrimEnd('.');
+            return new SetupReport([$"Could not write {_settingsFile}: {reason}. Correct the problem, then try again."], true);
         }
     }
 

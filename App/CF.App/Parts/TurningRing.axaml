@@ -29,7 +29,7 @@
       <Setter Property="Stroke" Value="{DynamicResource on-solid}"/>
     </Style>
     <Style Selector=":is(UserControl).button-ring.on-solid Ellipse#Track">
-      <Setter Property="Stroke" Value="{DynamicResource solid-hover}"/>
+      <Setter Property="Stroke" Value="{DynamicResource ink-disabled}"/>
     </Style>
     <Style Selector="Panel.turn">
       <Style.Animations>

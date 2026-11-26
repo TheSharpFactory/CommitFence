@@ -109,18 +109,21 @@ internal sealed class FakeDoctorService : IDoctorService
                 new DoctorAction(DoctorActionKind.OpenFile, "Open the hook script", path),
                 new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", CF.Core.Setup.HookLine.PrePush)
             };
-            var found = new DoctorText("No line of ", shown, " runs CommitFence.");
+            var found = managed ? new DoctorText(LefthookAdvice.NotConfirmed) : new DoctorText("No line of ", shown, " runs CommitFence.");
             var advice = new DoctorText("Add the CommitFence line as the first command of ", shown,
                     ". The script is husky's, so CommitFence can add it for you; nothing else in the script changes.");
             var fix = managed
-                ? LefthookAdvice.Fix(relative, Path.Combine(folder, LefthookAdvice.FileName))
+                ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
             checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview);
         }
 
-        checks.Insert(2, Passing(group, "No other copy on the PATH", new DoctorText("The commitfence a terminal finds is the same program.")));
+        checks[1] = checks[1] with { Found = new DoctorText([.. checks[1].Found.Parts, " The repository accepts any version."]) };
+        checks.Insert(2, Passing(group, "No other copy on the PATH",
+            new DoctorText("The ", DoctorTextPart.CodeText("commitfence"), " a terminal finds is the same program.")));
         checks.Add(Passing("C#", "The meaning component matches the program", new DoctorText("CF.Meaning.dll beside the program is " + Samples.InstalledVersion + ".")));
-        checks.Add(Passing("This repository", "The private copy is in order", new DoctorText("The private copy is ready for a review.")));
+        checks.Add(Passing("This repository", "The private copy is in order",
+            new DoctorText("In ", DoctorTextPart.CodeText(Samples.DataFolder + @"\invoicing"), ", index last written at ", DoctorTextPart.CodeText("17:05"), ".")));
         checks.Add(Passing("This repository", ".editorconfig is found", new DoctorText("At the root, with 31 lines that set a severity.")));
         return added ? report with { Checks = checks } : report with
         {

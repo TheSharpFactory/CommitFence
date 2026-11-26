@@ -36,22 +36,18 @@ public sealed class ScreenshotTests
         host.Window.FocusManager?.Focus(null);
         await Signals.FileRulesArrived(shell.Model.Rules);
         host.Pump();
-        Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("outlined")
+        Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("main")
             && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here"));
         host.Save(folder, $"rules-start-{theme}-1440.png");
-        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is read-only. Make the folder writable, then try again."], true);
         var rules = shell.Model.Rules;
-        await rules.StartSettingsCommand.ExecuteAsync(null);
-        host.Save(folder, $"rules-startfail-{theme}-1440.png");
 
         using var startHeld = new ManualResetEventSlim();
         var startEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        setup.Start = path =>
+        setup.Start = _ =>
         {
             startEntered.SetResult();
             startHeld.Wait();
-            File.WriteAllText(Path.Combine(path, "commitfence.json"), CF.Core.Services.SetupService.StarterSettings);
-            return new SetupReport([], false) { SettingsCreated = true };
+            return new SetupReport(["Could not write commitfence.json: Access to the destination is denied. Correct the problem, then try again."], true);
         };
         var starting = rules.StartSettingsCommand.ExecuteAsync(null);
         try
@@ -65,10 +61,21 @@ public sealed class ScreenshotTests
             await starting;
         }
 
+        host.Save(folder, $"rules-startfail-{theme}-1440.png");
+        setup.Start = null;
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
         host.Save(folder, $"rules-started-{theme}-1440.png");
         var added = false;
         var managed = false;
-        shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed);
+        var checkedAt = new DateTimeOffset(new DateTime(2026, 11, 24, 17, 12, 0, DateTimeKind.Local));
+        shell.Clock.Now = checkedAt;
+        shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed) with
+        {
+            CheckedAt = checkedAt,
+            Duration = TimeSpan.FromSeconds(added ? 1.2 : 1.3)
+        };
         shell.Model.CurrentScreen = Screen.Doctor;
         await Signals.Until(shell.Model.Doctor, () => !shell.Model.Doctor.IsRunning);
         host.Pump();
@@ -83,21 +90,15 @@ public sealed class ScreenshotTests
         host.Save(folder, $"doctor-addfocus-{theme}-1440.png");
 
         var row = shell.Model.Doctor.Groups[0].Checks[0];
-        setup.Add = (_, _) => new SetupReport(["Could not write .husky/pre-push: the file is read-only, so nothing was changed. Make it writable and try again, or copy the line and add it by hand as line 2."], true);
-        await row.AddCommand.ExecuteAsync(null);
-        host.Window.FocusManager?.Focus(null);
-        host.Pump();
-        host.Save(folder, $"doctor-failed-{theme}-1440.png");
-
         using var addHeld = new ManualResetEventSlim();
         var addEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         setup.Add = (_, _) =>
         {
             addEntered.SetResult();
             addHeld.Wait();
-            added = true;
-            return new SetupReport([], false);
+            return new SetupReport(["Could not write .husky/pre-push: the file is read-only, so nothing was changed. Make it writable and try again, or copy the line and add it by hand as line 2."], true);
         };
+        host.Window.FocusManager?.Focus(null);
         var adding = row.AddCommand.ExecuteAsync(null);
         try
         {
@@ -110,6 +111,13 @@ public sealed class ScreenshotTests
             await adding;
         }
 
+        host.Save(folder, $"doctor-failed-{theme}-1440.png");
+        setup.Add = (_, _) =>
+        {
+            added = true;
+            return new SetupReport([], false);
+        };
+        await row.AddCommand.ExecuteAsync(null);
         host.Pump();
         host.Save(folder, $"doctor-added-{theme}-1440.png");
 

@@ -90,7 +90,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsPage), nameof(ShowsFilePage), nameof(ShowsList), nameof(ShowsNoRuleBlock))]
-    [NotifyPropertyChangedFor(nameof(ShowsListConfirmation), nameof(ShowsListSetupError))]
     public partial bool IsOnePane { get; set; }
 
     [ObservableProperty]
@@ -109,6 +108,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _setup = setup;
         _clock = clock;
         _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
+        CopyStarter = new CF.App.Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;
@@ -553,6 +553,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void NewRule()
     {
+        if(IsStarting)
+            return;
+
         _draft ??= new RulePageViewModel(_catalog, this, NextId(), null);
         SelectedItem = null;
         IsDraftOpen = true;
@@ -584,9 +587,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void Reload()
     {
+        var missing = MissingSettings();
+        if(!missing)
+            SetupError = null;
+
         try
         {
-            _definitions = MissingSettings() ? [] : _rules.ListRules(_folder.SettingsPath);
+            _definitions = missing ? [] : _rules.ListRules(_folder.SettingsPath);
             _hasLoaded = true;
             BannerText = null;
             CanOpenSettingsFile = false;
@@ -651,7 +658,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         SearchText = string.Empty;
     }
 
-    [RelayCommand]
+    private bool CanNewRuleFromHead()
+    {
+        return !IsStarting;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanNewRuleFromHead))]
     private void NewRuleFromHead()
     {
         NewRule();
@@ -889,7 +901,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         NeedsSetup = MissingSettings();
         if(NeedsSetup || _definitions.Count > 0)
-            SetupConfirmation = null;
+            SetupWrittenAt = null;
 
         UpdateRows();
         UpdateCounts();
@@ -935,7 +947,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void AddRow(RuleDefinition rule)
     {
         var row = new TeamRuleRowViewModel(rule, _catalog.LanguageName(rule.Language), this);
-        var page = new RulePageViewModel(_catalog, this, rule.Id, rule);
+        var page = new RulePageViewModel(_catalog, this, rule.Id, rule) { IsSetupWriting = IsStarting };
         page.DirtyChanged += () => row.HasUnsavedEdits = page.IsDirty;
         _rows[rule.Id] = row;
         _pages[rule.Id] = page;
@@ -978,7 +990,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             yield break;
 
         var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule)).ToList();
-        if(NeedsSetup)
+        if(NeedsSetup || (_startedHere && _definitions.Count == 0 && SelectedFilter.Filter == RuleFilter.All && SearchText.Trim().Length == 0))
             yield return _setupNote;
         else if(shown.Count == 0 && SearchText.Trim().Length == 0)
             yield return new GroupNoteViewModel(EmptyGroupText(), SelectedFilter.Filter != RuleFilter.All);

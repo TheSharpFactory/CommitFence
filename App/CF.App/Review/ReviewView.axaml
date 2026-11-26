@@ -162,15 +162,6 @@
       <Setter Property="CornerRadius" Value="10"/>
       <Setter Property="Padding" Value="10,0,13,0"/>
     </Style>
-    <Style Selector="review|ReviewView Border.piece.block">
-      <Setter Property="Background" Value="{DynamicResource block}"/>
-    </Style>
-    <Style Selector="review|ReviewView Border.piece.warn">
-      <Setter Property="Background" Value="{DynamicResource warn}"/>
-    </Style>
-    <Style Selector="review|ReviewView Border.piece.allow">
-      <Setter Property="Background" Value="{DynamicResource req-ink}"/>
-    </Style>
 
     <Style Selector="review|ReviewView StackPanel.reasonbody">
       <Setter Property="Margin" Value="34,2,12,14"/>
@@ -596,7 +587,7 @@
                                          IsVisible="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext).CanCopyAll}"/>
                     </Grid>
 
-                    <ItemsControl ItemsSource="{Binding Counts}" IsVisible="{Binding HasCounts}" Margin="0,16,0,0">
+                    <ItemsControl ItemsSource="{Binding Counts}" IsVisible="{Binding HasCounts}" Margin="0,10,0,0">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                           <WrapPanel Orientation="Horizontal"/>
@@ -604,25 +595,19 @@
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="review:CountPieceViewModel" x:DataType="review:CountPieceViewModel">
-                          <Panel Margin="0,0,8,8">
-                            <Border Classes="piece block" IsVisible="{Binding IsBlock}">
-                              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <parts:EffectMark Kind="Block" Width="17" Height="17" Shape="{DynamicResource on-block}" Sign="{DynamicResource block}"/>
-                                <TextBlock Theme="{StaticResource type-count}" Foreground="{DynamicResource on-block}" VerticalAlignment="Center" Text="{Binding Text}"/>
-                              </StackPanel>
-                            </Border>
-                            <Border Classes="piece allow" IsVisible="{Binding IsAllow}">
-                              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <parts:Icon Data="{StaticResource i-check}" Width="17" Height="17" StrokeThickness="2" Stroke="{DynamicResource page}" VerticalAlignment="Center"/>
-                                <TextBlock Theme="{StaticResource type-count}" Foreground="{DynamicResource page}" VerticalAlignment="Center" Text="{Binding Text}"/>
-                              </StackPanel>
-                            </Border>
-                            <Border Classes="piece warn" IsVisible="{Binding IsWarn}">
-                              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <parts:EffectMark Kind="Warn" Width="17" Height="17" Shape="{DynamicResource on-warn}" Sign="{DynamicResource warn}"/>
-                                <TextBlock Theme="{StaticResource type-count}" Foreground="{DynamicResource on-warn}" VerticalAlignment="Center" Text="{Binding Text}"/>
-                              </StackPanel>
-                            </Border>
+                          <Panel Margin="0,0,20,4">
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsBlock}">
+                              <parts:EffectMark Classes="block" Kind="Block" Width="16" Height="16" VerticalAlignment="Center"/>
+                              <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="{Binding Text}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAllow}">
+                              <parts:Icon Data="{StaticResource i-check}" Width="16" Height="16" StrokeThickness="2" Stroke="{DynamicResource req-ink}" VerticalAlignment="Center"/>
+                              <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="{Binding Text}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsWarn}">
+                              <parts:EffectMark Classes="warn" Kind="Warn" Width="16" Height="16" VerticalAlignment="Center"/>
+                              <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="{Binding Text}"/>
+                            </StackPanel>
                             <Border Classes="piece" Background="{DynamicResource hover}" Padding="12,0,4,0" IsVisible="{Binding IsFilter}">
                               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <TextBlock Theme="{StaticResource type-body}" FontWeight="500" VerticalAlignment="Center" Text="Only"/>

@@ -61,7 +61,7 @@ public sealed class SetupService : ISetupService
                 return new SetupReport([$"init must be run inside a git repository: {folder} is not in one."], true);
 
             var edit = _hooks.Inspect(repository, hook);
-            lines.Add(WriteStarterSettings(repository.WorkFolder, print));
+            lines.Add(WriteStarterSettings(repository.WorkFolder, print).Message);
             DescribeHook(edit, print, lines);
             return new SetupReport(lines, false);
         }
@@ -128,6 +128,9 @@ public sealed class SetupService : ISetupService
 
     private static List<string> ManualHookInstructions(HookEdit edit)
     {
+        if(edit.ManualReason == null && edit.Manager == "lefthook")
+            return [$"lefthook generated {edit.Path}.", LefthookAdvice.For(edit.ShownPath).ToString()];
+
         var lines = new List<string>();
         if(edit.ManualReason != null)
             lines.Add(edit.ManualReason);
@@ -151,13 +154,17 @@ public sealed class SetupService : ISetupService
         try
         {
             var repository = _git.FindRepository(folder);
-            return repository == null
-                ? new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository. Nothing was changed."], true)
-                : new SetupReport([WriteStarterSettings(repository.WorkFolder)], false);
+            if(repository == null)
+                return new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository, so nothing was written. Open a Git repository, then try again."], true);
+
+            var (message, created) = WriteStarterSettings(repository.WorkFolder);
+            return new SetupReport([message], false) { SettingsCreated = created };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
-            return new SetupReport([Failure(_settingsFile, exception)], true);
+            var reason = exception is UnauthorizedAccessException ? "the folder is read-only" : DoctorCheck.Message(exception).TrimEnd('.');
+            var next = exception is UnauthorizedAccessException ? "Make the folder writable, then try again." : "Correct the problem, then try again.";
+            return new SetupReport([$"Could not write {_settingsFile}: {reason}, so nothing was written. {next}"], true);
         }
     }
 
@@ -169,24 +176,28 @@ public sealed class SetupService : ISetupService
         {
             var repository = _git.FindRepository(folder);
             if(repository == null)
-                return new SetupReport([$"Could not write {shown}: the folder is not in a Git repository. Nothing was changed."], true);
+                return new SetupReport([$"Could not write {shown}: the folder is not in a Git repository, so nothing was changed. Open a Git repository, then check again."], true);
 
             shown = Path.GetRelativePath(repository.WorkFolder, shown).Replace('\\', '/');
             var edit = _hooks.Inspect(repository, addition.Kind);
             if(edit.ManualReason != null)
-                return new SetupReport(ManualHookInstructions(edit), true);
+                return new SetupReport([$"Could not write {shown}: the hook can no longer be edited here, so nothing was changed. {edit.ManualReason} Check again."], true);
 
             var matches = edit.Path == addition.Before.Path && edit.Updated != null && edit.Original != null
                 && edit.InsertionLine == addition.After.Line && DoctorExcerpt.ReadLines(edit.Updated).SequenceEqual(addition.After.Lines.Select(line => line.Text));
             if(!matches)
-                return new SetupReport([$"Could not write {shown}: the hook changed since it was checked. Nothing was changed."], true);
+                return new SetupReport([$"Could not write {shown}: the hook changed since it was checked, so nothing was changed. Check again for the current script."], true);
 
             _hooks.Write(edit);
             return new SetupReport([$"Added the CommitFence line to {shown} at line {edit.InsertionLine}."], false);
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
-            return new SetupReport([Failure(shown, exception)], true);
+            var reason = DoctorCheck.Message(exception).TrimEnd('.');
+            var next = exception is UnauthorizedAccessException
+                ? $"Make it writable and try again, or copy the line and add it by hand as line {addition.After.Line}."
+                : "Check again for the current script, then retry or copy the line and add it by hand.";
+            return new SetupReport([$"Could not write {shown}: {reason}, so nothing was changed. {next}"], true);
         }
     }
 
@@ -195,14 +206,14 @@ public sealed class SetupService : ISetupService
         return $"Could not write {name}: {DoctorCheck.Message(exception).TrimEnd('.')}. Nothing was changed.";
     }
 
-    private string WriteStarterSettings(string repositoryFolder, bool print = false)
+    private (string Message, bool Created) WriteStarterSettings(string repositoryFolder, bool print = false)
     {
         var settingsPath = Path.GetFullPath(Path.Combine(repositoryFolder, _settingsFile));
         if(_fileSystem.FileExists(settingsPath))
-            return $"{settingsPath} already exists and was left as it is.";
+            return ($"{settingsPath} already exists and was left as it is.", false);
 
         if(print)
-            return $"Would write {settingsPath}, with no rules yet.";
+            return ($"Would write {settingsPath}, with no rules yet.", false);
 
         try
         {
@@ -210,10 +221,10 @@ public sealed class SetupService : ISetupService
         }
         catch(IOException) when(_fileSystem.FileExists(settingsPath))
         {
-            return $"{settingsPath} already exists and was left as it is.";
+            return ($"{settingsPath} already exists and was left as it is.", false);
         }
 
-        return $"Wrote {settingsPath}, with no rules yet. Add rules with commitfence rules add.";
+        return ($"Wrote {settingsPath}, with no rules yet. Add rules with commitfence rules add.", true);
     }
 
     /// <summary>

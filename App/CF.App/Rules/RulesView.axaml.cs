@@ -350,8 +350,7 @@ internal sealed partial class RulesView : UserControl
 
     private Button? SetupLineButton()
     {
-        return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible
-            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here, writes commitfence.json" && IsInView(button));
+        return Rows.GetVisualDescendants().OfType<BusyButton>().FirstOrDefault(button => button.IsEffectivelyVisible && IsInView(button));
     }
 
     private Button? OpenFileButton()

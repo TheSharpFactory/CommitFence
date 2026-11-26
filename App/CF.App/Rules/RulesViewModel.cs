@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CF.App.Rules.Page;
 using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -89,6 +90,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsPage), nameof(ShowsFilePage), nameof(ShowsList), nameof(ShowsNoRuleBlock))]
+    [NotifyPropertyChangedFor(nameof(ShowsListConfirmation), nameof(ShowsListSetupError))]
     public partial bool IsOnePane { get; set; }
 
     [ObservableProperty]
@@ -97,11 +99,14 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     [ObservableProperty]
     public partial string NoMatchText { get; set; } = string.Empty;
 
-    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource? watcher, ISettingsChangeSource? fileWatcher = null, ISetupService? setup = null)
+    private readonly IClock? _clock;
+
+    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource? watcher, ISettingsChangeSource? fileWatcher = null, ISetupService? setup = null, IClock? clock = null)
     {
         _rules = rules;
         _folder = folder;
         _setup = setup;
+        _clock = clock;
         _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
@@ -848,6 +853,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void Rebuild()
     {
         NeedsSetup = MissingSettings();
+        if(NeedsSetup || _definitions.Count > 0)
+            SetupConfirmation = null;
+
         UpdateRows();
         UpdateCounts();
         var desired = new List<RuleListItemViewModel>();

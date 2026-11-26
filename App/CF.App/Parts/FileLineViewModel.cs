@@ -72,12 +72,14 @@ internal sealed partial class FileLineViewModel : ObservableObject
     {
         get
         {
+            if(IsAdded)
+                return $"Line {Number}, added: {Text}";
+
             var mark = (IsCurrent, IsFinding, IsMoved) switch
             {
                 (true, _, _) => ". This line sets the rule.",
                 (_, true, _) => ". The finding points to this line.",
                 (_, _, true) => ". The hook line moves here.",
-                _ when IsAdded => ". The hook line is added here.",
                 _ => string.Empty
             };
             return $"Line {Number}: {Text}{mark}";

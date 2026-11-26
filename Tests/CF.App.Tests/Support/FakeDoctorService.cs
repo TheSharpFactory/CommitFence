@@ -113,14 +113,12 @@ internal sealed class FakeDoctorService : IDoctorService
             };
             var found = new DoctorText("No line of ", shown, " runs CommitFence.");
             var advice = managed
-                ? new DoctorText("Add the CommitFence line as the first command of the hook. lefthook writes ", shown,
-                    " and would write over a line added there, so add it to ", DoctorTextPart.CodeText("lefthook.yml"), " instead.")
+                ? LefthookAdvice.For(relative)
                 : new DoctorText("Add the CommitFence line as the first command of ", shown,
                     ". The script is husky's, so CommitFence can add it for you; nothing else in the script changes.");
-            var fix = new DoctorFix(advice, actions, before)
-            {
-                Addition = managed ? null : new HookAddition(HookKind.PrePush, relative, before, after)
-            };
+            var fix = managed
+                ? new DoctorFix(advice, [new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", Path.Combine(folder, LefthookAdvice.FileName))])
+                : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
             checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview);
         }
 

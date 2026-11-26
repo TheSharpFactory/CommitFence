@@ -78,7 +78,6 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(AgainCommand))]
     public partial bool IsAdding { get; set; }
 
     public string Meta
@@ -248,7 +247,12 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// <summary>
     /// "Check again" and F5.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private bool CanCheckAgain()
+    {
+        return !IsChecking;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCheckAgain))]
     private void Again()
     {
         _ = CheckAsync();

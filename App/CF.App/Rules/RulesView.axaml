@@ -3,6 +3,7 @@
              xmlns:local="using:CF.App.Rules"
              xmlns:parts="using:CF.App.Parts"
              xmlns:review="using:CF.App.Review"
+             xmlns:doctor="using:CF.App.Doctor"
              x:Class="CF.App.Rules.RulesView"
              x:ClassModifier="internal"
              x:DataType="local:RulesViewModel">
@@ -126,10 +127,6 @@
     </Style>
     <Style Selector="Button.rulehead">
       <Setter Property="HorizontalAlignment" Value="Right"/>
-    </Style>
-    <Style Selector="Button.rulehead.setupnew">
-      <Setter Property="HorizontalAlignment" Value="Left"/>
-      <Setter Property="Margin" Value="10,0,0,0"/>
     </Style>
 
     <!-- In one pane the rows are never wider than the list of two panes plus the arrow, sit in the middle of the pane, and none
@@ -281,7 +278,7 @@
         <!-- The head: the name of the screen and New rule. -->
         <Grid Grid.Row="3" MaxWidth="684" Margin="16,4,16,12" ColumnDefinitions="Auto,*">
           <TextBlock Theme="{StaticResource type-h1}" Text="Rules" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Classes="cf rulehead" Classes.main="{Binding !NeedsSetup}" Classes.outlined="{Binding NeedsSetup}" Classes.setupnew="{Binding NeedsSetup}"
+          <Button Grid.Column="1" Classes="cf main rulehead"
                   Command="{Binding NewRuleFromHeadCommand}"
                   AutomationProperties.Name="New rule">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -334,6 +331,12 @@
               </DataTemplate>
             </parts:SegmentedList.ItemTemplate>
           </parts:SegmentedList>
+          <Grid IsVisible="{Binding ShowsListConfirmation}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <parts:Icon Data="{StaticResource i-check}" Width="16" Height="16" Stroke="{DynamicResource req-ink}"/>
+            <doctor:DoctorTextBlock Grid.Column="1" Theme="{StaticResource type-body}"
+                                    Parts="{Binding SetupConfirmationParts}" AutomationProperties.Name="{Binding SetupConfirmation}"
+                                    AutomationProperties.LiveSetting="Polite"/>
+          </Grid>
         </StackPanel>
 
         <!-- The list of rules: one recycling list of headings and rows. Padding 0 12 12 8. -->
@@ -360,24 +363,27 @@
                     <TextBlock IsVisible="{Binding FollowsFilter}" Theme="{StaticResource type-meta}"
                                Foreground="{DynamicResource ink-2}" Text="{Binding Text}"/>
                     <StackPanel IsVisible="{Binding OffersSetup}" Spacing="8">
-                    <DockPanel LastChildFill="True">
-                      <Button DockPanel.Dock="Right" Classes="cf outlined" Height="28" MinHeight="28" Padding="10,0" Margin="12,0,0,0"
-                              VerticalAlignment="Center" Command="{Binding Setup.StartSettingsCommand}"
-                              AutomationProperties.Name="Start CommitFence here, writes commitfence.json">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <Panel Width="14" Height="14">
-                            <parts:Icon IsVisible="{Binding !Setup.IsStarting}" Data="{StaticResource i-plus}" Width="14" Height="14"
+                      <DockPanel LastChildFill="True">
+                        <parts:BusyButton DockPanel.Dock="Right" Classes="cf outlined small" Margin="12,0,0,0"
+                                          IsVisible="{Binding Setup.IsOnePane}" IsBusy="{Binding Setup.IsStarting}"
+                                          VerticalAlignment="Center" Command="{Binding Setup.StartSettingsCommand}"
+                                          AutomationProperties.Name="{Binding Setup.StartName}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <parts:Icon IsVisible="{Binding Setup.ShowsStartIcon}" Data="{StaticResource i-plus}" Width="14" Height="14"
                                         Stroke="{Binding $parent[Button].Foreground}"/>
-                            <parts:TurningRing IsVisible="{Binding Setup.IsStarting}" Width="14" Height="14"/>
-                          </Panel>
-                          <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding Setup.StartLabel}"/>
-                        </StackPanel>
-                      </Button>
-                      <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
-                                 TextWrapping="Wrap" Text="{Binding Text}"/>
-                    </DockPanel>
-                    <TextBlock IsVisible="{Binding !Setup.ShowsNoRuleBlock}" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}"
-                               Text="{Binding Setup.SetupError}" TextWrapping="Wrap"/>
+                            <parts:TurningRing Classes="button-ring" VerticalAlignment="Center" IsVisible="{Binding Setup.IsStarting}"/>
+                            <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding Setup.StartLabel}"/>
+                          </StackPanel>
+                        </parts:BusyButton>
+                        <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Text="{Binding Text}"/>
+                      </DockPanel>
+                      <Grid IsVisible="{Binding Setup.ShowsListSetupError}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
+                                          Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
+                        <doctor:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}"
+                                                Foreground="{DynamicResource block-ink}" Parts="{Binding Setup.SetupErrorParts}"/>
+                      </Grid>
                     </StackPanel>
                   </Panel>
                 </Border>
@@ -608,24 +614,33 @@
                 <parts:FileLines Margin="0,8" ItemsSource="{Binding StarterLines}" NumberWidth="30" NumberGap="14"/>
               </StackPanel>
             </Border>
-            <Button Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" Command="{Binding StartSettingsCommand}"
-                    AutomationProperties.Name="Start CommitFence here, writes commitfence.json">
+            <parts:BusyButton Classes="cf outlined" HorizontalAlignment="Center" Margin="0,24,0,0"
+                              IsBusy="{Binding IsStarting}" Command="{Binding StartSettingsCommand}" AutomationProperties.Name="{Binding StartName}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Panel Width="16" Height="16">
-                  <parts:Icon IsVisible="{Binding !IsStarting}" Data="{StaticResource i-plus}" Width="16" Height="16"
-                              Stroke="{Binding $parent[Button].Foreground}"/>
-                  <parts:TurningRing IsVisible="{Binding IsStarting}" Width="16" Height="16"/>
-                </Panel>
+                <parts:Icon IsVisible="{Binding ShowsStartIcon}" Data="{StaticResource i-plus}" Width="16" Height="16"
+                            Stroke="{Binding $parent[Button].Foreground}"/>
+                <parts:TurningRing Classes="button-ring" VerticalAlignment="Center" IsVisible="{Binding IsStarting}"/>
                 <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding StartLabel}"/>
               </StackPanel>
-            </Button>
-            <StackPanel IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,12,0,0">
-              <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
-              <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Text="{Binding SetupError}" TextWrapping="Wrap"/>
-            </StackPanel>
+            </parts:BusyButton>
+            <Grid IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                  ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,12,0,0">
+              <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
+                                Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
+              <doctor:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Parts="{Binding SetupErrorParts}"/>
+            </Grid>
           </StackPanel>
           <StackPanel IsVisible="{Binding !NeedsSetup}">
+          <StackPanel IsVisible="{Binding SetupConfirmation, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Spacing="12" Margin="0,0,0,12">
+            <Viewbox Width="56" Height="56" HorizontalAlignment="Center">
+              <parts:LogoMark/>
+            </Viewbox>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" HorizontalAlignment="Center">
+              <parts:Icon Data="{StaticResource i-check}" Width="16" Height="16" Stroke="{DynamicResource req-ink}"/>
+              <doctor:DoctorTextBlock Grid.Column="1" Theme="{StaticResource type-body}" Parts="{Binding SetupConfirmationParts}"
+                                      AutomationProperties.Name="{Binding SetupConfirmation}" AutomationProperties.LiveSetting="Polite"/>
+            </Grid>
+          </StackPanel>
           <TextBlock Theme="{StaticResource type-title}" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding NoRuleHeading}"/>
           <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
                      Text="{Binding NoRuleLead}"/>
@@ -633,13 +648,8 @@
                   AutomationProperties.Name="{Binding SpecimenSpokenName}">
             <review:SentencePieces Pieces="{Binding Specimen}" IsHitTestVisible="False"/>
           </Border>
-          <Button Classes="cf outlined" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsEmptyRules}"
-                  Command="{Binding NewRuleFromHeadCommand}" AutomationProperties.Name="New rule">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <parts:Icon Data="{StaticResource i-plus}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-              <TextBlock Theme="{StaticResource type-body-strong}" Text="New rule"/>
-            </StackPanel>
-          </Button>
+          <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap"
+                     Margin="0,24,0,0" IsVisible="{Binding ShowsEmptyRules}" Text="Write it with New rule, at the top of the list."/>
           </StackPanel>
         </StackPanel>
       </Panel>

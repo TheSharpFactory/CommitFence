@@ -145,30 +145,30 @@
                                              Margin="0,0,0,6" Text="{x:Static setup:DoctorFix.NowHeading}"/>
                                   <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}"
                                           BorderThickness="1" CornerRadius="12" Padding="0,8" ClipToBounds="True">
-                                    <parts:FileLines ItemsSource="{Binding Lines}" NumberWidth="30" NumberGap="14" AutomationProperties.Name="{Binding NowName}"/>
+                                    <parts:FileLines ItemsSource="{Binding Lines}" NumberWidth="{Binding NumberWidth}" NumberGap="{Binding SignGap}"
+                                                     SignWidth="{Binding SignWidth}" AutomationProperties.Name="{Binding NowName}"/>
                                   </Border>
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding HasAfterMove}" Margin="0,12,0,0" Spacing="6">
                                   <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="{Binding PreviewHeading}"/>
                                   <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}"
                                           BorderThickness="1" CornerRadius="12" Padding="0,8" ClipToBounds="True">
-                                    <parts:FileLines ItemsSource="{Binding AfterMoveLines}" NumberWidth="30" NumberGap="14" AutomationProperties.Name="{Binding PreviewName}"/>
+                                    <parts:FileLines ItemsSource="{Binding AfterMoveLines}" NumberWidth="{Binding NumberWidth}" NumberGap="{Binding SignGap}"
+                                                     SignWidth="{Binding SignWidth}" AutomationProperties.Name="{Binding PreviewName}"/>
                                   </Border>
                                 </StackPanel>
                                 <WrapPanel Margin="-4,12,-4,-4">
                                   <Border IsVisible="{Binding CanAdd}" Padding="4">
-                                    <Button Classes="cf main" Command="{Binding AddCommand}" AutomationProperties.Name="{Binding AddName}">
+                                    <parts:BusyButton Classes="cf main" IsBusy="{Binding IsAdding}" Command="{Binding AddCommand}" AutomationProperties.Name="{Binding AddName}">
                                       <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Panel Width="16" Height="16">
-                                          <parts:Icon IsVisible="{Binding !IsAdding}" Data="{StaticResource i-plus}" Width="16" Height="16"
-                                                      Stroke="{Binding $parent[Button].Foreground}"/>
-                                          <parts:TurningRing IsVisible="{Binding IsAdding}" Width="16" Height="16"/>
-                                        </Panel>
+                                        <parts:Icon IsVisible="{Binding ShowsAddIcon}" Data="{StaticResource i-plus}" Width="16" Height="16"
+                                                    Stroke="{Binding $parent[Button].Foreground}"/>
+                                        <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsAdding}"/>
                                         <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding AddLabel}"/>
                                       </StackPanel>
-                                    </Button>
+                                    </parts:BusyButton>
                                   </Border>
-                                  <ItemsControl IsEnabled="{Binding !IsAdding}" IsVisible="{Binding HasActions}" ItemsSource="{Binding Actions}" Focusable="False">
+                                  <ItemsControl IsVisible="{Binding HasActions}" ItemsSource="{Binding Actions}" Focusable="False">
                                   <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                       <WrapPanel Orientation="Horizontal"/>
@@ -194,11 +194,12 @@
                                   </ItemsControl.ItemTemplate>
                                   </ItemsControl>
                                 </WrapPanel>
-                                <StackPanel IsVisible="{Binding AddError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-                                  <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
-                                  <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Text="{Binding AddError}" TextWrapping="Wrap"/>
-                                </StackPanel>
+                                <Grid IsVisible="{Binding AddError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                      ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,12,0,0">
+                                  <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
+                                                    Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
+                                  <screen:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Parts="{Binding AddErrorParts}"/>
+                                </Grid>
                               </StackPanel>
 
                             </StackPanel>

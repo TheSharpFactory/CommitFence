@@ -35,7 +35,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Folder = opened;
         VersionText = services.ProductInfo.Name + " " + services.ProductInfo.Version;
         var catalog = new RuleCatalog(services.Rules.ListCatalogs(null, null));
-        Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")), services.Setup) { PathFiles = services.LanguageReports };
+        Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")), services.Setup, services.Clock) { PathFiles = services.LanguageReports };
         Review = new ReviewViewModel(services.Review, services.Clock, opened, OpenRule, services.Fixes);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
         Dashboard = new DashboardViewModel(services.Stats, opened, OpenDashboardRule, ReviewFromDashboard);
@@ -228,6 +228,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     partial void OnCurrentScreenChanged(Screen value)
     {
+        if(value != Screen.Rules)
+            Rules.Left();
+
         if(value == Screen.Dashboard)
             Dashboard.AgainCommand.Execute(null);
 

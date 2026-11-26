@@ -1,4 +1,8 @@
 using Avalonia.Headless.XUnit;
+using Avalonia.Automation;
+using Avalonia.Input;
+using CF.App.Parts;
+using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Core.Services;
 using CF.Core.Setup;
@@ -26,7 +30,50 @@ public sealed class SetupScreenTests
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
         Assert.Equal("No rules yet", rules.NoRuleHeading);
+        Assert.Equal("Wrote commitfence.json at the root of invoicing, 12:00.", rules.SetupConfirmation);
         Assert.Equal(SetupService.StarterSettings, File.ReadAllText(Path.Combine(shell.RepositoryPath, "commitfence.json")));
+        shell.Model.CurrentScreen = Screen.Review;
+        Assert.Null(rules.SetupConfirmation);
+    }
+
+    [AvaloniaFact]
+    public async Task StartingKeepsTheButtonEnabledAndFocusedButWillNotStartTwice()
+    {
+        var setup = new FakeSetupService();
+        using var shell = new ShellHost(settings: null, setup: setup);
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var starts = 0;
+        setup.Start = _ =>
+        {
+            if(Interlocked.Increment(ref starts) == 1)
+                entered.SetResult();
+
+            release.Wait();
+            return new SetupReport(["Could not write commitfence.json."], true);
+        };
+        var start = host.Find<BusyButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Start CommitFence here");
+        Assert.NotNull(start);
+        Assert.True(start.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        try
+        {
+            await entered.Task;
+            Assert.True(start.IsEffectivelyEnabled);
+            Assert.True(host.HasFocusWithin(start));
+            Assert.Equal("Starting, busy", AutomationProperties.GetName(start));
+            host.Press(PhysicalKey.Enter);
+        }
+        finally
+        {
+            release.Set();
+            await shell.Model.Rules.StartSettingsCommand.ExecutionTask!;
+        }
+
+        Assert.Equal(1, starts);
+        Assert.True(host.HasFocusWithin(start));
+        Assert.Equal("Try again", AutomationProperties.GetName(start));
     }
 
     [AvaloniaFact]

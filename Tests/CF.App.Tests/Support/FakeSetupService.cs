@@ -31,7 +31,7 @@ internal sealed class FakeSetupService : ISetupService
             return Start(folder);
 
         File.WriteAllText(Path.Combine(folder, "commitfence.json"), SetupService.StarterSettings);
-        return new SetupReport([], false);
+        return new SetupReport([], false) { SettingsCreated = true };
     }
 
     public SetupReport AddHookLine(string folder, HookAddition addition)

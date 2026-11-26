@@ -275,7 +275,7 @@ internal sealed partial class TryItViewModel : ObservableObject
             OnPropertyChanged(nameof(HasExample));
         }
 
-        if(plan?.Key == _plan?.Key && (plan == null) == (_plan == null))
+        if(Equals(plan?.Key, _plan?.Key) && (plan == null) == (_plan == null))
             return;
 
         _plan = plan;

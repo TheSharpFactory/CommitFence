@@ -30,7 +30,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private bool _loading;
     private bool _justSaved;
     private bool _syncingEffect;
-    private string _baselineSignature = string.Empty;
+    private RuleSignature? _baselineSignature;
     private RuleDefinition? _baseline;
     private string? _copyOf;
 
@@ -421,7 +421,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         TryIt.PathsChanged(rule.Paths);
         SetEffectFrom(rule.Enabled, rule.Severity);
         var signature = SignatureOf(rule);
-        if(_justSaved || (!IsDirty && signature != _baselineSignature) || WhereFlow.Count == 0)
+        if(_justSaved || (!IsDirty && !signature.Equals(_baselineSignature)) || WhereFlow.Count == 0)
         {
             _justSaved = false;
             LoadEdits(rule);
@@ -441,7 +441,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return;
 
         ErrorText = null;
-        var dirty = IsDraft || Signature() != _baselineSignature;
+        var dirty = IsDraft || !Signature().Equals(_baselineSignature);
         var changed = dirty != IsDirty;
         IsDirty = dirty;
         RefreshState();
@@ -718,17 +718,17 @@ internal sealed partial class RulePageViewModel : ObservableObject
         }
     }
 
-    private static string SignatureOf(RuleDefinition rule)
+    private static RuleSignature SignatureOf(RuleDefinition rule)
     {
-        var where = string.Join(";", rule.Where.Select(ConditionSignature));
-        var require = rule.Forbid ? string.Empty : string.Join(";", rule.Require.Select(ConditionSignature));
+        var where = rule.Where.Select(ConditionSignatureOf).ToList();
+        var require = rule.Forbid ? new List<ConditionSignature>() : rule.Require.Select(ConditionSignatureOf).ToList();
 
-        return $"{rule.Title}|{rule.ArtifactType}|{rule.Forbid}|{where}|{require}|{string.Join(',', rule.Paths)}|{rule.Message}|{rule.Why}";
+        return new RuleSignature(rule.Title, rule.ArtifactType, rule.Forbid, rule.Message ?? string.Empty, rule.Why ?? string.Empty, rule.Paths, where, require);
     }
 
-    private static string ConditionSignature(RuleCondition condition)
+    private static ConditionSignature ConditionSignatureOf(RuleCondition condition)
     {
-        return $"{condition.PropertyName}|{condition.Comparison}|{condition.IsList}|{string.Join(",", condition.ExpectedValues.Select(value => value.ToString()))}";
+        return new ConditionSignature(condition.PropertyName, condition.Comparison, condition.IsList, ValuesOf(condition));
     }
 
     private static List<string> ValuesOf(RuleCondition condition)
@@ -736,12 +736,12 @@ internal sealed partial class RulePageViewModel : ObservableObject
         return condition.ExpectedValues.Select(value => value.ToString()).ToList();
     }
 
-    private string Signature()
+    private RuleSignature Signature()
     {
-        var where = string.Join(";", WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.Signature()));
-        var require = IsForbid ? string.Empty : string.Join(";", RequireFlow.Select(condition => condition.Signature()));
+        var where = WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.Signature()).ToList();
+        var require = IsForbid ? new List<ConditionSignature>() : RequireFlow.Select(condition => condition.Signature()).ToList();
 
-        return $"{Title}|{ArtifactName}|{IsForbid}|{where}|{require}|{string.Join(',', PathPatterns)}|{MessageToSave()}|{WhyToSave()}";
+        return new RuleSignature(Title, ArtifactName, IsForbid, MessageToSave(), WhyToSave(), PathPatterns, where, require);
     }
 
     /// <summary>

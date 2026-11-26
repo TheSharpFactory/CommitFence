@@ -90,6 +90,18 @@ public sealed class RulesPageFieldsTests
             Assert.Null(host.StoredRules().Single(candidate => candidate.Id == "TEAM001").Why);
             page.Why = "Short ifs read better.";
             page.SaveCommand.Execute(null);
+
+            // a bar moved from the message to the reason is a change, though both texts joined read the same
+            page.Message = "Use A|B";
+            page.Why = "C";
+            page.SaveCommand.Execute(null);
+            page.Message = "Use A";
+            page.Why = "B|C";
+            Assert.True(page.IsDirty);
+            Assert.True(page.SaveCommand.CanExecute(null));
+            page.Message = "Write the if on one line.";
+            page.Why = "Short ifs read better.";
+            page.SaveCommand.Execute(null);
             saved = File.ReadAllText(host.SettingsPath);
         }
 

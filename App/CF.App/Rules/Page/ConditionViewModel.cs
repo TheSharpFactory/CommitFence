@@ -250,9 +250,9 @@ internal sealed partial class ConditionViewModel : ObservableObject
         return new ConditionDraft(PropertyName ?? string.Empty, Values, Comparison, IsList);
     }
 
-    public string Signature()
+    public ConditionSignature Signature()
     {
-        return $"{PropertyName}|{Comparison}|{IsList}|{string.Join(",", Values)}";
+        return new ConditionSignature(PropertyName, Comparison, IsList, Values);
     }
 
     partial void OnIsConflictedChanged(bool value)

@@ -63,14 +63,26 @@ internal sealed partial class RulePageViewModel
         }
     }
 
+    public string? IdProblem
+    {
+        get { return IsDraft ? _changes.NewRuleIdProblem(Id) : null; }
+    }
+
+    public bool HasIdProblem
+    {
+        get { return IdProblem != null; }
+    }
+
     /// <summary>
-    /// What prevents saving now, in the words the line under the title shows: the field and the reason. Nothing exactly when Save can
-    /// work. The state word, the reason and Save all read it, so they never disagree.
+    /// Why Save is disabled, or null when the draft can be saved.
     /// </summary>
     public string? SaveBlocker
     {
         get
         {
+            if(IdProblem is { } idProblem)
+                return $"Cannot save: {idProblem}";
+
             var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
             if(draft != null)
                 return $"Path {draft.FieldText.Trim()}: {draft.Problem}";
@@ -100,6 +112,9 @@ internal sealed partial class RulePageViewModel
     {
         get
         {
+            if(HasIdProblem)
+                return this;
+
             var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
             if(draft != null)
                 return draft;
@@ -171,6 +186,9 @@ internal sealed partial class RulePageViewModel
         get
         {
             var saved = _changes.SavedWhen(Id);
+            if(ShowsDraftIdNote)
+                return UnsavedLine(saved);
+
             switch(SaveState)
             {
                 case SaveStateKind.Saved:
@@ -183,9 +201,19 @@ internal sealed partial class RulePageViewModel
         }
     }
 
+    private bool ShowsDraftIdNote
+    {
+        get { return IsDraft && !HasIdProblem && !HasPendingEdit && InvalidReason == null && !IsSetupWriting && (!IsComplete || Title.Trim().Length == 0); }
+    }
+
+    public bool HeadLineShowsPen
+    {
+        get { return IsUnsavedState || ShowsDraftIdNote; }
+    }
+
     public bool HeadLineIsBad
     {
-        get { return IsCannotSaveState; }
+        get { return IsCannotSaveState && !ShowsDraftIdNote; }
     }
 
     /// <summary>
@@ -199,7 +227,7 @@ internal sealed partial class RulePageViewModel
     private string UnsavedLine(string? saved)
     {
         if(IsDraft)
-            return "Not saved yet. Save writes it to commitfence.json.";
+            return "New, not saved yet. Its ID can be changed until it is saved.";
 
         return saved == null
             ? "Changed since it was saved. Save writes it to commitfence.json."
@@ -217,6 +245,8 @@ internal sealed partial class RulePageViewModel
 
     private void RefreshHead()
     {
+        OnPropertyChanged(nameof(IdProblem));
+        OnPropertyChanged(nameof(HasIdProblem));
         OnPropertyChanged(nameof(HasOpenDraft));
         OnPropertyChanged(nameof(HasPendingEdit));
         OnPropertyChanged(nameof(IsUnsaved));
@@ -228,6 +258,7 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(SaveStateSpoken));
         OnPropertyChanged(nameof(HeadLine));
         OnPropertyChanged(nameof(HeadLineIsBad));
+        OnPropertyChanged(nameof(HeadLineShowsPen));
         OnPropertyChanged(nameof(SaveBlocker));
         RefreshReasons();
         OnPropertyChanged(nameof(SaveBlockerText));

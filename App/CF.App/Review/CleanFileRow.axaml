@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:CF.App.Review"
+             xmlns:parts="using:CF.App.Parts"
+             x:Class="CF.App.Review.CleanFileRow"
+             x:ClassModifier="internal"
+             x:DataType="review:CleanFileRowViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="Grid.path">
+      <Setter Property="Height" Value="44"/>
+      <Setter Property="Margin" Value="8,0,12,0"/>
+    </Style>
+    <Style Selector="Border.row">
+      <Setter Property="BorderThickness" Value="0,1,0,0"/>
+    </Style>
+    <Style Selector="review|CleanFileRow.compact Grid.path, review|CleanFileRow.inline Grid.path">
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Margin" Value="10,0,12,0"/>
+    </Style>
+    <Style Selector="review|CleanFileRow.compact Border.row, review|CleanFileRow.inline Border.row">
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="review|CleanFileRow.inline Border.row">
+      <Setter Property="Background" Value="{DynamicResource side}"/>
+      <Setter Property="Padding" Value="8,0"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="row" BorderBrush="{DynamicResource line}">
+    <Grid Classes="path" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10"
+          ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Path}">
+      <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource req-ink}" VerticalAlignment="Center"/>
+      <parts:Icon Grid.Column="1" IsVisible="{Binding !InPanel}" Data="{StaticResource i-file}" Width="16" Height="16"
+                  Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="2" Theme="{StaticResource code}" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis">
+        <Run Foreground="{DynamicResource ink-2}" Text="{Binding Folder}"/><Run FontWeight="SemiBold" Text="{Binding Name}"/>
+      </TextBlock>
+    </Grid>
+  </Border>
+</UserControl>

@@ -481,6 +481,33 @@
                 </Border>
               </DataTemplate>
 
+              <DataTemplate DataType="local:DraftRuleRowViewModel" x:DataType="local:DraftRuleRowViewModel">
+                <Grid Margin="12,12,12,8" ColumnDefinitions="68,*,96,64" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                  <TextBlock IsVisible="{Binding Page.HasId}" Theme="{StaticResource code-strong}" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Page.Id}" Text="{Binding Page.Id}"/>
+                  <TextBlock IsVisible="{Binding !Page.HasId}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-3}" Text="no ID"/>
+                  <TextBlock Grid.Column="1" Theme="{StaticResource type-body-strong}" TextWrapping="Wrap" MaxLines="2"
+                             TextTrimming="CharacterEllipsis" Text="{Binding Page.Title, FallbackValue='New rule'}"/>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="5" Height="20" Margin="0,4,0,0">
+                    <Border IsVisible="{Binding !Page.ArtifactIsEmpty}" Background="{DynamicResource for}" CornerRadius="6" Padding="7,0">
+                      <TextBlock Theme="{StaticResource type-label}" Foreground="{DynamicResource for-ink}" VerticalAlignment="Center" Text="{Binding Page.ArtifactWords}"/>
+                    </Border>
+                    <TextBlock IsVisible="{Binding !Page.ArtifactIsEmpty}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
+                               VerticalAlignment="Center" Text="in"/>
+                    <Border Background="{DynamicResource for}" CornerRadius="6" Padding="7,0">
+                      <TextBlock Theme="{StaticResource type-label}" Foreground="{DynamicResource for-ink}" VerticalAlignment="Center" Text="{Binding Page.LanguageText}"/>
+                    </Border>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" IsVisible="{Binding Page.SelectedEffect.IsBlock}"/>
+                    <parts:EffectMark Classes="warn" Kind="Warn" Width="14" Height="14" IsVisible="{Binding !Page.SelectedEffect.IsBlock}"/>
+                    <TextBlock Theme="{StaticResource type-meta-strong}" IsVisible="{Binding Page.SelectedEffect.IsBlock}" Text="Blocks"/>
+                    <TextBlock Theme="{StaticResource type-meta-strong}" IsVisible="{Binding !Page.SelectedEffect.IsBlock}" Text="Warns"/>
+                  </StackPanel>
+                  <ToggleButton Grid.Column="3" Classes="cfswitch" HorizontalAlignment="Center" IsChecked="{Binding Page.IsOn, Mode=OneWay}" IsEnabled="False"/>
+                </Grid>
+              </DataTemplate>
+
               <!-- The row of a team rule: id, title and what it is for, the effect control, the switch. Four columns 12 apart:
                    56, the rest, 84, 52; in one pane a fifth, 16, with the arrow that opens the rule. -->
               <DataTemplate DataType="local:TeamRuleRowViewModel" x:DataType="local:TeamRuleRowViewModel">

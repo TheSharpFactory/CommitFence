@@ -133,8 +133,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial string CleanPushLine { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCleanPushMore))]
-    public partial string CleanPushMore { get; set; } = string.Empty;
+    public partial CleanFilesViewModel? PageClean { get; set; }
 
     /// <summary>
     /// What a push would meet in numbers: the rules that are on, as the filter of Rules counts them. Not set while the rules are not read.
@@ -155,8 +154,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial string PanelHead { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCleanSummary), nameof(HasPanel))]
-    public partial string CleanFilesText { get; set; } = string.Empty;
+    [NotifyPropertyChangedFor(nameof(HasPanel))]
+    public partial CleanFilesViewModel? PanelClean { get; set; }
 
     [ObservableProperty]
     public partial string FilesLine { get; set; } = string.Empty;
@@ -169,15 +168,15 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial int BlockingCount { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PanelIsListed), nameof(PanelToggleText))]
+    [NotifyPropertyChangedFor(nameof(PanelIsListed), nameof(PanelToggleText), nameof(PanelToggleName))]
     public partial bool IsOnePane { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PanelIsListed), nameof(PanelToggleText))]
+    [NotifyPropertyChangedFor(nameof(PanelIsListed), nameof(PanelToggleText), nameof(PanelToggleName))]
     public partial bool PanelShown { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFolderChosen), nameof(HasPanel), nameof(HasRulePanel), nameof(RunText), nameof(RunName), nameof(RunIsMain), nameof(RunIsSecond), nameof(RunShowsIcon))]
+    [NotifyPropertyChangedFor(nameof(IsFolderChosen), nameof(HasPanel), nameof(HasRulePanel), nameof(PanelToggleName), nameof(RunText), nameof(RunName), nameof(RunIsMain), nameof(RunIsSecond), nameof(RunShowsIcon))]
     public partial ReviewChoiceViewModel SelectedChoice { get; set; }
 
     [ObservableProperty]
@@ -193,13 +192,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string ShowAllText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFolderClean))]
-    public partial string FolderCleanLead { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string FolderCleanNames { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string FolderLabel { get; set; } = string.Empty;
@@ -448,14 +440,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
     }
 
-    public bool HasCleanPushMore
-    {
-        get
-        {
-            return CleanPushMore.Length > 0;
-        }
-    }
-
     /// <summary>
     /// The rules line stands in the block before a review, once the rules are read.
     /// </summary>
@@ -574,13 +558,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The panel of a push: its files.
+    /// Whether the review has files to list in its panel.
     /// </summary>
     public bool HasPanel
     {
         get
         {
-            return !IsFolderChosen && (PanelFiles.Count > 0 || CleanFilesText.Length > 0);
+            return PanelFiles.Count > 0 || PanelClean != null;
         }
     }
 
@@ -600,22 +584,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             return ChosenRule != null;
-        }
-    }
-
-    public bool HasCleanSummary
-    {
-        get
-        {
-            return CleanFilesText.Length > 0;
-        }
-    }
-
-    public bool HasFolderClean
-    {
-        get
-        {
-            return FolderCleanLead.Length > 0;
         }
     }
 
@@ -647,6 +615,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             return !IsOnePane || PanelShown;
         }
+    }
+
+    public string PanelToggleName
+    {
+        get { return $"{PanelToggleText} the files of {CleanFilesViewModel.ScopeName(KindOf(SelectedChoice), "this push")}"; }
     }
 
     public string PanelToggleText
@@ -1102,15 +1075,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
             FileGroups = FileGroups,
             PanelFiles = PanelFiles,
             PanelHead = PanelHead,
-            CleanFilesText = CleanFilesText,
+            PanelClean = PanelClean,
             FilesLine = FilesLine,
             OpenAllText = OpenAllText,
             RuleRows = RuleRows,
             RulesHead = RulesHead,
             ChosenRule = ChosenRule,
             ShowAllText = ShowAllText,
-            FolderCleanLead = FolderCleanLead,
-            FolderCleanNames = FolderCleanNames,
             Result = _result,
             RuleInfos = _ruleInfos,
             ResultTarget = _resultTarget,
@@ -1121,7 +1092,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             AllReasonsShown = AllReasonsShown,
             CleanPushFiles = CleanPushFiles,
             CleanPushLine = CleanPushLine,
-            CleanPushMore = CleanPushMore
+            PageClean = PageClean
         };
     }
 
@@ -1139,22 +1110,20 @@ internal sealed partial class ReviewViewModel : ObservableObject
         FileGroups = state.FileGroups;
         PanelFiles = state.PanelFiles;
         PanelHead = state.PanelHead;
-        CleanFilesText = state.CleanFilesText;
+        PanelClean = state.PanelClean;
         FilesLine = state.FilesLine;
         OpenAllText = state.OpenAllText;
         RuleRows = state.RuleRows;
         RulesHead = state.RulesHead;
         ChosenRule = state.ChosenRule;
         ShowAllText = state.ShowAllText;
-        FolderCleanLead = state.FolderCleanLead;
-        FolderCleanNames = state.FolderCleanNames;
         _result = state.Result;
         _ruleInfos = state.RuleInfos;
         _resultTarget = state.ResultTarget;
         _resultLabel = state.ResultLabel;
         _startsOpen = state.StartsOpen;
         SetReasons(state.Reasons, state.ReasonsLine, state.AllReasonsShown);
-        SetCleanPush(state.CleanPushFiles, state.CleanPushLine, state.CleanPushMore);
+        SetCleanPush(state.CleanPushFiles, state.CleanPushLine, state.PageClean);
         OnPropertyChanged(nameof(CanCopyAll));
     }
 
@@ -1172,21 +1141,19 @@ internal sealed partial class ReviewViewModel : ObservableObject
         FileGroups = new List<FileGroupViewModel>();
         PanelFiles = new List<PanelFileViewModel>();
         PanelHead = string.Empty;
-        CleanFilesText = string.Empty;
+        PanelClean = null;
         FilesLine = string.Empty;
         OpenAllText = "Open all";
         RuleRows = new List<RuleRowViewModel>();
         RulesHead = string.Empty;
         ChosenRule = null;
         ShowAllText = string.Empty;
-        FolderCleanLead = string.Empty;
-        FolderCleanNames = string.Empty;
         _result = null;
         _ruleInfos = new Dictionary<Finding, RuleInfo>();
         _resultTarget = string.Empty;
         _resultLabel = string.Empty;
         SetReasons(new List<ReasonViewModel>(), string.Empty, false);
-        SetCleanPush(new List<string>(), string.Empty, string.Empty);
+        SetCleanPush([], string.Empty, null);
         OnPropertyChanged(nameof(CanCopyAll));
     }
 
@@ -1201,11 +1168,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowAllReasonsText));
     }
 
-    private void SetCleanPush(IReadOnlyList<string> files, string line, string more)
+    private void SetCleanPush(IReadOnlyList<string> files, string line, CleanFilesViewModel? more)
     {
         CleanPushFiles = files;
         CleanPushLine = line;
-        CleanPushMore = more;
+        PageClean = more;
     }
 
     /// <summary>
@@ -1346,9 +1313,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _startsOpen = result.Findings.Count <= _startOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Push);
         SetFiles(groups);
-        BuildPanel(result, groups, ReviewKind.Push);
+        BuildFileLists(result, groups, ReviewKind.Push);
         BuildReasons(result);
-        BuildCleanPush(result, ReviewKind.Push);
         FilesLine = groups.Count == 1 ? "1 file with findings" : $"{groups.Count} files with findings, most findings first";
         Verdict = Describe(result, groups.Count);
         BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
@@ -1367,9 +1333,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _startsOpen = result.Findings.Count <= _startOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Staged);
         SetFiles(groups);
-        BuildPanel(result, groups, ReviewKind.Staged);
+        BuildFileLists(result, groups, ReviewKind.Staged);
         BuildReasons(result);
-        BuildCleanPush(result, ReviewKind.Staged);
         FilesLine = groups.Count == 1 ? "1 file with findings" : $"{groups.Count} files with findings, most findings first";
         Verdict = DescribeStaged(result, groups.Count, staged);
         BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
@@ -1413,10 +1378,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _startsOpen = result.Findings.Count <= _startOpenUpTo;
         ChosenRule = null;
         BuildRuleRows(result, rules);
-        BuildFolderClean(result);
         BuildReasons(result);
-        SetCleanPush(new List<string>(), string.Empty, string.Empty);
         ApplyRule();
+        BuildFileLists(result, FileGroups, ReviewKind.Folder);
         HasResult = true;
         NotifyRunButton();
     }
@@ -1529,27 +1493,37 @@ internal sealed partial class ReviewViewModel : ObservableObject
             finding => _ruleInfos.GetValueOrDefault(finding)?.Prompt, _result?.Outcome == ReviewOutcome.Incomplete, _result?.Coverage);
     }
 
-    private void BuildPanel(ReviewResult result, List<FileGroupViewModel> groups, ReviewKind kind)
+    private void BuildFileLists(ReviewResult result, IReadOnlyList<FileGroupViewModel> groups, ReviewKind kind)
     {
-        var files = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).GroupBy(entry => entry.What, StringComparer.Ordinal).ToList();
         var byPath = groups.ToDictionary(group => group.Path, StringComparer.Ordinal);
-        var rows = new List<PanelFileViewModel>();
-        rows.AddRange(groups.Select(group => new PanelFileViewModel(group.Path, group, ShowFile, string.Empty)));
-        var others = files.Where(file => !byPath.ContainsKey(file.Key)).OrderBy(file => file.Key, StringComparer.Ordinal).ToList();
-        var failures = result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed && entry.Kind != CoverageKind.Rule).GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
-        var clean = others.Where(file => !failures.ContainsKey(file.Key)).ToList();
-        var collapse = clean.Count > _cleanFilesNamed;
-        foreach(var file in others)
+        var failures = result.Coverage.Where(entry => entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
+            .GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
+        var paths = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What)
+            .Concat(byPath.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var files = paths.Select(path =>
         {
-            if(failures.TryGetValue(file.Key, out var reason))
-                rows.Add(new PanelFileViewModel(file.Key, null, null, reason));
-            else if(!collapse)
-                rows.Add(new PanelFileViewModel(file.Key, null, null, string.Empty));
+            byPath.TryGetValue(path, out var group);
+            return new PanelFileViewModel(path, group, ShowFile, failures.GetValueOrDefault(path));
+        }).ToList();
+
+        if(result.Outcome == ReviewOutcome.Clean && files.All(file => file.IsClean))
+        {
+            BuildCleanPage(paths, kind);
+            return;
         }
 
-        PanelFiles = rows;
-        CleanFilesText = collapse ? $"{clean.Count} files have no findings." : string.Empty;
-        PanelHead = kind == ReviewKind.Staged ? $"{files.Count} staged, {groups.Count} with findings" : $"{files.Count} in this push, {groups.Count} with findings";
+        SetCleanPush([], string.Empty, null);
+        var clean = files.Where(file => file.IsClean).Select(file => file.Path).ToList();
+        var collapse = clean.Count > _cleanFilesNamed;
+        PanelFiles = files.Where(file => (!collapse || !file.IsClean) && (kind != ReviewKind.Folder || !file.HasFindings)).ToList();
+        PanelClean = collapse ? new CleanFilesViewModel(clean, paths.Count, kind, true) : null;
+        PanelHead = kind switch
+        {
+            ReviewKind.Staged => $"{paths.Count} staged, {groups.Count} with findings",
+            ReviewKind.Folder => $"{paths.Count} in this folder, {groups.Count} with findings",
+            ReviewKind.Push => $"{paths.Count} in this push, {groups.Count} with findings",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
     }
 
     /// <summary>
@@ -1567,22 +1541,16 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// <summary>
     /// A clean push has no panel: it names the same files, so the main column lists them, each with its tick.
     /// </summary>
-    private void BuildCleanPush(ReviewResult result, ReviewKind kind)
-    {
-        if(result.Outcome != ReviewOutcome.Clean)
-        {
-            SetCleanPush(new List<string>(), string.Empty, string.Empty);
-            return;
-        }
 
-        var files = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var line = files.Count == 1 ? "1 file reviewed, without findings" : $"{files.Count} files reviewed, none with findings";
-        if(kind == ReviewKind.Staged)
-            line = files.Count == 1 ? "1 file staged, without findings" : $"{files.Count} files staged, none with findings";
-        var more = files.Count > _cleanPushFilesListed ? $"and {files.Count - _cleanPushFilesListed} more, none with findings." : string.Empty;
-        SetCleanPush(files.Take(_cleanPushFilesListed).ToList(), files.Count == 0 ? string.Empty : line, more);
-        PanelFiles = new List<PanelFileViewModel>();
-        CleanFilesText = string.Empty;
+    private void BuildCleanPage(List<string> files, ReviewKind kind)
+    {
+        var word = kind == ReviewKind.Staged ? "staged" : "reviewed";
+        var line = files.Count == 1 ? $"1 file {word}, without findings" : $"{files.Count} files {word}, none with findings";
+        var more = files.Skip(_cleanPushFilesListed).ToList();
+        SetCleanPush(files.Take(_cleanPushFilesListed).ToList(), files.Count == 0 ? string.Empty : line,
+            more.Count == 0 ? null : new CleanFilesViewModel(more, files.Count, kind, false));
+        PanelFiles = [];
+        PanelClean = null;
         PanelHead = string.Empty;
     }
 
@@ -1601,28 +1569,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
 
         RuleRows = rows;
-    }
-
-    private void BuildFolderClean(ReviewResult result)
-    {
-        var withFindings = result.Findings.Select(finding => finding.File).Where(file => file != null).ToHashSet(StringComparer.Ordinal);
-        var failed = result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed && entry.Kind != CoverageKind.Rule).Select(entry => entry.What).ToHashSet(StringComparer.Ordinal);
-        var clean = result.Coverage.Where(entry => entry.Kind == CoverageKind.File && entry.Status == CoverageStatus.Reviewed).Select(entry => entry.What).Distinct(StringComparer.Ordinal).Where(file => !withFindings.Contains(file) && !failed.Contains(file)).Order(StringComparer.Ordinal).ToList();
-        if(clean.Count == 0)
-        {
-            FolderCleanLead = string.Empty;
-            FolderCleanNames = string.Empty;
-        }
-        else if(clean.Count <= _cleanFilesNamed)
-        {
-            FolderCleanLead = clean.Count == 1 ? "1 file has no findings:" : $"{clean.Count} files have no findings:";
-            FolderCleanNames = string.Join(", ", clean);
-        }
-        else
-        {
-            FolderCleanLead = $"{clean.Count} files have no findings.";
-            FolderCleanNames = string.Empty;
-        }
     }
 
     /// <summary>
@@ -1667,9 +1613,42 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// <summary>
     /// Makes the list the page shows match the files: the rows that stay are kept (and so are their controls), the others come and go.
     /// </summary>
+    partial void OnIsOnePaneChanged(bool value)
+    {
+        SyncItems();
+    }
+
+    partial void OnPanelShownChanged(bool value)
+    {
+        SyncItems();
+    }
+
+    partial void OnPageCleanChanged(CleanFilesViewModel? oldValue, CleanFilesViewModel? newValue)
+    {
+        TrackDisclosure(oldValue, newValue);
+    }
+
+    partial void OnPanelCleanChanged(CleanFilesViewModel? oldValue, CleanFilesViewModel? newValue)
+    {
+        TrackDisclosure(oldValue, newValue);
+    }
+
+    private void TrackDisclosure(CleanFilesViewModel? oldValue, CleanFilesViewModel? newValue)
+    {
+        if(oldValue != null)
+            oldValue.ExpandedChanged -= SyncItems;
+        if(newValue != null)
+            newValue.ExpandedChanged += SyncItems;
+
+        SyncItems();
+    }
+
     private void SyncItems()
     {
         var desired = new List<ReviewListItemViewModel>(FileGroups.Count + 2) { _head };
+        if(PageClean is { IsExpanded: true })
+            desired.AddRange(PageClean.Rows);
+
         foreach(var group in FileGroups)
         {
             desired.Add(group);
@@ -1678,6 +1657,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
 
         desired.Add(_tail);
+        if(IsOnePane && PanelIsListed && PanelClean is { IsExpanded: true })
+        {
+            desired.AddRange(PanelClean.Rows);
+            desired.Add(PanelClean.Summary);
+        }
+
         for(var index = 0; index < desired.Count; index++)
         {
             if(index < Items.Count && ReferenceEquals(Items[index], desired[index]))

@@ -1,4 +1,6 @@
 using System.Windows.Input;
+using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using CF.App.Rules;
 using CF.App.Rules.Page;
@@ -317,6 +319,50 @@ public sealed class RulesScreenTests
         Assert.False(model.IsDraftOpen);
         Assert.Equal("TEAM005", model.SelectedRule?.Id);
         Assert.False(model.CurrentPage!.IsDirty);
+    }
+
+    [AvaloniaFact]
+    public async Task DraftIdIsCheckedWhileTypingAndAgainstTheFileWhenSaved()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        var model = host.Model;
+        using var window = new ViewHost(new RulesView { DataContext = model }, 1440, 900);
+        model.DuplicateRule("TEAM001");
+        window.Pump();
+
+        var page = Assert.IsType<RulePageViewModel>(model.CurrentPage);
+        var field = Assert.IsType<TextBox>(window.Find<TextBox>(box => AutomationProperties.GetName(box) == "Rule ID" && box.IsEffectivelyVisible));
+        Assert.True(field.IsFocused);
+        Assert.Equal(page.Id, field.SelectedText);
+        window.Type("team001");
+        Assert.Contains("TEAM001 is already the ID of", page.HeadLine, StringComparison.Ordinal);
+        Assert.Contains("TEAM001", AutomationProperties.GetHelpText(field), StringComparison.Ordinal);
+        Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.True(field.IsFocused);
+
+        page.Id = "";
+        Assert.Equal("Cannot save: the rule needs an ID.", page.HeadLine);
+        page.Id = "SEC 004";
+        Assert.Equal("Cannot save: an ID has no spaces.", page.HeadLine);
+        page.Id = "SEC/004";
+        Assert.Equal("Cannot save: an ID has only letters, digits, -, _ and .", page.HeadLine);
+
+        page.Id = "SEC_004.v2";
+        Assert.True(page.SaveCommand.CanExecute(null));
+        host.Service.CopyRule(host.SettingsPath, "TEAM002", "sec_004.v2");
+        var before = host.SettingsBytes();
+        page.SaveCommand.Execute(null);
+
+        Assert.Same(page, model.CurrentPage);
+        Assert.Equal("Cannot save: sec_004.v2 is already the ID of “Copy of Methods are documented”.", page.HeadLine);
+        Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.Equal(before, host.SettingsBytes());
+
+        page.Id = "SEC-005";
+        page.SaveCommand.Execute(null);
+        Assert.Contains(host.StoredRules(), rule => rule.Id == "SEC-005");
+        Assert.False(model.CurrentPage!.IsDraft);
     }
 
     [AvaloniaFact]

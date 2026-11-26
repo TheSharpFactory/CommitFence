@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -555,6 +558,8 @@ public sealed class ReviewScreenTests
         Assert.False(model.PanelIsListed);
         Assert.Empty(window.FindAll<Button>(button => button.Classes.Contains("panelfile") && button.IsEffectivelyVisible));
 
+        view.FindControl<ItemsControl>("Rows")!.ScrollIntoView(model.Items.Count - 1);
+        window.Pump();
         var toggle = window.Find<Button>(button => AutomationProperties.GetName(button) == "Show the files of this push" && button.IsEffectivelyVisible);
         Assert.NotNull(toggle);
         toggle.Focus(NavigationMethod.Tab);
@@ -563,6 +568,78 @@ public sealed class ReviewScreenTests
         Assert.True(model.PanelIsListed);
         var file = Assert.Single(window.FindAll<Button>(button => button.Classes.Contains("panelfile") && button.IsEffectivelyVisible));
         Assert.StartsWith("src/a.cs", AutomationProperties.GetName(file), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, "the push")]
+    [InlineData(1, "the staged changes")]
+    [InlineData(2, "the folder")]
+    public async Task DisclosureCountsOnlyFullyReviewedFilesAndNamesTheScope(int choice, string scope)
+    {
+        using var host = new ReviewHost();
+        var model = host.Model;
+        model.SelectedChoice = model.Choices[choice];
+        var paths = Enumerable.Range(1, 21).Select(index => $"src/File{index:D2}.cs").ToList();
+        var coverage = paths.AsEnumerable().Reverse().Select(Samples.Reviewed).ToList();
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Clean, coverage: coverage);
+        await host.RunAsync();
+
+        Assert.Equal(paths.Take(20), model.CleanPushFiles);
+        Assert.Equal("1 more file, clean", model.PageClean?.Name);
+        Assert.Equal(paths[^1], Assert.Single(model.PageClean!.Rows).Path);
+
+        coverage.RemoveAt(0);
+        await host.RunAsync();
+        Assert.Null(model.PageClean);
+
+        coverage.Add(Samples.Reviewed(paths[^1]));
+        coverage.Add(Samples.NotReviewed(paths[^1], "some lines could not be read"));
+        coverage.Add(new Coverage("src/Skipped.cs", CoverageStatus.Skipped, string.Empty));
+        var findings = new[] { Samples.Finding(paths[0], 1, "TEAM001", Severity.Block) };
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Incomplete, findings, coverage);
+        await host.RunAsync();
+
+        Assert.Null(model.PageClean);
+        var disclosure = Assert.IsType<CleanFilesViewModel>(model.PanelClean);
+        Assert.Equal("19 more files, all clean", disclosure.Name);
+        Assert.Equal(paths.Skip(1).Take(19), disclosure.Rows.Select(row => row.Path));
+        Assert.Equal($"All 22 files of {scope} are listed: 3 above, 19 here.", disclosure.Summary.Text);
+        Assert.Equal(paths[^1], model.PanelFiles.Single(row => row.NotReviewedReason == "some lines could not be read").Path);
+        Assert.True(model.PanelFiles.Single(row => row.Path == "src/Skipped.cs").IsNotReviewed);
+    }
+
+    [AvaloniaFact]
+    public async Task CleanFilesDisclosureKeepsAndRestoresKeyboardFocus()
+    {
+        using var host = new ReviewHost();
+        var model = host.Model;
+        var view = new ReviewView { DataContext = model };
+        using var window = new ViewHost(view, 1440, 900);
+        var coverage = Enumerable.Range(0, 62).Select(index => Samples.Reviewed($"src/{index:D2}.cs")).ToList();
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked,
+            [Samples.Finding("src/00.cs", 1, "TEAM001", Severity.Block)], coverage);
+        await host.RunAsync();
+        window.Pump();
+
+        var disclosure = Assert.IsType<Expander>(window.Find<Expander>(element => element.IsEffectivelyVisible && element.Name == "Disclosure"));
+        var automation = Assert.IsType<IExpandCollapseProvider>(ControlAutomationPeer.CreatePeerForElement(disclosure), exactMatch: false);
+        var button = Assert.IsType<ToggleButton>(window.Find<ToggleButton>(element => element.IsEffectivelyVisible && element.Classes.Contains("disclosure")));
+        Assert.Equal(ExpandCollapseState.Collapsed, automation.ExpandCollapseState);
+        button.Focus(NavigationMethod.Tab);
+        window.Press(PhysicalKey.Space);
+        Assert.True(button.IsFocused);
+        Assert.True(model.PanelClean!.IsExpanded);
+        Assert.Equal(ExpandCollapseState.Expanded, automation.ExpandCollapseState);
+
+        window.Press(PhysicalKey.Tab);
+        var scroller = Assert.IsType<ScrollViewer>(window.Window.FocusManager?.GetFocusedElement());
+        Assert.Equal("CleanScroller", scroller.Name);
+        window.Press(PhysicalKey.End);
+        Assert.True(scroller.Offset.Y > 0);
+        automation.Collapse();
+        window.Pump();
+        Assert.True(button.IsFocused);
+        Assert.False(model.PanelClean.IsExpanded);
     }
 
     [AvaloniaFact]

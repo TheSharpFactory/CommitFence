@@ -60,6 +60,12 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     public void FocusEntry()
     {
+        if(_page?.IsDraft == true)
+        {
+            FocusId();
+            return;
+        }
+
         var back = this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("back") && button.IsEffectivelyVisible);
         if(back != null)
             back.Focus(NavigationMethod.Tab);
@@ -70,6 +76,12 @@ internal sealed partial class RulePageView : UserControl
     /// <summary>
     /// Puts the keyboard in the title with the caret at its end (F2, Rename, Enter on a row).
     /// </summary>
+    public void FocusId()
+    {
+        if(IdBox.Focus(NavigationMethod.Tab))
+            IdBox.SelectAll();
+    }
+
     public void FocusTitle()
     {
         TitleBox.Focus();
@@ -90,6 +102,12 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     private void FocusBlocker(object? target)
     {
+        if(target is RulePageViewModel)
+        {
+            IdBox.Focus(NavigationMethod.Tab);
+            return;
+        }
+
         if(target is PathPieceViewModel { IsOpen: true })
             return;
 
@@ -269,8 +287,8 @@ internal sealed partial class RulePageView : UserControl
     /// <summary>
     /// The keyboard stops of the page in this order: the back button in one pane, the title,
     /// Rename, the parts of the sentence in reading order, the choice of effect, Paste, Clear, the code box, and then the
-    /// switch, Discard, Save rule and the More button. The head stands first in the page's tree, so its stops, but the back
-    /// button, are moved to the end.
+    /// switch, Discard, Save rule and the More button. The back button and draft ID stay first; the other controls in the head
+    /// are moved to the end.
     /// </summary>
     public IReadOnlyList<InputElement> TabStops()
     {
@@ -281,9 +299,9 @@ internal sealed partial class RulePageView : UserControl
             .Where(stop => stop == editor.TextArea || (stop != editor && !editor.IsVisualAncestorOf(stop)))
             .ToList();
         var head = all.Where(Head.IsVisualAncestorOf).ToList();
-        var back = head.Where(stop => stop is Button button && button.Classes.Contains("back")).ToList();
+        var first = head.Where(stop => stop == IdBox || stop is Button button && button.Classes.Contains("back")).ToList();
 
-        return back.Concat(all.Except(head)).Concat(head.Except(back)).ToList();
+        return first.Concat(all.Except(head)).Concat(head.Except(first)).ToList();
     }
 
     /// <summary>

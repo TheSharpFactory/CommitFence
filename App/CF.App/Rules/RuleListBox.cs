@@ -296,7 +296,7 @@ internal sealed class RuleListBox : ListBox
 
         RefreshRing();
         var onAControl = (e.Source as Visual)?.FindAncestorOfType<Button>(true) != null || (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(true) != null;
-        if(container?.DataContext is (TeamRuleRowViewModel or FileRuleRowViewModel) && !onAControl)
+        if(container?.DataContext is (TeamRuleRowViewModel or FileRuleRowViewModel or DraftRuleRowViewModel) && !onAControl)
             OpenRequested?.Invoke(false);
     }
 
@@ -311,7 +311,7 @@ internal sealed class RuleListBox : ListBox
         if(SelectedItem is FileRuleRowViewModel fileRow)
             return HandleFileRowKey(fileRow, e);
 
-        return false;
+        return SelectedItem is DraftRuleRowViewModel && e.Key == Key.Enter && OpenByKeyboard();
     }
 
     /// <summary>

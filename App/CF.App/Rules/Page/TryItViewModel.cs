@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using CF.App.Review;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -58,10 +59,69 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<ArtifactVerdict> Verdicts { get; private set; } = new List<ArtifactVerdict>();
 
+    private string _ruleId = string.Empty;
+    private string _repositoryName = string.Empty;
+
+    public TryItViewModel()
+    {
+        Copy = new CopyButtonViewModel("Copy", () => Command, () => Clipboard);
+        Copy.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CopySpokenName));
+    }
+
     /// <summary>
     /// Raised on the window's thread each time what Try it shows has changed.
     /// </summary>
     public event Action? Shown;
+
+    /// <summary>
+    /// Whether the rule reads what pasted code does not have, the name of the file: it is tried on a file, from a terminal, and the
+    /// page shows the command in place of the code box.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCodeBox))]
+    public partial bool ReadsFileName { get; set; }
+
+    public bool ShowsCodeBox
+    {
+        get { return !ReadsFileName; }
+    }
+
+    public string Command
+    {
+        get { return $"commitfence rules try {_ruleId} <file>"; }
+    }
+
+    public string CopySpokenName
+    {
+        get { return Copy.IsCopied ? "Copied" : $"Copy the command {Command}"; }
+    }
+
+    public CopyButtonViewModel Copy { get; }
+
+    /// <summary>
+    /// Where the Copy button puts the command; the window gives it.
+    /// </summary>
+    public ITextClipboard? Clipboard { get; set; }
+
+    /// <summary>
+    /// The id of the rule, which the command names.
+    /// </summary>
+    public void RuleChanged(string ruleId, string repositoryName)
+    {
+        if(ruleId == _ruleId && repositoryName == _repositoryName)
+            return;
+
+        _ruleId = ruleId;
+        _repositoryName = repositoryName;
+        OnPropertyChanged(nameof(Command));
+        OnPropertyChanged(nameof(CommandSentence));
+        OnPropertyChanged(nameof(CopySpokenName));
+    }
+
+    public string CommandSentence
+    {
+        get { return $"This rule reads the name of the file, which pasted code does not have, so it is tried on a file of {_repositoryName} instead. Run this in a terminal, with the path of a file:"; }
+    }
 
     public bool HasPathsNote
     {
@@ -396,6 +456,12 @@ internal sealed partial class TryItViewModel : ObservableObject
 
     private void Describe(TryPlan? plan, string code, TryAnswer? answer)
     {
+        if(ReadsFileName)
+        {
+            Phase = TryPhase.Empty;
+            return;
+        }
+
         if(plan == null)
         {
             Message = _unfinished;

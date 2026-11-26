@@ -24,11 +24,28 @@ internal sealed partial class RulePageViewModel
     }
 
     /// <summary>
-    /// Whether there is anything the file does not hold: edits of the sentence or the title, a rule that is new, or a path being typed.
+    /// The conditions whose range picker is open holding ends that the condition does not hold yet.
+    /// </summary>
+    private List<ConditionViewModel> PendingRanges()
+    {
+        return WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).Where(condition => condition.ComparisonPicker.HasPendingChange).ToList();
+    }
+
+    /// <summary>
+    /// Whether a picker holds an edit the page does not: a path being typed or the ends of a range.
+    /// </summary>
+    public bool HasPendingEdit
+    {
+        get { return HasOpenDraft || PendingRanges().Count > 0; }
+    }
+
+    /// <summary>
+    /// Whether there is anything the file does not hold: edits of the sentence or the title, a rule that is new, or an edit that a
+    /// picker still holds.
     /// </summary>
     public bool IsUnsaved
     {
-        get { return IsDirty || HasOpenDraft; }
+        get { return IsDirty || HasPendingEdit; }
     }
 
     /// <summary>
@@ -47,8 +64,8 @@ internal sealed partial class RulePageViewModel
     }
 
     /// <summary>
-    /// What prevents saving now, in the words the line under the title shows: the field and the reason. Nothing when Save can work
-    /// (a write in progress is not a reason the person can act on, so it is not named here).
+    /// What prevents saving now, in the words the line under the title shows: the field and the reason. Nothing exactly when Save can
+    /// work. The state word, the reason and Save all read it, so they never disagree.
     /// </summary>
     public string? SaveBlocker
     {
@@ -58,13 +75,20 @@ internal sealed partial class RulePageViewModel
             if(draft != null)
                 return $"Path {draft.FieldText.Trim()}: {draft.Problem}";
 
+            var range = PendingRanges().FirstOrDefault(candidate => candidate.ComparisonPicker.PendingProblem != null);
+            if(range != null)
+                return $"Range of {range.PropertyWords}: {range.ComparisonPicker.PendingProblem}";
+
             if(InvalidReason != null)
                 return InvalidSpokenName;
 
             if(Title.Trim().Length == 0)
                 return "Name the rule to save it.";
 
-            return IsComplete ? null : "Finish the sentence to save it.";
+            if(!IsComplete)
+                return "Finish the sentence to save it.";
+
+            return IsSetupWriting ? "commitfence.json is being written. Save works again in a moment." : null;
         }
     }
 
@@ -79,6 +103,10 @@ internal sealed partial class RulePageViewModel
             var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
             if(draft != null)
                 return draft;
+
+            var range = PendingRanges().FirstOrDefault(candidate => candidate.ComparisonPicker.PendingProblem != null);
+            if(range != null)
+                return range;
 
             var path = Paths.FirstOrDefault(candidate => candidate.IsInvalid);
             if(path != null)
@@ -190,6 +218,7 @@ internal sealed partial class RulePageViewModel
     private void RefreshHead()
     {
         OnPropertyChanged(nameof(HasOpenDraft));
+        OnPropertyChanged(nameof(HasPendingEdit));
         OnPropertyChanged(nameof(IsUnsaved));
         OnPropertyChanged(nameof(SaveState));
         OnPropertyChanged(nameof(IsSavedState));
@@ -206,13 +235,19 @@ internal sealed partial class RulePageViewModel
     }
 
     /// <summary>
-    /// Keeps the path drafts the pickers hold. False when one is refused: its picker stays open with its reason.
+    /// Keeps the path drafts and the range edits the pickers hold. False when one is refused: its picker stays open with its reason.
     /// </summary>
     private bool CommitOpenDrafts()
     {
         foreach(var path in Paths.Where(candidate => candidate.HasOpenDraft).ToList())
         {
             if(!path.Commit())
+                return false;
+        }
+
+        foreach(var range in PendingRanges())
+        {
+            if(!range.ComparisonPicker.CommitRange())
                 return false;
         }
 
@@ -223,10 +258,19 @@ internal sealed partial class RulePageViewModel
     {
         foreach(var path in Paths.Where(candidate => candidate.IsOpen).ToList())
             path.Cancel();
+
+        foreach(var range in PendingRanges())
+            range.ComparisonPicker.Escape();
     }
 
     partial void OnIsDirtyChanged(bool value)
     {
         RefreshHead();
+    }
+
+    partial void OnIsSetupWritingChanged(bool value)
+    {
+        RefreshHead();
+        SaveCommand.NotifyCanExecuteChanged();
     }
 }

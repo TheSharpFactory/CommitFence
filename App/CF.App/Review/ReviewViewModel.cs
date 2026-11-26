@@ -697,42 +697,53 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     public async Task RefreshAsync()
     {
+        CheckNote = string.Empty;
+        await LookAgainAsync();
+    }
+
+    /// <summary>
+    /// Does what RefreshAsync says and answers what kind of verdict this lookup put on the screen, or nothing when it put none (it
+    /// was superseded by another lookup, or there was nothing to change).
+    /// </summary>
+    private async Task<VerdictKind?> LookAgainAsync()
+    {
         if(_running || IsFolderChosen || !_folder.InsideRepository)
-            return;
+            return null;
 
         if(IsStagedChosen)
-        {
-            await RefreshStagedAsync();
-            return;
-        }
+            return await RefreshStagedAsync();
 
         if(HasResult)
-            return;
+            return null;
 
         var generation = ++_generation;
         var answer = await Task.Run(() => _review.FindPushScope(_folder.FolderPath));
-        if(generation == _generation && !_running && !IsFolderChosen && !HasResult)
-            Verdict = answer.HasPush ? Starting() : NoPush(answer);
+        if(generation != _generation || _running || IsFolderChosen || HasResult)
+            return null;
+
+        Verdict = answer.HasPush ? Starting() : NoPush(answer);
+        return Verdict.Kind;
     }
 
     /// <summary>
     /// Looks at the index while the staged changes are chosen: before a review it says how many files are staged, or that nothing is;
     /// after one it notices that the staged files are not the ones the review read.
     /// </summary>
-    private async Task RefreshStagedAsync()
+    private async Task<VerdictKind?> RefreshStagedAsync()
     {
         var generation = ++_generation;
         var answer = await Task.Run(() => _review.FindStaged(_folder.FolderPath));
         if(generation != _generation || _running || !IsStagedChosen)
-            return;
+            return null;
 
         if(HasResult)
         {
             StagedChanged = answer.Reason.Length == 0 && (answer.IndexTree != _stagedTreeAtRun || answer.BaseTree != _stagedBaseAtRun);
-            return;
+            return null;
         }
 
         Verdict = StagedBlank(answer);
+        return Verdict.Kind;
     }
 
     private static VerdictViewModel StagedBlank(StagedAnswer answer)
@@ -777,7 +788,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>
     /// What "Check again" found when the index is still empty: said once to a screen reader, and shown beside the button. Empty at
-    /// every other time.
+    /// every other time: any ordinary refresh and any change of scope clears it.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCheckNote))]
@@ -802,12 +813,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private async Task CheckAgainAsync()
     {
         CheckNote = string.Empty;
-        await RefreshAsync();
-        var kind = Verdict.Kind;
-        if(kind == VerdictKind.NothingStaged)
+        var applied = await LookAgainAsync();
+        if(applied == VerdictKind.NothingStaged)
             CheckNote = "Still nothing staged.";
 
-        CheckedAgain?.Invoke(kind);
+        CheckedAgain?.Invoke(Verdict.Kind);
     }
 
     /// <summary>Whether one of the saved review results contains this judgment.</summary>
@@ -864,6 +874,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             _changesState = saved;
 
         PickerOpen = false;
+        CheckNote = string.Empty;
         var kind = KindOf(newValue);
         Restore(kind == ReviewKind.Folder ? _folderState : kind == ReviewKind.Staged ? _stagedState : _changesState, kind);
         NotifyRunButton();

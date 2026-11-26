@@ -88,6 +88,28 @@ public sealed class ReviewStagedTests
 
         // "Check again" says what it found: still nothing staged (said once), or why the index could not be read, with "Try again"
         Assert.Equal("Still nothing staged.", model.CheckNote);
+
+        // the note is only what its own lookup found: a lookup another one replaced says nothing, and any refresh or change of scope clears it
+        using var gate = new ManualResetEventSlim();
+        empty.Review.StagedNow = _ =>
+        {
+            gate.Wait();
+            return StagedAnswer.Of([], 0, false, "");
+        };
+        var superseded = model.CheckAgainCommand.ExecuteAsync(null);
+        var newer = model.RefreshAsync();
+        gate.Set();
+        await Task.WhenAll(superseded, newer);
+        Assert.False(model.HasCheckNote);
+        await model.CheckAgainCommand.ExecuteAsync(null);
+        Assert.Equal("Still nothing staged.", model.CheckNote);
+        await model.RefreshAsync();
+        Assert.False(model.HasCheckNote);
+        await model.CheckAgainCommand.ExecuteAsync(null);
+        model.SelectedChoice = model.Choices[0];
+        Assert.False(model.HasCheckNote);
+        model.SelectedChoice = model.Choices[1];
+        await model.RefreshAsync();
         var checked_ = new List<VerdictKind>();
         model.CheckedAgain += checked_.Add;
         empty.Review.StagedNow = _ => StagedAnswer.Unknown("git did not answer.");

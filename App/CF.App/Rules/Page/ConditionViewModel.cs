@@ -401,8 +401,17 @@ internal sealed partial class ConditionViewModel : ObservableObject
     }
 
     /// <summary>
+    /// The picker of the range holds an edit, or no longer does: the head of the page says so.
+    /// </summary>
+    public void PendingChanged()
+    {
+        _page.DraftChanged();
+    }
+
+    /// <summary>
     /// Changes how the property is compared and keeps the value where it fits: "is 40" becomes "is at most 40", "is one of 0 1"
-    /// becomes "is 0", "is DisposeAsync" becomes "matches DisposeAsync".
+    /// becomes "is 0", "is DisposeAsync" becomes "matches DisposeAsync". A range keeps the end its new comparison is about: the
+    /// upper for "is at most", the lower for any other.
     /// </summary>
     public void SetComparison(Comparison comparison)
     {
@@ -410,10 +419,11 @@ internal sealed partial class ConditionViewModel : ObservableObject
             return;
 
         var keepsMany = comparison is Comparison.IsOneOf or Comparison.IsNot;
+        var keptEnd = IsRange && comparison == Comparison.AtMost && Values.Count > 1 ? 1 : 0;
         IsRange = false;
         Comparison = comparison;
         if(!keepsMany && Values.Count > 1)
-            Values = new List<string> { Values[0] };
+            Values = new List<string> { Values[keptEnd] };
 
         if(Values.Count == 0)
             Values = new List<string> { FirstValueFor(Descriptor) };

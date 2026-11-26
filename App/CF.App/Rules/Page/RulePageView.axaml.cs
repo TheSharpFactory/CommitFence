@@ -26,7 +26,7 @@ internal sealed partial class RulePageView : UserControl
     private const double _idLeast = 48;
 
     private RulePageViewModel? _page;
-    private InputElement? _afterRemoval;
+    private (object? Item, int Role)? _afterRemoval;
 
     public RulePageView()
     {
@@ -116,7 +116,26 @@ internal sealed partial class RulePageView : UserControl
 
         var after = own[^1] + 1;
         var before = own[0] - 1;
-        _afterRemoval = after < stops.Count && !Head.IsVisualAncestorOf(stops[after]) ? stops[after] : before >= 0 ? stops[before] : null;
+        if(after < stops.Count && !Head.IsVisualAncestorOf(stops[after]))
+            _afterRemoval = RoleOf(stops, after);
+        else
+            _afterRemoval = before >= 0 ? RoleOf(stops, before) : null;
+    }
+
+    /// <summary>
+    /// A control named by what it belongs to and which of that thing's controls it is, so that it can be found again when the list is
+    /// rebuilt and the control itself is gone.
+    /// </summary>
+    private static (object? Item, int Role) RoleOf(IReadOnlyList<InputElement> stops, int index)
+    {
+        var item = stops[index].DataContext;
+        return (item, stops.Take(index).Count(stop => ReferenceEquals(stop.DataContext, item)));
+    }
+
+    private InputElement? FindByRole((object? Item, int Role) wanted)
+    {
+        var own = TabStops().Where(stop => ReferenceEquals(stop.DataContext, wanted.Item)).ToList();
+        return wanted.Role < own.Count ? own[wanted.Role] : null;
     }
 
     private void FocusNeighbour()
@@ -126,12 +145,24 @@ internal sealed partial class RulePageView : UserControl
         if(target == null)
             return;
 
+        // the list was rebuilt: the neighbour's control is looked for after the page has laid out its new one, once more if not yet there
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if(target.IsEffectivelyVisible && target.IsEffectivelyEnabled)
-                target.Focus(NavigationMethod.Tab);
-            else
-                FocusTitle();
+            var found = FindByRole(target.Value);
+            if(found != null)
+            {
+                found.Focus(NavigationMethod.Tab);
+                return;
+            }
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                var later = FindByRole(target.Value);
+                if(later != null)
+                    later.Focus(NavigationMethod.Tab);
+                else
+                    FocusTitle();
+            }, Avalonia.Threading.DispatcherPriority.Background);
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 

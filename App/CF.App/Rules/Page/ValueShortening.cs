@@ -35,9 +35,7 @@ internal static class ValueShortening
             return new Shown(whole, 0);
 
         if(isList && values.Count > 1)
-        {
             return ShortenList(values, room, measure, moreWidth);
-        }
 
         return new Shown(CutMiddle(whole, room, measure), 0);
     }

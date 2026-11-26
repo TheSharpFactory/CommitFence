@@ -69,8 +69,8 @@ public sealed class ExemptionsScreenTests
         Assert.Equal("**This line is a finding:** an exemption needs a reason. Write why after the rule: `// commitfence:allow TEAM001: ` and the reason.", rows[1].HintMarked);
         Assert.False(rows[3].Rule.IsKnown);
         var fileHeader = Assert.Single(host.FindAll<Button>(button => button.Classes.Contains("exfile")));
-        Assert.Equal(("1 without a reason", "src/A.cs, 4 exemptions, expanded, 1 without a reason"),
-            (Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && text.Text == "1 without a reason"
+        Assert.Equal(("1 finding", "src/A.cs, 4 exemptions, expanded, 1 finding"),
+            (Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && text.Text == "1 finding"
                 && ReferenceEquals(text.DataContext, fileHeader.DataContext))).Text, AutomationProperties.GetName(fileHeader)));
 
         // "Open at line n" resolves the path against the top of the working tree the scan read, not the folder the app was opened on
@@ -131,7 +131,7 @@ public sealed class ExemptionsScreenTests
         model.SearchText = "Kept ";
         file = Assert.Single(model.Items.OfType<ExemptionFileViewModel>());
         Assert.Equal(("2", "of 5 exemptions"), (file.TallyNumber, file.TallyWords));
-        Assert.False(file.HasWithoutReason);
+        Assert.False(file.HasFindings);
         Assert.Equal("Lines 10 and 40", Assert.Single(file.Rows).LinesMeta);
 
         model.SearchText = string.Empty;
@@ -143,8 +143,41 @@ public sealed class ExemptionsScreenTests
         Assert.Equal(["Open at line 10", "Open at line 11", "Open at line 12", "Open at line 13", "Open at line 14", "Open at line 15", "Show all 9 lines", "Open the rule"],
             merged.Actions.Select(action => action.Text));
         var showAll = Assert.Single(merged.Actions, action => action.IsQuiet);
-        showAll.Command.Execute(null);
+        merged.IsOpen = true;
+        host.Pump();
+        var showAllButton = host.Find<Button>(button => button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, showAll))!;
+        Assert.True(showAllButton.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        host.Pump();
         Assert.Equal(["Open at line 16", "Open at line 17", "Open at line 18", "Open the rule"], merged.Actions.Skip(6).Select(action => action.Text));
+        var next = host.Find<Button>(button => button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, merged.Actions[6]))!;
+        Assert.True(next.IsFocused);
+        host.Press(PhysicalKey.Tab);
+        Assert.Equal("Open at line 17", AutomationProperties.GetName(Assert.IsType<Button>(host.Window.FocusManager?.GetFocusedElement())));
+    }
+
+    [AvaloniaFact]
+    public async Task FindingsOpenOnTheirOwnLinesAndRepeatedEntriesOnALineHaveOneAction()
+    {
+        using var shell = new ShellHost(SettingsText.Exempted, FileRules());
+        shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), [
+            Entry("src/A.cs", 10, "TEAM001", ExemptionForm.Pragma, null),
+            Entry("src/A.cs", 20, "TEAM001", ExemptionForm.AllowComment, null),
+            Entry("src/A.cs", 30, "TEAM001", ExemptionForm.SuppressMessage, "Kept"),
+            Entry("src/A.cs", 30, "TEAM001", ExemptionForm.SuppressMessage, "Kept")]);
+        var model = shell.Model.Exemptions;
+        await model.ShownAsync();
+
+        var file = Assert.Single(model.Items.OfType<ExemptionFileViewModel>());
+        Assert.Equal("1 finding", file.FindingsText);
+        Assert.Equal("4", file.TallyNumber);
+        var finding = Assert.Single(file.Rows, row => row.IsFinding);
+        Assert.Equal(20, Assert.Single(finding.ExcerptLines, line => line.IsCurrent).Number);
+        Assert.Equal("Open at line 20", Assert.Single(finding.Actions, action => action.OpensLine).Text);
+        Assert.Contains(file.Rows, row => row.HasQuietNoReason && row.LineText == "line 10");
+        var repeated = Assert.Single(file.Rows, row => row.HasReason);
+        Assert.Equal("line 30", repeated.LineText);
+        Assert.Equal("Open at line 30", Assert.Single(repeated.Actions, action => action.OpensLine).Text);
     }
 
     [AvaloniaFact]
@@ -178,10 +211,11 @@ public sealed class ExemptionsScreenTests
         Assert.True(toggle.IsFocused);
 
         shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), [
-            Entry("src/A.cs", 5, "CA1822", ExemptionForm.Pragma, "Kept")]);
+            Entry("src/A.cs", 5, "CA1822", ExemptionForm.Pragma, "Kept"),
+            Entry("src/A.cs", 6, "OLD001", ExemptionForm.Pragma, "Kept")]);
         await model.ShownAsync();
         host.Pump();
-        Assert.Equal(["Rules of .editorconfig, 1"], VisibleGroupNames());
+        Assert.Equal(["Rules of .editorconfig, 1", "Rules the repository does not have, 1"], VisibleGroupNames());
 
         IEnumerable<string?> VisibleGroupNames()
         {

@@ -529,9 +529,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         return GroupRows(file).Where(row => row.Any(Matches)).SelectMany(row => row);
     }
 
-    private static IEnumerable<IGrouping<(string RuleId, string? Reason), ExemptionEntry>> GroupRows(ExemptionFileGroup file)
+    private static IEnumerable<IGrouping<(string RuleId, string? Reason, bool IsFinding), ExemptionEntry>> GroupRows(ExemptionFileGroup file)
     {
-        return file.Exemptions.GroupBy(entry => (entry.RuleId, Reason: string.IsNullOrWhiteSpace(entry.Reason) ? null : entry.Reason.Trim()));
+        return file.Exemptions.GroupBy(entry => (entry.RuleId, Reason: string.IsNullOrWhiteSpace(entry.Reason) ? null : entry.Reason.Trim(), entry.IsFinding));
     }
 
     private bool Matches(ExemptionEntry entry)
@@ -589,20 +589,21 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             IsSteppedBack = _filter == ExemptionFilter.Rule && rule.RuleId != _filterRuleId
         }).ToList();
         var items = new List<object>();
-        AddRuleGroup(items, "Custom rules", RuleRows.Where(row => row.Rule.IsCustom).ToList(), isCustom: true);
-        AddRuleGroup(items, "Rules of .editorconfig", RuleRows.Where(row => row.Rule.IsFromFile).ToList(), isCustom: false);
-        items.AddRange(RuleRows.Where(row => !row.Rule.IsKnown));
+        AddRuleGroup(items, "Custom rules", ExemptionRuleSource.Custom);
+        AddRuleGroup(items, "Rules of .editorconfig", ExemptionRuleSource.File);
+        AddRuleGroup(items, "Rules the repository does not have", ExemptionRuleSource.Unknown);
         RulePanelItems = items;
         var count = _all.Rules.Count;
         RulesHead = _filter == ExemptionFilter.Rule ? $"1 of {count.ToString(CultureInfo.InvariantCulture)} rules shown" : $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? "rule" : "rules")}";
     }
 
-    private static void AddRuleGroup(List<object> items, string title, List<ExemptionRuleRowViewModel> rows, bool isCustom)
+    private void AddRuleGroup(List<object> items, string title, ExemptionRuleSource source)
     {
+        var rows = RuleRows.Where(row => row.Rule.Source == source).ToList();
         if(rows.Count == 0)
             return;
 
-        items.Add(new ExemptionRuleGroupHeading(title, rows.Count.ToString(CultureInfo.InvariantCulture), isCustom, items.Count > 0));
+        items.Add(new ExemptionRuleGroupHeading(title, rows.Count.ToString(CultureInfo.InvariantCulture), source, items.Count > 0));
         items.AddRange(rows);
     }
 

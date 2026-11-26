@@ -19,7 +19,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
         Rows = rows;
         ShownInFile = file.Exemptions.Count;
         TotalInFile = totalInFile;
-        WithoutReason = file.Exemptions.Count(entry => entry.IsFinding);
+        Findings = file.Exemptions.Count(entry => entry.IsFinding);
         var slash = Path.LastIndexOf('/');
         Folders = slash < 0 ? string.Empty : Path[..(slash + 1)];
         Name = Path[(slash + 1)..];
@@ -54,16 +54,16 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
     /// </summary>
     public int TotalInFile { get; }
 
-    private int WithoutReason { get; }
+    private int Findings { get; }
 
-    public bool HasWithoutReason
+    public bool HasFindings
     {
-        get { return WithoutReason > 0; }
+        get { return Findings > 0; }
     }
 
-    public string WithoutReasonText
+    public string FindingsText
     {
-        get { return $"{WithoutReason.ToString(CultureInfo.InvariantCulture)} without a reason"; }
+        get { return Findings == 1 ? "1 finding" : $"{Findings.ToString(CultureInfo.InvariantCulture)} findings"; }
     }
 
     public bool IsPartial
@@ -95,8 +95,8 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
     {
         get
         {
-            var withoutReason = HasWithoutReason ? $", {WithoutReasonText}" : string.Empty;
-            return $"{Path}, {TallyNumber} {TallyWords}, {(IsOpen ? "expanded" : "folded")}{withoutReason}";
+            var findings = HasFindings ? $", {FindingsText}" : string.Empty;
+            return $"{Path}, {TallyNumber} {TallyWords}, {(IsOpen ? "expanded" : "folded")}{findings}";
         }
     }
 

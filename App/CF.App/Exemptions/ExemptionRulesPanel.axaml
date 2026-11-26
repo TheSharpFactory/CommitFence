@@ -94,7 +94,7 @@
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <parts:Icon IsVisible="{Binding IsCustom}" Data="{StaticResource i-pen}" Width="13" Height="13"
                             Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
-                <parts:Icon IsVisible="{Binding !IsCustom}" Data="{StaticResource i-file}" Width="13" Height="13"
+                <parts:Icon IsVisible="{Binding IsFromFile}" Data="{StaticResource i-file}" Width="13" Height="13"
                             Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
                 <TextBlock Theme="{StaticResource type-meta-strong}" Foreground="{DynamicResource ink-2}" Text="{Binding Title}"
                            AutomationProperties.HeadingLevel="3" AutomationProperties.Name="{Binding SpokenName}"/>

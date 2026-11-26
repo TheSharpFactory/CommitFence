@@ -286,10 +286,10 @@
                         <Run Foreground="{DynamicResource ink-2}" Text="{Binding Folders}"/><Run FontWeight="SemiBold" Foreground="{DynamicResource ink}" Text="{Binding Name}"/>
                       </TextBlock>
                       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                        <StackPanel IsVisible="{Binding HasWithoutReason}" Orientation="Horizontal" Spacing="5">
+                        <StackPanel IsVisible="{Binding HasFindings}" Orientation="Horizontal" Spacing="5">
                           <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" VerticalAlignment="Center"/>
                           <TextBlock Theme="{StaticResource type-meta-strong}" Foreground="{DynamicResource block-ink}"
-                                     VerticalAlignment="Center" Text="{Binding WithoutReasonText}"/>
+                                     VerticalAlignment="Center" Text="{Binding FindingsText}"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <parts:Icon Data="{StaticResource i-exempt}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
@@ -335,7 +335,7 @@
                       </Grid>
                     </Button>
                     <StackPanel Classes="exbody" IsVisible="{Binding IsOpen}" Spacing="12">
-                      <settings:MarkedText IsVisible="{Binding ExcerptIsFinding}" Theme="{StaticResource type-body}"
+                      <settings:MarkedText IsVisible="{Binding IsFinding}" Theme="{StaticResource type-body}"
                                            Foreground="{DynamicResource ink-2}" Marked="{Binding HintMarked}"/>
                       <Border CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource line}" Padding="0,8" ClipToBounds="True" Background="{DynamicResource page}">
                         <parts:FileLines ItemsSource="{Binding ExcerptLines}" NumberWidth="44" NumberGap="14"/>
@@ -349,7 +349,7 @@
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="screen:ExemptionRowAction">
                             <Button Classes="cf small" Classes.outlined="{Binding !IsQuiet}" Classes.quiet="{Binding IsQuiet}"
-                                    Command="{Binding Command}" AutomationProperties.Name="{Binding Text}">
+                                    Click="OnRowActionClicked" Command="{Binding Command}" AutomationProperties.Name="{Binding Text}">
                               <StackPanel Orientation="Horizontal" Spacing="6">
                                 <parts:Icon IsVisible="{Binding OpensLine}" Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
                                 <parts:Icon IsVisible="{Binding OpensRule}" Data="{StaticResource i-rules}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>

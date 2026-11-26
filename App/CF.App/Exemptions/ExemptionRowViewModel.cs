@@ -14,6 +14,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 {
     private const int _initialActions = 6;
     private readonly IReadOnlyList<ExemptionEntry> _entries;
+    private readonly List<ExemptionEntry> _lines;
     private readonly Action<ExemptionEntry> _openLine;
     private readonly Action<string> _openRule;
     private bool _showsAllLines;
@@ -21,8 +22,9 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     public ExemptionRowViewModel(IReadOnlyList<ExemptionEntry> entries, ExemptionRuleInfo rule, bool startsOpen, Action<ExemptionEntry> openLine, Action<string> openRule)
     {
         _entries = entries;
+        _lines = entries.DistinctBy(entry => entry.Line).ToList();
         Rule = rule;
-        IsFinding = entries.Any(entry => entry.IsFinding);
+        IsFinding = entries[0].IsFinding;
         _openLine = openLine;
         _openRule = openRule;
         IsOpen = startsOpen;
@@ -42,11 +44,6 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     public IReadOnlyList<FileLineViewModel> ExcerptLines
     {
         get { return field ??= ExemptionCode.Lines(_entries[0]); }
-    }
-
-    public bool ExcerptIsFinding
-    {
-        get { return _entries[0].IsFinding; }
     }
 
     public string HintMarked
@@ -105,7 +102,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     {
         get
         {
-            if(!HasMultipleLines)
+            if(_entries.Count == 1)
                 return ExemptionWords.FormOf(_entries[0].Form);
 
             var forms = string.Join(", ", _entries.Select(entry => ExemptionWords.FormOf(entry.Form)).OfType<string>().Distinct(StringComparer.Ordinal));
@@ -125,7 +122,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public bool HasMultipleLines
     {
-        get { return _entries.Count > 1; }
+        get { return _lines.Count > 1; }
     }
 
     public string LinesMeta
@@ -135,17 +132,17 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     private string CountText
     {
-        get { return _entries.Count.ToString(CultureInfo.InvariantCulture); }
+        get { return _lines.Count.ToString(CultureInfo.InvariantCulture); }
     }
 
     private string LineNumbers
     {
         get
         {
-            if(_entries.Count > 6)
-                return $"{string.Join(", ", _entries.Take(3).Select(LineNumber))} and {(_entries.Count - 3).ToString(CultureInfo.InvariantCulture)} more";
+            if(_lines.Count > _initialActions)
+                return $"{string.Join(", ", _lines.Take(3).Select(LineNumber))} and {(_lines.Count - 3).ToString(CultureInfo.InvariantCulture)} more";
 
-            return $"{string.Join(", ", _entries.Take(_entries.Count - 1).Select(LineNumber))} and {LineNumber(_entries[^1])}";
+            return $"{string.Join(", ", _lines.Take(_lines.Count - 1).Select(LineNumber))} and {LineNumber(_lines[^1])}";
         }
     }
 
@@ -166,8 +163,8 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     private List<ExemptionRowAction> MakeActions()
     {
-        var showMore = !_showsAllLines && _entries.Count > _initialActions;
-        var entries = showMore ? _entries.Take(_initialActions) : _entries;
+        var showMore = !_showsAllLines && _lines.Count > _initialActions;
+        var entries = showMore ? _lines.Take(_initialActions) : _lines;
         var actions = entries.Select(entry => new ExemptionRowAction(
             "Open at line " + LineNumber(entry), new RelayCommand(() => _openLine(entry)), OpensLine: true)).ToList();
         if(showMore)

@@ -23,7 +23,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto">
+  <Grid RowDefinitions="Auto,Auto,Auto">
 
     <Grid Name="Head" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,20,0,10" MinHeight="24">
       <TextBlock Name="Heading" Theme="{StaticResource type-h2}" VerticalAlignment="Center" Text="Try it"/>
@@ -103,6 +103,10 @@
         <Border Name="Edge" Classes="edge" CornerRadius="16" IsHitTestVisible="False"/>
       </Panel>
     </Border>
+
+    <!-- A rule with paths: the sample is not a file, so it is judged as if it were one the rule applies to. -->
+    <TextBlock Name="PathsNote" Grid.Row="2" Margin="0,8,0,0" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
+               TextWrapping="Wrap" IsVisible="{Binding HasPathsNote}" Text="{Binding PathsNote}"/>
 
   </Grid>
 

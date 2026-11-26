@@ -350,6 +350,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public void Update(RuleDefinition rule)
     {
         _baseline = rule;
+        TryIt.PathsChanged(rule.Paths);
         SetEffectFrom(rule.Enabled, rule.Severity);
         var signature = SignatureOf(rule);
         if(_justSaved || (!IsDirty && signature != _baselineSignature) || WhereFlow.Count == 0)
@@ -742,6 +743,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(HasInvalidCondition));
         OnPropertyChanged(nameof(InvalidText));
         SaveCommand.NotifyCanExecuteChanged();
+        TryIt.PathsChanged(_baseline?.Paths ?? _copyPaths);
         TryIt.SentenceChanged(ArtifactName == null ? "the artifact" : ArtifactWords, PropertiesOffered().Select(property => property.Name).ToList(), IsComplete ? ToPlan() : null);
     }
 

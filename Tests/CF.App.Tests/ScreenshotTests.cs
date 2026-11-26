@@ -63,6 +63,18 @@ public sealed class ScreenshotTests
             Assert.NotNull(shell.Model.Rules.SelectedRule);
             host.Save(folder, $"rules-{theme}-1440x900.png");
 
+            // Try it on a rule that has paths: the note under the box
+            using var pathsShell = new ShellHost(SettingsText.Four.Replace("\"id\": \"TEAM001\",", "\"id\": \"TEAM001\",\n            \"paths\": [\"src/**/*.cs\", \"lib/**/*.cs\"],", StringComparison.Ordinal));
+            window.DataContext = pathsShell.Model;
+            pathsShell.Model.Rules.SelectedItem = pathsShell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
+            var pathsTryIt = pathsShell.Model.Rules.CurrentPage!.TryIt;
+            pathsTryIt.LoadExampleCommand.Execute(null);
+            await Signals.Idle(pathsTryIt);
+            host.Pump();
+            host.Save(folder, $"rules-try-paths-{theme}-1440x900.png");
+            window.DataContext = shell.Model;
+            host.Pump();
+
             shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == "IDE0055");
             host.Pump();
             host.Save(folder, $"rules-places-{theme}-1440.png");

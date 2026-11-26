@@ -37,6 +37,13 @@ internal sealed partial class TryItViewModel : ObservableObject
     [ObservableProperty]
     public partial string ParseText { get; set; } = string.Empty;
 
+    /// <summary>
+    /// What Try it says under its box when the rule applies only to some paths; empty when it applies to every file.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPathsNote))]
+    public partial string PathsNote { get; set; } = string.Empty;
+
     [ObservableProperty]
     public partial int Breaks { get; set; }
 
@@ -55,6 +62,22 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// Raised on the window's thread each time what Try it shows has changed.
     /// </summary>
     public event Action? Shown;
+
+    public bool HasPathsNote
+    {
+        get
+        {
+            return PathsNote.Length > 0;
+        }
+    }
+
+    /// <summary>
+    /// The paths the rule applies to, as the rule writes them: the sample is judged as if it were a file of those paths.
+    /// </summary>
+    public void PathsChanged(IReadOnlyList<string> paths)
+    {
+        PathsNote = paths.Count == 0 ? string.Empty : $"This rule applies only to {string.Join(", ", paths)}. The sample is judged as if it were one of those files.";
+    }
 
     public bool HasCode
     {

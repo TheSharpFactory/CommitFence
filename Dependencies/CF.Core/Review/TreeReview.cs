@@ -141,8 +141,9 @@ public sealed class TreeReview
             var address = name == null ? null : _git.RemoteUrl(repository, name);
             return RemoteAddress.PublicOf(string.IsNullOrEmpty(address) && scope.Kind == ScopeKind.Push ? scope.RemoteUrl : address);
         }
-        catch(GitException)
+        catch(Exception)
         {
+            // only a line of the report depends on the address: a remote that cannot be read must never change the review
             return string.Empty;
         }
     }

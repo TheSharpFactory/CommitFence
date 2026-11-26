@@ -55,7 +55,12 @@ internal sealed class SettingsSaver
 
     public string SaveStructure(string settingsPath, string textRead, RuleSettings settings)
     {
-        var text = WriterFor(textRead).ReplaceStructure(textRead, settings.Structure);
+        var writer = WriterFor(textRead);
+        var text = writer.ReplaceStructure(textRead, settings.Structure);
+        var featureVersion = _reader.HigherFeatureVersion(settings);
+        if(featureVersion != null)
+            text = writer.SetRequires(text, featureVersion);
+
         SaveText(settingsPath, textRead, text, settings);
         return text;
     }

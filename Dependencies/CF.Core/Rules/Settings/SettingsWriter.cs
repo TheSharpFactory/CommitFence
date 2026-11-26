@@ -184,6 +184,42 @@ internal sealed class SettingsWriter
             + "\"structure\": " + WriteStructure(structure) + suffix;
     }
 
+    /// <summary>
+    /// The text with the requires key set to the version: its value replaced where the key is, otherwise a new line
+    /// after the $schema line or first in the file. The rest of the text is not touched.
+    /// </summary>
+    public string SetRequires(string settingsText, string version)
+    {
+        var bytes = Encoding.UTF8.GetBytes(settingsText);
+        var reader = new Utf8JsonReader(bytes);
+        reader.Read();
+        var afterBrace = (int)reader.BytesConsumed;
+        var afterSchema = -1;
+        var hasProperties = false;
+        while(reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var isRequires = reader.ValueTextEquals("requires"u8);
+            var isSchema = reader.ValueTextEquals("$schema"u8);
+            reader.Read();
+            var start = (int)reader.TokenStartIndex;
+            reader.Skip();
+            var end = (int)reader.BytesConsumed;
+            if(isRequires)
+                return Encoding.UTF8.GetString(bytes.AsSpan(0, start)) + JsonText.Quote(version) + Encoding.UTF8.GetString(bytes.AsSpan(end));
+
+            if(isSchema)
+                afterSchema = end;
+
+            hasProperties = true;
+        }
+
+        var line = _indent + "\"requires\": " + JsonText.Quote(version);
+        if(afterSchema >= 0)
+            return Encoding.UTF8.GetString(bytes.AsSpan(0, afterSchema)) + "," + _newline + line + Encoding.UTF8.GetString(bytes.AsSpan(afterSchema));
+
+        return Encoding.UTF8.GetString(bytes.AsSpan(0, afterBrace)) + _newline + line + (hasProperties ? "," : string.Empty) + Encoding.UTF8.GetString(bytes.AsSpan(afterBrace));
+    }
+
     public string WriteStructure(StructureRules structure)
     {
         var fields = new List<string>

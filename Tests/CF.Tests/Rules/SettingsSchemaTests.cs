@@ -129,6 +129,31 @@ public sealed class SettingsSchemaTests
         Assert.Equal(_address, named.Settings().Schema);
         Assert.Null(plain.Settings().Schema);
         Assert.Null(plain.Settings().Requires);
+
+        // a save of the structure alone raises the version in the same way, and leaves the rest of the text as it was
+        using var structured = new RulesFixture($$"""
+            {
+                "$schema": "{{_address}}",
+                "rules": []
+            }
+            """);
+        using var ranged = new RulesFixture("""
+            {
+                "requires": "1.0.0.1",
+                "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "where": { "parameterCount": { "atLeast": 1 } }, "forbid": true } ]
+            }
+            """);
+        foreach(var fixture in new[] { structured, ranged })
+            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
+
+        var structuredLines = structured.SettingsText().Split('\n');
+        Assert.Equal($"    \"$schema\": \"{_address}\",", structuredLines[1]);
+        Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
+        Assert.Equal("    \"rules\": [],", structuredLines[3]);
+
+        var rangedLines = ranged.SettingsText().Split('\n');
+        Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
+        Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
     }
 
     private static string Rule(string overrides)

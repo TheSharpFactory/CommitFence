@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
@@ -35,6 +37,7 @@ internal sealed partial class DoctorView : UserControl
             _model.ChecksFinished -= OnChecksFinished;
             _model.ChecksStarting -= OnChecksStarting;
             _model.HookAdded -= OnHookAdded;
+            _model.HookWriteFinished -= OnHookWriteFinished;
         }
 
         _focusBeforeCheck = null;
@@ -47,6 +50,7 @@ internal sealed partial class DoctorView : UserControl
             _model.ChecksFinished += OnChecksFinished;
             _model.ChecksStarting += OnChecksStarting;
             _model.HookAdded += OnHookAdded;
+            _model.HookWriteFinished += OnHookWriteFinished;
             _model.Clipboard = new TopLevelClipboard(this);
         }
 
@@ -102,6 +106,15 @@ internal sealed partial class DoctorView : UserControl
     {
         if(IsEffectivelyVisible)
             CheckAgainButton.Focus(NavigationMethod.Tab);
+    }
+
+    private void OnHookWriteFinished(string message)
+    {
+        if(!GroupList.IsEffectivelyVisible)
+            return;
+
+        AutomationProperties.SetName(GroupList, message);
+        ControlAutomationPeer.CreatePeerForElement(GroupList).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
     private static T? ContextOf<T>(Control control) where T : class

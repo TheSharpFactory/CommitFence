@@ -114,6 +114,8 @@ public sealed class SetupScreenTests
         };
         shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added);
         var doctor = shell.Model.Doctor;
+        var announcements = new List<string>();
+        doctor.HookWriteFinished += announcements.Add;
         await doctor.CheckAsync();
         var row = doctor.Groups[0].Checks[0];
 
@@ -139,5 +141,6 @@ public sealed class SetupScreenTests
         Assert.Equal(2, shell.Doctor.Folders.Count);
         Assert.True(doctor.IsReady);
         Assert.Contains(doctor.Groups[0].Checks[0].Found, part => part.Text.Contains("CommitFence added it at", StringComparison.Ordinal));
+        Assert.Contains(".husky/pre-push", Assert.Single(announcements), StringComparison.Ordinal);
     }
 }

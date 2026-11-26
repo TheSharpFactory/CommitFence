@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CF.App.Doctor;
 using CF.App.Parts;
 using CF.App.Rules.Page;
 
@@ -286,6 +287,9 @@ internal sealed partial class RulesView : UserControl
 
         if(e.PropertyName == nameof(RulesViewModel.SetupConfirmation) && _model?.SetupConfirmation != null)
             Dispatcher.UIThread.Post(ShowSetupConfirmation, DispatcherPriority.Loaded);
+
+        if(e.PropertyName == nameof(RulesViewModel.SetupError) && _model?.SetupError != null)
+            Dispatcher.UIThread.Post(AnnounceSetupError, DispatcherPriority.Loaded);
     }
 
     private void ShowSetupConfirmation()
@@ -299,6 +303,17 @@ internal sealed partial class RulesView : UserControl
             NewRuleButton.Focus(NavigationMethod.Tab);
             ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
         }
+    }
+
+    private void AnnounceSetupError()
+    {
+        if(_model?.SetupError is not { } message)
+            return;
+
+        var error = _model.IsOnePane ? Rows.GetVisualDescendants().OfType<DoctorTextBlock>()
+            .FirstOrDefault(text => AutomationProperties.GetName(text) == message && text.IsEffectivelyVisible) : BlockSetupError;
+        if(error?.IsEffectivelyVisible == true)
+            ControlAutomationPeer.CreatePeerForElement(error).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
     private async void OnOpenLineRequested(string path, int line)

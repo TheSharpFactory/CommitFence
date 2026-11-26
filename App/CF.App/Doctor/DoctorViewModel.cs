@@ -60,6 +60,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     public event Action? HookAdded;
 
+    public event Action<string>? HookWriteFinished;
+
     /// <summary>
     /// Where the app puts a text the person asked to copy. The window gives the system's clipboard.
     /// </summary>
@@ -351,11 +353,14 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
             if(report.Failed)
             {
-                row.AddError = string.Join(Environment.NewLine, report.Lines);
+                var error = string.Join(Environment.NewLine, report.Lines);
+                row.AddError = error;
+                HookWriteFinished?.Invoke(error);
                 return;
             }
 
             _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            HookWriteFinished?.Invoke($"CommitFence added the hook line to {addition.ShownPath} at {_hookAddedAt}.");
             IsAdding = false;
             await CheckAsync();
             if(_run == run + 1)

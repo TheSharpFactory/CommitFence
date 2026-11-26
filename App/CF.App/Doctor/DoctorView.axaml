@@ -93,7 +93,7 @@
         </StackPanel>
 
         <!-- The groups, 28 apart, in the order the checks come. -->
-        <ItemsControl Name="GroupList" ItemsSource="{Binding Groups}" Focusable="False">
+        <ItemsControl Name="GroupList" ItemsSource="{Binding Groups}" Focusable="False" AutomationProperties.LiveSetting="Polite">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="screen:DoctorGroupViewModel" x:DataType="screen:DoctorGroupViewModel">
               <StackPanel Margin="0,28,0,0">

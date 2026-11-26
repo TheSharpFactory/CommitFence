@@ -386,7 +386,8 @@
                         <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
                                           Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
                         <doctor:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}"
-                                                Foreground="{DynamicResource block-ink}" Parts="{Binding Setup.SetupErrorParts}"/>
+                                                Foreground="{DynamicResource block-ink}" Parts="{Binding Setup.SetupErrorParts}"
+                                                AutomationProperties.Name="{Binding Setup.SetupError}" AutomationProperties.LiveSetting="Polite"/>
                       </Grid>
                     </StackPanel>
                   </Panel>
@@ -631,7 +632,9 @@
                   ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,12,0,0">
               <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
                                 Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
-              <doctor:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Parts="{Binding SetupErrorParts}"/>
+              <doctor:DoctorTextBlock Name="BlockSetupError" Grid.Column="1" Classes="error" Theme="{StaticResource type-body}"
+                                      Foreground="{DynamicResource block-ink}" Parts="{Binding SetupErrorParts}"
+                                      AutomationProperties.Name="{Binding SetupError}" AutomationProperties.LiveSetting="Polite"/>
             </Grid>
           </StackPanel>
           <StackPanel IsVisible="{Binding !NeedsSetup}">

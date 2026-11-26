@@ -30,9 +30,11 @@ internal static partial class LefthookAdvice
             ? new DoctorAction(DoctorActionKind.OpenFolder, "Open the repository folder", repositoryFolder)
             : new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", configPath));
 
-        var file = CodeText(FileName);
-        var heading = configPath == null ? new DoctorText("Create ", file, " with") : new DoctorText("Add to ", file);
-        return new DoctorFix(For(hookPath), actions) { EntryHeading = heading, EntryHint = MergeHint };
+        return new DoctorFix(For(hookPath), actions)
+        {
+            EntryHeading = new DoctorText("Entry to merge into ", CodeText(FileName)),
+            EntryHint = MergeHint
+        };
     }
 
     public static DoctorText MergeHint { get; } = new DoctorText("If ", CodeText(FileName), " already has ", CodeText("pre-push:"),

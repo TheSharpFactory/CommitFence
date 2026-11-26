@@ -25,7 +25,7 @@ internal sealed partial class RulesViewModel
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartSettingsCommand))]
-    [NotifyPropertyChangedFor(nameof(ShowsNoRuleBlock), nameof(ShowsSetup))]
+    [NotifyPropertyChangedFor(nameof(ShowsNoRuleBlock), nameof(ShowsSetup), nameof(ShowsPendingSetupState))]
     public partial bool NeedsSetup { get; set; }
 
     [ObservableProperty]
@@ -44,7 +44,7 @@ internal sealed partial class RulesViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(SetupErrorParts), nameof(SetupState), nameof(ShowsFailedSetupState))]
+    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(SetupErrorParts), nameof(SetupState), nameof(ShowsFailedSetupState), nameof(ShowsPendingSetupState))]
     public partial string? SetupError { get; set; }
 
     [ObservableProperty]
@@ -62,7 +62,7 @@ internal sealed partial class RulesViewModel
 
     public string SetupRepository { get { return _folder.Name; } }
 
-    public string SetupState { get { return IsStarting ? "Writing" : SetupWrittenAt != null ? "Written" : SetupError != null ? "Not written" : "Not written yet"; } }
+    public string? SetupState { get { return IsStarting ? null : SetupWrittenAt != null ? "Written" : SetupError != null ? "Not written" : "Not written yet"; } }
 
     public IReadOnlyList<DoctorTextPart>? SetupErrorParts
     {
@@ -83,6 +83,8 @@ internal sealed partial class RulesViewModel
     public string StartName { get { return IsStarting ? "Starting, busy" : StartLabel; } }
 
     public bool ShowsStartIcon { get { return !IsStarting && SetupError == null; } }
+
+    public bool ShowsPendingSetupState { get { return NeedsSetup && SetupError == null; } }
 
     public bool ShowsFailedSetupState { get { return !IsStarting && SetupError != null; } }
 

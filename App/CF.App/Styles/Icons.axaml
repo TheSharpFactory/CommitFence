@@ -21,6 +21,7 @@
   <StreamGeometry x:Key="i-file">M4 1.8h5l3 3v9.4H4zM9 1.8v3h3</StreamGeometry>
   <StreamGeometry x:Key="i-pen">M2.5 13.5l.6-3L10.6 3 13 5.4l-7.5 7.5zM9 4.6L11.4 7</StreamGeometry>
   <StreamGeometry x:Key="i-check">M3 8.5l3.2 3.2L13 4.8</StreamGeometry>
+  <StreamGeometry x:Key="i-circle">M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 1 1 0-11z</StreamGeometry>
   <StreamGeometry x:Key="i-copy">M5.5 5.5h8v8h-8zM3 10.5h-.5v-8h8V3</StreamGeometry>
   <StreamGeometry x:Key="i-branch">M5 2.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 5.5v5M11 7.5c0 2-6 1.5-6 3</StreamGeometry>
   <StreamGeometry x:Key="i-off">M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 8h5</StreamGeometry>

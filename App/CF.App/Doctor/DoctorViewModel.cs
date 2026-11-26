@@ -85,6 +85,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyCanExecuteChangedFor(nameof(AgainCommand))]
     public partial bool IsAdding { get; set; }
 
     public string Meta
@@ -277,13 +278,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// <summary>
     /// "Check again" and F5.
     /// </summary>
-    private bool CanCheckAgain()
-    {
-        // Keep the button available to focus during a write. CheckAsync guards every way of invoking it.
-        return !IsChecking;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanCheckAgain))]
+    [RelayCommand(CanExecute = nameof(IsIdle))]
     private void Again()
     {
         _ = CheckAsync();

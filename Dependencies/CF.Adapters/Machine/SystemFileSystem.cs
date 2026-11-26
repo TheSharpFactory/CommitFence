@@ -20,6 +20,12 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     /// <inheritdoc />
+    public bool FolderExists(string path)
+    {
+        return Directory.Exists(path);
+    }
+
+    /// <inheritdoc />
     public bool IsExecutable(string path)
     {
         return FileExists(path) && (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & _executeBits) != 0);

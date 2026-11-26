@@ -117,6 +117,29 @@
     <Style Selector="review|ReviewView Border.badge.allowed">
       <Setter Property="Background" Value="{DynamicResource req-ink}"/>
     </Style>
+    <Style Selector="review|ReviewView TextBlock.reviewednumber">
+      <Setter Property="Foreground" Value="{DynamicResource ink-3}"/>
+    </Style>
+    <Style Selector="review|ReviewView Border.foundnumber">
+      <Setter Property="MinWidth" Value="28"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="5,0"/>
+    </Style>
+    <Style Selector="review|ReviewView Border.foundnumber.on">
+      <Setter Property="Background" Value="{DynamicResource block}"/>
+    </Style>
+    <Style Selector="review|ReviewView Border.foundnumber.on TextBlock.reviewednumber">
+      <Setter Property="Foreground" Value="{DynamicResource on-block}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="review|ReviewView Border.badge.warned">
+      <Setter Property="Background" Value="{DynamicResource warn}"/>
+    </Style>
+    <Style Selector="review|ReviewView Border.badge.idle">
+      <Setter Property="Background" Value="{DynamicResource well}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource line-strong}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
     <Style Selector="review|ReviewView Border.badge.incomplete">
       <Setter Property="Background" Value="{DynamicResource solid}"/>
     </Style>
@@ -312,9 +335,98 @@
       </Border>
     </Border>
 
+    <!-- The states before a review of the staged changes take the head of a result, in the main column: the 44 tile in idle (well with a ring and
+         the staged glyph), the title, the one action at the right of that row, then the facts, a body line and the list of files. -->
+    <ScrollViewer Name="ResultEmpty" Grid.Row="2" IsVisible="{Binding ShowsResultEmpty}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Border Classes="pagerow" Padding="32,24,20,32">
+        <Border Classes="pagecolumn">
+          <StackPanel>
+            <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="44">
+              <Border Classes="badge idle" VerticalAlignment="Top" Margin="0,0,14,0">
+                <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <TextBlock Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Verdict.Heading}"/>
+              <parts:BusyButton Name="StagedRunButton" Grid.Column="2" Classes="cf main" Margin="14,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Verdict.HasButton}"
+                                IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                  <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>
+                  <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding RunText}"/>
+                </StackPanel>
+              </parts:BusyButton>
+              <Button Name="StagedCheckAgainButton" Grid.Column="2" Classes="cf main" Margin="14,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Verdict.ShowsCheckAgain}"
+                      Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <parts:Icon Data="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.2 2.6v3h-3" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                  <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,14,0,0">
+              <ItemsControl ItemsSource="{Binding Verdict.Facts}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="20"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="review:FactViewModel" x:DataType="review:FactViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
+                      <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
+                      <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
+                      <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                                 AutomationProperties.Name="{Binding Spoken}">
+                        <Run Text="{Binding Text}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Foreground="{DynamicResource ink}" Text="{Binding Code}"/>
+                      </TextBlock>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowsReadyRules}">
+                <parts:Icon Data="{StaticResource i-rules}" Width="15" Height="15" Stroke="{DynamicResource ink-3}"/>
+                <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center" Text="{Binding ReadyRulesText}"/>
+              </StackPanel>
+            </StackPanel>
+
+            <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,10,0,0"
+                       AutomationProperties.Name="{Binding Verdict.Lead}">
+              <Run Text="{Binding Verdict.LeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"
+                       Text="{Binding Verdict.LeadCode}"/><Run Text="{Binding Verdict.LeadAfter}"/>
+            </TextBlock>
+
+            <TextBlock IsVisible="{Binding Verdict.HasFileRows}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Margin="8,24,0,8"
+                       Text="{Binding Verdict.FileListHeading}"/>
+            <Border IsVisible="{Binding Verdict.HasFileRows}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="12" Padding="0,6">
+              <StackPanel>
+                <ItemsControl ItemsSource="{Binding Verdict.FileRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="review:ListedFile" x:DataType="review:ListedFile">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Height="28" Margin="14,0">
+                        <parts:Icon Data="{StaticResource i-file}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Theme="{StaticResource code}" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis">
+                          <Run Foreground="{DynamicResource ink-2}" Text="{Binding Path.Folders}"/><Run FontWeight="SemiBold" Foreground="{DynamicResource ink}" Text="{Binding Path.Name}"/>
+                        </TextBlock>
+                        <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" FontWeight="Normal" FontFeatures="+tnum" Foreground="{DynamicResource ink-2}"
+                                   VerticalAlignment="Center" Text="{Binding Note}"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock IsVisible="{Binding Verdict.HasMoreFiles}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Height="28" Padding="0,4,0,0"
+                           Margin="36,0,14,0" Text="{Binding Verdict.MoreFiles}"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </Border>
+    </ScrollViewer>
+
     <!-- The states before a review: one block across the pane, its middle at 40
          percent of the pane's height and its top at least 32 below the pane's top. Nothing but its button takes the keyboard. -->
-    <Panel Name="EmptyBlock" Grid.Row="2" IsVisible="{Binding ShowsEmptyBlock}">
+    <Panel Name="EmptyBlock" Grid.Row="2" IsVisible="{Binding ShowsHeroEmpty}">
       <StackPanel Name="EmptyBlockBody" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="32,32,32,0">
         <Viewbox Width="56" Height="56" Margin="0,0,0,20" IsVisible="{Binding Verdict.HasEmblem}" Focusable="False">
           <parts:LogoMark/>
@@ -331,26 +443,6 @@
         <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"
                    IsVisible="{Binding Verdict.HasAfterLine}" Text="{Binding Verdict.AfterLine}"/>
 
-        <!-- The files that are staged and not reviewed yet: a box at most 440 wide, a row of 28 for each file, at most eight, then "and N more". -->
-        <Border IsVisible="{Binding Verdict.HasStagedFiles}" MaxWidth="440" HorizontalAlignment="Stretch" Margin="0,16,0,0" BorderBrush="{DynamicResource line}"
-                BorderThickness="1" CornerRadius="12" Padding="0,6">
-          <StackPanel>
-            <ItemsControl ItemsSource="{Binding Verdict.StagedFiles}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="rulespage:PathFileLine" x:DataType="rulespage:PathFileLine">
-                  <StackPanel Orientation="Horizontal" Spacing="8" Height="28" Margin="14,0">
-                    <parts:Icon Data="{StaticResource i-file}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
-                    <TextBlock Theme="{StaticResource code}" VerticalAlignment="Center">
-                      <Run Foreground="{DynamicResource ink-2}" Text="{Binding Folders}"/><Run FontWeight="SemiBold" Foreground="{DynamicResource ink}" Text="{Binding Name}"/>
-                    </TextBlock>
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock IsVisible="{Binding Verdict.HasMoreFiles}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Height="28"
-                       Padding="0,4,0,0" Margin="36,0,14,0" Text="{Binding Verdict.MoreFiles}"/>
-          </StackPanel>
-        </Border>
         <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center" Margin="0,16,0,0" IsVisible="{Binding ShowsRulesLine}">
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasRulesBlock}">
             <parts:EffectMark Classes="block" Kind="Block" Width="15" Height="15" VerticalAlignment="Center"/>
@@ -362,13 +454,6 @@
           </StackPanel>
           <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" IsVisible="{Binding HasNoRuleOn}" Text="No rule is on."/>
         </StackPanel>
-        <Button Name="CheckAgainButton" Classes="cf outlined" HorizontalAlignment="Center" Margin="0,16,0,0" IsVisible="{Binding Verdict.ShowsCheckAgain}"
-                Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <parts:Icon Data="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.2 2.6v3h-3" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-            <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
-          </StackPanel>
-        </Button>
         <parts:BusyButton Name="BlockRunButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsBlockRun}"
                           IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -419,17 +504,21 @@
                   <!-- The verdict. -->
                   <StackPanel Name="VerdictBlock" DataContext="{Binding Verdict}" x:DataType="review:VerdictViewModel">
                     <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="44">
-                      <Border IsVisible="{Binding HasBadge}" Classes="badge" Classes.refused="{Binding IsRefused}" Classes.allowed="{Binding IsAllowed}"
-                              Classes.incomplete="{Binding IsIncomplete}" Classes.running="{Binding IsRunning}" Classes.folder="{Binding IsCountedFindings}" VerticalAlignment="Top" Margin="0,0,14,0">
+                      <Border IsVisible="{Binding HasBadge}" Classes="badge" Classes.refused="{Binding ShowsBlockTile}" Classes.allowed="{Binding IsAllowedTile}" Classes.warned="{Binding ShowsWarnTile}"
+                              Classes.incomplete="{Binding IsIncomplete}" Classes.running="{Binding IsRunning}" Classes.folder="{Binding IsFolderFindings}" VerticalAlignment="Top" Margin="0,0,14,0">
                         <Panel>
                           <parts:Icon Data="{StaticResource i-x}" Width="24" Height="24" StrokeThickness="2.4" Stroke="{DynamicResource on-block}"
                                       IsVisible="{Binding IsRefused}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="{StaticResource i-check}" Width="24" Height="24" StrokeThickness="2.4" Stroke="{DynamicResource page}"
-                                      IsVisible="{Binding IsAllowed}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                      IsVisible="{Binding ShowsCheckTile}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="{StaticResource i-folder}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-solid}"
                                       IsVisible="{Binding IsFolderFindings}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                          <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-solid}"
-                                      IsVisible="{Binding IsStagedFindings}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
+                                      IsVisible="{Binding ShowsBlockStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-warn}"
+                                      IsVisible="{Binding ShowsWarnTile}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource page}"
+                                      IsVisible="{Binding IsStagedClean}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="M8 4v5M8 11.9v.1" Width="24" Height="24" StrokeThickness="2.4" Stroke="{DynamicResource on-solid}"
                                       IsVisible="{Binding IsIncomplete}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:TurningRing Width="24" Height="24" IsVisible="{Binding IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -720,10 +809,10 @@
                               ClipToBounds="True" Background="{DynamicResource page}">
                         <StackPanel>
                           <review:CodeHead/>
-                          <Grid IsVisible="{Binding HasTwoNumbers}" ColumnDefinitions="64,64,*" Height="16" Margin="0,8,0,-4">
-                            <TextBlock Theme="{StaticResource type-label}" FontWeight="Normal" Foreground="{DynamicResource ink-2}" TextAlignment="Right"
+                          <Grid IsVisible="{Binding HasTwoNumbers}" ColumnDefinitions="64,64,*" Height="18" Margin="0,8,0,-2">
+                            <TextBlock Theme="{StaticResource type-meta}" FontWeight="SemiBold" Foreground="{DynamicResource ink-2}" TextAlignment="Right"
                                        Margin="0,0,14,0" Text="{Binding FirstNumberHead}"/>
-                            <TextBlock Grid.Column="1" Theme="{StaticResource type-label}" FontWeight="Normal" Foreground="{DynamicResource ink-2}"
+                            <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" FontWeight="SemiBold" Foreground="{DynamicResource ink-2}"
                                        TextAlignment="Right" Margin="0,0,14,0" Text="On disk"/>
                           </Grid>
                           <ItemsControl ItemsSource="{Binding Lines}" Margin="0,8">
@@ -739,8 +828,10 @@
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>
                                   </Grid>
                                   <Grid ColumnDefinitions="64,64,*" IsVisible="{Binding TwoNumbers}">
-                                    <TextBlock Theme="{StaticResource code}" Foreground="{DynamicResource ink-3}" TextAlignment="Right" Margin="0,0,14,0" Text="{Binding Number}"
-                                               AutomationProperties.Name="{Binding SpokenNumbers}"/>
+                                    <Border Classes="foundnumber" Classes.on="{Binding IsBreaking}" Margin="0,1,8,1" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                                      <TextBlock Theme="{StaticResource code}" Classes="reviewednumber" Classes.found="{Binding IsBreaking}" TextAlignment="Right" VerticalAlignment="Center"
+                                                 Text="{Binding Number}" AutomationProperties.Name="{Binding SpokenNumbers}"/>
+                                    </Border>
                                     <TextBlock Grid.Column="1" Theme="{StaticResource code}" TextAlignment="Right" Margin="0,0,14,0" Classes.found="{Binding IsBreaking}"
                                                Text="{Binding DiskNumberText}" AutomationProperties.AccessibilityView="Raw"/>
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>

@@ -66,7 +66,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private bool BusyRunIsMain { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(ShowsBlockRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
+    [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsResultEmpty), nameof(ShowsHeroEmpty), nameof(ShowsRulesLine), nameof(ShowsReadyRules), nameof(ShowsBarRun), nameof(ShowsBlockRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
     [NotifyCanExecuteChangedFor(nameof(RunFromButtonCommand), nameof(RunCommand))]
     public partial VerdictViewModel Verdict { get; set; }
 
@@ -100,7 +100,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial bool StagedChanged { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RunText), nameof(RunName), nameof(CanRun), nameof(RunShowsIcon), nameof(RunIsMain), nameof(RunIsSecond), nameof(ShowsEmptyBlock), nameof(ShowsBarRun), nameof(ShowsBlockRun))]
+    [NotifyPropertyChangedFor(nameof(RunText), nameof(RunName), nameof(CanRun), nameof(RunShowsIcon), nameof(RunIsMain), nameof(RunIsSecond), nameof(ShowsEmptyBlock), nameof(ShowsResultEmpty), nameof(ShowsHeroEmpty), nameof(ShowsBarRun), nameof(ShowsBlockRun))]
     [NotifyCanExecuteChangedFor(nameof(RunFromButtonCommand))]
     public partial bool IsBusy { get; set; }
 
@@ -109,7 +109,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial bool HasResult { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBanner), nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun))]
+    [NotifyPropertyChangedFor(nameof(HasBanner), nameof(ShowsEmptyBlock), nameof(ShowsResultEmpty), nameof(ShowsHeroEmpty), nameof(ShowsRulesLine), nameof(ShowsBarRun))]
     public partial string? BannerText { get; set; }
 
     [ObservableProperty]
@@ -140,7 +140,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// What a push would meet in numbers: the rules that are on, as the filter of Rules counts them. Not set while the rules are not read.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasRulesLine), nameof(ShowsRulesLine), nameof(RulesBlockText), nameof(RulesWarnText), nameof(HasRulesBlock), nameof(HasRulesWarn), nameof(HasNoRuleOn))]
+    [NotifyPropertyChangedFor(nameof(HasRulesLine), nameof(ShowsRulesLine), nameof(RulesBlockText), nameof(RulesWarnText), nameof(HasRulesBlock), nameof(HasRulesWarn), nameof(HasNoRuleOn), nameof(ShowsReadyRules), nameof(ReadyRulesText))]
     public partial RulesOn? RulesCounts { get; set; }
 
     [ObservableProperty]
@@ -462,8 +462,48 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return ShowsEmptyBlock && Verdict.Kind is VerdictKind.NoReview or VerdictKind.StagedReady && RulesCounts != null;
+            return ShowsEmptyBlock && Verdict.Kind is VerdictKind.NoReview && RulesCounts != null;
         }
+    }
+
+    /// <summary>
+    /// The rules line of the head of a staged result before a review, neutral: how many rules are on and how they act on a push.
+    /// </summary>
+    public bool ShowsReadyRules
+    {
+        get { return Verdict.Kind == VerdictKind.StagedReady && RulesCounts != null; }
+    }
+
+    public string ReadyRulesText
+    {
+        get
+        {
+            if(RulesCounts == null || (RulesCounts.Blocks == 0 && RulesCounts.Warns == 0))
+                return "No rule is on";
+
+            var total = RulesCounts.Blocks + RulesCounts.Warns;
+            var parts = new List<string>();
+            if(RulesCounts.Blocks > 0)
+                parts.Add(RulesCounts.Blocks == 1 ? "1 blocks a push" : $"{RulesCounts.Blocks} block a push");
+
+            if(RulesCounts.Warns > 0)
+                parts.Add(RulesCounts.Warns == 1 ? "1 only warns" : $"{RulesCounts.Warns} only warn");
+
+            return $"{total} {(total == 1 ? "rule" : "rules")} on: {string.Join(", ", parts)}";
+        }
+    }
+
+    /// <summary>
+    /// A state before a review of the staged changes takes the head of a result in the main column; the others take the block in the middle.
+    /// </summary>
+    public bool ShowsResultEmpty
+    {
+        get { return ShowsEmptyBlock && Verdict.ShowsResultHead; }
+    }
+
+    public bool ShowsHeroEmpty
+    {
+        get { return ShowsEmptyBlock && !Verdict.ShowsResultHead; }
     }
 
     public bool HasRulesLine
@@ -699,24 +739,37 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(answer.Reason.Length > 0)
             return VerdictViewModel.Blank(VerdictKind.NoPush, "The staged changes cannot be read", answer.Reason);
 
+        var commitFact = answer.HasCommit ? new FactViewModel("staged", "On top of commit ", answer.HeadCommit) : new FactViewModel("staged", "For the first commit");
         if(answer.NothingStaged)
         {
             var none = answer.HasCommit ? "No file has changed since the last commit." : "No changes are staged for the first commit.";
-            var content = answer.UnstagedCount == 0 ? none : answer.UnstagedCount == 1 ? "1 file has changes that are not staged." : $"{answer.UnstagedCount} files have changes that are not staged.";
-            return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, ready to review before you commit.", new List<CountPieceViewModel>(), new List<FactViewModel>())
+            var content = answer.UnstagedCount == 0 ? none : answer.UnstagedCount == 1 ? "1 file changed, none staged" : $"{answer.UnstagedCount} files changed, none staged";
+            var rows = answer.UnstagedFiles.Select(file => new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed")).ToList();
+            var more = answer.UnstagedCount - rows.Count;
+            return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, to review before you commit.", new List<CountPieceViewModel>(),
+                new List<FactViewModel> { new FactViewModel("branch", commitFact.Text, commitFact.Code), new FactViewModel("file", content) })
             {
                 LeadCode = "git add",
                 ContentLine = content,
-                AfterLine = "Stage what belongs in the next commit, then check again."
+                FileRows = rows,
+                FileListHeading = rows.Count > 0 ? "Changed, not staged" : string.Empty,
+                MoreFiles = more > 0 ? $"and {more} more" : string.Empty
             };
         }
 
         var count = answer.Staged.Count;
-        var lead = answer.HasCommit ? $"On top of commit {answer.HeadCommit}. Review them to see what the next commit would meet." : "The first commit. Review them to see what the next commit would meet.";
-        return new VerdictViewModel(VerdictKind.StagedReady, count == 1 ? "1 file staged" : $"{count} files staged", lead, new List<CountPieceViewModel>(), new List<FactViewModel>())
+        var sizes = answer.Sizes.ToDictionary(size => size.Path, size => size.Lines, StringComparer.Ordinal);
+        var knowsLines = sizes.Count == count;
+        var total = sizes.Values.Sum();
+        var files = count == 1 ? "1 file" : $"{count} files";
+        var filesFact = knowsLines ? $"{files}, {total} {(total == 1 ? "line" : "lines")}" : files;
+        var listed = answer.Staged.Take(_mostStagedFilesListed).Select(path => new ListedFile(new PathFileLine(path), sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty)).ToList();
+        return new VerdictViewModel(VerdictKind.StagedReady, count == 1 ? "1 file staged" : $"{count} files staged", "Not reviewed yet. Review them to see what the next commit would meet.", new List<CountPieceViewModel>(),
+            new List<FactViewModel> { commitFact, new FactViewModel("file", filesFact) })
         {
-            LeadCode = answer.HasCommit ? answer.HeadCommit : string.Empty,
             StagedFiles = answer.Staged.Take(_mostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
+            FileRows = listed,
+            FileListHeading = "Staged files",
             MoreFiles = count > _mostStagedFilesListed ? $"and {count - _mostStagedFilesListed} more" : string.Empty
         };
     }
@@ -1639,7 +1692,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         AddWarnings(counts, warn, "would only warn", "would only warn");
         var heading = findings.Count == 1 ? "1 finding" : $"{findings.Count} findings";
-        return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HeadingTail = _stagedTail, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+        return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, HeadingTail = _stagedTail, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
     }
 
     private static string UnstagedLine(int files)

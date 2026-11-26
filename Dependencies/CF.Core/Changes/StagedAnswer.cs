@@ -6,8 +6,10 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedAnswer
 {
-    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "")
+    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize>? sizes = null, IReadOnlyList<UnstagedFile>? unstagedFiles = null)
     {
+        Sizes = sizes ?? [];
+        UnstagedFiles = unstagedFiles ?? [];
         IndexTree = indexTree;
         BaseTree = baseTree;
         Staged = staged;
@@ -19,6 +21,15 @@ public sealed class StagedAnswer
 
     /// <summary>The staged files, from the top of the repository.</summary>
     public IReadOnlyList<string> Staged { get; }
+
+    /// <summary>
+    /// How many lines each staged file has, in the order of <see cref="Staged" />; empty when that was not read, which it is not for a
+    /// large number of files.
+    /// </summary>
+    public IReadOnlyList<StagedFileSize> Sizes { get; }
+
+    /// <summary>The first files that have changes that are not staged, each said to be new or changed; empty when they were not read.</summary>
+    public IReadOnlyList<UnstagedFile> UnstagedFiles { get; }
 
     /// <summary>How many files have changes that are not staged.</summary>
     public int UnstagedCount { get; }
@@ -54,9 +65,9 @@ public sealed class StagedAnswer
     }
 
     /// <summary>The answer when git could say.</summary>
-    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string indexTree = "", string baseTree = "")
+    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize>? sizes = null, IReadOnlyList<UnstagedFile>? unstagedFiles = null)
     {
-        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty, indexTree, baseTree);
+        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty, indexTree, baseTree, sizes, unstagedFiles);
     }
 
     /// <summary>The answer when git could not say.</summary>
@@ -65,3 +76,13 @@ public sealed class StagedAnswer
         return new StagedAnswer(new List<string>(), 0, false, string.Empty, reason);
     }
 }
+
+/// <summary>How many lines a staged file has.</summary>
+/// <param name="Path">The path from the top of the repository.</param>
+/// <param name="Lines">The number of lines of the staged copy.</param>
+public sealed record StagedFileSize(string Path, int Lines);
+
+/// <summary>A file with changes that are not staged.</summary>
+/// <param name="Path">The path from the top of the repository.</param>
+/// <param name="IsNew">Whether the last commit does not have the file: it is new, not changed.</param>
+public sealed record UnstagedFile(string Path, bool IsNew);

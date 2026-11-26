@@ -71,6 +71,72 @@ internal sealed class VerdictViewModel
     /// </summary>
     public string MoreFiles { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The files the list under the head names: the staged ones when files are staged, the changed ones when none is.
+    /// </summary>
+    public IReadOnlyList<ListedFile> FileRows { get; init; } = new List<ListedFile>();
+
+    /// <summary>
+    /// The label over that list.
+    /// </summary>
+    public string FileListHeading { get; init; } = string.Empty;
+
+    public bool HasFileRows
+    {
+        get { return FileRows.Count > 0; }
+    }
+
+    /// <summary>
+    /// A state before a review of the staged changes: it takes the head of a result, with its tile, its title and its one action.
+    /// </summary>
+    public bool ShowsResultHead
+    {
+        get { return Kind is VerdictKind.StagedReady or VerdictKind.NothingStaged; }
+    }
+
+    /// <summary>
+    /// The review of the staged changes found something that would block a push.
+    /// </summary>
+    public bool HasBlocking { get; init; }
+
+    /// <summary>
+    /// A finished review of the staged changes: its tile keeps the glyph of the staged changes and takes the verdict's colour.
+    /// </summary>
+    public bool IsStagedResult
+    {
+        get { return Kind is VerdictKind.StagedFindings or VerdictKind.StagedClean; }
+    }
+
+    public bool ShowsBlockTile
+    {
+        get { return IsRefused || (IsStagedFindings && HasBlocking); }
+    }
+
+    public bool ShowsWarnTile
+    {
+        get { return IsStagedFindings && !HasBlocking; }
+    }
+
+    public bool IsAllowedTile
+    {
+        get { return IsAllowed; }
+    }
+
+    public bool ShowsBlockStagedGlyph
+    {
+        get { return IsStagedFindings && HasBlocking; }
+    }
+
+    public bool IsStagedClean
+    {
+        get { return Kind == VerdictKind.StagedClean; }
+    }
+
+    public bool ShowsCheckTile
+    {
+        get { return IsAllowed && !IsStagedResult; }
+    }
+
     public bool HasStagedFiles
     {
         get { return StagedFiles.Count > 0; }

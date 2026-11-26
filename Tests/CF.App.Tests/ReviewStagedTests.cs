@@ -30,7 +30,8 @@ public sealed class ReviewStagedTests
         await model.RefreshAsync();
         Assert.Equal(VerdictKind.StagedReady, model.Verdict.Kind);
         Assert.Equal("2 files staged", model.Verdict.Heading);
-        Assert.Equal("On top of commit 4f2a91c. Review them to see what the next commit would meet.", model.Verdict.Lead);
+        Assert.Equal("Not reviewed yet. Review them to see what the next commit would meet.", model.Verdict.Lead);
+        Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Select(fact => fact.Spoken));
         Assert.Equal(["a.cs", "b.cs"], model.Verdict.StagedFiles.Select(file => file.Name));
         Assert.Empty(host.Review.Scopes);
 
@@ -68,8 +69,8 @@ public sealed class ReviewStagedTests
         Assert.Equal(VerdictKind.NothingStaged, model.Verdict.Kind);
         Assert.Equal("Nothing is staged", model.Verdict.Heading);
         Assert.Equal("git add", model.Verdict.LeadCode);
-        Assert.Equal("5 files have changes that are not staged.", model.Verdict.ContentLine);
-        Assert.Equal("Stage what belongs in the next commit, then check again.", model.Verdict.AfterLine);
+        Assert.Equal("5 files changed, none staged", model.Verdict.ContentLine);
+        Assert.Equal("Stage files with git add and they show here, to review before you commit.", model.Verdict.Lead);
         Assert.True(model.Verdict.ShowsCheckAgain);
         Assert.False(model.ShowsBarRun);
         Assert.False(model.RunCommand.CanExecute(null));
@@ -91,7 +92,8 @@ public sealed class ReviewStagedTests
         Assert.Equal(VerdictKind.StagedReady, model.Verdict.Kind);
         Assert.Equal(8, model.Verdict.StagedFiles.Count);
         Assert.Equal("and 2 more", model.Verdict.MoreFiles);
-        Assert.Equal("The first commit. Review them to see what the next commit would meet.", model.Verdict.Lead);
+        Assert.Equal("Not reviewed yet. Review them to see what the next commit would meet.", model.Verdict.Lead);
+        Assert.Equal("For the first commit", model.Verdict.Facts[0].Spoken);
         Assert.Equal("Review now", model.RunText);
         Assert.True(model.RunCommand.CanExecute(null));
 

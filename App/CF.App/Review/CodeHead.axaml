@@ -24,14 +24,14 @@
   <Border IsVisible="{Binding HasCodeHead}" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}"
           BorderThickness="0,0,0,1" MinHeight="40" Padding="6,6,12,6">
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
-      <Button Classes="cf outlined small" VerticalAlignment="Center" IsVisible="{Binding ShowsOpenSource}" Command="{Binding OpenSourceCommand}"
+      <Button Classes="cf main small" VerticalAlignment="Center" IsVisible="{Binding ShowsOpenSource}" Command="{Binding OpenSourceCommand}"
               ToolTip.Tip="{Binding OpenSourceTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding OpenSourceSpokenName}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
           <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding OpenSourceText}"/>
         </StackPanel>
       </Button>
-      <Button Classes="cf outlined small" VerticalAlignment="Center" IsVisible="{Binding ShowsReviewAgain}"
+      <Button Classes="cf main small" VerticalAlignment="Center" IsVisible="{Binding ShowsReviewAgain}"
               Command="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext).RunCommand}" AutomationProperties.Name="Review again">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <parts:Icon Data="{StaticResource i-review}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>

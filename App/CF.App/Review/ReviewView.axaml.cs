@@ -278,7 +278,7 @@ internal sealed partial class ReviewView : UserControl
     /// </summary>
     public void FocusRunButton()
     {
-        var button = RunButton.IsEffectivelyVisible ? RunButton : BlockRunButton;
+        var button = new[] { RunButton, BlockRunButton, StagedRunButton }.FirstOrDefault(candidate => candidate.IsEffectivelyVisible) ?? BlockRunButton;
         button.Focus(NavigationMethod.Tab);
     }
 

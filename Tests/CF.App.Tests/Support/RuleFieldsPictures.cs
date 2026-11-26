@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Styling;
+using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Shell;
@@ -91,6 +94,29 @@ internal static class RuleFieldsPictures
         host.Pump();
         host.Save(folder, $"rules-fields-{theme}-1440.png");
 
+        // the head stuck over a scrolled sheet, saved at 10:38; then the x in its states: hover on the first path, pressed on the second,
+        // the keyboard on declared access
+        shell.Clock.Now = new DateTimeOffset(2026, 11, 24, 10, 38, 0, TimeSpan.Zero);
+        var written = page.Message;
+        page.Message = written + "!";
+        page.SaveCommand.Execute(null);
+        page.Message = written;
+        page.SaveCommand.Execute(null);
+        host.Pump();
+        Scroll(host, 70);
+        host.Save(folder, $"rules-head-saved-{theme}-1440.png");
+        ScrollToTop(host);
+        var removes = host.FindAll<Button>(button => button.Classes.Contains("remove") && button.IsEffectivelyVisible);
+        ((IPseudoClasses)removes[0].Classes).Set(":pointerover", true);
+        ((IPseudoClasses)removes[1].Classes).Set(":pressed", true);
+        removes[3].Focus(NavigationMethod.Tab);
+        host.Pump();
+        host.Save(folder, $"rules-x-states-{theme}-1440.png");
+        ((IPseudoClasses)removes[0].Classes).Set(":pointerover", false);
+        ((IPseudoClasses)removes[1].Classes).Set(":pressed", false);
+        host.Window.FocusManager?.Focus(null);
+        host.Pump();
+
         var payments = page.Paths[1];
         payments.Open();
         host.Pump();
@@ -133,43 +159,43 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"rules-valuelist-{theme}-1440.png");
         where[0].ComparisonPicker.Escape();
 
-        // a range: two conditions on one property, each whole
+        // a range is one token: "is at least 1 and at most 5"; the head says Unsaved while it is scrolled under
         page.DiscardCommand.Execute(null);
         host.Pump();
-        var first = page.WhereFlow.OfType<ConditionViewModel>().ToList()[1];
-        first.SetProperty("parameterCount");
-        first.SetComparison(Comparison.AtLeast);
-        first.SetValues(["1"]);
         page.AddCondition();
         host.Pump();
-        var second = page.WhereFlow.OfType<ConditionViewModel>().Last();
-        second.PropertyPicker.Escape();
-        second.SetProperty("parameterCount");
-        second.SetComparison(Comparison.AtMost);
-        second.SetValues(["5"]);
+        var number = page.WhereFlow.OfType<ConditionViewModel>().Last();
+        number.PropertyPicker.Escape();
+        number.SetProperty("parameterCount");
+        number.MakeRange();
+        number.SetValues(["1", "5"]);
         host.Pump();
         host.Window.FocusManager?.Focus(null);
         ScrollToTop(host);
         host.Save(folder, $"rules-range-{theme}-1440.png");
+        Scroll(host, 70);
+        host.Save(folder, $"rules-head-unsaved-{theme}-1440.png");
+        ScrollToTop(host);
 
-        // the range no method can meet: the reason under the clauses and beside Save rule
+        // "is between": the number picker with its two boxes
+        number.OpenComparisonPicker(false);
+        host.Pump();
+        host.Save(folder, $"rules-between-{theme}-1440.png");
+        number.ComparisonPicker.Escape();
+
+        // the range no method can meet: one token outlined, the reason under the clauses and in the head
         page.DiscardCommand.Execute(null);
         host.Pump();
         var least = page.RequireFlow[1];
-        least.SetComparison(Comparison.AtLeast);
-        least.SetValues(["50"]);
-        page.AddRequirement();
-        host.Pump();
-        var most = page.RequireFlow[^1];
-        most.IsJustAdded = false;
-        most.PropertyPicker.Escape();
-        most.SetProperty("lines");
-        most.SetComparison(Comparison.AtMost);
-        most.SetValues(["40"]);
+        least.MakeRange();
+        least.SetValues(["50", "40"]);
         host.Pump();
         host.Window.FocusManager?.Focus(null);
         ScrollToTop(host);
         host.Save(folder, $"rules-rangebad-{theme}-1440.png");
+        Scroll(host, 70);
+        host.Save(folder, $"rules-head-cannot-save-{theme}-1440.png");
+        ScrollToTop(host);
 
         page.DiscardCommand.Execute(null);
         host.Pump();
@@ -224,6 +250,12 @@ internal static class RuleFieldsPictures
         await Task.CompletedTask;
     }
 
+    private static void Scroll(ViewHost host, double offset)
+    {
+        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible)!.Offset = new Vector(0, offset);
+        host.Pump();
+    }
+
     private static void ScrollToTop(ViewHost host)
     {
         host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible)!.Offset = default;
@@ -241,7 +273,7 @@ internal static class RuleFieldsPictures
         var refs = PushedRefs.FromRefs([new PushedRef("refs/heads/main", _commit + new string('0', 33), "refs/heads/main", new string('0', 40))]);
         shell.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
         var staged = new[] { "src/Billing/PaymentGateway.cs", "src/Billing/Ledger.cs", "src/Orders/OrderLine.cs", "tests/Billing/PaymentGatewayTests.cs" };
-        shell.Review.StagedNow = _ => StagedAnswer.Of(staged, 2, true, _commit);
+        shell.Review.StagedNow = _ => StagedAnswer.Of(staged, 2, true, _commit, sizes: [new StagedFileSize(staged[0], 31), new StagedFileSize(staged[1], 14), new StagedFileSize(staged[2], 9), new StagedFileSize(staged[3], 9)]);
         shell.Review.Result = Findings;
         var window = new MainWindow
         {
@@ -254,6 +286,7 @@ internal static class RuleFieldsPictures
         var review = shell.Model.Review;
         review.EditorName = "Visual Studio Code";
         shell.Model.ShowReview();
+        review.ShowRulesLine(new RulesOn(4, 3));
 
         // the staged changes: files staged and not reviewed yet, then the review
         review.SelectedChoice = review.Choices[1];
@@ -269,12 +302,26 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"review-staged-{theme}-1440.png");
         window.Height = 900;
 
+        // the copy on disk has moved on since the files were staged; then the file is gone
+        var stagedFinding = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
+        File.WriteAllText(path, "// a note\n// another\n" + reviewed);
+        stagedFinding.IsOpen = false;
+        stagedFinding.IsOpen = true;
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"review-staged-moved-{theme}-1440.png");
+        File.Delete(path);
+        stagedFinding.IsOpen = false;
+        stagedFinding.IsOpen = true;
+        host.Save(folder, $"review-staged-gone-{theme}-1440.png");
+        File.WriteAllText(path, reviewed);
+
         // nothing is staged
-        shell.Review.StagedNow = _ => StagedAnswer.Of([], 5, false, _commit);
+        var changed = new[] { new UnstagedFile("src/Billing/PaymentGateway.cs", false), new UnstagedFile("src/Billing/InvoiceTotals.cs", false), new UnstagedFile("src/Billing/RefundPolicy.cs", true), new UnstagedFile("src/Payments/CardCharge.cs", false), new UnstagedFile("tests/Billing/InvoiceTotalsTests.cs", false) };
+        shell.Review.StagedNow = _ => StagedAnswer.Of([], 5, false, _commit, unstagedFiles: changed);
         review.SelectedChoice = review.Choices[0];
         review.SelectedChoice = review.Choices[1];
         using var empty = new ShellHost(_rule);
-        empty.Review.StagedNow = _ => StagedAnswer.Of([], 5, false, _commit);
+        empty.Review.StagedNow = _ => StagedAnswer.Of([], 5, false, _commit, unstagedFiles: changed);
         window.DataContext = empty.Model;
         empty.Model.ShowReview();
         empty.Model.Review.SelectedChoice = empty.Model.Review.Choices[1];

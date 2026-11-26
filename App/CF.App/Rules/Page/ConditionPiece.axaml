@@ -35,7 +35,7 @@
       <Panel IsVisible="{Binding IsNotEmpty}">
         <Button Name="ComparisonButton" Classes="token end comparison" Classes.where="{Binding IsWhereClause}"
                 Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding IsInvalid}"
-                Classes.open="{Binding ComparisonPicker.IsOpen}" Command="{Binding ChooseComparisonCommand}"
+                Classes.open="{Binding ComparisonPicker.IsOpen}" IsEnabled="{Binding CanEditComparison}" Command="{Binding ChooseComparisonCommand}"
                 ToolTip.Tip="Comparison and value" AutomationProperties.Name="{Binding ComparisonSpokenName}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Classes="comparison-word" Theme="{StaticResource type-token}" Text="{Binding ComparisonWord}"/>

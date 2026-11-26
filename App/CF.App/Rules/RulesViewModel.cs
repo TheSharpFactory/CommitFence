@@ -634,7 +634,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private static List<ConditionDraft> DraftsOf(IReadOnlyList<RuleCondition> conditions)
     {
-        return conditions.Select(condition => new ConditionDraft(condition.PropertyName, condition.ExpectedValues.Select(value => value.ToString()).ToList(), condition.Comparison == Comparison.IsOneOf)).ToList();
+        return conditions.Select(condition => new ConditionDraft(condition.PropertyName, condition.ExpectedValues.Select(value => value.ToString()).ToList(), condition.Comparison, condition.IsList)).ToList();
     }
 
     private void AddAt(RuleDraft draft, string? afterRuleId)

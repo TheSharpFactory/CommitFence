@@ -404,7 +404,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     public void AddCondition()
     {
-        var condition = new ConditionViewModel(this, ClauseKind.Where, null, false, new List<string>());
+        var condition = new ConditionViewModel(this, ClauseKind.Where, null, Comparison.Is, new List<string>());
         WhereFlow.Insert(WhereFlow.Count - 1, condition);
         RefreshPositions();
         EditMade();
@@ -598,7 +598,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private static string ConditionSignature(RuleCondition condition)
     {
-        return $"{condition.PropertyName}|{condition.Comparison == Comparison.IsOneOf}|{string.Join(",", condition.ExpectedValues.Select(value => value.ToString()))}";
+        return $"{condition.PropertyName}|{condition.Comparison}|{condition.IsList}|{string.Join(",", condition.ExpectedValues.Select(value => value.ToString()))}";
     }
 
     private static List<string> ValuesOf(RuleCondition condition)
@@ -628,7 +628,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         SetEffectFrom(source.Enabled, source.Severity);
         WhereFlow.Clear();
         foreach(var condition in source.Where)
-            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison == Comparison.IsOneOf, ValuesOf(condition)));
+            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison, ValuesOf(condition), condition.IsList));
 
         WhereFlow.Add(_addItem);
         RequireFlow.Clear();
@@ -652,7 +652,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         SetEffectFrom(true, Severity.Block);
         _loading = true;
         WhereFlow.Add(_addItem);
-        RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, false, new List<string>()));
+        RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
         _loading = false;
         RefreshPositions();
         IsDirty = true;
@@ -668,7 +668,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         IsForbid = rule.Forbid;
         WhereFlow.Clear();
         foreach(var condition in rule.Where)
-            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison == Comparison.IsOneOf, ValuesOf(condition)));
+            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison, ValuesOf(condition), condition.IsList));
 
         WhereFlow.Add(_addItem);
         RequireFlow.Clear();
@@ -690,10 +690,10 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void FillRequire(RuleDefinition rule)
     {
         foreach(var condition in rule.Require)
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, condition.PropertyName, condition.Comparison == Comparison.IsOneOf, ValuesOf(condition)));
+            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, condition.PropertyName, condition.Comparison, ValuesOf(condition), condition.IsList));
 
         if(RequireFlow.Count == 0)
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, false, new List<string>()));
+            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
     }
 
     private void SetEffectFrom(bool enabled, Severity severity)
@@ -802,7 +802,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         IsForbid = forbid;
         RequireFlow.Clear();
         if(!forbid)
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, false, new List<string>()));
+            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
 
         RefreshPositions();
         EditMade();

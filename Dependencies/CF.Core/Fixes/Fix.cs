@@ -60,6 +60,9 @@ public sealed class Fix
         var inRun = false;
         foreach(var line in Patch.Split('\n'))
         {
+            if(line.StartsWith('\\'))
+                continue;
+
             if(line.StartsWith("@@ ", StringComparison.Ordinal))
             {
                 inHunk = true;

@@ -9,6 +9,8 @@ using CF.App.Tests.Support;
 using CF.Cli.Commands;
 using CF.Core.Changes;
 using CF.Core.Findings;
+using CF.Core.Fixes;
+using CF.Core.Ports;
 using CF.Core.Review;
 using Xunit;
 
@@ -143,5 +145,25 @@ public sealed class FixReviewTests
 
         review.ClearRuleCommand.Execute(null);
         Assert.Equal("1 blocking, 3 warning, 1 fixed", Assert.Single(review.FileGroups).SpokenCounts);
+    }
+
+    [Fact]
+    public void EndOfFileReplacementCountsAsOnePlace()
+    {
+        const string patch = """
+            @@ -1 +1 @@
+            -class OldName {}
+            \ No newline at end of file
+            +class NewName {}
+            """;
+        var fix = new Fix(new RepositoryLocation("sample", "sample/.git"), FixReviewFixture.Source, "IDE0055",
+            "class OldName {}"u8.ToArray(), "class NewName {}\n"u8.ToArray(), patch);
+        var finding = Samples.Finding(fix.File, 1, fix.RuleId, Severity.Warn);
+
+        var difference = FixDiff.Read(fix, finding, [finding], isFolderReview: true);
+
+        Assert.Equal(2, difference.Count);
+        Assert.Equal("This finding", Assert.Single(difference, line => line.HasPlaceLabel).PlaceLabel);
+        Assert.Equal("The fix formats the whitespace of this whole file: 1 place (+1 −1).", fix.DescribeReach(folderReview: true));
     }
 }

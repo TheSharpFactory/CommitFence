@@ -139,9 +139,24 @@ internal sealed partial class FindingViewModel
         get { return CopyState == SourceCopyState.Found; }
     }
 
-    public bool TagIsOther
+    public bool TagIsGone
     {
-        get { return !TagIsSame && !TagIsMoved; }
+        get { return CopyState == SourceCopyState.Gone; }
+    }
+
+    public bool TagIsLost
+    {
+        get { return CopyState == SourceCopyState.Lost; }
+    }
+
+    public bool TagIsAmbiguous
+    {
+        get { return CopyState == SourceCopyState.Ambiguous; }
+    }
+
+    public bool TagIsNotCompared
+    {
+        get { return CopyState is SourceCopyState.NotCompared; }
     }
 
     /// <summary>
@@ -278,7 +293,7 @@ internal sealed partial class FindingViewModel
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File!.Replace('/', Path.DirectorySeparatorChar));
         _copy = SourceCopy.Compare(_content, path, _finding.Line!.Value);
         BuildLines();
-        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsOther), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
+        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsGone), nameof(TagIsLost), nameof(TagIsAmbiguous), nameof(TagIsNotCompared), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
             OnPropertyChanged(name);
 
         OpenSourceCommand.NotifyCanExecuteChanged();

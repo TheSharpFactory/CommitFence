@@ -370,7 +370,7 @@
             </Grid>
 
             <Grid Classes="clause" ColumnDefinitions="90,12,*">
-              <Panel HorizontalAlignment="Right" Margin="-8,0,-6,0">
+              <Panel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-8,0,-6,0">
                 <Button Name="KindButton" Classes="kw" Classes.open="{Binding KindPicker.IsOpen}" Command="{Binding OpenKindCommand}"
                         ToolTip.Tip="Require or forbid" AutomationProperties.Name="{Binding KindSpokenName}">
                   <StackPanel Orientation="Horizontal" Spacing="5">

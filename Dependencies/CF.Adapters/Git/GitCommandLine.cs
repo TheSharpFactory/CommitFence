@@ -291,6 +291,14 @@ public sealed class GitCommandLine : IGit, IDoctorGit
         return new BranchUpstream(remote, merge);
     }
 
+    /// <inheritdoc />
+    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    {
+        return ReadConfig(repository, $"branch.{branch}.pushRemote")
+            ?? ReadConfig(repository, "remote.pushDefault")
+            ?? ReadConfig(repository, $"branch.{branch}.remote");
+    }
+
     private string? ReadConfig(RepositoryLocation repository, string key)
     {
         var result = _git.Run(repository, new List<string> { "config", "--get", key });

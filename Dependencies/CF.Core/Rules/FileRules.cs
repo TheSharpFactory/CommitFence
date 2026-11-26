@@ -1,7 +1,6 @@
 using CF.Core.Code;
-using CF.Core.Rules;
 
-namespace CF.Core.Services;
+namespace CF.Core.Rules;
 
 /// <summary>
 /// Asks the languages for the rules that the repository's own files set, for the repository that holds a settings file.

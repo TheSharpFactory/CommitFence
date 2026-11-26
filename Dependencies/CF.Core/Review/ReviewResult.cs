@@ -71,6 +71,29 @@ public sealed class ReviewResult
         return trees.Count == 1 ? trees[0] : null;
     }
 
+    internal IReadOnlyDictionary<Finding, ReviewedRule> ReviewedRules { get; set; } = new Dictionary<Finding, ReviewedRule>();
+
+    internal IReadOnlyDictionary<Finding, string?> ReportedTrees { get; init; } = new Dictionary<Finding, string?>();
+
+    internal IReadOnlyDictionary<(string? Tree, string Path), string> ReviewedSources { get; init; } = new Dictionary<(string? Tree, string Path), string>();
+
+    /// <summary>Gets the definition used for this finding, when one was available.</summary>
+    public ReviewedRule? RuleOf(Finding finding)
+    {
+        return ReviewedRules.GetValueOrDefault(finding);
+    }
+
+    /// <summary>Gets the source from the tree that supplied this finding.</summary>
+    public string? SourceOf(Finding finding)
+    {
+        if(finding.File == null)
+            return null;
+
+        return ReportedTrees.TryGetValue(finding, out var tree)
+            ? ReviewedSources.GetValueOrDefault((tree, finding.File))
+            : Sources.GetValueOrDefault(finding.File);
+    }
+
     /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>
     public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = [];
 
@@ -98,8 +121,7 @@ public sealed class ReviewResult
     public TimeSpan Duration { get; }
 
     /// <summary>
-    /// The text of each file that has a finding, as the reviewed tree held it (never the working folder), by the
-    /// path a finding names. It is empty for a review that read no tree.
+    /// Source text supplied by path for a result constructed without tree data. Use <see cref="SourceOf" /> for a finding.
     /// </summary>
     public IReadOnlyDictionary<string, string> Sources { get; }
 

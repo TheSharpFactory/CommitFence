@@ -27,7 +27,9 @@ internal sealed class ReviewRun
 
     public string? Tree { get; set; }
 
-    private readonly Dictionary<string, string> _sources = new Dictionary<string, string>(StringComparer.Ordinal);
+    private readonly Dictionary<(string? Tree, string Path), string> _sources = new();
+    private readonly Dictionary<Finding, string?> _reportedTrees = new();
+    private readonly Dictionary<Finding, ReviewedRule> _rules = new();
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
     private readonly Dictionary<FindingKey, int> _findingPositions = new Dictionary<FindingKey, int>();
     private readonly HashSet<CoverageKey> _coverageKeys = new HashSet<CoverageKey>();
@@ -84,15 +86,27 @@ internal sealed class ReviewRun
         return new StructureJudgment(endedAt, folder, breaches);
     }
 
-    public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>>? readSource = null)
+    public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>>? readSource = null,
+        IReadOnlyList<RuleDefinition>? activeRules = null, Func<IReadOnlyList<FileRule>>? readFileRules = null)
     {
+        IReadOnlyList<FileRule>? fileRules = null;
         foreach(var finding in _pending)
         {
             var exempted = _exemptions.Match(finding, readSource);
             if(exempted != null)
                 _exempted.Add(exempted);
-            else
-                AddUnderStrictness(finding, strictness);
+            else if(AddUnderStrictness(finding, strictness) is { } judged)
+            {
+                var teamRule = finding.Source == FindingSource.CodeRule
+                    ? activeRules?.FirstOrDefault(rule => rule.Id == finding.RuleId) : null;
+                if(finding.Source == FindingSource.EditorConfig && fileRules == null)
+                    fileRules = readFileRules?.Invoke() ?? [];
+
+                var fileRule = finding.Source == FindingSource.EditorConfig
+                    ? fileRules?.FirstOrDefault(rule => string.Equals(rule.Id, finding.RuleId, StringComparison.OrdinalIgnoreCase)) : null;
+                if(teamRule != null || fileRule != null)
+                    _rules[judged] = new ReviewedRule(teamRule, fileRule);
+            }
         }
 
         _pending.Clear();
@@ -100,21 +114,32 @@ internal sealed class ReviewRun
         _exemptions.Clear();
     }
 
-    private void AddUnderStrictness(Finding finding, Strictness strictness)
+    private Finding? AddUnderStrictness(Finding finding, Strictness strictness)
     {
         var effect = StrictnessEffect(finding, strictness);
         if(effect == null)
-            return;
+            return null;
 
         var judged = effect == finding.Severity ? finding : finding.WithSeverity(effect.Value);
         var key = KeyOf(finding);
-        if(_findingPositions.TryAdd(key, _findings.Count))
-            _findings.Add(judged);
-        else if(judged.Severity == Severity.Block && _findings[_findingPositions[key]].Severity == Severity.Warn)
-            _findings[_findingPositions[key]] = judged;
-
         if(Tree != null && finding.Source == FindingSource.EditorConfig)
             RememberTree(key, Tree);
+
+        if(_findingPositions.TryAdd(key, _findings.Count))
+            _findings.Add(judged);
+        else
+        {
+            var previous = _findings[_findingPositions[key]];
+            if(judged.Severity != Severity.Block || previous.Severity == Severity.Block)
+                return null;
+
+            _reportedTrees.Remove(previous);
+            _rules.Remove(previous);
+            _findings[_findingPositions[key]] = judged;
+        }
+
+        _reportedTrees[judged] = Tree;
+        return judged;
     }
 
     private void RememberTree(FindingKey key, string tree)
@@ -160,7 +185,7 @@ internal sealed class ReviewRun
 
     public void RememberSource(ILanguage language, CodeFile file, IReadOnlyList<LineRange>? changedLines)
     {
-        _sources[file.Path] = file.Content;
+        _sources[(Tree, file.Path)] = file.Content;
         AddFindings(_exemptions.Remember(language, file, changedLines));
     }
 
@@ -198,9 +223,18 @@ internal sealed class ReviewRun
     {
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
-        var sources = _sources.Where(source => _findings.Any(finding => string.Equals(finding.File, source.Key, StringComparison.Ordinal))).ToDictionary(source => source.Key, source => source.Value, StringComparer.Ordinal);
-        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration, sources)
+        var sources = new Dictionary<(string? Tree, string Path), string>();
+        foreach(var finding in _findings)
         {
+            if(finding.File != null && _sources.TryGetValue((_reportedTrees[finding], finding.File), out var text))
+                sources[(_reportedTrees[finding], finding.File)] = text;
+        }
+
+        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration)
+        {
+            ReviewedRules = _rules,
+            ReportedTrees = _reportedTrees,
+            ReviewedSources = sources,
             StructureJudgment = judgment,
             LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted,

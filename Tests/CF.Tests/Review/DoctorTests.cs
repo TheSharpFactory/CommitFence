@@ -25,6 +25,7 @@ public sealed class DoctorTests
     private static readonly SystemFileSystem _files = new SystemFileSystem();
 
     [Theory]
+    [InlineData("#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\" || exit $?\n", DoctorOutcome.Passes, "Line 2 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
     [InlineData(_first, DoctorOutcome.Passes, "Line 2 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
     [InlineData(_late, DoctorOutcome.Fails, _lateFound, 4)]
     [InlineData(_firstCommand, DoctorOutcome.Fails, "It runs on line 2 of .git/hooks/pre-push. Line 1, printf '%s' example, runs before it and may read the push's ref lines.", 2)]

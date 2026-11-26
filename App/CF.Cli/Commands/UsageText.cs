@@ -1,3 +1,5 @@
+using CF.Core.Setup;
+
 namespace CF.Cli.Commands;
 
 /// <summary>
@@ -38,12 +40,14 @@ internal static class UsageText
         "  commitfence rules remove <id>",
         "  commitfence rules try <id> [<file>]    (standard input without a file)",
         "  commitfence review --files <path>...",
-        "  commitfence fix <rule> <file> [--apply] [[--push] [--head <ref>] | --staged | --base <revision> [--head <revision>] | --all [<target>]] [--settings <path>]",
+        "  commitfence fix <rule> <file> [--apply] [[--push] [--head <branch>] | --staged | --base <revision> [--head <revision>] | --all [<target>]] [--settings <path>]",
         "  commitfence review --staged",
         "  commitfence review --hook pre-push <remote name> <remote url>",
         "  commitfence review --push    (what a push of the current branch would send, as the pre-push hook is told)",
         "  commitfence review --base <revision> [--head <revision>]",
         "  commitfence review --all [<folder or project file>]",
+        "Put this first in the pre-push hook:",
+        "  " + HookLine.PrePush,
         "rules list and rules show also cover the rules that .editorconfig sets; the product never changes that file.",
         "Every rules command takes [--settings <path>]; review takes [--settings <path>] and [--format text|prompt]    (prompt prints what was found as text to hand to an AI coding agent)."
     };

@@ -40,4 +40,10 @@ public sealed class ReviewService : IReviewService
     {
         return _pushScope.Find(folder);
     }
+
+    /// <inheritdoc />
+    public PushScopeAnswer FindPushScope(string folder, string branch)
+    {
+        return _pushScope.Find(folder, branch);
+    }
 }

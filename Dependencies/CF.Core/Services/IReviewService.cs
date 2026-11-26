@@ -33,4 +33,7 @@ public interface IReviewService
     /// Finds what a push of the folder's current branch would send, or the plain reason there is none.
     /// </summary>
     PushScopeAnswer FindPushScope(string folder);
+
+    /// <summary>Finds what a push of the named local branch would send, without checking it out.</summary>
+    PushScopeAnswer FindPushScope(string folder, string branch);
 }

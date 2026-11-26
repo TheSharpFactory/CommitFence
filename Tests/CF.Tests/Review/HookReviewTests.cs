@@ -46,6 +46,31 @@ public sealed class HookReviewTests
         }
     }
 
+    [Fact]
+    public void PromptUsesEachTreesRuleAndSourceForTheSameFile()
+    {
+        using var harness = new ReviewHarness();
+        const string path = "src/Core.cs";
+        var firstRule = ReviewSources.Team010.Replace("No braces", "First rule: no braces", StringComparison.Ordinal);
+        var secondRule = ReviewSources.Team010.Replace("No braces", "Second rule: no braces", StringComparison.Ordinal);
+        var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
+        var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
+        harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010) });
+        harness.Fake.AddCommit("first", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(firstRule), [path] = firstSource }, "old");
+        harness.Fake.AddCommit("second", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(secondRule), [path] = secondSource }, "old");
+
+        var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal));
+
+        Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
+        var blocks = outcome.Output.Split("2 of 2", StringSplitOptions.None);
+        Assert.Equal(2, blocks.Length);
+        Assert.Contains("TEAM010: First rule: no braces", blocks[0], StringComparison.Ordinal);
+        Assert.Contains("x > 1", blocks[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("x > 2", blocks[0], StringComparison.Ordinal);
+        Assert.Contains("TEAM010: Second rule: no braces", blocks[1], StringComparison.Ordinal);
+        Assert.Contains("x > 2", blocks[1], StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("KnownUpToDate")]
     [InlineData("UnpublishedLocalCommits")]

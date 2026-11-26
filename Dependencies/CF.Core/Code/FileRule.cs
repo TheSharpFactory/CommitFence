@@ -7,6 +7,9 @@ namespace CF.Core.Code;
 /// </summary>
 public sealed class FileRule
 {
+    /// <summary>Explains the status of a diagnostic with no known analyzer.</summary>
+    public const string UnknownIdReason = "No analyzer CommitFence knows of reports this ID, so nothing may check it. Check the spelling.";
+
     /// <summary>
     /// Creates a rule of a file.
     /// </summary>
@@ -122,7 +125,7 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.State ?? FileRuleState.OwnDefault;
+            return ListedPlace?.State == FileRuleState.NotKnown ? FileRuleState.NotKnown : Main?.State ?? FileRuleState.OwnDefault;
         }
     }
 

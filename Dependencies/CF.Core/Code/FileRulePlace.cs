@@ -34,6 +34,7 @@ public sealed record FileRulePlace(string Pattern, string Setting, FileRuleState
                 FileRuleState.Off => "Off",
                 FileRuleState.OwnDefault => "default",
                 FileRuleState.NotUnderstood => "not understood",
+                FileRuleState.NotKnown => "not known",
                 _ => throw new ArgumentOutOfRangeException(nameof(State))
             };
         }

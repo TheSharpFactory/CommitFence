@@ -52,7 +52,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return Rule.Main == null;
+            return Rule.Main == null && Rule.State != FileRuleState.NotKnown;
         }
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return Rule.Main != null && (Rule.State == FileRuleState.OwnDefault || Rule.State == FileRuleState.NotUnderstood);
+            return Rule.State == FileRuleState.NotKnown || (!IsUnset && Rule.State is FileRuleState.OwnDefault or FileRuleState.NotUnderstood);
         }
     }
 
@@ -153,7 +153,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return Rule.State == FileRuleState.OwnDefault ? "default" : "not understood";
+            return Rule.ListedPlace?.Effect ?? string.Empty;
         }
     }
 
@@ -221,6 +221,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
+            if(Rule.State == FileRuleState.NotKnown)
+                return FileRule.UnknownIdReason;
+
             return Rule.State == FileRuleState.OwnDefault
                 ? $"{_fileName} sets this rule to default, on line {Rule.Line}: the rule's own default applies, and what it does to a push is not known here."
                 : $"{_fileName} sets this rule to '{Rule.Setting}', on line {Rule.Line}, and the build does not understand that word, so it has no effect the product can state.";
@@ -251,6 +254,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         get
         {
             var title = Rule.Title == null ? string.Empty : $", {Rule.Title}";
+            if(Rule.State == FileRuleState.NotKnown)
+                return $"{Id}{title}. {StateWord}. {FileRule.UnknownIdReason}";
+
             if(IsUnset)
                 return $"{Id}{title}. From {_fileName}, on and off set in the file. Not set for all {Rule.Language} files.";
 

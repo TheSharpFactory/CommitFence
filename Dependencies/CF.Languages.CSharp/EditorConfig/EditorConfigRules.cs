@@ -98,7 +98,14 @@ internal sealed class EditorConfigRules : IRepositoryRules
         }
 
         var named = primary ?? settings.First();
-        var title = titles.Find(named.Id) ?? CommentTitle.From(named.TrailingComment) ?? CommentTitle.From(named.CommentAbove);
+        var analyzerTitle = titles.Find(named.Id);
+        var title = analyzerTitle ?? CommentTitle.From(named.TrailingComment) ?? CommentTitle.From(named.CommentAbove);
+        if(analyzerTitle == null)
+        {
+            main = main == null ? null : main with { State = FileRuleState.NotKnown };
+            exceptions = exceptions.Select(place => place with { State = FileRuleState.NotKnown }).ToList();
+        }
+
         return new FileRule(named.Id, title, _fileName, "C#", main, exceptions);
     }
 

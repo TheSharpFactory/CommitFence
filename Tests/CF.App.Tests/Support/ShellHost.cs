@@ -23,6 +23,7 @@ internal sealed class ShellHost : IDisposable
         if(fileRules != null)
             Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", fileRules, new List<string>()) };
 
+        Review.UseRules(Rules, RepositoryPath);
         Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, null!, new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)), Updater, Record, Doctor, SettingsService, Structure, Languages, Machine, Exemptions, Stats, fixes);
         Model = new MainWindowViewModel(Services, RepositoryPath, Samples.InstallFolder);
     }

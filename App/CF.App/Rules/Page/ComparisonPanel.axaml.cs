@@ -150,10 +150,13 @@ internal sealed partial class ComparisonPanel : UserControl
         else if(Model?.ShowsField == true && Field.IsKeyboardFocusWithin)
             Model.Step(-step);
         else
-        {
-            Model?.MoveHighlight(step);
-            PickerHighlight.Reveal(this);
-        }
+            MoveHighlightInView(step);
+    }
+
+    private void MoveHighlightInView(int step)
+    {
+        Model?.MoveHighlight(step);
+        PickerHighlight.Reveal(this);
     }
 
     private void KeepOrChoose()

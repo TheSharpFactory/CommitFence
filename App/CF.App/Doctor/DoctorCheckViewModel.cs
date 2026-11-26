@@ -318,7 +318,9 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
                 lines.AddRange(HookDisplayRows.For(line, text[..prefixLength]).Select(row => AddedLine(row, fragment: true)));
             }
             else
+            {
                 lines.Add(AddedLine(line, fragment: true));
+            }
         }
 
         return lines;

@@ -749,12 +749,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private static VerdictViewModel StagedBlank(StagedAnswer answer)
     {
         if(answer.Reason.Length > 0)
+        {
             return new VerdictViewModel(VerdictKind.StagedUnreadable, "Staged changes cannot be read", string.Empty, new List<CountPieceViewModel>(), new List<FactViewModel>())
             {
                 ShowsTryAgain = true,
                 ProblemFirst = answer.Reason.TrimEnd().EndsWith('.') ? answer.Reason.TrimEnd() : answer.Reason.TrimEnd() + ".",
                 ProblemRest = "Try again; if it fails again, Doctor checks git on this machine."
             };
+        }
 
         var commitFact = answer.HasCommit ? new FactViewModel("commit", "On top of commit ", answer.HeadCommit) : new FactViewModel("commit", "For the first commit");
         if(answer.NothingStaged)

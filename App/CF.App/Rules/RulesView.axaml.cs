@@ -392,7 +392,7 @@ internal sealed partial class RulesView : UserControl
             Dispatcher.UIThread.Post(() => open.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
     }
 
-    private Button? SetupLineButton()
+    private BusyButton? SetupLineButton()
     {
         return Rows.GetVisualDescendants().OfType<BusyButton>().FirstOrDefault(button => button.IsEffectivelyVisible && IsInView(button));
     }

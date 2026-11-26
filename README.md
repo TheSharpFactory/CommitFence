@@ -103,7 +103,7 @@ with how to fix it.
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence review ... --format sarif` | Prints what was found as a SARIF 2.1.0 log, in place of the usual report, for build servers and code scanning |
-| `commitfence review ... --output <file>` | Writes the report of the chosen `--format` to the file and keeps the plain text on the console |
+| `commitfence review ... --output <file>` | Writes the report of the chosen `--format` to the file and keeps the plain text on the console. If the file cannot be written the reason is printed, and a review that would have passed exits 3 |
 | `commitfence update [--check]` | Installs the newest release; `--check` only says whether there is one |
 | `commitfence --version`, `--help` | The version and the usage |
 
@@ -111,15 +111,25 @@ with how to fix it.
 2 the review could not be completed, 3 wrong settings or a wrong command.
 
 In a GitHub Actions job, write the SARIF log and upload it, even when the review blocks, so the findings show on the pull
-request's lines; the job still fails from the review's exit code:
+request's lines; the job still fails from the review's exit code. The job needs the whole history, so that `origin/main`
+is there, and the permission to upload:
 
 ```yaml
-- run: commitfence review --base origin/main --head HEAD --format sarif --output commitfence.sarif
-- uses: github/codeql-action/upload-sarif@v3
-  if: always()
-  with:
-    sarif_file: commitfence.sarif
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - run: commitfence review --base origin/main --head HEAD --format sarif --output commitfence.sarif
+  - uses: github/codeql-action/upload-sarif@v3
+    if: always()
+    with:
+      sarif_file: commitfence.sarif
 ```
+
+Upload the report from the same revision the review read: the one that was checked out, which the report names.
 
 ## What a rule is
 

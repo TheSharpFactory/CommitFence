@@ -42,29 +42,43 @@ public sealed class Fix
     /// <summary>Explains the size and reach of the fix in a push or folder review.</summary>
     public string DescribeReach(bool folderReview)
     {
-        var (hunks, added, removed) = CountPatch();
-        var size = string.Create(CultureInfo.InvariantCulture, $"{hunks} {(hunks == 1 ? "place" : "places")} (+{added} −{removed})");
+        var (places, added, removed) = CountPatch();
+        var size = string.Create(CultureInfo.InvariantCulture, $"{places} {(places == 1 ? "place" : "places")} (+{added} −{removed})");
         var reach = RuleId == "IDE0055"
             ? $"The fix formats the whitespace of this whole file: {size}"
             : $"The fix changes {size}, every {RuleId} in this file";
         return reach + (folderReview ? "." : ", also lines this push did not change.");
     }
 
-    private (int Hunks, int Added, int Removed) CountPatch()
+    // a place is a run of changed lines: git joins changes a few lines apart into one hunk, but a reader sees two
+    private (int Places, int Added, int Removed) CountPatch()
     {
-        var hunks = 0;
+        var places = 0;
         var added = 0;
         var removed = 0;
+        var inHunk = false;
+        var inRun = false;
         foreach(var line in Patch.Split('\n'))
         {
             if(line.StartsWith("@@ ", StringComparison.Ordinal))
-                hunks++;
-            else if(hunks != 0 && line.StartsWith('+'))
+            {
+                inHunk = true;
+                inRun = false;
+                continue;
+            }
+
+            var isChange = inHunk && (line.StartsWith('+') || line.StartsWith('-'));
+            if(isChange && !inRun)
+                places++;
+
+            if(isChange && line.StartsWith('+'))
                 added++;
-            else if(hunks != 0 && line.StartsWith('-'))
+            else if(isChange)
                 removed++;
+
+            inRun = isChange;
         }
 
-        return (hunks, added, removed);
+        return (places, added, removed);
     }
 }

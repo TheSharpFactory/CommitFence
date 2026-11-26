@@ -435,7 +435,10 @@ public sealed class ScreenshotTests
         await failed.Preparation!;
         File.AppendAllText(fixture.PathToSource, "// Changed outside the review.");
         await failed.ApplyFixCommand.ExecuteAsync(null);
-        Assert.True(failed.HasFixProblem);
+        Assert.True(failed.HasFixNotice);
+        Assert.True(failed.IsExcerptStale);
+        Assert.True(failed.HasCode);
+        Assert.Equal("Nothing was written to your file: it changed after the review.", failed.FixNoticeText);
         Assert.False(failed.OffersFix);
         host.Save(folder, $"review-fix-failed-{theme}-1440.png");
         window.Height = 900;

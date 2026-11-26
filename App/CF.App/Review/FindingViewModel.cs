@@ -44,12 +44,12 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     public partial string? PreparationProblem { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFixProblem), nameof(OffersFix))]
+    [NotifyPropertyChangedFor(nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsNoFix))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
-    public partial string? FixProblem { get; private set; }
+    public partial FixApplied? ApplyFailure { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(HasPreparationProblem))]
+    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(HasPreparationProblem), nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial bool FileChanged { get; private set; }
 
@@ -60,7 +60,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool HasFix
     {
-        get { return Preview != null && !FileChanged && !IsFixed; }
+        get { return Preview != null && !IsExcerptStale && !IsFixed; }
     }
 
     public bool HasDiff
@@ -75,12 +75,12 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool OffersFix
     {
-        get { return HasFix && !HasFixProblem; }
+        get { return HasFix && ApplyFailure == null; }
     }
 
     public bool ShowsNoFix
     {
-        get { return !IsPreparing && !HasFix && !HasPreparationProblem && !FileChanged && !IsFixed; }
+        get { return !IsPreparing && !HasFix && !HasPreparationProblem && !HasFixNotice && !IsFixed; }
     }
 
     public bool HasPreparationProblem
@@ -88,9 +88,29 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get { return PreparationProblem != null && !FileChanged; }
     }
 
-    public bool HasFixProblem
+    public bool IsExcerptStale
     {
-        get { return FixProblem != null; }
+        get { return FileChanged || ApplyFailure?.FileChanged == true; }
+    }
+
+    public bool HasFixNotice
+    {
+        get { return FileChanged || ApplyFailure != null; }
+    }
+
+    public string FixNoticeText
+    {
+        get
+        {
+            if(FileChanged)
+                return "A fix changed this file after the review, so this one cannot be fixed until you review again. Nothing else was written.";
+
+            if(ApplyFailure?.FileChanged == true)
+                return "Nothing was written to your file: it changed after the review.";
+
+            var reason = ApplyFailure?.Reason?.Trim().TrimEnd('.');
+            return reason == null ? string.Empty : $"Nothing was written to your file: {reason}.";
+        }
     }
 
     public string ReachText
@@ -331,6 +351,11 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
+    public bool HasOpenActions
+    {
+        get { return HasSetting || CanOpenRule; }
+    }
+
     public string SpokenName
     {
         get
@@ -392,13 +417,13 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         if(applied.Succeeded)
             FixFinished?.Invoke(this, preview);
         else if(!IsFixed && !FileChanged)
-            FixProblem = applied.Reason;
+            ApplyFailure = applied;
     }
 
     public void FileWasFixed(bool ruleFixed)
     {
         IsPreparing = false;
-        FixProblem = null;
+        ApplyFailure = null;
         if(!ruleFixed)
         {
             FileChanged = true;

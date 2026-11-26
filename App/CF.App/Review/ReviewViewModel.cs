@@ -57,6 +57,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
     public partial VerdictViewModel Verdict { get; set; }
 
+    private int _fixedFindings;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAppliedFixes), nameof(AppliedFixesText))]
     public partial int AppliedFixes { get; private set; }
@@ -70,9 +72,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
+            var findings = _fixedFindings == 1 ? "finding" : "findings";
             return AppliedFixes == 1
-                ? "1 fix applied to your files. It is not committed yet: review again to update this verdict."
-                : string.Create(CultureInfo.InvariantCulture, $"{AppliedFixes} fixes applied to your files. They are not committed yet: review again to update this verdict.");
+                ? string.Create(CultureInfo.InvariantCulture, $"1 fix applied to your files, covering {_fixedFindings} {findings}. It is not committed yet: review again to update this verdict.")
+                : string.Create(CultureInfo.InvariantCulture, $"{AppliedFixes} fixes applied to your files, covering {_fixedFindings} {findings}. They are not committed yet: review again to update this verdict.");
         }
     }
 
@@ -696,6 +699,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
 
         _running = true;
+        _fixedFindings = 0;
         AppliedFixes = 0;
         _generation++;
         IsBusy = true;
@@ -1082,8 +1086,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             group.PropertyChanged += (_, e) =>
             {
+                if(e.PropertyName != nameof(FileGroupViewModel.IsOpen))
+                    return;
+
                 UpdateOpenAllText();
-                if(e.PropertyName == nameof(FileGroupViewModel.IsOpen) && !_itemsPaused)
+                if(!_itemsPaused)
                     SyncItems();
             };
         }
@@ -1095,11 +1102,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<string, RuleInfo> rules, string? onlyRule, bool isFolder)
     {
         var groups = new List<FileGroupViewModel>();
+        var session = _fixSessions.GetOrCreateValue(result);
         var findings = onlyRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == onlyRule).ToList();
         foreach(var byFile in findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
             var models = byFile.Select(finding => FindingModel(result, finding, rules[finding.RuleId], isFolder)).ToList();
-            groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
+            groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen) { FixedCount = session.FixedCountFor(byFile.Key) });
         }
 
         return groups.OrderByDescending(group => group.Total).ThenBy(group => group.Path, StringComparer.Ordinal).ToList();
@@ -1125,10 +1133,16 @@ internal sealed partial class ReviewViewModel : ObservableObject
         session.UpdateFinding(finding, model);
         model.FixFinished += (completed, fix) =>
         {
-            session.RecordFix(fix);
+            var covered = session.RecordFix(fix, result.Findings);
+            if(!ReferenceEquals(_result, result) || _running)
+                return;
+
+            _fixedFindings += covered;
             AppliedFixes++;
-            if(ReferenceEquals(_result, result) && !_running)
-                FocusNextFinding(completed);
+            foreach(var group in FileGroups)
+                group.FixedCount = session.FixedCountFor(group.Path);
+
+            FocusNextFinding(completed);
         };
         model.IsOpen = _startsOpen && finding.Severity == Severity.Block && !model.IsFixed;
         return model;

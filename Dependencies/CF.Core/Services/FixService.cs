@@ -41,7 +41,7 @@ public sealed class FixService(IReadOnlyList<ILanguage> languages, ISnapshotStor
             using var held = reviewLock.Acquire(fix.Repository);
             var folder = fix.Repository.WorkFolder;
             if(!TryFileIn(folder, fix.File, out var path) || !Matches(path, fix.Before))
-                return new FixApplied(_changedFile);
+                return new FixApplied(_changedFile) { FileChanged = true };
 
             return Replace(fix, path);
         }
@@ -118,7 +118,7 @@ public sealed class FixService(IReadOnlyList<ILanguage> languages, ISnapshotStor
         try
         {
             if(!TryFileIn(fix.Repository.WorkFolder, fix.File, out _) || !Matches(path, fix.Before))
-                return new FixApplied(_changedFile);
+                return new FixApplied(_changedFile) { FileChanged = true };
 
             files.ReplaceFile(temporaryPath, path);
             return new FixApplied();

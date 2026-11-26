@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -11,6 +12,10 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
     public partial bool IsOpen { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFixedFindings), nameof(FixedText), nameof(SpokenCounts), nameof(SpokenName))]
+    public partial int FixedCount { get; set; }
 
     public FileGroupViewModel(string path, IReadOnlyList<FindingViewModel> findings, bool startsOpen)
     {
@@ -69,11 +74,30 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
         }
     }
 
+    public bool HasFixedFindings
+    {
+        get { return FixedCount > 0; }
+    }
+
+    public string FixedText
+    {
+        get { return string.Create(CultureInfo.InvariantCulture, $"{FixedCount} fixed"); }
+    }
+
+    public string SpokenCounts
+    {
+        get
+        {
+            var reviewed = $"{Tally(BlockCount, "blocking")}, {Tally(WarnCount, "warning")}";
+            return HasFixedFindings ? $"{reviewed}, {FixedText}" : reviewed;
+        }
+    }
+
     public string SpokenName
     {
         get
         {
-            return $"{Path}, {Tally(BlockCount, "blocking")}, {Tally(WarnCount, "warning")}, {(IsOpen ? "expanded" : "folded")}";
+            return $"{Path}, {SpokenCounts}, {(IsOpen ? "expanded" : "folded")}";
         }
     }
 

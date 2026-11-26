@@ -49,7 +49,8 @@ public sealed class FixReviewTests
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 1040 });
         shell.Model.ShowReview();
         await shell.Model.Review.RunCommand.ExecuteAsync(null);
-        var findings = Assert.Single(shell.Model.Review.FileGroups).Findings;
+        var group = Assert.Single(shell.Model.Review.FileGroups);
+        var findings = group.Findings;
         var first = findings[0];
         await first.Preparation!;
         host.Pump();
@@ -80,9 +81,18 @@ public sealed class FixReviewTests
         Assert.True(findings[2].FileChanged);
         Assert.False(findings[2].OffersFix);
         Assert.Null(findings[2].Preparation);
-        Assert.Null(findings[2].FixProblem);
+        Assert.Null(findings[2].ApplyFailure);
+        Assert.True(findings[2].IsExcerptStale);
+        Assert.True(findings[2].HasFixNotice);
         Assert.False(findings[2].ShowsNoFix);
-        Assert.Equal("1 fix applied to your files. It is not committed yet: review again to update this verdict.", shell.Model.Review.AppliedFixesText);
+        Assert.Equal("A fix changed this file after the review, so this one cannot be fixed until you review again. Nothing else was written.", findings[2].FixNoticeText);
+        Assert.Equal("1 fix applied to your files, covering 2 findings. It is not committed yet: review again to update this verdict.", shell.Model.Review.AppliedFixesText);
+        Assert.Equal(1, group.BlockCount);
+        Assert.Equal(3, group.WarnCount);
+        Assert.Equal("2 fixed", group.FixedText);
+        var panelFile = Assert.Single(shell.Model.Review.PanelFiles);
+        Assert.Same(group, panelFile.Group);
+        Assert.Contains("2 fixed", panelFile.SpokenName, StringComparison.Ordinal);
         Assert.Equal(2, fixture.Previews);
         Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
     }

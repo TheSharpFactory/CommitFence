@@ -784,6 +784,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ResultMatches));
         OnPropertyChanged(nameof(RunText));
+        OnPropertyChanged(nameof(RunName));
         OnPropertyChanged(nameof(RunIsMain));
         OnPropertyChanged(nameof(RunIsSecond));
         OnPropertyChanged(nameof(RunShowsIcon));

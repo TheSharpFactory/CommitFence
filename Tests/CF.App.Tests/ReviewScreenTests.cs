@@ -444,6 +444,16 @@ public sealed class ReviewScreenTests
         Assert.Equal(target, model.FolderPath);
         Assert.Equal("b.cs", Assert.Single(model.FileGroups).Path);
         Assert.Equal(2, host.Review.Scopes.Count);
+
+        Assert.Equal("Review again", model.RunText);
+        Assert.Equal(model.RunText, model.RunName);
+        var changes = new List<string?>();
+        model.PropertyChanged += (_, change) => changes.Add(change.PropertyName);
+        model.UseTarget(Path.Combine(host.RepositoryPath, "other"));
+        Assert.Equal("Review now", model.RunText);
+        Assert.Equal(model.RunText, model.RunName);
+        Assert.Contains(nameof(model.RunText), changes);
+        Assert.Contains(nameof(model.RunName), changes);
     }
 
     [AvaloniaFact]

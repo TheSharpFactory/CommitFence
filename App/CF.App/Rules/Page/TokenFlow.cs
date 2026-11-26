@@ -137,7 +137,11 @@ internal sealed class TokenFlow : Panel
             seen.Insert(flow.Lines.Count > 1 ? seen.Count - flow.Lines[^1].Items.Count : seen.Count, outside);
 
         for(var position = 0; position < seen.Count; position++)
+        {
+            // an item is a presenter that only holds the focusable controls, and an index reaches those only when the presenter is its own scope
+            KeyboardNavigation.SetTabNavigation(seen[position], KeyboardNavigationMode.Local);
             KeyboardNavigation.SetTabIndex(seen[position], position);
+        }
     }
 
     /// <summary>

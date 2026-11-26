@@ -333,7 +333,7 @@
           </parts:SegmentedList>
           <Grid IsVisible="{Binding ShowsListConfirmation}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <parts:Icon Data="{StaticResource i-check}" Width="16" Height="16" Stroke="{DynamicResource req-ink}"/>
-            <doctor:DoctorTextBlock Grid.Column="1" Theme="{StaticResource type-body}"
+            <doctor:DoctorTextBlock Name="ListSetupConfirmation" Grid.Column="1" Theme="{StaticResource type-body}"
                                     Parts="{Binding SetupConfirmationParts}" AutomationProperties.Name="{Binding SetupConfirmation}"
                                     AutomationProperties.LiveSetting="Polite"/>
           </Grid>
@@ -637,7 +637,7 @@
             </Viewbox>
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" HorizontalAlignment="Center">
               <parts:Icon Data="{StaticResource i-check}" Width="16" Height="16" Stroke="{DynamicResource req-ink}"/>
-              <doctor:DoctorTextBlock Grid.Column="1" Theme="{StaticResource type-body}" Parts="{Binding SetupConfirmationParts}"
+              <doctor:DoctorTextBlock Name="BlockSetupConfirmation" Grid.Column="1" Theme="{StaticResource type-body}" Parts="{Binding SetupConfirmationParts}"
                                       AutomationProperties.Name="{Binding SetupConfirmation}" AutomationProperties.LiveSetting="Polite"/>
             </Grid>
           </StackPanel>

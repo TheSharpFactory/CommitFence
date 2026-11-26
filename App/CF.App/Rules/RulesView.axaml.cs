@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -281,6 +283,19 @@ internal sealed partial class RulesView : UserControl
     {
         if(e.PropertyName == nameof(RulesViewModel.ShowsPage) || e.PropertyName == nameof(RulesViewModel.ShowsFilePage) || e.PropertyName == nameof(RulesViewModel.CurrentPage) || e.PropertyName == nameof(RulesViewModel.IsOnePane))
             ApplyLayout();
+
+        if(e.PropertyName == nameof(RulesViewModel.SetupConfirmation) && _model?.SetupConfirmation != null)
+            Dispatcher.UIThread.Post(AnnounceSetupConfirmation, DispatcherPriority.Loaded);
+    }
+
+    private void AnnounceSetupConfirmation()
+    {
+        if(_model?.SetupConfirmation is not { } message)
+            return;
+
+        var confirmation = _model.IsOnePane ? ListSetupConfirmation : BlockSetupConfirmation;
+        if(confirmation.IsEffectivelyVisible)
+            ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
     private async void OnOpenLineRequested(string path, int line)

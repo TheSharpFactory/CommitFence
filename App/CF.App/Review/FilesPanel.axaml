@@ -10,6 +10,12 @@
        too. In one pane it is one line with "Show". A file with findings is a button that brings its line to the top of the
        sheet; the files with findings are one tab stop, and Up and Down move between them. -->
   <UserControl.Styles>
+    <Style Selector="review|FilesPanel.inline-other Panel.result-files">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="review|FilesPanel.inline-result Panel.other-panel">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
     <Style Selector="Button.panelfile">
       <Setter Property="Padding" Value="10,9,12,9"/>
       <Setter Property="CornerRadius" Value="12"/>
@@ -94,6 +100,7 @@
   </UserControl.Styles>
 
   <StackPanel>
+  <Panel Classes="result-files">
   <Border IsVisible="{Binding HasPanel}" Background="{DynamicResource side}" CornerRadius="16" Padding="8,12,8,8">
   <StackPanel>
 
@@ -102,7 +109,7 @@
       <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Margin="10,2,0,0" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" Text="{Binding PanelHead}"/>
       <Button Grid.Column="2" Classes="cf quiet small" IsVisible="{Binding IsOnePane}" VerticalAlignment="Center"
-              Command="{Binding TogglePanelCommand}" AutomationProperties.Name="{Binding PanelToggleText, StringFormat='{}{0} the files of this push'}">
+              Command="{Binding TogglePanelCommand}" AutomationProperties.Name="{Binding PanelToggleName}">
         <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding PanelToggleText}"/>
       </Button>
     </Grid>
@@ -121,7 +128,7 @@
                     AutomationProperties.Name="{Binding SpokenName}">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                 <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-                <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Path}"/>
+                <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Path}" Text="{Binding Path}"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="4" MinWidth="26">
@@ -144,7 +151,7 @@
                   AutomationProperties.Name="{Binding SpokenName}">
               <parts:Icon Data="{StaticResource i-check}" Width="15" Height="15" Stroke="{DynamicResource req-ink}" IsVisible="{Binding IsClean}" VerticalAlignment="Top" Margin="0,2,0,0"/>
               <parts:Icon Data="{StaticResource i-off}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsNotReviewed}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-              <TextBlock Grid.Column="1" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" Text="{Binding Path}"/>
+              <TextBlock Grid.Column="1" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}" Text="{Binding Path}"/>
               <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsClean}" Text="No findings"/>
               <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsNotReviewed}" Text="Not reviewed"
                          ToolTip.Tip="{Binding NotReviewedReason}"/>
@@ -154,14 +161,16 @@
       </ItemsControl.ItemTemplate>
     </ItemsControl>
 
-    <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,8,8,0" IsVisible="{Binding HasCleanSummary}">
-      <parts:Icon Data="{StaticResource i-check}" Width="15" Height="15" Stroke="{DynamicResource req-ink}"/>
-      <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Text="{Binding CleanFilesText}"/>
-    </StackPanel>
+    <Panel IsVisible="{Binding PanelIsListed}">
+      <review:CleanFilesDisclosure Classes="panel" DataContext="{Binding PanelClean}" ScrollInPlace="{Binding !$parent[review:FilesPanel].((review:ReviewViewModel)DataContext).IsOnePane}"/>
+    </Panel>
 
   </StackPanel>
   </Border>
+  </Panel>
 
+  <Panel Classes="other-panel">
+  <StackPanel>
   <!-- The panel of the states before a review of the staged changes: the files that are staged and not reviewed, or the ones that changed and
        are not staged, each with its line count or its note. -->
   <Border IsVisible="{Binding Verdict.HasFileRows}" Background="{DynamicResource side}" CornerRadius="16" Padding="8,12,8,8">
@@ -181,7 +190,7 @@
           <DataTemplate DataType="review:ListedFile" x:DataType="review:ListedFile">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="10,9,12,9">
               <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-              <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Path.Full}"/>
+              <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip.Tip="{Binding Path.Full}" Text="{Binding Path.Full}"/>
               <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" FontFeatures="+tnum" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
                          Text="{Binding Note}"/>
             </Grid>
@@ -238,6 +247,8 @@
       </ItemsControl>
     </StackPanel>
   </Border>
+  </StackPanel>
+  </Panel>
   </StackPanel>
 
 </UserControl>

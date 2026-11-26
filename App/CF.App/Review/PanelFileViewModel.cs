@@ -11,7 +11,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
 {
     private readonly Action<FileGroupViewModel>? _show;
 
-    public PanelFileViewModel(string path, FileGroupViewModel? group, Action<FileGroupViewModel>? show, string notReviewedReason)
+    public PanelFileViewModel(string path, FileGroupViewModel? group, Action<FileGroupViewModel>? show, string? notReviewedReason)
     {
         Path = path;
         Group = group;
@@ -32,9 +32,9 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     public string Path { get; }
 
     /// <summary>
-    /// Why the file was not reviewed, empty for a file that was.
+    /// Why the file was not reviewed, null for a file that was.
     /// </summary>
-    public string NotReviewedReason { get; }
+    public string? NotReviewedReason { get; }
 
     public bool HasFindings
     {
@@ -48,7 +48,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     {
         get
         {
-            return Group == null && NotReviewedReason.Length == 0;
+            return Group == null && NotReviewedReason == null;
         }
     }
 
@@ -56,7 +56,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     {
         get
         {
-            return Group == null && NotReviewedReason.Length > 0;
+            return Group == null && NotReviewedReason != null;
         }
     }
 

@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:CF.App.Review"
+             xmlns:parts="using:CF.App.Parts"
+             x:Class="CF.App.Review.CleanFilesDisclosure"
+             x:ClassModifier="internal"
+             x:DataType="review:CleanFilesViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.disclosure">
+      <Setter Property="MinHeight" Value="44"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="Surface" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="10,8,12,8">
+              <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch"/>
+            </Border>
+            <Border Name="Ring" IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}"
+                    BorderBrush="{DynamicResource focus}" BorderThickness="2"/>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="review|CleanFilesDisclosure.panel ToggleButton.disclosure">
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="CornerRadius" Value="12"/>
+    </Style>
+    <Style Selector="ToggleButton.disclosure:pointerover /template/ Border#Surface">
+      <Setter Property="Background" Value="{DynamicResource hover}"/>
+    </Style>
+    <Style Selector="ToggleButton.disclosure /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="ToggleButton.disclosure:focus-visible /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="Border.list-ring">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.clean-region:focus-within Border.list-ring">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Expander Name="Disclosure" IsVisible="{Binding Name, FallbackValue='', Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            IsExpanded="{Binding IsExpanded, Mode=TwoWay}" AutomationProperties.Name="{Binding Name}"
+            Collapsing="OnCollapsing">
+    <Expander.Template>
+      <ControlTemplate>
+        <StackPanel x:DataType="review:CleanFilesViewModel">
+          <ToggleButton Name="PART_Header" Classes="disclosure" IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                        AutomationProperties.Name="{Binding Name}">
+            <Grid ColumnDefinitions="15,*,14" ColumnSpacing="10">
+              <parts:Icon IsVisible="{Binding !IsExpanded}" Data="{StaticResource i-right}" Width="15" Height="15"
+                          Stroke="{DynamicResource ink-2}" VerticalAlignment="Center"/>
+              <parts:Icon IsVisible="{Binding IsExpanded}" Data="{StaticResource i-down}" Width="15" Height="15"
+                          Stroke="{DynamicResource ink-2}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" FontWeight="Medium" VerticalAlignment="Center">
+                <Run Text="{Binding CountText}" FontWeight="SemiBold" FontFeatures="+tnum"/><Run Text="{Binding CountSuffix}"/>
+              </TextBlock>
+              <parts:Icon Grid.Column="2" Data="{StaticResource i-check}" Width="14" Height="14"
+                          Stroke="{DynamicResource req-ink}" VerticalAlignment="Center"/>
+            </Grid>
+          </ToggleButton>
+          <ContentPresenter Content="{TemplateBinding Content}" IsVisible="{TemplateBinding IsExpanded}" HorizontalContentAlignment="Stretch"/>
+        </StackPanel>
+      </ControlTemplate>
+    </Expander.Template>
+    <Border Name="ListRegion" Classes="clean-region" MaxHeight="26" IsVisible="{Binding $parent[review:CleanFilesDisclosure].ScrollInPlace}"
+            BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0">
+      <Panel>
+      <ItemsControl ItemsSource="{Binding StickyRows}">
+        <ItemsControl.Template>
+          <ControlTemplate>
+            <ScrollViewer Name="CleanScroller" Focusable="True" IsTabStop="True"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto" AllowAutoHide="False" IsScrollChainingEnabled="False"
+                          AutomationProperties.Name="{Binding ListName, DataType=review:CleanFilesViewModel}">
+              <ItemsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"/>
+            </ScrollViewer>
+          </ControlTemplate>
+        </ItemsControl.Template>
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.DataTemplates>
+          <DataTemplate DataType="review:CleanFileRowViewModel">
+            <review:CleanFileRow Classes="compact"/>
+          </DataTemplate>
+          <DataTemplate DataType="review:CleanFilesSummaryViewModel" x:DataType="review:CleanFilesSummaryViewModel">
+            <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-3}"
+                       Margin="10,6,12,4" TextWrapping="Wrap" Text="{Binding Text}"/>
+          </DataTemplate>
+        </ItemsControl.DataTemplates>
+      </ItemsControl>
+      <Border Classes="list-ring" IsHitTestVisible="False" BorderThickness="2"
+              BorderBrush="{DynamicResource focus}" CornerRadius="0,0,10,10"/>
+      </Panel>
+    </Border>
+  </Expander>
+</UserControl>

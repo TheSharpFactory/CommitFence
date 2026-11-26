@@ -275,6 +275,7 @@ public sealed class ScreenshotTests
             await SaveFixStates(folder, theme, host);
             await RuleFieldsPictures.SaveAsync(folder, theme);
             await RuleFieldsPictures.SaveIdsAsync(folder, theme);
+            await ReviewFilesPictures.SaveAsync(folder, theme);
             using var cleanShell = new ShellHost(fileRules: fileRules);
             shell = cleanShell;
             window.DataContext = shell.Model;

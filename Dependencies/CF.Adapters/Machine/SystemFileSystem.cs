@@ -60,6 +60,51 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     /// <inheritdoc />
+    public bool IsLink(string path)
+    {
+        try
+        {
+            return File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+        }
+        catch(IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public void WriteHook(string path, byte[]? original, byte[] content)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        WriteNewFile(temporary, content);
+        try
+        {
+            if(original != null)
+            {
+                if(IsLink(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(original))
+                    throw new IOException("the hook changed after it was read");
+
+                if(File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+                    throw new UnauthorizedAccessException("the file is read-only");
+            }
+
+            if(!OperatingSystem.IsWindows())
+            {
+                var mode = original == null
+                    ? File.GetUnixFileMode(temporary) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute
+                    : File.GetUnixFileMode(path);
+                File.SetUnixFileMode(temporary, mode);
+            }
+
+            File.Move(temporary, path, original != null);
+        }
+        finally
+        {
+            DeleteFile(temporary);
+        }
+    }
+
+    /// <inheritdoc />
     public void ReplaceFile(string source, string destination)
     {
         File.Move(source, destination, true);

@@ -120,7 +120,16 @@
     </Style>
     <Style Selector="ListBox.rules ListBoxItem.note">
       <Setter Property="Focusable" Value="False"/>
+    </Style>
+    <Style Selector="ListBox.rules ListBoxItem.note:not(.setup)">
       <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="Button.rulehead">
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+    </Style>
+    <Style Selector="Button.rulehead.setupnew">
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="Margin" Value="10,0,0,0"/>
     </Style>
 
     <!-- In one pane the rows are never wider than the list of two panes plus the arrow, sit in the middle of the pane, and none
@@ -270,9 +279,10 @@
         </Border>
 
         <!-- The head: the name of the screen and New rule. -->
-        <Grid Grid.Row="3" MaxWidth="684" Margin="16,4,16,12" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="3" MaxWidth="684" Margin="16,4,16,12" ColumnDefinitions="Auto,*">
           <TextBlock Theme="{StaticResource type-h1}" Text="Rules" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Classes="cf main" Command="{Binding NewRuleFromHeadCommand}"
+          <Button Grid.Column="1" Classes="cf rulehead" Classes.main="{Binding !NeedsSetup}" Classes.outlined="{Binding NeedsSetup}" Classes.setupnew="{Binding NeedsSetup}"
+                  Command="{Binding NewRuleFromHeadCommand}"
                   AutomationProperties.Name="New rule">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <parts:Icon Data="{StaticResource i-plus}" Width="16" Height="16"
@@ -349,6 +359,26 @@
                                Foreground="{DynamicResource ink-2}" Text="{Binding Text}"/>
                     <TextBlock IsVisible="{Binding FollowsFilter}" Theme="{StaticResource type-meta}"
                                Foreground="{DynamicResource ink-2}" Text="{Binding Text}"/>
+                    <StackPanel IsVisible="{Binding OffersSetup}" Spacing="8">
+                    <DockPanel LastChildFill="True">
+                      <Button DockPanel.Dock="Right" Classes="cf outlined" Height="28" MinHeight="28" Padding="10,0" Margin="12,0,0,0"
+                              VerticalAlignment="Center" Command="{Binding Setup.StartSettingsCommand}"
+                              AutomationProperties.Name="Start CommitFence here, writes commitfence.json">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Panel Width="14" Height="14">
+                            <parts:Icon IsVisible="{Binding !Setup.IsStarting}" Data="{StaticResource i-plus}" Width="14" Height="14"
+                                        Stroke="{Binding $parent[Button].Foreground}"/>
+                            <parts:TurningRing IsVisible="{Binding Setup.IsStarting}" Width="14" Height="14"/>
+                          </Panel>
+                          <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding Setup.StartLabel}"/>
+                        </StackPanel>
+                      </Button>
+                      <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+                                 TextWrapping="Wrap" Text="{Binding Text}"/>
+                    </DockPanel>
+                    <TextBlock IsVisible="{Binding !Setup.ShowsNoRuleBlock}" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}"
+                               Text="{Binding Setup.SetupError}" TextWrapping="Wrap"/>
+                    </StackPanel>
                   </Panel>
                 </Border>
               </DataTemplate>
@@ -555,6 +585,47 @@
         <!-- No row to open: the empty block, its middle at 40 percent of the pane's height. -->
         <StackPanel Name="NoRuleBlock" IsVisible="{Binding ShowsNoRuleBlock}" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Top"
                     Margin="32,32,32,0">
+          <StackPanel IsVisible="{Binding NeedsSetup}">
+            <LayoutTransformControl HorizontalAlignment="Center" Margin="0,0,0,18">
+              <LayoutTransformControl.LayoutTransform>
+                <ScaleTransform ScaleX="1.75" ScaleY="1.75"/>
+              </LayoutTransformControl.LayoutTransform>
+              <parts:LogoMark/>
+            </LayoutTransformControl>
+            <TextBlock Theme="{StaticResource type-title}" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding SetupHeading}"/>
+            <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Text="The team's rules are kept in commitfence.json at the root of the repository. Starting here writes it, with no rules yet. Nothing else changes."/>
+            <Border MaxWidth="440" Margin="0,18,0,0" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="16"
+                    ClipToBounds="True" AutomationProperties.Name="commitfence.json, a new file: {, &quot;rules&quot;: [], }">
+              <StackPanel>
+                <Border MinHeight="40" Padding="16,6" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <parts:Icon Data="{StaticResource i-file}" Width="16" Height="16" Stroke="{DynamicResource ink-2}"/>
+                    <TextBlock Theme="{StaticResource code-strong}" Text="commitfence.json"/>
+                    <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="{Binding SettingsLocation}"/>
+                  </StackPanel>
+                </Border>
+                <parts:FileLines Margin="0,8" ItemsSource="{Binding StarterLines}" NumberWidth="30" NumberGap="14"/>
+              </StackPanel>
+            </Border>
+            <Button Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" Command="{Binding StartSettingsCommand}"
+                    AutomationProperties.Name="Start CommitFence here, writes commitfence.json">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Panel Width="16" Height="16">
+                  <parts:Icon IsVisible="{Binding !IsStarting}" Data="{StaticResource i-plus}" Width="16" Height="16"
+                              Stroke="{Binding $parent[Button].Foreground}"/>
+                  <parts:TurningRing IsVisible="{Binding IsStarting}" Width="16" Height="16"/>
+                </Panel>
+                <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding StartLabel}"/>
+              </StackPanel>
+            </Button>
+            <StackPanel IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,12,0,0">
+              <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
+              <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Text="{Binding SetupError}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding !NeedsSetup}">
           <TextBlock Theme="{StaticResource type-title}" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding NoRuleHeading}"/>
           <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
                      Text="{Binding NoRuleLead}"/>
@@ -562,13 +633,14 @@
                   AutomationProperties.Name="{Binding SpecimenSpokenName}">
             <review:SentencePieces Pieces="{Binding Specimen}" IsHitTestVisible="False"/>
           </Border>
-          <Button Classes="cf outlined" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding HasNoRules}"
+          <Button Classes="cf outlined" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsEmptyRules}"
                   Command="{Binding NewRuleFromHeadCommand}" AutomationProperties.Name="New rule">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <parts:Icon Data="{StaticResource i-plus}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
               <TextBlock Theme="{StaticResource type-body-strong}" Text="New rule"/>
             </StackPanel>
           </Button>
+          </StackPanel>
         </StackPanel>
       </Panel>
     </Border>

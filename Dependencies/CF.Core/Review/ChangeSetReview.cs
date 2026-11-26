@@ -79,7 +79,7 @@ public sealed class ChangeSetReview
     /// </summary>
     private void ReviewTree(TreeUnderReview tree, ReviewRun run)
     {
-        var toolchainWork = _toolchains.FindWork(tree);
+        var toolchainWork = run.Quick ? [] : _toolchains.FindWork(tree);
         NoteFilesNotLookedAt(tree, toolchainWork, run);
         if(_settings.RefusesOlderProgram(tree.SettingsPath(), run))
         {
@@ -95,7 +95,10 @@ public sealed class ChangeSetReview
         var settings = _settings.Load(tree.SettingsPath(), toReview.Count > 0);
         try
         {
-            CollectFindings(tree, toReview, settings, toolchainWork, run);
+            if(run.Quick)
+                ReviewFiles(tree, toReview, settings, [], run);
+            else
+                CollectFindings(tree, toReview, settings, toolchainWork, run);
         }
         finally
         {

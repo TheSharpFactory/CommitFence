@@ -46,7 +46,7 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
         if(fix.Excerpt != null)
         {
             output.WriteLine($"  {fix.Excerpt.Path}");
-            if(fix.AfterMove != null)
+            if(fix.AfterMove != null || fix.Addition != null)
                 output.WriteLine($"  {DoctorFix.NowHeading}");
 
             ShowExcerpt(fix.Excerpt);
@@ -56,6 +56,12 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
         {
             output.WriteLine($"  {DoctorFix.AfterMoveHeading}");
             ShowExcerpt(fix.AfterMove);
+        }
+
+        if(fix.Addition != null)
+        {
+            output.WriteLine($"  {DoctorFix.AfterAddingHeading}");
+            ShowExcerpt(fix.Addition.After);
         }
 
         foreach(var action in fix.Actions)

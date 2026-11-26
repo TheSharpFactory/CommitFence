@@ -23,6 +23,15 @@ internal sealed class ReviewRun
     private readonly List<string> _advice = new List<string>();
     private bool _uncommittedWork;
 
+    public ReviewRun(bool quick = false)
+    {
+        Quick = quick;
+        if(quick)
+            _skipped.Add("Quick review left out the build, .editorconfig diagnostics, rules that need the compiler, and structure rules.");
+    }
+
+    public bool Quick { get; }
+
     public bool RanBuild { get; set; }
 
     public string? Tree { get; set; }
@@ -252,6 +261,7 @@ internal sealed class ReviewRun
         return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration)
         {
             ReviewedRules = _rules,
+            IsQuick = Quick,
             ReportedTrees = _reportedTrees,
             ReviewedSources = sources,
             StructureJudgment = judgment,

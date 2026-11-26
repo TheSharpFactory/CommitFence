@@ -97,10 +97,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     [ObservableProperty]
     public partial string NoMatchText { get; set; } = string.Empty;
 
-    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource? watcher, ISettingsChangeSource? fileWatcher = null)
+    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource? watcher, ISettingsChangeSource? fileWatcher = null, ISetupService? setup = null)
     {
         _rules = rules;
         _folder = folder;
+        _setup = setup;
+        _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;
@@ -286,7 +288,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         get
         {
-            return !IsOnePane && RuleCountsAreKnown && CurrentPage == null && SelectedFileRule == null;
+            return !IsOnePane && (NeedsSetup || RuleCountsAreKnown) && CurrentPage == null && SelectedFileRule == null;
         }
     }
 
@@ -301,11 +303,16 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
     }
 
+    public bool ShowsEmptyRules
+    {
+        get { return HasNoRules || (_startedHere && _definitions.Count == 0); }
+    }
+
     public string NoRuleHeading
     {
         get
         {
-            return HasNoRules ? "No rules yet" : "No rule open";
+            return ShowsEmptyRules ? "No rules yet" : "No rule open";
         }
     }
 
@@ -313,7 +320,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         get
         {
-            return HasNoRules ? $"A rule is a sentence. Write the first one for {_folder.Name}." : "Nothing in the list matches. Clear the search or the filter to choose one.";
+            return ShowsEmptyRules ? $"A rule is a sentence. Write the first one for {_folder.Name}." : "Nothing in the list matches. Clear the search or the filter to choose one.";
         }
     }
 
@@ -336,6 +343,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         if(IsOnePane || IsDraftOpen || !_hasLoaded)
             return;
+
+        if(open == null && (NeedsSetup || IsStarting || (_startedHere && _definitions.Count == 0)))
+        {
+            NotifyOpenChanged();
+            return;
+        }
 
         var rows = Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList();
         if(open != null && StillExists(open))
@@ -383,6 +396,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         OnPropertyChanged(nameof(ShowsList));
         OnPropertyChanged(nameof(ShowsNoRuleBlock));
         OnPropertyChanged(nameof(HasNoRules));
+        OnPropertyChanged(nameof(ShowsEmptyRules));
         OnPropertyChanged(nameof(NoRuleHeading));
         OnPropertyChanged(nameof(NoRuleLead));
     }
@@ -549,7 +563,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         try
         {
-            _definitions = _rules.ListRules(_folder.SettingsPath);
+            _definitions = MissingSettings() ? [] : _rules.ListRules(_folder.SettingsPath);
             _hasLoaded = true;
             BannerText = null;
             CanOpenSettingsFile = false;
@@ -816,6 +830,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private void Rebuild()
     {
+        NeedsSetup = MissingSettings();
         UpdateRows();
         UpdateCounts();
         var desired = new List<RuleListItemViewModel>();
@@ -903,7 +918,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             yield break;
 
         var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule)).ToList();
-        if(shown.Count == 0 && SearchText.Trim().Length == 0)
+        if(NeedsSetup)
+            yield return _setupNote;
+        else if(shown.Count == 0 && SearchText.Trim().Length == 0)
             yield return new GroupNoteViewModel(EmptyGroupText(), SelectedFilter.Filter != RuleFilter.All);
 
         foreach(var rule in shown)
@@ -956,7 +973,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var searching = SearchText.Trim().Length > 0;
         var anyRow = desired.Any(item => item is TeamRuleRowViewModel);
         var anyFileRow = desired.Any(item => item is FileRuleRowViewModel);
-        HasNoMatch = _hasLoaded && searching && !anyRow && !anyFileRow && _customHeading.IsExpanded && _fileHeading.IsExpanded && FileRulesAreRead;
+        HasNoMatch = _hasLoaded && !NeedsSetup && searching && !anyRow && !anyFileRow && _customHeading.IsExpanded && _fileHeading.IsExpanded && FileRulesAreRead;
         NoMatchText = HasNoMatch ? $"No rule matches “{SearchText.Trim()}”" : string.Empty;
     }
 }

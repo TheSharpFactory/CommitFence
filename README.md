@@ -38,7 +38,9 @@ and to read a review.
 2. **Install the command line** for your user: run `commitfence install`. It records where the program is and puts its
    folder on your `PATH`.
 3. **Set a repository up:** in the repository, run `commitfence init`. It writes a `commitfence.json` with no rules and
-   prints the line to put first in the repository's `pre-push` hook (with husky, the file `.husky/pre-push`):
+   adds the review as the first command of a supported `pre-push` hook. For an unrecognised hook, it prints the path and
+   the line to add. Use `--hook pre-commit` for a build-free review of the staged files, or `--print` to preview both writes.
+   In the app, Rules can start the settings file and Doctor can preview and add the line to a supported existing hook.
 
    ```
    p="$(git config --get commitfence.path)"; [ -n "$p" ] && [ -f "$p" ] || { echo "CommitFence is not set up on this machine: run commitfence install from the folder you unpacked it to." >&2; exit 1; }; "$p" review --hook pre-push "$@" || exit $?
@@ -81,7 +83,7 @@ with how to fix it.
 | Command | What it does |
 |---|---|
 | `commitfence install [--print] [--no-path]` | Sets the program up for your user |
-| `commitfence init` | Starts `commitfence.json` in a repository and prints the hook line |
+| `commitfence init [--hook pre-push\|pre-commit] [--print]` | Starts `commitfence.json` and adds the line to a supported hook. `--print` previews the changes. |
 | `commitfence doctor` | Checks whether pushes from this repository will be reviewed and explains how to fix failed checks |
 | `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes what the severity words in `.editorconfig` do to a push |
 | `commitfence stats [--all]` | Shows local push reviews from the last 30 days, the rules they found and how long they took. Use `--all` to list every rule that never fired |
@@ -93,10 +95,10 @@ with how to fix it.
 | `commitfence rules enable`, `disable`, `severity <id> block\|warn` | Switches a rule, or chooses whether it blocks or only warns |
 | `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input if the rule does not read the file's name |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
-| `commitfence review --staged` | Reviews what is staged |
+| `commitfence review --staged [--quick]` | Reviews what is staged. `--quick` skips the build and rules that depend on it. |
 | `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default. Select a local branch with `--head`, or use `--staged`, `--base` / `--head`, or `--all`. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
-| `commitfence review --files <path>...` | Reviews the named files |
+| `commitfence review --files <path>... [--quick]` | Reviews the named files. `--quick` treats the rules requiring a build as intentionally omitted. |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence update [--check]` | Installs the newest release; `--check` only says whether there is one |

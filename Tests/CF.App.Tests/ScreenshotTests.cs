@@ -12,6 +12,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
+using CF.Core.Setup;
 using CF.Core.Updates;
 using CF.Integration.Tests;
 using Xunit;
@@ -24,6 +25,99 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class ScreenshotTests
 {
+    private static async Task SaveSetupScreens(string folder, string theme, IReadOnlyList<FileRule> fileRules, ViewHost host, MainWindow window)
+    {
+        var setup = new FakeSetupService();
+        using var shell = new ShellHost(settings: null, fileRules: fileRules, setup: setup);
+        window.DataContext = shell.Model;
+        host.Window.FocusManager?.Focus(null);
+        await Signals.FileRulesArrived(shell.Model.Rules);
+        host.Pump();
+        Assert.NotNull(host.Find<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("main")
+            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here, writes commitfence.json"));
+        host.Save(folder, $"rules-start-{theme}-1440.png");
+        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is read-only. Nothing was changed."], true);
+        var rules = shell.Model.Rules;
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Save(folder, $"rules-start-failed-{theme}-1440.png");
+
+        using var startHeld = new ManualResetEventSlim();
+        var startEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        setup.Start = path =>
+        {
+            startEntered.SetResult();
+            startHeld.Wait();
+            File.WriteAllText(Path.Combine(path, "commitfence.json"), CF.Core.Services.SetupService.StarterSettings);
+            return new SetupReport([], false);
+        };
+        var starting = rules.StartSettingsCommand.ExecuteAsync(null);
+        try
+        {
+            await startEntered.Task;
+            host.Save(folder, $"rules-starting-{theme}-1440.png");
+        }
+        finally
+        {
+            startHeld.Set();
+            await starting;
+        }
+
+        host.Save(folder, $"rules-started-{theme}-1440.png");
+        var added = false;
+        var managed = false;
+        shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed);
+        shell.Model.CurrentScreen = Screen.Doctor;
+        await shell.Model.Doctor.CheckAsync();
+        host.Pump();
+        host.Save(folder, $"doctor-add-{theme}-1440.png");
+
+        var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible)!;
+        Assert.True(checkAgain.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Tab);
+        var add = host.Find<Button>(button => button.IsEffectivelyVisible
+            && Avalonia.Automation.AutomationProperties.GetName(button) == "Add the line to .husky/pre-push, as line 2")!;
+        Assert.True(host.HasFocusWithin(add));
+        host.Save(folder, $"doctor-addfocus-{theme}-1440.png");
+
+        var row = shell.Model.Doctor.Groups[0].Checks[0];
+        setup.Add = (_, _) => new SetupReport(["Could not write .husky/pre-push: the file is read-only. Nothing was changed."], true);
+        await row.AddCommand.ExecuteAsync(null);
+        host.Window.FocusManager?.Focus(null);
+        host.Pump();
+        host.Save(folder, $"doctor-failed-{theme}-1440.png");
+
+        using var addHeld = new ManualResetEventSlim();
+        var addEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        setup.Add = (_, _) =>
+        {
+            addEntered.SetResult();
+            addHeld.Wait();
+            added = true;
+            return new SetupReport([], false);
+        };
+        var adding = row.AddCommand.ExecuteAsync(null);
+        try
+        {
+            await addEntered.Task;
+            host.Save(folder, $"doctor-adding-{theme}-1440.png");
+        }
+        finally
+        {
+            addHeld.Set();
+            await adding;
+        }
+
+        host.Pump();
+        host.Save(folder, $"doctor-added-{theme}-1440.png");
+
+        added = false;
+        managed = true;
+        await shell.Model.Doctor.CheckAsync();
+        host.Window.FocusManager?.Focus(null);
+        host.Pump();
+        host.Save(folder, $"doctor-other-{theme}-1440.png");
+    }
+
     private const string _variable = "CF_SCREENSHOTS";
 
     // the app has one theme, dark
@@ -260,6 +354,10 @@ public sealed class ScreenshotTests
                 held.Set();
                 await checking;
             }
+
+            await SaveSetupScreens(folder, theme, fileRules, host, window);
+            window.DataContext = shell.Model;
+            host.Pump();
 
             // Settings: up to date (1440 and 760), the notes of the version installed shown, a custom mapping in the file, then an update
             // that is available, downloading and failed (1440, and the whole page at 760)

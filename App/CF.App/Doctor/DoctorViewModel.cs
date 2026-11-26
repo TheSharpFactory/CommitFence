@@ -21,6 +21,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private readonly IDoctorService _doctor;
     private readonly IClock _clock;
+    private readonly ISetupService? _setup;
+    private string? _hookAddedAt;
     private OpenedFolder _folder;
     private DoctorReport? _report;
 
@@ -28,11 +30,12 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private int _run;
     private bool _started;
 
-    public DoctorViewModel(IDoctorService doctor, IClock clock, OpenedFolder folder)
+    public DoctorViewModel(IDoctorService doctor, IClock clock, OpenedFolder folder, ISetupService? setup = null)
     {
         _doctor = doctor;
         _clock = clock;
         _folder = folder;
+        _setup = setup;
     }
 
     /// <summary>
@@ -55,6 +58,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// </summary>
     public event Action? ChecksFinished;
 
+    public event Action? HookAdded;
+
     /// <summary>
     /// Where the app puts a text the person asked to copy. The window gives the system's clipboard.
     /// </summary>
@@ -68,8 +73,13 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     public bool IsIdle
     {
-        get { return !IsChecking; }
+        get { return !IsChecking && !IsAdding; }
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyCanExecuteChangedFor(nameof(AgainCommand))]
+    public partial bool IsAdding { get; set; }
 
     public string Meta
     {
@@ -172,6 +182,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     public async Task ShowFolderAsync(OpenedFolder folder)
     {
         _folder = folder;
+        _hookAddedAt = null;
+        IsAdding = false;
         _run++;
         IsChecking = false;
         SetReport(null);
@@ -196,6 +208,9 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// </summary>
     public async Task CheckAsync()
     {
+        if(IsAdding)
+            return;
+
         _started = true;
         var run = ++_run;
         var path = _folder.FolderPath;
@@ -276,7 +291,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         var groups = new List<DoctorGroupViewModel>();
         foreach(var run in RunsOf(report.Checks))
         {
-            var rows = run.Select(check => new DoctorCheckViewModel(check, OpenAction, () => Clipboard)).ToList();
+            var rows = run.Select(check => new DoctorCheckViewModel(check, OpenAction, () => Clipboard,
+                _setup == null ? null : AddHookLineAsync, _hookAddedAt)).ToList();
             groups.Add(new DoctorGroupViewModel(run[0].Group, rows));
         }
 
@@ -310,6 +326,42 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             new MachineRowViewModel(".NET SDK", machine.SdkVersion),
             new MachineRowViewModel("Data", machine.DataFolder, false)
         ];
+    }
+
+    private async Task AddHookLineAsync(DoctorCheckViewModel row, HookAddition addition)
+    {
+        if(!IsIdle || !Groups.SelectMany(group => group.Checks).Contains(row))
+            return;
+
+        var run = _run;
+        var path = _folder.FolderPath;
+        IsAdding = true;
+        row.IsAdding = true;
+        row.AddError = null;
+        try
+        {
+            var report = await Task.Run(() => _setup!.AddHookLine(path, addition));
+            if(run != _run)
+                return;
+
+            if(report.Failed)
+            {
+                row.AddError = report.Lines[0];
+                return;
+            }
+
+            _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            IsAdding = false;
+            await CheckAsync();
+            if(_run == run + 1)
+                HookAdded?.Invoke();
+        }
+        finally
+        {
+            row.IsAdding = false;
+            if(_run == run)
+                IsAdding = false;
+        }
     }
 
     private void OpenAction(DoctorAction action)

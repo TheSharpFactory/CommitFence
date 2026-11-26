@@ -24,9 +24,9 @@ public sealed class ReviewService : IReviewService
     }
 
     /// <inheritdoc />
-    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files)
+    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
     {
-        return _namedFiles.Review(settingsPath, files);
+        return _namedFiles.Review(settingsPath, files, quick);
     }
 
     /// <inheritdoc />

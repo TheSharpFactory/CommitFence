@@ -2,6 +2,7 @@ using CF.App.Parts;
 using CF.App.Review;
 using CF.Core.Setup;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Doctor;
 
@@ -20,12 +21,54 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 {
     private readonly DoctorCheckResult _result;
 
-    public DoctorCheckViewModel(DoctorCheckResult result, Action<DoctorAction> open, Func<ITextClipboard?> clipboard)
+    private readonly Func<DoctorCheckViewModel, HookAddition, Task>? _addHookLine;
+
+    public DoctorCheckViewModel(DoctorCheckResult result, Action<DoctorAction> open, Func<ITextClipboard?> clipboard,
+        Func<DoctorCheckViewModel, HookAddition, Task>? addHookLine = null, string? hookAddedAt = null)
     {
         _result = result;
-        Lines = LinesOf(result.Fix?.Excerpt, false);
-        AfterMoveLines = LinesOf(result.Fix?.AfterMove, true);
-        Actions = (result.Fix?.Actions ?? new List<DoctorAction>()).Select((action, index) => new DoctorActionViewModel(action, index == 0, open, clipboard)).ToList();
+        _addHookLine = addHookLine;
+        var fix = result.Fix;
+        Addition = fix?.Addition;
+        Lines = LinesOf(fix?.Excerpt, false);
+        AfterMoveLines = LinesOf(Addition?.After ?? fix?.AfterMove, true, Addition != null);
+        Actions = (fix?.Actions ?? []).Select((action, index) =>
+            new DoctorActionViewModel(action, index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
+                && result.Title != "The pre-push hook runs CommitFence first", open, clipboard)).ToList();
+        Found = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes && result.Title == "The pre-push hook runs CommitFence first"
+            ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
+    }
+
+    private HookAddition? Addition { get; }
+
+    public bool CanAdd { get { return Addition != null && _addHookLine != null; } }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AddLabel))]
+    public partial bool IsAdding { get; set; }
+
+    [ObservableProperty]
+    public partial string? AddError { get; set; }
+
+    public string AddLabel { get { return IsAdding ? "Adding" : "Add the line"; } }
+
+    public string? AddName { get { return Addition == null ? null : $"Add the line to {Addition.ShownPath}, as line {Addition.After.Line}"; } }
+
+    public string NowName { get { return $"Now, {Lines.Count} lines"; } }
+
+    public string PreviewName { get { return Addition == null ? PreviewHeading : $"After adding, {AfterMoveLines.Count} lines, line {Addition.After.Line} added"; } }
+
+    public string PreviewHeading { get { return Addition == null ? DoctorFix.AfterMoveHeading : DoctorFix.AfterAddingHeading; } }
+
+    public bool IsHookSetup { get { return _result.Title == "The pre-push hook runs CommitFence first" && _result.Fix?.Excerpt is { Line: null }; } }
+
+    public bool ShowsNow { get { return HasAfterMove || IsHookSetup; } }
+
+    [RelayCommand]
+    private async Task AddAsync()
+    {
+        if(CanAdd && !IsBusy && !IsAdding)
+            await _addHookLine!(this, Addition!);
     }
 
     /// <summary>
@@ -65,10 +108,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         get { return _result.Outcome; }
     }
 
-    public IReadOnlyList<DoctorTextPart> Found
-    {
-        get { return _result.Found.Parts; }
-    }
+    public IReadOnlyList<DoctorTextPart> Found { get; }
 
     public bool HasFix
     {
@@ -155,7 +195,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         }
     }
 
-    private static List<FileLineViewModel> LinesOf(DoctorExcerpt? excerpt, bool afterMove)
+    private static List<FileLineViewModel> LinesOf(DoctorExcerpt? excerpt, bool preview, bool adding = false)
     {
         var lines = new List<FileLineViewModel>();
         if(excerpt == null)
@@ -164,11 +204,11 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         foreach(var line in excerpt.Lines)
         {
             var marked = excerpt.Marks(line.Number);
-            var model = new FileLineViewModel { IsFinding = marked && !afterMove, IsMoved = marked && afterMove };
+            var model = new FileLineViewModel { IsFinding = marked && !preview, IsMoved = marked && preview && !adding, IsAdded = marked && adding };
             model.Take(line, false);
 
-            // a plain run, so that the line is set in ink and not in the faint colour of a line that is not code
-            model.Segments = [new CodeSegment(line.Text, null)];
+            if(!model.IsComment || line.Text.StartsWith("#!", StringComparison.Ordinal))
+                model.Segments = [new CodeSegment(line.Text, null)];
             lines.Add(model);
         }
 

@@ -41,7 +41,7 @@ public sealed class DoctorTests
         var git = new DoctorGitStub(folder.Path);
         var check = new PrePushDoctorCheck(git, _files);
         if(script != null)
-            Write(git.FindPrePushHook(git.Repository), script);
+            Write(git.FindHook(git.Repository, "pre-push"), script);
 
         var result = check.Run(Context(git.Repository));
 
@@ -58,11 +58,25 @@ public sealed class DoctorTests
     }
 
     [Fact]
+    public void RecognisesTheQuickReviewInPreCommit()
+    {
+        using var folder = new TestFolder();
+        var git = new DoctorGitStub(folder.Path);
+        Write(git.FindHook(git.Repository, "pre-commit"), "#!/bin/sh\n" + HookLine.PreCommit + "\n");
+
+        var result = new PrePushDoctorCheck(git, _files).Run(Context(git.Repository));
+
+        Assert.Equal(DoctorOutcome.Passes, result.Outcome);
+        Assert.Equal("The pre-commit hook runs CommitFence first", result.Title);
+        Assert.Contains("so it can stop a commit.", result.Found.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ShowsTheFourthHookLineMovedDirectlyUnderTheShebang()
     {
         using var folder = new TestFolder();
         var git = new DoctorGitStub(folder.Path);
-        var path = git.FindPrePushHook(git.Repository);
+        var path = git.FindHook(git.Repository, "pre-push");
         Write(path, _late);
         var result = new PrePushDoctorCheck(git, _files).Run(Context(git.Repository));
 

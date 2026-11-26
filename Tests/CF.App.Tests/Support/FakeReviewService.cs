@@ -61,7 +61,7 @@ internal sealed class FakeReviewService : IReviewService
 
     public int PushScopeAsked { get; private set; }
 
-    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files)
+    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
     {
         throw new NotSupportedException();
     }

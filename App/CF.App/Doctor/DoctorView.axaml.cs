@@ -34,6 +34,7 @@ internal sealed partial class DoctorView : UserControl
             _model.OpenWebRequested -= OnOpenWebRequested;
             _model.ChecksFinished -= OnChecksFinished;
             _model.ChecksStarting -= OnChecksStarting;
+            _model.HookAdded -= OnHookAdded;
         }
 
         _focusBeforeCheck = null;
@@ -45,6 +46,7 @@ internal sealed partial class DoctorView : UserControl
             _model.OpenWebRequested += OnOpenWebRequested;
             _model.ChecksFinished += OnChecksFinished;
             _model.ChecksStarting += OnChecksStarting;
+            _model.HookAdded += OnHookAdded;
             _model.Clipboard = new TopLevelClipboard(this);
         }
 
@@ -94,6 +96,12 @@ internal sealed partial class DoctorView : UserControl
         }
 
         CheckAgainButton.Focus(NavigationMethod.Tab);
+    }
+
+    private void OnHookAdded()
+    {
+        if(IsEffectivelyVisible)
+            CheckAgainButton.Focus(NavigationMethod.Tab);
     }
 
     private static T? ContextOf<T>(Control control) where T : class

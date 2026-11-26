@@ -343,9 +343,15 @@ internal sealed partial class RulesView : UserControl
         if(e.NavigationMethod != NavigationMethod.Tab || e.OldFocusedElement is not Visual from || Rows.IsVisualAncestorOf(from) || !ListColumn.IsVisualAncestorOf(from) || from is not (SegmentedList or Control { Parent: SegmentedList } or ListBoxItem))
             return;
 
-        var open = OpenFileButton();
+        var open = SetupLineButton() ?? OpenFileButton();
         if(open != null)
             Dispatcher.UIThread.Post(() => open.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
+    }
+
+    private Button? SetupLineButton()
+    {
+        return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible
+            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here, writes commitfence.json" && IsInView(button));
     }
 
     private Button? OpenFileButton()
@@ -376,13 +382,21 @@ internal sealed partial class RulesView : UserControl
 
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var onOpenFile = source is Button button && Avalonia.Automation.AutomationProperties.GetName(button) == "Open file";
-        if(!onOpenFile && !(shift && source is ListBoxItem))
+        var setup = SetupLineButton();
+        var onSetup = ReferenceEquals(source, setup);
+        if(!onOpenFile && !onSetup && !(shift && source is ListBoxItem))
             return;
 
         e.Handled = true;
         if(shift)
-            FocusFilter();
-        else
+        {
+            if(onSetup || setup?.Focus(NavigationMethod.Tab) != true)
+                FocusFilter();
+
+            return;
+        }
+
+        if(!onSetup || OpenFileButton()?.Focus(NavigationMethod.Tab) != true)
             Rows.FocusEntry(NavigationMethod.Tab);
     }
 

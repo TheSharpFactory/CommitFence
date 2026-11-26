@@ -87,7 +87,7 @@ internal sealed class CommandRunner
             ["--help"] = Alone(ShowUsage),
             ["-h"] = Alone(ShowUsage),
             ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
-            ["init"] = Alone(RunInit),
+            ["init"] = args => new InitCommand(_setupService, _environment).Run(args),
             [DoctorCommandName] = Alone(RunDoctor),
             ["stats"] = args => new StatsCommand(_stats ?? throw new InvalidOperationException("Stats is not configured."), _environment).Run(args),
             ["install"] = RunInstall,
@@ -188,11 +188,6 @@ internal sealed class CommandRunner
     private ExitCode RunDoctor()
     {
         return new DoctorCommand(_doctor ?? throw new InvalidOperationException("Doctor is not configured."), _output).Run(_currentFolder);
-    }
-
-    private ExitCode RunInit()
-    {
-        return new SetupCommand(_output, _error).Show(_setupService.Init(_currentFolder));
     }
 
     private ExitCode RunCatalog(string[] args)

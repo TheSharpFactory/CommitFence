@@ -19,6 +19,16 @@ public static class HookLine
     /// </summary>
     public const string PrePush = PrePushCommand + " || exit $?";
 
+    internal static readonly string PreCommitCommand = PrePushCommand.Replace("--hook pre-push", "--hook pre-commit --quick", StringComparison.Ordinal);
+
+    /// <summary>The line for reviewing the index before a commit.</summary>
+    public static readonly string PreCommit = PreCommitCommand + " || exit $?";
+
+    internal static string For(HookKind kind)
+    {
+        return kind == HookKind.PrePush ? PrePush : PreCommit;
+    }
+
     /// <summary>
     /// The name of the user's git setting that holds the full path of the program.
     /// </summary>

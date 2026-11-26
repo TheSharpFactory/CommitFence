@@ -1,0 +1,59 @@
+using Avalonia.Headless.XUnit;
+using CF.App.Tests.Support;
+using CF.Core.Services;
+using CF.Core.Setup;
+using Xunit;
+
+namespace CF.App.Tests;
+
+/// <summary>Setup actions through the same view models as the two screens.</summary>
+public sealed class SetupScreenTests
+{
+    [AvaloniaFact]
+    public async Task RulesStartsSettingsAndLeavesTheEditorConfigListAvailable()
+    {
+        var setup = new FakeSetupService();
+        using var shell = new ShellHost(settings: null, fileRules: [RulesHost.ScopedRule()], setup: setup);
+        var rules = shell.Model.Rules;
+        await Signals.FileRulesArrived(rules);
+
+        Assert.True(rules.NeedsSetup);
+        Assert.True(rules.ShowsNoRuleBlock);
+        Assert.Contains(rules.Items, item => item is CF.App.Rules.FileRuleRowViewModel);
+        Assert.Null(rules.SelectedItem);
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+
+        Assert.False(rules.NeedsSetup);
+        Assert.Null(rules.SetupError);
+        Assert.Equal("No rules yet", rules.NoRuleHeading);
+        Assert.Equal(SetupService.StarterSettings, File.ReadAllText(Path.Combine(shell.RepositoryPath, "commitfence.json")));
+    }
+
+    [AvaloniaFact]
+    public async Task DoctorPreviewsTheLineThenChecksAgainAfterAdding()
+    {
+        var setup = new FakeSetupService();
+        using var shell = new ShellHost(setup: setup);
+        var added = false;
+        setup.Add = (_, addition) =>
+        {
+            Assert.Equal(".husky/pre-push", addition.ShownPath);
+            Assert.Equal(2, addition.After.Line);
+            added = true;
+            return new SetupReport([], false);
+        };
+        shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added);
+        var doctor = shell.Model.Doctor;
+        await doctor.CheckAsync();
+        var row = doctor.Groups[0].Checks[0];
+
+        Assert.True(row.CanAdd);
+        Assert.Equal("After adding, 3 lines, line 2 added", row.PreviewName);
+        await row.AddCommand.ExecuteAsync(null);
+
+        Assert.True(added);
+        Assert.Equal(2, shell.Doctor.Folders.Count);
+        Assert.True(doctor.IsReady);
+        Assert.Contains(doctor.Groups[0].Checks[0].Found, part => part.Text.Contains("CommitFence added it at", StringComparison.Ordinal));
+    }
+}

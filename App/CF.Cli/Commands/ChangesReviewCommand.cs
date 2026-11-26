@@ -66,7 +66,7 @@ internal sealed class ChangesReviewCommand
             case ReviewMode.Push:
                 return FindPushScope();
             case ReviewMode.Staged:
-                return ReviewScope.ForStaged();
+                return ReviewScope.ForStaged(_arguments.Quick);
             case ReviewMode.All:
                 return ReviewScope.ForWholeFolder(_arguments.Target.Length == 0 ? string.Empty : Path.GetFullPath(_arguments.Target, _currentFolder));
             default:

@@ -12,4 +12,10 @@ public sealed record DoctorFix(DoctorText Text, IReadOnlyList<DoctorAction> Acti
 
     /// <summary>The label for the preview of the moved hook line.</summary>
     public const string AfterMoveHeading = "After the move";
+
+    /// <summary>The label for the preview of an inserted hook line.</summary>
+    public const string AfterAddingHeading = "After adding";
+
+    /// <summary>The insertion offered by Doctor, when the script can be edited safely.</summary>
+    public HookAddition? Addition { get; init; }
 }

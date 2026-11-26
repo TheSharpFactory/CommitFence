@@ -40,6 +40,18 @@ public interface IFileSystem
         throw new NotSupportedException();
     }
 
+    /// <summary>Whether the path is a symbolic link or other reparse point.</summary>
+    bool IsLink(string path)
+    {
+        return false;
+    }
+
+    /// <summary>Writes a shell hook, preserving the mode of an existing file and checking the original contents.</summary>
+    void WriteHook(string path, byte[]? original, byte[] content)
+    {
+        throw new NotSupportedException();
+    }
+
     /// <summary>
     /// Moves the file to the destination, replacing the file that is there.
     /// </summary>

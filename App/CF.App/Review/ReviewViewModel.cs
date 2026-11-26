@@ -769,7 +769,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
                 LeadCode = "git add",
                 ContentLine = content,
                 FileRows = rows,
-                FileListHeading = rows.Count > 0 ? "Changed, not staged" : string.Empty,
+                FileListHeading = rows.Count > 0 ? $"{answer.UnstagedCount} changed, none staged" : string.Empty,
                 MoreFiles = more > 0 ? $"and {more} more" : string.Empty
             };
         }
@@ -786,7 +786,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             StagedFiles = answer.Staged.Take(_mostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
             FileRows = listed,
-            FileListHeading = "Staged files",
+            FileListHeading = $"{count} staged, not reviewed",
             MoreFiles = count > _mostStagedFilesListed ? $"and {count - _mostStagedFilesListed} more" : string.Empty
         };
     }

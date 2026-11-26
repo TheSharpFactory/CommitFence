@@ -1,5 +1,3 @@
-using CommunityToolkit.Mvvm.Input;
-
 namespace CF.App.Rules.Page;
 
 /// <summary>

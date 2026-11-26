@@ -53,7 +53,7 @@ public sealed class StagedScopeFinder
     /// How many lines each staged file has, read from the tree of the index. A large number of files is not read: the lines then are
     /// not told, and the files still are.
     /// </summary>
-    private IReadOnlyList<StagedFileSize> SizesOf(RepositoryLocation repository, string indexTree, IReadOnlyList<string> staged)
+    private List<StagedFileSize> SizesOf(RepositoryLocation repository, string indexTree, IReadOnlyList<string> staged)
     {
         if(staged.Count == 0 || staged.Count > _mostFilesRead)
             return [];
@@ -71,7 +71,7 @@ public sealed class StagedScopeFinder
     /// <summary>
     /// The first files with changes that are not staged, each said to be new when the last commit does not have it.
     /// </summary>
-    private IReadOnlyList<UnstagedFile> UnstagedOf(RepositoryLocation repository, string baseTree, WorkingStatus status)
+    private List<UnstagedFile> UnstagedOf(RepositoryLocation repository, string baseTree, WorkingStatus status)
     {
         return status.Unstaged.Take(_mostUnstagedListed).Select(path => new UnstagedFile(path, _git.ReadFile(repository, baseTree, path) == null)).ToList();
     }

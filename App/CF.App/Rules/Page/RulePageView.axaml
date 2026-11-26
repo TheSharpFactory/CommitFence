@@ -20,6 +20,7 @@
     </Style>
     <Style Selector="local|RulePageView Border.rulehead">
       <Setter Property="Padding" Value="32,0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
     </Style>
     <Style Selector="local|RulePageView.onepane Border.rulehead">
       <Setter Property="Padding" Value="24,0"/>
@@ -58,8 +59,7 @@
   <!-- The head: one row of 48 in every state, opaque, above the sheet that scrolls under it. At the left the tag, the id, a hairline
        and the switch, which never move; at the right, always the same four, right to left: the menu, Save rule, Discard and
        the state word. Once the sheet has scrolled, a line of 1 runs along its bottom. -->
-  <Border Name="Head" Classes="rulehead" Height="48" Background="{DynamicResource page}" BorderThickness="0,0,0,1"
-          BorderBrush="Transparent" ZIndex="3">
+  <Border Name="Head" Classes="rulehead" Height="48" Background="{DynamicResource page}" BorderThickness="0,0,0,1" ZIndex="3">
     <Grid Name="HeadRow" ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left">
       <StackPanel Name="LeftGroup" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Button Classes="cf quiet back" Padding="8,0,12,0" Command="{Binding $parent[rules:RulesView].((rules:RulesViewModel)DataContext).BackCommand}"

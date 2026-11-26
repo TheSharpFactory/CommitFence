@@ -236,12 +236,12 @@ public sealed class RulesPageFieldsTests
 
         number.SetValues(["50", "5"]);
         Assert.True(page.HasInvalidCondition);
-        Assert.Contains("No method has between 50 and 5 parameters, so every method in these files would break the rule.", page.InvalidText, StringComparison.Ordinal);
+        Assert.Contains("is between 50 and 5 cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.InvalidText, StringComparison.Ordinal);
         Assert.True(number.ShowsInvalid);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("Fix the sentence to save it.", page.SaveTip);
         Assert.Equal("Cannot save: the parameter count requirement cannot be met.", page.HeadLine);
-        Assert.Equal("Require clause: No method has between 50 and 5 parameters, so every method in these files would break the rule.", page.InvalidSpokenName);
+        Assert.Equal("Require clause: is between 50 and 5 cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.InvalidSpokenName);
 
         // two conditions on one property that a range cannot hold are refused on the page before they are saved
         number.SetComparison(Comparison.AtLeast);

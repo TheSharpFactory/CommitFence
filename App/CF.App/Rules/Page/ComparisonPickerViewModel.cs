@@ -112,10 +112,19 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         get { return ConflictReason != null; }
     }
 
+    /// <summary>
+    /// What a screen reader says with each box of a range: why the ends typed were refused, or why the token is refused.
+    /// </summary>
+    public string? RangeHelp
+    {
+        get { return FieldIsRefused ? RefusalText : ConflictReason; }
+    }
+
     public void ReasonChanged()
     {
         OnPropertyChanged(nameof(ConflictReason));
         OnPropertyChanged(nameof(HasConflictReason));
+        OnPropertyChanged(nameof(RangeHelp));
     }
 
     public bool HasRefusal
@@ -385,6 +394,12 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     partial void OnFieldIsRefusedChanged(bool value)
     {
         OnPropertyChanged(nameof(HasRefusal));
+        OnPropertyChanged(nameof(RangeHelp));
+    }
+
+    partial void OnRefusalTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(RangeHelp));
     }
 
     partial void OnRangeLowTextChanged(string value)

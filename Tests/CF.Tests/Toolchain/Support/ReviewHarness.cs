@@ -196,6 +196,11 @@ internal sealed class EmptyTreeGit : IGit
         return null;
     }
 
+    public string? PushDefault(RepositoryLocation repository)
+    {
+        return null;
+    }
+
     public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
     {
         throw new NotSupportedException();

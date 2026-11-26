@@ -71,7 +71,10 @@ public sealed class PushScopeFinder
         if(remote != null && remote != "." && !remotes.Contains(remote))
             return PushScopeAnswer.None($"The configured push remote '{remote}' for {branch} is not a remote of this repository.", branch);
 
-        var target = ChooseTarget(repository, branch, remotes, remote);
+        var target = ChooseTarget(repository, branch, remotes, remote, out var problem);
+        if(target == null)
+            return PushScopeAnswer.None(problem, branch);
+
         var tracking = _git.ResolveCommit(repository, $"refs/remotes/{target.RemoteName}/{target.RemoteRef.Substring(_headsPrefix.Length)}");
         var remoteObject = tracking ?? new string('0', commit.Length);
         var url = _git.RemoteUrl(repository, target.RemoteName) ?? target.RemoteName;
@@ -80,15 +83,35 @@ public sealed class PushScopeFinder
         return PushScopeAnswer.Found(ReviewScope.ForPush(target.RemoteName, url, pushed).WithSource(ReviewSource.CommandLine), branch, target.RemoteName);
     }
 
-    private BranchUpstream ChooseTarget(RepositoryLocation repository, string branch, IReadOnlyList<string> remotes, string? configuredRemote)
+    /// <summary>
+    /// The branch on the remote that git would push to: the remote is chosen first, then <c>push.default</c> decides
+    /// the branch. Nothing, with the reason, when git itself would refuse the push.
+    /// </summary>
+    private BranchUpstream? ChooseTarget(RepositoryLocation repository, string branch, IReadOnlyList<string> remotes, string? configuredRemote, out string problem)
     {
+        problem = string.Empty;
         var upstream = _git.Upstream(repository, branch);
         var remote = configuredRemote == "." ? null : configuredRemote;
         remote ??= upstream != null && remotes.Contains(upstream.RemoteName) ? upstream.RemoteName
             : remotes.Contains(_preferredRemote) ? _preferredRemote : remotes[0];
-        if(upstream != null && upstream.RemoteName == remote && upstream.RemoteRef.StartsWith(_headsPrefix, StringComparison.Ordinal))
-            return upstream;
+        var followed = upstream != null && upstream.RemoteName == remote && upstream.RemoteRef.StartsWith(_headsPrefix, StringComparison.Ordinal) ? upstream : null;
+        var sameName = new BranchUpstream(remote, _headsPrefix + branch);
 
-        return new BranchUpstream(remote, _headsPrefix + branch);
+        var pushDefault = (_git.PushDefault(repository) ?? "simple").ToLowerInvariant();
+        if(pushDefault is "upstream" or "tracking")
+        {
+            if(followed == null)
+                problem = $"push.default is {pushDefault}, but {branch} does not follow a branch of {remote}, so git would not push it.";
+
+            return followed;
+        }
+
+        if(pushDefault != "current" && followed != null && followed.RemoteRef != sameName.RemoteRef)
+        {
+            problem = $"Git would refuse to push {branch}: it follows {followed.RemoteRef.Substring(_headsPrefix.Length)} on {remote} and push.default is {pushDefault}, which needs the same name. Set push.default to upstream or current, or rename the branch.";
+            return null;
+        }
+
+        return sameName;
     }
 }

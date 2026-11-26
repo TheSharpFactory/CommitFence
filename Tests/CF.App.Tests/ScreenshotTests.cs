@@ -70,7 +70,7 @@ public sealed class ScreenshotTests
         var managed = false;
         shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed);
         shell.Model.CurrentScreen = Screen.Doctor;
-        await shell.Model.Doctor.CheckAsync();
+        await Signals.Until(shell.Model.Doctor, () => !shell.Model.Doctor.IsRunning);
         host.Pump();
         host.Save(folder, $"doctor-add-{theme}-1440.png");
 

@@ -64,6 +64,8 @@ public sealed class SetupScreenTests
             Assert.True(host.HasFocusWithin(start));
             Assert.Equal("Starting, busy", AutomationProperties.GetName(start));
             host.Press(PhysicalKey.Enter);
+            host.Press(PhysicalKey.Space);
+            await shell.Model.Rules.StartSettingsCommand.ExecuteAsync(null);
         }
         finally
         {
@@ -81,9 +83,16 @@ public sealed class SetupScreenTests
     {
         var setup = new FakeSetupService();
         using var shell = new ShellHost(setup: setup);
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var added = false;
+        var writes = 0;
         setup.Add = (_, addition) =>
         {
+            if(Interlocked.Increment(ref writes) == 1)
+                entered.SetResult();
+
+            release.Wait();
             Assert.Equal(".husky/pre-push", addition.ShownPath);
             Assert.Equal(2, addition.After.Line);
             added = true;
@@ -96,9 +105,23 @@ public sealed class SetupScreenTests
 
         Assert.True(row.CanAdd);
         Assert.Equal("After adding, 3 lines, line 2 added", row.PreviewName);
-        await row.AddCommand.ExecuteAsync(null);
+        var adding = row.AddCommand.ExecuteAsync(null);
+        try
+        {
+            await entered.Task;
+            doctor.AgainCommand.Execute(null);
+            await doctor.CheckAsync();
+            await row.AddCommand.ExecuteAsync(null);
+            Assert.Single(shell.Doctor.Folders);
+        }
+        finally
+        {
+            release.Set();
+            await adding;
+        }
 
         Assert.True(added);
+        Assert.Equal(1, writes);
         Assert.Equal(2, shell.Doctor.Folders.Count);
         Assert.True(doctor.IsReady);
         Assert.Contains(doctor.Groups[0].Checks[0].Found, part => part.Text.Contains("CommitFence added it at", StringComparison.Ordinal));

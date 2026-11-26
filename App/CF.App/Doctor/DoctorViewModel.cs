@@ -207,7 +207,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// </summary>
     public async Task CheckAsync()
     {
-        if(IsAdding)
+        if(!IsIdle)
             return;
 
         _started = true;
@@ -249,6 +249,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// </summary>
     private bool CanCheckAgain()
     {
+        // Keep the button available to focus during a write. CheckAsync guards every way of invoking it.
         return !IsChecking;
     }
 

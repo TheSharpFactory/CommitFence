@@ -43,6 +43,20 @@
       <Setter Property="Opacity" Value="1"/>
       <Setter Property="AutomationProperties.AccessibilityView" Value="Content"/>
     </Style>
+    <Style Selector="Border.id-label:pointerover">
+      <Setter Property="Background" Value="{DynamicResource hover}"/>
+    </Style>
+    <Style Selector="Border.id-outline">
+      <Setter Property="BorderBrush" Value="{DynamicResource line-strong}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Border.id-outline:focus-within">
+      <Setter Property="BorderBrush" Value="{DynamicResource focus}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="Border.id-outline.refused:not(:focus-within)">
+      <Setter Property="BorderBrush" Value="{DynamicResource block}"/>
+    </Style>
     <Style Selector="local|RulePageView Button.rename">
       <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
     </Style>
@@ -95,12 +109,36 @@
         </Button>
         <Border Height="24" CornerRadius="7" Padding="7,0,9,0" Background="{DynamicResource hover}" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <parts:Icon Data="{StaticResource i-pen}" Width="12" Height="12" Stroke="{DynamicResource ink-2}"/>
-            <TextBlock Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="Custom rule"/>
+            <parts:Icon IsVisible="{Binding IsSaved}" Data="{StaticResource i-pen}" Width="12" Height="12" Stroke="{DynamicResource ink-2}"/>
+            <parts:Icon IsVisible="{Binding IsDraft}" Data="{StaticResource i-plus}" Width="12" Height="12" Stroke="{DynamicResource ink-2}"/>
+            <TextBlock IsVisible="{Binding IsSaved}" Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="Custom rule"/>
+            <TextBlock IsVisible="{Binding IsDraft}" Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="New rule"/>
           </StackPanel>
         </Border>
-        <TextBlock Name="IdText" Theme="{StaticResource code-strong}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                   ToolTip.Tip="{Binding Id}" Text="{Binding Id}"/>
+        <Border Classes="id-label" IsVisible="{Binding IsSaved}" Padding="6,3" Margin="-6,0" CornerRadius="6" VerticalAlignment="Center">
+          <ToolTip.Tip>
+            <TextBlock MaxWidth="404" TextWrapping="Wrap">
+              <Run Text="The ID stays once the rule is saved: "/><Run FontWeight="SemiBold" Text="// commitfence:allow"/>
+              <Run Text=" comments and the history name it. Duplicate makes a copy whose ID you choose."/>
+            </TextBlock>
+          </ToolTip.Tip>
+          <TextBlock Name="IdText" Theme="{StaticResource code-strong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding Id}"/>
+        </Border>
+        <Border Name="IdField" Classes="id-outline" Classes.refused="{Binding HasIdProblem}" IsVisible="{Binding IsDraft}"
+                MinWidth="88" MaxWidth="200" Height="30" CornerRadius="8"
+                Background="{DynamicResource page}">
+          <Panel>
+            <Border IsVisible="{Binding HasIdProblem}" BorderThickness="1" BorderBrush="{DynamicResource block}" CornerRadius="7" IsHitTestVisible="False"/>
+            <Grid ColumnDefinitions="Auto,*" Margin="8,0">
+              <parts:EffectMark IsVisible="{Binding HasIdProblem}" Kind="Block" Width="14" Height="14" Margin="0,0,6,0"
+                                Shape="{DynamicResource block}" Sign="{DynamicResource on-block}" VerticalAlignment="Center"/>
+              <TextBox Name="IdBox" Grid.Column="1" Classes="bare" Height="26" VerticalAlignment="Center"
+                       FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13" FontWeight="SemiBold"
+                       Text="{Binding Id, Mode=TwoWay}" PlaceholderText="ID" AutomationProperties.Name="Rule ID"
+                       AutomationProperties.HelpText="{Binding IdProblem}"/>
+            </Grid>
+          </Panel>
+        </Border>
         <Border Width="1" Height="24" Margin="6,0,0,0" Background="{DynamicResource line}"/>
         <StackPanel Name="SwitchGroup" Orientation="Horizontal" Spacing="12" Margin="6,0,0,0" VerticalAlignment="Center">
           <TextBlock Classes="switchword" Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
@@ -211,14 +249,14 @@
         <Grid Name="HeadLine" ColumnDefinitions="Auto,*" ColumnSpacing="8" Height="20" Margin="0,2,0,14" ClipToBounds="True">
           <Panel VerticalAlignment="Center">
             <parts:Icon IsVisible="{Binding IsSavedState}" Data="{StaticResource i-file}" Width="14" Height="14" Stroke="{DynamicResource ink-3}"/>
-            <parts:Icon IsVisible="{Binding IsUnsavedState}" Data="{StaticResource i-pen}" Width="14" Height="14" Stroke="{DynamicResource ink-3}"/>
-            <parts:EffectMark IsVisible="{Binding IsCannotSaveState}" Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}"
+            <parts:Icon IsVisible="{Binding HeadLineShowsPen}" Data="{StaticResource i-pen}" Width="14" Height="14" Stroke="{DynamicResource ink-3}"/>
+            <parts:EffectMark IsVisible="{Binding HeadLineIsBad}" Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}"
                               Sign="{DynamicResource on-block}"/>
           </Panel>
           <TextBlock Classes="headline" Classes.bad="{Binding HeadLineIsBad}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
-                     Grid.Column="1" IsVisible="{Binding !IsCannotSaveState}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
+                     Grid.Column="1" IsVisible="{Binding !HeadLineIsBad}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
           <!-- Why it cannot be saved is a link: the keyboard reaches it here and it goes to the field the reason is about. -->
-          <Button Name="BlockerLink" Grid.Column="1" Classes="cf quiet reasonlink" IsVisible="{Binding IsCannotSaveState}" Command="{Binding GoToBlockerCommand}"
+          <Button Name="BlockerLink" Grid.Column="1" Classes="cf quiet reasonlink" IsVisible="{Binding HeadLineIsBad}" Command="{Binding GoToBlockerCommand}"
                   ToolTip.Tip="{Binding SaveBlocker}" AutomationProperties.Name="{Binding SaveBlocker}">
             <TextBlock Classes="headline bad" Theme="{StaticResource type-body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        TextWrapping="NoWrap" Text="{Binding HeadLine}"/>

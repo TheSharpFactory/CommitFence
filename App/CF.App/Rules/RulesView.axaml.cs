@@ -254,7 +254,7 @@ internal sealed partial class RulesView : UserControl
         var view = new RulePageView { DataContext = page };
         PageHost.Children.Add(view);
         if(page.IsDraft)
-            Dispatcher.UIThread.Post(page.OpenFirstPicker, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(view.FocusId, DispatcherPriority.Loaded);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)

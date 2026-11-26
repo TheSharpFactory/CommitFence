@@ -8,6 +8,7 @@ using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Shell;
 using CF.Core.Changes;
+using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
@@ -67,6 +68,54 @@ internal static class RuleFieldsPictures
     {
         await SaveRulesAsync(folder, theme);
         await SaveReviewAsync(folder, theme);
+    }
+
+    public static async Task SaveIdsAsync(string folder, string theme)
+    {
+        var fileRules = new List<FileRule>
+        {
+            RulesHost.ScopedRule(),
+            RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
+            RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
+            RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "silent")
+        };
+        using var shell = new ShellHost(_rule, fileRules);
+        var rules = shell.Model.Rules;
+        var arrived = Signals.FileRulesArrived(rules);
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900, RequestedThemeVariant = ThemeVariant.Dark });
+        await arrived;
+        shell.Model.ShowRules();
+        rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+        host.Pump();
+        var page = rules.CurrentPage!;
+        shell.Clock.Now = new DateTimeOffset(2026, 11, 24, 10, 38, 0, TimeSpan.Zero);
+        var message = page.Message;
+        page.Message += "!";
+        page.SaveCommand.Execute(null);
+        page.Message = message;
+        page.SaveCommand.Execute(null);
+        host.Pump();
+
+        var label = host.Find<Border>(border => border.Classes.Contains("id-label") && border.IsEffectivelyVisible)!;
+        ToolTip.SetShowDelay(label, 0);
+        var pointer = label.TranslatePoint(new Rect(label.Bounds.Size).Center, host.Window)!.Value;
+        host.Window.MouseMove(pointer, RawInputModifiers.None);
+        host.Save(folder, $"rules-idfixed-{theme}-1440.png");
+        host.Window.MouseMove(default, RawInputModifiers.None);
+
+        rules.DuplicateRule(page.Id);
+        var draft = rules.CurrentPage!;
+        draft.Title = page.Title;
+        host.Pump();
+        host.Type("SEC-004");
+        host.Save(folder, $"rules-newid-{theme}-1440.png");
+
+        draft.Id = "TEAM005";
+        host.Save(folder, $"rules-idtaken-{theme}-1440.png");
+        draft.Id = "";
+        host.Save(folder, $"rules-idempty-{theme}-1440.png");
+        draft.Id = "SEC 004";
+        host.Save(folder, $"rules-idspace-{theme}-1440.png");
     }
 
     private static async Task SaveRulesAsync(string folder, string theme)

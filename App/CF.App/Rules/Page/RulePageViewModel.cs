@@ -96,7 +96,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         _catalog = catalog;
         _changes = changes;
-        Id = id;
+        _id = id;
         IsDraft = rule == null;
         _addItem = new AddConditionItem(this);
         _addPathItem = new AddPathItem(this);
@@ -124,7 +124,25 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// </summary>
     public event Action? RenameRequested;
 
-    public string Id { get; }
+    private string _id;
+
+    public string Id
+    {
+        get { return _id; }
+        set
+        {
+            if(!IsDraft || !SetProperty(ref _id, value))
+                return;
+
+            OnPropertyChanged(nameof(HasId));
+            EditMade();
+        }
+    }
+
+    public bool HasId
+    {
+        get { return Id.Length > 0; }
+    }
 
     /// <summary>
     /// Try it: the code of this page and what the rule, as the page holds it now, says about the code.
@@ -411,6 +429,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
+            if(HasIdProblem)
+                return "Fix the rule ID to save it.";
+
             if(Paths.Any(candidate => candidate.HasInvalidDraft))
                 return "Fix the path to save it.";
 
@@ -628,15 +649,6 @@ internal sealed partial class RulePageViewModel : ObservableObject
         KindPicker.Open(entries, byKeyboard);
     }
 
-    /// <summary>
-    /// The first picker a new rule shows open: its artifact type.
-    /// </summary>
-    public void OpenFirstPicker()
-    {
-        if(ArtifactName == null)
-            OpenArtifactPicker(false);
-    }
-
     partial void OnTitleChanged(string value)
     {
         OnPropertyChanged(nameof(SwitchSpokenName));
@@ -777,8 +789,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
         if(message != null)
         {
             _justSaved = false;
-            ErrorText = message;
-            OnPropertyChanged(nameof(HasError));
+            if(!HasIdProblem)
+            {
+                ErrorText = message;
+                OnPropertyChanged(nameof(HasError));
+            }
         }
     }
 
@@ -1074,7 +1089,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         if(_baseline == null)
         {
             var draft = ToDraft();
-            return new TryPlan(key, code => _changes.TryNewRule(draft, code));
+            return new TryPlan((Id, key), code => _changes.TryNewRule(draft, code));
         }
 
         var change = ToChange();

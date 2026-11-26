@@ -42,6 +42,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private readonly Dictionary<string, FileRuleRowViewModel> _fileRows = new Dictionary<string, FileRuleRowViewModel>();
     private IReadOnlyList<RuleDefinition> _definitions = new List<RuleDefinition>();
     private RulePageViewModel? _draft;
+    private DraftRuleRowViewModel? _draftRow;
 
     // the page of the rule that was sent here from another screen to be narrowed, while its strip stands
     private RulePageViewModel? _narrowed;
@@ -461,6 +462,10 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
             OpenSaved(draft.Id);
         }
+        else
+        {
+            Reload();
+        }
 
         return message;
     }
@@ -499,6 +504,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <inheritdoc />
+    public string? NewRuleIdProblem(string id)
+    {
+        return RuleId.NewRuleProblem(id, _definitions);
+    }
+
+    /// <inheritdoc />
     public void DuplicateRule(string ruleId)
     {
         var source = _definitions.FirstOrDefault(rule => rule.Id == ruleId);
@@ -515,9 +526,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
         _draft = new RulePageViewModel(_catalog, this, NextId(), null);
         _draft.FillFrom(source);
-        SelectedItem = null;
-        IsDraftOpen = true;
-        IsPageOpen = true;
+        ShowDraft(_draft);
     }
 
     /// <summary>
@@ -541,10 +550,11 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public void DiscardDraft()
     {
         _draft = null;
+        _draftRow = null;
         ClearUnfinishedDraftBanner();
         IsDraftOpen = false;
         IsPageOpen = false;
-        EnsureRuleOpen();
+        Rebuild();
     }
 
     /// <summary>
@@ -557,8 +567,16 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             return;
 
         _draft ??= new RulePageViewModel(_catalog, this, NextId(), null);
-        SelectedItem = null;
+        ShowDraft(_draft);
+    }
+
+    private void ShowDraft(RulePageViewModel page)
+    {
+        var row = _draftRow?.Page == page ? _draftRow : new DraftRuleRowViewModel(page);
+        _draftRow = row;
         IsDraftOpen = true;
+        Rebuild();
+        SelectedItem = Items.Contains(row) ? row : null;
         IsPageOpen = true;
     }
 
@@ -567,7 +585,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void OpenSelectedRule()
     {
-        if(SelectedRule != null || SelectedFileRule != null)
+        if(IsDraftOpen || SelectedRule != null || SelectedFileRule != null)
             IsPageOpen = true;
     }
 
@@ -604,6 +622,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
 
         Rebuild();
+        _draft?.DraftChanged();
     }
 
     private void ReloadSettings()
@@ -625,7 +644,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     partial void OnSelectedItemChanged(RuleListItemViewModel? value)
     {
         if(value != null)
-            IsDraftOpen = false;
+            IsDraftOpen = value is DraftRuleRowViewModel;
 
         // another rule is opened: the strip of the rule that was sent here goes
         if(_narrowed != null && !ReferenceEquals(CurrentPage, _narrowed))
@@ -819,7 +838,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(_draft != null && _draft.Id == ruleId)
         {
             _draft = null;
+            _draftRow = null;
             ClearUnfinishedDraftBanner();
+            Rebuild();
         }
 
         IsDraftOpen = false;
@@ -997,6 +1018,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
         foreach(var rule in shown)
             yield return _rows[rule.Id];
+
+        if(_draftRow != null)
+            yield return _draftRow;
     }
 
     private string EmptyGroupText()
@@ -1043,7 +1067,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void UpdateNoMatch(IReadOnlyList<RuleListItemViewModel> desired)
     {
         var searching = SearchText.Trim().Length > 0;
-        var anyRow = desired.Any(item => item is TeamRuleRowViewModel);
+        var anyRow = desired.Any(item => item is TeamRuleRowViewModel or DraftRuleRowViewModel);
         var anyFileRow = desired.Any(item => item is FileRuleRowViewModel);
         HasNoMatch = _hasLoaded && !NeedsSetup && searching && !anyRow && !anyFileRow && _customHeading.IsExpanded && _fileHeading.IsExpanded && FileRulesAreRead;
         NoMatchText = HasNoMatch ? $"No rule matches “{SearchText.Trim()}”" : string.Empty;

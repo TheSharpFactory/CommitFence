@@ -17,7 +17,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         if(edit.ReviewIndex < 0)
         {
             var managed = IsLefthook(edit) && CanRun(context, edit);
-            if(managed && HasLefthookEntry(context.Repository.WorkFolder, HookKind.PrePush))
+            if(managed && HasLefthookEntry(context.Repository.WorkFolder))
             {
                 var result = Pass(new DoctorText(CodeText(LefthookAdvice.FileName), " configures CommitFence for pre-push with standard input."));
                 return result with { Title = "The pre-push hook runs CommitFence through lefthook" };
@@ -28,11 +28,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
                 return ReadHook(beforeCommit) with { Title = PreCommitTitle };
 
             if(managed)
-            {
-                var includesPreCommit = IsLefthook(beforeCommit) && CanRun(context, beforeCommit)
-                    && HasLefthookEntry(context.Repository.WorkFolder, HookKind.PreCommit);
-                return LefthookFix(edit, context.Repository.WorkFolder, includesPreCommit);
-            }
+                return LefthookFix(edit, context.Repository.WorkFolder);
         }
 
         if(!files.FileExists(edit.GitPath))
@@ -55,19 +51,19 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return edit.ManualReason == null && edit.Manager == "lefthook";
     }
 
-    private bool HasLefthookEntry(string workFolder, HookKind kind)
+    private bool HasLefthookEntry(string workFolder)
     {
         var config = Path.Combine(workFolder, LefthookAdvice.FileName);
         return !files.FileExists(Path.Combine(workFolder, "lefthook-local.yml")) && !files.FileExists(Path.Combine(workFolder, "lefthook-local.yaml"))
-            && files.FileExists(config) && LefthookAdvice.HasEntry(files.ReadAllText(config), kind);
+            && files.FileExists(config) && LefthookAdvice.HasEntry(files.ReadAllText(config));
     }
 
-    private DoctorCheckResult LefthookFix(HookEdit edit, string workFolder, bool includesPreCommit)
+    private DoctorCheckResult LefthookFix(HookEdit edit, string workFolder)
     {
         var config = Path.Combine(workFolder, LefthookAdvice.FileName);
         var found = new DoctorText("No line of ", CodeText(edit.ShownPath), " runs ", CodeText("CommitFence"), ".");
         return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found,
-            LefthookAdvice.Fix(edit.ShownPath, files.FileExists(config) ? config : null, includesPreCommit), DoctorImpact.NoReview);
+            LefthookAdvice.Fix(edit.ShownPath, files.FileExists(config) ? config : null), DoctorImpact.NoReview);
     }
 
     private bool CanRun(DoctorContext context, HookEdit edit)

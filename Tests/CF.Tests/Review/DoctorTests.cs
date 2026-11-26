@@ -95,10 +95,21 @@ public sealed class DoctorTests
         var entry = Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.CopyText).Value;
         var beforePush = "pre-push:\n  commands:\n    commitfence:\n      run: '"
             + HookLine.PrePush.Replace("\"$@\"", "\"{1}\" \"{2}\"", StringComparison.Ordinal) + "'\n      use_stdin: true";
-        Assert.Equal(preCommit ? beforePush + "\n" + beforeCommit : beforePush, entry);
+        Assert.Equal(beforePush, entry);
         Assert.Equal(preCommit ? "Add to lefthook.yml" : "Create lefthook.yml with", fix.EntryHeading!.ToString());
         Assert.Equal(preCommit, fix.Actions.Any(action => action.Kind == DoctorActionKind.OpenFile));
 
+        if(preCommit)
+        {
+            File.AppendAllText(config, "\n" + entry);
+            Assert.Single(File.ReadLines(config), line => line == "pre-commit:");
+        }
+        else
+        {
+            Write(config, entry);
+        }
+
+        Assert.Equal(DoctorOutcome.Passes, check.Run(Context(git.Repository)).Outcome);
         Write(config, entry.Replace("    commitfence:", "    test:\n      run: dotnet test\n    commitfence:", StringComparison.Ordinal));
         Assert.Equal(DoctorOutcome.Passes, check.Run(Context(git.Repository)).Outcome);
         Write(config, entry.Replace("    commitfence:", "    input:\n      run: cat\n      use_stdin: true\n    commitfence:", StringComparison.Ordinal));

@@ -20,12 +20,9 @@ internal static partial class LefthookAdvice
         return $"{hook}:\n  commands:\n    commitfence:\n      run: '{command}'{stdin}";
     }
 
-    public static DoctorFix Fix(string hookPath, string? configPath, bool includesPreCommit = false)
+    public static DoctorFix Fix(string hookPath, string? configPath)
     {
         var entry = Entry(HookKind.PrePush);
-        if(includesPreCommit)
-            entry += "\n" + Entry(HookKind.PreCommit);
-
         var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.CopyText, "Copy the lefthook entry", entry) };
         if(configPath != null)
             actions.Add(new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", configPath));
@@ -40,9 +37,9 @@ internal static partial class LefthookAdvice
 
     // Recognise the entry we offer, including when pasted next to another command. Doctor reads configuration and
     // never runs a repository hook. Leave more elaborate configurations to lefthook to interpret.
-    public static bool HasEntry(string config, HookKind kind)
+    public static bool HasEntry(string config)
     {
-        var entry = DoctorExcerpt.ReadLines(Entry(kind));
+        var entry = DoctorExcerpt.ReadLines(Entry(HookKind.PrePush));
         var lines = DoctorExcerpt.ReadLines(config).Select(line => line.TrimEnd())
             .Where(line => line.Length > 0 && !line.TrimStart().StartsWith('#')).ToList();
         var hookIndex = lines.IndexOf(entry[0]);
@@ -58,7 +55,7 @@ internal static partial class LefthookAdvice
         var job = hook.IndexOf(entry[2]);
         return job >= 0 && job == hook.LastIndexOf(entry[2])
             && hook.Skip(job + 1).TakeWhile(line => line.StartsWith("      ", StringComparison.Ordinal)).SequenceEqual(entry.Skip(3))
-            && (kind != HookKind.PrePush || hook.Count(line => Stdin().IsMatch(line)) == 1);
+            && hook.Count(line => Stdin().IsMatch(line)) == 1;
     }
 
     [GeneratedRegex("^(?:extends|remotes):")]

@@ -18,6 +18,7 @@ public sealed class DoctorTests
 {
     private const string _first = "#!/bin/sh\n" + HookLine.PrePush + "\n";
     private const string _late = "#!/bin/sh\n# Git LFS\ngit lfs pre-push\n" + HookLine.PrePush + "\n";
+    private const string _lateShell = "#!/bin/sh\n# Local checks\n./check\n" + HookLine.PrePush + "\n";
     private const string _lateFound = "It runs on line 4 of .git/hooks/pre-push. Line 3, git lfs pre-push, reads the push's ref lines before it, so CommitFence gets none.";
     private const string _firstCommand = "printf '%s' example\n" + HookLine.PrePush;
     private const string _noStop = "#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n";
@@ -71,22 +72,33 @@ public sealed class DoctorTests
         Assert.Contains("so it can stop a commit.", result.Found.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ShowsTheFourthHookLineMovedDirectlyUnderTheShebang()
+    [Theory]
+    [InlineData(_lateShell, "./check", true)]
+    [InlineData(_late, "git lfs pre-push", false)]
+    public void PreviewsMovingTheFourthLineOnlyWhenTheHookDoesNotRunGitLfs(string script, string earlier, bool canMove)
     {
         using var folder = new TestFolder();
         var git = new DoctorGitStub(folder.Path);
         var path = git.FindHook(git.Repository, "pre-push");
-        Write(path, _late);
+        Write(path, script);
         var result = new PrePushDoctorCheck(git, _files).Run(Context(git.Repository));
 
         var now = Assert.IsType<DoctorExcerpt>(result.Fix?.Excerpt);
         Assert.Equal([3, 4], now.Lines.Where(line => now.Marks(line.Number)).Select(line => line.Number));
-        var after = Assert.IsType<DoctorExcerpt>(result.Fix?.AfterMove);
-        Assert.Equal([1, 2, 3, 4], after.Lines.Select(line => line.Number));
-        Assert.Equal(["#!/bin/sh", HookLine.PrePush, "# Git LFS", "git lfs pre-push"], after.Lines.Select(line => line.Text));
-        Assert.Equal(2, Assert.Single(after.Lines, line => after.Marks(line.Number)).Number);
-        Assert.Equal(_late, File.ReadAllText(path));
+        if(canMove)
+        {
+            var after = Assert.IsType<DoctorExcerpt>(result.Fix?.AfterMove);
+            Assert.Equal([1, 2, 3, 4], after.Lines.Select(line => line.Number));
+            Assert.Equal(["#!/bin/sh", HookLine.PrePush, "# Local checks", earlier], after.Lines.Select(line => line.Text));
+            Assert.Equal(2, Assert.Single(after.Lines, line => after.Marks(line.Number)).Number);
+        }
+        else
+        {
+            Assert.Null(result.Fix?.AfterMove);
+            Assert.Contains("reads the same input", result.Fix!.Text.ToString(), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(script, File.ReadAllText(path));
     }
 
     [Theory]
@@ -173,6 +185,7 @@ public sealed class DoctorTests
 
     [Theory]
     [InlineData(_late, 4, "Until it is fixed, a push that sends a commit ends as Review incomplete and is refused.")]
+    [InlineData(_lateShell, 4, "Until it is fixed, a push that sends a commit can end as Review incomplete and be refused.")]
     [InlineData(_noStop, 2, "Until it is fixed, a review that refuses a push may not stop it.")]
     public void CommandShowsFailureWithSourceAndThenAReadyRepository(string script, int line, string verdict)
     {
@@ -197,16 +210,18 @@ public sealed class DoctorTests
         Assert.Contains("[Pass] .editorconfig is found", failing.Output, StringComparison.Ordinal);
         Assert.Contains(verdict, failing.Output, StringComparison.Ordinal);
         Assert.Contains($"> {line} | " + script.Split('\n')[line - 1], failing.Output, StringComparison.Ordinal);
-        if(script == _late)
+        if(script == _lateShell)
         {
             Assert.Contains("  Now", failing.Output, StringComparison.Ordinal);
-            Assert.Contains("> 3 | git lfs pre-push", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("> 3 | ./check", failing.Output, StringComparison.Ordinal);
             Assert.Contains("  After the move", failing.Output, StringComparison.Ordinal);
             Assert.Contains("> 2 | " + HookLine.PrePush, failing.Output, StringComparison.Ordinal);
         }
         else
         {
             Assert.DoesNotContain("After the move", failing.Output, StringComparison.Ordinal);
+            if(script == _late)
+                Assert.Contains("reads the same input", failing.Output, StringComparison.Ordinal);
         }
 
         Assert.Contains("This machine", failing.Output, StringComparison.Ordinal);

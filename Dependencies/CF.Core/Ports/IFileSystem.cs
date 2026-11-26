@@ -10,6 +10,12 @@ public interface IFileSystem
     /// </summary>
     bool FileExists(string path);
 
+    /// <summary>Whether the file exists and the platform treats it as executable.</summary>
+    bool IsExecutable(string path)
+    {
+        return FileExists(path);
+    }
+
     /// <summary>
     /// The whole text of a file.
     /// </summary>
@@ -46,7 +52,7 @@ public interface IFileSystem
         return false;
     }
 
-    /// <summary>Writes a shell hook, preserving the mode of an existing file and checking the original contents.</summary>
+    /// <summary>Writes an executable shell hook, checking the original contents and preserving its other mode bits.</summary>
     void WriteHook(string path, byte[]? original, byte[] content)
     {
         throw new NotSupportedException();

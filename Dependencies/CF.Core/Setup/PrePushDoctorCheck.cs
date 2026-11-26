@@ -44,7 +44,9 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
     private DoctorCheckResult NoHook(HookEdit edit, DoctorText found)
     {
         var actions = files.FileExists(edit.Path) ? ScriptActions(edit, null) : [CopyLine(edit)];
-        var fix = edit.Updated != null && edit.Original == null
+        var fix = edit.ManualReason != null
+            ? ManualAdvice(edit)
+            : edit.Updated != null && edit.Original == null
             ? new DoctorText("Run ", CodeText("commitfence init --hook pre-push"), " to create ", CodeText(edit.ShownPath), " with the CommitFence line.")
             : new DoctorText("Put the CommitFence line first in an executable hook at ", CodeText(edit.ShownPath), ".");
 
@@ -95,7 +97,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
                 new DoctorFix(fix, ScriptActions(edit, null), addition.Before) { Addition = addition }, DoctorImpact.NoReview);
         }
 
-        var advice = edit.Manager switch
+        var advice = edit.ManualReason != null ? ManualAdvice(edit) : edit.Manager switch
         {
             "lefthook" => ManagedAdvice(edit, "lefthook", "lefthook.yml"),
             "pre-commit" => ManagedAdvice(edit, "pre-commit", ".pre-commit-config.yaml"),
@@ -103,6 +105,14 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
             _ => new DoctorText("Add the CommitFence line as the first command of the hook. CommitFence does not recognise this script, so it leaves it to you.")
         };
         return ScriptFailure(edit, null, found, advice, DoctorImpact.NoReview);
+    }
+
+    private static DoctorText ManualAdvice(HookEdit edit)
+    {
+        var path = CodeText(edit.ShownPath);
+        return edit.RunsGitLfs
+            ? new DoctorText("To use the line below in ", path, ", arrange for both commands to get the hook input. ", edit.ManualReason!)
+            : new DoctorText("Add the CommitFence line as the first command of ", path, ". ", edit.ManualReason!);
     }
 
     private static DoctorText ManagedAdvice(HookEdit edit, string manager, string config)
@@ -119,9 +129,15 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
             ? ", reads the push's ref lines before it, so CommitFence gets none."
             : ", runs before it and may read the push's ref lines.";
         var found = new DoctorText($"It runs on line {review + 1} of ", shownPath, $". Line {first + 1}, ", CodeText(prior), consequence);
+        var impact = readsInput ? DoctorImpact.HookOrder : DoctorImpact.HookOrderUncertain;
+        if(edit.RunsGitLfs)
+        {
+            var current = DoctorExcerpt.Around(edit.Path, edit.Lines, review + 1, first + 1);
+            return Fail(found, ManualAdvice(edit), impact, ScriptActions(edit, current.Line), current);
+        }
+
         var move = first == 0 ? "Move the CommitFence line above line 1" : "Move the hook line up, under the first line";
         var fix = new DoctorText(move + ", so it reads the ref lines first. CommitFence does not change a hook script it did not write.");
-        var impact = readsInput ? DoctorImpact.HookOrder : DoctorImpact.HookOrderUncertain;
         var (now, afterMove) = DoctorExcerpt.HookMove(edit.Path, edit.Lines, first + 1, review + 1);
         return Fail(found, fix, impact, ScriptActions(edit, now.Line), now, afterMove: afterMove);
     }

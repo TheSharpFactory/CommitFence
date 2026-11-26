@@ -78,13 +78,17 @@ public sealed class SetupService : ISetupService
         if(edit.HasReviewLine)
         {
             lines.Add($"{path} already contains the CommitFence line and was left as it is.");
+            if(edit.ManualReason != null)
+                lines.Add(edit.ManualReason);
+
+            DescribeInactiveHook(edit.GitPath, lines);
             return;
         }
 
         if(edit.Updated == null)
         {
-            lines.Add($"Add this line as the first command of {path}:");
-            lines.Add(HookLine.For(edit.Kind));
+            lines.AddRange(ManualHookInstructions(edit));
+            DescribeInactiveHook(edit.GitPath, lines);
             return;
         }
 
@@ -109,6 +113,30 @@ public sealed class SetupService : ISetupService
         }
 
         lines.Add($"Added the CommitFence line to {path} at line {edit.InsertionLine}.");
+        if(!OperatingSystem.IsWindows())
+            lines.Add($"Made {path} executable.");
+
+        if(edit.GitPath != edit.Path)
+            DescribeInactiveHook(edit.GitPath, lines);
+    }
+
+    private void DescribeInactiveHook(string path, List<string> lines)
+    {
+        if(_fileSystem.FileExists(path) && !_fileSystem.IsExecutable(path))
+            lines.Add($"{path} is inactive because it is not executable.");
+    }
+
+    private static List<string> ManualHookInstructions(HookEdit edit)
+    {
+        var lines = new List<string>();
+        if(edit.ManualReason != null)
+            lines.Add(edit.ManualReason);
+
+        lines.Add(edit.RunsGitLfs
+            ? $"To use this line in {edit.Path}, arrange for both commands to get the hook input:"
+            : $"Add this line as the first command of {edit.Path}:");
+        lines.Add(HookLine.For(edit.Kind));
+        return lines;
     }
 
     /// <inheritdoc />
@@ -145,6 +173,9 @@ public sealed class SetupService : ISetupService
 
             shown = Path.GetRelativePath(repository.WorkFolder, shown).Replace('\\', '/');
             var edit = _hooks.Inspect(repository, addition.Kind);
+            if(edit.ManualReason != null)
+                return new SetupReport(ManualHookInstructions(edit), true);
+
             var matches = edit.Path == addition.Before.Path && edit.Updated != null && edit.Original != null
                 && edit.InsertionLine == addition.After.Line && DoctorExcerpt.ReadLines(edit.Updated).SequenceEqual(addition.After.Lines.Select(line => line.Text));
             if(!matches)

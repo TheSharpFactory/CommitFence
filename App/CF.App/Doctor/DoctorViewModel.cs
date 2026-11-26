@@ -346,7 +346,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
             if(report.Failed)
             {
-                row.AddError = report.Lines[0];
+                row.AddError = string.Join(Environment.NewLine, report.Lines);
                 return;
             }
 

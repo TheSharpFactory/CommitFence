@@ -9,6 +9,7 @@ namespace CF.Adapters.Machine;
 public sealed class SystemFileSystem : IFileSystem
 {
     private const int _maxLinkDepth = 16;
+    private const UnixFileMode _executeBits = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
     private static readonly UTF8Encoding _utf8WithoutMark = new UTF8Encoding(false);
 
@@ -16,6 +17,12 @@ public sealed class SystemFileSystem : IFileSystem
     public bool FileExists(string path)
     {
         return File.Exists(path);
+    }
+
+    /// <inheritdoc />
+    public bool IsExecutable(string path)
+    {
+        return FileExists(path) && (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & _executeBits) != 0);
     }
 
     /// <inheritdoc />
@@ -91,8 +98,8 @@ public sealed class SystemFileSystem : IFileSystem
             if(!OperatingSystem.IsWindows())
             {
                 var mode = original == null
-                    ? File.GetUnixFileMode(temporary) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute
-                    : File.GetUnixFileMode(path);
+                    ? File.GetUnixFileMode(temporary) | _executeBits
+                    : File.GetUnixFileMode(path) | UnixFileMode.UserExecute;
                 File.SetUnixFileMode(temporary, mode);
             }
 

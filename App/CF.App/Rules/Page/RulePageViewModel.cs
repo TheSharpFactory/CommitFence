@@ -400,18 +400,27 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return !IsSetupWriting && IsComplete && (IsDirty || IsDraft || HasOpenDraft);
+            return !IsSetupWriting && SaveBlocker == null && (IsDirty || IsDraft || HasOpenDraft);
         }
     }
 
-    public string SaveTip
+    /// <summary>
+    /// What Save's tip says while it is off: what to do. The reason itself is the line under the title and Save's description.
+    /// </summary>
+    public string? SaveTip
     {
         get
         {
+            if(Paths.Any(candidate => candidate.HasInvalidDraft))
+                return "Fix the path to save it.";
+
+            if(InvalidReason != null)
+                return "Fix the sentence to save it.";
+
             if(Title.Trim().Length == 0)
                 return "Name the rule to save it";
 
-            return HasInvalidCondition ? "Fix the sentence to save it." : "Finish the sentence to save it";
+            return IsComplete ? null : "Finish the sentence to save it";
         }
     }
 
@@ -494,6 +503,15 @@ internal sealed partial class RulePageViewModel : ObservableObject
         Dispatcher.UIThread.Post(() => condition.OpenPropertyPicker(false), DispatcherPriority.Loaded);
     }
 
+    /// <summary>
+    /// The other conditions of the clause a condition stands in that are on this property.
+    /// </summary>
+    public IReadOnlyList<ConditionViewModel> OtherConditionsOn(ConditionViewModel condition, string propertyName)
+    {
+        var clause = RequireFlow.Contains(condition) ? RequireFlow.ToList() : WhereFlow.OfType<ConditionViewModel>().ToList();
+        return clause.Where(other => !ReferenceEquals(other, condition) && other.PropertyName == propertyName).ToList();
+    }
+
     public void RemoveCondition(ConditionViewModel condition)
     {
         if(RequireFlow.Contains(condition) && RequireFlow.Count <= 1)
@@ -505,6 +523,28 @@ internal sealed partial class RulePageViewModel : ObservableObject
         EditMade();
         if(wasRequirement && RequireFlow.Count == 1)
             RequireAddFocusRequested?.Invoke();
+    }
+
+    /// <summary>
+    /// Raised just before a condition or a path is removed by its × (or the Delete key), and after: the view keeps the control the
+    /// keyboard goes to, which is the next one of the sentence, or the previous when the one removed was the last.
+    /// </summary>
+    public event Action<object>? RemovalStarting;
+
+    public event Action? RemovalDone;
+
+    /// <summary>
+    /// Removes a condition or a path the person took away with its ×.
+    /// </summary>
+    public void RemoveByButton(object item)
+    {
+        RemovalStarting?.Invoke(item);
+        if(item is ConditionViewModel condition)
+            RemoveCondition(condition);
+        else if(item is PathPieceViewModel path)
+            RemovePath(path);
+
+        RemovalDone?.Invoke();
     }
 
     /// <summary>
@@ -981,7 +1021,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         var where = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
         if(where.Count > 0)
-            return $"No {ArtifactWords} {ConflictVerb(where[0])}, so the rule checks no {ArtifactWords}.";
+            return $"No {ArtifactWords} {ConflictVerb(where[0])}, so no {ArtifactWords} would match and the rule would never apply.";
 
         var require = ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow);
         if(require.Count > 0)

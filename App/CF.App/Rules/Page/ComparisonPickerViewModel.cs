@@ -188,7 +188,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     {
         var low = RangeLowText.Trim();
         var high = RangeHighText.Trim();
-        var refusal = Refusal(low) ?? Refusal(high);
+        var refusal = RangeRefusal(low, high);
         if(refusal != null)
         {
             Refuse(refusal);
@@ -410,13 +410,16 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     {
         var low = RangeLowText.Trim();
         var high = RangeHighText.Trim();
-        if(Refusal(low) == null && Refusal(high) == null)
+        if(RangeRefusal(low, high) == null)
             _condition.SetValues(new List<string> { low, high });
     }
 
     [RelayCommand]
     private void ChooseComparison(PickerEntryViewModel entry)
     {
+        if(entry.IsDisabled)
+            return;
+
         if(entry.Key == _betweenKey)
             _condition.MakeRange();
         else
@@ -467,7 +470,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
 
     private List<PickerEntryViewModel> HighlightOrder()
     {
-        return (ShowsComparisons ? Comparisons : Enumerable.Empty<PickerEntryViewModel>()).Concat(ShowsEntries ? ValueEntries : Enumerable.Empty<PickerEntryViewModel>()).ToList();
+        return (ShowsComparisons ? Comparisons : Enumerable.Empty<PickerEntryViewModel>()).Concat(ShowsEntries ? ValueEntries : Enumerable.Empty<PickerEntryViewModel>()).Where(entry => !entry.IsDisabled).ToList();
     }
 
     private void Refuse(string words)
@@ -490,6 +493,18 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         return text.Length == 0 ? "Type a value." : null;
     }
 
+    /// <summary>
+    /// Why these two ends cannot be a range, or nothing when they can: each is a number, and the lower is not above the upper.
+    /// </summary>
+    private string? RangeRefusal(string low, string high)
+    {
+        var refusal = Refusal(low) ?? Refusal(high);
+        if(refusal != null)
+            return refusal;
+
+        return long.Parse(low, CultureInfo.InvariantCulture) > long.Parse(high, CultureInfo.InvariantCulture) ? "The lower end must not be above the upper end." : null;
+    }
+
     private string NothingTypedWords()
     {
         return _condition.Descriptor?.ValueType == PropertyValueType.Number ? "Type a number." : "Type a value.";
@@ -505,7 +520,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             Comparisons.Add(new PickerEntryViewModel(comparison.ToString(), RuleSentence.ComparisonWords(comparison, comparison == Comparison.IsNot && ManyValues), NoteFor(comparison, property), string.Empty, comparison == _condition.Comparison && !_condition.IsRange, false));
 
         if(type == PropertyValueType.Number)
-            Comparisons.Add(new PickerEntryViewModel(_betweenKey, "is between", "from one number to another", string.Empty, _condition.IsRange, false));
+            Comparisons.Add(new PickerEntryViewModel(_betweenKey, "is between", _condition.HasOtherConditionsOnProperty && !_condition.IsRange ? "another condition is on this property" : "from one number to another", string.Empty, _condition.IsRange, _condition.HasOtherConditionsOnProperty && !_condition.IsRange));
 
         ShowsComparisons = offered.Count > 1;
         ValueEntries.Clear();

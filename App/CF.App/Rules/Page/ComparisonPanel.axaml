@@ -9,14 +9,14 @@
   <!-- The panel of a comparison token: as wide as its longest line, 340 at the least; the comparisons that fit the property's type, each with its note and a tick for the
        current one, a hairline, then the value: two entries for true or false, the possible values to tick, a field for a number, a
        text or a pattern, or a list of fields. -->
-  <Border Name="Surface" Classes="picker" MinWidth="340" AutomationProperties.Name="Comparison and value">
+  <Border Name="Surface" Classes="picker" local:PickerRoom.Least="340" AutomationProperties.Name="Comparison and value">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel>
 
       <ItemsControl IsVisible="{Binding ShowsComparisons}" ItemsSource="{Binding Comparisons}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="local:PickerEntryViewModel" x:DataType="local:PickerEntryViewModel">
-            <Button Classes="pick" Classes.highlight="{Binding IsHighlighted}"
+            <Button Classes="pick" Classes.highlight="{Binding IsHighlighted}" IsEnabled="{Binding IsEnabled}"
                     Command="{Binding $parent[ItemsControl].((local:ComparisonPickerViewModel)DataContext).ChooseComparisonCommand}"
                     CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
               <Grid ColumnDefinitions="*,Auto,16" ColumnSpacing="24">

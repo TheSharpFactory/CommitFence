@@ -23,7 +23,10 @@ internal sealed partial class RulePageView : UserControl
     private const double _renameRoom = 110;
     private const double _headGap = 12;
 
+    private const double _idLeast = 48;
+
     private RulePageViewModel? _page;
+    private InputElement? _afterRemoval;
 
     public RulePageView()
     {
@@ -78,7 +81,58 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     private void FocusRequireAdd()
     {
+        _afterRemoval = null;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("addrequirement"))?.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// The reason the rule cannot be saved was followed: the keyboard goes to the token it is about, or to the title.
+    /// </summary>
+    private void FocusBlocker(object? target)
+    {
+        if(target is PathPieceViewModel { IsOpen: true })
+            return;
+
+        var stop = target == null ? null : TabStops().FirstOrDefault(candidate => ReferenceEquals(candidate.DataContext, target));
+        if(stop != null)
+            stop.Focus(NavigationMethod.Tab);
+        else
+            FocusTitle();
+    }
+
+    /// <summary>
+    /// Before a condition or a path is removed: the control the keyboard will go to is the next one of the sentence, or the previous one
+    /// when the part removed was the last.
+    /// </summary>
+    private void KeepNeighbourOf(object removed)
+    {
+        var stops = TabStops();
+        var own = stops.Select((stop, index) => (stop, index)).Where(entry => ReferenceEquals(entry.stop.DataContext, removed)).Select(entry => entry.index).ToList();
+        if(own.Count == 0)
+        {
+            _afterRemoval = null;
+            return;
+        }
+
+        var after = own[^1] + 1;
+        var before = own[0] - 1;
+        _afterRemoval = after < stops.Count && !Head.IsVisualAncestorOf(stops[after]) ? stops[after] : before >= 0 ? stops[before] : null;
+    }
+
+    private void FocusNeighbour()
+    {
+        var target = _afterRemoval;
+        _afterRemoval = null;
+        if(target == null)
+            return;
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if(target.IsEffectivelyVisible && target.IsEffectivelyEnabled)
+                target.Focus(NavigationMethod.Tab);
+            else
+                FocusTitle();
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -87,6 +141,9 @@ internal sealed partial class RulePageView : UserControl
         {
             _page.RenameRequested -= FocusTitle;
             _page.RequireAddFocusRequested -= FocusRequireAdd;
+            _page.BlockerFocusRequested -= FocusBlocker;
+            _page.RemovalStarting -= KeepNeighbourOf;
+            _page.RemovalDone -= FocusNeighbour;
         }
 
         _page = DataContext as RulePageViewModel;
@@ -94,6 +151,9 @@ internal sealed partial class RulePageView : UserControl
         {
             _page.RenameRequested += FocusTitle;
             _page.RequireAddFocusRequested += FocusRequireAdd;
+            _page.BlockerFocusRequested += FocusBlocker;
+            _page.RemovalStarting += KeepNeighbourOf;
+            _page.RemovalDone += FocusNeighbour;
         }
 
         Fit();
@@ -137,7 +197,8 @@ internal sealed partial class RulePageView : UserControl
 
     /// <summary>
     /// The head is as wide as the sheet's content and is one row in every state. When what it holds does not fit, first the word of
-    /// the switch goes, then the words of the tag and the back button, and their signs stay: the row never wraps.
+    /// the switch goes, then the words of the tag and the back button, and their signs stay; then the rule's id is cut short with an
+    /// ellipsis, so that it never crowds the controls: the row never wraps.
     /// </summary>
     private void FitHead()
     {
@@ -154,12 +215,17 @@ internal sealed partial class RulePageView : UserControl
 
         Head.Classes.Set("tight", false);
         Head.Classes.Set("tighter", false);
+        IdText.ClearValue(MaxWidthProperty);
         if(HeadRow.Bounds.Width <= 0 || HeadNeeds() <= HeadRow.Bounds.Width)
             return;
 
         Head.Classes.Set("tight", true);
         if(HeadNeeds() > HeadRow.Bounds.Width)
             Head.Classes.Set("tighter", true);
+
+        var over = HeadNeeds() - HeadRow.Bounds.Width;
+        if(over > 0)
+            IdText.MaxWidth = Math.Max(_idLeast, IdText.DesiredSize.Width - over);
     }
 
     private double HeadNeeds()

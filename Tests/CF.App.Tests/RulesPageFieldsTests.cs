@@ -240,7 +240,7 @@ public sealed class RulesPageFieldsTests
         Assert.True(number.ShowsInvalid);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("Fix the sentence to save it.", page.SaveTip);
-        Assert.Equal("Fix the sentence to save it: the parameter count requirement cannot be met.", page.HeadLine);
+        Assert.Equal("Require clause: No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.HeadLine);
 
         // two conditions on one property that a range cannot hold are refused on the page before they are saved
         number.SetComparison(Comparison.AtLeast);

@@ -10,7 +10,8 @@ namespace CF.App.Rules.Page;
 /// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. When the room below is too short,
 /// the sheet is first scrolled up (never so far that the token is closer than 140 to the top of the sheet) and what still does not fit
 /// scrolls inside the picker, which is never taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
-/// keeps 8 from the window's edges, moving left. While the picker is open it fits again when the window is resized.
+/// keeps 8 from the window's edges, moving left. A picker is never wider than the room it has: its least width (340 for most) gives way
+/// when the window is narrower. While the picker is open it fits again when the window is resized.
 /// </summary>
 internal static class PickerRoom
 {
@@ -20,8 +21,15 @@ internal static class PickerRoom
 
     public static readonly AttachedProperty<bool> FitsProperty = AvaloniaProperty.RegisterAttached<Popup, bool>("Fits", typeof(PickerRoom));
 
+    /// <summary>
+    /// The width a picker's surface has at the least when the window has room; it is held back to the room there is.
+    /// </summary>
+    public static readonly AttachedProperty<double> LeastProperty = AvaloniaProperty.RegisterAttached<Border, double>("Least", typeof(PickerRoom));
+
     static PickerRoom()
     {
+        LeastProperty.Changed.AddClassHandler<Border>((surface, args) => surface.MinWidth = (double)args.NewValue!);
+
         FitsProperty.Changed.AddClassHandler<Popup>((popup, args) =>
         {
             if(args.NewValue is true)
@@ -29,6 +37,16 @@ internal static class PickerRoom
             else
                 popup.Opened -= OnOpened;
         });
+    }
+
+    public static double GetLeast(Border surface)
+    {
+        return surface.GetValue(LeastProperty);
+    }
+
+    public static void SetLeast(Border surface, double value)
+    {
+        surface.SetValue(LeastProperty, value);
     }
 
     public static bool GetFits(Popup popup)
@@ -74,7 +92,14 @@ internal static class PickerRoom
             return;
 
         child.ClearValue(Control.MaxHeightProperty);
-        child.MaxWidth = Math.Max(0, window.Bounds.Width - (2 * _edge));
+        var available = Math.Max(0, window.Bounds.Width - (2 * _edge));
+        child.MaxWidth = available;
+        foreach(var surface in child.GetVisualDescendants().OfType<Border>().Prepend(child as Border).OfType<Border>().Where(candidate => candidate.Classes.Contains("picker")))
+        {
+            surface.MaxWidth = available;
+            surface.MinWidth = Math.Min(GetLeast(surface), available);
+        }
+
         child.Measure(Size.Infinity);
         KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;

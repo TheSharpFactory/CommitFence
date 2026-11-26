@@ -8,7 +8,7 @@
 
   <!-- The panel a token opens: a find row when there are more than eight entries, then
        the entries, in groups when the picker has groups. At most 392 high; then the entries scroll and the find row stays. -->
-  <Border Name="Surface" Classes="picker" MinWidth="{Binding Width}" AutomationProperties.Name="{Binding SpokenName}">
+  <Border Name="Surface" Classes="picker" local:PickerRoom.Least="{Binding Width}" AutomationProperties.Name="{Binding SpokenName}">
     <Grid RowDefinitions="Auto,Auto,*">
 
       <Border Grid.Row="0" IsVisible="{Binding HasFindRow}" Height="36" Padding="10,0" Margin="0,0,0,4"

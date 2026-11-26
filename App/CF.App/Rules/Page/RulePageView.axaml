@@ -34,6 +34,24 @@
     <Style Selector="local|RulePageView Border.rulehead.tight TextBlock.switchword">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
+    <Style Selector="local|RulePageView StackPanel.stategroup">
+      <Setter Property="Opacity" Value="0"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
+    </Style>
+    <Style Selector="local|RulePageView StackPanel.stategroup.on">
+      <Setter Property="Opacity" Value="1"/>
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Content"/>
+    </Style>
+    <Style Selector="local|RulePageView Button.reasonlink">
+      <Setter Property="Height" Value="20"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
+    <Style Selector="local|RulePageView Button.reasonlink:pointerover TextBlock.headline">
+      <Setter Property="TextDecorations" Value="Underline"/>
+    </Style>
     <Style Selector="local|RulePageView TextBlock.headline.bad">
       <Setter Property="Foreground" Value="{DynamicResource block-ink}"/>
     </Style>
@@ -75,7 +93,8 @@
             <TextBlock Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="Custom rule"/>
           </StackPanel>
         </Border>
-        <TextBlock Theme="{StaticResource code-strong}" VerticalAlignment="Center" Text="{Binding Id}"/>
+        <TextBlock Name="IdText" Theme="{StaticResource code-strong}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                   ToolTip.Tip="{Binding Id}" Text="{Binding Id}"/>
         <Border Width="1" Height="24" Margin="6,0,0,0" Background="{DynamicResource line}"/>
         <StackPanel Name="SwitchGroup" Orientation="Horizontal" Spacing="12" Margin="6,0,0,0" VerticalAlignment="Center">
           <TextBlock Classes="switchword" Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
@@ -87,32 +106,35 @@
 
       <StackPanel Name="RightGroup" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
 
-        <Panel Margin="0,0,4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SaveStateSpoken}"
+        <!-- The three states are drawn on top of each other and the one that is on shows: the state's place is as wide as the widest word,
+             "Cannot save", in every state, so the head keeps its shape. -->
+        <Panel Margin="0,0,2,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SaveStateSpoken}"
                AutomationProperties.LiveSetting="Polite">
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSavedState}">
+          <StackPanel Classes="stategroup" Classes.on="{Binding IsSavedState}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
             <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource req-ink}" VerticalAlignment="Center"/>
             <TextBlock Classes="save-state" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
-                       VerticalAlignment="Center" Text="{Binding SaveStateWord}"/>
+                       VerticalAlignment="Center" Text="Saved"/>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsUnsavedState}">
+          <StackPanel Classes="stategroup" Classes.on="{Binding IsUnsavedState}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
             <Ellipse Width="7" Height="7" Fill="{DynamicResource ink}" VerticalAlignment="Center"/>
             <TextBlock Classes="save-state" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink}"
-                       FontWeight="Medium" VerticalAlignment="Center" Text="{Binding SaveStateWord}"/>
+                       FontWeight="Medium" VerticalAlignment="Center" Text="Unsaved"/>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsCannotSaveState}">
+          <StackPanel Classes="stategroup" Classes.on="{Binding IsCannotSaveState}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
             <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
                               VerticalAlignment="Center"/>
             <TextBlock Classes="save-state" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}"
-                       VerticalAlignment="Center" Text="{Binding SaveStateWord}"/>
+                       VerticalAlignment="Center" Text="Cannot save"/>
           </StackPanel>
         </Panel>
 
-        <Button Classes="cf second" Width="88" IsEnabled="{Binding IsUnsaved}" Command="{Binding DiscardCommand}"
+        <Button Classes="cf second" Width="84" IsEnabled="{Binding IsUnsaved}" Command="{Binding DiscardCommand}"
                 AutomationProperties.Name="Discard">
           <TextBlock Theme="{StaticResource type-body-strong}" HorizontalAlignment="Center" Text="Discard"/>
         </Button>
-        <Button Classes="cf main" Width="104" Command="{Binding SaveCommand}"
-                ToolTip.Tip="{Binding SaveTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Save rule">
+        <Button Classes="cf main" Width="96" Command="{Binding SaveCommand}"
+                ToolTip.Tip="{Binding SaveTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Save rule"
+                AutomationProperties.HelpText="{Binding SaveBlockerText}">
           <TextBlock Theme="{StaticResource type-body-strong}" HorizontalAlignment="Center" Text="Save rule"/>
         </Button>
 
@@ -177,7 +199,7 @@
 
         <!-- The line under the title: 20 high, one line, never empty; 2 below the title and 14 above the sentence. It says when the rule
              was saved, what changed, or why it cannot be saved. -->
-        <StackPanel Name="HeadLine" Orientation="Horizontal" Spacing="8" Height="20" Margin="0,2,0,14" ClipToBounds="True">
+        <Grid Name="HeadLine" ColumnDefinitions="Auto,*" ColumnSpacing="8" Height="20" Margin="0,2,0,14" ClipToBounds="True">
           <Panel VerticalAlignment="Center">
             <parts:Icon IsVisible="{Binding IsSavedState}" Data="{StaticResource i-file}" Width="14" Height="14" Stroke="{DynamicResource ink-3}"/>
             <parts:Icon IsVisible="{Binding IsUnsavedState}" Data="{StaticResource i-pen}" Width="14" Height="14" Stroke="{DynamicResource ink-3}"/>
@@ -185,8 +207,14 @@
                               Sign="{DynamicResource on-block}"/>
           </Panel>
           <TextBlock Classes="headline" Classes.bad="{Binding HeadLineIsBad}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
-                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
-        </StackPanel>
+                     Grid.Column="1" IsVisible="{Binding !IsCannotSaveState}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
+          <!-- Why it cannot be saved is a link: the keyboard reaches it here and it goes to the field the reason is about. -->
+          <Button Name="BlockerLink" Grid.Column="1" Classes="cf quiet reasonlink" IsVisible="{Binding IsCannotSaveState}" Command="{Binding GoToBlockerCommand}"
+                  ToolTip.Tip="{Binding HeadLine}" AutomationProperties.Name="{Binding HeadLine}">
+            <TextBlock Classes="headline bad" Theme="{StaticResource type-body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
+          </Button>
+        </Grid>
 
         <!-- Sent here from another screen to be narrowed: where from, and the way back. It goes when the rule is saved or discarded. -->
         <Border IsVisible="{Binding HasOrigin}" Margin="0,4,0,16" Background="{DynamicResource side}" CornerRadius="12" Padding="14,8,8,8">

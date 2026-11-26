@@ -49,6 +49,15 @@ internal sealed partial class ConditionViewModel : ObservableObject
         get { return IsRange && Values.Count > 1 ? Values[1] : string.Empty; }
     }
 
+    /// <summary>
+    /// Whether another condition of the same clause already stands on this property: a clause holds at most two comparisons on one
+    /// property, the two ends of a range, so such a condition cannot become a range.
+    /// </summary>
+    public bool HasOtherConditionsOnProperty
+    {
+        get { return PropertyName != null && _page.OtherConditionsOn(this, PropertyName).Count > 0; }
+    }
+
     public bool CanEditComparison
     {
         get { return PropertyName != null; }
@@ -346,10 +355,20 @@ internal sealed partial class ConditionViewModel : ObservableObject
         foreach(var property in _page.PropertiesOffered().OrderBy(property => property.Kind))
         {
             var group = property.Kind == PropertyKind.Syntax ? _quickGroup : _buildGroup;
-            entries.Add(new PickerEntryViewModel(property.Name, RuleCatalog.Words(property.Name), RuleCatalog.ValueKind(property), group, property.Name == PropertyName, false));
+            var full = property.Name != PropertyName && IsFullOn(property.Name);
+            entries.Add(new PickerEntryViewModel(property.Name, RuleCatalog.Words(property.Name), full ? "already has its range here" : RuleCatalog.ValueKind(property), group, property.Name == PropertyName, full));
         }
 
         PropertyPicker.Open(entries, byKeyboard);
+    }
+
+    /// <summary>
+    /// Whether the clause has no room for another comparison on this property: it holds a range on it, or two conditions.
+    /// </summary>
+    private bool IsFullOn(string propertyName)
+    {
+        var others = _page.OtherConditionsOn(this, propertyName);
+        return others.Any(other => other.IsRange) || others.Count >= 2;
     }
 
     /// <summary>
@@ -538,6 +557,6 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [RelayCommand]
     private void Remove()
     {
-        _page.RemoveCondition(this);
+        _page.RemoveByButton(this);
     }
 }

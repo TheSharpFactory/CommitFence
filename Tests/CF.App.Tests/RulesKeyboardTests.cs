@@ -118,7 +118,7 @@ public sealed class RulesKeyboardTests
         where[1].SetComparison(Comparison.IsNot);
         where[1].SetValues(["public"]);
         window.Pump();
-        var refusal = window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control)?.StartsWith("Where clause: No method can have", StringComparison.Ordinal) == true)!;
+        var refusal = window.Find<Control>(control => control is Grid && control.IsEffectivelyVisible && AutomationProperties.GetName(control)?.StartsWith("Where clause: No method can have", StringComparison.Ordinal) == true)!;
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(refusal));
         page.DiscardCommand.Execute(null);
         window.Pump();

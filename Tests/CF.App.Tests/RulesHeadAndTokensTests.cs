@@ -45,6 +45,21 @@ public sealed class RulesHeadAndTokensTests
         Assert.False(page.IsDirty);
         Assert.True(Assert.Single(page.RequireFlow).IsRange);
         Assert.Equal(["parameterCount is at least 1", "parameterCount is at most 9"], host.StoredRules().Single().Require.Select(RuleSentence.Condition));
+
+        // the ends cannot be reversed: the reason is given and nothing is kept
+        var again = Assert.Single(page.RequireFlow);
+        again.OpenComparisonPicker(false);
+        again.ComparisonPicker.RangeLowText = "12";
+        Assert.False(again.ComparisonPicker.CommitRange());
+        Assert.Equal("The lower end must not be above the upper end.", again.ComparisonPicker.RefusalText);
+        Assert.Equal(["1", "9"], again.Values);
+        again.ComparisonPicker.Escape();
+
+        // a clause holds no third comparison on a property that has a range: its picker does not offer the property again
+        page.AddRequirement();
+        var added = page.RequireFlow[^1];
+        added.OpenPropertyPicker(false);
+        Assert.True(added.PropertyPicker.Items.OfType<PickerEntryViewModel>().Single(entry => entry.Key == "parameterCount").IsDisabled);
     }
 
     [AvaloniaFact]
@@ -101,36 +116,45 @@ public sealed class RulesHeadAndTokensTests
         Assert.False(page.IsUnsaved);
         Assert.False(page.SaveCommand.CanExecute(null));
 
-        // unsaved: a path being typed counts, even one the page would refuse
+        // a path being typed counts, and one the page would refuse cannot be saved: the state says so, Save is off, and the line names the field
         page.AddPath();
         var path = page.Paths[0];
         path.Open();
         Assert.True(page.IsSavedState);
         path.FieldText = "C:\\invoicing\\src";
-        Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
+        Assert.Equal(SaveStateKind.CannotSave, page.SaveState);
+        Assert.Equal("Cannot save", page.SaveStateWord);
         Assert.True(page.IsUnsaved);
+        Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.StartsWith("Path C:\\invoicing\\src: Write the path from the root of ", page.HeadLine, StringComparison.Ordinal);
+        Assert.Equal(page.HeadLine, page.SaveBlockerText);
         seen.Add(page.HeadLine);
+        path.FieldText = "src/Billing";
+        Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
+        Assert.True(page.SaveCommand.CanExecute(null));
         path.Cancel();
         Assert.True(page.IsSavedState);
 
-        // unsaved: an edit of the title, and one that cannot be saved yet says what to do
+        // an edit of the title is unsaved while Save works; with no title it cannot be saved, and the line says what to do
         page.Title = "Fewer parameters";
         Assert.Equal("Unsaved", page.SaveStateWord);
         Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
         Assert.True(page.SaveCommand.CanExecute(null));
         page.Title = string.Empty;
-        Assert.Equal("Unsaved", page.SaveStateWord);
+        Assert.Equal("Cannot save", page.SaveStateWord);
         Assert.Equal("Name the rule to save it.", page.HeadLine);
         Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.Null(page.SaveBlockerTarget);
         page.Title = "Fewer parameters";
 
-        // cannot save: the range no method can meet, in the line under the title and in the word of the state
+        // the range no method can meet: the line names the clause and the reason, and following it goes to the token
         var range = page.RequireFlow[0];
         range.SetValues(["50", "5"]);
         Assert.Equal("Cannot save", page.SaveStateWord);
-        Assert.Equal("Fix the sentence to save it: the parameter count requirement cannot be met.", page.HeadLine);
+        Assert.Equal("Require clause: No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.HeadLine);
         Assert.True(page.HeadLineIsBad);
         Assert.True(page.IsUnsaved);
+        Assert.Same(range, page.SaveBlockerTarget);
         seen.Add(page.HeadLine);
 
         // discarding goes back to saved

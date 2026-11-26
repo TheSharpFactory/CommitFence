@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.Input;
+
 namespace CF.App.Rules.Page;
 
 /// <summary>
@@ -29,6 +31,10 @@ internal sealed partial class RulePageViewModel
         get { return IsDirty || HasOpenDraft; }
     }
 
+    /// <summary>
+    /// Saved when nothing is open; Unsaved while there is a change and Save works; Cannot save whenever anything prevents saving, with
+    /// Save off: a path being typed that is refused, a rule with no title, a sentence that is not finished or cannot be met.
+    /// </summary>
     public SaveStateKind SaveState
     {
         get
@@ -36,8 +42,63 @@ internal sealed partial class RulePageViewModel
             if(!IsUnsaved)
                 return SaveStateKind.Saved;
 
-            return IsDirty && HasInvalidCondition ? SaveStateKind.CannotSave : SaveStateKind.Unsaved;
+            return SaveBlocker == null ? SaveStateKind.Unsaved : SaveStateKind.CannotSave;
         }
+    }
+
+    /// <summary>
+    /// What prevents saving now, in the words the line under the title shows: the field and the reason. Nothing when Save can work
+    /// (a write in progress is not a reason the person can act on, so it is not named here).
+    /// </summary>
+    public string? SaveBlocker
+    {
+        get
+        {
+            var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
+            if(draft != null)
+                return $"Path {draft.FieldText.Trim()}: {draft.Problem}";
+
+            if(InvalidReason != null)
+                return InvalidSpokenName;
+
+            if(Title.Trim().Length == 0)
+                return "Name the rule to save it.";
+
+            return IsComplete ? null : "Finish the sentence to save it.";
+        }
+    }
+
+    /// <summary>
+    /// The part of the page the reason is about, so that the keyboard can go there: the path or the condition at fault, or nothing
+    /// for the title and for a sentence that is not finished.
+    /// </summary>
+    public object? SaveBlockerTarget
+    {
+        get
+        {
+            var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
+            if(draft != null)
+                return draft;
+
+            var path = Paths.FirstOrDefault(candidate => candidate.IsInvalid);
+            if(path != null)
+                return path;
+
+            var conditions = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).ToList();
+            var condition = conditions.FirstOrDefault(candidate => candidate.IsInvalid) ?? conditions.FirstOrDefault(candidate => candidate.IsConflicted);
+            return condition ?? conditions.FirstOrDefault(candidate => !candidate.IsComplete);
+        }
+    }
+
+    /// <summary>
+    /// Raised when the reason in the line under the title is followed: the keyboard goes to the part of the page it is about.
+    /// </summary>
+    public event Action<object?>? BlockerFocusRequested;
+
+    [RelayCommand]
+    private void GoToBlocker()
+    {
+        BlockerFocusRequested?.Invoke(SaveBlockerTarget);
     }
 
     public bool IsSavedState
@@ -87,7 +148,7 @@ internal sealed partial class RulePageViewModel
                 case SaveStateKind.Saved:
                     return saved == null ? "Kept in commitfence.json." : $"Kept in commitfence.json, saved {saved}.";
                 case SaveStateKind.CannotSave:
-                    return $"Fix the sentence to save it: {InvalidShort}.";
+                    return SaveBlocker ?? string.Empty;
                 default:
                     return UnsavedLine(saved);
             }
@@ -99,44 +160,22 @@ internal sealed partial class RulePageViewModel
         get { return IsCannotSaveState; }
     }
 
+    /// <summary>
+    /// The whole reason, for Save's description and its tip; empty while Save works.
+    /// </summary>
+    public string SaveBlockerText
+    {
+        get { return IsUnsaved ? SaveBlocker ?? string.Empty : string.Empty; }
+    }
+
     private string UnsavedLine(string? saved)
     {
-        if(!CanSave && !HasOpenDraft)
-            return Title.Trim().Length == 0 ? "Name the rule to save it." : "Finish the sentence to save it.";
-
         if(IsDraft)
             return "Not saved yet. Save writes it to commitfence.json.";
 
         return saved == null
             ? "Changed since it was saved. Save writes it to commitfence.json."
             : $"Changed since it was saved {saved}. Save writes it to commitfence.json.";
-    }
-
-    /// <summary>
-    /// What cannot be met, in a few words, for the line under the title; the whole reason stays under the sentence.
-    /// </summary>
-    private string InvalidShort
-    {
-        get
-        {
-            var path = Paths.FirstOrDefault(candidate => candidate.IsInvalid);
-            if(path != null)
-                return $"the path {path.Pattern} cannot be used";
-
-            var condition = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).FirstOrDefault(candidate => candidate.IsInvalid);
-            if(condition != null)
-                return $"{condition.PropertyWords} is not a property of {ArtifactWords}";
-
-            var conflict = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
-            if(conflict.Count > 0)
-                return $"the {conflict[0][0].PropertyWords} condition cannot be met";
-
-            conflict = ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow);
-            if(conflict.Count > 0)
-                return $"the {conflict[0][0].PropertyWords} requirement cannot be met";
-
-            return "the conditions cannot be written together";
-        }
     }
 
     /// <summary>
@@ -160,6 +199,9 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(SaveStateSpoken));
         OnPropertyChanged(nameof(HeadLine));
         OnPropertyChanged(nameof(HeadLineIsBad));
+        OnPropertyChanged(nameof(SaveBlocker));
+        OnPropertyChanged(nameof(SaveBlockerText));
+        OnPropertyChanged(nameof(SaveTip));
         OnPropertyChanged(nameof(CanSave));
     }
 

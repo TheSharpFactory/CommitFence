@@ -66,6 +66,14 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     }
 
     /// <summary>
+    /// A path being typed that the page would refuse: it cannot be kept, so the rule cannot be saved while it is open.
+    /// </summary>
+    public bool HasInvalidDraft
+    {
+        get { return HasOpenDraft && Problem != null; }
+    }
+
+    /// <summary>
     /// A pattern written by hand in the settings file that the picker would refuse.
     /// </summary>
     public bool IsInvalid
@@ -206,11 +214,13 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     private void DraftChanged()
     {
         OnPropertyChanged(nameof(HasOpenDraft));
+        OnPropertyChanged(nameof(HasInvalidDraft));
         _page.DraftChanged();
     }
 
     partial void OnProblemChanged(string? value)
     {
+        OnPropertyChanged(nameof(HasInvalidDraft));
         OnPropertyChanged(nameof(HasProblem));
         OnPropertyChanged(nameof(ShowsMatches));
     }
@@ -239,7 +249,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     [RelayCommand]
     private void Remove()
     {
-        _page.RemovePath(this);
+        _page.RemoveByButton(this);
     }
 
     private void Refresh()

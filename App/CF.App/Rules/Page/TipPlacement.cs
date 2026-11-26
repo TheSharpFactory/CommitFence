@@ -48,17 +48,23 @@ internal static class TipPlacement
         var window = TopLevel.GetTopLevel(token);
         Visual? viewport = token.FindAncestorOfType<ScrollViewer>();
         viewport ??= window;
-        var top = viewport == null ? null : piece.TranslatePoint(default, viewport)?.Y;
-        var below = top < placement.PopupSize.Height + _gap;
-
         // Avalonia supplies the token's anchor in window coordinates. Keep its horizontal position.
         var anchor = placement.AnchorRectangle;
         if(window != null && piece.TranslatePoint(default, window) is { } origin)
             placement.AnchorRectangle = new Rect(anchor.X, origin.Y, anchor.Width, piece.Bounds.Height);
 
+        var height = placement.PopupSize.Height;
+        var bounds = placement.AnchorRectangle;
+        var top = viewport == null ? bounds.Y : piece.TranslatePoint(default, viewport)?.Y ?? bounds.Y;
+        var roomAbove = top - _gap;
+        var roomBelow = (window?.Bounds.Height ?? double.PositiveInfinity) - bounds.Bottom - _gap;
+        var below = roomAbove < height && (roomBelow >= height || roomBelow >= bounds.Y - _gap);
+        var wanted = below ? bounds.Bottom + _gap : bounds.Y - height - _gap;
+        var fitted = Math.Clamp(wanted, 0, Math.Max(0, (window?.Bounds.Height ?? double.PositiveInfinity) - height));
+
         placement.Anchor = below ? PopupAnchor.Bottom : PopupAnchor.Top;
         placement.Gravity = below ? PopupGravity.Bottom : PopupGravity.Top;
-        placement.Offset = new Point(0, below ? _gap : -_gap);
+        placement.Offset = new Point(0, (below ? _gap : -_gap) + fitted - wanted);
         placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.SlideX;
     }
 }

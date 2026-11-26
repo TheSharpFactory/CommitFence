@@ -78,7 +78,13 @@ public sealed class RulesScreenTests
         Assert.Equal(2, model.CountOf(RuleFilter.Blocks));
         Assert.Equal(3, model.CountOf(RuleFilter.Warns));
         model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Blocks);
-        Assert.Same(rule, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()).Rule);
+        var row = Assert.Single(model.Items.OfType<FileRuleRowViewModel>());
+        Assert.Same(rule, row.Rule);
+        Assert.Equal("Blocks", row.EffectWord);
+        var other = Assert.Single(row.OtherEffects);
+        Assert.Equal("Warns outside ", other.Text);
+        Assert.Equal("src/Production/**", other.Pattern);
+        Assert.Equal("IDE0055, Fix formatting. Blocks in src/Production/**; warns everywhere else. Set at line 4.", row.SpokenName);
         model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Warns);
         Assert.Same(rule, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()).Rule);
         model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Off);
@@ -434,7 +440,7 @@ public sealed class RulesScreenTests
         using var host = new RulesHost(fileRules: [RulesHost.ScopedRule()]);
         await host.Loaded;
         var row = Assert.Single(host.Model.Items.OfType<FileRuleRowViewModel>());
-        Assert.Equal(new List<string> { "Warns for tests/**/*.cs, line 18", "Off for **/Generated/*.cs, line 21, and *.Designer.cs, line 24" }, row.ExceptionLines.Select(line => line.Text));
+        Assert.Equal(new List<string> { "Warns in tests/**/*.cs", "Off in 2 places" }, row.OtherEffects.Select(effect => effect.Spoken));
         host.Model.SelectedItem = row;
         Assert.Equal(new List<string> { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FilePage.Places.Select(place => place.ButtonText));
         var opened = 0;

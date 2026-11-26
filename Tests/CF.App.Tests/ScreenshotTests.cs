@@ -237,6 +237,28 @@ public sealed class ScreenshotTests
             window.Width = 1440;
             host.Pump();
 
+            var general = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 8, [], _ => true);
+            var production = new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, [],
+                path => path.StartsWith("src/Production/", StringComparison.Ordinal));
+            var mixed = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", general, [production]);
+            var mixedRules = fileRules.Select(rule => rule.Id == mixed.Id ? mixed : rule).ToList();
+            using(var mixedShell = new ShellHost(fileRules: mixedRules))
+            {
+                var rules = mixedShell.Model.Rules;
+                var mixedArrived = Signals.FileRulesArrived(rules);
+                window.DataContext = mixedShell.Model;
+                await mixedArrived;
+                rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
+                rules.OpenSelectedRule();
+                host.Pump();
+                host.Save(folder, $"rules-mixed-{theme}-1440.png");
+                rules.SelectedFilter = rules.Filters.Single(filter => filter.Filter == RuleFilter.Blocks);
+                host.Pump();
+                host.Save(folder, $"rules-mixedblocks-{theme}-1440.png");
+                window.DataContext = shell.Model;
+                host.Pump();
+            }
+
             // Review, after a push the review refused
             shell.Model.ShowReview();
             await shell.Model.Review.RunCommand.ExecuteAsync(null);

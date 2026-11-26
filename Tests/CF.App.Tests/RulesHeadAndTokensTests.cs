@@ -94,10 +94,12 @@ public sealed class RulesHeadAndTokensTests
     }
 
     [AvaloniaTheory]
-    [InlineData(24, 72, false)]
-    [InlineData(72, 72, false)]
-    [InlineData(72, 24, true)]
-    public async Task HoveredComparisonTooltipClearsTheWholeCondition(int top, int tipHeight, bool above)
+    [InlineData(24, 72, 360, false)]
+    [InlineData(72, 72, 360, false)]
+    [InlineData(72, 24, 360, true)]
+    [InlineData(48, 72, 185, true)]
+    [InlineData(20, 72, 185, false)]
+    public async Task HoveredComparisonTooltipFitsAgainstTheWholeCondition(int top, int tipHeight, int windowHeight, bool above)
     {
         using var rules = new RulesHost(_rangeSettings);
         await rules.Loaded;
@@ -114,7 +116,7 @@ public sealed class RulesHeadAndTokensTests
             Content = new ScrollViewer { Content = condition },
             RequestedThemeVariant = ThemeVariant.Dark,
             Width = 500,
-            Height = 360
+            Height = windowHeight
         });
 
         var pointer = button.TranslatePoint(new Rect(button.Bounds.Size).Center, host.Window);
@@ -127,6 +129,16 @@ public sealed class RulesHeadAndTokensTests
         var tipBottom = tip.PointToScreen(new Point(0, tip.Bounds.Height)).Y;
         var conditionTop = condition.PointToScreen(default).Y;
         var conditionBottom = condition.PointToScreen(new Point(0, condition.Bounds.Height)).Y;
+        if(windowHeight < 200)
+        {
+            if(above)
+                Assert.Equal(host.Window.PointToScreen(default).Y, tipTop);
+            else
+                Assert.Equal(host.Window.PointToScreen(new Point(0, host.Window.Bounds.Height)).Y, tipBottom);
+
+            return;
+        }
+
         if(above)
             Assert.True(tipBottom <= conditionTop, $"The tooltip ends at {tipBottom} but the condition starts at {conditionTop}.");
         else

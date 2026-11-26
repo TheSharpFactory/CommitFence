@@ -136,6 +136,15 @@ public sealed class RealGitReviewTests
         var upstream = finder.Find(repository.Folder);
         Assert.Equal("origin", upstream.Scope!.RemoteName);
         Assert.Equal("refs/heads/integration", Assert.Single(upstream.Scope.PushedRefs.Refs).RemoteRef);
+
+        repository.Git("branch", "topic", published);
+        repository.Git("config", "branch.topic.pushRemote", "fork");
+        var topic = finder.Find(repository.Folder, "refs/heads/topic");
+        Assert.Equal("fork", topic.Scope!.RemoteName);
+        var topicRef = Assert.Single(topic.Scope.PushedRefs.Refs);
+        Assert.Equal("refs/heads/topic", topicRef.LocalRef);
+        Assert.Equal(published, topicRef.LocalObject);
+        Assert.Equal("main", repository.Git("branch", "--show-current"));
     }
 
     [Theory]

@@ -26,9 +26,15 @@ public sealed class PushScopeFinder
     /// </summary>
     public PushScopeAnswer Find(string folder)
     {
+        return Find(folder, null);
+    }
+
+    /// <summary>Answers for the named branch, or for the current branch when no name is given.</summary>
+    public PushScopeAnswer Find(string folder, string? branch)
+    {
         try
         {
-            return FindInRepository(folder);
+            return FindInRepository(folder, branch);
         }
         catch(GitException exception)
         {
@@ -36,17 +42,24 @@ public sealed class PushScopeFinder
         }
     }
 
-    private PushScopeAnswer FindInRepository(string folder)
+    private PushScopeAnswer FindInRepository(string folder, string? wantedBranch)
     {
         var repository = _git.FindRepository(folder);
         if(repository == null)
             return PushScopeAnswer.None("The folder is not inside a git repository.", string.Empty);
 
-        var branch = _git.CheckedOutBranch(repository);
+        var branch = wantedBranch ?? _git.CheckedOutBranch(repository);
         if(branch == null)
             return PushScopeAnswer.None("No branch is checked out (HEAD is detached), so there is no push to review.", string.Empty);
 
-        var commit = _git.ResolveCommit(repository, "HEAD");
+        if(branch.StartsWith(_headsPrefix, StringComparison.Ordinal))
+            branch = branch.Substring(_headsPrefix.Length);
+
+        var revision = wantedBranch == null ? "HEAD" : _headsPrefix + branch;
+        var commit = _git.ResolveCommit(repository, revision);
+        if(commit == null && wantedBranch != null)
+            return PushScopeAnswer.None($"'{wantedBranch}' is not a local branch with a commit. Choose a branch with --head, or use --base and --head for a range.", branch);
+
         if(commit == null)
             return PushScopeAnswer.None($"The branch {branch} has no commit yet, so there is nothing to push.", branch);
 

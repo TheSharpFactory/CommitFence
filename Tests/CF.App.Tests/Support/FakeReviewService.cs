@@ -83,6 +83,11 @@ internal sealed class FakeReviewService : IReviewService
         return result;
     }
 
+    public PushScopeAnswer FindPushScope(string folder, string branch)
+    {
+        return PushScopeAnswer.None("No push.", branch);
+    }
+
     public PushScopeAnswer FindPushScope(string folder)
     {
         PushScopeAsked++;

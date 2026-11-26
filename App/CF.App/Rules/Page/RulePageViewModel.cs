@@ -346,7 +346,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
             if(condition != null)
                 return condition.InvalidText;
 
-            return ConflictText();
+            return ConflictText() ?? ShapeText();
         }
     }
 
@@ -969,6 +969,20 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return $"No {ArtifactWords} can have {ConflictWords(require[0])}, so every {ArtifactWords} in these files would break the rule.";
 
         return null;
+    }
+
+    /// <summary>
+    /// The reason under the clauses when a clause holds conditions on one property that the settings file cannot hold together.
+    /// </summary>
+    private string? ShapeText()
+    {
+        return ClauseShape.Refusal(CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require")
+            ?? ClauseShape.Refusal(CompleteDrafts(IsForbid ? new List<ConditionViewModel>() : RequireFlow), "where");
+    }
+
+    private static List<ConditionDraft> CompleteDrafts(IEnumerable<ConditionViewModel> clause)
+    {
+        return clause.Where(condition => condition.IsComplete && !condition.IsInvalid).Select(condition => condition.ToDraft()).ToList();
     }
 
     private static string ConflictWords(IReadOnlyList<ConditionViewModel> group)

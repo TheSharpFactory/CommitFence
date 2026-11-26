@@ -195,5 +195,12 @@ public sealed class RulesPageFieldsTests
         Assert.True(number.ShowsInvalid && upper.ShowsInvalid);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("Fix the sentence to save it.", page.SaveTip);
+
+        // two conditions on one property that a range cannot hold are refused on the page before they are saved
+        number.SetValues(["1"]);
+        upper.SetComparison(Comparison.IsNot);
+        upper.SetValues(["3"]);
+        Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.Equal("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or move one to where.", page.InvalidText);
     }
 }

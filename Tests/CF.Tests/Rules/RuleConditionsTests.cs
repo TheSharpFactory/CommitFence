@@ -20,6 +20,23 @@ public sealed class RuleConditionsTests
     private static readonly string[] _parameterBounds = { "parameterCount is at least 1", "parameterCount is at most 5" };
 
     [Theory]
+    [InlineData("--require", "parameterCount>=1", "parameterCount!=3", "move one to where.")]
+    [InlineData("--require", "parameterCount>=1", "parameterCount>=2", "move one to where.")]
+    [InlineData("--require", "parameterCount=1", "parameterCount<=5", "move one to where.")]
+    [InlineData("--where", "parameterCount<=5", "parameterCount<=6", "move one to require.")]
+    public void RefusesTwoConditionsOnOnePropertyThatARangeDoesNotHold(string clause, string first, string second, string ending)
+    {
+        using var fixture = new RulesFixture("""{"rules":[]}""");
+        var before = fixture.SettingsBytes();
+
+        var result = fixture.Commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count", clause, first, clause, second);
+
+        Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
+        Assert.Contains("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or " + ending, result.Error, StringComparison.Ordinal);
+        Assert.Equal(before, fixture.SettingsBytes());
+    }
+
+    [Theory]
     [InlineData(Comparison.Is, "one", "one", true)]
     [InlineData(Comparison.IsOneOf, "one,two", "two", true)]
     [InlineData(Comparison.IsNot, "one,two", "three", true)]

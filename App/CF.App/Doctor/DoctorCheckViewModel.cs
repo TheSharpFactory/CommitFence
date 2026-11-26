@@ -5,6 +5,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CF.App.Doctor;
 
+internal enum DoctorCheckProgress
+{
+    Waiting,
+    Checking,
+    Finished
+}
+
 /// <summary>
 /// One check of the list: its mark, its title, what was found, and, when it fails, its fix open under it with the lines of the file
 /// it is about and its buttons. While the checks run, each row shows its progress.
@@ -25,13 +32,13 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     /// The report is being refreshed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsWaiting), nameof(ShowsResult))]
+    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ShowsResult))]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasLines), nameof(HasActions), nameof(SpokenName))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsRing), nameof(ShowsWaiting), nameof(ProgressText), nameof(SpokenName))]
-    public partial bool HasStarted { get; set; }
+    [NotifyPropertyChangedFor(nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ProgressText), nameof(SpokenName))]
+    public partial DoctorCheckProgress Progress { get; set; }
 
     public bool ShowsResult
     {
@@ -40,7 +47,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public string ProgressText
     {
-        get { return HasStarted ? "Checking" : "Waiting"; }
+        get { return Progress.ToString(); }
     }
 
     public string Group
@@ -114,12 +121,12 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool ShowsRing
     {
-        get { return IsBusy && HasStarted; }
+        get { return IsBusy && Progress == DoctorCheckProgress.Checking; }
     }
 
-    public bool ShowsWaiting
+    public bool ShowsQuietProgress
     {
-        get { return IsBusy && !HasStarted; }
+        get { return IsBusy && Progress != DoctorCheckProgress.Checking; }
     }
 
     /// <summary>
@@ -141,14 +148,6 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
             };
             return $"{Title}, {ended}. {_result.Found}";
         }
-    }
-
-    /// <summary>
-    /// Whether this is the same check as another result of the same list: the same group and the same title.
-    /// </summary>
-    public bool IsSameCheckAs(DoctorCheckViewModel other)
-    {
-        return Group == other.Group && Title == other.Title;
     }
 
     private static List<FileLineViewModel> LinesOf(DoctorExcerpt? excerpt, bool afterMove)

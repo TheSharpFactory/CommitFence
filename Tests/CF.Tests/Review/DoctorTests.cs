@@ -19,6 +19,7 @@ public sealed class DoctorTests
     private const string _first = "#!/bin/sh\n" + HookLine.PrePush + "\n";
     private const string _late = "#!/bin/sh\n# Git LFS\ngit lfs pre-push\n" + HookLine.PrePush + "\n";
     private const string _lateFound = "It runs on line 4 of .git/hooks/pre-push. Line 3, git lfs pre-push, reads the push's ref lines before it, so CommitFence gets none.";
+    private const string _firstCommand = "printf '%s' example\n" + HookLine.PrePush;
     private const string _noStop = "#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n";
     private const string _global = "{\n  \"sdk\": {\n    \"version\": \"10.0.100\",\n    \"rollForward\": \"disable\"\n  }\n}\n";
     private static readonly SystemFileSystem _files = new SystemFileSystem();
@@ -26,6 +27,7 @@ public sealed class DoctorTests
     [Theory]
     [InlineData(_first, DoctorOutcome.Passes, "Line 2 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
     [InlineData(_late, DoctorOutcome.Fails, _lateFound, 4)]
+    [InlineData(_firstCommand, DoctorOutcome.Fails, "It runs on line 2 of .git/hooks/pre-push. Line 1, printf '%s' example, runs before it and may read the push's ref lines.", 2)]
     [InlineData("#!/bin/sh\nprintf '%s' example\n" + HookLine.PrePush, DoctorOutcome.Fails, "It runs on line 3 of .git/hooks/pre-push. Line 2, printf '%s' example, runs before it and may read the push's ref lines.", 3)]
     [InlineData("#!/bin/sh\n# " + HookLine.PrePush + "\nexit 0\n", DoctorOutcome.Fails, "No line of .git/hooks/pre-push runs CommitFence.", null)]
     [InlineData(_noStop, DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
@@ -47,6 +49,11 @@ public sealed class DoctorTests
         Assert.Equal(line, result.Fix?.Excerpt?.Line);
         if(result.Fix != null)
             Assert.Contains(result.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == HookLine.PrePush);
+        if(script == _firstCommand)
+        {
+            Assert.StartsWith("Move the CommitFence line above line 1,", result.Fix!.Text.ToString(), StringComparison.Ordinal);
+            Assert.Null(result.Fix.AfterMove);
+        }
     }
 
     [Fact]

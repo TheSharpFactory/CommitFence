@@ -51,9 +51,9 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     public event Action? ChecksStarting;
 
     /// <summary>
-    /// A check that failed now passes: the keyboard goes to "Check again" if it was inside a fix, since the buttons it was on are gone.
+    /// The refreshed rows and "Check again" are available for restoring keyboard focus.
     /// </summary>
-    public event Action? FocusCheckAgainRequested;
+    public event Action? ChecksFinished;
 
     /// <summary>
     /// Where the app puts a text the person asked to copy. The window gives the system's clipboard.
@@ -204,15 +204,17 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         var rows = Groups.SelectMany(group => group.Checks).ToList();
         MarkRows(rows, true);
         RaiseVerdict();
-        var progress = new Progress<int>(started =>
+        var progress = new Progress<int>(active =>
         {
             if(run == _run && IsChecking)
-                MarkStartedRows(rows, started);
+                MarkProgress(rows, active);
         });
         DoctorReport? report = null;
         try
         {
             report = await Task.Run(() => _doctor.Check(path, progress));
+            if(run == _run)
+                SetReport(report);
         }
         finally
         {
@@ -223,11 +225,9 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
                     MarkRows(rows, false);
 
                 RaiseVerdict();
+                ChecksFinished?.Invoke();
             }
         }
-
-        if(run == _run)
-            SetReport(report);
     }
 
     /// <summary>
@@ -241,16 +241,10 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private void SetReport(DoctorReport? report)
     {
-        var before = Groups.SelectMany(group => group.Checks).ToList();
         _report = report;
         Groups = report == null ? new List<DoctorGroupViewModel>() : GroupsOf(report);
         Machine = report == null ? new List<MachineRowViewModel>() : MachineOf(report.Machine);
         OnPropertyChanged(string.Empty);
-
-        var now = Groups.SelectMany(group => group.Checks).ToList();
-        var repaired = before.Any(old => old.Outcome == DoctorOutcome.Fails && now.Any(check => check.IsSameCheckAs(old) && check.Outcome == DoctorOutcome.Passes));
-        if(repaired)
-            FocusCheckAgainRequested?.Invoke();
     }
 
     /// <summary>
@@ -266,15 +260,15 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     {
         foreach(var check in rows)
         {
-            check.HasStarted = false;
+            check.Progress = DoctorCheckProgress.Waiting;
             check.IsBusy = busy;
         }
     }
 
-    private static void MarkStartedRows(IReadOnlyList<DoctorCheckViewModel> rows, int started)
+    private static void MarkProgress(List<DoctorCheckViewModel> rows, int active)
     {
-        foreach(var check in rows.Take(started))
-            check.HasStarted = true;
+        for(var index = 0; index < Math.Min(active, rows.Count); index++)
+            rows[index].Progress = index + 1 == active ? DoctorCheckProgress.Checking : DoctorCheckProgress.Finished;
     }
 
     private List<DoctorGroupViewModel> GroupsOf(DoctorReport report)

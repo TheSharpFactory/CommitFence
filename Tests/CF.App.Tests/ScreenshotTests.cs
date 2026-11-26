@@ -213,7 +213,7 @@ public sealed class ScreenshotTests
             await shell.Model.Doctor.CheckAsync();
             using var held = new ManualResetEventSlim();
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            shell.Doctor.StartedCount = 1;
+            shell.Doctor.StartedCount = 2;
             shell.Doctor.Answer = _ =>
             {
                 entered.SetResult();

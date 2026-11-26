@@ -118,7 +118,7 @@
                                   <parts:Icon IsVisible="{Binding ShowsNotChecked}" Data="{StaticResource i-off}" Width="16" Height="16" Stroke="{DynamicResource off}"
                                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0"/>
                                   <parts:TurningRing IsVisible="{Binding ShowsRing}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,3,0,0"/>
-                                  <parts:Icon IsVisible="{Binding ShowsWaiting}" Data="{StaticResource i-time}" Width="16" Height="16" Stroke="{DynamicResource ink-3}"
+                                  <parts:Icon IsVisible="{Binding ShowsQuietProgress}" Data="{StaticResource i-time}" Width="16" Height="16" Stroke="{DynamicResource ink-3}"
                                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0"/>
                                 </Panel>
                                 <StackPanel Grid.Column="1" Spacing="2">

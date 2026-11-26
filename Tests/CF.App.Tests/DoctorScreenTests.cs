@@ -100,7 +100,7 @@ public sealed class DoctorScreenTests
 
             return FakeDoctorService.Report(hookFails: true);
         };
-        _doctor.StartedCount = 1;
+        _doctor.StartedCount = 2;
         var model = Create(Samples.Folder("/work/invoicing"));
         using var host = new ViewHost(new DoctorView { DataContext = model }, 1440, 900);
 
@@ -130,11 +130,12 @@ public sealed class DoctorScreenTests
         Assert.False(model.AgainCommand.CanExecute(null));
         Assert.False(host.Find<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Check again")!.IsEffectivelyEnabled);
         var rows = model.Groups.SelectMany(group => group.Checks).ToList();
-        Assert.Equal(["Checking", "Waiting", "Waiting"], rows.Select(row => row.ProgressText));
-        Assert.Equal([true, false, false], rows.Select(row => row.ShowsRing));
+        Assert.Equal(["Finished", "Checking", "Waiting"], rows.Select(row => row.ProgressText));
+        Assert.Equal([false, true, false], rows.Select(row => row.ShowsRing));
+        Assert.Contains("Finished", rows[0].SpokenName, StringComparison.Ordinal);
         Assert.All(rows, row => Assert.False(row.ShowsResult || row.HasFix));
         Assert.Empty(host.FindAll<FileLines>(lines => lines.IsEffectivelyVisible));
-        Assert.Equal(2, host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && text.Text == "Waiting").Count);
+        Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && text.Text == "Waiting"));
 
         // the screen moves to another repository while that check runs: its report arrives late and is dropped
         await model.ShowFolderAsync(other);
@@ -199,7 +200,7 @@ public sealed class DoctorScreenTests
     }
 
     [AvaloniaFact]
-    public async Task F5WhileChecksRunStartsNoSecondCheckAndTheKeyboardMovesOnlyOutOfAFixThatWentAway()
+    public async Task F5WhileChecksRunStartsNoSecondCheckAndRestoresTheKeyboardToTheFixOrCheckAgain()
     {
         using var shell = new ShellHost();
         shell.Doctor.Answer = _ => FakeDoctorService.Report(hookFails: true);
@@ -216,7 +217,7 @@ public sealed class DoctorScreenTests
         {
             entered.TrySetResult();
             held.Task.Wait();
-            return FakeDoctorService.Report();
+            return FakeDoctorService.Report(hookFails: true);
         };
         var copy = host.Find<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Copy the hook line")!;
         copy.Focus(NavigationMethod.Tab);
@@ -236,7 +237,14 @@ public sealed class DoctorScreenTests
         }
 
         Assert.Equal(2, shell.Doctor.Folders.Count);
+        host.Pump();
+        var replacement = host.Find<Button>(button => button.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(button) == "Copy the hook line")!;
+        Assert.NotSame(copy, replacement);
+        Assert.True(host.HasFocusWithin(replacement));
+
         // the fix the keyboard was in is gone: the keyboard is on "Check again"
+        shell.Doctor.Answer = _ => FakeDoctorService.Report();
+        await model.CheckAsync();
         host.Pump();
         var checkAgain = host.Find<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Check again")!;
         Assert.True(host.HasFocusWithin(checkAgain));

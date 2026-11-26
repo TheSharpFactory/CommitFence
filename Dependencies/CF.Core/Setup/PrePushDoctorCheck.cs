@@ -73,7 +73,8 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
             ? ", reads the push's ref lines before it, so CommitFence gets none."
             : ", runs before it and may read the push's ref lines.";
         var found = new DoctorText($"It runs on line {review + 1} of ", shownPath, $". Line {first + 1}, ", CodeText(prior), consequence);
-        var fix = new DoctorText("Move the hook line up, under the first line, so it reads the ref lines first. CommitFence does not change a hook script it did not write.");
+        var move = first == 0 ? "Move the CommitFence line above line 1" : "Move the hook line up, under the first line";
+        var fix = new DoctorText(move + ", so it reads the ref lines first. CommitFence does not change a hook script it did not write.");
         var impact = readsInput ? DoctorImpact.HookOrder : DoctorImpact.HookOrderUncertain;
         var (now, afterMove) = DoctorExcerpt.HookMove(path, lines, first + 1, review + 1);
         return Fail(found, fix, impact, ScriptActions(path, now.Line), now, afterMove: afterMove);

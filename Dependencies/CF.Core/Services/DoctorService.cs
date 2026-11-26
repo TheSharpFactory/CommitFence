@@ -93,10 +93,11 @@ public sealed class DoctorService : IDoctorService
 
         var context = new DoctorContext(repository, program, version, _machine, _git);
         var results = new List<DoctorCheckResult>();
+        started?.Report(1);
         foreach(var check in _checks)
         {
-            started?.Report(results.Count + 1);
             results.Add(check.Run(context));
+            started?.Report(results.Count + 1);
         }
 
         return results;

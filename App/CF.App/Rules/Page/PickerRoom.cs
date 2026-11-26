@@ -8,8 +8,8 @@ namespace CF.App.Rules.Page;
 
 /// <summary>
 /// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. When the room below is too short,
-/// the sheet is first scrolled up (never so far that the token is closer than 140 to the top of the sheet) and what still does not fit
-/// scrolls inside the picker, which is never taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
+/// the sheet is first scrolled up, as far as the sheet can go, until the top of the clause that holds the token is 16 under the head (a
+/// row is never half-cut), and what still does not fit scrolls inside the picker, which is never taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
 /// keeps 8 from the window's edges, moving left. A picker is never wider than the room it has: its least width (340 for most) gives way
 /// when the window is narrower. While the picker is open it fits again when the window is resized.
 /// </summary>
@@ -17,7 +17,7 @@ internal static class PickerRoom
 {
     private const double _under = 6;
     private const double _edge = 8;
-    private const double _tokenFromTopLeast = 140;
+    private const double _clauseFromTop = 16;
 
     public static readonly AttachedProperty<bool> FitsProperty = AvaloniaProperty.RegisterAttached<Popup, bool>("Fits", typeof(PickerRoom));
 
@@ -106,7 +106,7 @@ internal static class PickerRoom
         var scroller = target.FindAncestorOfType<ScrollViewer>();
         var room = RoomBelow(target, window);
         if(wanted > room && scroller != null)
-            room += ScrollUp(scroller, target, wanted - room);
+            room += ScrollUp(scroller, target);
 
         if(wanted > room)
             child.MaxHeight = Math.Max(0, room);
@@ -136,13 +136,15 @@ internal static class PickerRoom
     }
 
     /// <summary>
-    /// Scrolls the sheet up by at most what is needed and what the sheet can give, and answers how far it went.
+    /// Scrolls the sheet so that the clause of the token stands 16 under the head, by at most what the sheet can give, and answers how
+    /// far it went.
     /// </summary>
-    private static double ScrollUp(ScrollViewer scroller, Control target, double needed)
+    private static double ScrollUp(ScrollViewer scroller, Control target)
     {
-        var tokenTop = target.TranslatePoint(default, scroller)?.Y ?? 0;
+        var anchor = target.GetVisualAncestors().OfType<Grid>().FirstOrDefault(candidate => candidate.Classes.Contains("clause")) ?? target;
+        var anchorTop = anchor.TranslatePoint(default, scroller)?.Y ?? 0;
         var canScroll = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height - scroller.Offset.Y);
-        var by = Math.Clamp(Math.Min(needed, tokenTop - _tokenFromTopLeast), 0, canScroll);
+        var by = Math.Clamp(anchorTop - _clauseFromTop, 0, canScroll);
         if(by <= 0)
             return 0;
 

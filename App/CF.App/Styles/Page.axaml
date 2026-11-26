@@ -145,21 +145,22 @@
     <Setter Property="IsVisible" Value="True"/>
   </Style>
 
-  <!-- The remove button of the rule page: the hit area stays 32 by 36; the box that shows is 28 by 28, radius 8, centred, with
+  <!-- The remove button of the rule page: the target is 36 by 36; the box that shows is 32 by 32, radius 9, centred, with
        an edge of 1 in line-strong at rest and the sign in ink-2. Under the pointer the box fills with line and keeps its edge;
        pressed it fills with line-strong and has no edge; the sign is ink in both. The keyboard rings the box with a line of 2
        inside it. The sign is 16. -->
   <Style Selector="Button.remove.boxed">
+    <Setter Property="Width" Value="36"/>
     <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
     <Setter Property="Template">
       <ControlTemplate>
         <Panel Background="Transparent">
-          <Border Name="Surface" Width="28" Height="28" CornerRadius="8" Background="Transparent" BorderThickness="1"
+          <Border Name="Surface" Width="32" Height="32" CornerRadius="9" Background="Transparent" BorderThickness="1"
                   BorderBrush="{DynamicResource line-strong}" HorizontalAlignment="Center" VerticalAlignment="Center">
             <ContentPresenter Name="ContentHost" Content="{TemplateBinding Content}" HorizontalContentAlignment="Center"
                               VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
           </Border>
-          <Border Name="Ring" Width="28" Height="28" IsVisible="False" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2"
+          <Border Name="Ring" Width="32" Height="32" IsVisible="False" IsHitTestVisible="False" CornerRadius="9" BorderThickness="2"
                   BorderBrush="{DynamicResource focus}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Panel>
       </ControlTemplate>

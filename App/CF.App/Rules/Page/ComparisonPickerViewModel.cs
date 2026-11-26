@@ -99,6 +99,25 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Why the token this picker belongs to is refused: the comparison cannot hold with another, or no code can meet it.
+    /// </summary>
+    public string? ConflictReason
+    {
+        get { return _condition.ConflictReason; }
+    }
+
+    public bool HasConflictReason
+    {
+        get { return ConflictReason != null; }
+    }
+
+    public void ReasonChanged()
+    {
+        OnPropertyChanged(nameof(ConflictReason));
+        OnPropertyChanged(nameof(HasConflictReason));
+    }
+
     public bool HasRefusal
     {
         get { return FieldIsRefused; }

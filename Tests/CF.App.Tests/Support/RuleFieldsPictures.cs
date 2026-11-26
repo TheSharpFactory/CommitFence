@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Styling;
 using CF.App.Review;
@@ -157,6 +158,17 @@ internal static class RuleFieldsPictures
         host.Pump();
         host.Save(folder, $"rules-valuelist-{theme}-1440.png");
         where[0].ComparisonPicker.Escape();
+
+        // a list too long for its row shows its first value and "+1"; the whole list is in the tooltip of the token
+        host.Window.FocusManager?.Focus(null);
+        ScrollToTop(host);
+        var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]))!;
+        ToolTip.SetPlacement(shortened, PlacementMode.Bottom);
+        ToolTip.SetIsOpen(shortened, true);
+        host.Pump();
+        host.Save(folder, $"rules-short-tooltip-{theme}-1440.png");
+        ToolTip.SetIsOpen(shortened, false);
+        host.Pump();
 
         // a range is one token: "is at least 1 and at most 5"; the head says Unsaved while it is scrolled under
         page.DiscardCommand.Execute(null);

@@ -1,3 +1,4 @@
+using System.Text;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Findings;
@@ -106,6 +107,42 @@ public sealed class StrictnessTests
         var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => second.Before, second.Revision));
         Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
         Assert.Equal(newer, fixture.SettingsText());
+    }
+
+    [Fact]
+    public void UndoRefusesAByteOrderMarkAddedAfterSaving()
+    {
+        using var fixture = new RulesFixture(Settings("\"quiet\""));
+        var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), []);
+        var saved = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
+        File.WriteAllText(fixture.SettingsPath, fixture.SettingsText(), Encoding.UTF8);
+        var withMark = fixture.SettingsBytes();
+
+        var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => saved.Before, saved.Revision));
+        Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
+        Assert.Equal(withMark, fixture.SettingsBytes());
+    }
+
+    [Fact]
+    public void StrictnessSaveRefusesAByteOrderMarkAddedWhileWorking()
+    {
+        byte[]? withMark = null;
+        var files = new ObservedFileSystem(_ => { }, (path, _) =>
+        {
+            if(!path.EndsWith(".new", StringComparison.Ordinal))
+                return;
+
+            var settingsPath = Path.Combine(Path.GetDirectoryName(path)!, SettingsFileName.Default);
+            File.WriteAllText(settingsPath, File.ReadAllText(settingsPath), Encoding.UTF8);
+            withMark = File.ReadAllBytes(settingsPath);
+        });
+        using var fixture = new RulesFixture(Settings("\"quiet\""), fileSystem: files);
+        var service = new SettingsService(files, new FileSettingsLock(new TestDataFolder(fixture.Folder)), []);
+
+        var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard));
+        Assert.Contains("changed while this command was working", refused.Message, StringComparison.Ordinal);
+        Assert.NotNull(withMark);
+        Assert.Equal(withMark, fixture.SettingsBytes());
     }
 
     [Fact]

@@ -120,6 +120,8 @@
                                   <parts:TurningRing IsVisible="{Binding ShowsRing}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,3,0,0"/>
                                   <parts:Icon IsVisible="{Binding ShowsQuietProgress}" Data="{StaticResource i-time}" Width="16" Height="16" Stroke="{DynamicResource ink-3}"
                                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                  <Ellipse IsVisible="{Binding ShowsFinishedMark}" Width="6" Height="6" Fill="{DynamicResource ink-3}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,7,0,0"/>
                                 </Panel>
                                 <StackPanel Grid.Column="1" Spacing="2">
                                   <TextBlock Theme="{StaticResource type-body-strong}" TextWrapping="Wrap" Text="{Binding Title}"/>

@@ -32,12 +32,12 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     /// The report is being refreshed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ShowsResult))]
+    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ShowsFinishedMark), nameof(ShowsResult))]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasLines), nameof(HasActions), nameof(SpokenName))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ProgressText), nameof(SpokenName))]
+    [NotifyPropertyChangedFor(nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ShowsFinishedMark), nameof(ProgressText), nameof(SpokenName))]
     public partial DoctorCheckProgress Progress { get; set; }
 
     public bool ShowsResult
@@ -126,7 +126,12 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool ShowsQuietProgress
     {
-        get { return IsBusy && Progress != DoctorCheckProgress.Checking; }
+        get { return IsBusy && Progress == DoctorCheckProgress.Waiting; }
+    }
+
+    public bool ShowsFinishedMark
+    {
+        get { return IsBusy && Progress == DoctorCheckProgress.Finished; }
     }
 
     /// <summary>

@@ -114,7 +114,7 @@ public sealed class RulesHeadAndTokensTests
         Assert.Equal(new ValueShortening.Shown("DisposeAsync", 1), list);
         Assert.Equal("DisposeAsync, StartAsync", ValueShortening.Whole(names, true));
 
-        // a first value that does not fit either is cut in the middle
+        // a first value that does not fit either is cut at its end
         var cut = ValueShortening.Shorten(names, true, 120, Measure, More);
         Assert.Equal(1, cut.More);
         Assert.Contains("…", cut.Text, StringComparison.Ordinal);
@@ -130,6 +130,30 @@ public sealed class RulesHeadAndTokensTests
         Assert.True(Measure(name) <= 100);
         Assert.StartsWith("AVer", name, StringComparison.Ordinal);
         Assert.EndsWith("ync", name, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListTokenShowsItsFirstValueWholeAndCutsOnlyAFirstValueTooWideForItsRoom()
+    {
+        static double Measure(string text)
+        {
+            return text.Length * 10;
+        }
+
+        static double More(int count)
+        {
+            return 40;
+        }
+
+        // "internal" and the badge fit, the whole list does not: the first value is whole, never "in…l"
+        var access = new List<string> { "internal", "private" };
+        Assert.Equal(new ValueShortening.Shown("internal", 1), ValueShortening.Shorten(access, true, 120, Measure, More));
+
+        // only a first value too wide for the room is cut: a name at its end, a path in the middle with its first folder and last name
+        var names = new List<string> { "DisposeAsync", "StartAsync" };
+        Assert.Equal(new ValueShortening.Shown("Dispo…", 1), ValueShortening.Shorten(names, true, 100, Measure, More));
+        var paths = new List<string> { @"C:\invoicing\src\Payments\Refunds", @"C:\invoicing\src\Billing" };
+        Assert.Equal(new ValueShortening.Shown(@"C:\invoicing\…\Refunds", 1), ValueShortening.Shorten(paths, true, 270, Measure, More));
     }
 
     [Fact]

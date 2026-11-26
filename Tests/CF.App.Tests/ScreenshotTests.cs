@@ -47,8 +47,7 @@ public sealed class ScreenshotTests
         {
             startEntered.SetResult();
             startHeld.Wait();
-            return new SetupReport(["Could not write commitfence.json: the folder is read-only.",
-                "Nothing was written. Make the folder writable and try again, or create the file by hand with the three lines above."], true);
+            return new SetupReport(["Could not write commitfence.json: the folder is read-only."], true);
         };
         var starting = rules.StartSettingsCommand.ExecuteAsync(null);
         try

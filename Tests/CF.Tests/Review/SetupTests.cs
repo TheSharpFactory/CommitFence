@@ -190,6 +190,19 @@ public sealed class SetupTests
     }
 
     [Fact]
+    public void AFailedStarterWriteReportsTheReasonAlone()
+    {
+        using var harness = new ReviewHarness();
+        Directory.CreateDirectory(Path.Combine(harness.RepositoryFolder, "commitfence.json"));
+
+        var result = Service(harness, null).StartSettings(harness.RepositoryFolder);
+
+        Assert.True(result.Failed);
+        var reason = Assert.Single(result.Lines);
+        Assert.StartsWith("Could not write commitfence.json: ", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AReadOnlyHookKeepsItsContentsAndNamesThePreviewedLine()
     {
         using var harness = new ReviewHarness();

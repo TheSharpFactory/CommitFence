@@ -169,9 +169,7 @@ public sealed class SetupService : ISetupService
         catch(Exception exception) when(IsSetupFailure(exception))
         {
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
-            var retry = exception is UnauthorizedAccessException ? "Make the folder writable" : "Correct the problem";
-            return new SetupReport([$"Could not write {_settingsFile}: {reason}.",
-                $"Nothing was written. {retry} and try again, or create the file by hand with the three lines above."], true);
+            return new SetupReport([$"Could not write {_settingsFile}: {reason}."], true);
         }
     }
 

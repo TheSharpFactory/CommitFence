@@ -54,6 +54,13 @@ public static class AgentPrompt
     /// <param name="isIncomplete">Whether the review could not check everything.</param>
     public static string ForReview(IReadOnlyList<Finding> findings, IReadOnlyDictionary<string, string> sources, IReadOnlyDictionary<string, PromptRule> rules, bool isIncomplete)
     {
+        return ForReview(findings, finding => finding.File == null ? null : sources.GetValueOrDefault(finding.File),
+            finding => rules.GetValueOrDefault(finding.RuleId), isIncomplete);
+    }
+
+    /// <summary>Writes the findings with the rule and source that each finding was judged with.</summary>
+    public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string?> sourceOf, Func<Finding, PromptRule?> ruleOf, bool isIncomplete)
+    {
         if(findings.Count == 0)
             return isIncomplete ? _nothingButIncomplete : _nothing;
 
@@ -62,9 +69,7 @@ public static class AgentPrompt
         for(var index = 0; index < findings.Count; index++)
         {
             var finding = findings[index];
-            rules.TryGetValue(finding.RuleId, out var rule);
-            var source = finding.File != null && sources.TryGetValue(finding.File, out var text) ? text : null;
-            builder.Append($"{index + 1} of {findings.Count}\n").Append(Block(finding, rule, source)).Append("\n\n");
+            builder.Append($"{index + 1} of {findings.Count}\n").Append(Block(finding, ruleOf(finding), sourceOf(finding))).Append("\n\n");
         }
 
         return builder.Append(_closing).ToString();

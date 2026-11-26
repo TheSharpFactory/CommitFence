@@ -3,6 +3,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
+using CF.Core.Rules.Settings;
 
 namespace CF.Core.Review;
 
@@ -98,7 +99,22 @@ public sealed class ChangeSetReview
         }
         finally
         {
-            run.ApplyPolicies(settings?.Strictness ?? Strictness.Standard, finding => ReadExemptions(tree, finding, run));
+            run.ApplyPolicies(settings?.Strictness ?? Strictness.Standard, finding => ReadExemptions(tree, finding, run),
+                settings?.ActiveRules, () => ReadFileRules(tree, settings));
+        }
+    }
+
+    private List<FileRule> ReadFileRules(TreeUnderReview tree, RuleSettings? settings)
+    {
+        try
+        {
+            return new FileRules(_languages).List(SettingsFileName.PathIn(tree.Folder), settings?.Strictness)
+                .SelectMany(listing => listing.Rules).ToList();
+        }
+        catch(RuleChangeException)
+        {
+            // The build diagnostic can be reported without its rule's display metadata.
+            return [];
         }
     }
 

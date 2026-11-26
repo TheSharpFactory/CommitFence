@@ -1,4 +1,5 @@
 using CF.Core.Changes;
+using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -16,6 +17,24 @@ internal sealed class FakeReviewService : IReviewService
     public Func<string, PushScopeAnswer> PushScope { get; set; } = _ => PushScopeAnswer.None("No push.", string.Empty);
 
     public Func<ReviewScope, ReviewResult> Result { get; set; } = _ => Samples.Result(ReviewOutcome.Clean);
+
+    private Action<ReviewResult>? _addRules;
+
+    public void UseRules(IRuleService rules, string repository)
+    {
+        var path = Path.Combine(repository, "commitfence.json");
+        _addRules = result =>
+        {
+            if(result.Findings.Count == 0)
+                return;
+
+            var team = rules.ListRules(path).ToDictionary(rule => rule.Id, StringComparer.Ordinal);
+            var file = rules.ListFileRules(path).SelectMany(listing => listing.Rules).ToLookup(rule => rule.Id, StringComparer.Ordinal);
+            result.ReviewedRules = result.Findings.ToDictionary(finding => finding, finding => finding.Source is FindingSource.CodeRule or FindingSource.StructureRule
+                ? new ReviewedRule(team.GetValueOrDefault(finding.RuleId), null)
+                : new ReviewedRule(null, file[finding.RuleId].FirstOrDefault()));
+        };
+    }
 
     public Exception? Failure { get; set; }
 
@@ -59,7 +78,9 @@ internal sealed class FakeReviewService : IReviewService
         if(Failure != null)
             throw Failure;
 
-        return Result(scope);
+        var result = Result(scope);
+        _addRules?.Invoke(result);
+        return result;
     }
 
     public PushScopeAnswer FindPushScope(string folder)

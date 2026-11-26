@@ -38,7 +38,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private readonly IReviewService _review;
     private readonly ReviewFixQueue? _fixes;
     private readonly ConditionalWeakTable<ReviewResult, ReviewFixSession> _fixSessions = new();
-    private readonly IRuleService _rules;
     private readonly IClock _clock;
     private readonly OpenedFolder _folder;
     private readonly Action<string> _showRule;
@@ -46,7 +45,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private ReviewState? _changesState;
     private ReviewState? _folderState;
     private ReviewResult? _result;
-    private Dictionary<string, RuleInfo> _ruleInfos = new Dictionary<string, RuleInfo>(StringComparer.Ordinal);
+    private Dictionary<Finding, RuleInfo> _ruleInfos = new Dictionary<Finding, RuleInfo>();
     private string _resultTarget = string.Empty;
     private string _resultLabel = string.Empty;
     private bool _startsOpen;
@@ -189,11 +188,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<FolderPickerEntryViewModel> PickerEntries { get; set; } = new List<FolderPickerEntryViewModel>();
 
-    public ReviewViewModel(IReviewService review, IRuleService rules, IClock clock, OpenedFolder folder, Action<string> showRule, IFixService? fixes = null)
+    public ReviewViewModel(IReviewService review, IClock clock, OpenedFolder folder, Action<string> showRule, IFixService? fixes = null)
     {
         _review = review;
         _fixes = fixes == null ? null : new ReviewFixQueue(fixes);
-        _rules = rules;
         _clock = clock;
         _folder = folder;
         _showRule = showRule;
@@ -914,7 +912,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         FolderCleanLead = string.Empty;
         FolderCleanNames = string.Empty;
         _result = null;
-        _ruleInfos = new Dictionary<string, RuleInfo>(StringComparer.Ordinal);
+        _ruleInfos = new Dictionary<Finding, RuleInfo>();
         _resultTarget = string.Empty;
         _resultLabel = string.Empty;
         SetReasons(new List<ReasonViewModel>(), string.Empty, false);
@@ -959,7 +957,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         var answer = isFolder ? null : _review.FindPushScope(_folder.FolderPath);
         if(answer != null && answer.Scope == null)
-            return new Ran(answer, null, null, new Dictionary<string, RuleInfo>(StringComparer.Ordinal));
+            return new Ran(answer, null, null, new Dictionary<Finding, RuleInfo>());
 
         var scope = answer?.Scope?.WithSource(ReviewSource.App) ?? ReviewScope.ForWholeFolder(target);
 
@@ -971,55 +969,29 @@ internal sealed partial class ReviewViewModel : ObservableObject
         catch(SettingsException exception)
         {
             var shown = SettingsFileName.Default + " (in the tree under review)";
-            return new Ran(answer, null, SettingsFileName.FormatError(shown, exception), new Dictionary<string, RuleInfo>(StringComparer.Ordinal));
+            return new Ran(answer, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
         }
         catch(ReviewTargetException exception)
         {
-            return new Ran(answer, null, exception.Message, new Dictionary<string, RuleInfo>(StringComparer.Ordinal));
+            return new Ran(answer, null, exception.Message, new Dictionary<Finding, RuleInfo>());
         }
     }
 
-    private Dictionary<string, RuleInfo> RulesBehind(ReviewResult result)
+    private static Dictionary<Finding, RuleInfo> RulesBehind(ReviewResult result)
     {
-        var infos = new Dictionary<string, RuleInfo>(StringComparer.Ordinal);
-        var team = ReadTeamRules();
-        var file = ReadFileRules();
-        foreach(var finding in result.Findings.Where(finding => !infos.ContainsKey(finding.RuleId)))
+        var infos = new Dictionary<Finding, RuleInfo>();
+        foreach(var finding in result.Findings)
         {
-            var isTeam = finding.Source is FindingSource.CodeRule or FindingSource.StructureRule;
-            if(isTeam && team.TryGetValue(finding.RuleId, out var definition))
-                infos[finding.RuleId] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition), PromptRule.Of(definition));
-            else if(!isTeam && file.TryGetValue(finding.RuleId, out var fileRule))
-                infos[finding.RuleId] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule), fileRule);
+            var rule = result.RuleOf(finding);
+            if(rule?.Team is { } definition)
+                infos[finding] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition), PromptRule.Of(definition));
+            else if(rule?.File is { } fileRule)
+                infos[finding] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule), fileRule);
             else
-                infos[finding.RuleId] = new RuleInfo(finding.Source, string.Empty, false, null);
+                infos[finding] = new RuleInfo(finding.Source, string.Empty, false, null);
         }
 
         return infos;
-    }
-
-    private Dictionary<string, CF.Core.Rules.RuleDefinition> ReadTeamRules()
-    {
-        try
-        {
-            return _rules.ListRules(_folder.SettingsPath).ToDictionary(rule => rule.Id, StringComparer.Ordinal);
-        }
-        catch(SettingsException)
-        {
-            return new Dictionary<string, CF.Core.Rules.RuleDefinition>(StringComparer.Ordinal);
-        }
-    }
-
-    private Dictionary<string, CF.Core.Code.FileRule> ReadFileRules()
-    {
-        try
-        {
-            return _rules.ListFileRules(_folder.SettingsPath).SelectMany(listing => listing.Rules).GroupBy(rule => rule.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        }
-        catch(Exception exception) when(exception is SettingsException || exception is CF.Core.Rules.RuleChangeException)
-        {
-            return new Dictionary<string, CF.Core.Code.FileRule>(StringComparer.Ordinal);
-        }
     }
 
     private void Show(Ran ran, VerdictViewModel before, string target)
@@ -1043,7 +1015,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             ShowResult(ran.Result, ran.Rules);
     }
 
-    private void ShowResult(ReviewResult result, Dictionary<string, RuleInfo> rules)
+    private void ShowResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules)
     {
         _result = result;
         _ruleInfos = rules;
@@ -1060,7 +1032,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         UpdateOpenAllText();
     }
 
-    private void ShowFolderResult(ReviewResult result, Dictionary<string, RuleInfo> rules, string target)
+    private void ShowFolderResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string target)
     {
         _result = result;
         _ruleInfos = rules;
@@ -1099,13 +1071,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
         UpdateOpenAllText();
     }
 
-    private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<string, RuleInfo> rules, string? onlyRule, bool isFolder)
+    private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string? onlyRule, bool isFolder)
     {
         var groups = new List<FileGroupViewModel>();
         foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? "(no file)", StringComparer.Ordinal))
         {
             var models = byFile.Where(finding => onlyRule == null || finding.RuleId == onlyRule)
-                .Select(finding => FindingModel(result, finding, byFile, rules[finding.RuleId], isFolder)).ToList();
+                .Select(finding => FindingModel(result, finding, byFile, rules[finding], isFolder)).ToList();
             if(models.Count > 0)
                 groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
         }
@@ -1127,7 +1099,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             prepare = () => session.PrepareAsync(_fixes, request);
         }
 
-        model = new FindingViewModel(finding, fileFindings, rule, ContentOf(result, finding), false,
+        model = new FindingViewModel(finding, fileFindings, rule, result.SourceOf(finding), false,
             _showRule, isFolder, () => Clipboard, OpenConfigLine, _fixes, prepare);
         session.Models.Add(finding, model);
         session.UpdateFinding(finding, model);
@@ -1180,13 +1152,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private string BuildAllPrompt()
     {
-        var rules = _ruleInfos.Where(entry => entry.Value.Prompt != null).ToDictionary(entry => entry.Key, entry => entry.Value.Prompt!, StringComparer.Ordinal);
-        return AgentPrompt.ForReview(FindingsShown(), _result?.Sources ?? new Dictionary<string, string>(), rules, _result?.Outcome == ReviewOutcome.Incomplete);
-    }
-
-    private static string? ContentOf(ReviewResult result, Finding finding)
-    {
-        return finding.File != null && result.Sources.TryGetValue(finding.File, out var content) ? content : null;
+        return AgentPrompt.ForReview(FindingsShown(), finding => _result?.SourceOf(finding),
+            finding => _ruleInfos.GetValueOrDefault(finding)?.Prompt, _result?.Outcome == ReviewOutcome.Incomplete);
     }
 
     private void BuildPanel(ReviewResult result, List<FileGroupViewModel> groups)
@@ -1244,7 +1211,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         PanelHead = string.Empty;
     }
 
-    private void BuildRuleRows(ReviewResult result, Dictionary<string, RuleInfo> rules)
+    private void BuildRuleRows(ReviewResult result, Dictionary<Finding, RuleInfo> rules)
     {
         var counts = result.CountByRule();
         var most = counts.Count == 0 ? 1 : counts.Max(count => count.Count);
@@ -1253,7 +1220,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         foreach(var count in counts)
         {
             var isBlock = result.Findings.Any(finding => finding.RuleId == count.RuleId && finding.Severity == Severity.Block);
-            var title = rules.TryGetValue(count.RuleId, out var info) && info.Title.Length > 0 ? info.Title : count.RuleId;
+            var title = rules.Where(entry => entry.Key.RuleId == count.RuleId).Select(entry => entry.Value.Title)
+                .FirstOrDefault(text => text.Length > 0) ?? count.RuleId;
             rows.Add(new RuleRowViewModel(count.RuleId, title, count.Count, isBlock, (double)count.Count / most, hasBars, ChooseRule));
         }
 
@@ -1461,5 +1429,5 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return seconds < _secondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
     }
 
-    private sealed record Ran(PushScopeAnswer? Scope, ReviewResult? Result, string? Problem, Dictionary<string, RuleInfo> Rules);
+    private sealed record Ran(PushScopeAnswer? Scope, ReviewResult? Result, string? Problem, Dictionary<Finding, RuleInfo> Rules);
 }

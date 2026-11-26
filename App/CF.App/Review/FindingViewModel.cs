@@ -404,8 +404,8 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         if(value)
             ReadCopy();
 
-        if(value && Lines.Count == 0 && _content != null && _finding.Line != null)
-            Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock);
+        if(value && Lines.Count == 0)
+            BuildLines();
 
         if(value && _prepare != null && Preparation == null && !FileChanged && !IsFixed)
             Preparation = PrepareAsync(_prepare);

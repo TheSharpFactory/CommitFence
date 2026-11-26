@@ -224,7 +224,6 @@ internal static class RuleFieldsPictures
             group.IsOpen = true;
 
         review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0].IsOpen = true;
-        window.Height = 1180;
         host.Pump();
         host.Save(folder, $"review-staged-{theme}-1440.png");
         window.Height = 900;
@@ -251,7 +250,6 @@ internal static class RuleFieldsPictures
 
         var pushed = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
         pushed.IsOpen = true;
-        window.Height = 1180;
         host.Pump();
         var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.OpenSourceCommand)!;
         open.Focus(NavigationMethod.Tab);
@@ -274,6 +272,7 @@ internal static class RuleFieldsPictures
         var findings = new[]
         {
             Samples.Finding("src/Billing/PaymentGateway.cs", 5, "TEAM005", Severity.Block, "A public async method in Billing is documented and at most 40 lines long."),
+            Samples.Finding("src/Billing/PaymentGateway.cs", 8, "TEAM001", Severity.Warn, "No braces around a single-line if"),
             Samples.Finding("src/Billing/Ledger.cs", 3, "TEAM001", Severity.Warn, "No braces around a single-line if"),
             Samples.Finding("src/Orders/OrderLine.cs", 12, "TEAM001", Severity.Block, "No braces around a single-line if")
         };

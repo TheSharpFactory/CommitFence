@@ -3,8 +3,9 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Review;
 
 /// <summary>
-/// The head of the code of a finding: which version the lines are, and the way to open the file at the line, with what is true of the
-/// copy on disk. The lines stay the reviewed ones; the head says when the copy has moved on.
+/// The head of the code of a finding: the way to open the file at the line, then which copy of the file the lines are and whether the
+/// copy on disk is the same. The lines stay the reviewed ones; the head says when the copy has moved on, and a box of two number
+/// columns shows where the code is on disk.
 /// </summary>
 internal sealed partial class FindingViewModel
 {
@@ -27,36 +28,6 @@ internal sealed partial class FindingViewModel
         get { return Origin?.Kind == ReviewKind.Staged; }
     }
 
-    /// <summary>
-    /// The words before the commit: "As pushed, in commit ", "As staged", "As in the last commit, ".
-    /// </summary>
-    public string HeadBefore
-    {
-        get
-        {
-            return Origin?.Kind switch
-            {
-                ReviewKind.Push => "As pushed, in commit ",
-                ReviewKind.Folder => "As in the last commit, ",
-                ReviewKind.Staged => "As staged",
-                _ => "As staged"
-            };
-        }
-    }
-
-    /// <summary>
-    /// The commit, drawn in the code face; empty for the staged changes.
-    /// </summary>
-    public string HeadCode
-    {
-        get { return IsStagedOrigin ? string.Empty : Origin?.Commit ?? string.Empty; }
-    }
-
-    public bool HasHeadCode
-    {
-        get { return HeadCode.Length > 0; }
-    }
-
     private string EditorName
     {
         get { return Origin?.EditorName() ?? string.Empty; }
@@ -73,17 +44,16 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// The line the button opens: the one the code is found on now when it moved, the top of the file when the code is not found
-    /// in it, else the finding's own.
+    /// The line the button opens: the one the code is found on now when it moved, else the finding's own.
     /// </summary>
     public int OpenLineNumber
     {
-        get { return CopyState == SourceCopyState.Lost ? 1 : _copy?.Line ?? _finding.Line ?? 1; }
+        get { return _copy?.Line ?? _finding.Line ?? 1; }
     }
 
     public string OpenSourceText
     {
-        get { return HasEditor && CopyState != SourceCopyState.Lost ? $"Open at line {OpenLineNumber}" : "Open the file"; }
+        get { return HasEditor ? $"Open at line {OpenLineNumber}" : "Open the file"; }
     }
 
     public bool CanOpenSource
@@ -91,17 +61,24 @@ internal sealed partial class FindingViewModel
         get { return HasCodeHead && CopyState != SourceCopyState.Gone; }
     }
 
+    /// <summary>
+    /// The head's action while the file can be opened; when it is gone the action is to review again.
+    /// </summary>
+    public bool ShowsOpenSource
+    {
+        get { return CopyState != SourceCopyState.Gone; }
+    }
+
+    public bool ShowsReviewAgain
+    {
+        get { return CopyState == SourceCopyState.Gone; }
+    }
+
     public string OpenSourceTip
     {
         get
         {
-            if(!HasEditor)
-                return _noEditorTip;
-
-            if(CopyState == SourceCopyState.Lost)
-                return $"Open {_finding.File} at its top in {EditorName} (Ctrl+O)";
-
-            return $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)";
+            return HasEditor ? $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)" : _noEditorTip;
         }
     }
 
@@ -113,65 +90,113 @@ internal sealed partial class FindingViewModel
             if(!HasEditor)
                 return $"Open {name}";
 
-            return CopyState switch
-            {
-                SourceCopyState.Found => $"Open {name} at line {OpenLineNumber}, where this code is now",
-                SourceCopyState.Lost => $"Open {name} at its top in {EditorName}",
-                SourceCopyState.Same or SourceCopyState.Gone => $"Open {name} at line {OpenLineNumber} in {EditorName}",
-                _ => $"Open {name} at line {OpenLineNumber} in {EditorName}"
-            };
+            return CopyState == SourceCopyState.Found ? $"Open {name} at line {OpenLineNumber}, where this code is now" : $"Open {name} at line {OpenLineNumber} in {EditorName}";
         }
     }
 
     /// <summary>
-    /// Whether the head says something about the copy on disk.
+    /// Whether the copy on disk is not the one that was reviewed: the head then says so in the weight of a notice.
     /// </summary>
     public bool HasCopyNote
     {
         get { return HasCodeHead && CopyState != SourceCopyState.Same; }
     }
 
-    public string CopyNoteBefore
+    public bool HasNoCopyNote
+    {
+        get { return !HasCopyNote; }
+    }
+
+    /// <summary>
+    /// What the head says, with the code in backticks: which copy the lines are, then whether the copy on disk is the same.
+    /// </summary>
+    public string HeadText
+    {
+        get { return WhichCopy() + OnDisk(); }
+    }
+
+    /// <summary>
+    /// The head's whole text as one sentence, for the spoken name and for a test.
+    /// </summary>
+    public string CopyNote
+    {
+        get { return HeadText.Replace("`", string.Empty, StringComparison.Ordinal); }
+    }
+
+    /// <summary>
+    /// Whether the box shows two number columns: the reviewed copy's and the copy on disk's.
+    /// </summary>
+    public bool HasTwoNumbers
+    {
+        get { return HasCodeHead && CopyState == SourceCopyState.Found; }
+    }
+
+    /// <summary>
+    /// The word over the first number column: which copy the reviewed lines are.
+    /// </summary>
+    public string FirstNumberHead
     {
         get
         {
-            var name = Path.GetFileName(_finding.File ?? string.Empty);
-            if(CopyState == SourceCopyState.Gone)
-                return $"{name} is no longer on disk.";
-
-            if(CopyState == SourceCopyState.Lost)
-                return "The line could not be found in the file on disk; it opens at the top.";
-
-            return IsStagedOrigin ? "Your copy on disk has unstaged changes" : "Your copy on disk has changed since commit ";
-        }
-    }
-
-    public string CopyNoteCode
-    {
-        get { return CopyState is SourceCopyState.Gone or SourceCopyState.Lost || IsStagedOrigin ? string.Empty : HeadCode; }
-    }
-
-    public string CopyNoteAfter
-    {
-        get
-        {
-            return CopyState switch
+            return Origin?.Kind switch
             {
-                SourceCopyState.Found => $". This code is now on line {OpenLineNumber}.",
-                SourceCopyState.Lost => string.Empty,
-                SourceCopyState.Gone => string.Empty,
-                SourceCopyState.Same => string.Empty,
-                _ => string.Empty
+                ReviewKind.Staged => "Staged",
+                ReviewKind.Folder => "Committed",
+                ReviewKind.Push => "Pushed",
+                _ => "Pushed"
             };
         }
     }
 
-    /// <summary>
-    /// The head's whole note, as one sentence, for the spoken name and for a test.
-    /// </summary>
-    public string CopyNote
+    private string WhichCopy()
     {
-        get { return HasCopyNote ? CopyNoteBefore + CopyNoteCode + CopyNoteAfter : string.Empty; }
+        var commit = Origin?.Commit ?? string.Empty;
+        var hasCommit = commit.Length > 0;
+        return Origin?.Kind switch
+        {
+            ReviewKind.Staged => hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.",
+            ReviewKind.Folder => hasCommit ? $"The copy in the last commit, `{commit}`." : "The copy in the last commit.",
+            ReviewKind.Push => hasCommit ? $"The pushed copy, commit `{commit}`." : "The pushed copy.",
+            _ => string.Empty
+        };
+    }
+
+    private string OnDisk()
+    {
+        var changed = IsStagedOrigin ? "has unstaged changes" : "has changed since";
+        return CopyState switch
+        {
+            SourceCopyState.Same => " Your copy on disk is the same.",
+            SourceCopyState.Found => $" Your copy on disk {changed}: this code is on line {OpenLineNumber} there.",
+            SourceCopyState.Lost => $" Your copy on disk {changed}, so line {OpenLineNumber} may hold other code there.",
+            SourceCopyState.Gone => $" `{Path.GetFileName(_finding.File ?? string.Empty)}` is not on disk now. If you renamed it, review again to find this code under its new name.",
+            _ => string.Empty
+        };
+    }
+
+    /// <summary>
+    /// The number of a reviewed line on the copy on disk, or nothing when that line is no longer there. The code was found as one block,
+    /// so the lines around it move as it did; a line whose text is not where it should be is left without a number.
+    /// </summary>
+    private int? DiskNumberOf(int number)
+    {
+        if(_copy?.Disk == null || _content == null || _finding.Line == null)
+            return null;
+
+        var onDisk = number + _copy.Line - _finding.Line.Value;
+        var reviewed = _content.Split('\n');
+        if(number < 1 || number > reviewed.Length || onDisk < 1 || onDisk > _copy.Disk.Count)
+            return null;
+
+        return string.Equals(reviewed[number - 1].Trim(), _copy.Disk[onDisk - 1], StringComparison.Ordinal) ? onDisk : null;
+    }
+
+    private void BuildLines()
+    {
+        if(_content == null || _finding.Line == null)
+            return;
+
+        Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock, HasTwoNumbers ? DiskNumberOf : null);
     }
 
     /// <summary>
@@ -185,7 +210,8 @@ internal sealed partial class FindingViewModel
 
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File!.Replace('/', Path.DirectorySeparatorChar));
         _copy = SourceCopy.Compare(_content, path, _finding.Line!.Value);
-        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(HasCopyNote), nameof(CopyNoteBefore), nameof(CopyNoteCode), nameof(CopyNoteAfter), nameof(CopyNote), nameof(HasEditor) })
+        BuildLines();
+        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(HasCopyNote), nameof(HasNoCopyNote), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
             OnPropertyChanged(name);
 
         OpenSourceCommand.NotifyCanExecuteChanged();

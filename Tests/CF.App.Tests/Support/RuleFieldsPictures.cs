@@ -168,7 +168,7 @@ internal static class RuleFieldsPictures
         ToolTip.SetIsOpen(shortened, false);
         host.Pump();
 
-        // a range is one token: "is at least 1 and at most 5"; the head says Unsaved while it is scrolled under
+        // a range is one token: "is between 1 and 5"; the head says Unsaved while it is scrolled under
         page.DiscardCommand.Execute(null);
         host.Pump();
         page.AddCondition();

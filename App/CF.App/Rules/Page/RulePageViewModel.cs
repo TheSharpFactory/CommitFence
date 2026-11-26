@@ -1049,13 +1049,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// What no artifact can have: a range that is empty reads "has at least 50 lines and at most 40"; conditions that cannot hold
+    /// What no artifact can have: a range that is empty reads "has between 50 and 40 lines"; conditions that cannot hold
     /// together read "can have lines at most 40 and at least 50".
     /// </summary>
     private static string ConflictVerb(IReadOnlyList<ConditionViewModel> group)
     {
         if(group.Count == 1 && group[0].IsRange)
-            return $"has at least {group[0].RangeLow} {group[0].PropertyUnit} and at most {group[0].RangeHigh}";
+            return $"has between {group[0].RangeLow} and {group[0].RangeHigh} {group[0].PropertyUnit}";
 
         return $"can have {ConflictWords(group)}";
     }

@@ -10,7 +10,7 @@
   <!-- One condition of the sentence: the property token, then the comparison and its value 2 after it with the corners between them 3,
        the remove button 8 after the comparison and "and" when another condition follows. A condition is one row: when it is wider
        than the row, the value shortens (see ShortValueText and ConditionFlow). A refused token has the outline and the block mark at its
-       start. The require clause draws the same piece with no remove button. A range is one comparison: "is from 1 to 5". -->
+       start. The require clause draws the same piece with no remove button. A range is one comparison: "is between 1 and 5". -->
   <local:ConditionFlow>
 
     <Panel VerticalAlignment="Top">
@@ -60,7 +60,7 @@
               <local:ShortValueText Name="Value" VerticalAlignment="Top" Values="{Binding Values}" IsList="{Binding IsList}" IsCode="{Binding ValueIsCode}"/>
             </local:WordsAndValues>
             <TextBlock IsVisible="{Binding IsRange}" Theme="{StaticResource type-token}" TextWrapping="NoWrap" VerticalAlignment="Top" Margin="0,-1">
-              <Run FontWeight="Normal" Text="is from "/><Run Text="{Binding RangeLow}"/><Run FontWeight="Normal" Text=" to "/><Run Text="{Binding RangeHigh}"/>
+              <Run FontWeight="Normal" Text="is between "/><Run Text="{Binding RangeLow}"/><Run FontWeight="Normal" Text=" and "/><Run Text="{Binding RangeHigh}"/>
             </TextBlock>
           </DockPanel>
         </Button>

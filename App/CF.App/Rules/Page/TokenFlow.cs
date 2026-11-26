@@ -7,8 +7,9 @@ namespace CF.App.Rules.Page;
 /// <summary>
 /// The flow of the tokens of a clause: the items stand in lines as a wrapping panel lays them, a line break when the next item does
 /// not fit. An item moves whole to the next line; an item is offered a whole line, so it breaks inside itself only when it is wider than
-/// a line. The add button never takes a line of its own: it belongs to the last condition's unbreakable group, after its remove button,
-/// and when that line cannot hold it, it stands in the keyword's column, under the keyword and right-aligned, level with the last line.
+/// a line. The add button never takes a line of its own: it belongs to the last condition's unbreakable group, after its remove button.
+/// When that line cannot hold it, the button stands in the keyword's column, under the keyword and right-aligned, but only when it
+/// fits that column and the clause is one line; otherwise the last condition gives up the room the button needs and shortens.
 /// </summary>
 internal sealed class TokenFlow : Panel
 {
@@ -18,9 +19,27 @@ internal sealed class TokenFlow : Panel
 
     public static readonly StyledProperty<double> KeywordGapProperty = AvaloniaProperty.Register<TokenFlow, double>(nameof(KeywordGap), 12);
 
+    public static readonly StyledProperty<double> KeywordRoomProperty = AvaloniaProperty.Register<TokenFlow, double>(nameof(KeywordRoom), 90);
+
     static TokenFlow()
     {
-        AffectsMeasure<TokenFlow>(ItemSpacingProperty, LineSpacingProperty, KeywordGapProperty);
+        AffectsMeasure<TokenFlow>(ItemSpacingProperty, LineSpacingProperty, KeywordGapProperty, KeywordRoomProperty);
+    }
+
+    /// <summary>
+    /// The width of the keyword's column: an add button wider than this does not stand there, and the last condition gives up the room
+    /// it needs on its own line instead.
+    /// </summary>
+    public double KeywordRoom
+    {
+        get
+        {
+            return GetValue(KeywordRoomProperty);
+        }
+        set
+        {
+            SetValue(KeywordRoomProperty, value);
+        }
     }
 
     /// <summary>
@@ -73,7 +92,7 @@ internal sealed class TokenFlow : Panel
         var flow = Flow(availableSize.Width);
         var width = flow.Lines.Count == 0 ? 0 : flow.Lines.Max(line => line.Width);
         var height = flow.Lines.Sum(line => line.Height) + (LineSpacing * Math.Max(0, flow.Lines.Count - 1));
-        if(flow.Outside is { } outside && flow.Lines.Count == 1)
+        if(flow.Outside is { } outside)
             height += LineSpacing + outside.DesiredSize.Height;
 
         return new Size(width, height);
@@ -83,7 +102,6 @@ internal sealed class TokenFlow : Panel
     {
         var flow = Flow(finalSize.Width);
         var top = 0.0;
-        var lastTop = 0.0;
         foreach(var line in flow.Lines)
         {
             var left = 0.0;
@@ -93,46 +111,57 @@ internal sealed class TokenFlow : Panel
                 left += item.DesiredSize.Width + ItemSpacing;
             }
 
-            lastTop = top;
             top += line.Height + LineSpacing;
         }
 
         if(flow.Outside is { } outside)
-            ArrangeInKeywordColumn(outside, flow.Lines, lastTop);
+            ArrangeInKeywordColumn(outside, flow.Lines[0]);
 
         return finalSize;
     }
 
     /// <summary>
-    /// An add button that did not fit its line stands in the keyword's column, level with the bottom of the last line; when there is
-    /// only one line, the keyword is on it, so the button stands under it.
+    /// An add button that did not fit its line stands in the keyword's column, under the keyword, which is on the one line of the clause.
     /// </summary>
-    private void ArrangeInKeywordColumn(Control add, List<FlowLine> lines, double lastTop)
+    private void ArrangeInKeywordColumn(Control add, FlowLine line)
     {
         var size = add.DesiredSize;
-        var top = lines.Count > 1 ? lastTop + lines[^1].Height - size.Height : lines[0].Height + LineSpacing;
-        add.Arrange(new Rect(-KeywordGap - size.Width, top, size.Width, size.Height));
+        add.Arrange(new Rect(-KeywordGap - size.Width, line.Height + LineSpacing, size.Width, size.Height));
     }
 
     private FlowResult Flow(double width)
     {
         var items = Children.Where(child => child.IsVisible).ToList();
         var add = items.Count >= 2 && IsAdd(items[^1]) && IsCondition(items[^2]) ? items[^1] : null;
-        if(add != null)
-        {
-            items.RemoveAt(items.Count - 1);
-            add.Measure(new Size(width, double.PositiveInfinity));
-        }
+        if(add == null)
+            return Lay(items, null, width, false);
 
+        items.RemoveAt(items.Count - 1);
+        add.Measure(new Size(width, double.PositiveInfinity));
+        var flow = Lay(items, add, width, add.DesiredSize.Width > KeywordRoom);
+
+        // Under the keyword the button comes after the whole clause, as the keys do. A clause of several lines has the button after
+        // its last condition instead, and that condition gives up the room.
+        return flow.Outside != null && flow.Lines.Count > 1 ? Lay(items, add, width, true) : flow;
+    }
+
+    /// <summary>
+    /// Lays the items in lines. The add button stands after the last item when both fit a line, or when the last item gives up the
+    /// room it needs (<paramref name="reflowLast"/>); otherwise it is the result's outside item.
+    /// </summary>
+    private FlowResult Lay(List<Control> items, Control? add, double width, bool reflowLast)
+    {
         var lines = new List<FlowLine>();
         var line = new FlowLine();
         var joined = false;
         foreach(var item in items)
         {
-            item.Measure(new Size(width, double.PositiveInfinity));
+            var isLast = add != null && ReferenceEquals(item, items[^1]);
+            var reserved = isLast ? ItemSpacing + add!.DesiredSize.Width : 0;
+            item.Measure(new Size(reflowLast && isLast ? Math.Max(0, width - reserved) : width, double.PositiveInfinity));
             var size = item.DesiredSize;
-            joined = add != null && ReferenceEquals(item, items[^1]) && size.Width + ItemSpacing + add.DesiredSize.Width <= width;
-            var needed = joined ? size.Width + ItemSpacing + add!.DesiredSize.Width : size.Width;
+            joined = isLast && (reflowLast || size.Width + reserved <= width);
+            var needed = joined ? size.Width + reserved : size.Width;
             if(line.Items.Count > 0 && line.Width + ItemSpacing + needed > width)
             {
                 lines.Add(line);

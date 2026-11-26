@@ -278,9 +278,12 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         {
             if(HasMixedEffects && _displayed != null)
             {
+                var label = Rule.Title == null ? Id : $"{Id}, {Rule.Title}";
+                if(Rule.Main == null)
+                    return $"{label}. {string.Join("; ", OtherEffects.Select(effect => effect.Spoken))}. Set at line {_displayed.Line}.";
+
                 var primary = _displayed == Rule.Main ? _displayed.Effect : Describe(_displayed.Effect, Rule.Places.Where(place => place.Effect == _displayed.Effect).ToList()).Spoken;
                 var other = string.Join("; ", OtherEffects.Select(effect => char.ToLowerInvariant(effect.Spoken[0]) + effect.Spoken[1..]));
-                var label = Rule.Title == null ? Id : $"{Id}, {Rule.Title}";
                 return $"{label}. {primary}; {other}. Set at line {Rule.Line ?? _displayed.Line}.";
             }
 
@@ -306,15 +309,12 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public void ShowUnder(RuleFilter filter)
     {
         _filter = filter;
-        var groups = Rule.Places.GroupBy(place => place.Effect)
-            .OrderBy(group => group.Key switch { "Blocks" => 0, "Warns" => 1, "Off" => 2, _ => 3 }).ToList();
-        _displayed = filter == RuleFilter.All ? Rule.Main : Rule.Places.FirstOrDefault(place => MatchesEffect(place, filter));
-        if(groups.Count > 1)
-            _displayed ??= Rule.ListedPlace;
-
-        OtherEffects = groups.Count > 1
-            ? groups.Where(group => group.Key != _displayed?.Effect).Select(group => Describe(group.Key, group.ToList())).ToList()
-            : [];
+        _displayed = filter == RuleFilter.All ? Rule.ListedPlace : Rule.Places.FirstOrDefault(place => MatchesEffect(place, filter)) ?? Rule.ListedPlace;
+        OtherEffects = Rule.Places.GroupBy(place => place.Effect)
+            .Where(group => Rule.Main == null || group.Key != _displayed?.Effect)
+            .OrderBy(group => group.Key != _displayed?.Effect)
+            .ThenBy(group => group.Key switch { "Blocks" => 0, "Warns" => 1, "Off" => 2, _ => 3 })
+            .Select(group => Describe(group.Key, group.ToList())).ToList();
         OnPropertyChanged(string.Empty);
     }
 

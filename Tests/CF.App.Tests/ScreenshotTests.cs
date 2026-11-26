@@ -257,6 +257,10 @@ public sealed class ScreenshotTests
                 rules.SelectedFilter = rules.Filters.Single(filter => filter.Filter == RuleFilter.Blocks);
                 host.Pump();
                 host.Save(folder, $"rules-mixedblocks-{theme}-1440.png");
+                rules.SelectedFilter = rules.Filters.Single(filter => filter.Filter == RuleFilter.All);
+                var scoped = new FileRule(mixed.Id, mixed.Title, mixed.File, mixed.Language, null, [production with { Pattern = "src/**.cs" }]);
+                rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == scoped.Id).Update(scoped);
+                host.Save(folder, $"rules-scoped-only-{theme}-1440.png");
                 window.DataContext = shell.Model;
                 host.Pump();
             }

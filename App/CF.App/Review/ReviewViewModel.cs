@@ -1595,7 +1595,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var facts = Facts(result, filesShown, ChosenRule == null ? null : filesShown, _clock.Now, ReviewKind.Folder);
         var tail = "in " + _resultLabel;
         var counts = new List<CountPieceViewModel>();
-        if(result.Outcome == ReviewOutcome.Incomplete && findings.Count == 0)
+        if(result.Outcome == ReviewOutcome.Incomplete)
         {
             counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
             return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts) { LeavesOutUncommitted = result.LeavesOutUncommittedWork };

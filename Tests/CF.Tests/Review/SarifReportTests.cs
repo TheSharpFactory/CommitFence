@@ -34,7 +34,7 @@ public sealed class SarifReportTests
         Assert.Equal(plain.Output, filed.Output);
         Assert.DoesNotContain("\"$schema\"", filed.Output, StringComparison.Ordinal);
 
-        var root = JsonDocument.Parse(report.Output).RootElement;
+        var root = JsonElement.Parse(report.Output);
         Assert.Equal("https://json.schemastore.org/sarif-2.1.0.json", root.GetProperty("$schema").GetString());
         Assert.Equal("2.1.0", root.GetProperty("version").GetString());
         var run = Assert.Single(root.GetProperty("runs").EnumerateArray());
@@ -76,7 +76,7 @@ public sealed class SarifReportTests
         var report = harness.Run("review", "--base", "old", "--head", "new", "--format", "sarif");
 
         Assert.Equal(ExitCode.Passed, report.ExitCode);
-        var run = Assert.Single(JsonDocument.Parse(report.Output).RootElement.GetProperty("runs").EnumerateArray());
+        var run = Assert.Single(JsonElement.Parse(report.Output).GetProperty("runs").EnumerateArray());
         var results = run.GetProperty("results").EnumerateArray().ToList();
         Assert.Equal(2, results.Count);
         var warning = Assert.Single(results, item => !item.TryGetProperty("suppressions", out _));
@@ -102,7 +102,7 @@ public sealed class SarifReportTests
         var report = harness.Run("review", "--files", "src/Missing.cs", "--quick", "--format", "sarif");
 
         Assert.Equal(ExitCode.Incomplete, report.ExitCode);
-        var run = Assert.Single(JsonDocument.Parse(report.Output).RootElement.GetProperty("runs").EnumerateArray());
+        var run = Assert.Single(JsonElement.Parse(report.Output).GetProperty("runs").EnumerateArray());
         var invocation = Assert.Single(run.GetProperty("invocations").EnumerateArray());
         Assert.False(invocation.GetProperty("executionSuccessful").GetBoolean());
         Assert.Equal(2, invocation.GetProperty("exitCode").GetInt32());

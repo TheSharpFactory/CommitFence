@@ -108,7 +108,7 @@ public sealed class SystemFileSystem : IFileSystem
     private static string ResolveRealPath(string fullPath, int depth)
     {
         // a link that points back at itself ends here, with the path as it is
-        if(depth > _maxLinkDepth)
+        if(OperatingSystem.IsWindows() || depth > _maxLinkDepth)
             return fullPath;
 
         var current = Path.GetPathRoot(fullPath) ?? string.Empty;

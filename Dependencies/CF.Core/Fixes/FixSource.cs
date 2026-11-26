@@ -46,6 +46,26 @@ internal sealed record FixSource(string Text, int CodePage, bool HasMark, string
             encoding.CodePage, markLength != 0, style, order);
     }
 
+    /// <summary>
+    /// Gives the lines a formatter added the file's own line ending. A formatter writes its new lines with the
+    /// machine's ending, so a file that had one kind would come back mixed; a file that comes back with one kind
+    /// (the formatter applying end_of_line) is left as it is.
+    /// </summary>
+    public static byte[] KeepEndings(byte[] before, byte[] after)
+    {
+        var original = Read(before);
+        var formatted = Read(after);
+        var mixedByTheFormatter = original.Endings is "LF" or "CRLF" && formatted.Endings == "mixed"
+            && formatted.CodePage == original.CodePage && formatted.HasMark == original.HasMark;
+        if(!mixedByTheFormatter)
+            return after;
+
+        var encoding = Encoding.GetEncoding(formatted.CodePage);
+        var newline = original.Endings == "LF" ? "\n" : "\r\n";
+        var body = encoding.GetBytes(formatted.Text.Replace("\n", newline, StringComparison.Ordinal));
+        return formatted.HasMark ? [.. encoding.GetPreamble(), .. body] : body;
+    }
+
     public static bool SameLines(FixSource before, FixSource after)
     {
         return string.Equals(WithoutFinalNewline(before.Text), WithoutFinalNewline(after.Text), StringComparison.Ordinal);

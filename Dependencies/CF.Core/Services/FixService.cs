@@ -94,7 +94,7 @@ public sealed class FixService(IReadOnlyList<ILanguage> languages, ISnapshotStor
             if(!TryFileIn(folder, file, out path) || !files.FileExists(path))
                 return new FixAnswer(Reason: "The formatter did not leave a regular file to apply.");
 
-            var after = ReadBytes(path);
+            var after = FixSource.KeepEndings(before, ReadBytes(path));
             if(before.AsSpan().SequenceEqual(after))
                 return new FixAnswer();
 

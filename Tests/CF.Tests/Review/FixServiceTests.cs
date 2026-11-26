@@ -66,6 +66,23 @@ public sealed class FixServiceTests
         Assert.Equal(fix.After.ToArray(), File.ReadAllBytes(file));
     }
 
+    [Fact]
+    public void LinesTheFormatterAddsKeepTheFileLineEnding()
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("added-lines");
+        repository.Write(_source, "class Sample { }\n");
+        var commit = repository.Commit("add source with LF");
+        var (_, service, location) = Services(sandbox, repository, new FormatterRunner("added lines", sandbox.Runner));
+        var tree = repository.Git("rev-parse", commit + "^{tree}");
+
+        var fix = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0011"))).Fix;
+
+        Assert.NotNull(fix);
+        Assert.Equal("class Sample\n{\n}\n"u8.ToArray(), fix.After.ToArray());
+        Assert.Empty(fix.ByteChanges);
+    }
+
     [Theory]
     [InlineData("success")]
     [InlineData("error")]
@@ -171,7 +188,12 @@ public sealed class FixServiceTests
                 return git.Run(request);
 
             var folder = request.WorkingFolder!;
-            var text = outcome == "line endings" ? "class Sample { }\n" : "formatted source\n";
+            var text = outcome switch
+            {
+                "line endings" => "class Sample { }\n",
+                "added lines" => "class Sample\n{\r\n}\n",
+                _ => "formatted source\n"
+            };
             File.WriteAllText(Path.Combine(folder, _source), text);
             if(outcome == "second file")
                 File.WriteAllText(Path.Combine(folder, _sibling), "formatted sibling\n");

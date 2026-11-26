@@ -151,8 +151,10 @@
                   AutomationProperties.Name="{Binding SpokenName}">
               <parts:Icon Data="{StaticResource i-check}" Width="15" Height="15" Stroke="{DynamicResource req-ink}" IsVisible="{Binding IsClean}" VerticalAlignment="Top" Margin="0,2,0,0"/>
               <parts:Icon Data="{StaticResource i-off}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsNotReviewed}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+              <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsOtherRules}" VerticalAlignment="Top" Margin="0,2,0,0"/>
               <TextBlock Grid.Column="1" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}" Text="{Binding Path}"/>
               <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsClean}" Text="No findings"/>
+              <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsOtherRules}" Text="Other rules"/>
               <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsNotReviewed}" Text="Not reviewed"
                          ToolTip.Tip="{Binding NotReviewedReason}"/>
             </Grid>

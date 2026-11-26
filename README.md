@@ -93,6 +93,7 @@ with how to fix it.
 | `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
 | `commitfence review --staged` | Reviews what is staged |
+| `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default and also accepts `--staged`, `--base` / `--head`, and `--all`. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
 | `commitfence review --files <path>...` | Reviews the named files |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |

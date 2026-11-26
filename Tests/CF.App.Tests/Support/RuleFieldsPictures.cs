@@ -162,7 +162,6 @@ internal static class RuleFieldsPictures
         host.Window.FocusManager?.Focus(null);
         ScrollToTop(host);
         var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]))!;
-        ToolTip.SetPlacement(shortened, PlacementMode.Bottom);
         ToolTip.SetIsOpen(shortened, true);
         host.Pump();
         host.Save(folder, $"rules-short-tooltip-{theme}-1440.png");

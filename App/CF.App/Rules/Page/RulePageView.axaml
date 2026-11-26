@@ -261,7 +261,7 @@
                   </Button>
                   <Popup IsOpen="{Binding ArtifactPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #ArtifactButton}"
                          Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True"
-                         ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
+                         ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX">
                     <local:PickerPanel DataContext="{Binding ArtifactPicker}"/>
                   </Popup>
                 </Panel>
@@ -278,7 +278,7 @@
                   </Button>
                   <Popup IsOpen="{Binding LanguagePicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #LanguageButton}"
                          Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True"
-                         ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
+                         ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX">
                     <local:PickerPanel DataContext="{Binding LanguagePicker}"/>
                   </Popup>
                 </Panel>
@@ -381,7 +381,7 @@
                 </Button>
                 <Popup IsOpen="{Binding KindPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #KindButton}"
                        Placement="BottomEdgeAlignedLeft" VerticalOffset="6" IsLightDismissEnabled="True"
-                       ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
+                       ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX">
                   <local:PickerPanel DataContext="{Binding KindPicker}"/>
                 </Popup>
               </Panel>

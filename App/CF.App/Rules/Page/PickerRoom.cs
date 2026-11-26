@@ -7,8 +7,9 @@ using Avalonia.VisualTree;
 namespace CF.App.Rules.Page;
 
 /// <summary>
-/// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. When the room below is too short,
-/// the sheet is first scrolled up, as far as the sheet can go, until the top of the clause that holds the token is 16 under the head (a
+/// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. A token that is not fully in view
+/// is first scrolled to 16 under the head. When the room below is too short,
+/// the sheet is scrolled up further, as far as the sheet can go, until the top of the clause that holds the token is 16 under the head (a
 /// row is never half-cut), and what still does not fit scrolls inside the picker, which is never taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
 /// keeps 8 from the window's edges, moving left. A picker is never wider than the room it has: its least width (340 for most) gives way
 /// when the window is narrower. While the picker is open it fits again when the window is resized.
@@ -104,6 +105,9 @@ internal static class PickerRoom
         KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;
         var scroller = target.FindAncestorOfType<ScrollViewer>();
+        if(scroller != null)
+            ScrollIntoView(scroller, target);
+
         var room = RoomBelow(target, window);
         if(wanted > room && scroller != null)
             room += ScrollUp(scroller, target);
@@ -133,6 +137,21 @@ internal static class PickerRoom
     {
         var bottom = target.TranslatePoint(new Point(0, target.Bounds.Height), window)?.Y ?? 0;
         return window.Bounds.Height - _edge - bottom - _under;
+    }
+
+    /// <summary>
+    /// A token that is not fully in view is scrolled to 16 under the head, by at most what the sheet can give, before its picker opens.
+    /// </summary>
+    private static void ScrollIntoView(ScrollViewer scroller, Control target)
+    {
+        var top = target.TranslatePoint(default, scroller)?.Y ?? 0;
+        if(top >= 0 && top + target.Bounds.Height <= scroller.Viewport.Height)
+            return;
+
+        var most = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
+        var offset = Math.Clamp(scroller.Offset.Y + top - _clauseFromTop, 0, most);
+        scroller.Offset = new Vector(scroller.Offset.X, offset);
+        scroller.UpdateLayout();
     }
 
     /// <summary>

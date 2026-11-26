@@ -663,7 +663,7 @@ public sealed class ReviewScreenTests
         Assert.Contains(model.FileGroups, group => group.Findings.Any(finding => finding.RuleId == "CS0246"));
         Assert.Equal(panelPaths, model.PanelFiles.Select(row => row.Path));
         Assert.Equal(head, model.PanelHead);
-        Assert.Equal("1 file with findings", model.FilesLine);
+        Assert.Equal("1 file with findings, and findings with no file", model.FilesLine);
     }
 
     [AvaloniaFact]

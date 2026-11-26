@@ -1318,7 +1318,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         SetFiles(groups);
         BuildFileLists(result, groups, ReviewKind.Push);
         BuildReasons(result);
-        FilesLine = FilesWithFindingsLine(FilesOf(groups));
+        FilesLine = FilesWithFindingsLine(groups);
         Verdict = Describe(result, FilesOf(groups));
         BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
         HasResult = true;
@@ -1338,7 +1338,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         SetFiles(groups);
         BuildFileLists(result, groups, ReviewKind.Staged);
         BuildReasons(result);
-        FilesLine = FilesWithFindingsLine(FilesOf(groups));
+        FilesLine = FilesWithFindingsLine(groups);
         Verdict = DescribeStaged(result, FilesOf(groups), staged);
         BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
         HasResult = true;
@@ -1577,9 +1577,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return groups.Count(group => group.Path != _noFileGroup);
     }
 
-    private static string FilesWithFindingsLine(int files)
+    private static string FilesWithFindingsLine(IReadOnlyList<FileGroupViewModel> groups)
     {
-        return files == 1 ? "1 file with findings" : $"{files} files with findings, most findings first";
+        var files = FilesOf(groups);
+        var fileLine = files == 1 ? "1 file with findings" : $"{files} files with findings, most findings first";
+        if(files == groups.Count)
+            return fileLine;
+
+        return files == 0 ? "Findings with no file" : fileLine + ", and findings with no file";
     }
 
     /// <summary>
@@ -1648,7 +1653,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         ShowAllText = $"Show all {total}";
         RulesHead = ChosenRule == null ? (RuleRows.Count == 1 ? "1 rule has findings" : $"{RuleRows.Count} rules have findings") : $"1 of {RuleRows.Count} rules shown";
         if(ChosenRule == null)
-            FilesLine = FilesWithFindingsLine(FilesOf(groups));
+            FilesLine = FilesWithFindingsLine(groups);
         else
             FilesLine = $"{FilesOf(groups)} {(FilesOf(groups) == 1 ? "file" : "files")} with findings of {ChosenRule}, most findings first";
 

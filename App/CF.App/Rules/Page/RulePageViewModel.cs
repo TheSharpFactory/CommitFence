@@ -1055,7 +1055,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private string ConflictSentence(IReadOnlyList<ConditionViewModel> group, string consequence)
     {
         if(group.Count == 1 && group[0].IsRange)
-            return $"is between {group[0].RangeLow} and {group[0].RangeHigh} cannot be met: the lower end is above the upper end. Change either number to save the rule.";
+            return $"\"{group[0].PropertyWords} is between {group[0].RangeLow} and {group[0].RangeHigh}\" cannot be met: the lower end is above the upper end. Change either number to save the rule.";
 
         return $"No {ArtifactWords} can have {ConflictWords(group)}, {consequence}";
     }

@@ -233,7 +233,7 @@ public sealed class RulesHeadAndTokensTests
         range.SetValues(["50", "5"]);
         Assert.Equal("Cannot save", page.SaveStateWord);
         Assert.Equal("Cannot save: the parameter count requirement cannot be met.", page.HeadLine);
-        Assert.Equal("is between 50 and 5 cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.RequireReason);
+        Assert.Equal("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.RequireReason);
         Assert.Null(page.WhereReason);
         Assert.True(page.HeadLineIsBad);
         Assert.True(page.IsUnsaved);

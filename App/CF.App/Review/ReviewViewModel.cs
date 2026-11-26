@@ -1134,7 +1134,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         session.UpdateFinding(finding, model);
         model.FixFinished += (completed, fix) =>
         {
-            var covered = session.RecordFix(fix, result.Findings);
+            var covered = session.RecordFix(fix, tree, result);
             if(!ReferenceEquals(_result, result) || _running)
                 return;
 

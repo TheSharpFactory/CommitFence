@@ -1,5 +1,6 @@
 using CF.Core.Findings;
 using CF.Core.Fixes;
+using CF.Core.Review;
 
 namespace CF.App.Review;
 
@@ -7,29 +8,30 @@ namespace CF.App.Review;
 internal sealed class ReviewFixSession
 {
     private readonly Dictionary<(string Tree, string? File, string Rule, string? Project, string? Framework), Task<FixAnswer>> _previews = new();
-    private readonly Dictionary<string, (string RuleId, int FixedCount)> _applied = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<Finding>> _applied = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public Dictionary<Finding, FindingViewModel> Models { get; } = new Dictionary<Finding, FindingViewModel>();
 
-    public int RecordFix(Fix fix, IReadOnlyList<Finding> findings)
+    public int RecordFix(Fix fix, string? tree, ReviewResult result)
     {
-        var fixedCount = findings.Count(finding => _applied.Comparer.Equals(finding.File, fix.File) && finding.RuleId == fix.RuleId);
-        _applied[fix.File] = (fix.RuleId, fixedCount);
+        var covered = result.Findings.Where(finding => _applied.Comparer.Equals(finding.File, fix.File)
+            && finding.RuleId == fix.RuleId && tree != null && result.TreeOf(finding) == tree).ToHashSet();
+        _applied[fix.File] = covered;
         foreach(var (finding, model) in Models)
             UpdateFinding(finding, model);
 
-        return fixedCount;
+        return covered.Count;
     }
 
     public int FixedCountFor(string file)
     {
-        return _applied.TryGetValue(file, out var applied) ? applied.FixedCount : 0;
+        return _applied.TryGetValue(file, out var covered) ? covered.Count : 0;
     }
 
     public void UpdateFinding(Finding finding, FindingViewModel model)
     {
-        if(finding.File != null && _applied.TryGetValue(finding.File, out var applied))
-            model.FileWasFixed(applied.RuleId == finding.RuleId);
+        if(finding.File != null && _applied.TryGetValue(finding.File, out var covered))
+            model.FileWasFixed(covered.Contains(finding));
     }
 
     public Task<FixAnswer> PrepareAsync(ReviewFixQueue queue, FixRequest request)

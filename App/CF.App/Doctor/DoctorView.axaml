@@ -157,6 +157,14 @@
                                                      SignWidth="{Binding SignWidth}" AutomationProperties.Name="{Binding PreviewName}"/>
                                   </Border>
                                 </StackPanel>
+                                <StackPanel IsVisible="{Binding HasEntry}" Margin="0,12,0,0" Spacing="6">
+                                  <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Parts="{Binding EntryHeading}"/>
+                                  <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}"
+                                          BorderThickness="1" CornerRadius="12" Padding="0,8" ClipToBounds="True">
+                                    <parts:FileLines ItemsSource="{Binding EntryLines}" NumberWidth="44" NumberGap="0" SignWidth="22"/>
+                                  </Border>
+                                  <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Parts="{Binding EntryHint}"/>
+                                </StackPanel>
                                 <WrapPanel Margin="-4,12,-4,-4">
                                   <Border IsVisible="{Binding CanAdd}" Padding="4">
                                     <parts:BusyButton Classes="cf main" IsBusy="{Binding IsAdding}" Command="{Binding AddCommand}" AutomationProperties.Name="{Binding AddName}">

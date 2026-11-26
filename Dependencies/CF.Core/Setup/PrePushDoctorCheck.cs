@@ -16,9 +16,23 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         var edit = _hooks.Inspect(context.Repository, HookKind.PrePush);
         if(edit.ReviewIndex < 0)
         {
+            var managed = IsLefthook(edit) && CanRun(context, edit);
+            if(managed && HasLefthookEntry(context.Repository.WorkFolder, HookKind.PrePush))
+            {
+                var result = Pass(new DoctorText(CodeText(LefthookAdvice.FileName), " configures CommitFence for pre-push with standard input."));
+                return result with { Title = "The pre-push hook runs CommitFence through lefthook" };
+            }
+
             var beforeCommit = _hooks.Inspect(context.Repository, HookKind.PreCommit);
             if(beforeCommit.ReviewIndex >= 0 && CanRun(context, beforeCommit))
-                return ReadHook(beforeCommit, context.Repository.WorkFolder) with { Title = PreCommitTitle };
+                return ReadHook(beforeCommit) with { Title = PreCommitTitle };
+
+            if(managed)
+            {
+                var includesPreCommit = IsLefthook(beforeCommit) && CanRun(context, beforeCommit)
+                    && HasLefthookEntry(context.Repository.WorkFolder, HookKind.PreCommit);
+                return LefthookFix(edit, context.Repository.WorkFolder, includesPreCommit);
+            }
         }
 
         if(!files.FileExists(edit.GitPath))
@@ -33,7 +47,27 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         if(!files.FileExists(edit.Path))
             return NoHook(edit, new DoctorText("The Husky wrapper has no team hook at ", CodeText(edit.ShownPath), "."));
 
-        return ReadHook(edit, context.Repository.WorkFolder);
+        return ReadHook(edit);
+    }
+
+    private static bool IsLefthook(HookEdit edit)
+    {
+        return edit.ManualReason == null && edit.Manager == "lefthook";
+    }
+
+    private bool HasLefthookEntry(string workFolder, HookKind kind)
+    {
+        var config = Path.Combine(workFolder, LefthookAdvice.FileName);
+        return !files.FileExists(Path.Combine(workFolder, "lefthook-local.yml")) && !files.FileExists(Path.Combine(workFolder, "lefthook-local.yaml"))
+            && files.FileExists(config) && LefthookAdvice.HasEntry(files.ReadAllText(config), kind);
+    }
+
+    private DoctorCheckResult LefthookFix(HookEdit edit, string workFolder, bool includesPreCommit)
+    {
+        var config = Path.Combine(workFolder, LefthookAdvice.FileName);
+        var found = new DoctorText("No line of ", CodeText(edit.ShownPath), " runs ", CodeText("CommitFence"), ".");
+        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found,
+            LefthookAdvice.Fix(edit.ShownPath, files.FileExists(config) ? config : null, includesPreCommit), DoctorImpact.NoReview);
     }
 
     private bool CanRun(DoctorContext context, HookEdit edit)
@@ -53,13 +87,13 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return Fail(found, fix, DoctorImpact.NoReview, actions);
     }
 
-    private DoctorCheckResult ReadHook(HookEdit edit, string workFolder)
+    private DoctorCheckResult ReadHook(HookEdit edit)
     {
         var shownPath = CodeText(edit.ShownPath);
         var review = edit.ReviewIndex;
         var verb = edit.Kind == HookKind.PrePush ? "push" : "commit";
         if(review < 0)
-            return NoReviewLine(edit, shownPath, workFolder);
+            return NoReviewLine(edit, shownPath);
 
         if(!edit.HasReviewLine)
         {
@@ -84,7 +118,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return Pass(new DoctorText($"Line {review + 1} of ", shownPath, ", ending in ", CodeText(_stop), $", so it can stop a {verb}."));
     }
 
-    private DoctorCheckResult NoReviewLine(HookEdit edit, DoctorTextPart shownPath, string workFolder)
+    private DoctorCheckResult NoReviewLine(HookEdit edit, DoctorTextPart shownPath)
     {
         var found = new DoctorText("No line of ", shownPath, " runs ", CodeText("CommitFence"), ".");
         if(edit.Updated != null)
@@ -95,16 +129,6 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
                 $". The script is {script}, so CommitFence can add it for you; nothing else in the script changes.");
             return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found,
                 new DoctorFix(fix, ScriptActions(edit, null), addition.Before) { Addition = addition }, DoctorImpact.NoReview);
-        }
-
-        if(edit.ManualReason == null && edit.Manager == "lefthook")
-        {
-            var config = Path.Combine(workFolder, LefthookAdvice.FileName);
-            var actions = new List<DoctorAction>();
-            if(files.FileExists(config))
-                actions.Add(new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", config));
-
-            return Fail(found, LefthookAdvice.For(edit.ShownPath), DoctorImpact.NoReview, actions);
         }
 
         var advice = edit.ManualReason != null ? ManualAdvice(edit) : edit.Manager switch

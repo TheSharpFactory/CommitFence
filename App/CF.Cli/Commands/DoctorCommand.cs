@@ -69,6 +69,9 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
             if(action.Kind != DoctorActionKind.OpenFile)
                 output.WriteLine($"  {action.Label}: {action.Value}");
         }
+
+        if(fix.EntryHint != null)
+            output.WriteLine($"  {fix.EntryHint}");
     }
 
     private void ShowExcerpt(DoctorExcerpt excerpt)

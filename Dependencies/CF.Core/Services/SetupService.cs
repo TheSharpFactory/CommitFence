@@ -129,7 +129,13 @@ public sealed class SetupService : ISetupService
     private static List<string> ManualHookInstructions(HookEdit edit)
     {
         if(edit.ManualReason == null && edit.Manager == "lefthook")
-            return [$"lefthook generated {edit.Path}.", LefthookAdvice.For(edit.ShownPath).ToString()];
+        {
+            var advice = new List<string> { $"lefthook generated {edit.Path}.", LefthookAdvice.For(edit.ShownPath).ToString(), LefthookAdvice.Entry(edit.Kind) };
+            if(edit.Kind == HookKind.PrePush)
+                advice.Add(LefthookAdvice.MergeHint.ToString());
+
+            return advice;
+        }
 
         var lines = new List<string>();
         if(edit.ManualReason != null)

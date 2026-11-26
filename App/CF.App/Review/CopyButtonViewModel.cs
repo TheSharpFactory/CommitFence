@@ -14,15 +14,17 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
 
     private readonly Func<string> _text;
     private readonly Func<ITextClipboard?> _clipboard;
+    private string IdleSpokenName { get; }
     private DispatcherTimer? _timer;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
     public partial bool IsCopied { get; set; }
 
-    public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard?> clipboard, bool isPrimary = false)
+    public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard?> clipboard, bool isPrimary = false, string? spokenName = null)
     {
         Label = label;
+        IdleSpokenName = spokenName ?? label;
         IsPrimary = isPrimary;
         _text = text;
         _clipboard = clipboard;
@@ -39,7 +41,7 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     {
         get
         {
-            return IsCopied ? "Copied" : Label;
+            return IsCopied ? "Copied" : IdleSpokenName;
         }
     }
 

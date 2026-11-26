@@ -18,4 +18,10 @@ public sealed record DoctorFix(DoctorText Text, IReadOnlyList<DoctorAction> Acti
 
     /// <summary>The insertion offered by Doctor, when the script can be edited safely.</summary>
     public HookAddition? Addition { get; init; }
+
+    /// <summary>The caption for configuration to copy, when offered.</summary>
+    public DoctorText? EntryHeading { get; init; }
+
+    /// <summary>How to merge the entry into an existing configuration.</summary>
+    public DoctorText? EntryHint { get; init; }
 }

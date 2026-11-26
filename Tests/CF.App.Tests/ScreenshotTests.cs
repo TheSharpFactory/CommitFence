@@ -28,18 +28,21 @@ public sealed class ScreenshotTests
     private static async Task SaveSetupScreens(string folder, string theme, IReadOnlyList<FileRule> fileRules, ViewHost host, MainWindow window)
     {
         var setup = new FakeSetupService();
-        using var shell = new ShellHost(settings: null, fileRules: fileRules, setup: setup);
+        var setupFileRules = fileRules.ToList();
+        setupFileRules[0] = RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14);
+        using var shell = new ShellHost(settings: null, fileRules: setupFileRules, setup: setup);
+        shell.Clock.Now = new DateTimeOffset(2026, 11, 24, 10, 42, 0, TimeSpan.Zero);
         window.DataContext = shell.Model;
         host.Window.FocusManager?.Focus(null);
         await Signals.FileRulesArrived(shell.Model.Rules);
         host.Pump();
-        Assert.NotNull(host.Find<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("main")
-            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here, writes commitfence.json"));
+        Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("outlined")
+            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here"));
         host.Save(folder, $"rules-start-{theme}-1440.png");
-        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is read-only. Nothing was changed."], true);
+        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is read-only. Make the folder writable, then try again."], true);
         var rules = shell.Model.Rules;
         await rules.StartSettingsCommand.ExecuteAsync(null);
-        host.Save(folder, $"rules-start-failed-{theme}-1440.png");
+        host.Save(folder, $"rules-startfail-{theme}-1440.png");
 
         using var startHeld = new ManualResetEventSlim();
         var startEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -48,7 +51,7 @@ public sealed class ScreenshotTests
             startEntered.SetResult();
             startHeld.Wait();
             File.WriteAllText(Path.Combine(path, "commitfence.json"), CF.Core.Services.SetupService.StarterSettings);
-            return new SetupReport([], false);
+            return new SetupReport([], false) { SettingsCreated = true };
         };
         var starting = rules.StartSettingsCommand.ExecuteAsync(null);
         try
@@ -67,7 +70,7 @@ public sealed class ScreenshotTests
         var managed = false;
         shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed);
         shell.Model.CurrentScreen = Screen.Doctor;
-        await shell.Model.Doctor.CheckAsync();
+        await Signals.Until(shell.Model.Doctor, () => !shell.Model.Doctor.IsRunning);
         host.Pump();
         host.Save(folder, $"doctor-add-{theme}-1440.png");
 
@@ -80,7 +83,7 @@ public sealed class ScreenshotTests
         host.Save(folder, $"doctor-addfocus-{theme}-1440.png");
 
         var row = shell.Model.Doctor.Groups[0].Checks[0];
-        setup.Add = (_, _) => new SetupReport(["Could not write .husky/pre-push: the file is read-only. Nothing was changed."], true);
+        setup.Add = (_, _) => new SetupReport(["Could not write .husky/pre-push: the file is read-only, so nothing was changed. Make it writable and try again, or copy the line and add it by hand as line 2."], true);
         await row.AddCommand.ExecuteAsync(null);
         host.Window.FocusManager?.Focus(null);
         host.Pump();

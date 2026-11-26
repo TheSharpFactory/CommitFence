@@ -60,6 +60,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     public event Action? HookAdded;
 
+    public event Action<string>? HookWriteFinished;
+
     /// <summary>
     /// Where the app puts a text the person asked to copy. The window gives the system's clipboard.
     /// </summary>
@@ -78,7 +80,6 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(AgainCommand))]
     public partial bool IsAdding { get; set; }
 
     public string Meta
@@ -208,7 +209,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// </summary>
     public async Task CheckAsync()
     {
-        if(IsAdding)
+        if(!IsIdle)
             return;
 
         _started = true;
@@ -248,7 +249,13 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// <summary>
     /// "Check again" and F5.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private bool CanCheckAgain()
+    {
+        // Keep the button available to focus during a write. CheckAsync guards every way of invoking it.
+        return !IsChecking;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCheckAgain))]
     private void Again()
     {
         _ = CheckAsync();
@@ -346,11 +353,14 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
             if(report.Failed)
             {
-                row.AddError = string.Join(Environment.NewLine, report.Lines);
+                var error = string.Join(Environment.NewLine, report.Lines);
+                row.AddError = error;
+                HookWriteFinished?.Invoke(error);
                 return;
             }
 
             _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            HookWriteFinished?.Invoke($"CommitFence added the hook line to {addition.ShownPath} at {_hookAddedAt}.");
             IsAdding = false;
             await CheckAsync();
             if(_run == run + 1)

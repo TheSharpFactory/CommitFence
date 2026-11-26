@@ -152,7 +152,7 @@ internal sealed class HangingText : TextBlock
 
     /// <summary>
     /// The places in the line before which a row begins (the first row begins at 0 and is not listed): a row ends after a space
-    /// when it has one, and anywhere when it has none.
+    /// or a path separator. An oversized hyphenated name or path segment stays together.
     /// </summary>
     public static HashSet<int> WrapPoints(string text, int columns, int indent, int continuation)
     {
@@ -163,14 +163,34 @@ internal sealed class HangingText : TextBlock
         while(text.Length - start > room)
         {
             var end = start + room;
-            var space = text.LastIndexOf(' ', end - 1, end - start);
             var floor = start + (start == 0 ? indent : 0);
-            var next = space + 1 > floor ? space + 1 : end;
+            var next = end;
+            while(next > floor && !CanBreakAfter(text[next - 1]))
+                next--;
+
+            if(next == floor)
+            {
+                next = end;
+                while(next < text.Length && !CanBreakAfter(text[next - 1]))
+                    next++;
+
+                if(!text.AsSpan(start, next - start).ContainsAny('-', '/', '\\'))
+                    next = end;
+            }
+
+            if(next == text.Length)
+                break;
+
             points.Add(next);
             start = next;
             room = later;
         }
 
         return points;
+    }
+
+    private static bool CanBreakAfter(char character)
+    {
+        return character is ' ' or '/' or '\\';
     }
 }

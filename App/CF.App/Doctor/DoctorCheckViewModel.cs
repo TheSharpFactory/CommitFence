@@ -32,9 +32,13 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         Addition = fix?.Addition;
         Lines = LinesOf(fix?.Excerpt, false);
         AfterMoveLines = LinesOf(Addition?.After ?? fix?.AfterMove, true, Addition != null);
+        EntryHeading = fix?.EntryHeading?.Parts;
+        EntryHint = fix?.EntryHint?.Parts;
+        EntryLines = EntryHeading == null ? [] : LinesOfEntry(fix!.Actions[0].Value);
         Actions = (fix?.Actions ?? []).Select((action, index) =>
             new DoctorActionViewModel(action, index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
-                && result.Title != "The pre-push hook runs CommitFence first", open, clipboard)).ToList();
+                && result.Title != "The pre-push hook runs CommitFence first", open, clipboard,
+                EntryHeading != null && action.Kind == DoctorActionKind.CopyText ? $"{action.Label}, {EntryLines.Count} lines for lefthook.yml" : null)).ToList();
         Found = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes && result.Title == "The pre-push hook runs CommitFence first"
             ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
     }
@@ -44,15 +48,38 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     public bool CanAdd { get { return Addition != null && _addHookLine != null; } }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AddLabel))]
+    [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon))]
     public partial bool IsAdding { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon), nameof(AddErrorParts))]
     public partial string? AddError { get; set; }
 
-    public string AddLabel { get { return IsAdding ? "Adding" : "Add the line"; } }
+    public IReadOnlyList<DoctorTextPart>? AddErrorParts
+    {
+        get { return AddError == null || Addition == null ? null : SetupMessage.WithFileName(AddError, Addition.ShownPath); }
+    }
 
-    public string? AddName { get { return Addition == null ? null : $"Add the line to {Addition.ShownPath}, as line {Addition.After.Line}"; } }
+    public string AddLabel { get { return IsAdding ? "Adding" : AddError != null ? "Try again" : "Add the line"; } }
+
+    public bool ShowsAddIcon { get { return !IsAdding && AddError == null; } }
+
+    public string? AddName
+    {
+        get
+        {
+            if(IsAdding)
+                return "Adding, busy";
+
+            return Addition == null ? null : $"{AddLabel} to {Addition.ShownPath}, as line {Addition.After.Line}";
+        }
+    }
+
+    public double SignWidth { get { return Addition != null ? 22 : 0; } }
+
+    public double SignGap { get { return Addition != null ? 0 : 14; } }
+
+    public double NumberWidth { get { return Addition != null ? 44 : 30; } }
 
     public string NowName { get { return $"Now, {Lines.Count} lines"; } }
 
@@ -60,11 +87,19 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public string PreviewHeading { get { return Addition == null ? DoctorFix.AfterMoveHeading : DoctorFix.AfterAddingHeading; } }
 
-    public bool IsHookSetup { get { return _result.Title == "The pre-push hook runs CommitFence first" && _result.Fix?.Excerpt is { Line: null }; } }
+    public IReadOnlyList<DoctorTextPart>? EntryHeading { get; }
 
-    public bool ShowsNow { get { return HasAfterMove || IsHookSetup; } }
+    public IReadOnlyList<DoctorTextPart>? EntryHint { get; }
 
-    [RelayCommand]
+    public IReadOnlyList<FileLineViewModel> EntryLines { get; }
+
+    public bool HasEntry { get { return EntryHeading != null; } }
+
+    public bool IsHookSetup { get { return _result.Title == "The pre-push hook runs CommitFence first" && _result.Fix is { Excerpt.Line: null } or { Excerpt: null }; } }
+
+    public bool ShowsNow { get { return HasAfterMove || IsHookSetup && HasLines; } }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task AddAsync()
     {
         if(CanAdd && !IsBusy && !IsAdding)
@@ -207,11 +242,51 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
             var model = new FileLineViewModel { IsFinding = marked && !preview, IsMoved = marked && preview && !adding, IsAdded = marked && adding };
             model.Take(line, false);
 
-            if(!model.IsComment || line.Text.StartsWith("#!", StringComparison.Ordinal))
+            if(model.IsAdded)
+                model.Segments = HookSegments(line.Text);
+            else if(!model.IsComment || line.Text.StartsWith("#!", StringComparison.Ordinal))
                 model.Segments = [new CodeSegment(line.Text, null)];
             lines.Add(model);
         }
 
         return lines;
+    }
+
+    private static List<FileLineViewModel> LinesOfEntry(string entry)
+    {
+        var lines = new List<FileLineViewModel>();
+        foreach(var text in DoctorExcerpt.ReadLines(entry))
+        {
+            var model = new FileLineViewModel { IsAdded = true };
+            model.Take(new CF.Core.Code.FileLine(lines.Count + 1, text), false);
+            model.Segments = HookSegments(text);
+            lines.Add(model);
+        }
+
+        return lines;
+    }
+
+    private static List<CodeSegment> HookSegments(string text)
+    {
+        var segments = new List<CodeSegment>();
+        var start = 0;
+        while(start < text.Length)
+        {
+            var quoted = text.IndexOf('"', start);
+            var end = quoted < 0 ? -1 : text.IndexOf('"', quoted + 1);
+            if(end < 0)
+            {
+                segments.Add(new CodeSegment(text[start..], null));
+                break;
+            }
+
+            if(quoted > start)
+                segments.Add(new CodeSegment(text[start..quoted], null));
+
+            segments.Add(new CodeSegment(text[quoted..(end + 1)], "code-string"));
+            start = end + 1;
+        }
+
+        return segments;
     }
 }

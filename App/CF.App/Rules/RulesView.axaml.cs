@@ -1,10 +1,13 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CF.App.Doctor;
 using CF.App.Parts;
 using CF.App.Rules.Page;
 
@@ -281,6 +284,36 @@ internal sealed partial class RulesView : UserControl
     {
         if(e.PropertyName == nameof(RulesViewModel.ShowsPage) || e.PropertyName == nameof(RulesViewModel.ShowsFilePage) || e.PropertyName == nameof(RulesViewModel.CurrentPage) || e.PropertyName == nameof(RulesViewModel.IsOnePane))
             ApplyLayout();
+
+        if(e.PropertyName == nameof(RulesViewModel.SetupConfirmation) && _model?.SetupConfirmation != null)
+            Dispatcher.UIThread.Post(ShowSetupConfirmation, DispatcherPriority.Loaded);
+
+        if(e.PropertyName == nameof(RulesViewModel.SetupError) && _model?.SetupError != null)
+            Dispatcher.UIThread.Post(AnnounceSetupError, DispatcherPriority.Loaded);
+    }
+
+    private void ShowSetupConfirmation()
+    {
+        if(_model?.SetupConfirmation is not { } message)
+            return;
+
+        var confirmation = _model.IsOnePane ? ListSetupConfirmation : BlockSetupConfirmation;
+        if(confirmation.IsEffectivelyVisible)
+        {
+            NewRuleButton.Focus(NavigationMethod.Tab);
+            ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
+        }
+    }
+
+    private void AnnounceSetupError()
+    {
+        if(_model?.SetupError is not { } message)
+            return;
+
+        var error = _model.IsOnePane ? Rows.GetVisualDescendants().OfType<DoctorTextBlock>()
+            .FirstOrDefault(text => AutomationProperties.GetName(text) == message && text.IsEffectivelyVisible) : BlockSetupError;
+        if(error?.IsEffectivelyVisible == true)
+            ControlAutomationPeer.CreatePeerForElement(error).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
     private async void OnOpenLineRequested(string path, int line)
@@ -350,8 +383,7 @@ internal sealed partial class RulesView : UserControl
 
     private Button? SetupLineButton()
     {
-        return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible
-            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here, writes commitfence.json" && IsInView(button));
+        return Rows.GetVisualDescendants().OfType<BusyButton>().FirstOrDefault(button => button.IsEffectivelyVisible && IsInView(button));
     }
 
     private Button? OpenFileButton()

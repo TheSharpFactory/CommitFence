@@ -30,7 +30,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private const int _cleanPushFilesListed = 20;
     private const double _secondsWithDecimal = 10;
     private const int _shortCommit = 7;
-    private const string _stagedNothingBlocks = "Nothing here would block the push";
+    private const string _stagedNothingBlocks = "No blocking findings in the staged changes";
     private const int _mostStagedFilesListed = 8;
     private const string _noFolderYet = "No folder reviewed yet";
     private const string _noFolderLead = "It is read as the last commit holds it, old findings included.";
@@ -769,7 +769,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
                 LeadCode = "git add",
                 ContentLine = content,
                 FileRows = rows,
-                FileListHeading = rows.Count > 0 ? "Changed, not staged" : string.Empty,
+                FileListHeading = rows.Count > 0 ? $"{answer.UnstagedCount} changed, none staged" : string.Empty,
                 MoreFiles = more > 0 ? $"and {more} more" : string.Empty
             };
         }
@@ -786,7 +786,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             StagedFiles = answer.Staged.Take(_mostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
             FileRows = listed,
-            FileListHeading = "Staged files",
+            FileListHeading = $"{count} staged, not reviewed",
             MoreFiles = count > _mostStagedFilesListed ? $"and {count - _mostStagedFilesListed} more" : string.Empty
         };
     }
@@ -1761,8 +1761,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(block > 0)
             counts.Add(new CountPieceViewModel(block == 1 ? "1 finding would block it" : $"{block} findings would block it", CountPieceKind.Block));
 
-        AddWarnings(counts, warn, "would only warn", "would only warn");
-        var heading = block == 0 ? _stagedNothingBlocks : block == 1 ? "1 finding would block the push" : $"{block} findings would block the push";
+        if(block > 0)
+            AddWarnings(counts, warn, "would only warn", "would only warn");
+        else
+            counts.Add(new CountPieceViewModel($"{warn} {(warn == 1 ? "finding" : "findings")} would only warn", CountPieceKind.Warn));
+
+        var heading = block == 0 ? _stagedNothingBlocks : block == 1 ? "1 blocking finding in the staged changes" : $"{block} blocking findings in the staged changes";
         return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
     }
 

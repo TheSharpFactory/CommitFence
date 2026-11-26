@@ -44,6 +44,14 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
+    /// The lines are the same on disk, but the rest of the file is not what the review read.
+    /// </summary>
+    private bool ChangedElsewhere
+    {
+        get { return _copy?.ChangedElsewhere == true; }
+    }
+
+    /// <summary>
     /// The line the button opens: the one the code is found on now when it moved, the top of the file when the code is not found in it
     /// exactly once or the copy was not compared (a guessed line can be another method), else the finding's own.
     /// </summary>
@@ -139,9 +147,24 @@ internal sealed partial class FindingViewModel
         get { return CopyState == SourceCopyState.Found; }
     }
 
-    public bool TagIsOther
+    public bool TagIsGone
     {
-        get { return !TagIsSame && !TagIsMoved; }
+        get { return CopyState == SourceCopyState.Gone; }
+    }
+
+    public bool TagIsLost
+    {
+        get { return CopyState == SourceCopyState.Lost; }
+    }
+
+    public bool TagIsAmbiguous
+    {
+        get { return CopyState == SourceCopyState.Ambiguous; }
+    }
+
+    public bool TagIsNotCompared
+    {
+        get { return CopyState is SourceCopyState.NotCompared; }
     }
 
     /// <summary>
@@ -221,6 +244,7 @@ internal sealed partial class FindingViewModel
             SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it, so the file opens at the top.",
             SourceCopyState.Ambiguous => $" Your copy on disk {changed}, and this code is found in it more than once, so the file opens at the top.",
             SourceCopyState.NotCompared => $" Your copy on disk was not compared: {NotComparedReason()}.",
+            SourceCopyState.Same when ChangedElsewhere => " The file changed elsewhere since; these lines did not.",
             SourceCopyState.Same or SourceCopyState.Gone => string.Empty,
             _ => string.Empty
         };
@@ -278,7 +302,7 @@ internal sealed partial class FindingViewModel
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File!.Replace('/', Path.DirectorySeparatorChar));
         _copy = SourceCopy.Compare(_content, path, _finding.Line!.Value);
         BuildLines();
-        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsOther), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
+        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsGone), nameof(TagIsLost), nameof(TagIsAmbiguous), nameof(TagIsNotCompared), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
             OnPropertyChanged(name);
 
         OpenSourceCommand.NotifyCanExecuteChanged();

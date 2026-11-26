@@ -7,9 +7,12 @@ using Avalonia.VisualTree;
 namespace CF.App.Rules.Page;
 
 /// <summary>
-/// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. When the room below is too short,
-/// the sheet is first scrolled up, as far as the sheet can go, until the top of the clause that holds the token is 16 under the head (a
-/// row is never half-cut), and what still does not fit scrolls inside the picker, which is never taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
+/// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. A token that is not fully in view
+/// is first scrolled to 16 under the head. When the room below is too short,
+/// the sheet is scrolled up further, as far as the sheet can go, until the top of the clause that holds the token is 16 under the head (a
+/// row is never half-cut). When the sheet has come to its end and the picker still has no room, the sheet gets the missing room as space
+/// at its end for as long as the picker is open, and is scrolled again. What still does not fit scrolls inside the picker, which is never
+/// taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
 /// keeps 8 from the window's edges, moving left. A picker is never wider than the room it has: its least width (340 for most) gives way
 /// when the window is narrower. While the picker is open it fits again when the window is resized.
 /// </summary>
@@ -25,6 +28,11 @@ internal static class PickerRoom
     /// The width a picker's surface has at the least when the window has room; it is held back to the room there is.
     /// </summary>
     public static readonly AttachedProperty<double> LeastProperty = AvaloniaProperty.RegisterAttached<Border, double>("Least", typeof(PickerRoom));
+
+    /// <summary>
+    /// The margin the content of the sheet had before it was given room at its end.
+    /// </summary>
+    private static readonly AttachedProperty<Thickness?> _keptMarginProperty = AvaloniaProperty.RegisterAttached<Control, Thickness?>("KeptMargin", typeof(PickerRoom));
 
     static PickerRoom()
     {
@@ -78,6 +86,9 @@ internal static class PickerRoom
 
         void OnClosed(object? sender, EventArgs args)
         {
+            if(popup.PlacementTarget?.FindAncestorOfType<ScrollViewer>() is { } scroller)
+                ReleaseRoom(scroller);
+
             window.PropertyChanged -= OnWindowChanged;
             popup.Closed -= OnClosed;
         }
@@ -104,9 +115,22 @@ internal static class PickerRoom
         KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;
         var scroller = target.FindAncestorOfType<ScrollViewer>();
+        if(scroller != null)
+        {
+            ReleaseRoom(scroller);
+            ScrollIntoView(scroller, target);
+        }
+
         var room = RoomBelow(target, window);
         if(wanted > room && scroller != null)
+        {
             room += ScrollUp(scroller, target);
+            if(wanted > room)
+            {
+                GiveRoom(scroller, wanted - room);
+                room += ScrollUp(scroller, target);
+            }
+        }
 
         if(wanted > room)
             child.MaxHeight = Math.Max(0, room);
@@ -136,6 +160,21 @@ internal static class PickerRoom
     }
 
     /// <summary>
+    /// A token that is not fully in view is scrolled to 16 under the head, by at most what the sheet can give, before its picker opens.
+    /// </summary>
+    private static void ScrollIntoView(ScrollViewer scroller, Control target)
+    {
+        var top = target.TranslatePoint(default, scroller)?.Y ?? 0;
+        if(top >= 0 && top + target.Bounds.Height <= scroller.Viewport.Height)
+            return;
+
+        var most = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
+        var offset = Math.Clamp(scroller.Offset.Y + top - _clauseFromTop, 0, most);
+        scroller.Offset = new Vector(scroller.Offset.X, offset);
+        scroller.UpdateLayout();
+    }
+
+    /// <summary>
     /// Scrolls the sheet so that the clause of the token stands 16 under the head, by at most what the sheet can give, and answers how
     /// far it went.
     /// </summary>
@@ -151,6 +190,30 @@ internal static class PickerRoom
         scroller.Offset = new Vector(scroller.Offset.X, scroller.Offset.Y + by);
         scroller.UpdateLayout();
         return by;
+    }
+
+    /// <summary>
+    /// Adds the room a picker still lacks as space at the end of the sheet, so that the sheet can scroll up as far as the picker needs;
+    /// the space goes when the picker closes.
+    /// </summary>
+    private static void GiveRoom(ScrollViewer scroller, double missing)
+    {
+        if(scroller.Content is not Control content)
+            return;
+
+        var margin = content.Margin;
+        content.SetValue(_keptMarginProperty, margin);
+        content.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + missing);
+        scroller.UpdateLayout();
+    }
+
+    private static void ReleaseRoom(ScrollViewer scroller)
+    {
+        if(scroller.Content is Control content && content.GetValue(_keptMarginProperty) is { } kept)
+        {
+            content.Margin = kept;
+            content.ClearValue(_keptMarginProperty);
+        }
     }
 
     /// <summary>

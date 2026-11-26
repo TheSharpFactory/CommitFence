@@ -1025,11 +1025,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         var where = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
         if(where.Count > 0)
-            return $"No {ArtifactWords} {ConflictVerb(where[0])}, so no {ArtifactWords} would match and the rule would never apply.";
+            return ConflictSentence(where[0], $"so no {ArtifactWords} would match and the rule would never apply.");
 
         var require = ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow);
         if(require.Count > 0)
-            return $"No {ArtifactWords} {ConflictVerb(require[0])}, so every {ArtifactWords} in these files would break the rule.";
+            return ConflictSentence(require[0], $"so every {ArtifactWords} in these files would break the rule.");
 
         return null;
     }
@@ -1049,15 +1049,15 @@ internal sealed partial class RulePageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// What no artifact can have: a range that is empty reads "has at least 50 lines and at most 40"; conditions that cannot hold
-    /// together read "can have lines at most 40 and at least 50".
+    /// What the page says of conditions on one property that cannot hold together: what no artifact can have, and what follows from it.
+    /// A range whose lower end is above its upper end says only what is known, and how to mend it.
     /// </summary>
-    private static string ConflictVerb(IReadOnlyList<ConditionViewModel> group)
+    private string ConflictSentence(IReadOnlyList<ConditionViewModel> group, string consequence)
     {
         if(group.Count == 1 && group[0].IsRange)
-            return $"has at least {group[0].RangeLow} {group[0].PropertyUnit} and at most {group[0].RangeHigh}";
+            return $"is between {group[0].RangeLow} and {group[0].RangeHigh} cannot be met: the lower end is above the upper end. Change either number to save the rule.";
 
-        return $"can have {ConflictWords(group)}";
+        return $"No {ArtifactWords} can have {ConflictWords(group)}, {consequence}";
     }
 
     private static string ConflictWords(IReadOnlyList<ConditionViewModel> group)

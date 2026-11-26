@@ -95,6 +95,14 @@ internal sealed class VerdictViewModel
     }
 
     /// <summary>
+    /// The index of the staged changes could not be read: the tile is the red one and carries the alert.
+    /// </summary>
+    public bool IsUnreadable
+    {
+        get { return Kind == VerdictKind.StagedUnreadable; }
+    }
+
+    /// <summary>
     /// The review of the staged changes found something that would block a push.
     /// </summary>
     public bool HasBlocking { get; init; }

@@ -38,7 +38,7 @@ public sealed class ReviewStagedTests
         await host.RunAsync();
         Assert.Equal(ScopeKind.Staged, Assert.Single(host.Review.Scopes).Kind);
         Assert.Equal(VerdictKind.StagedFindings, model.Verdict.Kind);
-        Assert.Equal("1 finding would block the push", model.Verdict.Heading);
+        Assert.Equal("1 blocking finding in the staged changes", model.Verdict.Heading);
         Assert.Equal(string.Empty, model.Verdict.HeadingTail);
         Assert.Equal(["1 finding would block it", "1 would only warn"], model.Verdict.Counts.Select(count => count.Text));
         Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Take(2).Select(fact => fact.Spoken));
@@ -204,9 +204,9 @@ public sealed class ReviewStagedTests
     }
 
     [AvaloniaTheory]
-    [InlineData(2, 1, "2 findings would block the push", "Block")]
-    [InlineData(0, 3, "Nothing here would block the push", "Warn")]
-    [InlineData(0, 0, "Nothing here would block the push", "Clean")]
+    [InlineData(2, 1, "2 blocking findings in the staged changes", "Block")]
+    [InlineData(0, 3, "No blocking findings in the staged changes", "Warn")]
+    [InlineData(0, 0, "No blocking findings in the staged changes", "Clean")]
     public async Task TheStagedHeadlineSaysWhatCommitFenceFoundNotWhatGitWillDo(int blocking, int warnings, string headline, string tile)
     {
         using var host = new ReviewHost();
@@ -260,6 +260,41 @@ public sealed class ReviewStagedTests
         finding.IsOpen = false;
         finding.IsOpen = true;
         Assert.Equal("Not on disk. The staged copy, on top of commit 4f2a91c. Gateway.cs is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again.", finding.CopyNote);
+    }
+
+    [AvaloniaFact]
+    public async Task ACopyThatDiffersOnlyElsewhereSaysTheFileChangedWhileItsLinesDidNot()
+    {
+        using var host = new ReviewHost();
+        var folder = Path.Combine(host.RepositoryPath, "src");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Gateway.cs");
+        var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
+        File.WriteAllText(path, reviewed);
+        const string file = "src/Gateway.cs";
+        var refs = PushedRefs.FromRefs([new PushedRef("refs/heads/main", _commit + new string('0', 33), "refs/heads/main", new string('0', 40))]);
+        host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+        host.Review.StagedNow = _ => StagedAnswer.Of([file], 0, false, _commit, "tree-1", "base-1");
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, [Samples.Finding(file, 5, "TEAM001", Severity.Warn)], [Samples.Reviewed(file)], new Dictionary<string, string> { [file] = reviewed }, "tree-1", "base-1", _commit + new string('0', 33));
+
+        // staged: a line added at the end of the file leaves the lines of the finding where they were
+        host.Model.SelectedChoice = host.Model.Choices[1];
+        await host.Model.RefreshAsync();
+        await host.RunAsync();
+        var staged = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
+        staged.IsOpen = true;
+        Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c.", staged.CopyNote);
+        File.WriteAllText(path, reviewed + "// a note\n");
+        staged.IsOpen = false;
+        staged.IsOpen = true;
+        Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c. The file changed elsewhere since; these lines did not.", staged.CopyNote);
+
+        // the push says the same with its own copy
+        host.Model.SelectedChoice = host.Model.Choices[0];
+        await host.RunAsync();
+        var pushed = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
+        pushed.IsOpen = true;
+        Assert.Equal("Same as on disk. Commit 4f2a91c in this push. The file changed elsewhere since; these lines did not.", pushed.CopyNote);
     }
 
     [AvaloniaFact]

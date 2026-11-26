@@ -162,14 +162,13 @@ internal static class RuleFieldsPictures
         host.Window.FocusManager?.Focus(null);
         ScrollToTop(host);
         var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]))!;
-        ToolTip.SetPlacement(shortened, PlacementMode.Bottom);
         ToolTip.SetIsOpen(shortened, true);
         host.Pump();
         host.Save(folder, $"rules-short-tooltip-{theme}-1440.png");
         ToolTip.SetIsOpen(shortened, false);
         host.Pump();
 
-        // a range is one token: "is at least 1 and at most 5"; the head says Unsaved while it is scrolled under
+        // a range is one token: "is between 1 and 5"; the head says Unsaved while it is scrolled under
         page.DiscardCommand.Execute(null);
         host.Pump();
         page.AddCondition();
@@ -312,7 +311,7 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"review-staged-{theme}-1440.png");
         window.Height = 900;
 
-        // only warnings: nothing here would block the push, on the warning tile
+        // only warnings: no blocking findings in the staged changes, on the warning tile
         shell.Review.Result = WarningsOnly;
         await review.RunCommand.ExecuteAsync(null);
         foreach(var group in review.FileGroups)

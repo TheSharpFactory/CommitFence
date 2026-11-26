@@ -22,7 +22,8 @@ internal enum SourceCopyState
 /// lost: the file then opens at its top.</param>
 /// <param name="Disk">The lines of the copy on disk, trimmed, when the code was found on another line of it; nothing otherwise.</param>
 /// <param name="Reason">Why the copy was not compared, when it was not; nothing otherwise.</param>
-internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOnlyList<string>? Disk = null, string? Reason = null);
+/// <param name="ChangedElsewhere">For a copy that is the same where the finding is: the file differs from the reviewed one, but not in these lines.</param>
+internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOnlyList<string>? Disk = null, string? Reason = null, bool ChangedElsewhere = false);
 
 /// <summary>
 /// Compares the text a review read with the file on disk, as the fix does before it writes: when the two differ the finding's
@@ -77,7 +78,7 @@ internal static class SourceCopy
     /// </summary>
     private static SourceCopyAnswer AtLine(int found, int line, string[] onDisk)
     {
-        return found == line ? new SourceCopyAnswer(SourceCopyState.Same, line) : new SourceCopyAnswer(SourceCopyState.Found, found, onDisk);
+        return found == line ? new SourceCopyAnswer(SourceCopyState.Same, line, ChangedElsewhere: true) : new SourceCopyAnswer(SourceCopyState.Found, found, onDisk);
     }
 
     private static string[] Lines(string text)

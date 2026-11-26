@@ -7,9 +7,10 @@
              x:DataType="local:PathPieceViewModel">
 
   <!-- The panel of a path token: 400 wide. The field, what the pattern names in the repository as it is typed (a polite live
-       region), a hairline and the note on the wildcards. A pattern that is not valid has its reason in place of the count. -->
+       region), a hairline and the note on the wildcards. A pattern that is not valid has its reason in place of the count. When the
+       window has no room for all of it, the field stays and what is under it scrolls. -->
   <Border Name="Surface" Classes="picker" Width="400" AutomationProperties.Name="Path">
-    <StackPanel>
+    <Grid RowDefinitions="Auto,*">
 
       <Border Classes="valuefield" Classes.refused="{Binding HasProblem}" Height="36" Margin="2,4" CornerRadius="8"
               BorderThickness="2" Padding="8,0">
@@ -17,6 +18,9 @@
                  AutomationProperties.Name="{Binding FieldSpokenName}" FontSize="13"
                  FontFamily="{StaticResource code-font}" Foreground="{DynamicResource ink}"/>
       </Border>
+
+      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
 
       <StackPanel IsVisible="{Binding ShowsMatches}" AutomationProperties.LiveSetting="Polite">
         <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,8,10,2">
@@ -53,7 +57,10 @@
         <Run FontFamily="{StaticResource code-font}" Foreground="{DynamicResource ink}" Text="*"/><Run Text=" stands for any characters in a name, "/><Run FontFamily="{StaticResource code-font}" Foreground="{DynamicResource ink}" Text="**"/><Run Text=" for any folders, "/><Run FontFamily="{StaticResource code-font}" Foreground="{DynamicResource ink}" Text="?"/><Run Text=" for one character."/>
       </TextBlock>
 
-    </StackPanel>
+      </StackPanel>
+      </ScrollViewer>
+
+    </Grid>
   </Border>
 
 </UserControl>

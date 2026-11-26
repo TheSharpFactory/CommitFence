@@ -41,15 +41,35 @@ internal static class ValueShortening
     }
 
     /// <summary>
-    /// The first value cut to the room left beside "+N". When the cut value and the badge still do not fit together, there is room for
-    /// an ellipsis alone, which says that more is there without claiming a width it does not have.
+    /// A list's first value is drawn whole beside "+N" whenever the two fit together. Only a first value that cannot be whole is cut:
+    /// a path in the middle, keeping its first folder and its last name, and a name at its end. When the cut value and the badge still do
+    /// not fit together, there is room for an ellipsis alone, which says that more is there without claiming a width it does not have.
     /// </summary>
     private static Shown ShortenList(IReadOnlyList<string> values, double room, Func<string, double> measure, Func<int, double> moreWidth)
     {
         var more = values.Count - 1;
         var badge = moreWidth(more);
-        var first = CutMiddle(values[0], room - badge, measure);
-        return measure(first) + badge <= room ? new Shown(first, more) : new Shown(_ellipsis, 0);
+        var first = values[0];
+        if(measure(first) + badge <= room)
+            return new Shown(first, more);
+
+        var cut = first.IndexOfAny(_separators) >= 0 ? CutMiddle(first, room - badge, measure) : CutEnd(first, room - badge, measure);
+        return measure(cut) + badge <= room ? new Shown(cut, more) : new Shown(_ellipsis, 0);
+    }
+
+    /// <summary>
+    /// Cuts a text at its end with "…" so that it fits; with no room for even one character, an ellipsis alone.
+    /// </summary>
+    public static string CutEnd(string text, double room, Func<string, double> measure)
+    {
+        if(measure(text) <= room)
+            return text;
+
+        var kept = text.Length - 1;
+        while(kept > 0 && measure(text[..kept] + _ellipsis) > room)
+            kept--;
+
+        return kept == 0 ? _ellipsis : text[..kept] + _ellipsis;
     }
 
     /// <summary>

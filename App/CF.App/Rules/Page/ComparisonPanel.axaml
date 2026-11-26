@@ -59,17 +59,17 @@
                  FontFamily="{StaticResource code-font}" FontSize="13"/>
       </Border>
 
-      <!-- A range: "at least" and "and at most", each with a box of 36 high, typed in the code face; under them what the ends mean. -->
+      <!-- A range: "from" and "to", each with a box of 36 high, typed in the code face; under them what the ends mean. -->
       <StackPanel IsVisible="{Binding ShowsRange}">
         <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" Margin="10,4,4,2">
-          <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="at least"/>
+          <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="from"/>
           <Border Grid.Column="1" Classes="valuefield row" Classes.refused="{Binding FieldIsRefused}" MinWidth="80" Height="36" CornerRadius="8" Padding="8,0">
-            <TextBox Name="LowBox" Classes="bare" Text="{Binding RangeLowText, Mode=TwoWay}" AutomationProperties.Name="Lower end, at least"
+            <TextBox Name="LowBox" Classes="bare" Text="{Binding RangeLowText, Mode=TwoWay}" AutomationProperties.Name="Lower end, from" AutomationProperties.HelpText="{Binding RangeHelp}"
                      FontFamily="{StaticResource code-font}" FontSize="13"/>
           </Border>
-          <TextBlock Grid.Column="2" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="and at most"/>
+          <TextBlock Grid.Column="2" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="to"/>
           <Border Grid.Column="3" Classes="valuefield row" Classes.refused="{Binding FieldIsRefused}" MinWidth="80" Height="36" CornerRadius="8" Padding="8,0">
-            <TextBox Name="HighBox" Classes="bare" Text="{Binding RangeHighText, Mode=TwoWay}" AutomationProperties.Name="Upper end, at most"
+            <TextBox Name="HighBox" Classes="bare" Text="{Binding RangeHighText, Mode=TwoWay}" AutomationProperties.Name="Upper end, to" AutomationProperties.HelpText="{Binding RangeHelp}"
                      FontFamily="{StaticResource code-font}" FontSize="13"/>
           </Border>
         </Grid>

@@ -230,11 +230,22 @@ internal sealed partial class ConditionViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The comparison as it is spoken: a range is one comparison, "is between", whatever its first bound is called.
+    /// </summary>
+    public string SpokenComparison
+    {
+        get
+        {
+            return IsRange ? "is between" : ComparisonWord;
+        }
+    }
+
     public string ValueText
     {
         get
         {
-            return IsRange ? $"{RangeLow} and at most {RangeHigh}" : SentenceWords.Value(Values);
+            return IsRange ? $"{RangeLow} and {RangeHigh}" : SentenceWords.Value(Values);
         }
     }
 
@@ -259,7 +270,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         get
         {
             if(IsRange)
-                return $"at least {RangeLow} and at most {RangeHigh}";
+                return $"between {RangeLow} and {RangeHigh}";
 
             var values = SentenceWords.Value(Values);
             return Comparison switch
@@ -326,7 +337,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return Comparison == Comparison.Matches && !IsRange ? $"Comparison: matches the pattern {ValueText}" : $"Comparison: {ComparisonWord} {ValueText}";
+            return Comparison == Comparison.Matches && !IsRange ? $"Comparison: matches the pattern {ValueText}" : $"Comparison: {SpokenComparison} {ValueText}";
         }
     }
 
@@ -334,7 +345,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")} {PropertyWords} {ComparisonWord} {ValueText}";
+            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")} {PropertyWords} {SpokenComparison} {ValueText}";
         }
     }
 

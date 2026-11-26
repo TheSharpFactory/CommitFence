@@ -170,7 +170,7 @@ public sealed class ChangeSetReview
         foreach(var file in toReview)
         {
             var readingsOfFile = readings.Where(reading => string.Equals(reading.Path, file.Path, StringComparison.Ordinal)).ToList();
-            var source = _fileReviewer.Review(new FileToReview(file.Path, Path.Combine(tree.Folder, file.Path)), settings.ActiveRules, run, file.ChangedLines, readingsOfFile);
+            var source = _fileReviewer.Review(new FileToReview(file.Path, Path.Combine(tree.Folder, file.Path)), settings.ActiveRules, run, file, readingsOfFile);
             if(source != null)
                 sources.Add(source);
         }

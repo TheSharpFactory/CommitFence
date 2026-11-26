@@ -47,6 +47,9 @@
   </UserControl.DataTemplates>
 
   <UserControl.Styles>
+    <Style Selector="Grid#Head TextBlock#MessageText">
+      <Setter Property="MaxWidth" Value="{Binding $parent[Grid].Bounds.Width}"/>
+    </Style>
     <Style Selector="Grid#RowRoot">
       <Setter Property="Margin" Value="12"/>
     </Style>

@@ -151,7 +151,7 @@ public sealed class SettingsSchemaTests
     private static MiniSchemaValidator LoadSchema()
     {
         var text = SettingsSchemaGenerator.Generate("csharp", new CSharpArtifactCatalog());
-        return new MiniSchemaValidator(JsonDocument.Parse(text).RootElement);
+        return new MiniSchemaValidator(JsonElement.Parse(text));
     }
 
     private static string RepositoryFolder()

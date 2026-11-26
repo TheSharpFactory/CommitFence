@@ -67,7 +67,7 @@
                            Margin="{Binding $parent[parts:FileLines].NumberMargin}" IsVisible="{Binding HasNumber}" Text="{Binding Number}"/>
               </Border>
               <Border Grid.Column="1" Width="{Binding $parent[parts:FileLines].SignWidth}" VerticalAlignment="Top">
-                <TextBlock IsVisible="{Binding IsAdded}" Text="+" Theme="{StaticResource code-strong}"
+                <TextBlock IsVisible="{Binding ShowsPlus}" Text="+" Theme="{StaticResource code-strong}"
                            Foreground="{DynamicResource req-ink}" HorizontalAlignment="Center"/>
               </Border>
               <parts:HangingText Grid.Column="2" Classes="text" Classes.context="{Binding IsHeaderOrGap}" Classes.comment="{Binding IsComment}"

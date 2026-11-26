@@ -209,8 +209,9 @@ public sealed class SetupTests
 
             Assert.Equal(4, addition.After.Line);
             Assert.True(result.Failed);
-            Assert.Contains("so nothing was changed", result.Lines[0], StringComparison.Ordinal);
-            Assert.Contains("add it by hand as line 4", result.Lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("Could not write", result.Lines[0], StringComparison.Ordinal);
+            Assert.Contains("Nothing was changed.", result.Lines[1], StringComparison.Ordinal);
+            Assert.Contains("add it by hand as line 4", result.Lines[1], StringComparison.Ordinal);
             Assert.Equal(original, File.ReadAllText(target));
         }
         finally

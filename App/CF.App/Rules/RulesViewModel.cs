@@ -1,3 +1,4 @@
+using CF.App.Parts;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -109,6 +110,8 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _clock = clock;
         _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
         CopyStarter = new CF.App.Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
+        CommitSettings = new SetupNextStep(_settingsName, "Until it is committed, the rules are only on this machine.",
+            "Start CommitFence", () => Clipboard);
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;

@@ -12,7 +12,7 @@
        where the page comes over the list. -->
   <UserControl.Resources>
     <DataTemplate x:Key="SetupPage" x:DataType="local:RulesViewModel">
-      <StackPanel MaxWidth="720" HorizontalAlignment="Stretch">
+      <StackPanel MaxWidth="600" HorizontalAlignment="Stretch">
         <Grid Height="48" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Border Background="{DynamicResource hover}" CornerRadius="7" Height="24" Padding="7,0,9,0">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -23,12 +23,11 @@
           <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" VerticalAlignment="Center"
                      Text="{Binding SetupRepository}" TextTrimming="CharacterEllipsis"/>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="0,0,4,0" VerticalAlignment="Center">
-            <parts:Icon IsVisible="{Binding SetupWrittenAt, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource req-ink}"/>
-            <parts:EffectMark IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            <parts:TurningRing IsVisible="{Binding IsStarting}" Width="12" Height="12" VerticalAlignment="Center"/>
+            <parts:EffectMark IsVisible="{Binding ShowsFailedSetupState}"
                               Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
             <TextBlock Classes="setup-state" Classes.written="{Binding !NeedsSetup}"
-                       Classes.failed="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Classes.failed="{Binding ShowsFailedSetupState}"
                        Theme="{StaticResource type-body}" FontWeight="Medium" Text="{Binding SetupState}"/>
           </StackPanel>
         </Grid>
@@ -38,78 +37,65 @@
           <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextTrimming="CharacterEllipsis"
                      Text="{Binding SetupReservedLine}"/>
         </Grid>
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MaxWidth="600"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
+        <TextBlock IsVisible="{Binding NeedsSetup}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
+                   Margin="0,14,0,0" TextWrapping="Wrap"
+                   Text="Starting here writes commitfence.json with no rules yet. Nothing else in the repository changes."/>
+        <Grid IsVisible="{Binding !NeedsSetup}" Margin="0,16,0,0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <Border Width="20" Height="20" CornerRadius="6" VerticalAlignment="Top" Background="{DynamicResource req-ink}">
+            <parts:Icon Data="{StaticResource i-check}" Width="12" Height="12" StrokeThickness="2.8" Stroke="{DynamicResource page}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" TextWrapping="Wrap"
+                     AutomationProperties.Name="{Binding SetupConfirmation}" AutomationProperties.LiveSetting="Polite">
+            <Run Text="{Binding SetupConfirmation}" FontWeight="SemiBold"/><Run Text="{Binding SetupWhen}" Foreground="{DynamicResource ink-2}"/>
+          </TextBlock>
+        </Grid>
+        <Border Margin="0,20,0,0" BorderBrush="{DynamicResource line}" BorderThickness="1"
+                CornerRadius="16" ClipToBounds="True" AutomationProperties.Name="commitfence.json: {, &quot;rules&quot;: [], }">
           <StackPanel>
-            <TextBlock IsVisible="{Binding NeedsSetup}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
-                       Margin="0,14,0,0" TextWrapping="Wrap"
-                       Text="Starting here writes commitfence.json with no rules yet. Nothing else in the repository changes."/>
-            <Border IsVisible="{Binding !NeedsSetup}" MinHeight="48" Margin="0,12,0,0" Padding="14,10" CornerRadius="12"
-                    Background="{DynamicResource req}">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                <Border Width="24" Height="24" CornerRadius="7" VerticalAlignment="Center" Background="{DynamicResource req-ink}">
-                  <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource req}"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <TextBlock Grid.Column="1" Theme="{StaticResource type-body-strong}" Foreground="{DynamicResource req-ink}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Text="{Binding SetupConfirmation}" AutomationProperties.Name="{Binding SetupConfirmation}"
-                           AutomationProperties.LiveSetting="Polite"/>
-                <TextBlock Grid.Column="2" Theme="{StaticResource type-body}" Foreground="{DynamicResource req-ink}" VerticalAlignment="Center"
-                           Text="{Binding SetupWrittenAt}"/>
+            <Border MinHeight="40" Padding="16,6" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                <parts:Icon Data="{StaticResource i-file}" Width="16" Height="16" Stroke="{DynamicResource ink-2}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" Text="commitfence.json" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
+                           Text="{Binding SettingsLocation}" TextWrapping="Wrap"/>
+                <Button Grid.Column="3" Classes="cf outlined small" IsVisible="{Binding !NeedsSetup}"
+                        Command="{Binding OpenSettingsFileCommand}" AutomationProperties.Name="Open file">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <TextBlock Theme="{StaticResource type-meta-strong}" Text="Open file"/>
+                  </StackPanel>
+                </Button>
+                <Panel Grid.Column="3" IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <review:CopyButton IsCompact="True" DataContext="{Binding CopyStarter}"/>
+                </Panel>
               </Grid>
             </Border>
-            <Border Margin="0,20,0,0" BorderBrush="{DynamicResource line}" BorderThickness="1"
-                    CornerRadius="16" ClipToBounds="True" AutomationProperties.Name="commitfence.json: {, &quot;rules&quot;: [], }">
-              <StackPanel>
-                <Border MinHeight="40" Padding="16,6" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
-                    <parts:Icon Data="{StaticResource i-file}" Width="16" Height="16" Stroke="{DynamicResource ink-2}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" Text="commitfence.json" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
-                               Text="{Binding SettingsLocation}" TextWrapping="Wrap"/>
-                    <Button Grid.Column="3" Classes="cf outlined small" IsVisible="{Binding !NeedsSetup}"
-                            Command="{Binding OpenSettingsFileCommand}" AutomationProperties.Name="Open file">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
-                        <TextBlock Theme="{StaticResource type-meta-strong}" Text="Open file"/>
-                      </StackPanel>
-                    </Button>
-                  </Grid>
-                </Border>
-                <parts:FileLines Margin="0,8" ItemsSource="{Binding StarterLines}" NumberWidth="30" NumberGap="14"/>
-              </StackPanel>
-            </Border>
-            <Grid IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                  ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,16,0,0">
-              <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
-                                Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
-              <doctor:DoctorTextBlock Grid.Column="1" Theme="{StaticResource type-body}"
-                                      Foreground="{DynamicResource block-ink}" Parts="{Binding SetupErrorParts}"
-                                      AutomationProperties.Name="{Binding SetupError}" AutomationProperties.LiveSetting="Polite"/>
-            </Grid>
+            <parts:FileLines Margin="0,8" ItemsSource="{Binding StarterLines}" NumberWidth="30" NumberGap="14"/>
           </StackPanel>
+        </Border>
+        <Grid IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,16,0,0">
+          <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
+                            Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
+          <doctor:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}"
+                                  Foreground="{DynamicResource block-ink}" Parts="{Binding SetupErrorParts}"
+                                  FailureDetail="{Binding SetupErrorDetail}" AutomationProperties.LiveSetting="Polite"/>
         </Grid>
-        <WrapPanel IsVisible="{Binding NeedsSetup}" Margin="0,16,0,0" ItemSpacing="12" LineSpacing="8">
-          <parts:BusyButton Classes="cf main" Width="232" IsBusy="{Binding IsStarting}" Command="{Binding StartSettingsCommand}"
-                            AutomationProperties.Name="{Binding StartName}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <parts:Icon IsVisible="{Binding ShowsStartIcon}" Data="{StaticResource i-plus}" Width="16" Height="16"
-                          Stroke="{Binding $parent[Button].Foreground}"/>
-              <parts:Icon IsVisible="{Binding ShowsRetryIcon}" Data="{StaticResource i-review}" Width="16" Height="16"
-                          Stroke="{Binding $parent[Button].Foreground}"/>
-              <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsStarting}"/>
-              <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding StartLabel}"/>
-            </StackPanel>
-          </parts:BusyButton>
-          <TextBlock IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center"
-                     Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Text="or create it by hand, with these three lines"/>
-          <Panel IsVisible="{Binding SetupError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-            <review:CopyButton DataContext="{Binding CopyStarter}"/>
-          </Panel>
-        </WrapPanel>
+        <parts:BusyButton IsVisible="{Binding NeedsSetup}" Classes="cf main" Width="232" HorizontalAlignment="Left" Margin="0,16,0,0"
+                          IsBusy="{Binding IsStarting}" Command="{Binding StartSettingsCommand}" AutomationProperties.Name="{Binding StartName}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <parts:Icon IsVisible="{Binding ShowsStartIcon}" Data="{StaticResource i-plus}" Width="16" Height="16"
+                        Stroke="{Binding $parent[Button].Foreground}"/>
+            <parts:Icon IsVisible="{Binding ShowsFailedSetupState}" Data="{StaticResource i-refresh}" Width="16" Height="16"
+                        Stroke="{Binding $parent[Button].Foreground}"/>
+            <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsStarting}"/>
+            <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding StartLabel}"/>
+          </StackPanel>
+        </parts:BusyButton>
+        <Panel IsVisible="{Binding !NeedsSetup}" Margin="0,20,0,0">
+          <parts:SetupNextStepView DataContext="{Binding CommitSettings}"/>
+        </Panel>
         <StackPanel IsVisible="{Binding !NeedsSetup}" Margin="0,28,0,0">
           <TextBlock Theme="{StaticResource type-h2}" Text="No rules yet"/>
           <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" MaxWidth="600" HorizontalAlignment="Left"
@@ -696,7 +682,7 @@
           <ScrollViewer IsVisible="{Binding ShowsSetup}" Padding="32,4,32,32" HorizontalScrollBarVisibility="Disabled">
             <Grid>
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="720"/>
+                <ColumnDefinition Width="*" MaxWidth="600"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SetupPage}" HorizontalContentAlignment="Stretch"/>

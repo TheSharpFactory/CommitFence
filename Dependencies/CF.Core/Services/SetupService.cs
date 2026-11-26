@@ -161,7 +161,7 @@ public sealed class SetupService : ISetupService
         {
             var repository = _git.FindRepository(folder);
             if(repository == null)
-                return new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository, so nothing was written. Open a Git repository, then try again."], true);
+                return new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository.", "Nothing was written. Open a Git repository, then try again."], true);
 
             var (message, created) = WriteStarterSettings(repository.WorkFolder);
             return new SetupReport([message], false) { SettingsCreated = created };
@@ -169,7 +169,9 @@ public sealed class SetupService : ISetupService
         catch(Exception exception) when(IsSetupFailure(exception))
         {
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
-            return new SetupReport([$"Could not write {_settingsFile}: {reason}. Correct the problem, then try again."], true);
+            var retry = exception is UnauthorizedAccessException ? "Make the folder writable" : "Correct the problem";
+            return new SetupReport([$"Could not write {_settingsFile}: {reason}.",
+                $"Nothing was written. {retry} and try again, or create the file by hand with the three lines above."], true);
         }
     }
 
@@ -181,17 +183,17 @@ public sealed class SetupService : ISetupService
         {
             var repository = _git.FindRepository(folder);
             if(repository == null)
-                return new SetupReport([$"Could not write {shown}: the folder is not in a Git repository, so nothing was changed. Open a Git repository, then check again."], true);
+                return new SetupReport([$"Could not write {shown}: the folder is not in a Git repository.", "Nothing was changed. Open a Git repository, then check again."], true);
 
             shown = Path.GetRelativePath(repository.WorkFolder, shown).Replace('\\', '/');
             var edit = _hooks.Inspect(repository, addition.Kind);
             if(edit.ManualReason != null)
-                return new SetupReport([$"Could not write {shown}: the hook can no longer be edited here, so nothing was changed. {edit.ManualReason} Check again."], true);
+                return new SetupReport([$"Could not write {shown}: the hook can no longer be edited here.", $"Nothing was changed. {edit.ManualReason} Check again."], true);
 
             var matches = edit.Path == addition.Before.Path && edit.Updated != null && edit.Original != null
                 && edit.InsertionLine == addition.After.Line && DoctorExcerpt.ReadLines(edit.Updated).SequenceEqual(addition.After.Lines.Select(line => line.Text));
             if(!matches)
-                return new SetupReport([$"Could not write {shown}: the hook changed since it was checked, so nothing was changed. Check again for the current script."], true);
+                return new SetupReport([$"Could not write {shown}: the hook changed since it was checked.", "Nothing was changed. Check again for the current script."], true);
 
             _hooks.Write(edit);
             return new SetupReport([$"Added the CommitFence line to {shown} at line {edit.InsertionLine}."], false);
@@ -202,7 +204,7 @@ public sealed class SetupService : ISetupService
             var next = exception is UnauthorizedAccessException
                 ? $"Make it writable and try again, or copy the line and add it by hand as line {addition.After.Line}."
                 : $"Check again to confirm the insertion point, then retry or copy the line and add it by hand as line {addition.After.Line}.";
-            return new SetupReport([$"Could not write {shown}: {reason}, so nothing was changed. {next}"], true);
+            return new SetupReport([$"Could not write {shown}: {reason}.", $"Nothing was changed. {next}"], true);
         }
     }
 

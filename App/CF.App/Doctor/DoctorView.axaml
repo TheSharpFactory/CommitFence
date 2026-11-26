@@ -45,6 +45,10 @@
     <Style Selector="Border.verdictbadge.fails">
       <Setter Property="Background" Value="{DynamicResource block}"/>
     </Style>
+    <Style Selector="Border.verdictbadge.left-to-you">
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ink-2}"/>
+    </Style>
     <Style Selector="Border.verdictbadge.unfinished">
       <Setter Property="Background" Value="{DynamicResource solid}"/>
     </Style>
@@ -60,7 +64,7 @@
         <!-- The verdict: the badge, the heading, and "Check again" at the right end of the line, centred on the badge. -->
         <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="44">
           <Border Classes="verdictbadge" Classes.ready="{Binding IsReady}" Classes.fails="{Binding HasFailures}"
-                  Classes.unfinished="{Binding IsUnfinished}" Classes.running="{Binding IsRunning}" Margin="0,0,14,0">
+                  Classes.left-to-you="{Binding IsLeftToYou}" Classes.unfinished="{Binding IsUnfinished}" Classes.running="{Binding IsRunning}" Margin="0,0,14,0">
             <Panel>
               <parts:Icon Data="{StaticResource i-check}" Width="24" Height="24" StrokeThickness="2.4" Stroke="{DynamicResource page}"
                           IsVisible="{Binding IsReady}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -68,13 +72,18 @@
                           IsVisible="{Binding HasFailures}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               <parts:Icon Data="{StaticResource i-off}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-solid}"
                           IsVisible="{Binding IsUnfinished}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <parts:Icon Data="{StaticResource i-pen}" Width="24" Height="24" Stroke="{DynamicResource ink}"
+                          IsVisible="{Binding IsLeftToYou}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               <parts:TurningRing Width="24" Height="24" IsVisible="{Binding IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Panel>
           </Border>
           <TextBlock Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Heading}"/>
           <Button Grid.Column="2" Name="CheckAgainButton" Classes="cf outlined" Margin="14,0,0,0" VerticalAlignment="Center"
                   Command="{Binding AgainCommand}" AutomationProperties.Name="Check again">
-            <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <parts:Icon Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+              <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
+            </StackPanel>
           </Button>
         </Grid>
 
@@ -97,7 +106,9 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="screen:DoctorGroupViewModel" x:DataType="screen:DoctorGroupViewModel">
               <StackPanel Margin="0,28,0,0">
-                <TextBlock Theme="{StaticResource type-meta-strong}" Foreground="{DynamicResource ink-2}" Margin="8,0,0,8" Text="{Binding Name}"/>
+                <Border Height="36" Padding="8,0,0,4">
+                  <TextBlock Theme="{StaticResource type-body-strong}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="{Binding Name}"/>
+                </Border>
                 <Border BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0">
                   <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
                     <ItemsControl.ItemTemplate>
@@ -145,6 +156,13 @@
                                 </StackPanel>
                               </Grid>
 
+                              <Grid IsVisible="{Binding ShowsCommitHook}" Margin="44,-4,12,18">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*" MaxWidth="664"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <parts:SetupNextStepView DataContext="{Binding CommitHook}"/>
+                              </Grid>
                               <!-- The fix of a failing check, in the line of the title. -->
                               <StackPanel Classes="checkfix" IsVisible="{Binding HasFix}">
                                 <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" MaxWidth="640"
@@ -165,6 +183,8 @@
                                     <parts:FileLines ItemsSource="{Binding AfterMoveLines}" NumberWidth="{Binding NumberWidth}" NumberGap="{Binding SignGap}"
                                                      SignWidth="{Binding SignWidth}" AutomationProperties.Name="{Binding PreviewName}"/>
                                   </Border>
+                                  <screen:DoctorTextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Parts="{Binding HookLineNote}"
+                                                          IsVisible="{Binding HookLineNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding HasEntry}" Margin="0,12,0,0" Spacing="6">
                                   <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Parts="{Binding EntryHeading}"/>
@@ -172,13 +192,14 @@
                                           BorderThickness="1" CornerRadius="12" Padding="0,8" ClipToBounds="True">
                                     <parts:FileLines ItemsSource="{Binding EntryLines}" NumberWidth="44" NumberGap="0" SignWidth="22"/>
                                   </Border>
+                                  <screen:DoctorTextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Parts="{Binding EntryLineNote}" MaxWidth="640" HorizontalAlignment="Left"/>
                                   <screen:DoctorTextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Parts="{Binding EntryHint}"/>
                                 </StackPanel>
                                 <Grid IsVisible="{Binding AddError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                       ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,12,0,0">
                                   <parts:EffectMark Kind="Block" Width="14" Height="14" VerticalAlignment="Top" Margin="0,3,0,0"
                                                     Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
-                                  <screen:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Parts="{Binding AddErrorParts}"/>
+                                  <screen:DoctorTextBlock Grid.Column="1" Classes="error" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" Parts="{Binding AddErrorParts}" FailureDetail="{Binding AddErrorDetail}"/>
                                 </Grid>
                                 <WrapPanel Margin="-4,12,-4,-4">
                                   <Border IsVisible="{Binding CanAdd}" Padding="4">
@@ -186,7 +207,7 @@
                                       <StackPanel Orientation="Horizontal" Spacing="8">
                                         <parts:Icon IsVisible="{Binding ShowsAddIcon}" Data="{StaticResource i-plus}" Width="16" Height="16"
                                                     Stroke="{Binding $parent[Button].Foreground}"/>
-                                        <parts:Icon IsVisible="{Binding ShowsRetryIcon}" Data="{StaticResource i-review}" Width="16" Height="16"
+                                        <parts:Icon IsVisible="{Binding ShowsRetryIcon}" Data="{StaticResource i-refresh}" Width="16" Height="16"
                                                     Stroke="{Binding $parent[Button].Foreground}"/>
                                         <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsAdding}"/>
                                         <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding AddLabel}"/>
@@ -203,17 +224,9 @@
                                     <DataTemplate DataType="screen:DoctorActionViewModel" x:DataType="screen:DoctorActionViewModel">
                                       <Border Padding="4">
                                         <Panel>
-                                          <parts:WrapRow IsVisible="{Binding IsCopy}" ItemSpacing="8">
+                                          <Panel IsVisible="{Binding IsCopy}">
                                             <review:CopyButton DataContext="{Binding Copy}"/>
-                                            <Button IsVisible="{Binding FollowsWithCheckAgain}" Classes="cf outlined"
-                                                    Command="{Binding $parent[screen:DoctorView].((screen:DoctorViewModel)DataContext).AgainCommand}"
-                                                    AutomationProperties.Name="Check again">
-                                              <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <parts:Icon Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-                                                <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
-                                              </StackPanel>
-                                            </Button>
-                                          </parts:WrapRow>
+                                          </Panel>
                                           <Button IsVisible="{Binding IsOpen}" Classes="cf" Classes.main="{Binding IsPrimary}"
                                                   Classes.outlined="{Binding IsSecondary}" Classes.quiet="{Binding IsQuiet}"
                                                   Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}">

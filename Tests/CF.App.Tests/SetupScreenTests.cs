@@ -2,9 +2,11 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using CF.App.Doctor;
 using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Tests.Support;
+using CF.Core.Code;
 using CF.Core.Services;
 using CF.Core.Setup;
 using Xunit;
@@ -39,7 +41,7 @@ public sealed class SetupScreenTests
         Assert.Null(rules.SetupError);
         Assert.Equal("No rules yet", rules.NoRuleHeading);
         Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.SetupConfirmation);
-        Assert.Equal("today, 12:00", rules.SetupWrittenAt);
+        Assert.Equal("Today, 12:00", rules.SetupWrittenAt);
         Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
         Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Command == rules.OpenSettingsFileCommand));
         var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
@@ -183,6 +185,7 @@ public sealed class SetupScreenTests
             Assert.True(start.IsEffectivelyEnabled);
             Assert.True(host.HasFocusWithin(start));
             Assert.Equal("Starting, busy", AutomationProperties.GetName(start));
+            Assert.Equal("Writing", rules.SetupState);
             Assert.False(rules.NewRuleFromHeadCommand.CanExecute(null));
             Assert.False(newRule.IsEffectivelyEnabled);
             host.Press(PhysicalKey.Enter);
@@ -199,6 +202,44 @@ public sealed class SetupScreenTests
         Assert.True(rules.NewRuleFromHeadCommand.CanExecute(null));
         Assert.True(host.HasFocusWithin(start));
         Assert.Equal("Try again", AutomationProperties.GetName(start));
+    }
+
+    [Fact]
+    public void DisplayedHookRowsRejoinToTheOriginalLine()
+    {
+        var line = new FileLine(2, HookLine.PrePush);
+        var rows = HookDisplayRows.For(line).ToList();
+        Assert.Equal(6, rows.Count);
+        Assert.Equal(2, rows[0].Number);
+        Assert.All(rows.Skip(1), row => Assert.Equal(0, row.Number));
+        Assert.Equal(HookLine.PrePush, string.Join(' ', rows.Select(row => row.Text.TrimStart())));
+    }
+
+    [AvaloniaFact]
+    public async Task DoctorCommitStepCopiesTheScriptDoctorActuallyEdited()
+    {
+        const string script = "hooks/team-pre-push";
+        var setup = new FakeSetupService();
+        using var shell = new ShellHost(setup: setup);
+        var clipboard = new FakeClipboard();
+        var doctor = shell.Model.Doctor;
+        doctor.Clipboard = clipboard;
+        var added = false;
+        setup.Add = (_, addition) =>
+        {
+            Assert.Equal(script, addition.ShownPath);
+            added = true;
+            return new SetupReport([], false);
+        };
+        shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added, script: script);
+        await doctor.CheckAsync();
+        await doctor.Groups[0].Checks[0].AddCommand.ExecuteAsync(null);
+        var step = Assert.IsType<SetupNextStep>(doctor.Groups[0].Checks[0].CommitHook);
+
+        Assert.Equal("Commit hooks/team-pre-push so the team gets it.", step.Lead);
+        await step.Copy.CopyCommand.ExecuteAsync(null);
+        step.Copy.EndCopied();
+        Assert.Equal("git add hooks/team-pre-push && git commit -m \"Run CommitFence before a push\"", clipboard.Text);
     }
 
     [AvaloniaFact]

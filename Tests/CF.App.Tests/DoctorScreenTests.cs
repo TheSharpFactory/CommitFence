@@ -21,7 +21,7 @@ public sealed class DoctorScreenTests
     private readonly FixedClock _clock = new FixedClock(Samples.Now);
 
     [AvaloniaFact]
-    public async Task LefthookCheckAgainRefreshesTheResultInTheHookRow()
+    public async Task LefthookHasOneCheckAgainAndRefreshesTheResult()
     {
         using var shell = new ShellHost();
         shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added: false, managed: true);
@@ -33,12 +33,15 @@ public sealed class DoctorScreenTests
 
         var row = doctor.Groups[0].Checks[0];
         Assert.True(row.ShowsManualMark);
+        Assert.True(doctor.IsLeftToYou);
+        Assert.Equal("1 check is left to you", doctor.Heading);
         var opened = new List<string>();
         doctor.OpenFolderRequested += opened.Add;
         Assert.Single(row.Actions, action => action.Label == "Open the repository folder").OpenCommand.Execute(null);
         Assert.Equal(shell.RepositoryPath, Assert.Single(opened));
-        var again = Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Name != "CheckAgainButton"
+        var again = Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible
             && Avalonia.Automation.AutomationProperties.GetName(button) == "Check again"));
+        Assert.Equal("CheckAgainButton", again.Name);
         shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added: true);
         Assert.True(again.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);

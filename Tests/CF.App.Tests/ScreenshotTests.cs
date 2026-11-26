@@ -31,7 +31,7 @@ public sealed class ScreenshotTests
         var setupFileRules = fileRules.ToList();
         setupFileRules[0] = RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14);
         using var shell = new ShellHost(settings: null, fileRules: setupFileRules, setup: setup);
-        shell.Clock.Now = new DateTimeOffset(2026, 11, 24, 10, 42, 0, TimeSpan.Zero);
+        shell.Clock.Now = new DateTimeOffset(new DateTime(2026, 11, 24, 10, 42, 0, DateTimeKind.Local));
         window.DataContext = shell.Model;
         host.Window.FocusManager?.Focus(null);
         await Signals.FileRulesArrived(shell.Model.Rules);
@@ -47,7 +47,8 @@ public sealed class ScreenshotTests
         {
             startEntered.SetResult();
             startHeld.Wait();
-            return new SetupReport(["Could not write commitfence.json: Access to the destination is denied. Correct the problem, then try again."], true);
+            return new SetupReport(["Could not write commitfence.json: the folder is read-only.",
+                "Nothing was written. Make the folder writable and try again, or create the file by hand with the three lines above."], true);
         };
         var starting = rules.StartSettingsCommand.ExecuteAsync(null);
         try
@@ -71,9 +72,9 @@ public sealed class ScreenshotTests
         var managed = false;
         var checkedAt = new DateTimeOffset(new DateTime(2026, 11, 24, 17, 12, 0, DateTimeKind.Local));
         shell.Clock.Now = checkedAt;
-        shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed) with
+        shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed, hasLefthookConfig: true) with
         {
-            CheckedAt = checkedAt,
+            CheckedAt = added ? checkedAt.AddMinutes(2) : checkedAt,
             Duration = TimeSpan.FromSeconds(added ? 1.2 : 1.3)
         };
         shell.Model.CurrentScreen = Screen.Doctor;
@@ -96,7 +97,8 @@ public sealed class ScreenshotTests
         {
             addEntered.SetResult();
             addHeld.Wait();
-            return new SetupReport(["Could not write .husky/pre-push: the file is read-only, so nothing was changed. Make it writable and try again, or copy the line and add it by hand as line 2."], true);
+            return new SetupReport(["Could not write .husky/pre-push: the file is read-only.",
+                "Nothing was changed. Make it writable and try again, or copy the line and add it by hand as line 2."], true);
         };
         host.Window.FocusManager?.Focus(null);
         var adding = row.AddCommand.ExecuteAsync(null);
@@ -117,12 +119,14 @@ public sealed class ScreenshotTests
             added = true;
             return new SetupReport([], false);
         };
+        shell.Clock.Now = checkedAt.AddMinutes(2);
         await row.AddCommand.ExecuteAsync(null);
         host.Pump();
         host.Save(folder, $"doctor-added-{theme}-1440.png");
 
         added = false;
         managed = true;
+        shell.Clock.Now = checkedAt;
         await shell.Model.Doctor.CheckAsync();
         host.Window.FocusManager?.Focus(null);
         host.Pump();

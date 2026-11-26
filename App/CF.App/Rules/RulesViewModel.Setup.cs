@@ -29,7 +29,7 @@ internal sealed partial class RulesViewModel
     public partial bool NeedsSetup { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(ShowsRetryIcon))]
+    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(SetupState), nameof(ShowsFailedSetupState))]
     [NotifyCanExecuteChangedFor(nameof(StartSettingsCommand))]
     [NotifyCanExecuteChangedFor(nameof(NewRuleFromHeadCommand))]
     public partial bool IsStarting { get; set; }
@@ -44,20 +44,25 @@ internal sealed partial class RulesViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(ShowsRetryIcon), nameof(SetupErrorParts), nameof(SetupState))]
+    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(SetupErrorParts), nameof(SetupState), nameof(ShowsFailedSetupState))]
     public partial string? SetupError { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SetupConfirmation), nameof(ShowsSetup), nameof(SetupState), nameof(SetupHeading), nameof(SetupReservedLine), nameof(SettingsLocation))]
+    [NotifyPropertyChangedFor(nameof(SetupConfirmation), nameof(SetupWhen), nameof(ShowsSetup), nameof(SetupState), nameof(SetupHeading), nameof(SetupReservedLine), nameof(SettingsLocation))]
     public partial string? SetupWrittenAt { get; private set; }
 
     public bool ShowsSetup { get { return NeedsSetup || SetupWrittenAt != null; } }
 
     public string? SetupConfirmation { get { return SetupWrittenAt == null ? null : "Started: commitfence.json is written, with no rules yet."; } }
 
+    public string? SetupWhen { get { return SetupWrittenAt == null ? null : $" {SetupWrittenAt}."; } }
+
+    [ObservableProperty]
+    public partial string? SetupErrorDetail { get; private set; }
+
     public string SetupRepository { get { return _folder.Name; } }
 
-    public string SetupState { get { return SetupWrittenAt != null ? "Written" : SetupError != null ? "Not written" : "Not written yet"; } }
+    public string SetupState { get { return IsStarting ? "Writing" : SetupWrittenAt != null ? "Written" : SetupError != null ? "Not written" : "Not written yet"; } }
 
     public IReadOnlyList<DoctorTextPart>? SetupErrorParts
     {
@@ -79,13 +84,15 @@ internal sealed partial class RulesViewModel
 
     public bool ShowsStartIcon { get { return !IsStarting && SetupError == null; } }
 
-    public bool ShowsRetryIcon { get { return !IsStarting && SetupError != null; } }
+    public bool ShowsFailedSetupState { get { return !IsStarting && SetupError != null; } }
 
     public IReadOnlyList<FileLineViewModel> StarterLines { get; } = MakeStarterLines();
 
     public ITextClipboard? Clipboard { get; set; }
 
     public CopyButtonViewModel CopyStarter { get; }
+
+    public SetupNextStep CommitSettings { get; }
 
     private bool MissingSettings()
     {
@@ -123,6 +130,7 @@ internal sealed partial class RulesViewModel
             var result = await Task.Run(() => _setup!.StartSettings(_folder.FolderPath));
             if(result.Failed && MissingSettings())
             {
+                SetupErrorDetail = result.Lines.Count > 1 ? string.Join(" ", result.Lines.Skip(1)) : null;
                 SetupError = result.Lines[0];
                 return;
             }
@@ -134,7 +142,7 @@ internal sealed partial class RulesViewModel
             if(result.SettingsCreated && !NeedsSetup && _definitions.Count == 0 && visit == _setupVisit && _clock != null)
             {
                 var at = _clock.ToLocalTime(_clock.Now).ToString("HH:mm", CultureInfo.InvariantCulture);
-                SetupWrittenAt = $"today, {at}";
+                SetupWrittenAt = $"Today, {at}";
             }
         }
         finally

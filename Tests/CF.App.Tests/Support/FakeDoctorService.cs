@@ -85,12 +85,12 @@ internal sealed class FakeDoctorService : IDoctorService
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
     }
 
-    public static DoctorReport HookSetupReport(string folder, bool added = false, bool managed = false)
+    public static DoctorReport HookSetupReport(string folder, bool added = false, bool managed = false, string? script = null, bool hasLefthookConfig = false)
     {
         var report = Report();
         const string group = "Git and the hook";
         const string title = "The pre-push hook runs CommitFence first";
-        var relative = managed ? ".git/hooks/pre-push" : ".husky/pre-push";
+        var relative = managed ? ".git/hooks/pre-push" : script ?? ".husky/pre-push";
         var path = Path.Combine(folder, relative);
         var shown = DoctorTextPart.CodeText(relative);
         var checks = report.Checks.ToList();
@@ -113,7 +113,7 @@ internal sealed class FakeDoctorService : IDoctorService
             var advice = new DoctorText("Add the CommitFence line as the first command of ", shown,
                     ". The script is husky's, so CommitFence can add it for you; nothing else in the script changes.");
             var fix = managed
-                ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, null)
+                ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, hasLefthookConfig ? Path.Combine(folder, "lefthook.yml") : null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
             checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview);
         }

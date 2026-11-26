@@ -31,8 +31,6 @@ internal sealed partial class DoctorActionViewModel : ObservableObject
 
     public bool IsSecondary { get { return !IsPrimary && !IsQuiet; } }
 
-    public bool FollowsWithCheckAgain { get { return IsPrimary && IsCopy; } }
-
     public string Label
     {
         get { return _action.Label; }

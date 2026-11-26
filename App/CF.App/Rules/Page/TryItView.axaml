@@ -4,6 +4,7 @@
              xmlns:parts="using:CF.App.Parts"
              xmlns:ae="using:AvaloniaEdit"
              xmlns:review="using:CF.App.Review"
+             xmlns:settings="using:CF.App.Settings"
              x:Class="CF.App.Rules.Page.TryItView"
              x:ClassModifier="internal"
              x:DataType="local:TryItViewModel">
@@ -51,10 +52,9 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
           <parts:Icon Data="{StaticResource i-info}" Width="16" Height="16" Stroke="{DynamicResource ink-2}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-          <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap"
-                     Text="{Binding CommandSentence}"/>
+          <settings:MarkedText Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Marked="{Binding CommandSentence}"/>
         </Grid>
-        <Border CornerRadius="10" Background="{DynamicResource well}" MinHeight="44" Padding="14,4,4,4">
+        <Border CornerRadius="10" Background="{DynamicResource well}" MinHeight="44" Padding="14,4,4,4" IsVisible="{Binding ShowsCommand}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock Theme="{StaticResource code}" Foreground="{DynamicResource ink}" VerticalAlignment="Center" TextWrapping="Wrap"
                        Text="{Binding Command}"/>

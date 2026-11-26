@@ -78,8 +78,24 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// page shows the command in place of the code box.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsCodeBox))]
+    [NotifyPropertyChangedFor(nameof(ShowsCodeBox), nameof(ShowsCommand), nameof(CommandSentence))]
     public partial bool ReadsFileName { get; set; }
+
+    /// <summary>
+    /// Whether the rule is saved as the page shows it. The command runs the saved rule, so a new rule or one with unsaved changes
+    /// cannot be tried on a file yet.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCommand), nameof(CommandSentence))]
+    public partial bool IsSaved { get; set; }
+
+    /// <summary>
+    /// Whether the command line with its Copy button is shown: the rule is tried on a file and is saved.
+    /// </summary>
+    public bool ShowsCommand
+    {
+        get { return ReadsFileName && IsSaved; }
+    }
 
     public bool ShowsCodeBox
     {
@@ -120,7 +136,12 @@ internal sealed partial class TryItViewModel : ObservableObject
 
     public string CommandSentence
     {
-        get { return $"This rule reads the name of the file, which pasted code does not have, so it is tried on a file of {_repositoryName} instead. Run this in a terminal, with the path of a file:"; }
+        get
+        {
+            return IsSaved
+                ? $"This rule reads the name of the file, which pasted code does not have, so it is tried on a file instead. Run this in a terminal in `{_repositoryName}`, with the path of a file:"
+                : "Save the rule to try it on a file.";
+        }
     }
 
     public bool HasPathsNote

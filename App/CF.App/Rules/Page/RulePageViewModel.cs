@@ -963,6 +963,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         SaveCommand.NotifyCanExecuteChanged();
         TryIt.PathsChanged(PathPatterns);
         TryIt.RuleChanged(Id, RepositoryName);
+        TryIt.IsSaved = !IsDraft && !IsDirty;
         TryIt.ReadsFileName = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).Any(condition => condition.Descriptor?.ReadsFileName == true);
         TryIt.SentenceChanged(ArtifactName == null ? "the artifact" : ArtifactWords, PropertiesOffered().Select(property => property.Name).ToList(), IsComplete ? ToPlan() : null);
     }

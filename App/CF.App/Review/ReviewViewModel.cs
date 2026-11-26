@@ -30,7 +30,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private const int _cleanPushFilesListed = 20;
     private const double _secondsWithDecimal = 10;
     private const int _shortCommit = 7;
-    private const string _stagedNothingBlocks = "Nothing here would block this commit when pushed";
+    private const string _stagedNothingBlocks = "No blocking findings in the staged changes";
     private const int _mostStagedFilesListed = 8;
     private const string _noFolderYet = "No folder reviewed yet";
     private const string _noFolderLead = "It is read as the last commit holds it, old findings included.";
@@ -1766,7 +1766,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         else
             counts.Add(new CountPieceViewModel($"{warn} {(warn == 1 ? "finding" : "findings")} would only warn", CountPieceKind.Warn));
 
-        var heading = block == 0 ? _stagedNothingBlocks : block == 1 ? "1 finding would block this commit when pushed" : $"{block} findings would block this commit when pushed";
+        var heading = block == 0 ? _stagedNothingBlocks : block == 1 ? "1 blocking finding in the staged changes" : $"{block} blocking findings in the staged changes";
         return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
     }
 

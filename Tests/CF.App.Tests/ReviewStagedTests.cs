@@ -38,7 +38,7 @@ public sealed class ReviewStagedTests
         await host.RunAsync();
         Assert.Equal(ScopeKind.Staged, Assert.Single(host.Review.Scopes).Kind);
         Assert.Equal(VerdictKind.StagedFindings, model.Verdict.Kind);
-        Assert.Equal("1 finding would block this commit when pushed", model.Verdict.Heading);
+        Assert.Equal("1 blocking finding in the staged changes", model.Verdict.Heading);
         Assert.Equal(string.Empty, model.Verdict.HeadingTail);
         Assert.Equal(["1 finding would block it", "1 would only warn"], model.Verdict.Counts.Select(count => count.Text));
         Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Take(2).Select(fact => fact.Spoken));
@@ -204,9 +204,9 @@ public sealed class ReviewStagedTests
     }
 
     [AvaloniaTheory]
-    [InlineData(2, 1, "2 findings would block this commit when pushed", "Block")]
-    [InlineData(0, 3, "Nothing here would block this commit when pushed", "Warn")]
-    [InlineData(0, 0, "Nothing here would block this commit when pushed", "Clean")]
+    [InlineData(2, 1, "2 blocking findings in the staged changes", "Block")]
+    [InlineData(0, 3, "No blocking findings in the staged changes", "Warn")]
+    [InlineData(0, 0, "No blocking findings in the staged changes", "Clean")]
     public async Task TheStagedHeadlineSaysWhatCommitFenceFoundNotWhatGitWillDo(int blocking, int warnings, string headline, string tile)
     {
         using var host = new ReviewHost();

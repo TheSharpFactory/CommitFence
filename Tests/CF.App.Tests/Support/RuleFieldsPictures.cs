@@ -311,7 +311,7 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"review-staged-{theme}-1440.png");
         window.Height = 900;
 
-        // only warnings: nothing here would block this commit when pushed, on the warning tile
+        // only warnings: no blocking findings in the staged changes, on the warning tile
         shell.Review.Result = WarningsOnly;
         await review.RunCommand.ExecuteAsync(null);
         foreach(var group in review.FileGroups)

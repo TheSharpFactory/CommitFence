@@ -107,6 +107,29 @@ public sealed class ToolchainReachTests
         }
     }
 
+    [Theory]
+    [InlineData("vbproj")]
+    [InlineData("fsproj")]
+    [InlineData("proj")]
+    public void NonCSharpProjectReferenceKeepsItsDependentInTheReview(string extension)
+    {
+        var bridge = "Bridge/Bridge." + extension;
+        var app = new FakeProject("App/App.csproj", new FakeUnit("net11.0", ["App/Use.cs"], [bridge]));
+        var core = new FakeProject("Core/Core.csproj", new FakeUnit("net11.0", ["Core/Api.cs"], []));
+        using var fixture = new FakeBuildFixture(TreeFiles.NoRules, app, core);
+        TreeFiles.Write(fixture.Tree, bridge, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
+            </Project>
+            """);
+
+        fixture.Review(ReviewHarness.Changed("Core/Api.cs"));
+
+        Assert.Contains(fixture.Dotnet.Requests, request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal)
+            && Path.GetFileName(request.Arguments[1]) == "App.csproj");
+    }
+
     [Fact]
     public void ImportWildcardRetainsBothOwnersOfTheChangedSource()
     {

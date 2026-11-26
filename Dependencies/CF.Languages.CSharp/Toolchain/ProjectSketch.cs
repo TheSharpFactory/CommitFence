@@ -179,6 +179,10 @@ internal sealed class ProjectSketch
         if(fullPath == null || !ToolchainPaths.IsUnder(_treeFolder, fullPath))
             return false;
 
+        // A project the C# graph does not load can hide a dependency on a changed C# project.
+        if(!fullPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            return false;
+
         if(isInclude)
             references.Add(fullPath);
 

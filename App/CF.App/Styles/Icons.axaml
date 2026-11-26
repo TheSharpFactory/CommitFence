@@ -35,4 +35,7 @@
   <StreamGeometry x:Key="i-paste">M5.5 3H3.5v10.5h9V3h-2M5.5 2h5v2.5h-5z</StreamGeometry>
   <StreamGeometry x:Key="i-type">M5 2.5h1.5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H5M11 2.5H9.5A1.5 1.5 0 0 0 8 4M11 13.5H9.5A1.5 1.5 0 0 1 8 12M6.5 8h3</StreamGeometry>
 
+  <StreamGeometry x:Key="i-refresh">M12.8 5.2A5.5 5.5 0 1 0 13.5 8M13 1.8v3.5H9.5</StreamGeometry>
+  <StreamGeometry x:Key="i-commit">M1.5 8h4M10.5 8h4M8 5.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5z</StreamGeometry>
+
 </ResourceDictionary>

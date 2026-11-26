@@ -214,6 +214,13 @@ internal static class RuleFieldsPictures
         host.Pump();
         host.Window.FocusManager?.Focus(null);
         host.Save(folder, $"rules-tryfile-{theme}-1440.png");
+
+        // the same rule with an unsaved change: the command runs the saved rule, so the box asks to save first
+        var filePage = fileShell.Model.Rules.CurrentPage!;
+        filePage.Title += " now";
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-tryfile-unsaved-{theme}-1440.png");
         await Task.CompletedTask;
     }
 

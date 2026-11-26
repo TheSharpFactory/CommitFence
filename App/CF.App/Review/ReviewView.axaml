@@ -292,7 +292,7 @@
             </Border>
           </Popup>
           <parts:BusyButton Name="RunButton" Grid.Column="6" Classes="cf" IsVisible="{Binding ShowsBarRun}" Classes.main="{Binding RunIsMain}" Classes.outlined="{Binding RunIsSecond}"
-                            IsBusy="{Binding IsBusy}" Command="{Binding RunCommand}" AutomationProperties.Name="{Binding RunName}">
+                            IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <parts:Icon Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"
                           IsVisible="{Binding RunShowsIcon}"/>
@@ -332,7 +332,7 @@
           <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" IsVisible="{Binding HasNoRuleOn}" Text="No rule is on."/>
         </StackPanel>
         <parts:BusyButton Name="BlockRunButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsBlockRun}"
-                          IsBusy="{Binding IsBusy}" Command="{Binding RunCommand}" AutomationProperties.Name="{Binding RunName}">
+                          IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
             <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>

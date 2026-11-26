@@ -64,6 +64,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(ShowsBlockRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
+    [NotifyCanExecuteChangedFor(nameof(RunFromButtonCommand))]
     public partial VerdictViewModel Verdict { get; set; }
 
     private int _fixedFindings;
@@ -97,6 +98,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunText), nameof(RunName), nameof(CanRun), nameof(RunShowsIcon), nameof(RunIsMain), nameof(RunIsSecond), nameof(ShowsEmptyBlock), nameof(ShowsBarRun), nameof(ShowsBlockRun))]
+    [NotifyCanExecuteChangedFor(nameof(RunFromButtonCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -791,7 +793,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return IsBusy || CanRun;
     }
 
-    [RelayCommand(CanExecute = nameof(CanUseRunButton), AllowConcurrentExecutions = true)]
+    [RelayCommand(CanExecute = nameof(CanUseRunButton))]
+    private void RunFromButton()
+    {
+        if(CanRun)
+            RunCommand.Execute(null);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunAsync()
     {
         if(_running || !CanRun)

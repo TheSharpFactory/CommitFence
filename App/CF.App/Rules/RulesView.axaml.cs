@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CF.App.Doctor;
 using CF.App.Parts;
+using CF.App.Review;
 using CF.App.Rules.Page;
 
 namespace CF.App.Rules;
@@ -270,6 +271,7 @@ internal sealed partial class RulesView : UserControl
         _model = DataContext as RulesViewModel;
         if(_model != null)
         {
+            _model.Clipboard = new TopLevelClipboard(this);
             _model.OpenFileRequested += OnOpenFileRequested;
             _model.OpenLineRequested += OnOpenLineRequested;
             _model.PropertyChanged += OnModelPropertyChanged;
@@ -297,12 +299,10 @@ internal sealed partial class RulesView : UserControl
         if(_model?.SetupConfirmation is not { } message)
             return;
 
-        var confirmation = _model.IsOnePane ? ListSetupConfirmation : BlockSetupConfirmation;
-        if(confirmation.IsEffectivelyVisible)
-        {
-            NewRuleButton.Focus(NavigationMethod.Tab);
+        NewRuleButton.Focus(NavigationMethod.Tab);
+        var confirmation = FindSetupMessage<TextBlock>(message);
+        if(confirmation != null)
             ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
-        }
     }
 
     private void AnnounceSetupError()
@@ -310,10 +310,15 @@ internal sealed partial class RulesView : UserControl
         if(_model?.SetupError is not { } message)
             return;
 
-        var error = _model.IsOnePane ? Rows.GetVisualDescendants().OfType<DoctorTextBlock>()
-            .FirstOrDefault(text => AutomationProperties.GetName(text) == message && text.IsEffectivelyVisible) : BlockSetupError;
-        if(error?.IsEffectivelyVisible == true)
+        var error = FindSetupMessage<DoctorTextBlock>(message);
+        if(error != null)
             ControlAutomationPeer.CreatePeerForElement(error).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
+    }
+
+    private T? FindSetupMessage<T>(string message) where T : Control
+    {
+        return this.GetVisualDescendants().OfType<T>()
+            .FirstOrDefault(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == message);
     }
 
     private async void OnOpenLineRequested(string path, int line)
@@ -416,7 +421,8 @@ internal sealed partial class RulesView : UserControl
         var onOpenFile = source is Button button && Avalonia.Automation.AutomationProperties.GetName(button) == "Open file";
         var setup = SetupLineButton();
         var onSetup = ReferenceEquals(source, setup);
-        if(!onOpenFile && !onSetup && !(shift && source is ListBoxItem))
+        var onCopy = source is Button { DataContext: CopyButtonViewModel };
+        if(!onOpenFile && !onSetup && !onCopy && !(shift && source is ListBoxItem))
             return;
 
         e.Handled = true;
@@ -428,8 +434,18 @@ internal sealed partial class RulesView : UserControl
             return;
         }
 
-        if(!onSetup || OpenFileButton()?.Focus(NavigationMethod.Tab) != true)
+        if(onSetup && (FocusCopyStarter() || OpenFileButton()?.Focus(NavigationMethod.Tab) == true))
+            return;
+
+        if(!onCopy || OpenFileButton()?.Focus(NavigationMethod.Tab) != true)
             Rows.FocusEntry(NavigationMethod.Tab);
+    }
+
+    private bool FocusCopyStarter()
+    {
+        var copy = Rows.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(button => button.IsEffectivelyVisible && button.DataContext is CopyButtonViewModel);
+        return copy?.Focus(NavigationMethod.Tab) == true;
     }
 
     /// <summary>

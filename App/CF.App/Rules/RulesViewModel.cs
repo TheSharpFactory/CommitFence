@@ -90,7 +90,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsPage), nameof(ShowsFilePage), nameof(ShowsList), nameof(ShowsNoRuleBlock))]
-    [NotifyPropertyChangedFor(nameof(ShowsListConfirmation), nameof(ShowsListSetupError))]
     public partial bool IsOnePane { get; set; }
 
     [ObservableProperty]
@@ -108,6 +107,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _setup = setup;
         _clock = clock;
         _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
+        CopyStarter = new CF.App.Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;
@@ -854,7 +854,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         NeedsSetup = MissingSettings();
         if(NeedsSetup || _definitions.Count > 0)
-            SetupConfirmation = null;
+            SetupWrittenAt = null;
 
         UpdateRows();
         UpdateCounts();
@@ -943,7 +943,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             yield break;
 
         var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule)).ToList();
-        if(NeedsSetup)
+        if(NeedsSetup || (_startedHere && _definitions.Count == 0 && SelectedFilter.Filter == RuleFilter.All && SearchText.Trim().Length == 0))
             yield return _setupNote;
         else if(shown.Count == 0 && SearchText.Trim().Length == 0)
             yield return new GroupNoteViewModel(EmptyGroupText(), SelectedFilter.Filter != RuleFilter.All);

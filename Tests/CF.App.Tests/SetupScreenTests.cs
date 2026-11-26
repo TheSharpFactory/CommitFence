@@ -3,7 +3,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using CF.App.Parts;
-using CF.App.Doctor;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Core.Services;
@@ -39,14 +38,53 @@ public sealed class SetupScreenTests
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
         Assert.Equal("No rules yet", rules.NoRuleHeading);
-        Assert.Equal("Wrote commitfence.json at the root of invoicing, 12:00.", rules.SetupConfirmation);
-        Assert.Single(host.FindAll<DoctorTextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
+        Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.SetupConfirmation);
+        Assert.Equal("today, 12:00", rules.SetupWrittenAt);
+        Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
+        Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Command == rules.OpenSettingsFileCommand));
         var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
         Assert.NotNull(newRule);
         Assert.True(host.HasFocusWithin(newRule));
         Assert.Equal(SetupService.StarterSettings, File.ReadAllText(Path.Combine(shell.RepositoryPath, "commitfence.json")));
         shell.Model.CurrentScreen = Screen.Review;
         Assert.Null(rules.SetupConfirmation);
+    }
+
+    [AvaloniaFact]
+    public async Task NewRuleIsFilledOnlyAfterTheSettingsFileExists()
+    {
+        using var shell = new ShellHost(settings: null, setup: new FakeSetupService());
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
+        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton")!;
+        Assert.Contains("outlined", newRule.Classes);
+        Assert.DoesNotContain("main", newRule.Classes);
+
+        await shell.Model.Rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Pump();
+        Assert.True(File.Exists(Path.Combine(shell.RepositoryPath, "commitfence.json")));
+        Assert.Contains("main", newRule.Classes);
+        Assert.DoesNotContain("outlined", newRule.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task FailedStartCopiesTheExactStarterFile()
+    {
+        var setup = new FakeSetupService { Start = _ => new SetupReport(["Could not write commitfence.json."], true) };
+        using var shell = new ShellHost(settings: null, setup: setup);
+        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
+        var clipboard = new FakeClipboard();
+        var rules = shell.Model.Rules;
+        rules.Clipboard = clipboard;
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Pump();
+
+        var copy = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Copy");
+        Assert.NotNull(copy);
+        Assert.True(copy.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        await rules.CopyStarter.CopyCommand.ExecutionTask!;
+        Assert.Equal(SetupService.StarterSettings, clipboard.Text);
+        rules.CopyStarter.EndCopied();
     }
 
     [AvaloniaFact]

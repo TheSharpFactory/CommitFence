@@ -19,39 +19,43 @@ internal sealed partial class RulesViewModel
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartSettingsCommand))]
-    [NotifyPropertyChangedFor(nameof(ShowsNoRuleBlock))]
+    [NotifyPropertyChangedFor(nameof(ShowsNoRuleBlock), nameof(ShowsSetup))]
     public partial bool NeedsSetup { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon))]
+    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(ShowsRetryIcon))]
     [NotifyCanExecuteChangedFor(nameof(StartSettingsCommand))]
     public partial bool IsStarting { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(SetupErrorParts), nameof(ShowsListSetupError))]
+    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(StartName), nameof(ShowsStartIcon), nameof(ShowsRetryIcon), nameof(SetupErrorParts), nameof(SetupState))]
     public partial string? SetupError { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SetupConfirmationParts), nameof(ShowsListConfirmation))]
-    public partial string? SetupConfirmation { get; private set; }
+    [NotifyPropertyChangedFor(nameof(SetupConfirmation), nameof(ShowsSetup), nameof(SetupState), nameof(SetupHeading), nameof(SetupReservedLine), nameof(SettingsLocation))]
+    public partial string? SetupWrittenAt { get; private set; }
 
-    public bool ShowsListConfirmation { get { return IsOnePane && SetupConfirmation != null; } }
+    public bool ShowsSetup { get { return NeedsSetup || SetupWrittenAt != null; } }
 
-    public bool ShowsListSetupError { get { return IsOnePane && SetupError != null; } }
+    public string? SetupConfirmation { get { return SetupWrittenAt == null ? null : "Started: commitfence.json is written, with no rules yet."; } }
 
-    public IReadOnlyList<DoctorTextPart>? SetupConfirmationParts
-    {
-        get { return SetupConfirmation == null ? null : SetupMessage.WithFileName(SetupConfirmation, _settingsName); }
-    }
+    public string SetupRepository { get { return _folder.Name; } }
+
+    public string SetupState { get { return SetupWrittenAt != null ? "Written" : SetupError != null ? "Not written" : "Not written yet"; } }
 
     public IReadOnlyList<DoctorTextPart>? SetupErrorParts
     {
         get { return SetupError == null ? null : SetupMessage.WithFileName(SetupError, _settingsName); }
     }
 
-    public string SetupHeading { get { return $"CommitFence is not set up in {_folder.Name}"; } }
+    public string SetupHeading { get { return SetupWrittenAt == null ? $"CommitFence is not set up in {_folder.Name}" : $"CommitFence is set up in {_folder.Name}"; } }
 
-    public string SettingsLocation { get { return $"new, at the root of {_folder.Name}"; } }
+    public string SetupReservedLine
+    {
+        get { return $"The team's rules are kept in commitfence.json at the root of {(SetupWrittenAt == null ? "the repository" : _folder.Name)}."; }
+    }
+
+    public string SettingsLocation { get { return $"{(SetupWrittenAt == null ? "new" : "written")}, at the root of {_folder.Name}"; } }
 
     public string StartLabel { get { return IsStarting ? "Starting" : SetupError != null ? "Try again" : "Start CommitFence here"; } }
 
@@ -59,7 +63,13 @@ internal sealed partial class RulesViewModel
 
     public bool ShowsStartIcon { get { return !IsStarting && SetupError == null; } }
 
+    public bool ShowsRetryIcon { get { return !IsStarting && SetupError != null; } }
+
     public IReadOnlyList<FileLineViewModel> StarterLines { get; } = MakeStarterLines();
+
+    public ITextClipboard? Clipboard { get; set; }
+
+    public CopyButtonViewModel CopyStarter { get; }
 
     private bool MissingSettings()
     {
@@ -74,7 +84,7 @@ internal sealed partial class RulesViewModel
     public void Left()
     {
         _setupVisit++;
-        SetupConfirmation = null;
+        SetupWrittenAt = null;
     }
 
     [RelayCommand(CanExecute = nameof(CanStartSettings), AllowConcurrentExecutions = true)]
@@ -85,7 +95,6 @@ internal sealed partial class RulesViewModel
 
         var visit = _setupVisit;
         IsStarting = true;
-        SetupError = null;
         try
         {
             var result = await Task.Run(() => _setup!.StartSettings(_folder.FolderPath));
@@ -95,12 +104,13 @@ internal sealed partial class RulesViewModel
                 return;
             }
 
+            SetupError = null;
             _startedHere = true;
             Reload();
             if(result.SettingsCreated && !NeedsSetup && _definitions.Count == 0 && visit == _setupVisit && _clock != null)
             {
                 var at = _clock.ToLocalTime(_clock.Now).ToString("HH:mm", CultureInfo.InvariantCulture);
-                SetupConfirmation = $"Wrote {_settingsName} at the root of {_folder.Name}, {at}.";
+                SetupWrittenAt = $"today, {at}";
             }
         }
         finally

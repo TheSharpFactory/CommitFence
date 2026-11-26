@@ -1577,7 +1577,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return groups.Count(group => group.Path != _noFileGroup);
     }
 
-    private static string FilesWithFindingsLine(IReadOnlyList<FileGroupViewModel> groups)
+    private static string FilesWithFindingsLine(List<FileGroupViewModel> groups)
     {
         var files = FilesOf(groups);
         var fileLine = files == 1 ? "1 file with findings" : $"{files} files with findings, most findings first";

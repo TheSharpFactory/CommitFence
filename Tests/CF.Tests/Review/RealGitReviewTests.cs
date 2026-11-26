@@ -85,6 +85,24 @@ public sealed class RealGitReviewTests
     }
 
     [Fact]
+    public void SettingsCommandsUseTheRepositoryRootFromASubfolder()
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("settings");
+        repository.Write("commitfence.json", ReviewSources.Settings(ReviewSources.Team010));
+        repository.Write("src/custom.json", ReviewSources.Settings());
+        var folder = Path.Combine(repository.Folder, "src");
+
+        Assert.Contains("TEAM010", sandbox.RunProgram(folder, "rules", "list").Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("TEAM010", sandbox.RunProgram(folder, "rules", "list", "--settings", "custom.json").Output, StringComparison.Ordinal);
+        Assert.Equal(0, sandbox.RunProgram(folder, "settings", "set", "strictness", "strict").ExitCode);
+        Assert.Contains("Strictness: Strict", sandbox.RunProgram(folder, "settings", "show").Output, StringComparison.Ordinal);
+        Assert.Equal(0, sandbox.RunProgram(folder, "structure", "set", "add-module", "Core").ExitCode);
+        Assert.Contains("Core", sandbox.RunProgram(folder, "structure", "show").Output, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(folder, "commitfence.json")));
+    }
+
+    [Fact]
     public void ReusingSnapshotRestoresTrackedContent()
     {
         using(var sandbox = new GitSandbox())

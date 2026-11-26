@@ -299,6 +299,12 @@ public sealed class GitCommandLine : IGit, IDoctorGit
             ?? ReadConfig(repository, $"branch.{branch}.remote");
     }
 
+    /// <inheritdoc />
+    public string? PushDefault(RepositoryLocation repository)
+    {
+        return ReadConfig(repository, "push.default");
+    }
+
     private string? ReadConfig(RepositoryLocation repository, string key)
     {
         var result = _git.Run(repository, new List<string> { "config", "--get", key });

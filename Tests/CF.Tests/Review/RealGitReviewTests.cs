@@ -133,10 +133,12 @@ public sealed class RealGitReviewTests
         Assert.Equal("backup", finder.Find(repository.Folder).Scope!.RemoteName);
 
         repository.Git("config", "--unset", "remote.pushDefault");
+        repository.Git("config", "push.default", "upstream");
         var upstream = finder.Find(repository.Folder);
         Assert.Equal("origin", upstream.Scope!.RemoteName);
         Assert.Equal("refs/heads/integration", Assert.Single(upstream.Scope.PushedRefs.Refs).RemoteRef);
 
+        repository.Git("config", "--unset", "push.default");
         repository.Git("branch", "topic", published);
         repository.Git("config", "branch.topic.pushRemote", "fork");
         var topic = finder.Find(repository.Folder, "refs/heads/topic");
@@ -145,6 +147,44 @@ public sealed class RealGitReviewTests
         Assert.Equal("refs/heads/topic", topicRef.LocalRef);
         Assert.Equal(published, topicRef.LocalObject);
         Assert.Equal("main", repository.Git("branch", "--show-current"));
+    }
+
+    [Theory]
+    [InlineData(null, false, "published")]
+    [InlineData("simple", false, "published")]
+    [InlineData("matching", false, "published")]
+    [InlineData("nothing", false, "published")]
+    [InlineData("current", true, "published")]
+    [InlineData("upstream", true, "tip")]
+    [InlineData("tracking", true, "tip")]
+    public void PushScopeFollowsPushDefaultForABranchThatFollowsAnotherName(string? pushDefault, bool pushes, string remoteObjectIs)
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("push-default");
+        repository.Write("src/Core.cs", _clean);
+        var published = repository.Commit("published");
+        repository.Write("src/Core.cs", _breach);
+        var tip = repository.Commit("outgoing");
+        repository.Git("config", "branch.main.remote", "origin");
+        repository.Git("config", "branch.main.merge", "refs/heads/integration");
+        repository.Git("update-ref", "refs/remotes/origin/integration", tip);
+        repository.Git("update-ref", "refs/remotes/origin/main", published);
+        if(pushDefault != null)
+            repository.Git("config", "push.default", pushDefault);
+        var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder)));
+
+        var answer = finder.Find(repository.Folder);
+
+        Assert.Equal(pushes, answer.HasPush);
+        if(!pushes)
+        {
+            Assert.Contains("refuse", answer.Reason, StringComparison.Ordinal);
+            return;
+        }
+
+        var pushed = Assert.Single(answer.Scope!.PushedRefs.Refs);
+        Assert.Equal(pushDefault is "current" ? "refs/heads/main" : "refs/heads/integration", pushed.RemoteRef);
+        Assert.Equal(remoteObjectIs == "tip" ? tip : published, pushed.RemoteObject);
     }
 
     [Theory]

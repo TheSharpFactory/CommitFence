@@ -23,8 +23,5 @@ public enum FileRuleState
     /// <summary>
     /// The language's tools do not understand the setting, so the file's line has no effect the product can state.
     /// </summary>
-    NotUnderstood,
-
-    /// <summary>CommitFence has no known analyzer for the diagnostic ID.</summary>
-    NotKnown
+    NotUnderstood
 }

@@ -460,6 +460,18 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public async Task NewNeverProposesAnIdThatExistsWhateverItsLength()
+    {
+        var settings = SettingsText.Four.Replace("TEAM004", "TEAM999999999999999", StringComparison.Ordinal).Replace("TEAM003", "TEAM1000000000000000", StringComparison.Ordinal);
+        using var host = new RulesHost(settings);
+        await host.Loaded;
+
+        host.Model.NewRule();
+
+        Assert.Equal("TEAM1000000000000001", host.Model.CurrentPage?.Id);
+    }
+
+    [AvaloniaFact]
     public async Task DuplicateKeepsANewRuleThatWasBegun()
     {
         using var host = new RulesHost();

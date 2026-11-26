@@ -180,16 +180,18 @@ public sealed class FileRulesTests
             // a section that matches no file, or no file of the repository, lists nothing; the later of two sections and of two lines wins, with its own line
             Assert.DoesNotContain("VB0001", result.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("ZZ1006", result.Output, StringComparison.Ordinal);
-            AssertLine(result.Output, "CA1000", isSdkAvailable ? "blocks" : "not known", $"line {LineOf("CA1000", 2)}");
-            AssertLine(result.Output, "ZZ1007", "not known", $"line {LineOf("ZZ1007", 2)}");
-            AssertLine(result.Output, "ZZ1005", "not known");
-            AssertLine(result.Output, "ca1050", isSdkAvailable ? "blocks" : "not known");
-            AssertLine(result.Output, "CA1052", isSdkAvailable ? "off" : "not known");
-            AssertLine(result.Output, "IDE0005", isSdkAvailable ? "warns" : "not known");
-            Assert.Contains(FileRule.UnknownIdReason, result.Output, StringComparison.Ordinal);
-            var unknown = fixture.Commands.Run("rules", "show", "ZZ1004");
-            Assert.Contains("not known. " + FileRule.UnknownIdReason, unknown.Output, StringComparison.Ordinal);
-            Assert.DoesNotContain("applied by the build", unknown.Output, StringComparison.Ordinal);
+            AssertLine(result.Output, "CA1000", "blocks", $"line {LineOf("CA1000", 2)}");
+            AssertLine(result.Output, "ZZ1007", "blocks", $"line {LineOf("ZZ1007", 2)}");
+            AssertLine(result.Output, "ZZ1005", "not set");
+            AssertLine(result.Output, "ca1050", "blocks");
+            AssertLine(result.Output, "CA1052", "off");
+            AssertLine(result.Output, "IDE0005", "warns");
+
+            // an ID with no SDK title keeps its effect and says that CommitFence has no description of it
+            Assert.Contains(FileRule.UndescribedIdNote, result.Output, StringComparison.Ordinal);
+            var undescribed = fixture.Commands.Run("rules", "show", "ZZ1004");
+            Assert.Contains("on, applied by the build", undescribed.Output, StringComparison.Ordinal);
+            Assert.Contains("note:     " + FileRule.UndescribedIdNote, undescribed.Output, StringComparison.Ordinal);
 
             // the title: the SDK's when there is one, else the comment after the setting, else the comment above it
             AssertLine(result.Output, "ZZ1002", "trailing title");
@@ -202,6 +204,24 @@ public sealed class FileRulesTests
             // a file of the same name in a sub-folder is not read, and the listing says so
             Assert.Contains("1 .editorconfig file in sub-folders is not read.", lines);
         }
+    }
+
+    [Theory]
+    [InlineData("CS0168", false)]
+    [InlineData("ZZ9999", true)]
+    [InlineData("CA1000", false)]
+    public void OnlyAnIdWithNoTitleThatTheBuildMayNotReportIsUndescribed(string id, bool undescribed)
+    {
+        using var sdk = new FakeSdk();
+        using var fixture = new RulesFixture(_settings, sdk.Runner(true));
+        fixture.Write(".editorconfig", $"[*.cs]\ndotnet_diagnostic.{id}.severity = error\n");
+        fixture.Write("src/x.cs", "class X { }\n");
+
+        var shown = fixture.Commands.Run("rules", "show", id);
+
+        Assert.Equal(ExitCode.Passed, shown.ExitCode);
+        Assert.Contains("on, applied by the build", shown.Output, StringComparison.Ordinal);
+        Assert.Equal(undescribed, shown.Output.Contains(FileRule.UndescribedIdNote, StringComparison.Ordinal));
     }
 
     [Fact]

@@ -71,6 +71,28 @@ public sealed class HookReviewTests
         Assert.Contains("x > 2", blocks[1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void FindingsOfDifferentTreesAreKeptWhenTheirSourceOrRuleDiffers()
+    {
+        using var harness = new ReviewHarness();
+        const string path = "src/Core.cs";
+        var withMessage = ReviewSources.Team010.Replace("\"title\":", "\"message\": \"Remove the braces\", \"title\":", StringComparison.Ordinal);
+        var otherTitle = withMessage.Replace("No braces", "Braces are not allowed", StringComparison.Ordinal);
+        var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
+        var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
+        harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(withMessage) });
+        harness.Fake.AddCommit("first", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(withMessage), [path] = firstSource }, "old");
+        harness.Fake.AddCommit("second", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(withMessage), [path] = secondSource }, "old");
+        harness.Fake.AddCommit("third", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(otherTitle), [path] = firstSource }, "old");
+        var input = PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal)
+            + "\n" + PushLine("third", "old").Replace("refs/heads/main", "refs/heads/other", StringComparison.Ordinal);
+
+        var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], input);
+
+        Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
+        Assert.Contains("3 of 3", outcome.Output, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("KnownUpToDate")]
     [InlineData("UnpublishedLocalCommits")]

@@ -53,7 +53,7 @@ public sealed class SettingsService : ISettingsService
         using var held = SettingsSaver.TakeLock(_settingsLock, path);
         var text = _file.ReadText(path);
         var settings = _file.Parse(text);
-        _saver.Save(path, text, new RuleSettings(settings.Requires, settings.Rules, settings.Structure, strictness));
+        _saver.Save(path, text, new RuleSettings(settings.Requires, settings.Rules, settings.Structure, strictness, settings.Schema));
         return strictness;
     }
 }

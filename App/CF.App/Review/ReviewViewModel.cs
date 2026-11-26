@@ -51,7 +51,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private ReviewState? _stagedState;
     private string _stagedTreeAtRun = string.Empty;
     private string _stagedBaseAtRun = string.Empty;
-    private string _headCommit = string.Empty;
+    private string _stagedCommit = string.Empty;
+    private string _folderCommit = string.Empty;
     private string _pushCommit = string.Empty;
     private ReviewResult? _result;
     private Dictionary<Finding, RuleInfo> _ruleInfos = new Dictionary<Finding, RuleInfo>();
@@ -66,7 +67,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(ShowsBlockRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
-    [NotifyCanExecuteChangedFor(nameof(RunFromButtonCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunFromButtonCommand), nameof(RunCommand))]
     public partial VerdictViewModel Verdict { get; set; }
 
     private int _fixedFindings;
@@ -700,7 +701,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         if(answer.NothingStaged)
         {
-            var content = answer.UnstagedCount == 0 ? "No file has changed since the last commit." : answer.UnstagedCount == 1 ? "1 file has changes that are not staged." : $"{answer.UnstagedCount} files have changes that are not staged.";
+            var none = answer.HasCommit ? "No file has changed since the last commit." : "No changes are staged for the first commit.";
+            var content = answer.UnstagedCount == 0 ? none : answer.UnstagedCount == 1 ? "1 file has changes that are not staged." : $"{answer.UnstagedCount} files have changes that are not staged.";
             return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, ready to review before you commit.", new List<CountPieceViewModel>(), new List<FactViewModel>())
             {
                 LeadCode = "git add",
@@ -1116,8 +1118,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         try
         {
+            var head = isFolder ? _review.FindStaged(_folder.FolderPath) : null;
             var result = _review.ReviewChanges(_folder.FolderPath, scope, null);
-            return new Ran(answer, result, null, RulesBehind(result)) { Staged = isFolder ? _review.FindStaged(_folder.FolderPath) : null };
+            return new Ran(answer, result, null, RulesBehind(result)) { Staged = head == null ? null : HeadOfReview(head, result.TreeReviewed) };
         }
         catch(SettingsException exception)
         {
@@ -1136,7 +1139,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         try
         {
             var result = _review.ReviewChanges(_folder.FolderPath, ReviewScope.ForStaged().WithSource(ReviewSource.App), null);
-            return new Ran(null, result, null, RulesBehind(result)) { Staged = staged };
+            return new Ran(null, result, null, RulesBehind(result)) { Staged = HeadOfReview(staged, result.BaseTreeReviewed) };
         }
         catch(SettingsException exception)
         {
@@ -1147,6 +1150,19 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             return new Ran(null, null, exception.Message, new Dictionary<Finding, RuleInfo>());
         }
+    }
+
+    /// <summary>
+    /// The answer that names the commit a review was of. It is read just before the review; when the review read another tree as the
+    /// last commit's, the last commit changed in between, so it is read once more to name the one the review used.
+    /// </summary>
+    private StagedAnswer HeadOfReview(StagedAnswer before, string reviewedTree)
+    {
+        if(reviewedTree.Length == 0 || before.Reason.Length > 0 || before.BaseTree == reviewedTree)
+            return before;
+
+        var after = _review.FindStaged(_folder.FolderPath);
+        return after.Reason.Length == 0 && after.BaseTree == reviewedTree ? after : before;
     }
 
     private static Dictionary<Finding, RuleInfo> RulesBehind(ReviewResult result)
@@ -1224,7 +1240,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _ruleInfos = rules;
         _stagedTreeAtRun = result.TreeReviewed;
         _stagedBaseAtRun = result.BaseTreeReviewed;
-        _headCommit = staged?.HeadCommit ?? string.Empty;
+        _stagedCommit = staged?.HeadCommit ?? string.Empty;
         StagedChanged = false;
         _startsOpen = result.Findings.Count <= _startOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Staged);
@@ -1249,8 +1265,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var commit = kind switch
         {
             ReviewKind.Push => _pushCommit,
-            ReviewKind.Folder => _headCommit,
-            ReviewKind.Staged => _headCommit,
+            ReviewKind.Folder => _folderCommit,
+            ReviewKind.Staged => _stagedCommit,
             _ => string.Empty
         };
 
@@ -1266,7 +1282,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         _result = result;
         _ruleInfos = rules;
-        _headCommit = staged?.HeadCommit ?? string.Empty;
+        _folderCommit = staged?.HeadCommit ?? string.Empty;
         _resultTarget = target;
         _resultLabel = LabelOf(target);
         if(target.Length > 0)
@@ -1606,7 +1622,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var findings = result.Findings;
         var block = findings.Count(finding => finding.Severity == Severity.Block);
         var warn = findings.Count - block;
-        var facts = Facts(result, filesShown, null, _clock.Now, ReviewKind.Staged, _headCommit);
+        var facts = Facts(result, filesShown, null, _clock.Now, ReviewKind.Staged, _stagedCommit);
         var unstaged = staged?.StagedFileHasUnstagedChanges ?? false;
         var unstagedLine = UnstagedLine(staged?.UnstagedCount ?? 0);
         var counts = new List<CountPieceViewModel>();

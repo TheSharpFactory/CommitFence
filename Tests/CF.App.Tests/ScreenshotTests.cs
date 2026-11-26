@@ -39,7 +39,7 @@ public sealed class ScreenshotTests
         Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("outlined")
             && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here"));
         host.Save(folder, $"rules-start-{theme}-1440.png");
-        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is read-only, so nothing was written. Make the folder writable, then try again."], true);
+        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is read-only. Make the folder writable, then try again."], true);
         var rules = shell.Model.Rules;
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Save(folder, $"rules-startfail-{theme}-1440.png");

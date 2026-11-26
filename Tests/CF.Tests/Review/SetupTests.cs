@@ -189,6 +189,36 @@ public sealed class SetupTests
         Assert.Empty(Directory.GetFileSystemEntries(harness.RepositoryFolder));
     }
 
+    [Fact]
+    public void AReadOnlyHookKeepsItsContentsAndNamesThePreviewedLine()
+    {
+        using var harness = new ReviewHarness();
+        var root = harness.RepositoryFolder;
+        var git = new DoctorGitStub(root);
+        var target = git.FindHook(git.Repository, "pre-push");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        const string original = "#!/bin/sh\n# Run a check\n\necho test\n";
+        File.WriteAllText(target, original);
+        var attributes = File.GetAttributes(target);
+        File.SetAttributes(target, attributes | FileAttributes.ReadOnly);
+        try
+        {
+            var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, new DoctorMachineStub("commitfence"), git);
+            var addition = Assert.IsType<HookAddition>(new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context).Fix?.Addition);
+            var result = Service(harness, null).AddHookLine(root, addition);
+
+            Assert.Equal(4, addition.After.Line);
+            Assert.True(result.Failed);
+            Assert.Contains("so nothing was changed", result.Lines[0], StringComparison.Ordinal);
+            Assert.Contains("add it by hand as line 4", result.Lines[0], StringComparison.Ordinal);
+            Assert.Equal(original, File.ReadAllText(target));
+        }
+        finally
+        {
+            File.SetAttributes(target, attributes);
+        }
+    }
+
     private static SetupService Service(ReviewHarness harness, string? hooksFolder)
     {
         return new SetupService(new RecordingGitSettings(), new RecordingUserPath(), harness.Fake, new SystemFileSystem(),

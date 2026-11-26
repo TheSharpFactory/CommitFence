@@ -170,7 +170,7 @@ public sealed class SetupService : ISetupService
         {
             var reason = exception is UnauthorizedAccessException ? "the folder is read-only" : DoctorCheck.Message(exception).TrimEnd('.');
             var next = exception is UnauthorizedAccessException ? "Make the folder writable, then try again." : "Correct the problem, then try again.";
-            return new SetupReport([$"Could not write {_settingsFile}: {reason}, so nothing was written. {next}"], true);
+            return new SetupReport([$"Could not write {_settingsFile}: {reason}. {next}"], true);
         }
     }
 
@@ -202,7 +202,7 @@ public sealed class SetupService : ISetupService
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
             var next = exception is UnauthorizedAccessException
                 ? $"Make it writable and try again, or copy the line and add it by hand as line {addition.After.Line}."
-                : "Check again for the current script, then retry or copy the line and add it by hand.";
+                : $"Check again to confirm the insertion point, then retry or copy the line and add it by hand as line {addition.After.Line}.";
             return new SetupReport([$"Could not write {shown}: {reason}, so nothing was changed. {next}"], true);
         }
     }

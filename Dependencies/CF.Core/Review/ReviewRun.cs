@@ -13,6 +13,7 @@ namespace CF.Core.Review;
 internal sealed class ReviewRun
 {
     private readonly List<Finding> _findings = new List<Finding>();
+    private readonly Dictionary<Finding, string> _findingTrees = new Dictionary<Finding, string>();
     private readonly List<Finding> _pending = new List<Finding>();
     private readonly List<ExemptedFinding> _exempted = new List<ExemptedFinding>();
     private readonly ExemptionFilter _exemptions = new ExemptionFilter();
@@ -23,6 +24,8 @@ internal sealed class ReviewRun
     private bool _uncommittedWork;
 
     public bool RanBuild { get; set; }
+
+    public string? Tree { get; set; }
 
     private readonly Dictionary<string, string> _sources = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
@@ -106,9 +109,23 @@ internal sealed class ReviewRun
         var judged = effect == finding.Severity ? finding : finding.WithSeverity(effect.Value);
         var key = KeyOf(finding);
         if(_findingPositions.TryAdd(key, _findings.Count))
+        {
             _findings.Add(judged);
+            RememberTree(judged);
+        }
         else if(judged.Severity == Severity.Block && _findings[_findingPositions[key]].Severity == Severity.Warn)
-            _findings[_findingPositions[key]] = judged;
+        {
+            var position = _findingPositions[key];
+            _findingTrees.Remove(_findings[position]);
+            _findings[position] = judged;
+            RememberTree(judged);
+        }
+    }
+
+    private void RememberTree(Finding finding)
+    {
+        if(Tree != null && finding.Source == FindingSource.EditorConfig)
+            _findingTrees[finding] = Tree;
     }
 
     private static Severity? StrictnessEffect(Finding finding, Strictness strictness)
@@ -176,7 +193,7 @@ internal sealed class ReviewRun
         _advice.Add(sentence);
     }
 
-    public ReviewResult ToResult(TimeSpan duration, StructureJudgment? judgment = null)
+    public ReviewResult ToResult(TimeSpan duration, StructureJudgment? judgment = null, RepositoryLocation? repository = null)
     {
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
@@ -185,7 +202,9 @@ internal sealed class ReviewRun
         {
             StructureJudgment = judgment,
             LeavesOutUncommittedWork = _uncommittedWork,
-            ExemptedFindings = _exempted
+            ExemptedFindings = _exempted,
+            Repository = repository,
+            FindingTrees = _findingTrees
         };
     }
 

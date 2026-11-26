@@ -42,6 +42,16 @@ internal sealed class FolderSnapshots : ISnapshotStore
         _folders[tree] = folder;
     }
 
+    public SnapshotChanges ReadChanges(RepositoryLocation repository)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IReadOnlyList<string> ReadUntrackedFiles(RepositoryLocation repository)
+    {
+        throw new NotSupportedException();
+    }
+
     public string MoveTo(RepositoryLocation repository, string tree)
     {
         Moves.Add(tree);

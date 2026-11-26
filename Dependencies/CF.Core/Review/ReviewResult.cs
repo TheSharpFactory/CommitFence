@@ -53,6 +53,17 @@ public sealed class ReviewResult
     /// </summary>
     public IReadOnlyList<Finding> Findings { get; }
 
+    /// <summary>The repository of the reviewed trees, when the review used git.</summary>
+    public RepositoryLocation? Repository { get; internal init; }
+
+    internal IReadOnlyDictionary<Finding, string> FindingTrees { get; init; } = new Dictionary<Finding, string>();
+
+    /// <summary>The tree a finding was produced from, if it has one.</summary>
+    public string? TreeOf(Finding finding)
+    {
+        return FindingTrees.GetValueOrDefault(finding);
+    }
+
     /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>
     public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = [];
 

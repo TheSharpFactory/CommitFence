@@ -35,6 +35,16 @@ internal sealed class FakeSnapshots : ISnapshotStore
         }
     }
 
+    public SnapshotChanges ReadChanges(RepositoryLocation repository)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IReadOnlyList<string> ReadUntrackedFiles(RepositoryLocation repository)
+    {
+        throw new NotSupportedException();
+    }
+
     public string MoveTo(RepositoryLocation repository, string tree)
     {
         var files = _git.FilesOf(tree);

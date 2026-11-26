@@ -42,6 +42,28 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     }
 
     /// <inheritdoc />
+    public SnapshotChanges ReadChanges(RepositoryLocation repository)
+    {
+        var environment = SnapshotEnvironment(repository);
+        var files = _git.RunChecked(repository, WithSettings(["diff-files", "--no-ext-diff", "--name-only", "-z"]), environment, null);
+        var patch = _git.RunChecked(repository, WithSettings(["diff-files", "--patch", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=3", "--text"]), environment, null);
+        return new SnapshotChanges(files.Split('\0', StringSplitOptions.RemoveEmptyEntries), patch);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> ReadUntrackedFiles(RepositoryLocation repository)
+    {
+        var listed = _git.RunChecked(repository, WithSettings(["ls-files", "--others", "-z"]), SnapshotEnvironment(repository), null);
+        return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private Dictionary<string, string?> SnapshotEnvironment(RepositoryLocation repository)
+    {
+        var folder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
+        return CreateEnvironment(Path.Combine(folder, "tree"), Path.Combine(folder, "index"));
+    }
+
+    /// <inheritdoc />
     public PrivateCopyStatus Inspect(RepositoryLocation repository)
     {
         var folder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
@@ -155,7 +177,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         if(changed.Length == 0)
             return;
 
-        _git.RunChecked(repository, WithSettings(new List<string> { "checkout-index", "--force", "-z", "--stdin" }), environment, changed);
+        _git.RunChecked(repository, WithSettings(new List<string> { "checkout-index", "--force", "--index", "-z", "--stdin" }), environment, changed);
     }
 
     private static Dictionary<string, string?> CreateEnvironment(string treeFolder, string indexPath)

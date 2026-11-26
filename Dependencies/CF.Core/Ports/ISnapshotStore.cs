@@ -11,4 +11,10 @@ public interface ISnapshotStore
     /// changed. Throws <see cref="GitException" /> when it cannot be done.
     /// </summary>
     string MoveTo(RepositoryLocation repository, string tree);
+
+    /// <summary>Reads the tracked changes in the private copy as paths and a unified diff.</summary>
+    SnapshotChanges ReadChanges(RepositoryLocation repository);
+
+    /// <summary>Lists files outside the private copy's index, including build outputs.</summary>
+    IReadOnlyList<string> ReadUntrackedFiles(RepositoryLocation repository);
 }

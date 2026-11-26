@@ -181,7 +181,7 @@ public sealed class ReviewStagedTests
         File.WriteAllText(path, "class Other\n{\n}\n");
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it exactly once, so the file opens at the top.", finding.CopyNote);
+        Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.CopyNote);
         Assert.Equal("Open the file", finding.OpenSourceText);
         Assert.True(finding.CanOpenSource);
         Assert.False(finding.HasTwoNumbers);
@@ -332,6 +332,40 @@ public sealed class ReviewStagedTests
         File.WriteAllText(path, "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n\n    void Refund()\n    {\n        Send();\n    }\n}\n");
         finding.OpenSourceCommand.Execute(null);
         Assert.Equal((path, 1), opened[^1]);
-        Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it exactly once, so the file opens at the top.", finding.CopyNote);
+        Assert.Equal("Found more than once on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code is found in it more than once, so the file opens at the top.", finding.CopyNote);
+        Assert.Equal("Open the file", finding.OpenSourceText);
+    }
+
+    [Fact]
+    public void TheCopyOnDiskIsTrulyTaggedSameMovedNotFoundSeveralGoneOrNotCompared()
+    {
+        using var folder = new TestFolder();
+        var path = Path.Combine(folder.Path, "Gateway.cs");
+        const string reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
+
+        // an edit elsewhere in the file leaves the code on its line: it is the same code
+        File.WriteAllText(path, reviewed + "// a note at the end\n");
+        Assert.Equal(SourceCopyState.Same, SourceCopy.Compare(reviewed, path, 5).State);
+
+        // lines above push it down: it moved
+        File.WriteAllText(path, "// one\n" + reviewed);
+        var moved = SourceCopy.Compare(reviewed, path, 5);
+        Assert.Equal((SourceCopyState.Found, 6), (moved.State, moved.Line));
+
+        // it is not there, or it is there twice
+        File.WriteAllText(path, "class Other\n{\n}\n");
+        Assert.Equal(SourceCopyState.Lost, SourceCopy.Compare(reviewed, path, 5).State);
+        File.WriteAllText(path, reviewed + reviewed);
+        Assert.Equal(SourceCopyState.Ambiguous, SourceCopy.Compare(reviewed, path, 5).State);
+
+        // no reviewed text: not compared, and it says why, while a file that is not there is gone
+        var unread = SourceCopy.Compare(null, path, 5);
+        Assert.Equal((SourceCopyState.NotCompared, SourceCopy.ReviewedCopyMissing), (unread.State, unread.Reason));
+        Assert.Equal(SourceCopyState.Gone, SourceCopy.Compare(reviewed, Path.Combine(folder.Path, "None.cs"), 5).State);
+
+        // a folder where the file should be cannot be read, which is not the same as gone
+        var blocked = SourceCopy.Compare(reviewed, folder.Path, 5);
+        Assert.Equal(SourceCopyState.NotCompared, blocked.State);
+        Assert.False(string.IsNullOrWhiteSpace(blocked.Reason));
     }
 }

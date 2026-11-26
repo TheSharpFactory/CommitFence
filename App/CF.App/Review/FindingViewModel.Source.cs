@@ -54,7 +54,7 @@ internal sealed partial class FindingViewModel
 
     private bool OpensAtTop
     {
-        get { return CopyState is SourceCopyState.Lost or SourceCopyState.NotCompared; }
+        get { return CopyState is SourceCopyState.Lost or SourceCopyState.Ambiguous or SourceCopyState.NotCompared; }
     }
 
     public string OpenSourceText
@@ -102,7 +102,7 @@ internal sealed partial class FindingViewModel
             return CopyState switch
             {
                 SourceCopyState.Found => $"Open {name} at line {OpenLineNumber}, where this code is now",
-                SourceCopyState.Lost or SourceCopyState.NotCompared => $"Open {name} at its top in {EditorName}",
+                SourceCopyState.Lost or SourceCopyState.Ambiguous or SourceCopyState.NotCompared => $"Open {name} at its top in {EditorName}",
                 SourceCopyState.Same or SourceCopyState.Gone => $"Open {name} at line {OpenLineNumber} in {EditorName}",
                 _ => $"Open {name} at line {OpenLineNumber} in {EditorName}"
             };
@@ -121,6 +121,7 @@ internal sealed partial class FindingViewModel
                 SourceCopyState.Same => "Same as on disk",
                 SourceCopyState.Found => $"Moved to line {OpenLineNumber}",
                 SourceCopyState.Lost => "Not found on disk",
+                SourceCopyState.Ambiguous => "Found more than once on disk",
                 SourceCopyState.Gone => "Not on disk",
                 SourceCopyState.NotCompared => "Not compared",
                 _ => "Not compared"
@@ -217,11 +218,18 @@ internal sealed partial class FindingViewModel
         return CopyState switch
         {
             SourceCopyState.Found => $" Your copy on disk {changed}.",
-            SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it exactly once, so the file opens at the top.",
-            SourceCopyState.NotCompared => " Your copy on disk could not be read, so it was not compared.",
+            SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it, so the file opens at the top.",
+            SourceCopyState.Ambiguous => $" Your copy on disk {changed}, and this code is found in it more than once, so the file opens at the top.",
+            SourceCopyState.NotCompared => $" Your copy on disk was not compared: {NotComparedReason()}.",
             SourceCopyState.Same or SourceCopyState.Gone => string.Empty,
             _ => string.Empty
         };
+    }
+
+    private string NotComparedReason()
+    {
+        var reason = (_copy?.Reason ?? SourceCopy.ReviewedCopyMissing).Trim().TrimEnd('.');
+        return reason.Length == 0 ? SourceCopy.ReviewedCopyMissing : reason;
     }
 
     private string WhenGone()

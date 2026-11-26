@@ -28,5 +28,6 @@
         <review:CopyButton Grid.Column="1" VerticalAlignment="Top" IsCompact="True" DataContext="{Binding Copy}"/>
       </Grid>
     </Border>
+    <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="It commits only this file."/>
   </StackPanel>
 </UserControl>

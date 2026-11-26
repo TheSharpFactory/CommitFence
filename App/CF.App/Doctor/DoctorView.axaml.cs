@@ -16,6 +16,7 @@ namespace CF.App.Doctor;
 internal sealed partial class DoctorView : UserControl
 {
     private const double _paneGap = 40;
+    private const string _addingStatus = "Adding";
 
     private DoctorViewModel? _model;
     private (Button Button, DoctorCheckViewModel? Check, DoctorActionViewModel? Action)? _focusBeforeCheck;
@@ -38,7 +39,7 @@ internal sealed partial class DoctorView : UserControl
             _model.ChecksFinished -= OnChecksFinished;
             _model.ChecksStarting -= OnChecksStarting;
             _model.HookAdded -= OnHookAdded;
-            _model.HookWriteFinished -= OnHookWriteFinished;
+            _model.HookWriteFinished -= AnnounceHookStatus;
         }
 
         _focusBeforeCheck = null;
@@ -52,7 +53,7 @@ internal sealed partial class DoctorView : UserControl
             _model.ChecksFinished += OnChecksFinished;
             _model.ChecksStarting += OnChecksStarting;
             _model.HookAdded += OnHookAdded;
-            _model.HookWriteFinished += OnHookWriteFinished;
+            _model.HookWriteFinished += AnnounceHookStatus;
             _model.Clipboard = new TopLevelClipboard(this);
         }
 
@@ -65,6 +66,13 @@ internal sealed partial class DoctorView : UserControl
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         Fit();
+        if(e.PropertyName != nameof(DoctorViewModel.IsAdding))
+            return;
+
+        if(_model?.IsAdding == true)
+            AnnounceHookStatus(_addingStatus);
+        else if(AutomationProperties.GetName(GroupList) == _addingStatus)
+            GroupList.ClearValue(AutomationProperties.NameProperty);
     }
 
     private void Fit()
@@ -110,7 +118,7 @@ internal sealed partial class DoctorView : UserControl
             CheckAgainButton.Focus(NavigationMethod.Tab);
     }
 
-    private void OnHookWriteFinished(string message)
+    private void AnnounceHookStatus(string message)
     {
         if(!GroupList.IsEffectivelyVisible)
             return;

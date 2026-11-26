@@ -420,6 +420,8 @@ public sealed class SetupScreenTests
 
         Assert.True(row.CanAdd);
         Assert.Equal("After adding, 3 lines, line 2 added", row.PreviewName);
+        var open = row.Actions.Single(action => action.IsOpen).OpenCommand;
+        Assert.True(open.CanExecute(null));
         var adding = row.AddCommand.ExecuteAsync(null);
         try
         {
@@ -427,7 +429,7 @@ public sealed class SetupScreenTests
             Assert.False(doctor.AgainCommand.CanExecute(null));
             var copy = row.Actions.Single(action => action.IsCopy).Copy!;
             Assert.False(copy.CopyCommand.CanExecute(null));
-            Assert.True(row.Actions.Single(action => action.IsOpen).OpenCommand.CanExecute(null));
+            Assert.False(open.CanExecute(null));
             doctor.AgainCommand.Execute(null);
             await doctor.CheckAsync();
             await row.AddCommand.ExecuteAsync(null);
@@ -444,6 +446,7 @@ public sealed class SetupScreenTests
         Assert.Equal(2, shell.Doctor.Folders.Count);
         Assert.True(doctor.IsReady);
         Assert.True(doctor.AgainCommand.CanExecute(null));
+        Assert.True(open.CanExecute(null));
         Assert.Contains(doctor.Groups[0].Checks[0].Found, part => part.Text.Contains("CommitFence added it at", StringComparison.Ordinal));
         Assert.Contains(".husky/pre-push", Assert.Single(announcements), StringComparison.Ordinal);
     }

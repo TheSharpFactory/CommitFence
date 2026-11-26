@@ -67,6 +67,8 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         {
             if(action.Copy is { } copy)
                 copy.IsAvailable = !value;
+            else if(action.Kind == DoctorActionKind.OpenFile)
+                action.IsAvailable = !value;
         }
     }
 

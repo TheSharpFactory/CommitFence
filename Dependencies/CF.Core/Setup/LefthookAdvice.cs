@@ -38,7 +38,8 @@ internal static partial class LefthookAdvice
     }
 
     public static DoctorText MergeHint { get; } = new DoctorText("If ", CodeText(FileName), " already has ", CodeText("pre-push:"),
-        ", add ", CodeText("commitfence:"), " under its ", CodeText("commands:"), ". Only one of its commands can have ", CodeText("use_stdin"), ".");
+        " and ", CodeText("commands:"), ", paste only the ", CodeText("commitfence:"), " lines under ", CodeText("commands:"),
+        ". Only one of its commands can have ", CodeText("use_stdin"), ".");
 
     // Recognise the entry we offer, including when pasted next to another command. Doctor reads configuration and
     // never runs a repository hook. Leave more elaborate configurations to lefthook to interpret.

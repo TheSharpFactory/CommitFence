@@ -56,9 +56,14 @@ internal sealed partial class DoctorActionViewModel : ObservableObject
         get { return Copy == null; }
     }
 
-    [RelayCommand]
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
+    public partial bool IsAvailable { get; set; } = true;
+
+    [RelayCommand(CanExecute = nameof(IsAvailable))]
     private void Open()
     {
-        _open(_action);
+        if(IsAvailable)
+            _open(_action);
     }
 }

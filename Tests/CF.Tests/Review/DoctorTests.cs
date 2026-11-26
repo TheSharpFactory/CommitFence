@@ -98,7 +98,11 @@ public sealed class DoctorTests
         var beforePush = "pre-push:\n  commands:\n    commitfence:\n      run: '"
             + HookLine.PrePush.Replace("\"$@\"", "\"{1}\" \"{2}\"", StringComparison.Ordinal) + "'\n      use_stdin: true";
         Assert.Equal(beforePush, entry);
+        Assert.DoesNotContain('+', entry);
+        Assert.All(entry, character => Assert.True(char.IsAscii(character)));
         Assert.Equal("Entry to merge into lefthook.yml", fix.EntryHeading!.ToString());
+        Assert.StartsWith("If lefthook.yml already has pre-push: and commands:, paste only the commitfence: lines under commands:.",
+            fix.EntryHint!.ToString(), StringComparison.Ordinal);
         var open = Assert.Single(fix.Actions, action => action.Kind != DoctorActionKind.CopyText);
         Assert.Equal(preCommit ? DoctorActionKind.OpenFile : DoctorActionKind.OpenFolder, open.Kind);
         Assert.Equal(preCommit ? "Open lefthook.yml" : "Open the repository folder", open.Label);

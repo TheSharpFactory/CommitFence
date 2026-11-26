@@ -12,6 +12,9 @@
        checks in groups, each a row with its mark, and, beside them from 1304 wide (after them in one pane), the panel "This machine".
        A check that fails is open after checking: its fix, the lines of the file it is about, and its buttons. -->
   <UserControl.Styles>
+    <Style Selector="Button.cf.quiet:disabled">
+      <Setter Property="Background" Value="{DynamicResource hover}"/>
+    </Style>
     <Style Selector="Border.checkrow.failed">
       <Setter Property="Background" Value="{DynamicResource well}"/>
       <Setter Property="CornerRadius" Value="12"/>

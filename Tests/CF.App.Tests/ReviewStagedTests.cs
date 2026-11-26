@@ -75,6 +75,13 @@ public sealed class ReviewStagedTests
         model.SelectedChoice = model.Choices[1];
         await model.RefreshAsync();
         Assert.Equal("No file has changed since the last commit.", model.Verdict.ContentLine);
+
+        // a staged review that could not finish says so, also when it found something
+        using var unfinished = new ReviewHost();
+        unfinished.Review.Result = _ => Samples.Result(ReviewOutcome.Incomplete, [Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Warn)], [Samples.Reviewed("src/a.cs")]);
+        unfinished.Model.SelectedChoice = unfinished.Model.Choices[1];
+        await unfinished.RunAsync();
+        Assert.Equal(VerdictKind.Incomplete, unfinished.Model.Verdict.Kind);
     }
 
     [AvaloniaFact]

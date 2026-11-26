@@ -1563,7 +1563,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var facts = Facts(result, filesShown, null, _clock.Now, ReviewKind.Staged, staged?.HasCommit ?? true);
         var unstaged = staged?.StagedFileHasUnstagedChanges ?? false;
         var counts = new List<CountPieceViewModel>();
-        if(result.Outcome == ReviewOutcome.Incomplete && findings.Count == 0)
+        if(result.Outcome == ReviewOutcome.Incomplete)
         {
             counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
             return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = _unstagedLine };

@@ -14,7 +14,9 @@ namespace CF.Tests.Rules.Support;
 /// <remarks>
 /// The schema says what the settings reader accepts. What only the reader can judge stays out of it: a rule id used
 /// twice, a key given twice, a direction that names a module the file does not define, a range whose lower end is above
-/// its upper end, and a number that does not fit in 64 bits.
+/// its upper end, and a whole number written with a fraction or an exponent (1.0, 1e0), which the reader refuses and a
+/// schema cannot tell from 1. Texts that hold only a character on which the reader and an editor's regular expressions
+/// disagree about white space (U+0085, U+FEFF) are judged differently too. CommitFence itself is the last word.
 /// </remarks>
 internal static class SettingsSchemaGenerator
 {
@@ -22,7 +24,9 @@ internal static class SettingsSchemaGenerator
 
     private const string _nonEmpty = "\\S";
     private const string _selectorPattern = "^(namespace|project|folder):[\\s\\S]+$";
-    private const string _directionPattern = "^\\s*(?:(?!->)[\\s\\S])*\\S\\s*->\\s*\\S(?:(?!->)[\\s\\S])*$";
+    private const string _directionPattern = "^(?!\\s*([\\s\\S]*?\\S)\\s*->\\s*\\1\\s*$)(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*->(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*$";
+    private const long _smallestInteger = long.MinValue;
+    private const long _largestInteger = long.MaxValue;
     private const string _versionPattern = "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$";
 
     private static readonly JsonSerializerOptions _writeOptions = new JsonSerializerOptions
@@ -40,6 +44,7 @@ internal static class SettingsSchemaGenerator
         {
             ["rule"] = RuleDefinition(languageId, catalog),
             ["structure"] = StructureDefinition(),
+            ["noNulls"] = NoNulls(),
             ["integerCondition"] = IntegerCondition(),
             ["booleanCondition"] = BooleanCondition(),
             ["textCondition"] = TextCondition(null)
@@ -313,7 +318,7 @@ internal static class SettingsSchemaGenerator
 
     private static JsonObject Integer()
     {
-        return new JsonObject { ["type"] = "integer" };
+        return new JsonObject { ["type"] = "integer", ["minimum"] = _smallestInteger, ["maximum"] = _largestInteger };
     }
 
     private static JsonObject Text(IReadOnlyList<string>? allowed)
@@ -387,7 +392,17 @@ internal static class SettingsSchemaGenerator
 
     private static JsonObject RuleObjects(string description)
     {
-        return new JsonObject { ["type"] = "array", ["description"] = description, ["items"] = new JsonObject { ["type"] = "object" } };
+        var item = new JsonObject { ["type"] = "object", ["additionalProperties"] = Reference("noNulls") };
+        return new JsonObject { ["type"] = "array", ["description"] = description, ["items"] = item };
+    }
+
+    /// <summary>Any JSON value except null, at any depth: the reader refuses a null wherever it stands.</summary>
+    private static JsonObject NoNulls()
+    {
+        var scalar = new JsonObject { ["type"] = new JsonArray("string", "number", "boolean") };
+        var list = new JsonObject { ["type"] = "array", ["items"] = Reference("noNulls") };
+        var map = new JsonObject { ["type"] = "object", ["additionalProperties"] = Reference("noNulls") };
+        return new JsonObject { ["description"] = "Any value except null.", ["anyOf"] = new JsonArray(scalar, list, map) };
     }
 
     private static JsonObject ConditionsKey(string description)

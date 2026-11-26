@@ -163,7 +163,9 @@ An editor can complete and check `commitfence.json` as you type it: its JSON Sch
 `https://commitfence.com/schema/commitfence.schema.json`. In VS Code, add this to your user or workspace settings:
 `"json.schemas": [ { "fileMatch": [ "commitfence.json" ], "url": "https://commitfence.com/schema/commitfence.schema.json" } ]`.
 Or put `"$schema": "https://commitfence.com/schema/commitfence.schema.json"` first in the file, which needs CommitFence
-1.0.0.7 or newer on every machine that reads it.
+1.0.0.7 or newer on every machine that reads it. The schema is a guide for the editor, and CommitFence itself is the
+last word: it also refuses a whole number written as `1.0`, and a text made only of an unusual space character
+(U+0085, U+FEFF), which a schema cannot tell apart.
 
 ## Good to know
 

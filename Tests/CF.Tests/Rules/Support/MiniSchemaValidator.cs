@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -7,6 +9,11 @@ namespace CF.Tests.Rules.Support;
 /// Judges a JSON text against a schema, for the keywords the generated settings schema uses and no others: a keyword
 /// it does not know stops the test, so that the schema cannot use one that the check silently skips.
 /// </summary>
+/// <remarks>
+/// Values are compared as JSON values, not as spelled: an escaped text equals the same text written plainly, and a number
+/// is a whole number when its value is, as in the draft. Patterns run with the ECMAScript option, as an editor's do, and
+/// a $ matches only at the very end of the text.
+/// </remarks>
 internal sealed class MiniSchemaValidator
 {
     private static readonly HashSet<string> _annotations = new HashSet<string>(["$schema", "$id", "$defs", "title", "description", "enumDescriptions", "then"], StringComparer.Ordinal);
@@ -39,11 +46,11 @@ internal sealed class MiniSchemaValidator
             case "type":
                 return TypeHolds(argument, value);
             case "enum":
-                return argument.EnumerateArray().Any(item => item.GetRawText() == value.GetRawText());
+                return argument.EnumerateArray().Any(item => SameValue(item, value));
             case "const":
-                return argument.GetRawText() == value.GetRawText();
+                return SameValue(argument, value);
             case "pattern":
-                return value.ValueKind != JsonValueKind.String || Regex.IsMatch(value.GetString()!, argument.GetString()!);
+                return value.ValueKind != JsonValueKind.String || Matches(value.GetString()!, argument.GetString()!);
             case "required":
                 return value.ValueKind != JsonValueKind.Object || argument.EnumerateArray().All(name => value.TryGetProperty(name.GetString()!, out _));
             case "properties":
@@ -51,7 +58,7 @@ internal sealed class MiniSchemaValidator
             case "additionalProperties":
                 return value.ValueKind != JsonValueKind.Object || OthersHold(argument, schema, value);
             case "propertyNames":
-                return value.ValueKind != JsonValueKind.Object || value.EnumerateObject().All(property => Regex.IsMatch(property.Name, argument.GetProperty("pattern").GetString()!));
+                return value.ValueKind != JsonValueKind.Object || value.EnumerateObject().All(property => Matches(property.Name, argument.GetProperty("pattern").GetString()!));
             case "items":
                 return value.ValueKind != JsonValueKind.Array || value.EnumerateArray().All(item => Check(argument, item));
             case "minItems":
@@ -60,6 +67,10 @@ internal sealed class MiniSchemaValidator
                 return value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() >= argument.GetInt32();
             case "maxProperties":
                 return value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() <= argument.GetInt32();
+            case "minimum":
+                return !IsNumber(value) || NumberOf(value) >= NumberOf(argument);
+            case "maximum":
+                return !IsNumber(value) || NumberOf(value) <= NumberOf(argument);
             case "anyOf":
                 return argument.EnumerateArray().Any(option => Check(option, value));
             case "oneOf":
@@ -93,9 +104,70 @@ internal sealed class MiniSchemaValidator
             "array" => value.ValueKind == JsonValueKind.Array,
             "string" => value.ValueKind == JsonValueKind.String,
             "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-            "integer" => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
+            "number" => IsNumber(value),
+            "integer" => IsNumber(value) && decimal.Truncate(NumberOf(value)) == NumberOf(value),
             _ => throw new NotSupportedException("The check does not know the type " + name)
         };
+    }
+
+    private static bool IsNumber(JsonElement value)
+    {
+        return value.ValueKind == JsonValueKind.Number;
+    }
+
+    /// <summary>The value of a number; one too large for a decimal is held at the decimal's own limit.</summary>
+    private static decimal NumberOf(JsonElement number)
+    {
+        var text = number.GetRawText();
+        if(decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return value;
+
+        return text.StartsWith('-') ? decimal.MinValue : decimal.MaxValue;
+    }
+
+    /// <summary>JSON equality: the same kind and the same value, however the value was spelled.</summary>
+    private static bool SameValue(JsonElement first, JsonElement second)
+    {
+        if(first.ValueKind != second.ValueKind)
+            return false;
+
+        switch(first.ValueKind)
+        {
+            case JsonValueKind.String:
+                return first.GetString() == second.GetString();
+            case JsonValueKind.Number:
+                return NumberOf(first) == NumberOf(second);
+            case JsonValueKind.Array:
+                return first.GetArrayLength() == second.GetArrayLength() && first.EnumerateArray().Zip(second.EnumerateArray()).All(pair => SameValue(pair.First, pair.Second));
+            case JsonValueKind.Object:
+                return first.EnumerateObject().Count() == second.EnumerateObject().Count()
+                    && first.EnumerateObject().All(property => second.TryGetProperty(property.Name, out var other) && SameValue(property.Value, other));
+            default:
+                return true;
+        }
+    }
+
+    private static bool Matches(string text, string pattern)
+    {
+        return Regex.IsMatch(text, WithStrictEnd(pattern), RegexOptions.ECMAScript | RegexOptions.CultureInvariant);
+    }
+
+    /// <summary>A $ outside a character class matches before a final newline in .NET and only at the end in ECMAScript.</summary>
+    private static string WithStrictEnd(string pattern)
+    {
+        var strict = new StringBuilder();
+        for(var index = 0; index < pattern.Length; index++)
+        {
+            var letter = pattern[index];
+            if(letter == '\\' && index + 1 < pattern.Length)
+                strict.Append(letter).Append(pattern[++index]);
+            else if(letter == '$')
+                strict.Append("(?![\\s\\S])");
+            else
+                strict.Append(letter);
+        }
+
+        return strict.ToString();
     }
 
     private bool PropertiesHold(JsonElement declared, JsonElement value)

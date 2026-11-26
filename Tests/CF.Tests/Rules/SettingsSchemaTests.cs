@@ -61,7 +61,8 @@ public sealed class SettingsSchemaTests
         {
             ["this repository"] = File.ReadAllText(Path.Combine(RepositoryFolder(), "commitfence.json")),
             ["the file setup writes"] = SetupService.StarterSettings,
-            ["every kind of condition"] = _allFeatures
+            ["every kind of condition"] = _allFeatures,
+            ["the same words spelled with escapes"] = """{ "rules": [ { "id": "A", "language": "c\u0073harp", "for": "m\u0065thod", "severity": "bl\u006fck", "title": "T", "forbid": true } ] }"""
         };
 
         foreach(var (name, text) in accepted)
@@ -103,7 +104,14 @@ public sealed class SettingsSchemaTests
             """{ "strictness": { "error": "block", "warning": "warn" }, "rules": [] }""",
             """{ "rules": [], "structure": { "modules": { "web": ["assembly:Core"] } } }""",
             """{ "rules": [], "structure": { "modules": { "web": [] }, "directions": { "allow": ["web => web"] } } }""",
-            """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }"""
+            """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }""",
+            """{ "rules": [], "structure": { "modules": {}, "references": [ { "from": null } ] } }""",
+            """{ "rules": [], "structure": { "modules": {}, "layout": [ { "of": [ { "deep": null } ] } ] } }""",
+            """{ "requires": "1.0.0.6\n", "rules": [] }""",
+            """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "allow": ["web->->app"] } } }""",
+            """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "forbid": ["web -> web"] } } }""",
+            Rule("""{ "where": { "lines": 9223372036854775808 }, "forbid": true }"""),
+            Rule("""{ "where": { "lines": { "atMost": -9223372036854775809 } }, "forbid": true }""")
         };
 
         foreach(var text in refused)
@@ -129,6 +137,31 @@ public sealed class SettingsSchemaTests
         Assert.Equal(_address, named.Settings().Schema);
         Assert.Null(plain.Settings().Schema);
         Assert.Null(plain.Settings().Requires);
+
+        // a save of the structure alone raises the version in the same way, and leaves the rest of the text as it was
+        using var structured = new RulesFixture($$"""
+            {
+                "$schema": "{{_address}}",
+                "rules": []
+            }
+            """);
+        using var ranged = new RulesFixture("""
+            {
+                "requires": "1.0.0.1",
+                "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "where": { "parameterCount": { "atLeast": 1 } }, "forbid": true } ]
+            }
+            """);
+        foreach(var fixture in new[] { structured, ranged })
+            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
+
+        var structuredLines = structured.SettingsText().Split('\n');
+        Assert.Equal($"    \"$schema\": \"{_address}\",", structuredLines[1]);
+        Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
+        Assert.Equal("    \"rules\": [],", structuredLines[3]);
+
+        var rangedLines = ranged.SettingsText().Split('\n');
+        Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
+        Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
     }
 
     private static string Rule(string overrides)

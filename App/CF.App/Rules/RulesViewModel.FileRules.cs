@@ -155,13 +155,12 @@ internal sealed partial class RulesViewModel
 
     private static bool PassesFile(RuleFilter filter, FileRule rule)
     {
-        var place = rule.ListedPlace;
         return filter switch
         {
             RuleFilter.All => true,
-            RuleFilter.Blocks => place?.State == FileRuleState.On && place.Severity == Severity.Block,
-            RuleFilter.Warns => place?.State == FileRuleState.On && place.Severity == Severity.Warn,
-            RuleFilter.Off => place?.State == FileRuleState.Off,
+            RuleFilter.Blocks => rule.Places.Any(place => place is { State: FileRuleState.On, Severity: Severity.Block }),
+            RuleFilter.Warns => rule.Places.Any(place => place is { State: FileRuleState.On, Severity: Severity.Warn }),
+            RuleFilter.Off => rule.Places.Any(place => place.State == FileRuleState.Off),
             _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, null)
         };
     }

@@ -63,6 +63,27 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public async Task FileRuleAppearsUnderEveryEffectItHasInAnyScope()
+    {
+        var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, [], _ => true);
+        var production = new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 7, [],
+            path => path.StartsWith("src/Production/", StringComparison.Ordinal));
+        var rule = new FileRule("IDE0055", "Fix formatting", ".editorconfig", "C#", main, [production, production with { Line = 10 }]);
+        using var host = new RulesHost(fileRules: [rule]);
+        await host.Loaded;
+        var model = host.Model;
+
+        Assert.Equal(2, model.CountOf(RuleFilter.Blocks));
+        Assert.Equal(3, model.CountOf(RuleFilter.Warns));
+        model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Blocks);
+        Assert.Same(rule, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()).Rule);
+        model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Warns);
+        Assert.Same(rule, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()).Rule);
+        model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Off);
+        Assert.Empty(model.Items.OfType<FileRuleRowViewModel>());
+    }
+
+    [AvaloniaFact]
     public async Task RuleChangesPersistImmediatelyAndAgreeAcrossViews()
     {
         using var host = new RulesHost();

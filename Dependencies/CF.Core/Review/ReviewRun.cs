@@ -270,6 +270,7 @@ internal sealed class ReviewRun
             Repository = repository,
             TreeReviewed = onlyChange?.Tree ?? string.Empty,
             BaseTreeReviewed = onlyChange?.BeforeTree ?? string.Empty,
+            CommitReviewed = onlyChange?.Commit ?? string.Empty,
             FindingTrees = _findingTrees.ToDictionary(entry => _findings[_findingPositions[entry.Key]], entry => (IReadOnlyList<string>)entry.Value)
         };
     }

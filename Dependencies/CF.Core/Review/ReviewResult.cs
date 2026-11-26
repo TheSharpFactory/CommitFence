@@ -62,6 +62,12 @@ public sealed class ReviewResult
     /// <summary>The tree that <see cref="TreeReviewed" /> was compared with; empty when the review read no single change.</summary>
     public string BaseTreeReviewed { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The full id of the commit a review of the staged changes or of a folder was against, resolved once when the review took its
+    /// snapshot; empty for the other reviews and when the repository has no commit.
+    /// </summary>
+    public string CommitReviewed { get; init; } = string.Empty;
+
     /// <summary>The repository of the reviewed trees, when the review used git.</summary>
     public RepositoryLocation? Repository { get; internal init; }
 

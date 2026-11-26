@@ -1119,9 +1119,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         try
         {
-            var head = isFolder ? _review.FindStaged(_folder.FolderPath) : null;
             var result = _review.ReviewChanges(_folder.FolderPath, scope, null);
-            return new Ran(answer, result, null, RulesBehind(result)) { Staged = head == null ? null : HeadOfReview(head, result.TreeReviewed) };
+            return new Ran(answer, result, null, RulesBehind(result));
         }
         catch(SettingsException exception)
         {
@@ -1140,7 +1139,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         try
         {
             var result = _review.ReviewChanges(_folder.FolderPath, ReviewScope.ForStaged().WithSource(ReviewSource.App), null);
-            return new Ran(null, result, null, RulesBehind(result)) { Staged = HeadOfReview(staged, result.BaseTreeReviewed) };
+            return new Ran(null, result, null, RulesBehind(result)) { Staged = staged };
         }
         catch(SettingsException exception)
         {
@@ -1154,16 +1153,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The answer that names the commit a review was of. It is read just before the review; when the review read another tree as the
-    /// last commit's, the last commit changed in between, so it is read once more to name the one the review used.
+    /// The short id of the commit a review named when it took its snapshot; empty when the repository has no commit.
     /// </summary>
-    private StagedAnswer HeadOfReview(StagedAnswer before, string reviewedTree)
+    private static string ShortCommit(ReviewResult result)
     {
-        if(reviewedTree.Length == 0 || before.Reason.Length > 0 || before.BaseTree == reviewedTree)
-            return before;
-
-        var after = _review.FindStaged(_folder.FolderPath);
-        return after.Reason.Length == 0 && after.BaseTree == reviewedTree ? after : before;
+        var commit = result.CommitReviewed;
+        return commit.Length > _shortCommit ? commit[.._shortCommit] : commit;
     }
 
     private static Dictionary<Finding, RuleInfo> RulesBehind(ReviewResult result)
@@ -1210,7 +1205,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(KindOf(SelectedChoice) == ReviewKind.Staged)
             ShowStagedResult(ran.Result, ran.Rules, ran.Staged);
         else if(ran.Scope == null)
-            ShowFolderResult(ran.Result, ran.Rules, target, ran.Staged);
+            ShowFolderResult(ran.Result, ran.Rules, target);
         else
             ShowResult(ran.Result, ran.Rules, ran.Scope);
     }
@@ -1241,7 +1236,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _ruleInfos = rules;
         _stagedTreeAtRun = result.TreeReviewed;
         _stagedBaseAtRun = result.BaseTreeReviewed;
-        _stagedCommit = staged?.HeadCommit ?? string.Empty;
+        _stagedCommit = ShortCommit(result);
         StagedChanged = false;
         _startsOpen = result.Findings.Count <= _startOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Staged);
@@ -1279,11 +1274,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         OpenLineRequested?.Invoke(path, line);
     }
 
-    private void ShowFolderResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string target, StagedAnswer? staged)
+    private void ShowFolderResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string target)
     {
         _result = result;
         _ruleInfos = rules;
-        _folderCommit = staged?.HeadCommit ?? string.Empty;
+        _folderCommit = ShortCommit(result);
         _resultTarget = target;
         _resultLabel = LabelOf(target);
         if(target.Length > 0)
@@ -1727,7 +1722,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private sealed record Ran(PushScopeAnswer? Scope, ReviewResult? Result, string? Problem, Dictionary<Finding, RuleInfo> Rules)
     {
-        /// <summary>What the index held when a review of the staged changes or of a folder ran.</summary>
+        /// <summary>What the index held just before a review of the staged changes ran.</summary>
         public StagedAnswer? Staged { get; init; }
     }
 }

@@ -324,6 +324,6 @@ internal static class RuleFieldsPictures
             ["src/Billing/Ledger.cs"] = "namespace Billing;\n\npublic sealed class Ledger\n{\n}\n",
             ["src/Orders/OrderLine.cs"] = "namespace Orders;\n\npublic sealed class OrderLine\n{\n    public int Quantity { get; set; }\n}\n"
         };
-        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources);
+        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources, commitReviewed: _commit + new string('0', 33));
     }
 }

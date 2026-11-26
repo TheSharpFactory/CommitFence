@@ -21,7 +21,7 @@ public sealed class ReviewStagedTests
     {
         using var host = new ReviewHost();
         host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, _commit, "tree-1", "base-1");
-        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, [Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn)], [Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs")], null, "tree-1", "base-1");
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, [Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn)], [Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs")], null, "tree-1", "base-1", _commit + new string('0', 33));
         var model = host.Model;
 
         // the first segment is the push, the second the staged changes; choosing one starts nothing

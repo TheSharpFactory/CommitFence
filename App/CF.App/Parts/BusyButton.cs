@@ -11,6 +11,7 @@ internal sealed class BusyButton : Button
 
     static BusyButton()
     {
+        WidthProperty.OverrideDefaultValue<BusyButton>(132);
         IsBusyProperty.Changed.AddClassHandler<BusyButton>((button, _) => button.Classes.Set("busy", button.IsBusy));
     }
 

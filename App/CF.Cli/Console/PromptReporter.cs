@@ -9,7 +9,7 @@ internal sealed class PromptReporter(TextWriter output)
 {
     public void Write(ReviewResult result)
     {
-        var prompt = AgentPrompt.ForReview(result.Findings, result.SourceOf, finding => Describe(result, finding), result.Outcome == ReviewOutcome.Incomplete);
+        var prompt = AgentPrompt.ForReview(result.Findings, result.SourceOf, finding => Describe(result, finding), result.Outcome == ReviewOutcome.Incomplete, result.Coverage);
         output.Write(prompt.Replace("\n", Environment.NewLine) + Environment.NewLine);
     }
 

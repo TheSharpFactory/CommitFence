@@ -59,10 +59,11 @@ public static class AgentPrompt
     }
 
     /// <summary>Writes the findings with the rule and source that each finding was judged with.</summary>
-    public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string?> sourceOf, Func<Finding, PromptRule?> ruleOf, bool isIncomplete)
+    public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string?> sourceOf, Func<Finding, PromptRule?> ruleOf, bool isIncomplete, IReadOnlyList<Coverage>? coverage = null)
     {
+        var problems = coverage?.Where(entry => entry.Status != CoverageStatus.Reviewed).ToList() ?? [];
         if(findings.Count == 0)
-            return isIncomplete ? _nothingButIncomplete : _nothing;
+            return AddCoverage(new StringBuilder(isIncomplete || problems.Count > 0 ? _nothingButIncomplete : _nothing), problems);
 
         var builder = new StringBuilder();
         builder.Append(Opening(findings)).Append("\n\n");
@@ -72,7 +73,18 @@ public static class AgentPrompt
             builder.Append($"{index + 1} of {findings.Count}\n").Append(Block(finding, ruleOf(finding), sourceOf(finding))).Append("\n\n");
         }
 
-        return builder.Append(_closing).ToString();
+        return AddCoverage(builder.Append(_closing), problems);
+    }
+
+    private static string AddCoverage(StringBuilder builder, List<Coverage> problems)
+    {
+        if(problems.Count > 0)
+        {
+            builder.Append("\n\nWhat could not be checked:\n");
+            builder.AppendJoin('\n', problems.Select(entry => $"- {entry.What}: {entry.Reason}"));
+        }
+
+        return builder.ToString();
     }
 
     private static string Opening(IReadOnlyList<Finding> findings)

@@ -257,13 +257,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public CopyButtonViewModel CopyAll { get; }
 
     /// <summary>
-    /// Whether the review as shown has findings to hand over.
+    /// Whether the review as shown has findings or coverage problems to hand over.
     /// </summary>
     public bool CanCopyAll
     {
         get
         {
-            return HasResult && FindingsShown().Count > 0;
+            return HasResult && _result != null && (FindingsShown().Count > 0 || _result.Outcome == ReviewOutcome.Incomplete
+                || _result.Coverage.Any(entry => entry.Status != CoverageStatus.Reviewed));
         }
     }
 
@@ -1153,7 +1154,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private string BuildAllPrompt()
     {
         return AgentPrompt.ForReview(FindingsShown(), finding => _result?.SourceOf(finding),
-            finding => _ruleInfos.GetValueOrDefault(finding)?.Prompt, _result?.Outcome == ReviewOutcome.Incomplete);
+            finding => _ruleInfos.GetValueOrDefault(finding)?.Prompt, _result?.Outcome == ReviewOutcome.Incomplete, _result?.Coverage);
     }
 
     private void BuildPanel(ReviewResult result, List<FileGroupViewModel> groups)

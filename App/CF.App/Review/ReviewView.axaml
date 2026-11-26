@@ -573,16 +573,16 @@
                           <parts:TurningRing Width="24" Height="24" IsVisible="{Binding IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Panel>
                       </Border>
-                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="0,2,0,0">
                         <WrapPanel Orientation="Horizontal">
-                          <TextBlock Name="Heading" Theme="{StaticResource type-verdict}" Margin="0,0,10,0" Text="{Binding Heading}"/>
+                          <TextBlock Name="Heading" Theme="{StaticResource type-verdict}" Margin="0,0,10,0" TextWrapping="Wrap" Text="{Binding Heading}"/>
                           <TextBlock Name="HeadingTail" Theme="{StaticResource type-verdict}" TextTrimming="PrefixCharacterEllipsis" MaxWidth="560"
                                      IsVisible="{Binding HasTail}" Text="{Binding HeadingTail}"/>
                         </WrapPanel>
                         <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" Margin="0,8,0,0"
                                    IsVisible="{Binding HasLead}" Text="{Binding Lead}"/>
                       </StackPanel>
-                      <review:CopyButton Grid.Column="2" Margin="14,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                      <review:CopyButton Grid.Column="2" Margin="14,4,0,0" VerticalAlignment="Top" HorizontalAlignment="Right"
                                          DataContext="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext).CopyAll}"
                                          IsVisible="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext).CanCopyAll}"/>
                     </Grid>

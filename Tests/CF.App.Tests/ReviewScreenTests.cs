@@ -460,21 +460,40 @@ public sealed class ReviewScreenTests
     public async Task KeyboardUserCanInspectReview()
     {
         using var host = new ReviewHost();
-        host.Review.Result = scope => Samples.Result(
-            ReviewOutcome.Blocked,
-            new[]
-            {
-                Samples.Finding("a.cs", 3, "TEAM001", Severity.Block),
-                Samples.Finding("a.cs", 9, "TEAM002", Severity.Warn),
-                Samples.Finding("b.cs", 4, "TEAM002", Severity.Warn)
-            },
-            new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") });
+        using var release = new ManualResetEventSlim();
+        host.Review.Result = scope =>
+        {
+            release.Wait();
+            return Samples.Result(
+                ReviewOutcome.Blocked,
+                new[]
+                {
+                    Samples.Finding("a.cs", 3, "TEAM001", Severity.Block),
+                    Samples.Finding("a.cs", 9, "TEAM002", Severity.Warn),
+                    Samples.Finding("b.cs", 4, "TEAM002", Severity.Warn)
+                },
+                new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") });
+        };
         var model = host.Model;
         var view = new ReviewView { DataContext = model };
         using var window = new ViewHost(view, 1500, 900);
 
         view.FocusRunButton();
-        window.Press(PhysicalKey.Enter);
+        var run = window.Find<Button>(button => button.IsEffectivelyVisible && button.Name is "RunButton" or "BlockRunButton")!;
+        var width = run.Bounds.Width;
+        try
+        {
+            window.Press(PhysicalKey.Enter);
+            Assert.True(run.IsEffectivelyVisible);
+            Assert.Equal("Reviewing, busy", AutomationProperties.GetName(run));
+            Assert.True(width > 0);
+            Assert.Equal(width, run.Bounds.Width);
+        }
+        finally
+        {
+            release.Set();
+        }
+
         await Signals.Until(model, () => model.HasResult && !model.IsBusy);
         window.Pump();
 

@@ -17,6 +17,12 @@ internal sealed partial class RulesViewModel
     private int _setupVisit;
     private const string _settingsName = "commitfence.json";
 
+    /// <summary>
+    /// Raised when a start finds that the settings file was made meanwhile and loads it instead of writing one, so the
+    /// view can give the keyboard a place: the start button it was on is gone.
+    /// </summary>
+    public event Action? SettingsAppeared;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartSettingsCommand))]
     [NotifyPropertyChangedFor(nameof(ShowsNoRuleBlock), nameof(ShowsSetup))]
@@ -106,6 +112,7 @@ internal sealed partial class RulesViewModel
         if(!MissingSettings())
         {
             Reload();
+            SettingsAppeared?.Invoke();
             return;
         }
 
@@ -122,6 +129,8 @@ internal sealed partial class RulesViewModel
 
             _startedHere = result.SettingsCreated;
             Reload();
+            if(!result.SettingsCreated && !NeedsSetup)
+                SettingsAppeared?.Invoke();
             if(result.SettingsCreated && !NeedsSetup && _definitions.Count == 0 && visit == _setupVisit && _clock != null)
             {
                 var at = _clock.ToLocalTime(_clock.Now).ToString("HH:mm", CultureInfo.InvariantCulture);

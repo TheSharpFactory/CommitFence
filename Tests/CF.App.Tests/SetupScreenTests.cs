@@ -92,9 +92,13 @@ public sealed class SetupScreenTests
         File.WriteAllText(Path.Combine(shell.RepositoryPath, "commitfence.json"), SettingsText.Four);
         setup.Start = _ => throw new InvalidOperationException("The starter must not write over a file.");
         await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Pump();
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
         Assert.Contains(rules.Items, item => item is CF.App.Rules.TeamRuleRowViewModel);
+        var newRule = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "New rule");
+        Assert.NotNull(newRule);
+        Assert.True(newRule.IsFocused);
     }
 
     [AvaloniaTheory]

@@ -277,6 +277,7 @@ internal sealed partial class RulesView : UserControl
             _model.PropertyChanged += OnModelPropertyChanged;
             _model.Items.CollectionChanged += OnItemsChanged;
             _model.FileRulesArrived += WarmUp;
+            _model.SettingsAppeared += OnSettingsAppeared;
             _windowWidth = Bounds.Width + _railWidth;
             ApplyLayout();
         }
@@ -303,6 +304,11 @@ internal sealed partial class RulesView : UserControl
         var confirmation = FindSetupMessage<TextBlock>(message);
         if(confirmation != null)
             ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
+    }
+
+    private void OnSettingsAppeared()
+    {
+        Dispatcher.UIThread.Post(() => NewRuleButton.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
     }
 
     private void AnnounceSetupError()

@@ -33,18 +33,10 @@
       </Popup>
     </Panel>
 
-    <DockPanel LastChildFill="True">
+    <!-- in the order they are seen, so the keys visit the comparison before its remove button -->
+    <Grid ColumnDefinitions="*,Auto,Auto">
 
-      <TextBlock DockPanel.Dock="Right" IsVisible="{Binding ShowsAnd}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
-                 VerticalAlignment="Bottom" Margin="6,0,0,0" Text="and"/>
-
-      <Button DockPanel.Dock="Right" Classes="remove boxed" VerticalAlignment="Bottom" Margin="6,0,0,0" IsVisible="{Binding CanRemove}"
-              Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveSpokenName}">
-        <parts:Icon Data="{StaticResource i-x}" Width="16" Height="16" StrokeThickness="1.8"
-                    Stroke="{Binding $parent[Button].Foreground}"/>
-      </Button>
-
-      <Panel IsVisible="{Binding IsNotEmpty}" VerticalAlignment="Top">
+      <Panel Grid.Column="0" IsVisible="{Binding IsNotEmpty}" VerticalAlignment="Top">
         <Button Name="ComparisonButton" Classes="token end comparison" Classes.where="{Binding IsWhereClause}"
                 Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding ComparisonIsRefused}"
                 Classes.open="{Binding ComparisonPicker.IsOpen}" IsEnabled="{Binding CanEditComparison}" Command="{Binding ChooseComparisonCommand}"
@@ -70,7 +62,16 @@
         </Popup>
       </Panel>
 
-    </DockPanel>
+      <Button Grid.Column="1" Classes="remove boxed" VerticalAlignment="Bottom" Margin="6,0,0,0" IsVisible="{Binding CanRemove}"
+              Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveSpokenName}">
+        <parts:Icon Data="{StaticResource i-x}" Width="16" Height="16" StrokeThickness="1.8"
+                    Stroke="{Binding $parent[Button].Foreground}"/>
+      </Button>
+
+      <TextBlock Grid.Column="2" IsVisible="{Binding ShowsAnd}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
+                 VerticalAlignment="Bottom" Margin="6,0,0,0" Text="and"/>
+
+    </Grid>
 
   </local:ConditionFlow>
 

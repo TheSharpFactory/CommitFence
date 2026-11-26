@@ -192,6 +192,11 @@ public sealed class RulesKeyboardTests
 
         Assert.Equal(seen.Select(Describe), forward.Select(Describe));
 
+        // within a condition the keys visit what is drawn first: the comparison, then the remove button to its right
+        var removes = forward.Select((control, index) => (control, index)).Where(stop => stop.control.Classes.Contains("remove")).ToList();
+        Assert.NotEmpty(removes);
+        Assert.All(removes, stop => Assert.Equal("ComparisonButton", forward[stop.index - 1].Name));
+
         var backward = new List<Control>();
         seen[^1].Focus(NavigationMethod.Tab);
         for(var step = 0; step < controls.Count; step++)

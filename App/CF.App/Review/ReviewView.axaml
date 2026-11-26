@@ -121,7 +121,7 @@
       <Setter Property="Foreground" Value="{DynamicResource ink-3}"/>
     </Style>
     <Style Selector="review|ReviewView Border.foundnumber">
-      <Setter Property="MinWidth" Value="28"/>
+      <Setter Property="MinWidth" Value="24"/>
       <Setter Property="CornerRadius" Value="5"/>
       <Setter Property="Padding" Value="5,0"/>
     </Style>
@@ -261,6 +261,20 @@
       <Setter Property="Foreground" Value="{DynamicResource ink-disabled}"/>
     </Style>
 
+    <!-- The chosen segment of the review bar is the strongest grey on the bar: line-strong, no edge and no shadow, its words at 600 in ink
+         and its icon in ink. -->
+    <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected /template/ Border#Thumb">
+      <Setter Property="Background" Value="{DynamicResource line-strong}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BoxShadow" Value="none"/>
+    </Style>
+    <Style Selector="review|ReviewView ListBox.segmented parts|Icon.segicon">
+      <Setter Property="Stroke" Value="{DynamicResource ink-2}"/>
+    </Style>
+    <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected parts|Icon.segicon">
+      <Setter Property="Stroke" Value="{DynamicResource ink}"/>
+    </Style>
+
   </UserControl.Styles>
 
   <Grid RowDefinitions="36,Auto,*" Background="{DynamicResource page}">
@@ -277,9 +291,9 @@
             <parts:SegmentedList.ItemTemplate>
               <DataTemplate DataType="review:ReviewChoiceViewModel" x:DataType="review:ReviewChoiceViewModel">
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" AutomationProperties.Name="{Binding SpokenName}">
-                  <parts:Icon Data="{StaticResource i-branch}" Width="14" Height="14" Stroke="{DynamicResource ink-2}" IsVisible="{Binding IsChanges}"/>
-                  <parts:Icon Data="{StaticResource i-staged}" Width="14" Height="14" Stroke="{DynamicResource ink-2}" IsVisible="{Binding IsStaged}"/>
-                  <parts:Icon Data="{StaticResource i-folder}" Width="14" Height="14" Stroke="{DynamicResource ink-2}" IsVisible="{Binding IsFolder}"/>
+                  <parts:Icon Classes="segicon" Data="{StaticResource i-branch}" Width="14" Height="14" IsVisible="{Binding IsChanges}"/>
+                  <parts:Icon Classes="segicon" Data="{StaticResource i-staged}" Width="14" Height="14" IsVisible="{Binding IsStaged}"/>
+                  <parts:Icon Classes="segicon" Data="{StaticResource i-folder}" Width="14" Height="14" IsVisible="{Binding IsFolder}"/>
                   <TextBlock Classes="segment" Theme="{StaticResource type-body}" Text="{Binding Label}"/>
                 </StackPanel>
               </DataTemplate>
@@ -348,32 +362,65 @@
       <Border Classes="pagerow" Padding="32,24,20,32">
         <Border Classes="pagecolumn">
           <StackPanel>
-            <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="44">
+            <!-- The title row: the tile, the title, and at the right the actions of the state. Nothing is staged: a slot of 200 for the answer of
+                 Check again (empty and as wide before any check, so nothing moves), Check again, and "Review a folder instead" filled. The index
+                 cannot be read: Open Doctor, then Try again filled. When the row is too narrow for the slot it takes its own row under the title. -->
+            <Grid Name="StagedHead" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" MinHeight="44">
               <Border Classes="badge idle" VerticalAlignment="Top" Margin="0,0,14,0">
                 <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
-              <TextBlock Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Verdict.Heading}"/>
-              <parts:BusyButton Name="StagedRunButton" Grid.Column="2" Classes="cf main" Margin="14,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Verdict.HasButton}"
-                                IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-                  <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>
-                  <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding RunText}"/>
-                </StackPanel>
-              </parts:BusyButton>
-              <Button Name="StagedCheckAgainButton" Grid.Column="2" Classes="cf main" Margin="14,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Verdict.ShowsCheckAgain}"
-                      Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again" AutomationProperties.HelpText="{Binding CheckNote}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <parts:Icon Data="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.2 2.6v3h-3" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-                  <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
-                </StackPanel>
-              </Button>
+              <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Verdict.Heading}"/>
+              <StackPanel Name="StagedActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0,0,0">
+                <Border Name="StatusSlot" Width="200" IsVisible="{Binding Verdict.ShowsCheckAgain}" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" IsVisible="{Binding HasCheckNote}"
+                              AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding CheckNote}">
+                    <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+                    <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                               TextWrapping="NoWrap" Text="{Binding CheckNote}"/>
+                  </StackPanel>
+                </Border>
+                <parts:BusyButton Name="StagedCheckAgainButton" Classes="cf second" Width="NaN" IsVisible="{Binding Verdict.ShowsCheckAgain}" IsBusy="{Binding IsChecking}"
+                                  Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon IsVisible="{Binding !IsChecking}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <parts:TurningRing Classes="button-ring" VerticalAlignment="Center" IsVisible="{Binding IsChecking}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
+                  </StackPanel>
+                </parts:BusyButton>
+                <Button Name="StagedFolderButton" Classes="cf main" IsVisible="{Binding Verdict.ShowsCheckAgain}" Command="{Binding ReviewFolderInsteadCommand}"
+                        AutomationProperties.Name="Review a folder instead">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon Data="{StaticResource i-folder}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Review a folder instead"/>
+                  </StackPanel>
+                </Button>
+                <parts:BusyButton Name="StagedRunButton" Classes="cf main" IsVisible="{Binding Verdict.HasButton}"
+                                  IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsBusy}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding RunText}"/>
+                  </StackPanel>
+                </parts:BusyButton>
+                <Button Name="OpenDoctorButton" Classes="cf second" IsVisible="{Binding Verdict.ShowsTryAgain}" Command="{Binding OpenDoctorFromReviewCommand}"
+                        AutomationProperties.Name="Open Doctor">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon Data="{StaticResource i-doc}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Open Doctor"/>
+                  </StackPanel>
+                </Button>
+                <parts:BusyButton Name="TryAgainButton" Classes="cf main" Width="124" IsVisible="{Binding Verdict.ShowsTryAgain}" IsBusy="{Binding IsChecking}"
+                                  Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Try again">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon IsVisible="{Binding !IsChecking}" Data="{StaticResource i-refresh}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <parts:TurningRing Classes="button-ring on-solid" VerticalAlignment="Center" IsVisible="{Binding IsChecking}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Try again"/>
+                  </StackPanel>
+                </parts:BusyButton>
+              </StackPanel>
+              <Border Name="StatusRow" Grid.Row="1" Grid.ColumnSpan="3" IsVisible="False" Margin="58,6,0,0"/>
             </Grid>
-
-            <!-- What Check again found when nothing is staged still: a polite live region, said once. -->
-            <TextBlock IsVisible="{Binding HasCheckNote}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Margin="0,10,0,0"
-                       AutomationProperties.LiveSetting="Polite" Text="{Binding CheckNote}"/>
 
             <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,14,0,0">
               <ItemsControl ItemsSource="{Binding Verdict.Facts}">
@@ -388,6 +435,7 @@
                       <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
                       <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
                       <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
+                      <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
                       <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
                                  AutomationProperties.Name="{Binding Spoken}">
                         <Run Text="{Binding Text}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Foreground="{DynamicResource ink}" Text="{Binding Code}"/>
@@ -401,6 +449,11 @@
                 <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center" Text="{Binding ReadyRulesText}"/>
               </StackPanel>
             </StackPanel>
+
+            <TextBlock IsVisible="{Binding Verdict.HasProblem}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" MaxWidth="640"
+                       HorizontalAlignment="Left" Margin="0,14,0,0" AutomationProperties.Name="{Binding Verdict.ProblemSpoken}">
+              <Run Foreground="{DynamicResource block-ink}" Text="{Binding Verdict.ProblemFirst}"/><Run Text=" "/><Run Text="{Binding Verdict.ProblemRest}"/>
+            </TextBlock>
 
             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,10,0,0"
                        AutomationProperties.Name="{Binding Verdict.Lead}">
@@ -465,13 +518,6 @@
           </StackPanel>
           <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" IsVisible="{Binding HasNoRuleOn}" Text="No rule is on."/>
         </StackPanel>
-        <Button Name="TryAgainButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding Verdict.ShowsTryAgain}"
-                Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Try again">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <parts:Icon Data="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.2 2.6v3h-3" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-            <TextBlock Theme="{StaticResource type-body-strong}" Text="Try again"/>
-          </StackPanel>
-        </Button>
         <parts:BusyButton Name="BlockRunButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsBlockRun}"
                           IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -617,6 +663,7 @@
                             <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
                             <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
                             <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
+                      <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
                             <parts:Icon Data="{StaticResource i-time}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsTime}"/>
                             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}">
@@ -842,7 +889,9 @@
                                   <Border Background="{DynamicResource warn-tint}" IsVisible="{Binding IsWarning}"/>
                                   <Border Background="{DynamicResource warn}" Width="3" HorizontalAlignment="Left" IsVisible="{Binding IsWarning}"/>
                                   <Grid ColumnDefinitions="44,14,*" IsVisible="{Binding OneNumber}">
-                                    <TextBlock Theme="{StaticResource code}" Foreground="{DynamicResource ink-3}" TextAlignment="Right" Text="{Binding Number}"/>
+                                    <Border Classes="foundnumber" Classes.on="{Binding IsBlocking}" Classes.warned="{Binding IsWarning}" Margin="0,1,5,1" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                                      <TextBlock Theme="{StaticResource code}" Classes="reviewednumber" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding Number}"/>
+                                    </Border>
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>
                                   </Grid>
                                   <Grid ColumnDefinitions="64,64,*" IsVisible="{Binding TwoNumbers}">

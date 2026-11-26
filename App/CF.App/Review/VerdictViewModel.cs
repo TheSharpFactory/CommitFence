@@ -91,7 +91,7 @@ internal sealed class VerdictViewModel
     /// </summary>
     public bool ShowsResultHead
     {
-        get { return Kind is VerdictKind.StagedReady or VerdictKind.NothingStaged; }
+        get { return Kind is VerdictKind.StagedReady or VerdictKind.NothingStaged or VerdictKind.StagedUnreadable; }
     }
 
     /// <summary>
@@ -170,6 +170,26 @@ internal sealed class VerdictViewModel
     public bool ShowsCheckAgain
     {
         get { return Kind == VerdictKind.NothingStaged; }
+    }
+
+    /// <summary>
+    /// What git said when the index could not be read, as the first sentence of the body, which is the red one; empty otherwise.
+    /// </summary>
+    public string ProblemFirst { get; init; } = string.Empty;
+
+    /// <summary>
+    /// What to do about it, in the rest of the body.
+    /// </summary>
+    public string ProblemRest { get; init; } = string.Empty;
+
+    public bool HasProblem
+    {
+        get { return ProblemFirst.Length > 0; }
+    }
+
+    public string ProblemSpoken
+    {
+        get { return $"{ProblemFirst} {ProblemRest}"; }
     }
 
     public bool HasContentLine

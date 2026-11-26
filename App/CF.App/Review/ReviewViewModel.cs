@@ -30,7 +30,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private const int _cleanPushFilesListed = 20;
     private const double _secondsWithDecimal = 10;
     private const int _shortCommit = 7;
-    private const string _stagedTail = "in staged changes";
+    private const string _stagedNothingBlocks = "Nothing here would block the push";
     private const int _mostStagedFilesListed = 8;
     private const string _noFolderYet = "No folder reviewed yet";
     private const string _noFolderLead = "It is read as the last commit holds it, old findings included.";
@@ -389,7 +389,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             return IsBusy && _busyInEmptyBlock
-                || Verdict.Kind is VerdictKind.NoReview or VerdictKind.NoPush or VerdictKind.NoRepository or VerdictKind.StagedReady or VerdictKind.NothingStaged && !HasBanner;
+                || Verdict.Kind is VerdictKind.NoReview or VerdictKind.NoPush or VerdictKind.NoRepository or VerdictKind.StagedReady or VerdictKind.StagedUnreadable or VerdictKind.NothingStaged && !HasBanner;
         }
     }
 
@@ -749,9 +749,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private static VerdictViewModel StagedBlank(StagedAnswer answer)
     {
         if(answer.Reason.Length > 0)
-            return new VerdictViewModel(VerdictKind.NoPush, "The staged changes cannot be read", answer.Reason, new List<CountPieceViewModel>(), new List<FactViewModel>()) { ShowsTryAgain = true };
+            return new VerdictViewModel(VerdictKind.StagedUnreadable, "Staged changes cannot be read", string.Empty, new List<CountPieceViewModel>(), new List<FactViewModel>())
+            {
+                ShowsTryAgain = true,
+                ProblemFirst = answer.Reason.TrimEnd().EndsWith('.') ? answer.Reason.TrimEnd() : answer.Reason.TrimEnd() + ".",
+                ProblemRest = "Try again; if it fails again, Doctor checks git on this machine."
+            };
 
-        var commitFact = answer.HasCommit ? new FactViewModel("staged", "On top of commit ", answer.HeadCommit) : new FactViewModel("staged", "For the first commit");
+        var commitFact = answer.HasCommit ? new FactViewModel("commit", "On top of commit ", answer.HeadCommit) : new FactViewModel("commit", "For the first commit");
         if(answer.NothingStaged)
         {
             var none = answer.HasCommit ? "No file has changed since the last commit." : "No changes are staged for the first commit.";
@@ -759,7 +764,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             var rows = answer.UnstagedFiles.Select(file => new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed")).ToList();
             var more = answer.UnstagedCount - rows.Count;
             return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, to review before you commit.", new List<CountPieceViewModel>(),
-                new List<FactViewModel> { new FactViewModel("branch", commitFact.Text, commitFact.Code), new FactViewModel("file", content) })
+                new List<FactViewModel> { new FactViewModel("commit", commitFact.Text, commitFact.Code), new FactViewModel("file", content) })
             {
                 LeadCode = "git add",
                 ContentLine = content,
@@ -812,12 +817,47 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [RelayCommand]
     private async Task CheckAgainAsync()
     {
+        var before = Verdict.Kind;
         CheckNote = string.Empty;
-        var applied = await LookAgainAsync();
-        if(applied == VerdictKind.NothingStaged)
-            CheckNote = "Still nothing staged.";
+        IsChecking = true;
+        try
+        {
+            var applied = await LookAgainAsync();
+            if(applied == VerdictKind.NothingStaged)
+                CheckNote = $"Still nothing staged, {_clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}.";
+        }
+        finally
+        {
+            IsChecking = false;
+        }
 
-        CheckedAgain?.Invoke(Verdict.Kind);
+        // the answer of "Check again" that changes nothing is announced where it stands; the keyboard stays on the button
+        if(before != VerdictKind.NothingStaged || Verdict.Kind != VerdictKind.NothingStaged)
+            CheckedAgain?.Invoke(Verdict.Kind);
+    }
+
+    /// <summary>
+    /// Whether the index is being read again, from "Check again" or "Try again": the button keeps its place and says so.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsChecking { get; private set; }
+
+    /// <summary>
+    /// "Review a folder instead": moves the choice to the folder. It starts nothing.
+    /// </summary>
+    [RelayCommand]
+    private void ReviewFolderInstead()
+    {
+        SelectedChoice = Choices[2];
+    }
+
+    /// <summary>
+    /// "Open Doctor", beside "Try again" when the index could not be read.
+    /// </summary>
+    [RelayCommand]
+    private void OpenDoctorFromReview()
+    {
+        OpenDoctorRequested?.Invoke();
     }
 
     /// <summary>Whether one of the saved review results contains this judgment.</summary>
@@ -1722,15 +1762,15 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(findings.Count == 0)
         {
             counts.Add(new CountPieceViewModel("No findings", CountPieceKind.Allow));
-            return new VerdictViewModel(VerdictKind.StagedClean, "No findings", string.Empty, counts, facts) { HeadingTail = _stagedTail, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+            return new VerdictViewModel(VerdictKind.StagedClean, _stagedNothingBlocks, string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
         }
 
         if(block > 0)
-            counts.Add(new CountPieceViewModel(block == 1 ? "1 would block a push" : $"{block} would block a push", CountPieceKind.Block));
+            counts.Add(new CountPieceViewModel(block == 1 ? "1 finding would block it" : $"{block} findings would block it", CountPieceKind.Block));
 
         AddWarnings(counts, warn, "would only warn", "would only warn");
-        var heading = findings.Count == 1 ? "1 finding" : $"{findings.Count} findings";
-        return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, HeadingTail = _stagedTail, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+        var heading = block == 0 ? _stagedNothingBlocks : block == 1 ? "1 finding would block the push" : $"{block} findings would block the push";
+        return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
     }
 
     private static string UnstagedLine(int files)
@@ -1786,11 +1826,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var isFolder = kind == ReviewKind.Folder;
         var facts = new List<FactViewModel>();
         if(kind == ReviewKind.Staged)
-            facts.Add(headCommit.Length > 0 ? new FactViewModel("staged", "On top of commit ", headCommit) : new FactViewModel("staged", "The first commit"));
+            facts.Add(headCommit.Length > 0 ? new FactViewModel("commit", "On top of commit ", headCommit) : new FactViewModel("commit", "The first commit"));
 
         var files = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What).Distinct(StringComparer.Ordinal).Count();
         if(isFolder)
-            facts.Add(new FactViewModel("branch", "As of the last commit"));
+            facts.Add(new FactViewModel("commit", "As of the last commit"));
 
         if(files > 0)
         {

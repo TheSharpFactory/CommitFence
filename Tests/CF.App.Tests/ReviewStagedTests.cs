@@ -38,8 +38,9 @@ public sealed class ReviewStagedTests
         await host.RunAsync();
         Assert.Equal(ScopeKind.Staged, Assert.Single(host.Review.Scopes).Kind);
         Assert.Equal(VerdictKind.StagedFindings, model.Verdict.Kind);
-        Assert.Equal("in staged changes", model.Verdict.HeadingTail);
-        Assert.Equal(["1 would block a push", "1 would only warn"], model.Verdict.Counts.Select(count => count.Text));
+        Assert.Equal("1 finding would block the push", model.Verdict.Heading);
+        Assert.Equal(string.Empty, model.Verdict.HeadingTail);
+        Assert.Equal(["1 finding would block it", "1 would only warn"], model.Verdict.Counts.Select(count => count.Text));
         Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Take(2).Select(fact => fact.Spoken));
         Assert.True(model.Verdict.LeavesOutUncommitted);
         Assert.Equal("Changes in 1 file are not staged, so they are not part of this review.", model.Verdict.LeavesOutText);
@@ -87,7 +88,7 @@ public sealed class ReviewStagedTests
         Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
 
         // "Check again" says what it found: still nothing staged (said once), or why the index could not be read, with "Try again"
-        Assert.Equal("Still nothing staged.", model.CheckNote);
+        Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.CheckNote);
 
         // the note is only what its own lookup found: a lookup another one replaced says nothing, and any refresh or change of scope clears it
         using var gate = new ManualResetEventSlim();
@@ -102,7 +103,7 @@ public sealed class ReviewStagedTests
         await Task.WhenAll(superseded, newer);
         Assert.False(model.HasCheckNote);
         await model.CheckAgainCommand.ExecuteAsync(null);
-        Assert.Equal("Still nothing staged.", model.CheckNote);
+        Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.CheckNote);
         await model.RefreshAsync();
         Assert.False(model.HasCheckNote);
         await model.CheckAgainCommand.ExecuteAsync(null);
@@ -114,9 +115,10 @@ public sealed class ReviewStagedTests
         model.CheckedAgain += checked_.Add;
         empty.Review.StagedNow = _ => StagedAnswer.Unknown("git did not answer.");
         await model.CheckAgainCommand.ExecuteAsync(null);
-        Assert.Equal(VerdictKind.NoPush, model.Verdict.Kind);
+        Assert.Equal(VerdictKind.StagedUnreadable, model.Verdict.Kind);
         Assert.True(model.Verdict.ShowsTryAgain);
-        Assert.Equal("git did not answer.", model.Verdict.Lead);
+        Assert.Equal("git did not answer.", model.Verdict.ProblemFirst);
+        Assert.Equal("Staged changes cannot be read", model.Verdict.Heading);
         Assert.False(model.HasCheckNote);
 
         // "Check again" reads the index again: ten files are staged now, and the block lists eight of them
@@ -129,7 +131,7 @@ public sealed class ReviewStagedTests
         Assert.Equal("For the first commit", model.Verdict.Facts[0].Spoken);
         Assert.Equal("Review now", model.RunText);
         Assert.True(model.RunCommand.CanExecute(null));
-        Assert.Equal([VerdictKind.NoPush, VerdictKind.StagedReady], checked_);
+        Assert.Equal([VerdictKind.StagedUnreadable, VerdictKind.StagedReady], checked_);
 
         // a staged review that could not finish says so, also when it found something
         using var unfinished = new ReviewHost();
@@ -161,8 +163,8 @@ public sealed class ReviewStagedTests
 
         // the same file: the head says which version the lines are, and the button opens the finding's own line
         finding.IsOpen = true;
-        Assert.Equal("The pushed copy, commit `4f2a91c`. Your copy on disk is the same.", finding.HeadText);
-        Assert.False(finding.HasCopyNote);
+        Assert.Equal("Commit `4f2a91c` in this push.", finding.HeadText);
+        Assert.Equal("Same as on disk", finding.CopyTag);
         Assert.Equal("Open at line 7", finding.OpenSourceText);
         Assert.Equal("Open src/Billing/PaymentGateway.cs at line 7 in Visual Studio Code (Ctrl+O)", finding.OpenSourceTip);
         finding.OpenSourceCommand.Execute(null);
@@ -172,14 +174,14 @@ public sealed class ReviewStagedTests
         File.WriteAllText(path, "// a new first line\n// and a second\n" + reviewed);
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since: this code is on line 9 there.", finding.CopyNote);
+        Assert.Equal("Moved to line 9. Commit 4f2a91c in this push. Your copy on disk has changed since.", finding.CopyNote);
         Assert.Equal("Open at line 9", finding.OpenSourceText);
 
         // the code is not found: the button opens the file at its top, and the head says so
         File.WriteAllText(path, "class Other\n{\n}\n");
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.CopyNote);
+        Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it exactly once, so the file opens at the top.", finding.CopyNote);
         Assert.Equal("Open the file", finding.OpenSourceText);
         Assert.True(finding.CanOpenSource);
         Assert.False(finding.HasTwoNumbers);
@@ -190,7 +192,8 @@ public sealed class ReviewStagedTests
         File.Delete(path);
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("The pushed copy, commit 4f2a91c. PaymentGateway.cs is not on disk now. If you renamed or deleted it, commit that, then review again.", finding.CopyNote);
+        Assert.Equal("Not on disk. Commit 4f2a91c in this push. PaymentGateway.cs is not on disk now. If you renamed or deleted it, commit that, then review again.", finding.CopyNote);
+        Assert.Equal("Commit `4f2a91c` in this push.", finding.HeadText);
         Assert.True(finding.ShowsReviewAgain);
         Assert.False(finding.OpenSourceCommand.CanExecute(null));
 
@@ -198,6 +201,33 @@ public sealed class ReviewStagedTests
         model.EditorName = null;
         Assert.Equal("Open the file", finding.OpenSourceText);
         Assert.Equal("No editor that opens at a line was found.", finding.OpenSourceTip);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(2, 1, "2 findings would block the push", "Block")]
+    [InlineData(0, 3, "Nothing here would block the push", "Warn")]
+    [InlineData(0, 0, "Nothing here would block the push", "Clean")]
+    public async Task TheStagedHeadlineSaysWhatCommitFenceFoundNotWhatGitWillDo(int blocking, int warnings, string headline, string tile)
+    {
+        using var host = new ReviewHost();
+        host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs"], 0, true, _commit, "tree-1", "base-1");
+        var findings = Enumerable.Range(0, blocking).Select(index => Samples.Finding("src/a.cs", 3 + index, "TEAM001", Severity.Block))
+            .Concat(Enumerable.Range(0, warnings).Select(index => Samples.Finding("src/a.cs", 20 + index, "TEAM002", Severity.Warn))).ToList();
+        var outcome = blocking > 0 ? ReviewOutcome.Blocked : warnings > 0 ? ReviewOutcome.Warned : ReviewOutcome.Clean;
+        host.Review.Result = _ => Samples.Result(outcome, findings, [Samples.Reviewed("src/a.cs")], null, "tree-1", "base-1", _commit + new string('0', 33));
+        host.Model.SelectedChoice = host.Model.Choices[1];
+        await host.Model.RefreshAsync();
+        await host.RunAsync();
+
+        // the headline counts what CommitFence found; the counts of both kinds stay on the line of chips under it
+        var verdict = host.Model.Verdict;
+        Assert.Equal(headline, verdict.Heading);
+        Assert.Equal(string.Empty, verdict.HeadingTail);
+        Assert.Equal(tile == "Block", verdict.ShowsBlockTile);
+        Assert.Equal(tile == "Warn", verdict.ShowsWarnTile);
+        Assert.Equal(tile == "Clean", verdict.Kind == VerdictKind.StagedClean);
+        if(warnings > 0)
+            Assert.Contains(verdict.Counts, count => count.Text.EndsWith("would only warn", StringComparison.Ordinal));
     }
 
     [AvaloniaFact]
@@ -229,7 +259,7 @@ public sealed class ReviewStagedTests
         File.Delete(path);
         finding.IsOpen = false;
         finding.IsOpen = true;
-        Assert.Equal("The staged copy, on top of commit 4f2a91c. Gateway.cs is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again.", finding.CopyNote);
+        Assert.Equal("Not on disk. The staged copy, on top of commit 4f2a91c. Gateway.cs is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again.", finding.CopyNote);
     }
 
     [AvaloniaFact]
@@ -302,6 +332,6 @@ public sealed class ReviewStagedTests
         File.WriteAllText(path, "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n\n    void Refund()\n    {\n        Send();\n    }\n}\n");
         finding.OpenSourceCommand.Execute(null);
         Assert.Equal((path, 1), opened[^1]);
-        Assert.Equal("The pushed copy, commit 4f2a91c. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.CopyNote);
+        Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it exactly once, so the file opens at the top.", finding.CopyNote);
     }
 }

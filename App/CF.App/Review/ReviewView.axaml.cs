@@ -31,6 +31,8 @@ internal sealed partial class ReviewView : UserControl
         SidePanel.PointerWheelChanged += OnPanelWheel;
         EmptyBlock.SizeChanged += (_, _) => PlaceEmptyBlock();
         EmptyBlockBody.SizeChanged += (_, _) => PlaceEmptyBlock();
+        StagedHead.SizeChanged += (_, _) => PlaceStatusSlot();
+        StagedActions.SizeChanged += (_, _) => PlaceStatusSlot();
         Rows.AddHandler(KeyDownEvent, OnFileKeyDown, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnEscape, RoutingStrategies.Bubble);
     }
@@ -278,12 +280,14 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// "Check again" read the index again: the button that was pressed may be gone, so the keyboard goes to the action that leads now.
     /// </summary>
+    private const double _stagedTile = 58;
+
     private void OnCheckedAgain(VerdictKind kind)
     {
         var target = StagedCheckAgainButton;
         if(kind == VerdictKind.StagedReady)
             target = StagedRunButton;
-        else if(kind == VerdictKind.NoPush)
+        else if(kind == VerdictKind.StagedUnreadable)
             target = TryAgainButton;
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() => target.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
@@ -296,6 +300,36 @@ internal sealed partial class ReviewView : UserControl
     {
         var button = new[] { RunButton, BlockRunButton, StagedRunButton }.FirstOrDefault(candidate => candidate.IsEffectivelyVisible) ?? BlockRunButton;
         button.Focus(NavigationMethod.Tab);
+    }
+
+    /// <summary>
+    /// The slot that answers Check again stands in the title row, 200 wide, left of the buttons. When the title, the buttons and the slot
+    /// do not fit the row together, the slot takes its own row under the title, so that nothing is cut and nothing moves.
+    /// </summary>
+    private void PlaceStatusSlot()
+    {
+        if(!IsLoaded || StagedHead.Bounds.Width <= 0)
+            return;
+
+        StagedActions.Measure(Size.Infinity);
+        StagedTitle.Measure(Size.Infinity);
+        var slot = StatusSlot.IsVisible ? StatusSlot.Width + 8 : 0;
+        var buttons = StagedActions.DesiredSize.Width - (StatusSlot.Parent == StagedActions ? slot : 0);
+        var need = _stagedTile + StagedTitle.DesiredSize.Width + buttons + slot;
+        var inline = need <= StagedHead.Bounds.Width;
+        if(inline && StatusSlot.Parent != StagedActions)
+        {
+            StatusRow.Child = null;
+            StatusRow.IsVisible = false;
+            StagedActions.Children.Insert(0, StatusSlot);
+        }
+        else if(!inline && StatusSlot.Parent == StagedActions)
+        {
+            StagedActions.Children.Remove(StatusSlot);
+            StatusRow.Child = StatusSlot;
+            StatusSlot.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            StatusRow.IsVisible = true;
+        }
     }
 
     /// <summary>

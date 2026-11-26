@@ -37,6 +37,11 @@ internal enum VerdictKind
     NothingStaged,
 
     /// <summary>
+    /// The index could not be read, so nothing can be said of the staged changes.
+    /// </summary>
+    StagedUnreadable,
+
+    /// <summary>
     /// The staged changes were reviewed and have findings. They count; they refuse nothing.
     /// </summary>
     StagedFindings,

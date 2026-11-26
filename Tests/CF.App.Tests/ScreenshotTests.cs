@@ -122,6 +122,7 @@ public sealed class ScreenshotTests
             window.Width = 1440;
             window.Height = 900;
             await SaveFixStates(folder, theme, host);
+            await RuleFieldsPictures.SaveAsync(folder, theme);
             using var cleanShell = new ShellHost(fileRules: fileRules);
             shell = cleanShell;
             window.DataContext = shell.Model;

@@ -12,7 +12,7 @@
           BorderThickness="0,0,0,1" MinHeight="40" Padding="12,6,6,6">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <StackPanel VerticalAlignment="Center" Spacing="2">
-        <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap">
+        <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" IsVisible="{Binding !HasCopyNote}">
           <Run Text="{Binding HeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Foreground="{DynamicResource ink}" Text="{Binding HeadCode}"/>
         </TextBlock>
         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasCopyNote}" AutomationProperties.Name="{Binding CopyNote}">

@@ -68,14 +68,28 @@ internal sealed partial class RulePageView : UserControl
         TitleBox.CaretIndex = TitleBox.Text?.Length ?? 0;
     }
 
+    /// <summary>
+    /// The keyboard moves to the add button of the require clause: the remove button it was on went with the requirement.
+    /// </summary>
+    private void FocusRequireAdd()
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("addrequirement"))?.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if(_page != null)
+        {
             _page.RenameRequested -= FocusTitle;
+            _page.RequireAddFocusRequested -= FocusRequireAdd;
+        }
 
         _page = DataContext as RulePageViewModel;
         if(_page != null)
+        {
             _page.RenameRequested += FocusTitle;
+            _page.RequireAddFocusRequested += FocusRequireAdd;
+        }
 
         Fit();
     }

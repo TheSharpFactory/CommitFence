@@ -81,7 +81,7 @@ public sealed class TreeReview
             result = CreateIncompleteResult(FailureText.Describe(exception), started, ended);
         }
 
-        if(scope.Kind == ScopeKind.Push && _history != null)
+        if(scope.Kind == ScopeKind.Push && scope.RecordsHistory && _history != null)
             Record(repository, scope.Source, result, ended, run.RanBuild);
 
         return result;

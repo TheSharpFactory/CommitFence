@@ -291,7 +291,7 @@
               <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
                          HorizontalAlignment="Right" Text="within"/>
               <StackPanel Grid.Column="2" Spacing="8">
-              <ItemsControl ItemsSource="{Binding WithinFlow}">
+              <ItemsControl ItemsSource="{Binding WithinFlow}" ClipToBounds="False">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
@@ -334,7 +334,7 @@
               <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
                          HorizontalAlignment="Right" Text="where"/>
               <StackPanel Grid.Column="2" Spacing="8">
-              <ItemsControl ItemsSource="{Binding WhereFlow}">
+              <ItemsControl ItemsSource="{Binding WhereFlow}" ClipToBounds="False">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
@@ -386,7 +386,7 @@
                 </Popup>
               </Panel>
               <StackPanel Grid.Column="2" Spacing="8">
-              <ItemsControl ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}">
+              <ItemsControl ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}" ClipToBounds="False">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>

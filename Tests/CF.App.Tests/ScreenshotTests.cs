@@ -170,11 +170,9 @@ public sealed class ScreenshotTests
             using var fileNameShell = new ShellHost("""{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
             window.DataContext = fileNameShell.Model;
             var fileNameTryIt = fileNameShell.Model.Rules.CurrentPage!.TryIt;
-            fileNameTryIt.Code = "class Order {}";
             await Signals.Idle(fileNameTryIt);
-            Assert.True(fileNameTryIt.ShowsMessage);
-            Assert.False(fileNameTryIt.ShowsCounts);
-            Assert.Equal("This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try NAME <file>.", fileNameTryIt.Message);
+            Assert.True(fileNameTryIt.ReadsFileName);
+            Assert.Equal("commitfence rules try NAME <file>", fileNameTryIt.Command);
             host.Save(folder, $"rules-try-file-name-{theme}-1440x900.png");
             window.Width = 760;
             host.Pump();

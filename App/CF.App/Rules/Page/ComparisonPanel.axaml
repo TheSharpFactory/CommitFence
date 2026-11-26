@@ -10,6 +10,7 @@
        current one, a hairline, then the value: two entries for true or false, the possible values to tick, a field for a number, a
        text or a pattern, or a list of fields. -->
   <Border Name="Surface" Classes="picker" Width="340" AutomationProperties.Name="Comparison and value">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel>
 
       <ItemsControl IsVisible="{Binding ShowsComparisons}" ItemsSource="{Binding Comparisons}">
@@ -72,9 +73,9 @@
                 <Border Classes="valuefield row" Classes.refused="{Binding IsRefused}" Height="36" CornerRadius="8" Padding="8,0">
                   <TextBox Classes="bare" Text="{Binding Text, Mode=TwoWay}" AutomationProperties.Name="{Binding SpokenName}" FontSize="14"/>
                 </Border>
-                <Button Grid.Column="1" Classes="remove" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this value"
+                <Button Grid.Column="1" Classes="remove boxed" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this value"
                         AutomationProperties.Name="{Binding RemoveSpokenName}">
-                  <parts:Icon Data="{StaticResource i-x}" Width="14" Height="14" StrokeThickness="1.8"
+                  <parts:Icon Data="{StaticResource i-x}" Width="16" Height="16" StrokeThickness="1.8"
                               Stroke="{Binding $parent[Button].Foreground}"/>
                 </Button>
               </Grid>
@@ -98,7 +99,7 @@
       </StackPanel>
 
       <!-- A pattern: what the wildcards stand for. -->
-      <TextBlock IsVisible="{Binding FieldIsPattern}" Margin="10,6,10,4" TextWrapping="Wrap" Theme="{StaticResource type-meta}"
+      <TextBlock IsVisible="{Binding FieldIsPattern}" Margin="10,6,10,4" TextWrapping="Wrap" Theme="{StaticResource type-body}"
                  Foreground="{DynamicResource ink-2}">
         <Run FontFamily="{StaticResource code-font}" Foreground="{DynamicResource ink}" Text="*"/>
         <Run Text=" stands for any characters, "/>
@@ -107,6 +108,7 @@
       </TextBlock>
 
     </StackPanel>
+    </ScrollViewer>
   </Border>
 
 </UserControl>

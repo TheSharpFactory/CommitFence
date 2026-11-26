@@ -1,0 +1,101 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+namespace CF.App.Rules.Page;
+
+/// <summary>
+/// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. When the room below is too short,
+/// the sheet is first scrolled up (never so far that the token is closer than 140 to the top of the sheet) and what still does not fit
+/// scrolls inside the picker. Sideways it keeps 8 from the window's edges, moving left.
+/// </summary>
+internal static class PickerRoom
+{
+    private const double _under = 6;
+    private const double _edge = 8;
+    private const double _tokenFromTopLeast = 140;
+    private const double _tallestLeast = 120;
+
+    public static readonly AttachedProperty<bool> FitsProperty = AvaloniaProperty.RegisterAttached<Popup, bool>("Fits", typeof(PickerRoom));
+
+    static PickerRoom()
+    {
+        FitsProperty.Changed.AddClassHandler<Popup>((popup, args) =>
+        {
+            if(args.NewValue is true)
+                popup.Opened += OnOpened;
+            else
+                popup.Opened -= OnOpened;
+        });
+    }
+
+    public static bool GetFits(Popup popup)
+    {
+        return popup.GetValue(FitsProperty);
+    }
+
+    public static void SetFits(Popup popup, bool value)
+    {
+        popup.SetValue(FitsProperty, value);
+    }
+
+    private static void OnOpened(object? sender, EventArgs e)
+    {
+        if(sender is Popup popup)
+            Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
+    }
+
+    private static void Fit(Popup popup)
+    {
+        if(!popup.IsOpen || popup is not { PlacementTarget: Control target, Child: Control child } || TopLevel.GetTopLevel(target) is not { } window)
+            return;
+
+        child.Margin = new Thickness(_edge, 0);
+        popup.HorizontalOffset = -_edge;
+        child.ClearValue(Control.MaxHeightProperty);
+        child.Measure(Size.Infinity);
+        var wanted = child.DesiredSize.Height;
+        var scroller = target.FindAncestorOfType<ScrollViewer>();
+        var room = RoomBelow(target, window);
+        if(wanted > room && scroller != null)
+            room += ScrollUp(scroller, target, wanted - room);
+
+        if(wanted > room)
+            child.MaxHeight = Math.Max(_tallestLeast, room);
+
+        Nudge(popup);
+    }
+
+    private static double RoomBelow(Control target, TopLevel window)
+    {
+        var bottom = target.TranslatePoint(new Point(0, target.Bounds.Height), window)?.Y ?? 0;
+        return window.Bounds.Height - _edge - bottom - _under;
+    }
+
+    /// <summary>
+    /// Scrolls the sheet up by at most what is needed and what the sheet can give, and answers how far it went.
+    /// </summary>
+    private static double ScrollUp(ScrollViewer scroller, Control target, double needed)
+    {
+        var tokenTop = target.TranslatePoint(default, scroller)?.Y ?? 0;
+        var canScroll = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height - scroller.Offset.Y);
+        var by = Math.Clamp(Math.Min(needed, tokenTop - _tokenFromTopLeast), 0, canScroll);
+        if(by <= 0)
+            return 0;
+
+        scroller.Offset = new Vector(scroller.Offset.X, scroller.Offset.Y + by);
+        scroller.UpdateLayout();
+        return by;
+    }
+
+    /// <summary>
+    /// The popup finds its place again from where its token stands now.
+    /// </summary>
+    private static void Nudge(Popup popup)
+    {
+        popup.VerticalOffset += 0.01;
+        popup.VerticalOffset -= 0.01;
+    }
+}

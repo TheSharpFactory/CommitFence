@@ -301,7 +301,27 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return IsDirty ? "Unsaved changes" : "Saved";
+            if(!IsDirty)
+                return "Saved";
+
+            return SaveStateText.Replace("Unsaved", "Unsaved changes", StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// What the save state says: "Unsaved", and, while the rule cannot be saved, what to do about it, beside Save rule.
+    /// </summary>
+    public string SaveStateText
+    {
+        get
+        {
+            if(CanSave)
+                return "Unsaved";
+
+            if(Title.Trim().Length == 0)
+                return "Unsaved. Name the rule to save it.";
+
+            return HasInvalidCondition ? "Unsaved. Fix the sentence to save it." : "Unsaved. Finish the sentence to save it.";
         }
     }
 
@@ -933,6 +953,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SaveTip));
+        OnPropertyChanged(nameof(SaveStateText));
         OnPropertyChanged(nameof(ShowsSaved));
         OnPropertyChanged(nameof(SaveStateSpokenName));
         OnPropertyChanged(nameof(HasError));
@@ -941,6 +962,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(InvalidText));
         SaveCommand.NotifyCanExecuteChanged();
         TryIt.PathsChanged(PathPatterns);
+        TryIt.RuleChanged(Id, RepositoryName);
+        TryIt.ReadsFileName = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).Any(condition => condition.Descriptor?.ReadsFileName == true);
         TryIt.SentenceChanged(ArtifactName == null ? "the artifact" : ArtifactWords, PropertiesOffered().Select(property => property.Name).ToList(), IsComplete ? ToPlan() : null);
     }
 

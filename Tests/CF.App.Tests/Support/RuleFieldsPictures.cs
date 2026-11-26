@@ -41,6 +41,18 @@ internal static class RuleFieldsPictures
         }
         """;
 
+    private const string _fileRule = """
+        {
+            "rules": [
+                {
+                    "id": "TEAM006", "language": "csharp", "for": "class", "severity": "block",
+                    "title": "A class is named like its file",
+                    "require": { "isNamedLikeFile": true }
+                }
+            ]
+        }
+        """;
+
     private static readonly string[] _payments =
     [
         "src/Payments/CardCharge.cs", "src/Payments/PaymentRetry.cs", "src/Payments/PaymentStatus.cs", "src/Payments/Refunds/RefundQueue.cs",
@@ -121,18 +133,41 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"rules-valuelist-{theme}-1440.png");
         where[0].ComparisonPicker.Escape();
 
+        // a range: two conditions on one property, each whole
         page.DiscardCommand.Execute(null);
         host.Pump();
-        var current = page.RequireFlow[1];
-        current.SetComparison(Comparison.AtLeast);
-        current.SetValues(["50"]);
-        page.AddRequirement();
-        var upper = page.RequireFlow[^1];
-        upper.PropertyPicker.Escape();
-        page.RemoveCondition(upper);
+        var first = page.WhereFlow.OfType<ConditionViewModel>().ToList()[1];
+        first.SetProperty("parameterCount");
+        first.SetComparison(Comparison.AtLeast);
+        first.SetValues(["1"]);
+        page.AddCondition();
+        host.Pump();
+        var second = page.WhereFlow.OfType<ConditionViewModel>().Last();
+        second.PropertyPicker.Escape();
+        second.SetProperty("parameterCount");
+        second.SetComparison(Comparison.AtMost);
+        second.SetValues(["5"]);
         host.Pump();
         host.Window.FocusManager?.Focus(null);
         host.Save(folder, $"rules-range-{theme}-1440.png");
+
+        // the range no method can meet: the reason under the clauses and beside Save rule
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+        var least = page.RequireFlow[1];
+        least.SetComparison(Comparison.AtLeast);
+        least.SetValues(["50"]);
+        page.AddRequirement();
+        host.Pump();
+        var most = page.RequireFlow[^1];
+        most.IsJustAdded = false;
+        most.PropertyPicker.Escape();
+        most.SetProperty("lines");
+        most.SetComparison(Comparison.AtMost);
+        most.SetValues(["40"]);
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-rangebad-{theme}-1440.png");
 
         page.DiscardCommand.Execute(null);
         host.Pump();
@@ -141,6 +176,16 @@ internal static class RuleFieldsPictures
         message.Focus(NavigationMethod.Tab);
         message.CaretIndex = message.Text?.Length ?? 0;
         host.Save(folder, $"rules-focus-{theme}-1440.png");
+
+        // a rule that cannot be tried on pasted code: the command to run in a terminal
+        using var fileShell = new ShellHost(_fileRule);
+        window.DataContext = fileShell.Model;
+        fileShell.Model.ShowRules();
+        host.Pump();
+        fileShell.Model.Rules.SelectedItem = fileShell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM006");
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-tryfile-{theme}-1440.png");
         await Task.CompletedTask;
     }
 

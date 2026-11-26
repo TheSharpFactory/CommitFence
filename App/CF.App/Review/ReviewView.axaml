@@ -889,7 +889,7 @@
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>
                                   </Grid>
                                   <Grid ColumnDefinitions="64,64,*" IsVisible="{Binding TwoNumbers}">
-                                    <Border Classes="foundnumber" Classes.on="{Binding IsBlocking}" Classes.warned="{Binding IsWarning}" Margin="0,1,8,1" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                                    <Border Classes="foundnumber" Classes.on="{Binding IsBlocking}" Classes.warned="{Binding IsWarning}" Margin="0,1,9,1" HorizontalAlignment="Right" VerticalAlignment="Stretch">
                                       <TextBlock Theme="{StaticResource code}" Classes="reviewednumber" Classes.found="{Binding IsBreaking}" TextAlignment="Right" VerticalAlignment="Center"
                                                  Text="{Binding Number}" AutomationProperties.Name="{Binding SpokenNumbers}"/>
                                     </Border>

@@ -88,19 +88,22 @@ public sealed class FixService(IReadOnlyList<ILanguage> languages, ISnapshotStor
             if(freshFiles.Count > 0)
                 return new FixAnswer(Reason: "The formatter created another file.");
 
-            var changes = snapshots.ReadChanges(repository);
-            if(changes.Files.Any(changed => !string.Equals(changed, file, StringComparison.Ordinal)))
+            if(snapshots.ReadChangedFiles(repository).Any(changed => !string.Equals(changed, file, StringComparison.Ordinal)))
                 return new FixAnswer(Reason: "The formatter changed another file.");
 
             if(!TryFileIn(folder, file, out path) || !files.FileExists(path))
                 return new FixAnswer(Reason: "The formatter did not leave a regular file to apply.");
 
-            if(changes.Patch.Length == 0)
+            var after = ReadBytes(path);
+            if(before.AsSpan().SequenceEqual(after))
                 return new FixAnswer();
 
-            var after = ReadBytes(path);
-            return before.AsSpan().SequenceEqual(after) ? new FixAnswer()
-                : new FixAnswer(new Fix(repository, file, request.Finding.RuleId, before, after, changes.Patch));
+            var original = FixSource.Read(before);
+            var formatted = FixSource.Read(after);
+            var patch = FixSource.SameLines(original, formatted) ? string.Empty
+                : snapshots.MakePatch(repository, file, original.Text, formatted.Text);
+            return new FixAnswer(new Fix(repository, file, request.Finding.RuleId, before, after, patch,
+                FixSource.DescribeChanges(original, formatted, patch.Length == 0)));
         }
         finally
         {

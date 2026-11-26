@@ -42,7 +42,12 @@ internal sealed class FolderSnapshots : ISnapshotStore
         _folders[tree] = folder;
     }
 
-    public SnapshotChanges ReadChanges(RepositoryLocation repository)
+    public IReadOnlyList<string> ReadChangedFiles(RepositoryLocation repository)
+    {
+        throw new NotSupportedException();
+    }
+
+    public string MakePatch(RepositoryLocation repository, string file, string before, string after)
     {
         throw new NotSupportedException();
     }

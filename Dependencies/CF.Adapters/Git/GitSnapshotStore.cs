@@ -42,12 +42,43 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     }
 
     /// <inheritdoc />
-    public SnapshotChanges ReadChanges(RepositoryLocation repository)
+    public IReadOnlyList<string> ReadChangedFiles(RepositoryLocation repository)
     {
-        var environment = SnapshotEnvironment(repository);
-        var files = _git.RunChecked(repository, WithSettings(["diff-files", "--no-ext-diff", "--name-only", "-z"]), environment, null);
-        var patch = _git.RunChecked(repository, WithSettings(["diff-files", "--patch", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=3", "--text"]), environment, null);
-        return new SnapshotChanges(files.Split('\0', StringSplitOptions.RemoveEmptyEntries), patch);
+        var files = _git.RunChecked(repository, WithSettings(["diff-files", "--no-ext-diff", "--name-only", "-z"]), SnapshotEnvironment(repository), null);
+        return files.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <inheritdoc />
+    public string MakePatch(RepositoryLocation repository, string file, string before, string after)
+    {
+        var folder = Path.Combine(RepositoryDataFolder.For(_dataFolder.RootFolder, repository), "diff-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            WritePatchInput(folder, "a", file, before);
+            WritePatchInput(folder, "b", file, after);
+            var arguments = new List<string>
+            {
+                "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--no-prefix",
+                "--unified=3", "--text", "--", "a/" + file, "b/" + file
+            };
+            var result = _git.RunOutsideRepository(folder, arguments);
+            if(result.ExitCode != 1 || result.Output.Length == 0)
+                throw new GitException(GitRunner.Describe(arguments, result));
+
+            return result.Output;
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    private static void WritePatchInput(string folder, string side, string file, string text)
+    {
+        var path = Path.Combine(folder, side, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
     }
 
     /// <inheritdoc />

@@ -41,6 +41,31 @@ public sealed class FixServiceTests
         Assert.Single(Directory.EnumerateFiles(repository.Folder));
     }
 
+    [Fact]
+    public void ALineEndingOnlyFixIsDescribedAndWritesTheExactBytes()
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("line-endings");
+        repository.Write(".gitattributes", "*.cs text eol=crlf\n");
+        var before = "class Sample { }\r\n"u8.ToArray();
+        var file = Path.Combine(repository.Folder, _source);
+        repository.Write(_source, "class Sample { }\r\n");
+        var commit = repository.Commit("add source with CRLF checkout");
+        var (store, service, location) = Services(sandbox, repository, new FormatterRunner("line endings", sandbox.Runner));
+        var tree = repository.Git("rev-parse", commit + "^{tree}");
+
+        var fix = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0055"))).Fix;
+
+        Assert.NotNull(fix);
+        Assert.Empty(fix.Patch);
+        Assert.Equal("The fix changes only the line endings of this file (CRLF to LF).", fix.ByteChanges);
+        Assert.Equal(before, fix.Before.ToArray());
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(store.MoveTo(location, tree), _source)));
+        Assert.True(service.ApplyFix(fix).Succeeded);
+        Assert.Equal("class Sample { }\n"u8.ToArray(), fix.After.ToArray());
+        Assert.Equal(fix.After.ToArray(), File.ReadAllBytes(file));
+    }
+
     [Theory]
     [InlineData("success")]
     [InlineData("error")]
@@ -64,7 +89,7 @@ public sealed class FixServiceTests
         Assert.Equal(outcome != "success", answer.Reason != null);
         Assert.Equal("reviewed source\n", File.ReadAllText(Path.Combine(folder, _source)));
         Assert.Equal("reviewed sibling\n", File.ReadAllText(Path.Combine(folder, _sibling)));
-        Assert.Empty(store.ReadChanges(location).Files);
+        Assert.Empty(store.ReadChangedFiles(location));
         Assert.Empty(store.ReadUntrackedFiles(location));
     }
 
@@ -146,7 +171,8 @@ public sealed class FixServiceTests
                 return git.Run(request);
 
             var folder = request.WorkingFolder!;
-            File.WriteAllText(Path.Combine(folder, _source), "formatted source\n");
+            var text = outcome == "line endings" ? "class Sample { }\n" : "formatted source\n";
+            File.WriteAllText(Path.Combine(folder, _source), text);
             if(outcome == "second file")
                 File.WriteAllText(Path.Combine(folder, _sibling), "formatted sibling\n");
 

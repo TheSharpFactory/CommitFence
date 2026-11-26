@@ -12,8 +12,11 @@ public interface ISnapshotStore
     /// </summary>
     string MoveTo(RepositoryLocation repository, string tree);
 
-    /// <summary>Reads the tracked changes in the private copy as paths and a unified diff.</summary>
-    SnapshotChanges ReadChanges(RepositoryLocation repository);
+    /// <summary>Lists the tracked changes in the private copy.</summary>
+    IReadOnlyList<string> ReadChangedFiles(RepositoryLocation repository);
+
+    /// <summary>Builds a unified diff from two texts without using the repository's index or filters.</summary>
+    string MakePatch(RepositoryLocation repository, string file, string before, string after);
 
     /// <summary>Lists files outside the private copy's index, including build outputs.</summary>
     IReadOnlyList<string> ReadUntrackedFiles(RepositoryLocation repository);

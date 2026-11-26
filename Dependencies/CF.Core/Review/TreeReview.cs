@@ -68,7 +68,7 @@ public sealed class TreeReview
 
     private ReviewResult FinishLocked(RepositoryLocation repository, ReviewScope scope, string? settingsPath, DateTimeOffset started)
     {
-        var run = new ReviewRun();
+        var run = new ReviewRun(scope.Quick);
         ReviewResult result;
         DateTimeOffset ended;
         try

@@ -110,6 +110,9 @@ public sealed class ReviewResult
     /// </summary>
     public IReadOnlyList<string> Skipped { get; }
 
+    /// <summary>Whether the review intentionally omitted the checks that require a build.</summary>
+    public bool IsQuick { get; internal init; }
+
     /// <summary>
     /// A short account of the review.
     /// </summary>

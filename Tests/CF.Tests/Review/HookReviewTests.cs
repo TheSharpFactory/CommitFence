@@ -1,3 +1,4 @@
+using CF.Core.Code;
 using CF.Core.Review;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -10,6 +11,38 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class HookReviewTests
 {
+    [Theory]
+    [InlineData("--staged")]
+    [InlineData("--hook")]
+    [InlineData("--files")]
+    public void QuickReviewReadsFilesAndLeavesTheBuildOut(string form)
+    {
+        using var harness = new ReviewHarness();
+        var toolchain = new FakeToolchain();
+        harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
+        var contents = new Dictionary<string, string>
+        {
+            ["Example.cs"] = "internal class Example {}",
+            ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010, ReviewSources.Team011)
+        };
+        harness.Fake.AddCommit("index", contents);
+        harness.Fake.StagedTree = FakeGit.TreeIdOf("index");
+        foreach(var (file, text) in contents)
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, file), text);
+
+        var result = form switch
+        {
+            "--hook" => harness.Run("review", form, "pre-commit", "--quick"),
+            "--files" => harness.Run("review", form, "Example.cs", "--quick"),
+            _ => harness.Run("review", form, "--quick")
+        };
+
+        Assert.Equal(ExitCode.Passed, result.ExitCode);
+        Assert.Contains("1 of 1 files reviewed", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Quick review left out the build", result.Output, StringComparison.Ordinal);
+        Assert.Empty(toolchain.Requests);
+    }
+
     private const string _remoteName = "origin";
 
     private static readonly string[] _hookArguments = { "review", "--hook", "pre-push", _remoteName, "https://example.invalid/origin" };

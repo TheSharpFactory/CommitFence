@@ -14,7 +14,7 @@ public interface IReviewService
     /// makes the result incomplete.
     /// </summary>
     /// <exception cref="SettingsException">The settings file is missing or wrong.</exception>
-    ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files);
+    ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false);
 
     /// <summary>
     /// Reviews what a push, the staged content or a range changes, or the whole of a folder as the last commit holds

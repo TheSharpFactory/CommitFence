@@ -294,7 +294,7 @@ public sealed class ReviewStagedTests
         await host.RunAsync();
         var pushed = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
         pushed.IsOpen = true;
-        Assert.Equal("Same as on disk. The pushed copy, commit 4f2a91c. The file changed elsewhere since; these lines did not.", pushed.CopyNote);
+        Assert.Equal("Same as on disk. Commit 4f2a91c in this push. The file changed elsewhere since; these lines did not.", pushed.CopyNote);
     }
 
     [AvaloniaFact]

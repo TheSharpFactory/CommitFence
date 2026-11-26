@@ -230,7 +230,6 @@ internal sealed partial class FindingViewModel
         {
             ReviewKind.Staged => hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.",
             ReviewKind.Folder => hasCommit ? $"The copy in the last commit, `{commit}`." : "The copy in the last commit.",
-            ReviewKind.Push when ChangedElsewhere => hasCommit ? $"The pushed copy, commit `{commit}`." : "The pushed copy.",
             ReviewKind.Push => hasCommit ? $"Commit `{commit}` in this push." : "The copy in this push.",
             _ => string.Empty
         };

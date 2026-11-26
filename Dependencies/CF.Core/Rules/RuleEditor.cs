@@ -97,7 +97,7 @@ internal sealed class RuleEditor
         var descriptor = artifactType?.FindProperty(draft.PropertyName);
         var values = draft.Values.Select(text => ToValue(text, descriptor)).ToList();
 
-        return new RuleCondition(draft.PropertyName, draft.IsOneOf ? Comparison.IsOneOf : Comparison.Is, values);
+        return new RuleCondition(draft.PropertyName, draft.Comparison, values, draft.IsList);
     }
 
     /// <summary>

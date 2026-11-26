@@ -17,6 +17,9 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class RulesScreenTests
 {
+    private static readonly string[] _boundWords = { "is at least", "is at most" };
+    private static readonly string[] _parameterBounds = { "parameterCount is at least 1", "parameterCount is at most 5" };
+
     [AvaloniaFact]
     public async Task MixedRuleListIntersectsSearchAndEffect()
     {
@@ -86,6 +89,30 @@ public sealed class RulesScreenTests
         Assert.False(row.IsOn);
         Assert.False(page.IsDirty);
         Assert.Equal(othersBefore, Others(host, "TEAM002"));
+    }
+
+    [AvaloniaFact]
+    public async Task EditingTheTitleKeepsComparisonsThePickerDoesNotOffer()
+    {
+        const string settings = """
+            {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Original title",
+                "where":{"name":{"not":["Run"]}},
+                "require":{"parameterCount":{"atLeast":1,"atMost":5}}}]}
+            """;
+        using var host = new RulesHost(settings);
+        await host.Loaded;
+        var page = host.Open("R");
+
+        Assert.Equal("is none of", Assert.Single(page.WhereFlow.OfType<ConditionViewModel>()).ComparisonWord);
+        Assert.Equal(_boundWords, page.RequireFlow.Select(condition => condition.ComparisonWord));
+        page.Title = "New title";
+        Assert.True(page.SaveCommand.CanExecute(null));
+        page.SaveCommand.Execute(null);
+
+        var rule = Assert.Single(host.StoredRules());
+        Assert.Equal("New title", rule.Title);
+        Assert.Equal("name is none of Run", RuleSentence.Condition(Assert.Single(rule.Where)));
+        Assert.Equal(_parameterBounds, rule.Require.Select(RuleSentence.Condition));
     }
 
     [AvaloniaFact]

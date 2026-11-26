@@ -20,8 +20,19 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [ObservableProperty]
     public partial string? PropertyName { get; set; }
 
-    [ObservableProperty]
-    public partial bool IsOneOf { get; set; }
+    public bool IsOneOf
+    {
+        get { return Comparison == Comparison.IsOneOf; }
+    }
+
+    public Comparison Comparison { get; private set; }
+
+    public bool IsList { get; private set; }
+
+    public bool CanEditComparison
+    {
+        get { return Comparison is Comparison.Is or Comparison.IsOneOf; }
+    }
 
     [ObservableProperty]
     public partial IReadOnlyList<string> Values { get; set; } = new List<string>();
@@ -35,12 +46,13 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsWhereClause { get; set; }
 
-    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string? propertyName, bool isOneOf, IReadOnlyList<string> values)
+    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string? propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false)
     {
         _page = page;
         Clause = clause;
         PropertyName = propertyName;
-        IsOneOf = isOneOf;
+        Comparison = comparison;
+        IsList = isList || IsOneOf;
         Values = values;
         IsWhereClause = clause == ClauseKind.Where;
         PropertyPicker = new PickerViewModel("Property", 340, "Find a property", "No property matches.");
@@ -96,7 +108,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return PropertyName != null && Values.Count > 0 && Values.All(value => value.Length > 0 && FitsKind(value));
+            return PropertyName != null && Values.Count > 0 && Values.All(value => (!CanEditComparison || value.Length > 0) && FitsKind(value));
         }
     }
 
@@ -112,7 +124,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return SentenceWords.Comparison(IsOneOf);
+            return RuleSentence.ComparisonWords(Comparison, IsList);
         }
     }
 
@@ -120,7 +132,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return SentenceWords.Value(Values);
+            return CanEditComparison ? SentenceWords.Value(Values) : string.Join(", ", Values);
         }
     }
 
@@ -169,12 +181,12 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public ConditionDraft ToDraft()
     {
-        return new ConditionDraft(PropertyName ?? string.Empty, Values, IsOneOf);
+        return new ConditionDraft(PropertyName ?? string.Empty, Values, Comparison, IsList);
     }
 
     public string Signature()
     {
-        return $"{PropertyName}|{IsOneOf}|{string.Join(",", Values)}";
+        return $"{PropertyName}|{Comparison}|{IsList}|{string.Join(",", Values)}";
     }
 
     /// <summary>
@@ -207,7 +219,8 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public void OpenComparisonPicker(bool byKeyboard)
     {
-        ComparisonPicker.Open(byKeyboard);
+        if(CanEditComparison)
+            ComparisonPicker.Open(byKeyboard);
     }
 
     /// <summary>
@@ -224,10 +237,11 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public void SetIsOneOf(bool isOneOf)
     {
-        if(IsOneOf == isOneOf)
+        if(!CanEditComparison || IsOneOf == isOneOf)
             return;
 
-        IsOneOf = isOneOf;
+        Comparison = isOneOf ? Comparison.IsOneOf : Comparison.Is;
+        IsList = isOneOf;
         if(!isOneOf && Values.Count > 1)
             Values = new List<string> { Values[0] };
 
@@ -247,11 +261,13 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void SetProperty(string name)
     {
         var before = Descriptor;
+        var changedProperty = PropertyName != name;
         PropertyName = name;
         var after = Descriptor;
-        if(before == null || after == null || before.ValueType != after.ValueType)
+        if(before == null || after == null || before.ValueType != after.ValueType || (changedProperty && !CanEditComparison))
         {
-            IsOneOf = false;
+            Comparison = Comparison.Is;
+            IsList = false;
             Values = new List<string> { FirstValueFor(after) };
         }
 
@@ -286,6 +302,8 @@ internal sealed partial class ConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(PropertyWords));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(IsNotEmpty));
+        OnPropertyChanged(nameof(IsOneOf));
+        OnPropertyChanged(nameof(CanEditComparison));
         OnPropertyChanged(nameof(ComparisonWord));
         OnPropertyChanged(nameof(ValueText));
         OnPropertyChanged(nameof(PropertySpokenName));

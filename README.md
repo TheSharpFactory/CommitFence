@@ -133,6 +133,8 @@ In `commitfence.json` it is:
 }
 ```
 
+Use a comparison object for a limit, a range, a wildcard pattern, or excluded values. For example, a method rule can set `"require": { "parameterCount": { "atLeast": 1, "atMost": 5 } }`.
+
 `commitfence catalog csharp` lists what a rule can be about (an if statement, a method, a use of an API, and more) and
 what it can look at in each. A rule can also forbid something altogether, apply only to some paths, and carry a message
 and a reason. This repository's own `commitfence.json` holds the rules it is reviewed by.

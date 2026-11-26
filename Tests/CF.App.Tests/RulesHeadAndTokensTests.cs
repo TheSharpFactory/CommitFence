@@ -99,6 +99,7 @@ public sealed class RulesHeadAndTokensTests
     [InlineData(72, 24, 360, true)]
     [InlineData(48, 72, 185, true)]
     [InlineData(20, 72, 185, false)]
+    [InlineData(20, 400, 185, false)]
     public async Task HoveredComparisonTooltipFitsAgainstTheWholeCondition(int top, int tipHeight, int windowHeight, bool above)
     {
         using var rules = new RulesHost(_rangeSettings);
@@ -129,12 +130,20 @@ public sealed class RulesHeadAndTokensTests
         var tipBottom = tip.PointToScreen(new Point(0, tip.Bounds.Height)).Y;
         var conditionTop = condition.PointToScreen(default).Y;
         var conditionBottom = condition.PointToScreen(new Point(0, condition.Bounds.Height)).Y;
+        if(tipHeight > windowHeight)
+        {
+            Assert.InRange(tip.Bounds.Height, 1, host.Window.Bounds.Height - 16);
+            Assert.True(tipTop >= host.Window.PointToScreen(default).Y);
+            Assert.True(tipBottom <= host.Window.PointToScreen(new Point(0, host.Window.Bounds.Height)).Y);
+            return;
+        }
+
         if(windowHeight < 200)
         {
             if(above)
-                Assert.Equal(host.Window.PointToScreen(default).Y, tipTop);
+                Assert.Equal(host.Window.PointToScreen(new Point(0, 8)).Y, tipTop);
             else
-                Assert.Equal(host.Window.PointToScreen(new Point(0, host.Window.Bounds.Height)).Y, tipBottom);
+                Assert.Equal(host.Window.PointToScreen(new Point(0, host.Window.Bounds.Height - 8)).Y, tipBottom);
 
             return;
         }
@@ -143,6 +152,28 @@ public sealed class RulesHeadAndTokensTests
             Assert.True(tipBottom <= conditionTop, $"The tooltip ends at {tipBottom} but the condition starts at {conditionTop}.");
         else
             Assert.True(tipTop >= conditionBottom, $"The tooltip starts at {tipTop} but the condition ends at {conditionBottom}.");
+    }
+
+    [AvaloniaFact]
+    public void LongTooltipTextWrapsInsideTheWindow()
+    {
+        var button = new Button { Content = "Path" };
+        using var host = new ViewHost(button, 320, 185);
+        var text = new string('x', 2000);
+        TipPlacement.SetAvoidsHead(button, true);
+        ToolTip.SetTip(button, text);
+        ToolTip.SetIsOpen(button, true);
+        host.Pump();
+
+        var tip = Assert.IsType<ToolTip>(ToolTip.GetTip(button));
+        var viewport = Assert.IsType<ScrollViewer>(tip.Content);
+        var wrapped = Assert.IsType<TextBlock>(viewport.Content);
+        Assert.Equal(text, wrapped.Text);
+        Assert.True(viewport.Extent.Height > viewport.Viewport.Height);
+        Assert.InRange(tip.Bounds.Width, 1, host.Window.Bounds.Width - 16);
+        Assert.InRange(tip.Bounds.Height, 1, host.Window.Bounds.Height - 16);
+        Assert.True(tip.PointToScreen(default).X >= host.Window.PointToScreen(default).X);
+        Assert.True(tip.PointToScreen(new Point(tip.Bounds.Width, 0)).X <= host.Window.PointToScreen(new Point(host.Window.Bounds.Width, 0)).X);
     }
 
     [Fact]

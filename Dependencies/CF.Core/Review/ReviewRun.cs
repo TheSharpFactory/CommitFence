@@ -13,7 +13,7 @@ namespace CF.Core.Review;
 internal sealed class ReviewRun
 {
     private readonly List<Finding> _findings = new List<Finding>();
-    private readonly Dictionary<FindingKey, List<string>> _findingTrees = new();
+    private readonly Dictionary<JudgedKey, List<string>> _findingTrees = new();
     private readonly List<Finding> _pending = new List<Finding>();
     private readonly List<ExemptedFinding> _exempted = new List<ExemptedFinding>();
     private readonly ExemptionFilter _exemptions = new ExemptionFilter();
@@ -31,16 +31,22 @@ internal sealed class ReviewRun
     private readonly Dictionary<Finding, string?> _reportedTrees = new();
     private readonly Dictionary<Finding, ReviewedRule> _rules = new();
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
-    private readonly Dictionary<FindingKey, int> _findingPositions = new Dictionary<FindingKey, int>();
+    private readonly Dictionary<JudgedKey, int> _findingPositions = new Dictionary<JudgedKey, int>();
     private readonly HashSet<CoverageKey> _coverageKeys = new HashSet<CoverageKey>();
     private readonly Dictionary<FindingKey, StructureBreach> _structureBreaches = new Dictionary<FindingKey, StructureBreach>();
     private bool _judgedStructure;
     private bool _missedStructure;
 
     /// <summary>
-    /// What makes two findings the same finding.
+    /// What makes two findings of one tree the same finding.
     /// </summary>
     private readonly record struct FindingKey(string RuleId, string? File, int? Line, int? Column, string Message);
+
+    /// <summary>
+    /// What makes two findings the same finding across trees: the same place and message, the same quoted source line
+    /// and the same definition of the rule.
+    /// </summary>
+    private readonly record struct JudgedKey(FindingKey Place, string? QuotedLine, string Definition);
 
     /// <summary>
     /// What makes two coverage entries the same entry.
@@ -95,7 +101,7 @@ internal sealed class ReviewRun
             var exempted = _exemptions.Match(finding, readSource);
             if(exempted != null)
                 _exempted.Add(exempted);
-            else if(AddUnderStrictness(finding, strictness) is { } judged)
+            else
             {
                 var teamRule = finding.Source == FindingSource.CodeRule
                     ? activeRules?.FirstOrDefault(rule => rule.Id == finding.RuleId) : null;
@@ -104,8 +110,9 @@ internal sealed class ReviewRun
 
                 var fileRule = finding.Source == FindingSource.EditorConfig
                     ? fileRules?.FirstOrDefault(rule => string.Equals(rule.Id, finding.RuleId, StringComparison.OrdinalIgnoreCase)) : null;
-                if(teamRule != null || fileRule != null)
-                    _rules[judged] = new ReviewedRule(teamRule, fileRule);
+                var reviewedRule = teamRule != null || fileRule != null ? new ReviewedRule(teamRule, fileRule) : null;
+                if(AddUnderStrictness(finding, strictness, reviewedRule) is { } judged && reviewedRule != null)
+                    _rules[judged] = reviewedRule;
             }
         }
 
@@ -114,14 +121,14 @@ internal sealed class ReviewRun
         _exemptions.Clear();
     }
 
-    private Finding? AddUnderStrictness(Finding finding, Strictness strictness)
+    private Finding? AddUnderStrictness(Finding finding, Strictness strictness, ReviewedRule? rule)
     {
         var effect = StrictnessEffect(finding, strictness);
         if(effect == null)
             return null;
 
         var judged = effect == finding.Severity ? finding : finding.WithSeverity(effect.Value);
-        var key = KeyOf(finding);
+        var key = new JudgedKey(KeyOf(finding), QuotedLine(finding), RuleFingerprint.Of(rule));
         if(Tree != null && finding.Source == FindingSource.EditorConfig)
             RememberTree(key, Tree);
 
@@ -142,7 +149,7 @@ internal sealed class ReviewRun
         return judged;
     }
 
-    private void RememberTree(FindingKey key, string tree)
+    private void RememberTree(JudgedKey key, string tree)
     {
         if(!_findingTrees.TryGetValue(key, out var trees))
         {
@@ -160,6 +167,18 @@ internal sealed class ReviewRun
             return finding.Severity;
 
         return strictness.EffectOf(finding.FileSeverity);
+    }
+
+    /// <summary>
+    /// The text of the line the finding points at, in the tree under review; nothing when that source was not read.
+    /// </summary>
+    private string? QuotedLine(Finding finding)
+    {
+        if(finding.File == null || finding.Line is not { } line || !_sources.TryGetValue((Tree, finding.File), out var text))
+            return null;
+
+        var lines = text.Split('\n');
+        return line >= 1 && line <= lines.Length ? lines[line - 1].TrimEnd('\r') : null;
     }
 
     private static FindingKey KeyOf(Finding finding)

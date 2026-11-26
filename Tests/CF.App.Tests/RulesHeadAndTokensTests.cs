@@ -134,6 +134,20 @@ public sealed class RulesHeadAndTokensTests
     }
 
     [Fact]
+    public void ShorteningKeepsWholeTextElementsAtBothEndsOfACut()
+    {
+        static double Measure(string text)
+        {
+            return text.Length;
+        }
+
+        Assert.Equal(new ValueShortening.Shown("A…", 1), ValueShortening.Shorten(["A😀BC", "Other"], true, 5, Measure, _ => 2));
+        Assert.Equal("A…Z", ValueShortening.CutMiddle("A😀/folder/😀Z", 4, Measure));
+        Assert.Equal("A…", ValueShortening.CutEnd("Ae\u0301BC", 3, Measure));
+        Assert.Equal("abc/\u0301…file", ValueShortening.CutMiddle("abc/\u0301middle/file", 10, Measure));
+    }
+
+    [Fact]
     public void AValueTooLongForItsRowIsShortenedAndItsWholeTextIsKept()
     {
         // every character is 10 wide, and the box of "+N" with its gap is 40

@@ -59,8 +59,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private bool _startsOpen;
     private bool _running;
     private bool _busyInEmptyBlock;
-    private bool _busyRunIsMain;
     private int _generation;
+
+    private bool BusyRunIsMain { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEmptyBlock), nameof(ShowsRulesLine), nameof(ShowsBarRun), nameof(ShowsBlockRun), nameof(RunIsMain), nameof(RunIsSecond), nameof(CanCopyAll))]
@@ -366,7 +367,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return IsBusy ? _busyRunIsMain : !ResultMatches || Verdict.IsIncomplete;
+            return IsBusy ? BusyRunIsMain : !ResultMatches || Verdict.IsIncomplete;
         }
     }
 
@@ -807,7 +808,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
 
         _busyInEmptyBlock = ShowsEmptyBlock && Verdict.HasButton;
-        _busyRunIsMain = _busyInEmptyBlock || RunIsMain;
+        BusyRunIsMain = _busyInEmptyBlock || RunIsMain;
         _running = true;
         _fixedFindings = 0;
         AppliedFixes = 0;

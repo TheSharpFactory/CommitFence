@@ -343,9 +343,9 @@ public sealed class GitCommandLine : IGit, IDoctorGit
     }
 
     /// <inheritdoc />
-    public string FindPrePushHook(RepositoryLocation repository)
+    public string FindHook(RepositoryLocation repository, string hook)
     {
-        var path = _git.RunChecked(repository, new List<string> { "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push" });
+        var path = _git.RunChecked(repository, new List<string> { "rev-parse", "--path-format=absolute", "--git-path", "hooks/" + hook });
         return Path.GetFullPath(path.TrimEnd('\r', '\n'), repository.WorkFolder);
     }
 

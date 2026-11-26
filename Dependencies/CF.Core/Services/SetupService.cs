@@ -162,7 +162,7 @@ public sealed class SetupService : ISetupService
         {
             var repository = _git.FindRepository(folder);
             if(repository == null)
-                return SettingsWriteFailure("the folder is not in a Git repository", false);
+                return SettingsWriteFailure("the folder is not in a Git repository", "Open a Git repository, then try again.");
 
             repositoryFolder = repository.WorkFolder;
             var (message, created) = WriteStarterSettings(repositoryFolder);
@@ -170,10 +170,12 @@ public sealed class SetupService : ISetupService
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
+            if(repositoryFolder != null && _fileSystem.FolderExists(Path.Combine(repositoryFolder, _settingsFile)))
+                return SettingsWriteFailure($"a folder named {_settingsFile} already exists there", $"Move or rename the {_settingsFile} folder, then try again.");
+
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
-            var canMakeWritable = repositoryFolder != null && IsFolderAccessFailure(exception)
-                && !_fileSystem.FolderExists(Path.Combine(repositoryFolder, _settingsFile));
-            return SettingsWriteFailure(reason, canMakeWritable);
+            var remedy = repositoryFolder != null && IsFolderAccessFailure(exception) ? "Make the folder writable and try again" : "Try again";
+            return SettingsWriteFailure(reason, $"{remedy}, or copy the three lines and create the file yourself.");
         }
     }
 
@@ -186,11 +188,9 @@ public sealed class SetupService : ISetupService
         return exception is IOException && exception.HResult == (OperatingSystem.IsWindows() ? unchecked((int)0x80070013) : 30);
     }
 
-    private static SetupReport SettingsWriteFailure(string reason, bool canMakeWritable)
+    private static SetupReport SettingsWriteFailure(string reason, string remedy)
     {
-        var remedy = canMakeWritable ? "Make the folder writable and try again" : "Try again";
-        return new SetupReport([$"Could not write {_settingsFile}: {reason}.",
-            $"Nothing was written. {remedy}, or copy the three lines and create the file yourself."], true);
+        return new SetupReport([$"Could not write {_settingsFile}: {reason}.", $"Nothing was written. {remedy}"], true);
     }
 
     /// <inheritdoc />

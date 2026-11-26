@@ -189,18 +189,24 @@ public sealed class SetupTests
         Assert.Empty(Directory.GetFileSystemEntries(harness.RepositoryFolder));
     }
 
-    [Fact]
-    public void AFolderAtTheSettingsPathReportsTheReasonAndAGenericRemedy()
+    [Theory]
+    [InlineData(false, "the folder is not in a Git repository", "Open a Git repository, then try again.")]
+    [InlineData(true, "a folder named commitfence.json already exists there", "Move or rename the commitfence.json folder, then try again.")]
+    public void SettingsFailuresReportTheReasonAndHowToRecover(bool inRepository, string reason, string remedy)
     {
         using var harness = new ReviewHarness();
-        Directory.CreateDirectory(Path.Combine(harness.RepositoryFolder, "commitfence.json"));
+        var folder = inRepository ? harness.RepositoryFolder : harness.Scratch;
+        var settingsPath = Path.Combine(folder, "commitfence.json");
+        if(inRepository)
+            Directory.CreateDirectory(settingsPath);
 
-        var result = Service(harness, null).StartSettings(harness.RepositoryFolder);
+        var result = Service(harness, null).StartSettings(folder);
 
         Assert.True(result.Failed);
         Assert.Collection(result.Lines,
-            reason => Assert.StartsWith("Could not write commitfence.json: ", reason, StringComparison.Ordinal),
-            remedy => Assert.Equal("Nothing was written. Try again, or copy the three lines and create the file yourself.", remedy));
+            line => Assert.Equal($"Could not write commitfence.json: {reason}.", line),
+            line => Assert.Equal($"Nothing was written. {remedy}", line));
+        Assert.Equal(inRepository, Directory.Exists(settingsPath));
     }
 
     [Fact]

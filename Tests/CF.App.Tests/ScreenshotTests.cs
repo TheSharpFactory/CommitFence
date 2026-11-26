@@ -46,6 +46,16 @@ public sealed class ScreenshotTests
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Save(folder, $"rules-startfail-{theme}-1440.png");
 
+        setup.Start = _ => new SetupReport(["Could not write commitfence.json: a folder named commitfence.json already exists there.",
+            "Nothing was written. Move or rename the commitfence.json folder, then try again."], true);
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Save(folder, $"rules-startfail-folder-{theme}-1440.png");
+
+        setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository.",
+            "Nothing was written. Open a Git repository, then try again."], true);
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Save(folder, $"rules-startfail-no-repository-{theme}-1440.png");
+
         using var startHeld = new ManualResetEventSlim();
         var startEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         setup.Start = _ =>

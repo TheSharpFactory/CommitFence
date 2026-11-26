@@ -275,7 +275,7 @@ internal sealed partial class RulePageView : UserControl
     public IReadOnlyList<InputElement> TabStops()
     {
         var editor = TryIt.Editor;
-        var all = this.GetVisualDescendants().OfType<InputElement>()
+        var all = InTabOrder(this).OfType<InputElement>()
             .Where(stop => stop.Focusable && stop.IsTabStop && stop.IsEffectivelyVisible && stop.IsEffectivelyEnabled)
             .Where(stop => stop is not ListBoxItem { IsSelected: false })
             .Where(stop => stop == editor.TextArea || (stop != editor && !editor.IsVisualAncestorOf(stop)))
@@ -284,6 +284,24 @@ internal sealed partial class RulePageView : UserControl
         var back = head.Where(stop => stop is Button button && button.Classes.Contains("back")).ToList();
 
         return back.Concat(all.Except(head)).Concat(head.Except(back)).ToList();
+    }
+
+    /// <summary>
+    /// The descendants of the visual in tree order, except that the items of a token flow come in the order the flow set for them:
+    /// the order they are seen.
+    /// </summary>
+    private static IEnumerable<Visual> InTabOrder(Visual parent)
+    {
+        var children = parent.GetVisualChildren().ToList();
+        if(parent is TokenFlow)
+            children = children.OrderBy(child => child is InputElement item ? KeyboardNavigation.GetTabIndex(item) : int.MaxValue).ToList();
+
+        foreach(var child in children)
+        {
+            yield return child;
+            foreach(var inside in InTabOrder(child))
+                yield return inside;
+        }
     }
 
     private bool MoveAlongTabStops(KeyEventArgs e)

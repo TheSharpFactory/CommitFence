@@ -191,7 +191,7 @@ public sealed class ReviewScreenTests
         var first = model.RunCommand.ExecuteAsync(null);
         await Task.Run(() => host.Review.Entered.Wait(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         var second = model.RunCommand.ExecuteAsync(null);
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
         model.SelectedChoice = model.Choices[0];
 
         Assert.True(model.IsBusy);
@@ -244,7 +244,7 @@ public sealed class ReviewScreenTests
                 break;
             default:
                 host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new[] { Samples.Finding("a.cs", 3, "TEAM002", Severity.Warn) }, new[] { Samples.Reviewed("a.cs") });
-                model.SelectedChoice = model.Choices[1];
+                model.SelectedChoice = model.Choices[2];
                 await host.RunAsync();
                 var before = model.Verdict;
                 host.Review.Failure = new ReviewTargetException("The folder is outside the repository.");
@@ -350,7 +350,7 @@ public sealed class ReviewScreenTests
             LeavesOutUncommittedWork = leavesOutUncommitted
         };
         var model = host.Model;
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
         model.UseTarget(path);
         Assert.Empty(host.Review.Scopes);
 
@@ -392,7 +392,7 @@ public sealed class ReviewScreenTests
             },
             new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") });
         var model = host.Model;
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
         await host.RunAsync();
         Assert.Equal(new[] { "TEAM001", "TEAM002" }, model.RuleRows.Select(row => row.RuleId));
         Assert.Equal(2, model.FileGroups.Count);
@@ -424,7 +424,7 @@ public sealed class ReviewScreenTests
         await host.RunAsync();
         Assert.Equal(VerdictKind.AllowedClean, model.Verdict.Kind);
 
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
         var target = Path.Combine(host.RepositoryPath, "src");
         model.UseTarget(target);
         Assert.False(model.HasResult);
@@ -437,7 +437,7 @@ public sealed class ReviewScreenTests
         model.SelectedChoice = model.Choices[0];
         Assert.Equal(VerdictKind.AllowedClean, model.Verdict.Kind);
         Assert.Equal(new[] { "c.cs" }, model.CleanPushFiles);
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
 
         Assert.Equal(VerdictKind.FolderFindings, model.Verdict.Kind);
         Assert.Equal("TEAM002", model.ChosenRule);
@@ -495,7 +495,7 @@ public sealed class ReviewScreenTests
         window.Press(PhysicalKey.Enter);
         Assert.NotEmpty(host.ShownRules);
 
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
         view.FocusRunButton();
         window.Press(PhysicalKey.Enter);
         await Signals.Until(model, () => model.HasResult && !model.IsBusy);
@@ -616,7 +616,7 @@ public sealed class ReviewScreenTests
         var text = string.Join('\n', Enumerable.Range(1, 20).Select(number => $"// reviewed line {number}"));
         host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, coverage, new Dictionary<string, string> { ["src/f0000.cs"] = text });
         model = host.Model;
-        model.SelectedChoice = model.Choices[1];
+        model.SelectedChoice = model.Choices[2];
         return host;
     }
 

@@ -54,10 +54,31 @@ internal sealed partial class ReviewView : UserControl
     }
 
     /// <summary>
+    /// The finding whose header or body holds the keyboard.
+    /// </summary>
+    private static FindingViewModel? FindingOf(object? source)
+    {
+        for(var visual = source as Visual; visual != null; visual = visual.GetVisualParent())
+        {
+            if(visual is StyledElement { DataContext: FindingViewModel finding })
+                return finding;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Escape ends a rule chosen (and closes the picker first, when it is open).
     /// </summary>
     private void OnEscape(object? sender, KeyEventArgs e)
     {
+        if(e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control && FindingOf(e.Source) is { } finding && finding.OpenSourceCommand.CanExecute(null))
+        {
+            finding.OpenSourceCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if(e.Key == Key.Escape && _model != null && _model.EscapePressed())
             e.Handled = true;
     }
@@ -75,7 +96,10 @@ internal sealed partial class ReviewView : UserControl
 
         _model = DataContext as ReviewViewModel;
         if(_model != null)
+        {
             _model.Clipboard = new TopLevelClipboard(this);
+            _model.EditorName ??= Parts.SourceFileLauncher.FindEditorName();
+        }
 
         if(_model != null)
         {

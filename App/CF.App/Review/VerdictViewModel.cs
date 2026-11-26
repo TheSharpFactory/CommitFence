@@ -30,9 +30,39 @@ internal sealed class VerdictViewModel
     public string HeadingTail { get; init; } = string.Empty;
 
     /// <summary>
-    /// Whether the line "Uncommitted changes are not part of this review." stands under the facts.
+    /// Whether the line that says what the review leaves out ("Uncommitted changes are not part of this review.") stands under the facts.
     /// </summary>
     public bool LeavesOutUncommitted { get; init; }
+
+    /// <summary>
+    /// What that line says: the uncommitted work for a folder, the unstaged changes for a review of the staged changes.
+    /// </summary>
+    public string LeavesOutText { get; init; } = "Uncommitted changes are not part of this review.";
+
+    /// <summary>
+    /// A line of content under the lead of a block before a review: a fact, with the icon of a file.
+    /// </summary>
+    public string ContentLine { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The words of the lead drawn in the code face, such as git add, which stand inside the lead; empty when there are none.
+    /// </summary>
+    public string LeadCode { get; init; } = string.Empty;
+
+    public bool HasContentLine
+    {
+        get { return ContentLine.Length > 0; }
+    }
+
+    public string LeadBefore
+    {
+        get { return LeadCode.Length == 0 ? Lead : Lead[..Lead.IndexOf(LeadCode, StringComparison.Ordinal)]; }
+    }
+
+    public string LeadAfter
+    {
+        get { return LeadCode.Length == 0 ? string.Empty : Lead[(Lead.IndexOf(LeadCode, StringComparison.Ordinal) + LeadCode.Length)..]; }
+    }
 
     public bool HasTail
     {
@@ -49,7 +79,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind == VerdictKind.NoReview;
+            return Kind is VerdictKind.NoReview or VerdictKind.StagedReady or VerdictKind.NothingStaged;
         }
     }
 
@@ -57,7 +87,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind == VerdictKind.NoReview;
+            return Kind is VerdictKind.NoReview or VerdictKind.StagedReady;
         }
     }
 
@@ -66,6 +96,25 @@ internal sealed class VerdictViewModel
         get
         {
             return Kind == VerdictKind.FolderFindings;
+        }
+    }
+
+    /// <summary>
+    /// Findings that count but refuse nothing, in a folder or in the staged changes: the solid badge.
+    /// </summary>
+    public bool IsCountedFindings
+    {
+        get
+        {
+            return Kind is VerdictKind.FolderFindings or VerdictKind.StagedFindings;
+        }
+    }
+
+    public bool IsStagedFindings
+    {
+        get
+        {
+            return Kind == VerdictKind.StagedFindings;
         }
     }
 
@@ -101,7 +150,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.Running or VerdictKind.Refused or VerdictKind.AllowedWithWarnings or VerdictKind.AllowedClean or VerdictKind.Incomplete or VerdictKind.FolderFindings or VerdictKind.FolderClean;
+            return Kind is VerdictKind.Running or VerdictKind.Refused or VerdictKind.AllowedWithWarnings or VerdictKind.AllowedClean or VerdictKind.Incomplete or VerdictKind.FolderFindings or VerdictKind.FolderClean or VerdictKind.StagedFindings or VerdictKind.StagedClean;
         }
     }
 
@@ -117,7 +166,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.AllowedWithWarnings or VerdictKind.AllowedClean or VerdictKind.FolderClean;
+            return Kind is VerdictKind.AllowedWithWarnings or VerdictKind.AllowedClean or VerdictKind.FolderClean or VerdictKind.StagedClean;
         }
     }
 

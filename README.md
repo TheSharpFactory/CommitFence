@@ -102,11 +102,24 @@ with how to fix it.
 | `commitfence review --files <path>... [--quick]` | Reviews the named files. `--quick` treats the rules requiring a build as intentionally omitted. |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
+| `commitfence review ... --format sarif` | Prints what was found as a SARIF 2.1.0 log, in place of the usual report, for build servers and code scanning |
+| `commitfence review ... --output <file>` | Writes the report of the chosen `--format` to the file and keeps the plain text on the console |
 | `commitfence update [--check]` | Installs the newest release; `--check` only says whether there is one |
 | `commitfence --version`, `--help` | The version and the usage |
 
 `commitfence --help` has every option. Exit codes of `review`: 0 the push may go, 1 a rule that blocks is broken,
 2 the review could not be completed, 3 wrong settings or a wrong command.
+
+In a GitHub Actions job, write the SARIF log and upload it, even when the review blocks, so the findings show on the pull
+request's lines; the job still fails from the review's exit code:
+
+```yaml
+- run: commitfence review --base origin/main --head HEAD --format sarif --output commitfence.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: commitfence.sarif
+```
 
 ## What a rule is
 

@@ -16,6 +16,9 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
 {
     private readonly ConditionViewModel _condition;
     private bool _discard;
+    private Comparison _comparisonWhenOpened;
+    private bool _isListWhenOpened;
+    private IReadOnlyList<string> _valuesWhenOpened = new List<string>();
 
     [ObservableProperty]
     public partial bool IsOpen { get; set; }
@@ -90,6 +93,9 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     public bool Open(bool byKeyboard, string? typed = null)
     {
         _discard = false;
+        _comparisonWhenOpened = _condition.Comparison;
+        _isListWhenOpened = _condition.IsList;
+        _valuesWhenOpened = _condition.Values;
         Fill();
         var taken = typed != null && ShowsField && (!FieldIsNumber || typed.All(char.IsAsciiDigit));
         if(taken)
@@ -117,12 +123,16 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Closes with Esc: nothing typed is kept.
+    /// Closes with Esc: nothing typed is kept, and the comparison and the value are the ones the condition had when the picker
+    /// opened.
     /// </summary>
     public void Escape()
     {
+        var wasOpen = IsOpen;
         _discard = true;
         IsOpen = false;
+        if(wasOpen)
+            _condition.Restore(_comparisonWhenOpened, _isListWhenOpened, _valuesWhenOpened);
     }
 
     /// <summary>

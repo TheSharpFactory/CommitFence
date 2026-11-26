@@ -215,4 +215,32 @@ public sealed class RulesPageFieldsTests
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or move one to where.", page.InvalidText);
     }
+
+    [AvaloniaFact]
+    public async Task EscapeInTheComparisonPickerPutsBackTheComparisonAndTheValue()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        var page = host.Open("TEAM002");
+        page.AddRequirement();
+        var number = page.RequireFlow[1];
+        number.SetProperty("parameterCount");
+        number.SetValues(["5"]);
+
+        // choosing a comparison and then leaving with Esc changes nothing
+        number.OpenComparisonPicker(false);
+        number.ComparisonPicker.ChooseComparisonCommand.Execute(number.ComparisonPicker.Comparisons.Single(entry => entry.Key == nameof(Comparison.AtMost)));
+        Assert.Equal(Comparison.AtMost, number.Comparison);
+        number.ComparisonPicker.Escape();
+        Assert.Equal(Comparison.Is, number.Comparison);
+        Assert.Equal(["5"], number.Values);
+        Assert.False(number.ComparisonPicker.IsOpen);
+
+        // closing it any other way keeps the comparison
+        number.OpenComparisonPicker(false);
+        number.ComparisonPicker.ChooseComparisonCommand.Execute(number.ComparisonPicker.Comparisons.Single(entry => entry.Key == nameof(Comparison.AtMost)));
+        number.ComparisonPicker.Close();
+        Assert.Equal(Comparison.AtMost, number.Comparison);
+        Assert.Equal(["5"], number.Values);
+    }
 }

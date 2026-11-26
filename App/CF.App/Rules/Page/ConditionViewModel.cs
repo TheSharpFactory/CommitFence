@@ -339,6 +339,17 @@ internal sealed partial class ConditionViewModel : ObservableObject
         Changed();
     }
 
+    /// <summary>
+    /// Puts back the comparison, its form and the values the condition had, whatever was changed since.
+    /// </summary>
+    public void Restore(Comparison comparison, bool isList, IReadOnlyList<string> values)
+    {
+        Comparison = comparison;
+        IsList = isList;
+        Values = values;
+        Changed();
+    }
+
     public void SetValues(IReadOnlyList<string> values)
     {
         Values = values;

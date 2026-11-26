@@ -290,7 +290,12 @@ internal sealed partial class ReviewView : UserControl
         else if(kind == VerdictKind.StagedUnreadable)
             target = TryAgainButton;
 
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => target.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
+        // by the time the focus runs another lookup may have replaced the answer: the target is only taken while that answer still stands
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if(_model?.Verdict.Kind == kind)
+                target.Focus(NavigationMethod.Tab);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>

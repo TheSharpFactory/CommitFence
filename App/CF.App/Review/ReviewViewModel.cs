@@ -820,9 +820,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var before = Verdict.Kind;
         CheckNote = string.Empty;
         IsChecking = true;
+        VerdictKind? applied;
         try
         {
-            var applied = await LookAgainAsync();
+            applied = await LookAgainAsync();
             if(applied == VerdictKind.NothingStaged)
                 CheckNote = $"Still nothing staged, {_clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}.";
         }
@@ -831,9 +832,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
             IsChecking = false;
         }
 
-        // the answer of "Check again" that changes nothing is announced where it stands; the keyboard stays on the button
-        if(before != VerdictKind.NothingStaged || Verdict.Kind != VerdictKind.NothingStaged)
-            CheckedAgain?.Invoke(Verdict.Kind);
+        // only the check whose answer is on the screen moves the keyboard; one that was superseded or changed nothing leaves it where it is,
+        // and the answer that changes nothing is announced where it stands
+        if(applied != null && (before != VerdictKind.NothingStaged || applied != VerdictKind.NothingStaged))
+            CheckedAgain?.Invoke(applied.Value);
     }
 
     /// <summary>

@@ -73,9 +73,9 @@ public sealed class SetupScreenTests
     }
 
     [AvaloniaFact]
-    public async Task FailedStartConfirmsTheCopyAndRetryLoadsTheFileWrittenByHand()
+    public async Task FailedStartClearsItsErrorWhileRetryingAndLoadsTheFileWrittenByHand()
     {
-        var setup = new FakeSetupService { Start = _ => new SetupReport(["Could not write commitfence.json."], true) };
+        var setup = new FakeSetupService { Start = _ => new SetupReport(["Could not write commitfence.json.", "The folder is read-only."], true) };
         using var shell = new ShellHost(settings: null, setup: setup);
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
         var clipboard = new FakeClipboard();
@@ -84,6 +84,7 @@ public sealed class SetupScreenTests
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Pump();
         Assert.Equal("Could not write commitfence.json.", rules.SetupError);
+        Assert.Equal("The folder is read-only.", rules.SetupErrorDetail);
 
         var copy = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Copy");
         Assert.NotNull(copy);
@@ -94,6 +95,35 @@ public sealed class SetupScreenTests
         Assert.Equal("Copied", AutomationProperties.GetName(copy));
         rules.CopyStarter.EndCopied();
         Assert.Equal("Copy", AutomationProperties.GetName(copy));
+
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        setup.Start = _ =>
+        {
+            entered.SetResult();
+            release.Wait();
+            return new SetupReport(["Could not write commitfence.json: access denied.", "Check the folder permissions."], true);
+        };
+        var retrying = rules.StartSettingsCommand.ExecuteAsync(null);
+        try
+        {
+            await entered.Task;
+            host.Pump();
+            Assert.Equal("Writing", rules.SetupState);
+            Assert.Null(rules.SetupError);
+            Assert.Null(rules.SetupErrorDetail);
+            Assert.False(copy.IsEffectivelyVisible);
+        }
+        finally
+        {
+            release.Set();
+            await retrying;
+        }
+
+        host.Pump();
+        Assert.Equal("Could not write commitfence.json: access denied.", rules.SetupError);
+        Assert.Equal("Check the folder permissions.", rules.SetupErrorDetail);
+        Assert.True(copy.IsEffectivelyVisible);
 
         File.WriteAllText(Path.Combine(shell.RepositoryPath, "commitfence.json"), SettingsText.Four);
         setup.Start = _ => throw new InvalidOperationException("The starter must not write over a file.");

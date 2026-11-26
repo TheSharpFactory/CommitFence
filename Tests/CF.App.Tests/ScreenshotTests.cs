@@ -40,6 +40,10 @@ public sealed class ScreenshotTests
             && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here"));
         host.Save(folder, $"rules-start-{theme}-1440.png");
         var rules = shell.Model.Rules;
+        var failedStart = new SetupReport(["Could not write commitfence.json: the folder is read-only."], true);
+        setup.Start = _ => failedStart;
+        await rules.StartSettingsCommand.ExecuteAsync(null);
+        host.Save(folder, $"rules-startfail-{theme}-1440.png");
 
         using var startHeld = new ManualResetEventSlim();
         var startEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -47,7 +51,7 @@ public sealed class ScreenshotTests
         {
             startEntered.SetResult();
             startHeld.Wait();
-            return new SetupReport(["Could not write commitfence.json: the folder is read-only."], true);
+            return failedStart;
         };
         var starting = rules.StartSettingsCommand.ExecuteAsync(null);
         try
@@ -61,7 +65,6 @@ public sealed class ScreenshotTests
             await starting;
         }
 
-        host.Save(folder, $"rules-startfail-{theme}-1440.png");
         setup.Start = null;
         await rules.StartSettingsCommand.ExecuteAsync(null);
         host.Pump();

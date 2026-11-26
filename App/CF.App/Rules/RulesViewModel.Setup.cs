@@ -117,6 +117,8 @@ internal sealed partial class RulesViewModel
         if(IsStarting || !NeedsSetup)
             return;
 
+        SetupError = null;
+        SetupErrorDetail = null;
         if(!MissingSettings())
         {
             Reload();

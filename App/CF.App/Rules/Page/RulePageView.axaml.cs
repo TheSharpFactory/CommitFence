@@ -213,8 +213,10 @@ internal sealed partial class RulePageView : UserControl
         {
             path.Open(e.Text);
             e.Handled = true;
+            return;
         }
-        else if(button.DataContext is ConditionViewModel condition && button.Classes.Contains("comparison") && condition.OpenComparisonPicker(true, e.Text))
+
+        if(button.DataContext is ConditionViewModel condition && button.Classes.Contains("comparison") && condition.OpenComparisonPicker(true, e.Text))
             e.Handled = true;
     }
 

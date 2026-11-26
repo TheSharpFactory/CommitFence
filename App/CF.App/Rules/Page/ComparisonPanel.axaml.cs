@@ -72,13 +72,13 @@ internal sealed partial class ComparisonPanel : UserControl
         {
             Field.Focus();
             Field.SelectAll();
+            return;
         }
-        else if(Model?.ShowsList == true && Model.Rows.Count > 0)
+
+        if(Model?.ShowsList == true && Model.Rows.Count > 0)
             FocusRow(Model.Rows[0]);
         else
-        {
             Surface.Focus();
-        }
     }
 
     private void GiveKeyboardBack()

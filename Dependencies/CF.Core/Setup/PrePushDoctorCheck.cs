@@ -16,17 +16,9 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         var edit = _hooks.Inspect(context.Repository, HookKind.PrePush);
         if(edit.ReviewIndex < 0)
         {
-            var managed = IsLefthook(edit) && CanRun(context, edit);
-            var lefthook = managed ? CheckLefthook(context.Repository.WorkFolder) : null;
-            if(lefthook != null)
-                return lefthook;
-
-            var beforeCommit = _hooks.Inspect(context.Repository, HookKind.PreCommit);
-            if(beforeCommit.ReviewIndex >= 0 && CanRun(context, beforeCommit))
-                return ReadHook(beforeCommit) with { Title = PreCommitTitle };
-
-            if(managed)
-                return LefthookFix(edit, context.Repository.WorkFolder);
+            var remedy = CheckMissingReview(context, edit);
+            if(remedy != null)
+                return remedy;
         }
 
         if(!files.FileExists(edit.GitPath))
@@ -44,19 +36,38 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return ReadHook(edit) with { HookPath = edit.Path };
     }
 
+    private DoctorCheckResult? CheckMissingReview(DoctorContext context, HookEdit edit)
+    {
+        var managed = IsLefthook(edit) && CanRun(context, edit);
+        var workFolder = context.Repository.WorkFolder;
+        var path = Path.Combine(workFolder, LefthookAdvice.FileName);
+        var configPath = managed && files.FileExists(path) ? path : null;
+        int? jobIndent = null;
+        var lefthook = configPath == null ? null : CheckLefthook(workFolder, configPath, out jobIndent);
+        if(lefthook != null)
+            return lefthook;
+
+        var beforeCommit = _hooks.Inspect(context.Repository, HookKind.PreCommit);
+        if(beforeCommit.ReviewIndex >= 0 && CanRun(context, beforeCommit))
+            return ReadHook(beforeCommit) with { Title = PreCommitTitle };
+
+        if(!managed)
+            return null;
+
+        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, new DoctorText(LefthookAdvice.NotConfirmed),
+            LefthookAdvice.Fix(edit.ShownPath, workFolder, configPath, jobIndent), DoctorImpact.NoReview);
+    }
+
     private static bool IsLefthook(HookEdit edit)
     {
         return edit.ManualReason == null && edit.Manager == "lefthook";
     }
 
-    private DoctorCheckResult? CheckLefthook(string workFolder)
+    private DoctorCheckResult? CheckLefthook(string workFolder, string path, out int? jobIndent)
     {
-        var path = Path.Combine(workFolder, LefthookAdvice.FileName);
-        if(!files.FileExists(path))
-            return null;
-
         var config = files.ReadAllText(path);
-        var hasEntry = LefthookAdvice.HasEntry(config);
+        var (hasEntry, indent) = LefthookAdvice.Inspect(config);
+        jobIndent = indent;
         var file = CodeText(LefthookAdvice.FileName);
         if(LefthookAdvice.HasOtherStdin(config, hasEntry))
         {
@@ -72,14 +83,6 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
 
         var result = Pass(new DoctorText(file, " configures CommitFence for pre-push with standard input."));
         return result with { Title = "The pre-push hook runs CommitFence through lefthook" };
-    }
-
-    private DoctorCheckResult LefthookFix(HookEdit edit, string workFolder)
-    {
-        var config = Path.Combine(workFolder, LefthookAdvice.FileName);
-        var found = new DoctorText(LefthookAdvice.NotConfirmed);
-        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found,
-            LefthookAdvice.Fix(edit.ShownPath, workFolder, files.FileExists(config) ? config : null), DoctorImpact.NoReview);
     }
 
     private bool CanRun(DoctorContext context, HookEdit edit)

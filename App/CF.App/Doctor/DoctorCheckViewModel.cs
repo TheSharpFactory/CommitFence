@@ -307,12 +307,16 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     private static List<FileLineViewModel> LinesOfEntry(string entry)
     {
         var lines = new List<FileLineViewModel>();
-        const string prefix = "      run: '";
+        const string run = "run: '";
         foreach(var text in DoctorExcerpt.ReadLines(entry))
         {
             var line = new CF.Core.Code.FileLine(1, text);
-            if(text.StartsWith(prefix, StringComparison.Ordinal))
-                lines.AddRange(HookDisplayRows.For(line, prefix).Select(row => AddedLine(row, fragment: true)));
+            var trimmed = text.AsSpan().TrimStart(' ');
+            if(trimmed.StartsWith(run, StringComparison.Ordinal))
+            {
+                var prefixLength = text.Length - trimmed.Length + run.Length;
+                lines.AddRange(HookDisplayRows.For(line, text[..prefixLength]).Select(row => AddedLine(row, fragment: true)));
+            }
             else
                 lines.Add(AddedLine(line, fragment: true));
         }

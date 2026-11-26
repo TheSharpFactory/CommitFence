@@ -164,7 +164,7 @@ public sealed class SetupService : ISetupService
                 return new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository.", "Nothing was written. Open a Git repository, then try again."], true);
 
             var (message, created) = WriteStarterSettings(repository.WorkFolder);
-            return new SetupReport([message], false) { SettingsCreated = created };
+            return new SetupReport([message], false) { SettingsCreated = created, WorktreeRoot = created ? repository.WorkFolder : null };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
@@ -194,7 +194,7 @@ public sealed class SetupService : ISetupService
                 return new SetupReport([$"Could not write {shown}: the hook changed since it was checked.", "Nothing was changed. Check again for the current script."], true);
 
             _hooks.Write(edit);
-            return new SetupReport([$"Added the CommitFence line to {shown} at line {edit.InsertionLine}."], false);
+            return new SetupReport([$"Added the CommitFence line to {shown} at line {edit.InsertionLine}."], false) { WorktreeRoot = repository.WorkFolder };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {

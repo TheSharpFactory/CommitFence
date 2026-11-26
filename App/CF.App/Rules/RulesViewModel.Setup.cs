@@ -92,7 +92,8 @@ internal sealed partial class RulesViewModel
 
     public CopyButtonViewModel CopyStarter { get; }
 
-    public SetupNextStep CommitSettings { get; }
+    [ObservableProperty]
+    public partial SetupNextStep? CommitSettings { get; private set; }
 
     private bool MissingSettings()
     {
@@ -142,6 +143,9 @@ internal sealed partial class RulesViewModel
             if(result.SettingsCreated && !NeedsSetup && _definitions.Count == 0 && visit == _setupVisit && _clock != null)
             {
                 var at = _clock.ToLocalTime(_clock.Now).ToString("HH:mm", CultureInfo.InvariantCulture);
+                CommitSettings = result.WorktreeRoot is { } root
+                    ? new SetupNextStep(root, _settingsName, "so the team gets the same rules.", "Add CommitFence settings", () => Clipboard)
+                    : null;
                 SetupWrittenAt = $"Today, {at}";
             }
         }

@@ -27,7 +27,7 @@ public sealed class ScreenshotTests
 {
     private static async Task SaveSetupScreens(string folder, string theme, IReadOnlyList<FileRule> fileRules, ViewHost host, MainWindow window)
     {
-        var setup = new FakeSetupService();
+        var setup = new FakeSetupService { WorktreeRoot = OperatingSystem.IsWindows() ? "C:/Projects/invoicing" : "/home/dev/projects/invoicing" };
         var setupFileRules = fileRules.ToList();
         setupFileRules[0] = RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14);
         using var shell = new ShellHost(settings: null, fileRules: setupFileRules, setup: setup);
@@ -116,7 +116,7 @@ public sealed class ScreenshotTests
         setup.Add = (_, _) =>
         {
             added = true;
-            return new SetupReport([], false);
+            return new SetupReport([], false) { WorktreeRoot = setup.WorktreeRoot };
         };
         shell.Clock.Now = checkedAt.AddMinutes(2);
         await row.AddCommand.ExecuteAsync(null);

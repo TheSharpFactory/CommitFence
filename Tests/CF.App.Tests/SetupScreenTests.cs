@@ -42,8 +42,10 @@ public sealed class SetupScreenTests
         Assert.Equal("No rules yet", rules.NoRuleHeading);
         Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.SetupConfirmation);
         Assert.Equal("Today, 12:00", rules.SetupWrittenAt);
-        Assert.Equal("Commit and share commitfence.json so the team gets the same rules.", rules.CommitSettings.Lead + rules.CommitSettings.Detail);
-        Assert.Equal("git add commitfence.json && git commit -m \"Add CommitFence settings\" -- commitfence.json", rules.CommitSettings.Command);
+        var step = Assert.IsType<SetupNextStep>(rules.CommitSettings);
+        Assert.Equal("Commit and share commitfence.json so the team gets the same rules.", step.Lead + step.Detail);
+        var git = $"git -C \"{shell.RepositoryPath.Replace('\\', '/')}\"";
+        Assert.Equal($"{git} add commitfence.json && {git} commit -m \"Add CommitFence settings\" -- commitfence.json", step.Command);
         Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
         Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Command == rules.OpenSettingsFileCommand));
         var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
@@ -231,7 +233,7 @@ public sealed class SetupScreenTests
         {
             Assert.Equal(script, addition.ShownPath);
             added = true;
-            return new SetupReport([], false);
+            return new SetupReport([], false) { WorktreeRoot = shell.RepositoryPath };
         };
         shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added, script: script);
         await doctor.CheckAsync();
@@ -242,7 +244,8 @@ public sealed class SetupScreenTests
             step.Lead + step.Detail);
         await step.Copy.CopyCommand.ExecuteAsync(null);
         step.Copy.EndCopied();
-        Assert.Equal("git add hooks/team-pre-push && git commit -m \"Run CommitFence before each push\" -- hooks/team-pre-push", clipboard.Text);
+        var git = $"git -C \"{shell.RepositoryPath.Replace('\\', '/')}\"";
+        Assert.Equal($"{git} add hooks/team-pre-push && {git} commit -m \"Run CommitFence before each push\" -- hooks/team-pre-push", clipboard.Text);
     }
 
     [AvaloniaFact]

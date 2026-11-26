@@ -8,6 +8,8 @@ internal sealed class FakeSetupService : ISetupService
 {
     public Func<string, SetupReport>? Start { get; set; }
 
+    public string? WorktreeRoot { get; init; }
+
     public Func<string, HookAddition, SetupReport>? Add { get; set; }
 
     public SetupReport Install(string programPath, InstallOptions options)
@@ -31,7 +33,7 @@ internal sealed class FakeSetupService : ISetupService
             return Start(folder);
 
         File.WriteAllText(Path.Combine(folder, "commitfence.json"), SetupService.StarterSettings);
-        return new SetupReport([], false) { SettingsCreated = true };
+        return new SetupReport([], false) { SettingsCreated = true, WorktreeRoot = WorktreeRoot ?? folder };
     }
 
     public SetupReport AddHookLine(string folder, HookAddition addition)

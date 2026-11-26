@@ -390,8 +390,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
             _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
             var script = addition.ShownPath;
-            _commitHook = IsWorktreePath(script)
-                ? new SetupNextStep(script, "so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
+            _commitHook = report.WorktreeRoot is { } root && IsWorktreePath(script)
+                ? new SetupNextStep(root, script, "so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
                     "Run CommitFence before each push", () => Clipboard)
                 : null;
             HookWriteFinished?.Invoke($"CommitFence added the hook line to {addition.ShownPath} at {_hookAddedAt}.");

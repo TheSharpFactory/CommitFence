@@ -235,7 +235,8 @@ public sealed class SetupScreenTests
             added = true;
             return new SetupReport([], false) { WorktreeRoot = shell.RepositoryPath };
         };
-        shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added, script: script);
+        var activeScript = script;
+        shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added, script: activeScript);
         await doctor.CheckAsync();
         await doctor.Groups[0].Checks[0].AddCommand.ExecuteAsync(null);
         var step = Assert.IsType<SetupNextStep>(doctor.Groups[0].Checks[0].CommitHook);
@@ -246,6 +247,20 @@ public sealed class SetupScreenTests
         step.Copy.EndCopied();
         var git = $"git -C \"{shell.RepositoryPath.Replace('\\', '/')}\"";
         Assert.Equal($"{git} add hooks/team-pre-push && {git} commit -m \"Run CommitFence before each push\" -- hooks/team-pre-push", clipboard.Text);
+
+        await doctor.CheckAsync();
+        Assert.Same(step, doctor.Groups[0].Checks[0].CommitHook);
+
+        activeScript = "different-hooks/team-pre-push";
+        await doctor.CheckAsync();
+        var row = doctor.Groups[0].Checks[0];
+        Assert.True(row.ShowsPass);
+        Assert.Null(row.CommitHook);
+        Assert.DoesNotContain(row.Found, part => part.Text.Contains("CommitFence added it at", StringComparison.Ordinal));
+
+        activeScript = script;
+        await doctor.CheckAsync();
+        Assert.Null(doctor.Groups[0].Checks[0].CommitHook);
     }
 
     [AvaloniaFact]

@@ -23,6 +23,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private readonly IDoctorService _doctor;
     private readonly IClock _clock;
     private readonly ISetupService? _setup;
+    private string? _addedHookPath;
     private string? _hookAddedAt;
     private SetupNextStep? _commitHook;
     private OpenedFolder _folder;
@@ -211,8 +212,6 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     public async Task ShowFolderAsync(OpenedFolder folder)
     {
         _folder = folder;
-        _hookAddedAt = null;
-        _commitHook = null;
         IsAdding = false;
         _run++;
         IsChecking = false;
@@ -292,6 +291,13 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private void SetReport(DoctorReport? report)
     {
+        if(_addedHookPath != null && report?.Checks.Any(check => check.HookPath == _addedHookPath) != true)
+        {
+            _addedHookPath = null;
+            _hookAddedAt = null;
+            _commitHook = null;
+        }
+
         _report = report;
         Groups = report == null ? new List<DoctorGroupViewModel>() : GroupsOf(report);
         Machine = report == null ? new List<MachineRowViewModel>() : MachineOf(report.Machine);
@@ -328,7 +334,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         foreach(var run in RunsOf(report.Checks))
         {
             var rows = run.Select(check => new DoctorCheckViewModel(check, OpenAction, () => Clipboard,
-                _setup == null ? null : AddHookLineAsync, _hookAddedAt, _commitHook)).ToList();
+                _setup == null ? null : AddHookLineAsync, check.HookPath == _addedHookPath ? _hookAddedAt : null, _commitHook)).ToList();
             groups.Add(new DoctorGroupViewModel(run[0].Group, rows));
         }
 
@@ -388,6 +394,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
                 return;
             }
 
+            _addedHookPath = addition.Before.Path;
             _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
             var script = addition.ShownPath;
             _commitHook = report.WorktreeRoot is { } root && IsWorktreePath(script)

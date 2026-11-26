@@ -48,7 +48,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
                 copyName: copiesEntry ? $"{action.Label}, {EntryLines.Count(line => line.HasNumber)} lines for lefthook.yml" : null,
                 isQuiet: HasEntry && !copiesEntry || Addition != null && action.Kind == DoctorActionKind.OpenFile);
         }).ToList();
-        var justAdded = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes && result.Title == "The pre-push hook runs CommitFence first";
+        var justAdded = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes;
         Found = justAdded ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
         CommitHook = justAdded ? commitHook : null;
     }

@@ -41,7 +41,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         if(!files.FileExists(edit.Path))
             return NoHook(edit, new DoctorText("The Husky wrapper has no team hook at ", CodeText(edit.ShownPath), "."));
 
-        return ReadHook(edit);
+        return ReadHook(edit) with { HookPath = edit.Path };
     }
 
     private static bool IsLefthook(HookEdit edit)
@@ -89,14 +89,15 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
 
     private DoctorCheckResult NoHook(HookEdit edit, DoctorText found)
     {
-        var actions = files.FileExists(edit.Path) ? ScriptActions(edit, null) : [CopyLine(edit)];
+        var path = files.FileExists(edit.Path) ? edit.Path : null;
+        var actions = path != null ? ScriptActions(edit, null) : [CopyLine(edit)];
         var fix = edit.ManualReason != null
             ? ManualAdvice(edit)
             : edit.Updated != null && edit.Original == null
             ? new DoctorText("Run ", CodeText("commitfence init --hook pre-push"), " to create ", CodeText(edit.ShownPath), " with the CommitFence line.")
             : new DoctorText("Put the CommitFence line first in an executable hook at ", CodeText(edit.ShownPath), ".");
 
-        return Fail(found, fix, DoctorImpact.NoReview, actions);
+        return Fail(found, fix, DoctorImpact.NoReview, actions) with { HookPath = path };
     }
 
     private DoctorCheckResult ReadHook(HookEdit edit)

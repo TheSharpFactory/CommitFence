@@ -97,7 +97,7 @@ internal sealed class FakeDoctorService : IDoctorService
         if(added)
         {
             var found = new DoctorText("Line 2 of ", shown, ", ending in ", DoctorTextPart.CodeText("|| exit $?"), ", so it can stop a push.");
-            checks[0] = Passing(group, title, found);
+            checks[0] = Passing(group, title, found) with { HookPath = path };
         }
         else
         {
@@ -115,7 +115,7 @@ internal sealed class FakeDoctorService : IDoctorService
             var fix = managed
                 ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, hasLefthookConfig ? Path.Combine(folder, "lefthook.yml") : null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
-            checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview);
+            checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview) { HookPath = managed ? null : path };
         }
 
         checks[1] = checks[1] with { Found = new DoctorText([.. checks[1].Found.Parts, " The repository accepts any version."]) };

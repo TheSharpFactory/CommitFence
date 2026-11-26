@@ -149,6 +149,7 @@ internal static class RuleFieldsPictures
         second.SetValues(["5"]);
         host.Pump();
         host.Window.FocusManager?.Focus(null);
+        ScrollToTop(host);
         host.Save(folder, $"rules-range-{theme}-1440.png");
 
         // the range no method can meet: the reason under the clauses and beside Save rule
@@ -167,6 +168,7 @@ internal static class RuleFieldsPictures
         most.SetValues(["40"]);
         host.Pump();
         host.Window.FocusManager?.Focus(null);
+        ScrollToTop(host);
         host.Save(folder, $"rules-rangebad-{theme}-1440.png");
 
         page.DiscardCommand.Execute(null);
@@ -193,6 +195,8 @@ internal static class RuleFieldsPictures
         narrowLast.SetProperty("name");
         narrowLast.SetComparison(Comparison.Matches);
         narrowLast.SetValues(["*Payments/AVeryLongFolderNameWithNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsyncWithMore*"]);
+        narrowLast.PropertyPicker.Escape();
+        narrowLast.ComparisonPicker.Escape();
         host.Pump();
         host.Window.FocusManager?.Focus(null);
         host.Save(folder, $"rules-narrow-{theme}-900.png");
@@ -211,6 +215,12 @@ internal static class RuleFieldsPictures
         host.Window.FocusManager?.Focus(null);
         host.Save(folder, $"rules-tryfile-{theme}-1440.png");
         await Task.CompletedTask;
+    }
+
+    private static void ScrollToTop(ViewHost host)
+    {
+        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible)!.Offset = default;
+        host.Pump();
     }
 
     private static async Task SaveReviewAsync(string folder, string theme)

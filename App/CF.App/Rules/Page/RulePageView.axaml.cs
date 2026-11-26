@@ -20,6 +20,7 @@ internal sealed partial class RulePageView : UserControl
     private const double _titleLetterSpacing = -0.7;
     private const double _contentMost = 900;
     private const double _titleLeast = 160;
+    private const double _switchGap = 12;
     private const double _renameRoom = 110;
 
     private RulePageViewModel? _page;
@@ -31,6 +32,7 @@ internal sealed partial class RulePageView : UserControl
         Sheet.SizeChanged += (_, _) => Fit();
         FirstRow.SizeChanged += (_, _) => PlaceRightGroup();
         RightGroup.SizeChanged += (_, _) => PlaceRightGroup();
+        SwitchGroup.SizeChanged += (_, _) => PlaceRightGroup();
         TitleBox.TextChanged += (_, _) => FitTitle();
         LayoutUpdated += (_, _) => FitTryIt();
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
@@ -131,15 +133,18 @@ internal sealed partial class RulePageView : UserControl
     }
 
     /// <summary>
-    /// The right end of the first row stands beside the left end when both fit, and under it, at the right, when they do not.
+    /// The right end of the first row stands beside the left end when all fit. When they do not, the switch stays at the right end of
+    /// the first row and everything from the save state on takes the second line, at the right.
     /// </summary>
     private void PlaceRightGroup()
     {
-        var fits = LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width + 10 <= FirstRow.Bounds.Width || FirstRow.Bounds.Width == 0;
+        var switchRoom = SwitchGroup.IsVisible ? SwitchGroup.DesiredSize.Width + _switchGap : 0;
+        var fits = LeftGroup.DesiredSize.Width + switchRoom + RightGroup.DesiredSize.Width + 10 <= FirstRow.Bounds.Width || FirstRow.Bounds.Width == 0;
         Grid.SetRow(RightGroup, fits ? 0 : 1);
-        Grid.SetColumn(RightGroup, fits ? 1 : 0);
-        Grid.SetColumnSpan(RightGroup, fits ? 1 : 2);
+        Grid.SetColumn(RightGroup, fits ? 2 : 0);
+        Grid.SetColumnSpan(RightGroup, fits ? 1 : 3);
         RightGroup.Margin = fits ? default : new Thickness(0, 8, 0, 0);
+        SwitchGroup.Margin = fits ? new Thickness(0, 0, _switchGap, 0) : default;
     }
 
     /// <summary>

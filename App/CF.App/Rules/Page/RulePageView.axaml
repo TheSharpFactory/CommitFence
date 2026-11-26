@@ -50,8 +50,9 @@
         </Border>
 
         <!-- The first row: the tag and the id at the left; at the right the switch with its word, the save state, Discard,
-             Save rule and the menu. When it does not fit, everything from the switch on takes the second line, at the right. -->
-        <Grid Name="FirstRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" MinHeight="36">
+             Save rule and the menu. The switch stays at the right end of the first row; when the rest does not fit beside it, everything from
+             the save state on takes the second line, at the right. -->
+        <Grid Name="FirstRow" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" MinHeight="36">
           <StackPanel Name="LeftGroup" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <Button Classes="cf quiet back" Padding="8,0,12,0" Command="{Binding $parent[rules:RulesView].((rules:RulesViewModel)DataContext).BackCommand}"
                     AutomationProperties.Name="Back to the rules">
@@ -69,14 +70,16 @@
             <TextBlock Theme="{StaticResource code-strong}" VerticalAlignment="Center" Text="{Binding Id}"/>
           </StackPanel>
 
-          <StackPanel Name="RightGroup" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+          <StackPanel Name="SwitchGroup" Grid.Column="1" Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSaved}"
+                      VerticalAlignment="Center" HorizontalAlignment="Right">
+            <TextBlock Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
+                       VerticalAlignment="Center" Text="{Binding SwitchWord}"/>
+            <ToggleButton Classes="cfswitch" Focusable="True" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleSwitchCommand}"
+                          AutomationProperties.Name="{Binding SwitchSpokenName}"/>
+          </StackPanel>
+
+          <StackPanel Name="RightGroup" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       HorizontalAlignment="Right">
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSaved}" Margin="0,0,4,0">
-              <TextBlock Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
-                         VerticalAlignment="Center" Text="{Binding SwitchWord}"/>
-              <ToggleButton Classes="cfswitch" Focusable="True" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleSwitchCommand}"
-                            AutomationProperties.Name="{Binding SwitchSpokenName}"/>
-            </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDirty}"
                         AutomationProperties.Name="{Binding SaveStateSpokenName}" AutomationProperties.LiveSetting="Polite">

@@ -48,7 +48,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private ReviewState? _changesState;
     private ReviewState? _folderState;
     private ReviewState? _stagedState;
-    private IReadOnlyList<string> _stagedAtRun = new List<string>();
+    private string _stagedTreeAtRun = string.Empty;
+    private string _stagedBaseAtRun = string.Empty;
     private string _headCommit = string.Empty;
     private string _pushCommit = string.Empty;
     private ReviewResult? _result;
@@ -673,7 +674,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         if(HasResult)
         {
-            StagedChanged = answer.Reason.Length == 0 && !answer.Staged.SequenceEqual(_stagedAtRun, StringComparer.Ordinal);
+            StagedChanged = answer.Reason.Length == 0 && (answer.IndexTree != _stagedTreeAtRun || answer.BaseTree != _stagedBaseAtRun);
             return;
         }
 
@@ -1175,7 +1176,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         _result = result;
         _ruleInfos = rules;
-        _stagedAtRun = staged?.Staged ?? new List<string>();
+        _stagedTreeAtRun = result.TreeReviewed;
+        _stagedBaseAtRun = result.BaseTreeReviewed;
         _headCommit = staged?.HeadCommit ?? string.Empty;
         StagedChanged = false;
         _startsOpen = result.Findings.Count <= _startOpenUpTo;

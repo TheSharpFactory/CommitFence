@@ -35,7 +35,9 @@ public sealed class StagedScopeFinder
 
             var status = _status.Read(repository);
             var head = _git.ResolveCommit(repository, "HEAD");
-            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, head == null ? string.Empty : head[.._shortCommit]);
+            var indexTree = _git.WriteStagedTree(repository);
+            var baseTree = _git.ResolveTree(repository, "HEAD") ?? _git.EmptyTree(repository);
+            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, head == null ? string.Empty : head[.._shortCommit], indexTree, baseTree);
         }
         catch(GitException exception)
         {

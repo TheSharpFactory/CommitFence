@@ -117,6 +117,31 @@ public sealed class RealGitReviewTests
     }
 
     [Fact]
+    public void StagingTheSameFileAgainChangesWhatTheIndexIsKnownBy()
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("restaged");
+        repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", _clean));
+        repository.Commit("initial");
+        var git = new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder));
+        var finder = new StagedScopeFinder(git, git);
+        repository.Write("src/Core.cs", _cleanAndMore);
+        repository.Git("add", "src/Core.cs");
+        var clean = finder.Find(repository.Folder);
+
+        repository.Write("src/Core.cs", _breach);
+        repository.Git("add", "src/Core.cs");
+        var restaged = finder.Find(repository.Folder);
+
+        // the same path is staged, so a list of paths cannot tell the two states apart; the trees can
+        Assert.Equal(clean.Staged, restaged.Staged);
+        Assert.NotEqual(clean.IndexTree, restaged.IndexTree);
+        Assert.Equal(repository.Git("write-tree").Trim(), restaged.IndexTree);
+        Assert.Equal(repository.Git("rev-parse", "HEAD^{tree}").Trim(), restaged.BaseTree);
+        Assert.Equal(clean.BaseTree, restaged.BaseTree);
+    }
+
+    [Fact]
     public void SettingsCommandsUseTheRepositoryRootFromASubfolder()
     {
         using var sandbox = new GitSandbox();

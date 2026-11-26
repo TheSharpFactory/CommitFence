@@ -20,8 +20,8 @@ public sealed class ReviewStagedTests
     public async Task StagedChangesAreReviewedAndNothingStagedHasNothingToRun()
     {
         using var host = new ReviewHost();
-        host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, _commit);
-        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, [Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn)], [Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs")]);
+        host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, _commit, "tree-1", "base-1");
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, [Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn)], [Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs")], null, "tree-1", "base-1");
         var model = host.Model;
 
         // the first segment is the push, the second the staged changes; choosing one starts nothing
@@ -46,9 +46,12 @@ public sealed class ReviewStagedTests
         blocking.IsOpen = true;
         Assert.EndsWith(", where it blocks a push. Once committed, it would stop the push.", blocking.SourceLine, StringComparison.Ordinal);
 
-        // the index moves on after the review: the run button asks for a new one
+        // the index moves on after the review: the run button asks for a new one, also when the same files are staged again
         Assert.True(model.ResultMatches);
-        host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs"], 1, true, _commit);
+        host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, _commit, "tree-1", "base-1");
+        await model.RefreshAsync();
+        Assert.False(model.StagedChanged);
+        host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, _commit, "tree-2", "base-1");
         await model.RefreshAsync();
         Assert.True(model.StagedChanged);
         Assert.Equal("Review now", model.RunText);

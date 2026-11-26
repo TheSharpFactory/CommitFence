@@ -247,7 +247,7 @@ internal sealed class ReviewRun
         _advice.Add(sentence);
     }
 
-    public ReviewResult ToResult(TimeSpan duration, StructureJudgment? judgment = null, RepositoryLocation? repository = null)
+    public ReviewResult ToResult(TimeSpan duration, StructureJudgment? judgment = null, RepositoryLocation? repository = null, ChangeSet? onlyChange = null)
     {
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
@@ -268,6 +268,8 @@ internal sealed class ReviewRun
             LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted,
             Repository = repository,
+            TreeReviewed = onlyChange?.Tree ?? string.Empty,
+            BaseTreeReviewed = onlyChange?.BeforeTree ?? string.Empty,
             FindingTrees = _findingTrees.ToDictionary(entry => _findings[_findingPositions[entry.Key]], entry => (IReadOnlyList<string>)entry.Value)
         };
     }

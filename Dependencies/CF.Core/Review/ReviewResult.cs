@@ -53,6 +53,15 @@ public sealed class ReviewResult
     /// </summary>
     public IReadOnlyList<Finding> Findings { get; }
 
+    /// <summary>
+    /// The tree the review read, when it reviewed exactly one change; empty otherwise. With <see cref="BaseTreeReviewed" /> it
+    /// tells which state of the repository the findings are about.
+    /// </summary>
+    public string TreeReviewed { get; init; } = string.Empty;
+
+    /// <summary>The tree that <see cref="TreeReviewed" /> was compared with; empty when the review read no single change.</summary>
+    public string BaseTreeReviewed { get; init; } = string.Empty;
+
     /// <summary>The repository of the reviewed trees, when the review used git.</summary>
     public RepositoryLocation? Repository { get; internal init; }
 

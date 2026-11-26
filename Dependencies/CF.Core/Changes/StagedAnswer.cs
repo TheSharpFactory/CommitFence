@@ -6,8 +6,10 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedAnswer
 {
-    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason)
+    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "")
     {
+        IndexTree = indexTree;
+        BaseTree = baseTree;
         Staged = staged;
         UnstagedCount = unstagedCount;
         StagedFileHasUnstagedChanges = stagedFileHasUnstagedChanges;
@@ -33,6 +35,15 @@ public sealed class StagedAnswer
         get { return HeadCommit.Length > 0; }
     }
 
+    /// <summary>
+    /// The tree git writes for the index now: it names the staged state, down to the content of each file, so two states with
+    /// the same files and different content have different trees.
+    /// </summary>
+    public string IndexTree { get; }
+
+    /// <summary>The tree of the last commit, which a review of the staged changes compares the index with.</summary>
+    public string BaseTree { get; }
+
     /// <summary>Why git could not say, or empty.</summary>
     public string Reason { get; }
 
@@ -43,9 +54,9 @@ public sealed class StagedAnswer
     }
 
     /// <summary>The answer when git could say.</summary>
-    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit)
+    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string indexTree = "", string baseTree = "")
     {
-        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty);
+        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty, indexTree, baseTree);
     }
 
     /// <summary>The answer when git could not say.</summary>

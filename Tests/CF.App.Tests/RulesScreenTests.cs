@@ -433,6 +433,27 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public async Task DuplicateKeepsANewRuleThatWasBegun()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        host.Model.NewRule();
+        var begun = host.Model.CurrentPage!;
+        begun.Title = "Half written";
+
+        host.Open("TEAM001").DuplicateRuleCommand.Execute(null);
+
+        Assert.Same(begun, host.Model.CurrentPage);
+        Assert.Equal(RulesViewModel.UnfinishedDraftText, host.Model.BannerText);
+
+        host.Model.DiscardDraft();
+        host.Open("TEAM001").DuplicateRuleCommand.Execute(null);
+
+        Assert.Equal("Copy of " + host.StoredRules().Single(rule => rule.Id == "TEAM001").Title, host.Model.CurrentPage?.Title);
+        Assert.Null(host.Model.BannerText);
+    }
+
+    [AvaloniaFact]
     public async Task SlowFileListingLeavesTeamRulesUsable()
     {
         using var gate = new ManualResetEventSlim();

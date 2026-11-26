@@ -81,6 +81,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     [NotifyPropertyChangedFor(nameof(HasBanner))]
     public partial string? BannerText { get; set; }
 
+    /// <summary>The banner's words when Duplicate finds a new rule begun and not saved.</summary>
+    public const string UnfinishedDraftText = "Save or discard the new rule you began before duplicating another.";
+
     [ObservableProperty]
     public partial bool CanOpenSettingsFile { get; set; }
 
@@ -482,6 +485,14 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(source == null)
             return;
 
+        if(_draft is { IsDirty: true })
+        {
+            // the new rule begun and not saved is kept: it opens again, and the banner says why the copy did not
+            NewRule();
+            BannerText = UnfinishedDraftText;
+            return;
+        }
+
         _draft = new RulePageViewModel(_catalog, this, NextId(), null);
         _draft.FillFrom(source);
         SelectedItem = null;
@@ -493,6 +504,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public void DiscardDraft()
     {
         _draft = null;
+        ClearUnfinishedDraftBanner();
         IsDraftOpen = false;
         IsPageOpen = false;
         EnsureRuleOpen();
@@ -722,7 +734,10 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void OpenSaved(string ruleId)
     {
         if(_draft != null && _draft.Id == ruleId)
+        {
             _draft = null;
+            ClearUnfinishedDraftBanner();
+        }
 
         IsDraftOpen = false;
         if(_rows.TryGetValue(ruleId, out var row))
@@ -766,6 +781,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var width = Math.Max(3, numbers.Count == 0 ? 3 : numbers.Max(match => match.Groups["number"].Value.Length));
 
         return "TEAM" + (highest + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
+    }
+
+    private void ClearUnfinishedDraftBanner()
+    {
+        if(BannerText == UnfinishedDraftText)
+            BannerText = null;
     }
 
     private void ShowBanner(string text)

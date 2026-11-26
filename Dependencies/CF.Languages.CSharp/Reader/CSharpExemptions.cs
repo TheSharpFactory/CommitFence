@@ -104,22 +104,17 @@ internal static class CSharpExemptions
         result.Add(new SourceExemption(line, column, rule ?? "(not a literal)", ExemptionForm.SuppressMessage, reason));
     }
 
+    /// <summary>
+    /// The text of a constant string expression: a concatenation of literals, a constant or <c>nameof</c>. Only this file
+    /// is known, so a constant declared in another file gives nothing: it needs the project.
+    /// </summary>
     private static string? ConstantId(AttributeArgumentSyntax? argument, Lazy<SemanticModel> semanticModel)
     {
-        if(argument?.Expression is not (NameSyntax or MemberAccessExpressionSyntax))
+        if(argument == null)
             return null;
 
-        var symbol = semanticModel.Value.GetSymbolInfo(argument.Expression).Symbol;
-        if(symbol == null || !symbol.Locations.Any(location => location.SourceTree == argument.SyntaxTree))
-            return null;
-
-        var constant = symbol switch
-        {
-            IFieldSymbol { IsConst: true } field => field.ConstantValue,
-            ILocalSymbol { IsConst: true } local => local.ConstantValue,
-            _ => null
-        };
-        return constant is string text ? NonBlank(text) : null;
+        var constant = semanticModel.Value.GetConstantValue(argument.Expression);
+        return constant is { HasValue: true, Value: string text } ? NonBlank(text) : null;
     }
 
     private static string? StringValue(AttributeArgumentSyntax? argument)

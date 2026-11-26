@@ -99,6 +99,7 @@ public sealed class ExemptionTests
                     [SuppressMessage("Performance", Outside.Id, Justification = "external")]
                     [SuppressMessage("Performance", "", Justification = "empty")]
                     [SuppressMessage]
+                    [SuppressMessage("Performance", "CA" + "1822", Justification = "joined")]
                     void Order() { }
                 }
                 """,
@@ -115,6 +116,7 @@ public sealed class ExemptionTests
         Assert.Contains("line 6  (not a literal)  [SuppressMessage]  external", result.Output, StringComparison.Ordinal);
         Assert.Contains("line 7  (not a literal)  [SuppressMessage]  empty", result.Output, StringComparison.Ordinal);
         Assert.Contains("line 8  (not a literal)  [SuppressMessage]  No reason given", result.Output, StringComparison.Ordinal);
+        Assert.Contains("line 9  CA1822  [SuppressMessage]  joined", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

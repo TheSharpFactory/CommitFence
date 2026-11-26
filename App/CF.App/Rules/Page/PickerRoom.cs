@@ -9,14 +9,14 @@ namespace CF.App.Rules.Page;
 /// <summary>
 /// Keeps a picker under its token and inside the window. It opens 6 under the token, never above it. When the room below is too short,
 /// the sheet is first scrolled up (never so far that the token is closer than 140 to the top of the sheet) and what still does not fit
-/// scrolls inside the picker. Sideways it keeps 8 from the window's edges, moving left.
+/// scrolls inside the picker, which is never taller than the room left below its token, 8 short of the window's bottom edge. Sideways it
+/// keeps 8 from the window's edges, moving left. While the picker is open it fits again when the window is resized.
 /// </summary>
 internal static class PickerRoom
 {
     private const double _under = 6;
     private const double _edge = 8;
     private const double _tokenFromTopLeast = 140;
-    private const double _tallestLeast = 120;
 
     public static readonly AttachedProperty<bool> FitsProperty = AvaloniaProperty.RegisterAttached<Popup, bool>("Fits", typeof(PickerRoom));
 
@@ -43,8 +43,29 @@ internal static class PickerRoom
 
     private static void OnOpened(object? sender, EventArgs e)
     {
-        if(sender is Popup popup)
-            Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
+        if(sender is not Popup { PlacementTarget: Control target } popup || TopLevel.GetTopLevel(target) is not { } window)
+            return;
+
+        Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
+        FitAgainOnResize(popup, window);
+    }
+
+    private static void FitAgainOnResize(Popup popup, TopLevel window)
+    {
+        void OnWindowChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if(args.Property == Visual.BoundsProperty)
+                Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
+        }
+
+        void OnClosed(object? sender, EventArgs args)
+        {
+            window.PropertyChanged -= OnWindowChanged;
+            popup.Closed -= OnClosed;
+        }
+
+        window.PropertyChanged += OnWindowChanged;
+        popup.Closed += OnClosed;
     }
 
     private static void Fit(Popup popup)
@@ -62,7 +83,7 @@ internal static class PickerRoom
             room += ScrollUp(scroller, target, wanted - room);
 
         if(wanted > room)
-            child.MaxHeight = Math.Max(_tallestLeast, room);
+            child.MaxHeight = Math.Max(0, room);
 
         Nudge(popup);
     }

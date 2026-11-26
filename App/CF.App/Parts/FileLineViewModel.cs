@@ -38,6 +38,8 @@ internal sealed partial class FileLineViewModel : ObservableObject
 
     public bool IsMoved { get; init; }
 
+    public bool IsAdded { get; init; }
+
     /// <summary>
     /// Whether the place holds a line: a rule near the start or the end of its file has fewer lines than places.
     /// </summary>
@@ -75,6 +77,7 @@ internal sealed partial class FileLineViewModel : ObservableObject
                 (true, _, _) => ". This line sets the rule.",
                 (_, true, _) => ". The finding points to this line.",
                 (_, _, true) => ". The hook line moves here.",
+                _ when IsAdded => ". The hook line is added here.",
                 _ => string.Empty
             };
             return $"Line {Number}: {Text}{mark}";

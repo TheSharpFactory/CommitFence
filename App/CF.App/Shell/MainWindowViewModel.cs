@@ -35,7 +35,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Folder = opened;
         VersionText = services.ProductInfo.Name + " " + services.ProductInfo.Version;
         var catalog = new RuleCatalog(services.Rules.ListCatalogs(null, null));
-        Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")));
+        Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")), services.Setup);
         Review = new ReviewViewModel(services.Review, services.Clock, opened, OpenRule, services.Fixes);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
         Dashboard = new DashboardViewModel(services.Stats, opened, OpenDashboardRule, ReviewFromDashboard);
@@ -47,7 +47,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
                     ShowReview();
             });
         Settings = new SettingsViewModel(services, opened, Updates, installFolder);
-        Doctor = new DoctorViewModel(services.Doctor, services.Clock, opened);
+        Doctor = new DoctorViewModel(services.Doctor, services.Clock, opened, services.Setup);
         Updates.WhatsNewRequested += ShowVersionNotes;
         Rules.FileRulesArrived += ShowRulesLine;
         Review.OpenDoctorRequested += ShowDoctor;

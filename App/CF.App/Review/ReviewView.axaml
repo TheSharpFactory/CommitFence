@@ -363,7 +363,8 @@
         <Border Classes="pagecolumn">
           <StackPanel>
             <!-- The title row: the tile, the title, and at the right the actions of the state. Nothing is staged: a slot of 200 for the answer of
-                 Check again (empty and as wide before any check, so nothing moves), Check again, and "Review a folder instead" filled. The index
+                 Check again (empty and as wide before any check, so nothing moves), then Check again filled (a folder review reads the last commit,
+                 so it is no way to review unstaged changes). The index
                  cannot be read: Open Doctor, then Try again filled. When the row is too narrow for the slot it takes its own row under the title. -->
             <Grid Name="StagedHead" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" MinHeight="44">
               <Border Classes="badge idle" VerticalAlignment="Top" Margin="0,0,14,0">
@@ -380,7 +381,7 @@
                                TextWrapping="NoWrap" Text="{Binding CheckNote}"/>
                   </StackPanel>
                 </Border>
-                <parts:BusyButton Name="StagedCheckAgainButton" Classes="cf second" Width="NaN" IsVisible="{Binding Verdict.ShowsCheckAgain}" IsBusy="{Binding IsChecking}"
+                <parts:BusyButton Name="StagedCheckAgainButton" Classes="cf main" Width="NaN" IsVisible="{Binding Verdict.ShowsCheckAgain}" IsBusy="{Binding IsChecking}"
                                   Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <parts:Icon IsVisible="{Binding !IsChecking}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
@@ -388,13 +389,6 @@
                     <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
                   </StackPanel>
                 </parts:BusyButton>
-                <Button Name="StagedFolderButton" Classes="cf main" IsVisible="{Binding Verdict.ShowsCheckAgain}" Command="{Binding ReviewFolderInsteadCommand}"
-                        AutomationProperties.Name="Review a folder instead">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <parts:Icon Data="{StaticResource i-folder}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
-                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Review a folder instead"/>
-                  </StackPanel>
-                </Button>
                 <parts:BusyButton Name="StagedRunButton" Classes="cf main" IsVisible="{Binding Verdict.HasButton}"
                                   IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
                   <StackPanel Orientation="Horizontal" Spacing="8">

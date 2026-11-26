@@ -843,15 +843,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial bool IsChecking { get; private set; }
 
     /// <summary>
-    /// "Review a folder instead": moves the choice to the folder. It starts nothing.
-    /// </summary>
-    [RelayCommand]
-    private void ReviewFolderInstead()
-    {
-        SelectedChoice = Choices[2];
-    }
-
-    /// <summary>
     /// "Open Doctor", beside "Try again" when the index could not be read.
     /// </summary>
     [RelayCommand]

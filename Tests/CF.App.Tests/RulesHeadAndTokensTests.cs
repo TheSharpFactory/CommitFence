@@ -164,6 +164,58 @@ public sealed class RulesHeadAndTokensTests
         Assert.DoesNotContain(seen, line => line.Length == 0);
     }
 
+    [AvaloniaFact]
+    public async Task ARangeKeepsItsStoredEndsAndTheHeadSaysWhatItsPickerHolds()
+    {
+        const string signed = """
+            {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Few parameters",
+                "require":{"parameterCount":{"atLeast":-1,"atMost":5}}}]}
+            """;
+        using var host = new RulesHost(signed);
+        await host.Loaded;
+        var page = host.Open("R");
+        var range = Assert.Single(page.RequireFlow);
+
+        // opening the picker and dismissing it leaves a signed end as the file holds it, and the page is still saved
+        range.OpenComparisonPicker(false);
+        Assert.Equal("-1", range.ComparisonPicker.RangeLowText);
+        Assert.True(page.IsSavedState);
+        range.ComparisonPicker.Close();
+        Assert.Equal(["-1", "5"], range.Values);
+        Assert.True(page.IsSavedState);
+
+        // an end typed in the picker is unsaved while the picker holds it and Save works; one that is no number cannot be saved and Save is off
+        range.OpenComparisonPicker(false);
+        range.ComparisonPicker.RangeHighText = "9";
+        Assert.Equal("Unsaved", page.SaveStateWord);
+        Assert.True(page.SaveCommand.CanExecute(null));
+        range.ComparisonPicker.RangeHighText = "-";
+        Assert.Equal("Cannot save", page.SaveStateWord);
+        Assert.Equal("Range of parameter count: Type a number.", page.HeadLine);
+        Assert.False(page.SaveCommand.CanExecute(null));
+        Assert.Same(range, page.SaveBlockerTarget);
+        range.ComparisonPicker.RangeHighText = "9";
+        page.SaveCommand.Execute(null);
+        Assert.Equal(["-1", "9"], range.Values);
+        Assert.True(page.IsSavedState);
+
+        // the setup writing the file switches Save off, and the word says so instead of "Unsaved"
+        page.Title = "Fewer parameters";
+        Assert.Equal("Unsaved", page.SaveStateWord);
+        page.IsSetupWriting = true;
+        Assert.Equal("Cannot save", page.SaveStateWord);
+        Assert.False(page.SaveCommand.CanExecute(null));
+        page.IsSetupWriting = false;
+        Assert.Equal("Unsaved", page.SaveStateWord);
+
+        // a range made one-sided keeps the end its comparison is about: the upper for "at most", the lower for "at least"
+        range.SetComparison(Comparison.AtMost);
+        Assert.Equal(["9"], range.Values);
+        range.MakeRange();
+        range.SetComparison(Comparison.AtLeast);
+        Assert.Equal(["0"], range.Values);
+    }
+
     private static void Lay(Control control, double width)
     {
         control.Measure(new Size(width, double.PositiveInfinity));

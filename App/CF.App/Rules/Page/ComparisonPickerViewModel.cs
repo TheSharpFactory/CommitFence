@@ -308,8 +308,8 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// </summary>
     public void RowTyped(ValueRowViewModel row)
     {
-        if(FieldIsNumber && !row.Text.All(char.IsAsciiDigit))
-            row.Text = new string(row.Text.Where(char.IsAsciiDigit).ToArray());
+        if(FieldIsNumber && NumberCharacters(row.Text) != row.Text)
+            row.Text = NumberCharacters(row.Text);
 
         FieldIsRefused = false;
         RefreshComparisonNames();
@@ -359,8 +359,8 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     partial void OnFieldTextChanged(string value)
     {
         FieldIsRefused = false;
-        if(FieldIsNumber && !value.All(char.IsAsciiDigit))
-            FieldText = new string(value.Where(char.IsAsciiDigit).ToArray());
+        if(FieldIsNumber && NumberCharacters(value) != value)
+            FieldText = NumberCharacters(value);
     }
 
     partial void OnFieldIsRefusedChanged(bool value)
@@ -380,38 +380,83 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
 
     private void RangeTyped(string which, string value)
     {
-        var digits = new string(value.Where(char.IsAsciiDigit).ToArray());
-        if(digits != value)
+        var kept = NumberCharacters(value);
+        if(kept != value)
         {
             if(which == nameof(RangeLowText))
-                RangeLowText = digits;
+                RangeLowText = kept;
             else
-                RangeHighText = digits;
+                RangeHighText = kept;
 
             return;
         }
 
         FieldIsRefused = false;
         OnPropertyChanged(nameof(RangeNote));
+        _condition.PendingChanged();
     }
 
     partial void OnIsOpenChanged(bool value)
     {
-        if(value || _discard)
-            return;
+        if(!value && !_discard)
+        {
+            if(ShowsList)
+                CommitList();
+            else if(ShowsRange)
+                KeepRangeIfNumbers();
+        }
 
-        if(ShowsList)
-            CommitList();
-        else if(ShowsRange)
-            KeepRangeIfNumbers();
+        _condition.PendingChanged();
     }
 
     private void KeepRangeIfNumbers()
     {
+        if(!RangeHasChanged())
+            return;
+
         var low = RangeLowText.Trim();
         var high = RangeHighText.Trim();
         if(RangeRefusal(low, high) == null)
             _condition.SetValues(new List<string> { low, high });
+    }
+
+    /// <summary>
+    /// Whether the two ends typed differ from the ones the condition holds: untouched ends are never written back.
+    /// </summary>
+    private bool RangeHasChanged()
+    {
+        var values = _condition.Values;
+        return values.Count != 2 || values[0] != RangeLowText.Trim() || values[1] != RangeHighText.Trim();
+    }
+
+    /// <summary>
+    /// Whether the range picker is open holding an edit that the condition does not hold yet.
+    /// </summary>
+    public bool HasPendingChange
+    {
+        get { return IsOpen && ShowsRange && RangeHasChanged(); }
+    }
+
+    /// <summary>
+    /// Why the ends typed cannot be kept, while the picker holds an edit of a range; nothing when it holds none or the edit is good.
+    /// </summary>
+    public string? PendingProblem
+    {
+        get { return HasPendingChange ? RangeRefusal(RangeLowText.Trim(), RangeHighText.Trim()) : null; }
+    }
+
+    /// <summary>
+    /// What a number may hold while it is typed: whole numbers, with a minus sign in front as the settings file allows.
+    /// </summary>
+    private static string NumberCharacters(string text)
+    {
+        var digits = new string(text.Where(char.IsAsciiDigit).ToArray());
+        return text.StartsWith('-') ? "-" + digits : digits;
+    }
+
+    private static bool IsNumberText(string text)
+    {
+        return NumberCharacters(text) == text && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
     }
 
     [RelayCommand]
@@ -488,7 +533,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             return text.Length == 0 ? "Type a pattern, like *Async." : null;
 
         if(_condition.Descriptor?.ValueType == PropertyValueType.Number)
-            return text.Length > 0 && text.All(char.IsAsciiDigit) && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? null : "Type a number.";
+            return IsNumberText(text) ? null : "Type a number.";
 
         return text.Length == 0 ? "Type a value." : null;
     }

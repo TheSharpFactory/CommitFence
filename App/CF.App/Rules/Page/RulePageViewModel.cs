@@ -400,7 +400,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return !IsSetupWriting && SaveBlocker == null && (IsDirty || IsDraft || HasOpenDraft);
+            return SaveBlocker == null && IsUnsaved;
         }
     }
 
@@ -413,6 +413,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
         {
             if(Paths.Any(candidate => candidate.HasInvalidDraft))
                 return "Fix the path to save it.";
+
+            if(PendingRanges().Any(candidate => candidate.ComparisonPicker.PendingProblem != null))
+                return "Fix the range to save it.";
 
             if(InvalidReason != null)
                 return "Fix the sentence to save it.";

@@ -74,6 +74,16 @@ public sealed class DashboardScreenTests
         days[28] = new StatsDay(days[28].Date, 0, 0, 2);
         days[10] = new StatsDay(days[10].Date, 0, 0, 25);
         Assert.Equal(new List<int> { 10, 29 }, DashboardChartLayout.TotalLabels(days, 10, frame, TextWidth).Select(label => label.Day));
+
+        var narrow = new ChartFrame(400, 30);
+        days[0] = new StatsDay(days[0].Date, 0, 0, 42);
+        days[1] = new StatsDay(days[1].Date, 0, 0, 25);
+        days[28] = new StatsDay(days[28].Date, 0, 0, 25);
+        var edgeLabels = DashboardChartLayout.TotalLabels(days, 10, narrow, TextWidth);
+        Assert.Equal([0, 10, 29], edgeLabels.Select(label => label.Day));
+        Assert.Equal(narrow.BoxLeft(0) + narrow.Box / 2, edgeLabels[0].Anchor);
+        Assert.Null(edgeLabels[1].Anchor);
+        Assert.Equal(narrow.BoxLeft(29) + narrow.Box / 2, edgeLabels[2].Anchor);
     }
 
     [Fact]
@@ -131,15 +141,17 @@ public sealed class DashboardScreenTests
     }
 
     [Theory]
-    [InlineData(12, 84, "12 of 84 reviews refused a push")]
-    [InlineData(1, 1, "1 of 1 review refused a push")]
-    [InlineData(1, 2, "1 of 2 reviews refused a push")]
-    [InlineData(0, 2, "None of 2 reviews refused a push")]
-    [InlineData(0, 1, "The one review did not refuse a push")]
-    [InlineData(0, 0, "No review")]
-    public void TheVerdictDescribesRefusalsForThePeriod(int refused, int total, string expected)
+    [InlineData(12, 4, 68, "16 of 84 reviews blocked or incomplete")]
+    [InlineData(1, 0, 0, "1 review blocked")]
+    [InlineData(1, 0, 1, "1 of 2 reviews blocked")]
+    [InlineData(0, 1, 0, "1 review incomplete")]
+    [InlineData(0, 1, 1, "1 of 2 reviews incomplete")]
+    [InlineData(0, 0, 2, "2 reviews allowed")]
+    [InlineData(0, 0, 1, "1 review allowed")]
+    [InlineData(0, 0, 0, "No review")]
+    public void TheVerdictDescribesReviewOutcomesForThePeriod(int refused, int incomplete, int allowed, string expected)
     {
-        Assert.Equal(expected, DashboardViewModel.VerdictFor(new StatsDay(default, refused, 0, total - refused)));
+        Assert.Equal(expected, DashboardViewModel.VerdictFor(new StatsDay(default, refused, incomplete, allowed)));
     }
 
     [AvaloniaFact]
@@ -198,11 +210,11 @@ public sealed class DashboardScreenTests
         await model.AgainCommand.ExecutionTask!;
         var view = new DashboardView { DataContext = model };
         using var host = new ViewHost(view, 1352, 900);
-        Assert.Equal("Reviews on this machine, by the hook and on Review, 26 Oct to 24 Nov", model.Period);
+        Assert.Equal("Reviews of pushes on this machine, 26 Oct to 24 Nov", model.Period);
         Assert.Equal("**32** of the **47** rules in force found nothing in 30 days", model.NeverSentence);
         Assert.Equal("The slowest: **48 s**, Tue 17 Nov, 09:12, 38 files", model.SlowestLine);
         Assert.Equal(new List<int> { 12, 4, 68 }, model.Counts.Select(piece => piece.Count));
-        Assert.Equal("Today, 24 Nov. 3 reviews: 1 refused a push, 2 allowed.", model.DayDescription);
+        Assert.Equal("Today, 24 Nov. 3 reviews: 1 blocked, 2 allowed.", model.DayDescription);
         Assert.Equal(3, model.NeverRows.Count);
         Assert.Equal(7, model.BrokenRows.Count);
 

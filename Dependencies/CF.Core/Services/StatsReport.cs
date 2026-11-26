@@ -7,7 +7,7 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
     IReadOnlyList<StatsFindingCount> MostBroken, IReadOnlyList<StatsRule> NeverFired, int RulesInForce, string? ReadError = null)
 {
     /// <summary>The explanation shown when there are no reviews.</summary>
-    public const string EmptySentence = "Every review of a push made on this machine is counted here: by the hook when you push, and on Review.";
+    public const string EmptySentence = "This counts push reviews on this machine from the hook, the command line, and Review.";
 
     /// <summary>The heading shown when the history is empty.</summary>
     public const string EmptyHeading = "No reviews yet";

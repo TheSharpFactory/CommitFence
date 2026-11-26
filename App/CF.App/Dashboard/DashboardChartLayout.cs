@@ -7,7 +7,7 @@ namespace CF.App.Dashboard;
 internal readonly record struct ChartBlock(ReviewOutcome Kind, double Height);
 
 /// <summary>A text under or over the plot: its left edge, whether it is the strong kind, and the day it belongs to.</summary>
-internal readonly record struct ChartLabel(string Text, double Left, bool Strong, int Day);
+internal readonly record struct ChartLabel(string Text, double Left, bool Strong, int Day, double? Anchor = null);
 
 /// <summary>The columns of the chart: how wide the chart is and how many days it holds.</summary>
 internal readonly record struct ChartFrame(double Width, int Days)
@@ -148,8 +148,8 @@ internal static class DashboardChartLayout
     }
 
     /// <summary>
-    /// The words over the days above the top line, each centred on its column and kept inside the columns. When two come within
-    /// 8 of each other, the lesser day's is left out.
+    /// The words over the days above the top line, centred where they fit. A label shifted into another day's column keeps its
+    /// own column's centre as an anchor. When two labels come within 8 of each other, the lesser day's is left out.
     /// </summary>
     public static IReadOnlyList<ChartLabel> TotalLabels(IReadOnlyList<StatsDay> days, long top, ChartFrame frame, Func<string, double> width)
     {
@@ -162,8 +162,9 @@ internal static class DashboardChartLayout
             var size = width(text);
             var centre = frame.BoxLeft(day) + (frame.Box / 2);
             var left = Math.Clamp(centre - (size / 2), ChartFrame.Gutter, Math.Max(ChartFrame.Gutter, frame.Width - size));
+            double? anchor = Math.Abs(left + (size / 2) - centre) >= frame.Column / 2 ? centre : null;
             if(!placed.Any(other => left < other.Right + _closest && left + size > other.Label.Left - _closest))
-                placed.Add((new ChartLabel(text, left, true, day), left + size));
+                placed.Add((new ChartLabel(text, left, true, day, anchor), left + size));
         }
 
         return placed.Select(label => label.Label).OrderBy(label => label.Day).ToList();

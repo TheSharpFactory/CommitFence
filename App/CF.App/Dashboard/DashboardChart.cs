@@ -158,7 +158,16 @@ internal sealed class DashboardChart : Control
             DrawDay(context, Days[day], frame.BoxLeft(day), baseline, frame.Box, top);
 
         foreach(var total in DashboardChartLayout.TotalLabels(Days, top, frame, StrongWidth))
-            Label(context, total, baseline - ScaleHeight - 10);
+        {
+            var topLine = baseline - ScaleHeight;
+            Label(context, total, topLine - 10);
+            if(total.Anchor is { } anchor)
+            {
+                var labelCentre = total.Left + (StrongWidth(total.Text) / 2);
+                var pen = new Pen(ThemeBrushes.Find(this, "ink-3"), 1);
+                context.DrawLine(pen, new Point(labelCentre, topLine - 6), new Point(anchor, topLine + 4));
+            }
+        }
 
         foreach(var date in DashboardChartLayout.DateLabels(Days, selected, frame, StrongWidth))
             Label(context, date, baseline + 22);

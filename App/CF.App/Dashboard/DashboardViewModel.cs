@@ -1,4 +1,3 @@
-using System.Globalization;
 using CF.App.Shell;
 using CF.Core.Ports;
 using CF.Core.Services;
@@ -52,15 +51,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     }
     public string? Period
     {
-        get
-        {
-            if(!HasReviews || Report is not { Oldest: { } oldest } report)
-                return null;
-
-            var last = report.Days[^1].Date;
-            var first = oldest <= last && oldest > report.Days[0].Date ? oldest : report.Days[0].Date;
-            return $"Reviews on this machine, by the hook and on Review, {first.ToString("d MMM", CultureInfo.InvariantCulture)} to {last.ToString("d MMM", CultureInfo.InvariantCulture)}";
-        }
+        get { return HasReviews ? Report?.Period : null; }
     }
     public IReadOnlyList<StatsDay> Days { get { return Report?.Days ?? []; } }
     public StatsDay? Day { get { return Days.Count == 0 ? null : Days[DayIndex]; } }
@@ -101,10 +92,12 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
         if(totals.Total == 0)
             return totals.ReviewsText;
 
-        if(totals.Refused == 0)
-            return totals.Total == 1 ? "The one review did not refuse a push" : $"None of {totals.Total} reviews refused a push";
+        var didNotPass = totals.Refused + totals.Incomplete;
+        if(didNotPass == 0)
+            return $"{totals.ReviewsText} allowed";
 
-        return $"{totals.Refused} of {totals.ReviewsText} refused a push";
+        var outcome = totals.Refused == 0 ? "incomplete" : totals.Incomplete == 0 ? "blocked" : "blocked or incomplete";
+        return didNotPass == totals.Total ? $"{totals.ReviewsText} {outcome}" : $"{didNotPass} of {totals.ReviewsText} {outcome}";
     }
 
     public void ChooseDay(int day)

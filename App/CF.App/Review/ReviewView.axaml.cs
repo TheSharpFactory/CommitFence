@@ -92,6 +92,7 @@ internal sealed partial class ReviewView : UserControl
             _model.OpenFileRequested -= OnOpenFileRequested;
             _model.OpenLineRequested -= OnOpenLineRequested;
             _model.ChooseRequested -= OnChooseRequested;
+            _model.CheckedAgain -= OnCheckedAgain;
         }
 
         _model = DataContext as ReviewViewModel;
@@ -108,6 +109,7 @@ internal sealed partial class ReviewView : UserControl
             _model.OpenFileRequested += OnOpenFileRequested;
             _model.OpenLineRequested += OnOpenLineRequested;
             _model.ChooseRequested += OnChooseRequested;
+            _model.CheckedAgain += OnCheckedAgain;
             _ = _model.RefreshAsync();
         }
 
@@ -271,6 +273,20 @@ internal sealed partial class ReviewView : UserControl
 
         if(path != null)
             _model.UseTarget(path);
+    }
+
+    /// <summary>
+    /// "Check again" read the index again: the button that was pressed may be gone, so the keyboard goes to the action that leads now.
+    /// </summary>
+    private void OnCheckedAgain(VerdictKind kind)
+    {
+        var target = StagedCheckAgainButton;
+        if(kind == VerdictKind.StagedReady)
+            target = StagedRunButton;
+        else if(kind == VerdictKind.NoPush)
+            target = TryAgainButton;
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => target.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>

@@ -401,7 +401,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             return !(IsBusy && _busyInEmptyBlock)
-                && !(ShowsEmptyBlock && Verdict.Kind is VerdictKind.NoReview or VerdictKind.StagedReady or VerdictKind.NothingStaged);
+                && !(ShowsEmptyBlock && Verdict.Kind is VerdictKind.NoReview or VerdictKind.StagedReady or VerdictKind.NothingStaged)
+                && !Verdict.ShowsTryAgain;
         }
     }
 
@@ -737,7 +738,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private static VerdictViewModel StagedBlank(StagedAnswer answer)
     {
         if(answer.Reason.Length > 0)
-            return VerdictViewModel.Blank(VerdictKind.NoPush, "The staged changes cannot be read", answer.Reason);
+            return new VerdictViewModel(VerdictKind.NoPush, "The staged changes cannot be read", answer.Reason, new List<CountPieceViewModel>(), new List<FactViewModel>()) { ShowsTryAgain = true };
 
         var commitFact = answer.HasCommit ? new FactViewModel("staged", "On top of commit ", answer.HeadCommit) : new FactViewModel("staged", "For the first commit");
         if(answer.NothingStaged)
@@ -775,12 +776,38 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Looks at the index again, from the button of the block that says nothing is staged.
+    /// What "Check again" found when the index is still empty: said once to a screen reader, and shown beside the button. Empty at
+    /// every other time.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCheckNote))]
+    public partial string CheckNote { get; set; } = string.Empty;
+
+    public bool HasCheckNote
+    {
+        get { return CheckNote.Length > 0; }
+    }
+
+    /// <summary>
+    /// Raised when "Check again" has read the index again: the action that now leads has the keyboard, since the button that was
+    /// pressed may be gone.
+    /// </summary>
+    public event Action<VerdictKind>? CheckedAgain;
+
+    /// <summary>
+    /// Looks at the index again, from the button of the block that says nothing is staged (or "Try again" when it could not be read),
+    /// and says what it found: still nothing staged, files that can be reviewed now ("Review now"), or why the index could not be read.
     /// </summary>
     [RelayCommand]
-    private Task CheckAgainAsync()
+    private async Task CheckAgainAsync()
     {
-        return RefreshAsync();
+        CheckNote = string.Empty;
+        await RefreshAsync();
+        var kind = Verdict.Kind;
+        if(kind == VerdictKind.NothingStaged)
+            CheckNote = "Still nothing staged.";
+
+        CheckedAgain?.Invoke(kind);
     }
 
     /// <summary>Whether one of the saved review results contains this judgment.</summary>

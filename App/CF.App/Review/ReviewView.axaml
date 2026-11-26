@@ -132,6 +132,13 @@
       <Setter Property="Foreground" Value="{DynamicResource on-block}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
+    <Style Selector="review|ReviewView Border.foundnumber.warned">
+      <Setter Property="Background" Value="{DynamicResource warn}"/>
+    </Style>
+    <Style Selector="review|ReviewView Border.foundnumber.warned TextBlock.reviewednumber">
+      <Setter Property="Foreground" Value="{DynamicResource on-warn}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
     <Style Selector="review|ReviewView Border.badge.warned">
       <Setter Property="Background" Value="{DynamicResource warn}"/>
     </Style>
@@ -356,13 +363,17 @@
                 </StackPanel>
               </parts:BusyButton>
               <Button Name="StagedCheckAgainButton" Grid.Column="2" Classes="cf main" Margin="14,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Verdict.ShowsCheckAgain}"
-                      Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again">
+                      Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again" AutomationProperties.HelpText="{Binding CheckNote}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <parts:Icon Data="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.2 2.6v3h-3" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
                   <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
                 </StackPanel>
               </Button>
             </Grid>
+
+            <!-- What Check again found when nothing is staged still: a polite live region, said once. -->
+            <TextBlock IsVisible="{Binding HasCheckNote}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Margin="0,10,0,0"
+                       AutomationProperties.LiveSetting="Polite" Text="{Binding CheckNote}"/>
 
             <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,14,0,0">
               <ItemsControl ItemsSource="{Binding Verdict.Facts}">
@@ -454,6 +465,13 @@
           </StackPanel>
           <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" IsVisible="{Binding HasNoRuleOn}" Text="No rule is on."/>
         </StackPanel>
+        <Button Name="TryAgainButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding Verdict.ShowsTryAgain}"
+                Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Try again">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <parts:Icon Data="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.2 2.6v3h-3" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+            <TextBlock Theme="{StaticResource type-body-strong}" Text="Try again"/>
+          </StackPanel>
+        </Button>
         <parts:BusyButton Name="BlockRunButton" Classes="cf main" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding ShowsBlockRun}"
                           IsBusy="{Binding IsBusy}" Command="{Binding RunFromButtonCommand}" AutomationProperties.Name="{Binding RunName}">
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -828,7 +846,7 @@
                                     <TextBlock Grid.Column="2" Theme="{StaticResource code}" TextWrapping="NoWrap" review:CodeText.Segments="{Binding Segments}"/>
                                   </Grid>
                                   <Grid ColumnDefinitions="64,64,*" IsVisible="{Binding TwoNumbers}">
-                                    <Border Classes="foundnumber" Classes.on="{Binding IsBreaking}" Margin="0,1,8,1" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                                    <Border Classes="foundnumber" Classes.on="{Binding IsBlocking}" Classes.warned="{Binding IsWarning}" Margin="0,1,8,1" HorizontalAlignment="Right" VerticalAlignment="Stretch">
                                       <TextBlock Theme="{StaticResource code}" Classes="reviewednumber" Classes.found="{Binding IsBreaking}" TextAlignment="Right" VerticalAlignment="Center"
                                                  Text="{Binding Number}" AutomationProperties.Name="{Binding SpokenNumbers}"/>
                                     </Border>

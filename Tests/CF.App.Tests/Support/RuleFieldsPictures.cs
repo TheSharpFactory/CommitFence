@@ -327,6 +327,15 @@ internal static class RuleFieldsPictures
         await empty.Model.Review.RefreshAsync();
         host.Pump();
         host.Save(folder, $"review-nothing-{theme}-1440.png");
+
+        // "Check again" with the index still empty says so; and when the index cannot be read it offers "Try again"
+        await empty.Model.Review.CheckAgainCommand.ExecuteAsync(null);
+        host.Pump();
+        host.Save(folder, $"review-nothing-checked-{theme}-1440.png");
+        empty.Review.StagedNow = _ => StagedAnswer.Unknown("The index could not be read: git did not answer.");
+        await empty.Model.Review.CheckAgainCommand.ExecuteAsync(null);
+        host.Pump();
+        host.Save(folder, $"review-unreadable-{theme}-1440.png");
         window.DataContext = shell.Model;
 
         // a push: the button on the code, focused; then the copy on disk has changed; then it is gone

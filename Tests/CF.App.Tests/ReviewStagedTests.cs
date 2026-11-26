@@ -86,6 +86,17 @@ public sealed class ReviewStagedTests
         await model.CheckAgainCommand.ExecuteAsync(null);
         Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
 
+        // "Check again" says what it found: still nothing staged (said once), or why the index could not be read, with "Try again"
+        Assert.Equal("Still nothing staged.", model.CheckNote);
+        var checked_ = new List<VerdictKind>();
+        model.CheckedAgain += checked_.Add;
+        empty.Review.StagedNow = _ => StagedAnswer.Unknown("git did not answer.");
+        await model.CheckAgainCommand.ExecuteAsync(null);
+        Assert.Equal(VerdictKind.NoPush, model.Verdict.Kind);
+        Assert.True(model.Verdict.ShowsTryAgain);
+        Assert.Equal("git did not answer.", model.Verdict.Lead);
+        Assert.False(model.HasCheckNote);
+
         // "Check again" reads the index again: ten files are staged now, and the block lists eight of them
         empty.Review.StagedNow = _ => StagedAnswer.Of(Enumerable.Range(1, 10).Select(number => $"src/f{number}.cs").ToList(), 0, false, "");
         await model.CheckAgainCommand.ExecuteAsync(null);
@@ -96,6 +107,7 @@ public sealed class ReviewStagedTests
         Assert.Equal("For the first commit", model.Verdict.Facts[0].Spoken);
         Assert.Equal("Review now", model.RunText);
         Assert.True(model.RunCommand.CanExecute(null));
+        Assert.Equal([VerdictKind.NoPush, VerdictKind.StagedReady], checked_);
 
         // a staged review that could not finish says so, also when it found something
         using var unfinished = new ReviewHost();
@@ -167,6 +179,38 @@ public sealed class ReviewStagedTests
     }
 
     [AvaloniaFact]
+    public async Task AStagedWarningNamesItsNumberBoxAndAStagedFileGoneFromDiskSaysWhatTheCommitWouldRecord()
+    {
+        using var host = new ReviewHost();
+        var folder = Path.Combine(host.RepositoryPath, "src");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Gateway.cs");
+        var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
+        File.WriteAllText(path, reviewed);
+        const string file = "src/Gateway.cs";
+        host.Review.StagedNow = _ => StagedAnswer.Of([file], 0, false, _commit, "tree-1", "base-1");
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, [Samples.Finding(file, 5, "TEAM001", Severity.Warn)], [Samples.Reviewed(file)], new Dictionary<string, string> { [file] = reviewed }, "tree-1", "base-1", _commit + new string('0', 33));
+        host.Model.SelectedChoice = host.Model.Choices[1];
+        await host.Model.RefreshAsync();
+        await host.RunAsync();
+        var finding = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
+
+        // a warning's number box takes the warning's colour and is named for what it is, with the copy it counts in
+        File.WriteAllText(path, "// one\n// two\n" + reviewed);
+        finding.IsOpen = true;
+        var line = Assert.Single(finding.Lines, candidate => candidate.IsBreaking);
+        Assert.True(line.IsWarning);
+        Assert.False(line.IsBlocking);
+        Assert.Equal("Warning at staged line 5, on disk line 7", line.SpokenNumbers);
+
+        // a file deleted on disk can still be staged: a new review would find the same, so the head says what to do instead
+        File.Delete(path);
+        finding.IsOpen = false;
+        finding.IsOpen = true;
+        Assert.Equal("The staged copy, on top of commit 4f2a91c. Gateway.cs is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again.", finding.CopyNote);
+    }
+
+    [AvaloniaFact]
     public async Task MovedCodeShowsTheReviewedNumberAndTheNumberOnDisk()
     {
         using var host = new ReviewHost();
@@ -195,7 +239,7 @@ public sealed class ReviewStagedTests
         Assert.Equal("Pushed", finding.FirstNumberHead);
         Assert.All(finding.Lines, line => Assert.Equal(line.Number + 2, line.DiskNumber));
         Assert.Equal(7, Assert.Single(finding.Lines, line => line.IsBreaking).DiskNumber);
-        Assert.Equal("Pushed line 5, on disk line 7", Assert.Single(finding.Lines, line => line.IsBreaking).SpokenNumbers);
+        Assert.Equal("Blocking finding at pushed line 5, on disk line 7", Assert.Single(finding.Lines, line => line.IsBreaking).SpokenNumbers);
 
         // a line not matched on disk has no second number, and is not said to be gone
         File.WriteAllText(path, "// one\n// two\nclass Gateway\n{\n    void Charge2()\n    {\n        Send();\n    }\n}\n");

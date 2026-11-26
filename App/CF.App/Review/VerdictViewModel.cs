@@ -162,6 +162,11 @@ internal sealed class VerdictViewModel
         get { return LeavesOutUncommitted && LeavesOutQuiet; }
     }
 
+    /// <summary>
+    /// The index of the staged changes could not be read: the block offers "Try again" in place of a review.
+    /// </summary>
+    public bool ShowsTryAgain { get; init; }
+
     public bool ShowsCheckAgain
     {
         get { return Kind == VerdictKind.NothingStaged; }

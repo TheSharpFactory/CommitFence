@@ -174,13 +174,14 @@ internal sealed partial class FindingViewModel
     private string OnDisk()
     {
         var changed = IsStagedOrigin ? "has changed since you staged it" : "has changed since";
-        var gone = IsStagedOrigin ? "Review again to see what is staged." : "If you renamed or deleted it, commit that, then review again.";
+        var name = Path.GetFileName(_finding.File ?? string.Empty);
+        var gone = IsStagedOrigin ? "but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again." : "If you renamed or deleted it, commit that, then review again.";
         return CopyState switch
         {
             SourceCopyState.Same => " Your copy on disk is the same.",
             SourceCopyState.Found => $" Your copy on disk {changed}: this code is on line {OpenLineNumber} there.",
             SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it, so the file opens at the top.",
-            SourceCopyState.Gone => $" `{Path.GetFileName(_finding.File ?? string.Empty)}` is not on disk now. {gone}",
+            SourceCopyState.Gone => IsStagedOrigin ? $" `{name}` is not on disk now, {gone}" : $" `{name}` is not on disk now. {gone}",
             _ => string.Empty
         };
     }

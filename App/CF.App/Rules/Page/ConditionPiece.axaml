@@ -49,7 +49,7 @@
         <DockPanel>
           <parts:Icon DockPanel.Dock="Right" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
                       Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="6,0,0,12"/>
-          <local:WordsAndValues>
+          <local:WordsAndValues Margin="0,-1">
             <TextBlock Theme="{StaticResource type-token}" FontWeight="Normal" VerticalAlignment="Top" Text="{Binding ComparisonWord}"/>
             <TextBlock Theme="{StaticResource type-token}" TextWrapping="Wrap" VerticalAlignment="Top">
               <Run FontFamily="{StaticResource code-font}" FontSize="18" Text="{Binding CodeValueText}"/><Run Text="{Binding PlainValueText}"/>

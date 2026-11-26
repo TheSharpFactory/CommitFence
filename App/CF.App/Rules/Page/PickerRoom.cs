@@ -52,10 +52,9 @@ internal static class PickerRoom
         if(!popup.IsOpen || popup is not { PlacementTarget: Control target, Child: Control child } || TopLevel.GetTopLevel(target) is not { } window)
             return;
 
-        child.Margin = new Thickness(_edge, 0);
-        popup.HorizontalOffset = -_edge;
         child.ClearValue(Control.MaxHeightProperty);
         child.Measure(Size.Infinity);
+        KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;
         var scroller = target.FindAncestorOfType<ScrollViewer>();
         var room = RoomBelow(target, window);
@@ -66,6 +65,21 @@ internal static class PickerRoom
             child.MaxHeight = Math.Max(_tallestLeast, room);
 
         Nudge(popup);
+    }
+
+    /// <summary>
+    /// The picker's left edge stands in line with its token's; when the picker would come closer than 8 to the window's edge it moves
+    /// left (or right) just so far.
+    /// </summary>
+    private static void KeepFromTheSides(Popup popup, Control target, Control child, TopLevel window)
+    {
+        var left = target.TranslatePoint(default, window)?.X ?? 0;
+        var wide = child.DesiredSize.Width;
+        var offset = 0.0;
+        if(left + wide > window.Bounds.Width - _edge)
+            offset = window.Bounds.Width - _edge - wide - left;
+
+        popup.HorizontalOffset = Math.Max(offset, _edge - left);
     }
 
     private static double RoomBelow(Control target, TopLevel window)

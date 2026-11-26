@@ -28,9 +28,9 @@
         <DockPanel>
           <parts:Icon DockPanel.Dock="Right" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
                       Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="6,0,0,12"/>
-          <TextBlock Theme="{StaticResource code-token}" TextWrapping="Wrap" VerticalAlignment="Top"
+          <TextBlock Theme="{StaticResource code-token}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,-1"
                      IsVisible="{Binding !IsNew}" Text="{Binding TokenText}"/>
-          <TextBlock Classes="word" Theme="{StaticResource type-token}" VerticalAlignment="Top" IsVisible="{Binding IsNew}"
+          <TextBlock Classes="word" Theme="{StaticResource type-token}" VerticalAlignment="Top" Margin="0,-1" IsVisible="{Binding IsNew}"
                      Text="{Binding TokenText}"/>
         </DockPanel>
       </Button>

@@ -124,9 +124,9 @@ public sealed class RuleConditionsTests
             var rule = Assert.Single(RulesFixture.Parse("""{"rules":[{"id":"F","language":"csharp","for":"file","severity":"warn","title":"File rule","forbid":true}]}""").Rules);
             var finding = Assert.Single(RuleEvaluator.Evaluate(rule, artifacts));
             Assert.Equal(1, finding.Line);
-            Assert.Single(ReachFilter.Keep([finding], [LineRange.ForLines(3, 3)]));
-            Assert.Single(ReachFilter.Keep([finding], [LineRange.ForRemovalAfter(0)]));
-            Assert.Empty(ReachFilter.Keep([finding], Array.Empty<LineRange>()));
+            Assert.Single(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [LineRange.ForLines(3, 3)])));
+            Assert.Single(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [LineRange.ForRemovalAfter(0)])));
+            Assert.Empty(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [])));
         }
     }
 

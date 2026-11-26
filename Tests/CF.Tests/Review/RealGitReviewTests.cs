@@ -1,5 +1,6 @@
 using CF.Adapters.Git;
 using CF.Core.Changes;
+using CF.Core.Ports;
 using CF.Core.Setup;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -61,6 +62,35 @@ public sealed class RealGitReviewTests
             Assert.Equal(remoteBefore, repository.RemoteRefs());
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
         }
+    }
+
+    [Theory]
+    [InlineData(false, "Empty.cs", "FILETYPES")]
+    [InlineData(true, "Order.tmp.cs", "FILENAME")]
+    public void PrePushReviewsFileRulesOnChangesWithoutHunks(bool rename, string changedPath, string expectedRule)
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("without-hunks");
+        var rules = ReviewSources.Settings(
+            """{"id":"FILETYPES","language":"csharp","for":"file","severity":"block","title":"Declare a type","require":{"typesInFile":{"atLeast":1}}}""",
+            """{"id":"FILENAME","language":"csharp","for":"file","severity":"block","title":"Avoid temporary names","where":{"name":{"matches":"*.tmp.cs"}},"forbid":true}""",
+            """{"id":"CLASSNAME","language":"csharp","for":"class","severity":"block","title":"Keep the original class name","require":{"name":"Original"}}""");
+        repository.WriteProject(rules, ("Order.cs", "class Order {}\n"));
+        var before = repository.Commit("initial");
+        if(rename)
+            repository.Git("mv", "Order.cs", changedPath);
+        else
+            repository.Write(changedPath, string.Empty);
+
+        var after = repository.Commit("change without hunks");
+        var arguments = new List<string> { "review", "--hook", "pre-push", "origin", repository.Remote };
+        var input = $"refs/heads/main {after} refs/heads/main {before}\n";
+        var review = sandbox.Execute(new ProcessRequest(GitSandbox.ProgramPath, arguments, repository.Folder, new Dictionary<string, string?>(), input, TimeSpan.FromMinutes(10)));
+
+        Assert.True(review.ExitCode == 1, $"Expected {expectedRule} to block {changedPath}, but the review exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+        Assert.Contains(changedPath + "(1,", review.Output, StringComparison.Ordinal);
+        Assert.Contains(expectedRule, review.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("CLASSNAME", review.Output, StringComparison.Ordinal);
     }
 
     [Fact]

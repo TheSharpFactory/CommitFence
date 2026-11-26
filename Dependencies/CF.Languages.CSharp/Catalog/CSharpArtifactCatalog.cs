@@ -116,7 +116,7 @@ internal sealed class CSharpArtifactCatalog : IArtifactCatalog
             Syntax(CSharpNames.TypesInFile, PropertyValueType.Number, "How many top-level classes, records, structs, interfaces, enums and delegates this file declares.", _noValues)
         };
 
-        return new ArtifactType(CSharpNames.File, "A C# source file. A file rule applies when any line in the file changes.", properties) { RuleVersion = _fileRuleVersion };
+        return new ArtifactType(CSharpNames.File, "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes.", properties) { RuleVersion = _fileRuleVersion };
     }
 
     private static PropertyDescriptor NewProperty(string name, PropertyValueType type, string description)

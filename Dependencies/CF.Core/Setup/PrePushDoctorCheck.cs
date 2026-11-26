@@ -77,9 +77,9 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
     private DoctorCheckResult LefthookFix(HookEdit edit, string workFolder)
     {
         var config = Path.Combine(workFolder, LefthookAdvice.FileName);
-        var found = new DoctorText("No line of ", CodeText(edit.ShownPath), " runs ", CodeText("CommitFence"), ".");
+        var found = new DoctorText(LefthookAdvice.NotConfirmed);
         return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found,
-            LefthookAdvice.Fix(edit.ShownPath, files.FileExists(config) ? config : null), DoctorImpact.NoReview);
+            LefthookAdvice.Fix(edit.ShownPath, workFolder, files.FileExists(config) ? config : null), DoctorImpact.NoReview);
     }
 
     private bool CanRun(DoctorContext context, HookEdit edit)

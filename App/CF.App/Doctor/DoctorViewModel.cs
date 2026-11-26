@@ -43,6 +43,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// </summary>
     public event Action<string, int?>? OpenFileRequested;
 
+    public event Action<string>? OpenFolderRequested;
+
     /// <summary>
     /// The window opens a web page.
     /// </summary>
@@ -377,6 +379,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     {
         if(action.Kind == DoctorActionKind.OpenFile)
             OpenFileRequested?.Invoke(action.Value, action.Line);
+        else if(action.Kind == DoctorActionKind.OpenFolder)
+            OpenFolderRequested?.Invoke(action.Value);
         else if(action.Kind == DoctorActionKind.OpenWeb)
             OpenWebRequested?.Invoke(action.Value);
     }

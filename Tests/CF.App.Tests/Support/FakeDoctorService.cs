@@ -109,11 +109,11 @@ internal sealed class FakeDoctorService : IDoctorService
                 new DoctorAction(DoctorActionKind.OpenFile, "Open the hook script", path),
                 new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", CF.Core.Setup.HookLine.PrePush)
             };
-            var found = new DoctorText("No line of ", shown, " runs CommitFence.");
+            var found = managed ? new DoctorText(LefthookAdvice.NotConfirmed) : new DoctorText("No line of ", shown, " runs CommitFence.");
             var advice = new DoctorText("Add the CommitFence line as the first command of ", shown,
                     ". The script is husky's, so CommitFence can add it for you; nothing else in the script changes.");
             var fix = managed
-                ? LefthookAdvice.Fix(relative, Path.Combine(folder, LefthookAdvice.FileName))
+                ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
             checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview);
         }

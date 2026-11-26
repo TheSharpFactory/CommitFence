@@ -33,6 +33,7 @@ internal sealed partial class DoctorView : UserControl
         {
             _model.PropertyChanged -= OnModelChanged;
             _model.OpenFileRequested -= OnOpenFileRequested;
+            _model.OpenFolderRequested -= OnOpenFolderRequested;
             _model.OpenWebRequested -= OnOpenWebRequested;
             _model.ChecksFinished -= OnChecksFinished;
             _model.ChecksStarting -= OnChecksStarting;
@@ -46,6 +47,7 @@ internal sealed partial class DoctorView : UserControl
         {
             _model.PropertyChanged += OnModelChanged;
             _model.OpenFileRequested += OnOpenFileRequested;
+            _model.OpenFolderRequested += OnOpenFolderRequested;
             _model.OpenWebRequested += OnOpenWebRequested;
             _model.ChecksFinished += OnChecksFinished;
             _model.ChecksStarting += OnChecksStarting;
@@ -139,5 +141,12 @@ internal sealed partial class DoctorView : UserControl
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
         if(launcher != null && Uri.TryCreate(address, UriKind.Absolute, out var uri))
             await launcher.LaunchUriAsync(uri);
+    }
+
+    private async void OnOpenFolderRequested(string path)
+    {
+        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        if(launcher != null)
+            await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
     }
 }

@@ -46,7 +46,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
                 && result.Title != "The pre-push hook runs CommitFence first");
             return new DoctorActionViewModel(action, isPrimary, open, clipboard,
                 copyName: copiesEntry ? $"{action.Label}, {EntryLines.Count} lines for lefthook.yml" : null,
-                isQuiet: (HasEntry || Addition != null) && action.Kind == DoctorActionKind.OpenFile);
+                isQuiet: HasEntry && !copiesEntry || Addition != null && action.Kind == DoctorActionKind.OpenFile);
         }).ToList();
         Found = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes && result.Title == "The pre-push hook runs CommitFence first"
             ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;

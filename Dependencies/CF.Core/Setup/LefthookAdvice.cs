@@ -8,6 +8,8 @@ internal static partial class LefthookAdvice
 {
     public const string FileName = "lefthook.yml";
 
+    public const string NotConfirmed = "Doctor could not confirm that lefthook runs CommitFence before a push.";
+
     public static string Entry(HookKind kind)
     {
         // Lefthook substitutes arguments verbatim (issue 1613). Double quotes preserve spaces, but the shell still
@@ -20,12 +22,13 @@ internal static partial class LefthookAdvice
         return $"{hook}:\n  commands:\n    commitfence:\n      run: '{command}'{stdin}";
     }
 
-    public static DoctorFix Fix(string hookPath, string? configPath)
+    public static DoctorFix Fix(string hookPath, string repositoryFolder, string? configPath)
     {
         var entry = Entry(HookKind.PrePush);
         var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.CopyText, "Copy the lefthook entry", entry) };
-        if(configPath != null)
-            actions.Add(new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", configPath));
+        actions.Add(configPath == null
+            ? new DoctorAction(DoctorActionKind.OpenFolder, "Open the repository folder", repositoryFolder)
+            : new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", configPath));
 
         var file = CodeText(FileName);
         var heading = configPath == null ? new DoctorText("Create ", file, " with") : new DoctorText("Add to ", file);

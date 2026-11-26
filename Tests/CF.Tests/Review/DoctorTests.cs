@@ -91,13 +91,18 @@ public sealed class DoctorTests
         }
 
         var check = new PrePushDoctorCheck(git, _files);
-        var fix = Assert.IsType<DoctorFix>(check.Run(Context(git.Repository)).Fix);
+        var result = check.Run(Context(git.Repository));
+        Assert.Equal("Doctor could not confirm that lefthook runs CommitFence before a push.", result.Found.ToString());
+        var fix = Assert.IsType<DoctorFix>(result.Fix);
         var entry = Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.CopyText).Value;
         var beforePush = "pre-push:\n  commands:\n    commitfence:\n      run: '"
             + HookLine.PrePush.Replace("\"$@\"", "\"{1}\" \"{2}\"", StringComparison.Ordinal) + "'\n      use_stdin: true";
         Assert.Equal(beforePush, entry);
         Assert.Equal(preCommit ? "Add to lefthook.yml" : "Create lefthook.yml with", fix.EntryHeading!.ToString());
-        Assert.Equal(preCommit, fix.Actions.Any(action => action.Kind == DoctorActionKind.OpenFile));
+        var open = Assert.Single(fix.Actions, action => action.Kind != DoctorActionKind.CopyText);
+        Assert.Equal(preCommit ? DoctorActionKind.OpenFile : DoctorActionKind.OpenFolder, open.Kind);
+        Assert.Equal(preCommit ? "Open lefthook.yml" : "Open the repository folder", open.Label);
+        Assert.Equal(preCommit ? config : folder.Path, open.Value);
 
         if(preCommit)
         {

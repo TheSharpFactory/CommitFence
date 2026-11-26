@@ -26,7 +26,21 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
             return NoHook(path, new DoctorText("Git cannot run ", CodeText(ShownPath(context, path)), " because it is not executable."));
 
         var lines = DoctorExcerpt.ReadLines(files.ReadAllText(path));
-        var first = FindLine(lines, line => line.Length != 0 && !line.StartsWith('#'));
+        var first = FirstCommand(lines);
+        if(ShownPath(context, path) == ".husky/_/pre-push" && first >= 0 && lines[first].Trim() == ". \"$(dirname \"$0\")/h\"")
+        {
+            path = Path.Combine(context.Repository.WorkFolder, ".husky", "pre-push");
+            if(!files.FileExists(path))
+            {
+                var name = CodeText(ShownPath(context, path));
+                return Fail(new DoctorText("The Husky wrapper has no team hook at ", name, "."),
+                    new DoctorText("Create ", name, " and put the CommitFence line first."), DoctorImpact.NoReview, [CopyLine()]);
+            }
+
+            lines = DoctorExcerpt.ReadLines(files.ReadAllText(path));
+            first = FirstCommand(lines);
+        }
+
         var review = FindLine(lines, line => ReviewLine().IsMatch(line));
         return ReadHook(context, path, lines, first, review);
     }
@@ -46,7 +60,7 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
         if(review < 0)
         {
             return ScriptFailure(path, lines, null, new DoctorText("No line of ", shownPath, " runs ", CodeText("CommitFence"), "."),
-                new DoctorText("Add the CommitFence line as the first command of the hook script."), DoctorImpact.NoReview);
+                new DoctorText("Add the CommitFence line as the first command of ", shownPath, "."), DoctorImpact.NoReview);
         }
 
         var command = lines[review].Trim();
@@ -98,6 +112,11 @@ internal sealed partial class PrePushDoctorCheck(IDoctorGit git, IFileSystem fil
     private static DoctorAction CopyLine()
     {
         return new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", HookLine.PrePush);
+    }
+
+    private static int FirstCommand(IReadOnlyList<string> lines)
+    {
+        return FindLine(lines, line => line.Length != 0 && !line.StartsWith('#'));
     }
 
     private static int FindLine(IReadOnlyList<string> lines, Func<string, bool> matches)

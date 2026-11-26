@@ -334,7 +334,7 @@
               "description": "The directions that are allowed.",
               "items": {
                 "type": "string",
-                "pattern": "^\\s*(?:(?!->)[\\s\\S])*\\S\\s*->\\s*\\S(?:(?!->)[\\s\\S])*$"
+                "pattern": "^(?!\\s*([\\s\\S]*?\\S)\\s*->\\s*\\1\\s*$)(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*->(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*$"
               }
             },
             "forbid": {
@@ -342,7 +342,7 @@
               "description": "The directions that are forbidden.",
               "items": {
                 "type": "string",
-                "pattern": "^\\s*(?:(?!->)[\\s\\S])*\\S\\s*->\\s*\\S(?:(?!->)[\\s\\S])*$"
+                "pattern": "^(?!\\s*([\\s\\S]*?\\S)\\s*->\\s*\\1\\s*$)(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*->(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*$"
               }
             },
             "noCycles": {
@@ -355,28 +355,62 @@
           "type": "array",
           "description": "Rules about what each module may reference.",
           "items": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/noNulls"
+            }
           }
         },
         "layout": {
           "type": "array",
           "description": "Rules about where each module's code is laid out.",
           "items": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/noNulls"
+            }
           }
         }
       }
+    },
+    "noNulls": {
+      "description": "Any value except null.",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/noNulls"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/noNulls"
+          }
+        }
+      ]
     },
     "integerCondition": {
       "description": "A whole number to be equal to, a list of whole numbers (one of them), or a comparison.",
       "anyOf": [
         {
-          "type": "integer"
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
         },
         {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
           },
           "minItems": 1
         },
@@ -391,12 +425,16 @@
               "description": "Is none of these.",
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "minimum": -9223372036854775808,
+                  "maximum": 9223372036854775807
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -9223372036854775808,
+                    "maximum": 9223372036854775807
                   },
                   "minItems": 1
                 }
@@ -404,10 +442,14 @@
             },
             "atMost": {
               "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807,
               "description": "Is this or fewer."
             },
             "atLeast": {
               "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807,
               "description": "Is this or more."
             }
           },

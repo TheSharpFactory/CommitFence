@@ -105,7 +105,13 @@ public sealed class SettingsSchemaTests
             """{ "rules": [], "structure": { "modules": { "web": ["assembly:Core"] } } }""",
             """{ "rules": [], "structure": { "modules": { "web": [] }, "directions": { "allow": ["web => web"] } } }""",
             """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }""",
+            """{ "rules": [], "structure": { "modules": {}, "references": [ { "from": null } ] } }""",
+            """{ "rules": [], "structure": { "modules": {}, "layout": [ { "of": [ { "deep": null } ] } ] } }""",
             """{ "requires": "1.0.0.6\n", "rules": [] }""",
+            """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "allow": ["web->->app"] } } }""",
+            """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "forbid": ["web -> web"] } } }""",
+            Rule("""{ "where": { "lines": 9223372036854775808 }, "forbid": true }"""),
+            Rule("""{ "where": { "lines": { "atMost": -9223372036854775809 } }, "forbid": true }""")
         };
 
         foreach(var text in refused)

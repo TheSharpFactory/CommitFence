@@ -17,11 +17,9 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         if(edit.ReviewIndex < 0)
         {
             var managed = IsLefthook(edit) && CanRun(context, edit);
-            if(managed && HasLefthookEntry(context.Repository.WorkFolder))
-            {
-                var result = Pass(new DoctorText(CodeText(LefthookAdvice.FileName), " configures CommitFence for pre-push with standard input."));
-                return result with { Title = "The pre-push hook runs CommitFence through lefthook" };
-            }
+            var lefthook = managed ? CheckLefthook(context.Repository.WorkFolder) : null;
+            if(lefthook != null)
+                return lefthook;
 
             var beforeCommit = _hooks.Inspect(context.Repository, HookKind.PreCommit);
             if(beforeCommit.ReviewIndex >= 0 && CanRun(context, beforeCommit))
@@ -51,11 +49,29 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return edit.ManualReason == null && edit.Manager == "lefthook";
     }
 
-    private bool HasLefthookEntry(string workFolder)
+    private DoctorCheckResult? CheckLefthook(string workFolder)
     {
-        var config = Path.Combine(workFolder, LefthookAdvice.FileName);
-        return !files.FileExists(Path.Combine(workFolder, "lefthook-local.yml")) && !files.FileExists(Path.Combine(workFolder, "lefthook-local.yaml"))
-            && files.FileExists(config) && LefthookAdvice.HasEntry(files.ReadAllText(config));
+        var path = Path.Combine(workFolder, LefthookAdvice.FileName);
+        if(!files.FileExists(path))
+            return null;
+
+        var config = files.ReadAllText(path);
+        var hasEntry = LefthookAdvice.HasEntry(config);
+        var file = CodeText(LefthookAdvice.FileName);
+        if(LefthookAdvice.HasOtherStdin(config, hasEntry))
+        {
+            var found = new DoctorText("Another command in ", file, " has ", CodeText("use_stdin"), ", so the push input may go to that command instead of CommitFence.");
+            return Fail(found, new DoctorText("Leave ", CodeText("use_stdin"), " only on CommitFence's pre-push entry."),
+                DoctorImpact.HookOrderUncertain, [new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", path)]);
+        }
+
+        var canVerify = hasEntry && !LefthookAdvice.HasOverrides(config)
+            && !files.FileExists(Path.Combine(workFolder, "lefthook-local.yml")) && !files.FileExists(Path.Combine(workFolder, "lefthook-local.yaml"));
+        if(!canVerify)
+            return null;
+
+        var result = Pass(new DoctorText(file, " configures CommitFence for pre-push with standard input."));
+        return result with { Title = "The pre-push hook runs CommitFence through lefthook" };
     }
 
     private DoctorCheckResult LefthookFix(HookEdit edit, string workFolder)

@@ -43,7 +43,7 @@ internal static partial class LefthookAdvice
         var lines = DoctorExcerpt.ReadLines(config).Select(line => line.TrimEnd())
             .Where(line => line.Length > 0 && !line.TrimStart().StartsWith('#')).ToList();
         var hookIndex = lines.IndexOf(entry[0]);
-        if(hookIndex < 0 || hookIndex != lines.LastIndexOf(entry[0]) || lines.Any(line => ConfigOverride().IsMatch(line)))
+        if(hookIndex < 0 || hookIndex != lines.LastIndexOf(entry[0]))
             return false;
 
         var hook = lines.Skip(hookIndex + 1).TakeWhile(line => line.StartsWith(' ')).ToList();
@@ -54,14 +54,25 @@ internal static partial class LefthookAdvice
 
         var job = hook.IndexOf(entry[2]);
         return job >= 0 && job == hook.LastIndexOf(entry[2])
-            && hook.Skip(job + 1).TakeWhile(line => line.StartsWith("      ", StringComparison.Ordinal)).SequenceEqual(entry.Skip(3))
-            && hook.Count(line => Stdin().IsMatch(line)) == 1;
+            && hook.Skip(job + 1).TakeWhile(line => line.StartsWith("      ", StringComparison.Ordinal)).SequenceEqual(entry.Skip(3));
     }
 
-    [GeneratedRegex("^(?:extends|remotes):")]
+    public static bool HasOverrides(string config)
+    {
+        return ConfigOverride().IsMatch(config);
+    }
+
+    public static bool HasOtherStdin(string config, bool hasEntry)
+    {
+        return Stdin().Matches(config).Count(match => match.Groups["key"].Success) > (hasEntry ? 1 : 0);
+    }
+
+    [GeneratedRegex("^(?:extends|remotes):", RegexOptions.Multiline)]
     private static partial Regex ConfigOverride();
 
-    [GeneratedRegex("^ +use_stdin\\s*:")]
+    // Match keys in block and flow mappings. Consume comments and quoted values before looking for another key.
+    [GeneratedRegex("""(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)(?<key>use_stdin|'use_stdin'|"use_stdin")[ \t]*:|(?:^|(?<=[ \t]))\#[^\r\n]*|'(?:[^'\r\n]|'')*'|"(?:[^"\\\r\n]|\\[^\r\n])*" """,
+        RegexOptions.Multiline | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Stdin();
 
     public static DoctorText For(string hookPath)

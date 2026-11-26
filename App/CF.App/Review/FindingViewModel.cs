@@ -21,18 +21,22 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private readonly Action<string> _openRule;
     private readonly Func<Task<FixAnswer>>? _prepare;
     private readonly ReviewFixQueue? _fixes;
-    private Fix? _preview;
 
-    public event Action<FindingViewModel>? FixFinished;
+    public event Action<FindingViewModel, Fix>? FixFinished;
 
     public Task? Preparation { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsNoFix), nameof(ReachText), nameof(ByteChangesText))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
+    public partial Fix? Preview { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoFix))]
     public partial bool IsPreparing { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasCode), nameof(ShowsNoFix), nameof(ShowsConfigLine))]
+    [NotifyPropertyChangedFor(nameof(HasDiff))]
     public partial IReadOnlyList<FixDiffLine> Difference { get; private set; } = [];
 
     [ObservableProperty]
@@ -40,36 +44,48 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     public partial string? PreparationProblem { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFixProblem))]
+    [NotifyPropertyChangedFor(nameof(HasFixProblem), nameof(OffersFix))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial string? FixProblem { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ApplyText))]
+    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(HasPreparationProblem))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
-    public partial bool Applied { get; private set; }
+    public partial bool FileChanged { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EffectWord), nameof(ShowsBlock), nameof(ShowsWarn), nameof(SpokenName), nameof(HasFix))]
+    [NotifyPropertyChangedFor(nameof(EffectWord), nameof(ShowsBlock), nameof(ShowsWarn), nameof(SpokenName), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsNoFix))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial bool IsFixed { get; private set; }
 
     public bool HasFix
     {
-        get { return Difference.Count > 0 && !IsFixed; }
+        get { return Preview != null && !FileChanged && !IsFixed; }
+    }
+
+    public bool HasDiff
+    {
+        get { return HasFix && Difference.Count > 0; }
+    }
+
+    public bool HasByteChanges
+    {
+        get { return HasFix && ByteChangesText.Length > 0; }
+    }
+
+    public bool OffersFix
+    {
+        get { return HasFix && !HasFixProblem; }
     }
 
     public bool ShowsNoFix
     {
-        get { return !IsPreparing && !HasFix && !HasPreparationProblem; }
+        get { return !IsPreparing && !HasFix && !HasPreparationProblem && !FileChanged && !IsFixed; }
     }
 
     public bool HasPreparationProblem
     {
-        get { return PreparationProblem != null; }
-    }
-
-    public bool ShowsConfigLine
-    {
-        get { return HasSetting && !HasFix; }
+        get { return PreparationProblem != null && !FileChanged; }
     }
 
     public bool HasFixProblem
@@ -79,12 +95,12 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public string ReachText
     {
-        get { return _preview?.DescribeReach(IsFolderReview) ?? string.Empty; }
+        get { return Preview?.DescribeReach(IsFolderReview) ?? string.Empty; }
     }
 
-    public string ApplyText
+    public string ByteChangesText
     {
-        get { return Applied ? "Fix applied" : "Apply fix"; }
+        get { return Preview?.ByteChanges ?? string.Empty; }
     }
 
     [ObservableProperty]
@@ -328,9 +344,9 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         OnPropertyChanged(nameof(SpokenName));
         if(value && Lines.Count == 0 && _content != null && _finding.Line != null)
-            Lines = CodeAround.Cut(_content, _finding.Line.Value);
+            Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock);
 
-        if(value && _prepare != null && Preparation == null)
+        if(value && _prepare != null && Preparation == null && !FileChanged && !IsFixed)
             Preparation = PrepareAsync(_prepare);
     }
 
@@ -340,8 +356,10 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         try
         {
             var answer = await prepare();
-            _preview = answer.Fix;
-            if(_preview == null)
+            if(FileChanged || IsFixed)
+                return;
+
+            if(answer.Fix == null)
             {
                 if(answer.Reason != null)
                     PreparationProblem = answer.NoFixText;
@@ -349,8 +367,8 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
                 return;
             }
 
-            OnPropertyChanged(nameof(ReachText));
-            Difference = FixDiff.Read(_preview);
+            Difference = FixDiff.Read(answer.Fix);
+            Preview = answer.Fix;
         }
         finally
         {
@@ -360,29 +378,35 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     private bool CanApplyFix()
     {
-        return !Applied;
+        return OffersFix;
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyFix))]
     private async Task ApplyFixAsync()
     {
-        if(_preview == null || _fixes == null || Applied)
+        var preview = Preview;
+        if(preview == null || _fixes == null || !OffersFix)
             return;
 
-        FixProblem = null;
-        var applied = await _fixes.ApplyAsync(_preview);
-        if(!applied.Succeeded)
-        {
+        var applied = await _fixes.ApplyAsync(preview);
+        if(applied.Succeeded)
+            FixFinished?.Invoke(this, preview);
+        else if(!IsFixed && !FileChanged)
             FixProblem = applied.Reason;
+    }
+
+    public void FileWasFixed(bool ruleFixed)
+    {
+        IsPreparing = false;
+        FixProblem = null;
+        if(!ruleFixed)
+        {
+            FileChanged = true;
             return;
         }
 
-        Applied = true;
-        await Task.Delay(TimeSpan.FromMilliseconds(400));
-
         IsOpen = false;
         IsFixed = true;
-        FixFinished?.Invoke(this);
     }
 
     [RelayCommand]

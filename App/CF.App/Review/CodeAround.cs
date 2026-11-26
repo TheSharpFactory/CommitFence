@@ -11,14 +11,14 @@ internal static class CodeAround
     private const int _linesAround = 3;
     private const string _tab = "    ";
 
-    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line)
+    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock)
     {
         var cut = Excerpt.Around(content, line, _linesAround);
         if(cut.Count == 0)
             return new List<CodeLineViewModel>();
 
         var tokens = CSharpTokens.Scan(content);
-        return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(content, excerpt.Start, excerpt.End, tokens), excerpt.Number == line)).ToList();
+        return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(content, excerpt.Start, excerpt.End, tokens), excerpt.Number == line, isBlock)).ToList();
     }
 
     public static List<CodeSegment> Segments(string content, int start, int end, IReadOnlyList<CodeToken> tokens)

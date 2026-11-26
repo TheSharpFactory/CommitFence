@@ -114,7 +114,7 @@ internal sealed class FixDiff
         {
             using var input = new MemoryStream(bytes.ToArray());
             using var reader = new StreamReader(input);
-            _text = reader.ReadToEnd();
+            _text = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
             _starts = Excerpt.LineStarts(_text);
             _tokens = CSharpTokens.Scan(_text);
         }

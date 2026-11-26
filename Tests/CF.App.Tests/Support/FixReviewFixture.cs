@@ -7,6 +7,7 @@ using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Services;
 
 namespace CF.Integration.Tests;
@@ -105,18 +106,32 @@ internal sealed class FixReviewFixture : IFixService
     }
 
     public static IReadOnlyList<CF.Core.Code.FileRule> FileRules { get; } =
-        [RulesHost.FileRule("IDE0011", "Add braces", CF.Core.Code.FileRuleState.On, Severity.Block, 4)];
+        [
+            RulesHost.FileRule("IDE0011", "Add braces", CF.Core.Code.FileRuleState.On, Severity.Block, 4),
+            RulesHost.FileRule("IDE0055", "Fix formatting", CF.Core.Code.FileRuleState.On, Severity.Warn, 5)
+        ];
 
-    public ReviewResult Result()
+    public ReviewResult Result(bool multipleTrees = false)
     {
         var first = Samples.Finding(Source, 6, "IDE0011", Severity.Block, "Add braces to the if statement.", FindingSource.EditorConfig);
         var second = Samples.Finding(Source, 8, "IDE0011", Severity.Warn, "Add braces to this if statement.", FindingSource.EditorConfig);
+        var formatting = Samples.Finding(Source, 4, "IDE0055", Severity.Warn, "Fix the spacing around this declaration.", FindingSource.EditorConfig);
         var team = Samples.Finding(Source, 4, "TEAM002", Severity.Warn, "A method needs a documentation comment.");
-        return new ReviewResult(ReviewOutcome.Blocked, [first, second, team], [Samples.Reviewed(Source)], [], string.Empty, TimeSpan.FromSeconds(1),
+        var run = new ReviewRun { Tree = "tree" };
+        run.AddFindings([first, second, formatting, team]);
+        run.ApplyPolicies(Strictness.Standard);
+        if(multipleTrees)
+        {
+            run.Tree = "other tree";
+            run.AddFindings([first]);
+            run.ApplyPolicies(Strictness.Standard);
+        }
+
+        return new ReviewResult(ReviewOutcome.Blocked, [first, second, formatting, team], [Samples.Reviewed(Source)], [], string.Empty, TimeSpan.FromSeconds(1),
             new Dictionary<string, string> { [Source] = _before })
         {
             Repository = _repository,
-            FindingTrees = new Dictionary<Finding, string> { [first] = "tree", [second] = "tree" }
+            FindingTrees = run.ToResult(TimeSpan.Zero).FindingTrees
         };
     }
 
@@ -124,7 +139,9 @@ internal sealed class FixReviewFixture : IFixService
     {
         Interlocked.Increment(ref _previews);
         Gate?.Wait();
-        return new FixAnswer(new Fix(request.Repository, Source, "IDE0011", Before, After, _patch));
+        return request.Finding.RuleId == "IDE0011"
+            ? new FixAnswer(new Fix(request.Repository, Source, "IDE0011", Before, After, _patch))
+            : new FixAnswer();
     }
 
     public FixApplied ApplyFix(Fix fix)

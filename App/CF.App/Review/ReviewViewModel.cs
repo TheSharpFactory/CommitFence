@@ -58,6 +58,25 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial VerdictViewModel Verdict { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAppliedFixes), nameof(AppliedFixesText))]
+    public partial int AppliedFixes { get; private set; }
+
+    public bool HasAppliedFixes
+    {
+        get { return AppliedFixes > 0; }
+    }
+
+    public string AppliedFixesText
+    {
+        get
+        {
+            return AppliedFixes == 1
+                ? "1 fix applied to your files. It is not committed yet: review again to update this verdict."
+                : string.Create(CultureInfo.InvariantCulture, $"{AppliedFixes} fixes applied to your files. They are not committed yet: review again to update this verdict.");
+        }
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunText), nameof(CanRun), nameof(RunShowsIcon))]
     public partial bool IsBusy { get; set; }
 
@@ -677,6 +696,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
 
         _running = true;
+        AppliedFixes = 0;
         _generation++;
         IsBusy = true;
         RunCommand.NotifyCanExecuteChanged();
@@ -1099,32 +1119,37 @@ internal sealed partial class ReviewViewModel : ObservableObject
             prepare = () => session.PrepareAsync(_fixes, request);
         }
 
-        model = new FindingViewModel(finding, rule, ContentOf(result, finding), _startsOpen && finding.Severity == Severity.Block,
+        model = new FindingViewModel(finding, rule, ContentOf(result, finding), false,
             _showRule, isFolder, () => Clipboard, OpenConfigLine, _fixes, prepare);
-        model.FixFinished += FocusNextFinding;
         session.Models.Add(finding, model);
+        session.UpdateFinding(finding, model);
+        model.FixFinished += (completed, fix) =>
+        {
+            session.RecordFix(fix);
+            AppliedFixes++;
+            if(ReferenceEquals(_result, result) && !_running)
+                FocusNextFinding(completed);
+        };
+        model.IsOpen = _startsOpen && finding.Severity == Severity.Block && !model.IsFixed;
         return model;
     }
 
     private void FocusNextFinding(FindingViewModel completed)
     {
-        var found = false;
-        foreach(var group in FileGroups)
-        {
-            foreach(var finding in group.Findings)
-            {
-                if(found)
-                {
-                    group.IsOpen = true;
-                    FindingFocusRequested?.Invoke(finding);
-                    return;
-                }
+        var rows = FileGroups.SelectMany(group => group.Findings.Select(finding => (Group: group, Finding: finding))).ToList();
+        var index = rows.FindIndex(row => ReferenceEquals(row.Finding, completed));
+        var next = rows.Skip(index + 1).FirstOrDefault(row => !row.Finding.IsFixed);
+        if(next.Finding == null)
+            next = rows.Take(index).FirstOrDefault(row => !row.Finding.IsFixed);
 
-                found = ReferenceEquals(completed, finding);
-            }
+        if(next.Finding != null)
+        {
+            next.Group.IsOpen = true;
+            FindingFocusRequested?.Invoke(next.Finding);
+            return;
         }
 
-        if(found)
+        if(index >= 0)
             FindingFocusRequested?.Invoke(completed);
     }
 

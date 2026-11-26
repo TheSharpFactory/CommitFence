@@ -8,12 +8,12 @@ internal sealed class ReviewFixQueue(IFixService service)
 {
     private readonly SemaphoreSlim _oneAtATime = new SemaphoreSlim(1);
 
-    public async Task<FixAnswer> PrepareAsync(FixRequest request)
+    public async Task<FixAnswer> PrepareAsync(FixRequest request, Func<bool> fileChanged)
     {
         await _oneAtATime.WaitAsync();
         try
         {
-            return await Task.Run(() => service.SuggestFix(request));
+            return fileChanged() ? new FixAnswer() : await Task.Run(() => service.SuggestFix(request));
         }
         finally
         {

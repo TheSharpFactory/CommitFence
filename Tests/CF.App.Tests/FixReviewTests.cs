@@ -2,9 +2,12 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+
+using CF.App.Review;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Cli.Commands;
+using CF.Core.Changes;
 using CF.Core.Review;
 using Xunit;
 
@@ -18,7 +21,12 @@ public sealed class FixReviewTests
         using var scratch = new TestFolder();
         var fixture = new FixReviewFixture(scratch.Path);
         using var shell = new ShellHost(fileRules: FixReviewFixture.FileRules, fixes: fixture, parentFolder: scratch.Path);
-        shell.Review.Result = _ => fixture.Result();
+        var refs = PushedRefs.FromRefs([
+            new PushedRef("refs/heads/main", "123", "refs/heads/main", "100"),
+            new PushedRef("refs/heads/other", "456", "refs/heads/other", "100")
+        ]);
+        shell.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "origin", refs), "main", "origin");
+        shell.Review.Result = scope => fixture.Result(scope.PushedRefs.Refs.Count > 1);
         File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -27,7 +35,13 @@ public sealed class FixReviewTests
         var services = shell.Services;
         var runner = new CommandRunner(services.ProductInfo, services.Rules, services.Review, services.Setup, services.Updater, environment, fixes: services.Fixes);
 
-        Assert.Equal(ExitCode.Passed, runner.Run(["fix", "IDE0011", FixReviewFixture.Source, "--staged", "--apply"]));
+        Assert.Equal(ExitCode.Blocked, runner.Run(["fix", "IDE0011", FixReviewFixture.Source]));
+        Assert.Contains("Choose a pushed ref with --head, or a range with --base and --head.", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, fixture.Previews);
+
+        Assert.Equal(ExitCode.Passed, runner.Run(["fix", "IDE0011", FixReviewFixture.Source, "--head", "other", "--apply"]));
+        Assert.Equal("refs/heads/other", Assert.Single(shell.Review.Scopes[^1].PushedRefs.Refs).LocalRef);
+        shell.Review.Result = _ => fixture.Result();
         Assert.Contains("Applied the fix to InvoiceTotals.cs. Review again before you push.", output.ToString(), StringComparison.Ordinal);
         var commandBytes = File.ReadAllBytes(fixture.PathToSource);
         File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
@@ -44,6 +58,10 @@ public sealed class FixReviewTests
         Assert.NotNull(header);
         Assert.True(header.Focus());
         host.Press(PhysicalKey.Tab);
+        var difference = Assert.IsType<DiffCode>(host.Window.FocusManager?.GetFocusedElement());
+        host.Press(PhysicalKey.A, RawInputModifiers.Control);
+        Assert.Contains("return maximum;", difference.SelectedText, StringComparison.Ordinal);
+        host.Press(PhysicalKey.Tab);
         var apply = Assert.IsType<Button>(host.Window.FocusManager?.GetFocusedElement());
         Assert.Equal("Apply fix", AutomationProperties.GetName(apply));
         host.Press(PhysicalKey.Enter);
@@ -54,12 +72,17 @@ public sealed class FixReviewTests
         Assert.False(first.IsOpen);
         Assert.Equal(FixReviewFixture.After, commandBytes);
         Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
-        Assert.Same(findings[1], Assert.IsType<Button>(host.Window.FocusManager?.GetFocusedElement()).DataContext);
+        Assert.True(findings[1].IsFixed);
+        Assert.False(findings[1].IsOpen);
+        Assert.Same(findings[2], Assert.IsType<Button>(host.Window.FocusManager?.GetFocusedElement()).DataContext);
 
-        findings[1].IsOpen = true;
-        await findings[1].Preparation!;
-        await findings[1].ApplyFixCommand.ExecuteAsync(null);
-        Assert.Equal("The file changed after the review. Review again to fix this one.", findings[1].FixProblem);
+        findings[2].IsOpen = true;
+        Assert.True(findings[2].FileChanged);
+        Assert.False(findings[2].OffersFix);
+        Assert.Null(findings[2].Preparation);
+        Assert.Null(findings[2].FixProblem);
+        Assert.False(findings[2].ShowsNoFix);
+        Assert.Equal("1 fix applied to your files. It is not committed yet: review again to update this verdict.", shell.Model.Review.AppliedFixesText);
         Assert.Equal(2, fixture.Previews);
         Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
     }

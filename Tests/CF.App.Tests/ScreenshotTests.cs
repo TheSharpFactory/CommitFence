@@ -407,20 +407,37 @@ public sealed class ScreenshotTests
         window.Width = 760;
         host.Save(folder, $"review-fix-ready-{theme}-760.png");
         window.Width = 1440;
+        host.Pump();
+
+        var difference = host.Find<DiffCode>(code => code.IsEffectivelyVisible);
+        Assert.NotNull(difference);
+        Assert.True(difference.Focus(NavigationMethod.Tab));
+        host.Save(folder, $"review-fix-focus-{theme}-1440.png");
+
+        first.IsOpen = false;
+        findings[3].IsOpen = true;
+        Assert.True(findings[3].ShowsNoFix);
+        host.Save(folder, $"review-fix-unavailable-{theme}-1440.png");
+
+        findings[3].IsOpen = false;
+        first.IsOpen = true;
         await first.ApplyFixCommand.ExecuteAsync(null);
-        Assert.True(first.IsFixed);
+        Assert.True(first.IsFixed && findings[1].IsFixed);
         host.Save(folder, $"review-fix-fixed-{theme}-1440.png");
 
-        findings[1].IsOpen = true;
-        await findings[1].Preparation!;
-        await findings[1].ApplyFixCommand.ExecuteAsync(null);
-        Assert.True(findings[1].HasFixProblem);
-        host.Save(folder, $"review-fix-refused-{theme}-1440.png");
-
-        findings[1].IsOpen = false;
         findings[2].IsOpen = true;
-        Assert.True(findings[2].ShowsNoFix);
-        host.Save(folder, $"review-fix-unavailable-{theme}-1440.png");
+        Assert.True(findings[2].FileChanged);
+        host.Save(folder, $"review-fix-changed-{theme}-1440.png");
+
+        File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+        await shell.Model.Review.RunCommand.ExecuteAsync(null);
+        var failed = Assert.Single(shell.Model.Review.FileGroups).Findings[0];
+        await failed.Preparation!;
+        File.AppendAllText(fixture.PathToSource, "// Changed outside the review.");
+        await failed.ApplyFixCommand.ExecuteAsync(null);
+        Assert.True(failed.HasFixProblem);
+        Assert.False(failed.OffersFix);
+        host.Save(folder, $"review-fix-failed-{theme}-1440.png");
         window.Height = 900;
     }
 

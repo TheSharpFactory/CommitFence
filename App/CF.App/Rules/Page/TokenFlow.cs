@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Input;
 
 namespace CF.App.Rules.Page;
 
@@ -8,8 +9,9 @@ namespace CF.App.Rules.Page;
 /// The flow of the tokens of a clause: the items stand in lines as a wrapping panel lays them, a line break when the next item does
 /// not fit. An item moves whole to the next line; an item is offered a whole line, so it breaks inside itself only when it is wider than
 /// a line. The add button never takes a line of its own: it belongs to the last condition's unbreakable group, after its remove button.
-/// When that line cannot hold it, the button stands in the keyword's column, under the keyword and right-aligned, but only when it
-/// fits that column and the clause is one line; otherwise the last condition gives up the room the button needs and shortens.
+/// When that line cannot hold it, the button stands in the keyword's column, under the keyword and right-aligned, level with the last
+/// line, but only when it fits that column; otherwise the last condition gives up the room the button needs and shortens. The keys
+/// follow what is seen: a button in the keyword's column comes before the items of the line it stands level with.
 /// </summary>
 internal sealed class TokenFlow : Panel
 {
@@ -24,6 +26,7 @@ internal sealed class TokenFlow : Panel
     static TokenFlow()
     {
         AffectsMeasure<TokenFlow>(ItemSpacingProperty, LineSpacingProperty, KeywordGapProperty, KeywordRoomProperty);
+        KeyboardNavigation.TabNavigationProperty.OverrideDefaultValue<TokenFlow>(KeyboardNavigationMode.Local);
     }
 
     /// <summary>
@@ -92,7 +95,7 @@ internal sealed class TokenFlow : Panel
         var flow = Flow(availableSize.Width);
         var width = flow.Lines.Count == 0 ? 0 : flow.Lines.Max(line => line.Width);
         var height = flow.Lines.Sum(line => line.Height) + (LineSpacing * Math.Max(0, flow.Lines.Count - 1));
-        if(flow.Outside is { } outside)
+        if(flow.Outside is { } outside && flow.Lines.Count == 1)
             height += LineSpacing + outside.DesiredSize.Height;
 
         return new Size(width, height);
@@ -102,6 +105,7 @@ internal sealed class TokenFlow : Panel
     {
         var flow = Flow(finalSize.Width);
         var top = 0.0;
+        var lastTop = 0.0;
         foreach(var line in flow.Lines)
         {
             var left = 0.0;
@@ -111,22 +115,40 @@ internal sealed class TokenFlow : Panel
                 left += item.DesiredSize.Width + ItemSpacing;
             }
 
+            lastTop = top;
             top += line.Height + LineSpacing;
         }
 
         if(flow.Outside is { } outside)
-            ArrangeInKeywordColumn(outside, flow.Lines[0]);
+            ArrangeInKeywordColumn(outside, flow.Lines, lastTop);
 
+        FollowTheEye(flow);
         return finalSize;
     }
 
     /// <summary>
-    /// An add button that did not fit its line stands in the keyword's column, under the keyword, which is on the one line of the clause.
+    /// The keys visit the items in the order they are seen: a button in the keyword's column comes before the items of the last line it
+    /// stands level with, or after everything when it stands under the keyword.
     /// </summary>
-    private void ArrangeInKeywordColumn(Control add, FlowLine line)
+    private static void FollowTheEye(FlowResult flow)
+    {
+        var seen = flow.Lines.SelectMany(line => line.Items).ToList();
+        if(flow.Outside is { } outside)
+            seen.Insert(flow.Lines.Count > 1 ? seen.Count - flow.Lines[^1].Items.Count : seen.Count, outside);
+
+        for(var position = 0; position < seen.Count; position++)
+            KeyboardNavigation.SetTabIndex(seen[position], position);
+    }
+
+    /// <summary>
+    /// An add button that did not fit its line stands in the keyword's column, level with the bottom of the last line; when there is
+    /// only one line, the keyword is on it, so the button stands under it.
+    /// </summary>
+    private void ArrangeInKeywordColumn(Control add, List<FlowLine> lines, double lastTop)
     {
         var size = add.DesiredSize;
-        add.Arrange(new Rect(-KeywordGap - size.Width, line.Height + LineSpacing, size.Width, size.Height));
+        var top = lines.Count > 1 ? lastTop + lines[^1].Height - size.Height : lines[0].Height + LineSpacing;
+        add.Arrange(new Rect(-KeywordGap - size.Width, top, size.Width, size.Height));
     }
 
     private FlowResult Flow(double width)
@@ -138,11 +160,7 @@ internal sealed class TokenFlow : Panel
 
         items.RemoveAt(items.Count - 1);
         add.Measure(new Size(width, double.PositiveInfinity));
-        var flow = Lay(items, add, width, add.DesiredSize.Width > KeywordRoom);
-
-        // Under the keyword the button comes after the whole clause, as the keys do. A clause of several lines has the button after
-        // its last condition instead, and that condition gives up the room.
-        return flow.Outside != null && flow.Lines.Count > 1 ? Lay(items, add, width, true) : flow;
+        return Lay(items, add, width, add.DesiredSize.Width > KeywordRoom);
     }
 
     /// <summary>

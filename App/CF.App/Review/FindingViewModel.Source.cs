@@ -3,8 +3,8 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Review;
 
 /// <summary>
-/// The head of the code of a finding: the way to open the file at the line, then which copy of the file the lines are and whether the
-/// copy on disk is the same. The lines stay the reviewed ones; the head says when the copy has moved on, and a box of two number
+/// The head of the code of a finding: the way to open the file at the line, a tag with the state of the copy on disk, then which copy of
+/// the file the lines are, in at most two lines, and when the file is gone what to do. The lines stay the reviewed ones; the head says when the copy has moved on, and a box of two number
 /// columns shows where the code is on disk.
 /// </summary>
 internal sealed partial class FindingViewModel
@@ -40,21 +40,26 @@ internal sealed partial class FindingViewModel
 
     private SourceCopyState CopyState
     {
-        get { return _copy?.State ?? SourceCopyState.Same; }
+        get { return _copy?.State ?? SourceCopyState.NotCompared; }
     }
 
     /// <summary>
     /// The line the button opens: the one the code is found on now when it moved, the top of the file when the code is not found in it
-    /// (a guessed line can be another method), else the finding's own.
+    /// exactly once or the copy was not compared (a guessed line can be another method), else the finding's own.
     /// </summary>
     public int OpenLineNumber
     {
-        get { return CopyState == SourceCopyState.Lost ? 1 : _copy?.Line ?? _finding.Line ?? 1; }
+        get { return OpensAtTop ? 1 : _copy?.Line ?? _finding.Line ?? 1; }
+    }
+
+    private bool OpensAtTop
+    {
+        get { return CopyState is SourceCopyState.Lost or SourceCopyState.NotCompared; }
     }
 
     public string OpenSourceText
     {
-        get { return HasEditor && CopyState != SourceCopyState.Lost ? $"Open at line {OpenLineNumber}" : "Open the file"; }
+        get { return HasEditor && !OpensAtTop ? $"Open at line {OpenLineNumber}" : "Open the file"; }
     }
 
     public bool CanOpenSource
@@ -82,7 +87,7 @@ internal sealed partial class FindingViewModel
             if(!HasEditor)
                 return _noEditorTip;
 
-            return CopyState == SourceCopyState.Lost ? $"Open {_finding.File} at its top in {EditorName} (Ctrl+O)" : $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)";
+            return OpensAtTop ? $"Open {_finding.File} at its top in {EditorName} (Ctrl+O)" : $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)";
         }
     }
 
@@ -97,7 +102,7 @@ internal sealed partial class FindingViewModel
             return CopyState switch
             {
                 SourceCopyState.Found => $"Open {name} at line {OpenLineNumber}, where this code is now",
-                SourceCopyState.Lost => $"Open {name} at its top in {EditorName}",
+                SourceCopyState.Lost or SourceCopyState.NotCompared => $"Open {name} at its top in {EditorName}",
                 SourceCopyState.Same or SourceCopyState.Gone => $"Open {name} at line {OpenLineNumber} in {EditorName}",
                 _ => $"Open {name} at line {OpenLineNumber} in {EditorName}"
             };
@@ -105,20 +110,42 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// Whether the copy on disk is not the one that was reviewed: the head then says so in the weight of a notice.
+    /// The state of the copy on disk, as the tag says it: "Same as on disk" only after a comparison that found it the same.
     /// </summary>
-    public bool HasCopyNote
+    public string CopyTag
     {
-        get { return HasCodeHead && CopyState != SourceCopyState.Same; }
+        get
+        {
+            return CopyState switch
+            {
+                SourceCopyState.Same => "Same as on disk",
+                SourceCopyState.Found => $"Moved to line {OpenLineNumber}",
+                SourceCopyState.Lost => "Not found on disk",
+                SourceCopyState.Gone => "Not on disk",
+                SourceCopyState.NotCompared => "Not compared",
+                _ => "Not compared"
+            };
+        }
     }
 
-    public bool HasNoCopyNote
+    public bool TagIsSame
     {
-        get { return !HasCopyNote; }
+        get { return CopyState == SourceCopyState.Same; }
+    }
+
+    public bool TagIsMoved
+    {
+        get { return CopyState == SourceCopyState.Found; }
+    }
+
+    public bool TagIsOther
+    {
+        get { return !TagIsSame && !TagIsMoved; }
     }
 
     /// <summary>
-    /// What the head says, with the code in backticks: which copy the lines are, then whether the copy on disk is the same.
+    /// What the head says after its tag, with the code in backticks: which copy the lines are, then what the copy on disk did since. It
+    /// stands in at most two lines.
     /// </summary>
     public string HeadText
     {
@@ -126,11 +153,24 @@ internal sealed partial class FindingViewModel
     }
 
     /// <summary>
-    /// The head's whole text as one sentence, for the spoken name and for a test.
+    /// What to do when the file is gone, under the head's line and outside its two-line limit; nothing otherwise.
+    /// </summary>
+    public string GoneText
+    {
+        get { return CopyState == SourceCopyState.Gone ? WhenGone() : string.Empty; }
+    }
+
+    public bool HasGoneText
+    {
+        get { return CopyState == SourceCopyState.Gone; }
+    }
+
+    /// <summary>
+    /// The head's whole text as one sentence, with its tag first, for the spoken name and for a test.
     /// </summary>
     public string CopyNote
     {
-        get { return HeadText.Replace("`", string.Empty, StringComparison.Ordinal); }
+        get { return $"{CopyTag}. {HeadText}{(HasGoneText ? " " + GoneText : string.Empty)}".Replace("`", string.Empty, StringComparison.Ordinal); }
     }
 
     /// <summary>
@@ -166,7 +206,7 @@ internal sealed partial class FindingViewModel
         {
             ReviewKind.Staged => hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.",
             ReviewKind.Folder => hasCommit ? $"The copy in the last commit, `{commit}`." : "The copy in the last commit.",
-            ReviewKind.Push => hasCommit ? $"The pushed copy, commit `{commit}`." : "The pushed copy.",
+            ReviewKind.Push => hasCommit ? $"Commit `{commit}` in this push." : "The copy in this push.",
             _ => string.Empty
         };
     }
@@ -174,16 +214,22 @@ internal sealed partial class FindingViewModel
     private string OnDisk()
     {
         var changed = IsStagedOrigin ? "has changed since you staged it" : "has changed since";
-        var name = Path.GetFileName(_finding.File ?? string.Empty);
-        var gone = IsStagedOrigin ? "but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again." : "If you renamed or deleted it, commit that, then review again.";
         return CopyState switch
         {
-            SourceCopyState.Same => " Your copy on disk is the same.",
-            SourceCopyState.Found => $" Your copy on disk {changed}: this code is on line {OpenLineNumber} there.",
-            SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it, so the file opens at the top.",
-            SourceCopyState.Gone => IsStagedOrigin ? $" `{name}` is not on disk now, {gone}" : $" `{name}` is not on disk now. {gone}",
+            SourceCopyState.Found => $" Your copy on disk {changed}.",
+            SourceCopyState.Lost => $" Your copy on disk {changed}, and this code was not found in it exactly once, so the file opens at the top.",
+            SourceCopyState.NotCompared => " Your copy on disk could not be read, so it was not compared.",
+            SourceCopyState.Same or SourceCopyState.Gone => string.Empty,
             _ => string.Empty
         };
+    }
+
+    private string WhenGone()
+    {
+        var name = Path.GetFileName(_finding.File ?? string.Empty);
+        return IsStagedOrigin
+            ? $"`{name}` is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again."
+            : $"`{name}` is not on disk now. If you renamed or deleted it, commit that, then review again.";
     }
 
     /// <summary>
@@ -224,7 +270,7 @@ internal sealed partial class FindingViewModel
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File!.Replace('/', Path.DirectorySeparatorChar));
         _copy = SourceCopy.Compare(_content, path, _finding.Line!.Value);
         BuildLines();
-        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(HasCopyNote), nameof(HasNoCopyNote), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
+        foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsOther), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
             OnPropertyChanged(name);
 
         OpenSourceCommand.NotifyCanExecuteChanged();

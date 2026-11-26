@@ -43,6 +43,12 @@
       <Setter Property="Opacity" Value="1"/>
       <Setter Property="AutomationProperties.AccessibilityView" Value="Content"/>
     </Style>
+    <Style Selector="local|RulePageView Button.rename">
+      <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
+    </Style>
+    <Style Selector="local|RulePageView Button.rename:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource ink}"/>
+    </Style>
     <Style Selector="local|RulePageView Button.reasonlink">
       <Setter Property="Height" Value="20"/>
       <Setter Property="Padding" Value="0"/>
@@ -191,9 +197,12 @@
                      Height="NaN" MinHeight="0" FontSize="28" FontWeight="Bold" LetterSpacing="-0.7" TextWrapping="Wrap"
                      AutomationProperties.Name="Title of the rule"/>
           </Border>
-          <Button Classes="cf quiet small" Margin="6,8,0,0" VerticalAlignment="Center" Command="{Binding RenameCommand}"
+          <Button Classes="cf quiet small rename" Margin="6,8,0,0" VerticalAlignment="Center" Command="{Binding RenameCommand}"
                   ToolTip.Tip="Rename the rule (F2)" AutomationProperties.Name="Rename the rule">
-            <TextBlock Theme="{StaticResource type-meta}" FontWeight="Medium" Text="Rename"/>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <parts:Icon Data="{StaticResource i-pen}" Width="13" Height="13" Stroke="{Binding $parent[Button].Foreground}"/>
+              <TextBlock Theme="{StaticResource type-meta}" FontWeight="Medium" Text="Rename"/>
+            </StackPanel>
           </Button>
         </StackPanel>
 
@@ -210,7 +219,7 @@
                      Grid.Column="1" IsVisible="{Binding !IsCannotSaveState}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
           <!-- Why it cannot be saved is a link: the keyboard reaches it here and it goes to the field the reason is about. -->
           <Button Name="BlockerLink" Grid.Column="1" Classes="cf quiet reasonlink" IsVisible="{Binding IsCannotSaveState}" Command="{Binding GoToBlockerCommand}"
-                  ToolTip.Tip="{Binding HeadLine}" AutomationProperties.Name="{Binding HeadLine}">
+                  ToolTip.Tip="{Binding SaveBlocker}" AutomationProperties.Name="{Binding SaveBlocker}">
             <TextBlock Classes="headline bad" Theme="{StaticResource type-body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        TextWrapping="NoWrap" Text="{Binding HeadLine}"/>
           </Button>
@@ -236,7 +245,7 @@
         <Border Classes="sentence" Background="{DynamicResource well}" CornerRadius="16" Padding="24,16">
           <StackPanel Spacing="8">
 
-            <Grid ColumnDefinitions="90,12,*">
+            <Grid Classes="clause" ColumnDefinitions="90,12,*">
               <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
                          HorizontalAlignment="Right" Text="For"/>
               <WrapPanel Grid.Column="2" ItemSpacing="8" LineSpacing="8">
@@ -278,10 +287,11 @@
 
             <!-- Where the rule applies: the label "within", then a path token for each pattern, "or" between them, then the add button;
                  "every file" and the add button while there is none. -->
-            <Grid ColumnDefinitions="90,12,*">
+            <Grid Classes="clause" ColumnDefinitions="90,12,*">
               <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
                          HorizontalAlignment="Right" Text="within"/>
-              <ItemsControl Grid.Column="2" ItemsSource="{Binding WithinFlow}">
+              <StackPanel Grid.Column="2" Spacing="8">
+              <ItemsControl ItemsSource="{Binding WithinFlow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
@@ -310,12 +320,21 @@
 
                 </ItemsControl.DataTemplates>
               </ItemsControl>
+              <Grid IsVisible="{Binding HasWithinReason}" ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                    AutomationProperties.Name="{Binding InvalidSpokenName}" AutomationProperties.LiveSetting="Polite">
+                <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
+                                  VerticalAlignment="Top" Margin="0,3,0,0"/>
+                <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"
+                           Text="{Binding WithinReason}"/>
+              </Grid>
+              </StackPanel>
             </Grid>
 
-            <Grid ColumnDefinitions="90,12,*">
+            <Grid Classes="clause" ColumnDefinitions="90,12,*">
               <TextBlock Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
                          HorizontalAlignment="Right" Text="where"/>
-              <ItemsControl Grid.Column="2" ItemsSource="{Binding WhereFlow}">
+              <StackPanel Grid.Column="2" Spacing="8">
+              <ItemsControl ItemsSource="{Binding WhereFlow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
@@ -340,9 +359,17 @@
 
                 </ItemsControl.DataTemplates>
               </ItemsControl>
+              <Grid IsVisible="{Binding HasWhereReason}" ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                    AutomationProperties.Name="{Binding InvalidSpokenName}" AutomationProperties.LiveSetting="Polite">
+                <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
+                                  VerticalAlignment="Top" Margin="0,3,0,0"/>
+                <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"
+                           Text="{Binding WhereReason}"/>
+              </Grid>
+              </StackPanel>
             </Grid>
 
-            <Grid ColumnDefinitions="90,12,*">
+            <Grid Classes="clause" ColumnDefinitions="90,12,*">
               <Panel HorizontalAlignment="Right" Margin="-8,0,-6,0">
                 <Button Name="KindButton" Classes="kw" Classes.open="{Binding KindPicker.IsOpen}" Command="{Binding OpenKindCommand}"
                         ToolTip.Tip="Require or forbid" AutomationProperties.Name="{Binding KindSpokenName}">
@@ -358,7 +385,8 @@
                   <local:PickerPanel DataContext="{Binding KindPicker}"/>
                 </Popup>
               </Panel>
-              <ItemsControl Grid.Column="2" ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}">
+              <StackPanel Grid.Column="2" Spacing="8">
+              <ItemsControl ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
@@ -383,17 +411,16 @@
 
                 </ItemsControl.DataTemplates>
               </ItemsControl>
-              <TextBlock Grid.Column="2" IsVisible="{Binding IsForbid}" Theme="{StaticResource type-sentence}"
+              <TextBlock IsVisible="{Binding IsForbid}" Theme="{StaticResource type-sentence}"
                          Foreground="{DynamicResource ink-2}" Text="any artifact that matches"/>
-            </Grid>
-
-            <!-- A condition whose property the artifact type does not have: the reason, 8 below the clauses. -->
-            <Grid IsVisible="{Binding HasInvalidCondition}" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,8,0,0"
-                  AutomationProperties.Name="{Binding InvalidSpokenName}" AutomationProperties.LiveSetting="Polite">
-              <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
-                                VerticalAlignment="Top" Margin="0,3,0,0"/>
-              <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"
-                         Text="{Binding InvalidText}"/>
+              <Grid IsVisible="{Binding HasRequireReason}" ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                    AutomationProperties.Name="{Binding InvalidSpokenName}" AutomationProperties.LiveSetting="Polite">
+                <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
+                                  VerticalAlignment="Top" Margin="0,3,0,0"/>
+                <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"
+                           Text="{Binding RequireReason}"/>
+              </Grid>
+              </StackPanel>
             </Grid>
 
           </StackPanel>

@@ -30,6 +30,14 @@ internal sealed class FactViewModel
         }
     }
 
+    public bool IsCommit
+    {
+        get
+        {
+            return IconKey == "commit";
+        }
+    }
+
     public bool IsTime
     {
         get

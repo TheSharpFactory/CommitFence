@@ -176,7 +176,7 @@ internal sealed partial class RulePageViewModel
                 case SaveStateKind.Saved:
                     return saved == null ? "Kept in commitfence.json." : $"Kept in commitfence.json, saved {saved}.";
                 case SaveStateKind.CannotSave:
-                    return SaveBlocker ?? string.Empty;
+                    return SaveSummary;
                 default:
                     return UnsavedLine(saved);
             }
@@ -229,6 +229,7 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(HeadLine));
         OnPropertyChanged(nameof(HeadLineIsBad));
         OnPropertyChanged(nameof(SaveBlocker));
+        RefreshReasons();
         OnPropertyChanged(nameof(SaveBlockerText));
         OnPropertyChanged(nameof(SaveTip));
         OnPropertyChanged(nameof(CanSave));

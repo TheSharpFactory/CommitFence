@@ -175,11 +175,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// What the message field shows while it is empty: the title, which is what a finding then says.
+    /// What the message field shows while it is empty: that a finding then says the title, and the title.
     /// </summary>
     public string MessagePlaceholder
     {
-        get { return Title.Trim().Length == 0 ? "Name the rule" : Title.Trim(); }
+        get { return Title.Trim().Length == 0 ? "Name the rule" : $"Uses the title: {Title.Trim()}"; }
     }
 
     public IReadOnlyList<PathPieceViewModel> Paths
@@ -998,6 +998,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(HasInvalidCondition));
         OnPropertyChanged(nameof(InvalidText));
         OnPropertyChanged(nameof(InvalidSpokenName));
+        RefreshReasons();
         SaveCommand.NotifyCanExecuteChanged();
         TryIt.PathsChanged(PathPatterns);
         TryIt.RuleChanged(Id, RepositoryName);

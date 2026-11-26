@@ -86,6 +86,31 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         get { return PathPattern.Problem(Pattern, _page.RepositoryName) ?? string.Empty; }
     }
 
+    /// <summary>
+    /// The pattern as the list of values the token's text is drawn from: the pattern, or what is being typed while the picker refuses it,
+    /// so that the refused token shows what is refused.
+    /// </summary>
+    public IReadOnlyList<string> PatternValues
+    {
+        get { return [HasInvalidDraft && FieldText.Trim().Length > 0 ? FieldText.Trim() : Pattern]; }
+    }
+
+    /// <summary>
+    /// Whether the token is drawn refused: the pattern is one the picker would refuse, or the one being typed in the open picker is.
+    /// </summary>
+    public bool ShowsRefused
+    {
+        get { return IsInvalid || HasInvalidDraft; }
+    }
+
+    /// <summary>
+    /// The reason the pattern is refused, for the assistive technology of the token it is about; empty while it is not.
+    /// </summary>
+    public string InvalidReasonSpoken
+    {
+        get { return IsInvalid ? InvalidText : string.Empty; }
+    }
+
     public string TokenText
     {
         get { return IsNew ? "type a path" : PathFileLine.Breakable(Pattern); }
@@ -187,12 +212,15 @@ internal sealed partial class PathPieceViewModel : ObservableObject
 
     public void RefreshWords()
     {
+        OnPropertyChanged(nameof(ShowsRefused));
         OnPropertyChanged(nameof(IsInvalid));
+        OnPropertyChanged(nameof(InvalidReasonSpoken));
         OnPropertyChanged(nameof(InvalidText));
     }
 
     partial void OnPatternChanged(string value)
     {
+        OnPropertyChanged(nameof(PatternValues));
         OnPropertyChanged(nameof(IsNew));
         OnPropertyChanged(nameof(TokenText));
         OnPropertyChanged(nameof(SpokenName));
@@ -215,12 +243,16 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasOpenDraft));
         OnPropertyChanged(nameof(HasInvalidDraft));
+        OnPropertyChanged(nameof(ShowsRefused));
+        OnPropertyChanged(nameof(PatternValues));
         _page.DraftChanged();
     }
 
     partial void OnProblemChanged(string? value)
     {
         OnPropertyChanged(nameof(HasInvalidDraft));
+        OnPropertyChanged(nameof(ShowsRefused));
+        OnPropertyChanged(nameof(PatternValues));
         OnPropertyChanged(nameof(HasProblem));
         OnPropertyChanged(nameof(ShowsMatches));
     }

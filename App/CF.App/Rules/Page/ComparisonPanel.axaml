@@ -116,6 +116,15 @@
         <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap" Text="{Binding RefusalText}"/>
       </StackPanel>
 
+      <!-- Why the token is refused, while its picker is open: the reason of its clause, here and not under the clause. -->
+      <StackPanel IsVisible="{Binding HasConflictReason}" Orientation="Horizontal" Spacing="8" Margin="10,6,10,2"
+                  AutomationProperties.LiveSetting="Polite">
+        <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
+                          VerticalAlignment="Top" Margin="0,3,0,0"/>
+        <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap" MaxWidth="320"
+                   Text="{Binding ConflictReason}"/>
+      </StackPanel>
+
       <!-- A pattern: what the wildcards stand for. -->
       <TextBlock IsVisible="{Binding FieldIsPattern}" Margin="10,6,10,4" TextWrapping="Wrap" Theme="{StaticResource type-body}"
                  Foreground="{DynamicResource ink-2}">

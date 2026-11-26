@@ -109,7 +109,7 @@ public sealed class RulesPageFieldsTests
         {
             await host.Loaded;
             var page = host.Open("TEAM001");
-            Assert.Equal("No braces around a single-line if", page.MessagePlaceholder);
+            Assert.Equal("Uses the title: No braces around a single-line if", page.MessagePlaceholder);
 
             // spaces at either end are taken off, and a field of spaces is empty
             page.Message = "  Write the if on one line.  ";
@@ -240,7 +240,8 @@ public sealed class RulesPageFieldsTests
         Assert.True(number.ShowsInvalid);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("Fix the sentence to save it.", page.SaveTip);
-        Assert.Equal("Require clause: No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.HeadLine);
+        Assert.Equal("Cannot save: the parameter count requirement cannot be met.", page.HeadLine);
+        Assert.Equal("Require clause: No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.InvalidSpokenName);
 
         // two conditions on one property that a range cannot hold are refused on the page before they are saved
         number.SetComparison(Comparison.AtLeast);

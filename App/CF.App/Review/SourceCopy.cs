@@ -2,14 +2,15 @@ namespace CF.App.Review;
 
 /// <summary>
 /// How the copy of a file on disk stands to the text the review read: the same, changed (the code is found again on one line, or is
-/// not found, or is found in more than one place), or gone.
+/// not found exactly once), gone, or not compared at all because it could not be read.
 /// </summary>
 internal enum SourceCopyState
 {
     Same,
     Found,
     Lost,
-    Gone
+    Gone,
+    NotCompared
 }
 
 /// <summary>
@@ -35,7 +36,7 @@ internal static class SourceCopy
             return new SourceCopyAnswer(SourceCopyState.Gone, line);
 
         if(reviewed == null)
-            return new SourceCopyAnswer(SourceCopyState.Same, line);
+            return new SourceCopyAnswer(SourceCopyState.NotCompared, line);
 
         string disk;
         try
@@ -44,7 +45,11 @@ internal static class SourceCopy
         }
         catch(IOException)
         {
-            return new SourceCopyAnswer(SourceCopyState.Lost, line);
+            return new SourceCopyAnswer(SourceCopyState.NotCompared, line);
+        }
+        catch(UnauthorizedAccessException)
+        {
+            return new SourceCopyAnswer(SourceCopyState.NotCompared, line);
         }
 
         if(string.Equals(disk, reviewed, StringComparison.Ordinal))

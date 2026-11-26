@@ -80,6 +80,30 @@ internal sealed partial class ConditionViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Whether the property token is the refused one: the artifact type has no such property.
+    /// </summary>
+    public bool PropertyIsRefused
+    {
+        get { return IsInvalid; }
+    }
+
+    /// <summary>
+    /// Whether the comparison token is the refused one: it cannot hold with another condition, or no code can meet it. The property token
+    /// beside it is not marked.
+    /// </summary>
+    public bool ComparisonIsRefused
+    {
+        get { return IsConflicted; }
+    }
+
+    private void NotifyRefused()
+    {
+        OnPropertyChanged(nameof(ShowsInvalid));
+        OnPropertyChanged(nameof(PropertyIsRefused));
+        OnPropertyChanged(nameof(ComparisonIsRefused));
+    }
+
+    /// <summary>
     /// A pattern is typed code, so the value is drawn in the code style.
     /// </summary>
     public bool ValueIsCode
@@ -214,6 +238,14 @@ internal sealed partial class ConditionViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The whole reason this condition is refused, while it is; the comparison's picker carries it.
+    /// </summary>
+    public string? ConflictReason
+    {
+        get { return _page.ReasonForCondition(this); }
+    }
+
     public string RemoveTip
     {
         get { return IsWhereClause ? "Remove this condition" : "Remove this requirement"; }
@@ -329,7 +361,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     partial void OnIsConflictedChanged(bool value)
     {
-        OnPropertyChanged(nameof(ShowsInvalid));
+        NotifyRefused();
     }
 
     /// <summary>
@@ -340,7 +372,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Descriptor));
         OnPropertyChanged(nameof(IsInvalid));
-        OnPropertyChanged(nameof(ShowsInvalid));
+        NotifyRefused();
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(PropertyTip));
         OnPropertyChanged(nameof(InvalidText));
@@ -520,6 +552,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(IsNotEmpty));
         OnPropertyChanged(nameof(IsOneOf));
+        OnPropertyChanged(nameof(IsList));
         OnPropertyChanged(nameof(IsRange));
         OnPropertyChanged(nameof(IsNotRange));
         OnPropertyChanged(nameof(RangeLow));
@@ -528,7 +561,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(CodeValueText));
         OnPropertyChanged(nameof(PlainValueText));
         OnPropertyChanged(nameof(ValueIsNotCode));
-        OnPropertyChanged(nameof(ShowsInvalid));
+        NotifyRefused();
         OnPropertyChanged(nameof(RemoveTip));
         OnPropertyChanged(nameof(CanEditComparison));
         OnPropertyChanged(nameof(ComparisonWord));

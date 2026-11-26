@@ -158,6 +158,17 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"rules-valuelist-{theme}-1440.png");
         where[0].ComparisonPicker.Escape();
 
+        // a list too long for its row shows its first value and "+1"; the whole list is in the tooltip of the token
+        host.Window.FocusManager?.Focus(null);
+        ScrollToTop(host);
+        var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]))!;
+        ToolTip.SetPlacement(shortened, PlacementMode.Bottom);
+        ToolTip.SetIsOpen(shortened, true);
+        host.Pump();
+        host.Save(folder, $"rules-short-tooltip-{theme}-1440.png");
+        ToolTip.SetIsOpen(shortened, false);
+        host.Pump();
+
         // a range is one token: "is at least 1 and at most 5"; the head says Unsaved while it is scrolled under
         page.DiscardCommand.Execute(null);
         host.Pump();
@@ -301,6 +312,22 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"review-staged-{theme}-1440.png");
         window.Height = 900;
 
+        // only warnings: nothing here would block the push, on the warning tile
+        shell.Review.Result = WarningsOnly;
+        await review.RunCommand.ExecuteAsync(null);
+        foreach(var group in review.FileGroups)
+            group.IsOpen = true;
+
+        host.Pump();
+        host.Save(folder, $"review-staged-pass-{theme}-1440.png");
+        shell.Review.Result = Findings;
+        await review.RunCommand.ExecuteAsync(null);
+        foreach(var group in review.FileGroups)
+            group.IsOpen = true;
+
+        review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0].IsOpen = true;
+        host.Pump();
+
         // the copy on disk has moved on since the files were staged; then the file is gone
         var stagedFinding = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
         File.WriteAllText(path, "// a note\n// another\n" + reviewed);
@@ -362,7 +389,17 @@ internal static class RuleFieldsPictures
         window.Height = 900;
     }
 
+    private static ReviewResult WarningsOnly(ReviewScope _)
+    {
+        return Build(true);
+    }
+
     private static ReviewResult Findings(ReviewScope _)
+    {
+        return Build(false);
+    }
+
+    private static ReviewResult Build(bool warningsOnly)
     {
         var source = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
         var findings = new[]
@@ -379,6 +416,8 @@ internal static class RuleFieldsPictures
             ["src/Billing/Ledger.cs"] = "namespace Billing;\n\npublic sealed class Ledger\n{\n}\n",
             ["src/Orders/OrderLine.cs"] = "namespace Orders;\n\npublic sealed class OrderLine\n{\n    public int Quantity { get; set; }\n}\n"
         };
-        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources, commitReviewed: _commit + new string('0', 33));
+        return warningsOnly
+            ? Samples.Result(ReviewOutcome.Warned, findings.Where(finding => finding.Severity == Severity.Warn).ToList(), coverage, sources, commitReviewed: _commit + new string('0', 33))
+            : Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources, commitReviewed: _commit + new string('0', 33));
     }
 }

@@ -8,19 +8,20 @@
              x:DataType="local:ConditionViewModel">
 
   <!-- One condition of the sentence: the property token, then the comparison and its value 2 after it with the corners between them 3,
-       the remove button 8 after the comparison and "and" when another condition follows. The two parts stand on one line when they
-       fit; when they do not, the comparison goes under the property (see ConditionFlow). The remove button and "and" follow the last
-       line of the comparison. The require clause draws the same piece with no remove button. A range is one comparison:
-       "is at least 1 and at most 5". -->
+       the remove button 8 after the comparison and "and" when another condition follows. A condition is one row: when it is wider
+       than the row, the value shortens (see ShortValueText and ConditionFlow). A refused token has the outline and the block mark at its
+       start. The require clause draws the same piece with no remove button. A range is one comparison: "is from 1 to 5". -->
   <local:ConditionFlow>
 
     <Panel VerticalAlignment="Top">
       <Button Name="PropertyButton" Classes="token start" VerticalAlignment="Top" Classes.where="{Binding IsWhereClause}"
               Classes.req="{Binding !IsWhereClause}" Classes.empty="{Binding IsEmpty}"
-              Classes.invalid="{Binding ShowsInvalid}" Classes.open="{Binding PropertyPicker.IsOpen}"
+              Classes.invalid="{Binding PropertyIsRefused}" Classes.open="{Binding PropertyPicker.IsOpen}"
               Command="{Binding ChoosePropertyCommand}" ToolTip.Tip="{Binding PropertyTip}"
               AutomationProperties.Name="{Binding PropertySpokenName}">
         <StackPanel Orientation="Horizontal" Spacing="6">
+          <parts:EffectMark IsVisible="{Binding PropertyIsRefused}" Kind="Block" Width="16" Height="16" Margin="-2,0,0,0"
+                            Shape="{DynamicResource block}" Sign="{DynamicResource on-block}" VerticalAlignment="Center"/>
           <TextBlock Classes="word" Theme="{StaticResource type-token}" Text="{Binding PropertyWords}"/>
           <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
                       Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center"/>
@@ -35,30 +36,31 @@
     <DockPanel LastChildFill="True">
 
       <TextBlock DockPanel.Dock="Right" IsVisible="{Binding ShowsAnd}" Theme="{StaticResource type-sentence}" Foreground="{DynamicResource ink-2}"
-                 VerticalAlignment="Bottom" Margin="8,0,0,0" Text="and"/>
+                 VerticalAlignment="Bottom" Margin="6,0,0,0" Text="and"/>
 
-      <Button DockPanel.Dock="Right" Classes="remove boxed" VerticalAlignment="Bottom" Margin="10,0,0,0" IsVisible="{Binding CanRemove}"
+      <Button DockPanel.Dock="Right" Classes="remove boxed" VerticalAlignment="Bottom" Margin="6,0,0,0" IsVisible="{Binding CanRemove}"
               Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveSpokenName}">
         <parts:Icon Data="{StaticResource i-x}" Width="16" Height="16" StrokeThickness="1.8"
                     Stroke="{Binding $parent[Button].Foreground}"/>
       </Button>
 
       <Panel IsVisible="{Binding IsNotEmpty}" VerticalAlignment="Top">
-        <Button Name="ComparisonButton" Classes="token end comparison wraps" Classes.where="{Binding IsWhereClause}"
-                Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding ShowsInvalid}"
+        <Button Name="ComparisonButton" Classes="token end comparison" Classes.where="{Binding IsWhereClause}"
+                Classes.req="{Binding !IsWhereClause}" Classes.invalid="{Binding ComparisonIsRefused}"
                 Classes.open="{Binding ComparisonPicker.IsOpen}" IsEnabled="{Binding CanEditComparison}" Command="{Binding ChooseComparisonCommand}"
-                HorizontalAlignment="Left" ToolTip.Tip="Comparison and value" AutomationProperties.Name="{Binding ComparisonSpokenName}">
+                HorizontalAlignment="Left" ToolTip.Tip="Comparison and value" ToolTip.ShowDelay="500" AutomationProperties.Name="{Binding ComparisonSpokenName}"
+                AutomationProperties.HelpText="{Binding ConflictReason}">
           <DockPanel>
             <parts:Icon DockPanel.Dock="Right" Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
-                        Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Bottom" Margin="6,0,0,12"/>
+                        Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+            <parts:EffectMark DockPanel.Dock="Left" IsVisible="{Binding ComparisonIsRefused}" Kind="Block" Width="16" Height="16" Margin="-2,0,8,0"
+                              Shape="{DynamicResource block}" Sign="{DynamicResource on-block}" VerticalAlignment="Center"/>
             <local:WordsAndValues Margin="0,-1" IsVisible="{Binding IsNotRange}">
               <TextBlock Theme="{StaticResource type-token}" FontWeight="Normal" VerticalAlignment="Top" Text="{Binding ComparisonWord}"/>
-              <TextBlock Theme="{StaticResource type-token}" TextWrapping="Wrap" VerticalAlignment="Top">
-                <Run FontFamily="{StaticResource code-font}" FontSize="18" Text="{Binding CodeValueText}"/><Run Text="{Binding PlainValueText}"/>
-              </TextBlock>
+              <local:ShortValueText Name="Value" VerticalAlignment="Top" Values="{Binding Values}" IsList="{Binding IsList}" IsCode="{Binding ValueIsCode}"/>
             </local:WordsAndValues>
-            <TextBlock IsVisible="{Binding IsRange}" Theme="{StaticResource type-token}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,-1">
-              <Run FontWeight="Normal" Text="is at least "/><Run Text="{Binding RangeLow}"/><Run FontWeight="Normal" Text=" and at most "/><Run Text="{Binding RangeHigh}"/>
+            <TextBlock IsVisible="{Binding IsRange}" Theme="{StaticResource type-token}" TextWrapping="NoWrap" VerticalAlignment="Top" Margin="0,-1">
+              <Run FontWeight="Normal" Text="is from "/><Run Text="{Binding RangeLow}"/><Run FontWeight="Normal" Text=" to "/><Run Text="{Binding RangeHigh}"/>
             </TextBlock>
           </DockPanel>
         </Button>

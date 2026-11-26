@@ -63,7 +63,7 @@ public sealed class RulesHeadAndTokensTests
     }
 
     [AvaloniaFact]
-    public void AConditionMovesWholeBeforeItBreaksAndOnlyOneTokenBreaksInside()
+    public void AConditionMovesWholeToTheNextRowAndNeverWrapsInsideItself()
     {
         // step 1: a condition that does not fit in what is left of its line moves whole to the next line
         var flow = new TokenFlow { ItemSpacing = 8, LineSpacing = 8 };
@@ -75,7 +75,8 @@ public sealed class RulesHeadAndTokensTests
         Assert.Equal(new Point(0, 0), first.Bounds.Position);
         Assert.Equal(new Point(0, 44), second.Bounds.Position);
 
-        // step 2: a condition wider than a whole line wraps between its property and its comparison, and the comparison keeps its width
+        // step 2: a condition is one row: wider than its line, it does not wrap between its property and its comparison; the comparison is
+        // offered what the property leaves, and the value inside it shortens to fit (see ValueShortening)
         var property = new Border { Width = 100, Height = 36 };
         var tail = new Border { Width = 350, Height = 36 };
         var condition = new ConditionFlow();
@@ -84,20 +85,51 @@ public sealed class RulesHeadAndTokensTests
         Lay(condition, 460);
         Assert.Equal(new Point(102, 0), tail.Bounds.Position);
         Lay(condition, 400);
-        Assert.Equal(new Point(0, 44), tail.Bounds.Position);
-        Assert.Equal(350, tail.Bounds.Width);
+        Assert.Equal(0, tail.Bounds.Y);
+        Assert.Equal(298, tail.DesiredSize.Width);
+        Assert.Equal(36, condition.DesiredSize.Height);
+    }
 
-        // step 3: only a single token wider than a whole line breaks, and between its values
-        var words = new TextBlock { Text = "is none of" };
-        var values = new TextBlock { Text = "DisposeAsync, StartAsync, StopAsync, ResetAsync", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var token = new WordsAndValues();
-        token.Children.Add(words);
-        token.Children.Add(values);
-        Lay(token, 2000);
-        var oneLine = token.DesiredSize.Height;
-        Lay(token, 200);
-        Assert.True(token.DesiredSize.Height > 2 * oneLine - 1);
-        Assert.True(token.DesiredSize.Width <= 200);
+    [Fact]
+    public void AValueTooLongForItsRowIsShortenedAndItsWholeTextIsKept()
+    {
+        // every character is 10 wide, and the box of "+N" with its gap is 40
+        static double Measure(string text)
+        {
+            return text.Length * 10;
+        }
+
+        static double More(int count)
+        {
+            return 40;
+        }
+
+        var names = new List<string> { "DisposeAsync", "StartAsync" };
+
+        // it fits: nothing is cut
+        Assert.Equal(new ValueShortening.Shown("DisposeAsync, StartAsync", 0), ValueShortening.Shorten(names, true, 240, Measure, More));
+
+        // a list that does not fit keeps its first value and counts the rest; the whole text stays the whole list
+        var list = ValueShortening.Shorten(names, true, 170, Measure, More);
+        Assert.Equal(new ValueShortening.Shown("DisposeAsync", 1), list);
+        Assert.Equal("DisposeAsync, StartAsync", ValueShortening.Whole(names, true));
+
+        // a first value that does not fit either is cut in the middle
+        var cut = ValueShortening.Shorten(names, true, 120, Measure, More);
+        Assert.Equal(1, cut.More);
+        Assert.Contains("…", cut.Text, StringComparison.Ordinal);
+        Assert.True(Measure(cut.Text) <= 120 - 40);
+
+        // a path keeps its first folder and its last name
+        const string path = @"C:\invoicing\src\Payments\Refunds\Payments";
+        Assert.Equal(@"C:\invoicing\…\Payments", ValueShortening.CutMiddle(path, 240, Measure));
+        Assert.Equal(path, ValueShortening.Whole([path], false));
+
+        // a name with no separator keeps its start and its end
+        var name = ValueShortening.CutMiddle("AVeryLongMethodNameAsync", 100, Measure);
+        Assert.True(Measure(name) <= 100);
+        Assert.StartsWith("AVer", name, StringComparison.Ordinal);
+        Assert.EndsWith("ync", name, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -126,8 +158,8 @@ public sealed class RulesHeadAndTokensTests
         Assert.Equal("Cannot save", page.SaveStateWord);
         Assert.True(page.IsUnsaved);
         Assert.False(page.SaveCommand.CanExecute(null));
-        Assert.StartsWith("Path C:\\invoicing\\src: Write the path from the root of ", page.HeadLine, StringComparison.Ordinal);
-        Assert.Equal(page.HeadLine, page.SaveBlockerText);
+        Assert.Equal("Cannot save: the path in within is not valid.", page.HeadLine);
+        Assert.StartsWith("Path C:\\invoicing\\src: Write the path from the root of ", page.SaveBlockerText, StringComparison.Ordinal);
         seen.Add(page.HeadLine);
         path.FieldText = "src/Billing";
         Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
@@ -142,7 +174,7 @@ public sealed class RulesHeadAndTokensTests
         Assert.True(page.SaveCommand.CanExecute(null));
         page.Title = string.Empty;
         Assert.Equal("Cannot save", page.SaveStateWord);
-        Assert.Equal("Name the rule to save it.", page.HeadLine);
+        Assert.Equal("Cannot save: the rule needs a title.", page.HeadLine);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Null(page.SaveBlockerTarget);
         page.Title = "Fewer parameters";
@@ -151,7 +183,9 @@ public sealed class RulesHeadAndTokensTests
         var range = page.RequireFlow[0];
         range.SetValues(["50", "5"]);
         Assert.Equal("Cannot save", page.SaveStateWord);
-        Assert.Equal("Require clause: No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.HeadLine);
+        Assert.Equal("Cannot save: the parameter count requirement cannot be met.", page.HeadLine);
+        Assert.Equal("No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.RequireReason);
+        Assert.Null(page.WhereReason);
         Assert.True(page.HeadLineIsBad);
         Assert.True(page.IsUnsaved);
         Assert.Same(range, page.SaveBlockerTarget);
@@ -191,7 +225,8 @@ public sealed class RulesHeadAndTokensTests
         Assert.True(page.SaveCommand.CanExecute(null));
         range.ComparisonPicker.RangeHighText = "-";
         Assert.Equal("Cannot save", page.SaveStateWord);
-        Assert.Equal("Range of parameter count: Type a number.", page.HeadLine);
+        Assert.Equal("Cannot save: the range of parameter count is not valid.", page.HeadLine);
+        Assert.Equal("Range of parameter count: Type a number.", page.SaveBlockerText);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Same(range, page.SaveBlockerTarget);
         range.ComparisonPicker.RangeHighText = "9";

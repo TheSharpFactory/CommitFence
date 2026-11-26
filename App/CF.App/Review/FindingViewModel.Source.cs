@@ -98,6 +98,7 @@ internal sealed partial class FindingViewModel
             {
                 SourceCopyState.Found => $"Open {name} at line {OpenLineNumber}, where this code is now",
                 SourceCopyState.Lost => $"Open {name} at its top in {EditorName}",
+                SourceCopyState.Same or SourceCopyState.Gone => $"Open {name} at line {OpenLineNumber} in {EditorName}",
                 _ => $"Open {name} at line {OpenLineNumber} in {EditorName}"
             };
         }

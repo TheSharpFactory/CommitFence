@@ -238,7 +238,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")}: {PropertyWords} {ComparisonWord} {ValueText}";
+            return $"{(IsWhereClause ? "Remove the condition" : "Remove the requirement")} {PropertyWords} {ComparisonWord} {ValueText}";
         }
     }
 

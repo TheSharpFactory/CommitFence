@@ -213,7 +213,7 @@
               <ItemsControl Grid.Column="2" ItemsSource="{Binding WithinFlow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                    <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
@@ -247,7 +247,7 @@
               <ItemsControl Grid.Column="2" ItemsSource="{Binding WhereFlow}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                    <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
@@ -290,7 +290,7 @@
               <ItemsControl Grid.Column="2" ItemsSource="{Binding RequireItems}" IsVisible="{Binding IsRequire}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8"/>
+                    <local:TokenFlow ItemSpacing="8" LineSpacing="8"/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
@@ -317,7 +317,8 @@
             </Grid>
 
             <!-- A condition whose property the artifact type does not have: the reason, 8 below the clauses. -->
-            <Grid IsVisible="{Binding HasInvalidCondition}" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,8,0,0">
+            <Grid IsVisible="{Binding HasInvalidCondition}" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,8,0,0"
+                  AutomationProperties.Name="{Binding InvalidSpokenName}" AutomationProperties.LiveSetting="Polite">
               <parts:EffectMark Kind="Block" Width="14" Height="14" Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"
                                 VerticalAlignment="Top" Margin="0,3,0,0"/>
               <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" Foreground="{DynamicResource block-ink}" TextWrapping="Wrap"

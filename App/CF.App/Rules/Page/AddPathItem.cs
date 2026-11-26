@@ -6,7 +6,7 @@ namespace CF.App.Rules.Page;
 /// <summary>
 /// The add button that ends the within clause. It says "or" after a path and "add a path" while the rule applies to every file.
 /// </summary>
-internal sealed partial class AddPathItem : ObservableObject
+internal sealed partial class AddPathItem : ObservableObject, IFlowTail
 {
     private readonly RulePageViewModel _page;
 

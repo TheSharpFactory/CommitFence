@@ -177,6 +177,30 @@ internal static class RuleFieldsPictures
         message.CaretIndex = message.Text?.Length ?? 0;
         host.Save(folder, $"rules-focus-{theme}-1440.png");
 
+        // narrow: a value with no slash or space, wider than the room, and the last condition with its add button
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+        window.Width = 900;
+        host.Pump();
+        rules.OpenSelectedRule();
+        host.Pump();
+        var narrowWhere = page.WhereFlow.OfType<ConditionViewModel>().ToList();
+        narrowWhere[0].SetValues(["AVeryLongMethodNameThatHasNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsync"]);
+        page.AddCondition();
+        var narrowLast = page.WhereFlow.OfType<ConditionViewModel>().Last();
+        narrowLast.IsJustAdded = false;
+        narrowLast.PropertyPicker.Escape();
+        narrowLast.SetProperty("name");
+        narrowLast.SetComparison(Comparison.Matches);
+        narrowLast.SetValues(["*Payments/AVeryLongFolderNameWithNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsyncWithMore*"]);
+        host.Pump();
+        host.Window.FocusManager?.Focus(null);
+        host.Save(folder, $"rules-narrow-{theme}-900.png");
+        window.Width = 1440;
+        host.Pump();
+        page.DiscardCommand.Execute(null);
+        host.Pump();
+
         // a rule that cannot be tried on pasted code: the command to run in a terminal
         using var fileShell = new ShellHost(_fileRule);
         window.DataContext = fileShell.Model;

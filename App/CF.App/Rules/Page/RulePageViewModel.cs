@@ -387,6 +387,31 @@ internal sealed partial class RulePageViewModel : ObservableObject
     }
 
     /// <summary>
+    /// The refusal as a screen reader says it: the clause it is about, then the reason, so that it is tied to its clause.
+    /// </summary>
+    public string InvalidSpokenName
+    {
+        get { return InvalidReason == null ? string.Empty : $"{InvalidClauseWord} clause: {InvalidReason}"; }
+    }
+
+    private string InvalidClauseWord
+    {
+        get
+        {
+            if(Paths.Any(candidate => candidate.IsInvalid))
+                return "Within";
+
+            var condition = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).FirstOrDefault(candidate => candidate.IsInvalid);
+            if(condition != null)
+                return condition.IsWhereClause ? "Where" : "Require";
+
+            var inWhere = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>()).Count > 0
+                || ClauseShape.Refusal(CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require") != null;
+            return inWhere ? "Where" : "Require";
+        }
+    }
+
+    /// <summary>
     /// Whether the sentence holds everything a rule needs: a title, an artifact type, and a property and a value in every
     /// condition, and, when the rule requires, at least one condition after "require".
     /// </summary>
@@ -960,6 +985,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(InvalidReason));
         OnPropertyChanged(nameof(HasInvalidCondition));
         OnPropertyChanged(nameof(InvalidText));
+        OnPropertyChanged(nameof(InvalidSpokenName));
         SaveCommand.NotifyCanExecuteChanged();
         TryIt.PathsChanged(PathPatterns);
         TryIt.RuleChanged(Id, RepositoryName);

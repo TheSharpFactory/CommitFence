@@ -30,9 +30,8 @@ internal sealed class ReviewCommand
     public ExitCode Run()
     {
         var result = _reviewService.ReviewFiles(_settingsPath, _files.Select(ToFileToReview).ToList(), _quick);
-        _reportWriter.Write(result);
 
-        return result.ExitCode;
+        return _reportWriter.Write(result);
     }
 
     private FileToReview ToFileToReview(string path)

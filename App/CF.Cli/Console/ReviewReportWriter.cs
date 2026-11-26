@@ -5,7 +5,8 @@ namespace CF.Cli.Console;
 
 /// <summary>
 /// Puts a finished review where --format and --output say: the chosen report on the console in place of the plain text,
-/// or, with --output, in that file while the console keeps the plain text.
+/// or, with --output, in that file while the console keeps the plain text. A report that cannot be written is said on the
+/// error stream and never turns a passing review into a silent success.
 /// </summary>
 internal sealed class ReviewReportWriter
 {
@@ -24,29 +25,38 @@ internal sealed class ReviewReportWriter
         _countByRule = countByRule;
     }
 
-    public void Write(ReviewResult result)
+    /// <summary>Writes the report and gives the exit code of the command: the review's, or, when a passing review could not write its report, that of a command that could not do what was asked.</summary>
+    public ExitCode Write(ReviewResult result)
     {
         if(_arguments.OutputPath == null)
         {
             WriteReport(result, _environment.Output);
-            return;
+            return result.ExitCode;
         }
 
         new PlainTextReporter(_environment.Output, _countByRule).Write(result);
-        WriteFile(result, _arguments.OutputPath);
+        var written = WriteFile(result, _arguments.OutputPath);
+
+        return written || result.ExitCode != ExitCode.Passed ? result.ExitCode : ExitCode.BadSettingsOrUsage;
     }
 
     private void WriteReport(ReviewResult result, TextWriter writer)
     {
         if(_arguments.AsSarif)
-            new SarifReporter(writer, _version, SarifPaths.Of(result, _repositoryFolder, _environment)).Write(result);
+            new SarifReporter(writer, _version, SarifPaths.Of(result, _repositoryFolder, _environment), NamesRevision()).Write(result);
         else if(_arguments.AsPrompt)
             new PromptReporter(writer).Write(result);
         else
             new PlainTextReporter(writer, _countByRule).Write(result);
     }
 
-    private void WriteFile(ReviewResult result, string outputPath)
+    // the head commit of a push or a range is the revision that an upload of the report must be associated with
+    private bool NamesRevision()
+    {
+        return _arguments.Mode is ReviewMode.Hook or ReviewMode.Push or ReviewMode.Range;
+    }
+
+    private bool WriteFile(ReviewResult result, string outputPath)
     {
         var report = new StringWriter();
         WriteReport(result, report);
@@ -58,10 +68,12 @@ internal sealed class ReviewReportWriter
                 Directory.CreateDirectory(folder);
 
             File.WriteAllText(fullPath, report.ToString());
+            return true;
         }
         catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _environment.Error.WriteLine($"The report could not be written to {outputPath}: {exception.Message}");
+            return false;
         }
     }
 }

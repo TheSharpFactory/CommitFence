@@ -46,14 +46,13 @@ internal sealed class ChangesReviewCommand
             return ExitCode.BadSettingsOrUsage;
 
         var result = _reviewService.ReviewChanges(_currentFolder, scope, _settingsPath);
-        Report(result);
 
-        return result.ExitCode;
+        return Report(result);
     }
 
-    private void Report(ReviewResult result)
+    private ExitCode Report(ReviewResult result)
     {
-        new ReviewReportWriter(_arguments, _environment, _arguments.AsSarif ? _productInfo.Version : string.Empty, _currentFolder, countByRule: _arguments.Mode == ReviewMode.All).Write(result);
+        return new ReviewReportWriter(_arguments, _environment, _arguments.AsSarif ? _productInfo.Version : string.Empty, _currentFolder, countByRule: _arguments.Mode == ReviewMode.All).Write(result);
     }
 
     private ReviewScope? CreateScope()

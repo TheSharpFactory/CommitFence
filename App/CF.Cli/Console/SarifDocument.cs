@@ -12,7 +12,11 @@ internal sealed record SarifRun(
     SarifTool Tool,
     IReadOnlyList<SarifInvocation> Invocations,
     IReadOnlyList<SarifResult> Results,
-    SarifRunProperties Properties);
+    SarifRunProperties Properties,
+    IReadOnlyList<SarifVersionControl>? VersionControlProvenance);
+
+/// <summary>The repository and the commit that was reviewed, which a code host needs to place an upload.</summary>
+internal sealed record SarifVersionControl(string RepositoryUri, string RevisionId);
 
 internal sealed record SarifTool(SarifDriver Driver);
 
@@ -47,7 +51,7 @@ internal sealed record SarifArtifactLocation(string Uri, string UriBaseId);
 
 internal sealed record SarifRegion(int StartLine, int? StartColumn);
 
-internal sealed record SarifSuppression(string Kind, string Status, string Justification, SarifLocation Location);
+internal sealed record SarifSuppression(string Kind, string Status, string Justification, SarifLocation? Location);
 
 /// <summary>What a review says that SARIF has no place for, namespaced so no other tool's property is taken.</summary>
 internal sealed record SarifRunProperties(

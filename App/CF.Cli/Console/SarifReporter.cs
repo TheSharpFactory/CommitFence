@@ -17,12 +17,19 @@ internal sealed class SarifReporter
     private readonly TextWriter _output;
     private readonly string _version;
     private readonly SarifPaths _paths;
+    private readonly bool _namesRevision;
 
-    public SarifReporter(TextWriter output, string version, SarifPaths paths)
+    /// <param name="output">Where the log is written.</param>
+    /// <param name="version">The version of the program that reviewed.</param>
+    /// <param name="paths">What the log may say about places.</param>
+    /// <param name="namesRevision">Whether the review was of a push or a range, whose head commit is the revision a code host
+    /// must associate the upload with.</param>
+    public SarifReporter(TextWriter output, string version, SarifPaths paths, bool namesRevision = false)
     {
         _output = output;
         _version = version;
         _paths = paths;
+        _namesRevision = namesRevision;
     }
 
     private sealed record Entry(Finding Finding, ExemptedFinding? Exempted);
@@ -37,7 +44,8 @@ internal sealed class SarifReporter
             new SarifTool(new SarifDriver("CommitFence", _version, rules.Select(id => DescribeRule(result, all.First(entry => entry.Finding.RuleId == id).Finding)).ToList())),
             [CreateInvocation(result)],
             all.Select(entry => CreateResult(entry.Finding, entry.Exempted, rules.IndexOf(entry.Finding.RuleId))).ToList(),
-            CreateProperties(result));
+            CreateProperties(result),
+            CreateProvenance(result));
 
         var json = JsonSerializer.Serialize(new SarifLog(_schema, "2.1.0", [run]), SarifJsonContext.Default.SarifLog);
         _output.Write(json.Replace("\n", Environment.NewLine, StringComparison.Ordinal) + Environment.NewLine);
@@ -47,7 +55,7 @@ internal sealed class SarifReporter
     {
         var reviewed = result.RuleOf(finding);
         var title = reviewed?.Team?.Title ?? reviewed?.File?.Title ?? finding.RuleId;
-        return new SarifRule(finding.RuleId, new SarifText(_paths.Clean(title)), new SarifRuleProperties(SourceOf(finding.Source)));
+        return new SarifRule(finding.RuleId, new SarifText(_paths.CleanAuthored(title)), new SarifRuleProperties(SourceOf(finding.Source)));
     }
 
     private static string SourceOf(FindingSource source)
@@ -69,18 +77,25 @@ internal sealed class SarifReporter
         var location = CreateLocation(finding.File, finding.Line, finding.Column);
         var suppressions = exempted == null ? null : CreateSuppressions(finding, exempted);
 
-        return new SarifResult(finding.RuleId, ruleIndex, level, new SarifText(_paths.Clean(finding.Message)), location == null ? null : [location], suppressions);
+        return new SarifResult(finding.RuleId, ruleIndex, level, new SarifText(CleanMessage(finding)), location == null ? null : [location], suppressions);
     }
 
-    private IReadOnlyList<SarifSuppression>? CreateSuppressions(Finding finding, ExemptedFinding exempted)
+    // the build's own words may carry a path of the machine it ran on; a rule's message is the team's
+    private string CleanMessage(Finding finding)
+    {
+        return finding.Source is FindingSource.Compiler or FindingSource.EditorConfig ? _paths.Clean(finding.Message) : _paths.CleanAuthored(finding.Message);
+    }
+
+    // the suppression is told even when the place of its comment cannot be given
+    private IReadOnlyList<SarifSuppression> CreateSuppressions(Finding finding, ExemptedFinding exempted)
     {
         var comment = CreateLocation(finding.File, exempted.CommentLine, null);
-        return comment == null ? null : [new SarifSuppression("inSource", "accepted", _paths.Clean(exempted.Reason), comment)];
+        return [new SarifSuppression("inSource", "accepted", _paths.CleanAuthored(exempted.Reason), comment)];
     }
 
-    private SarifLocation? CreateLocation(string? file, int? line, int? column)
+    private static SarifLocation? CreateLocation(string? file, int? line, int? column)
     {
-        var uri = file == null ? null : _paths.RelativeUri(file);
+        var uri = file == null ? null : SarifPaths.RelativeUri(file);
         if(uri == null)
             return null;
 
@@ -90,18 +105,24 @@ internal sealed class SarifReporter
 
     private SarifInvocation CreateInvocation(ReviewResult result)
     {
-        var incomplete = result.Outcome == ReviewOutcome.Incomplete;
-        var notifications = incomplete
-            ? result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed).Select(CreateNotification).ToList()
-            : null;
+        // what could not be covered is told whatever the verdict: a blocked review can be incomplete as well
+        var notifications = result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed).Select(CreateNotification).ToList();
 
-        return new SarifInvocation(!incomplete, (int)result.ExitCode, notifications);
+        return new SarifInvocation(notifications.Count == 0, (int)result.ExitCode, notifications.Count == 0 ? null : notifications);
     }
 
     private SarifNotification CreateNotification(Coverage entry)
     {
         var level = entry.Status == CoverageStatus.Failed ? "error" : "warning";
         return new SarifNotification(level, new SarifText(_paths.Clean($"{entry.What}: {entry.Reason}")));
+    }
+
+    private IReadOnlyList<SarifVersionControl>? CreateProvenance(ReviewResult result)
+    {
+        if(!_namesRevision || result.CommitReviewed.Length == 0 || result.RemoteAddress.Length == 0)
+            return null;
+
+        return [new SarifVersionControl(result.RemoteAddress, result.CommitReviewed)];
     }
 
     private SarifRunProperties CreateProperties(ReviewResult result)

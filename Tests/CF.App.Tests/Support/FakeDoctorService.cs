@@ -118,9 +118,12 @@ internal sealed class FakeDoctorService : IDoctorService
             checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview);
         }
 
-        checks.Insert(2, Passing(group, "No other copy on the PATH", new DoctorText("The commitfence a terminal finds is the same program.")));
+        checks[1] = checks[1] with { Found = new DoctorText([.. checks[1].Found.Parts, " The repository accepts any version."]) };
+        checks.Insert(2, Passing(group, "No other copy on the PATH",
+            new DoctorText("The ", DoctorTextPart.CodeText("commitfence"), " a terminal finds is the same program.")));
         checks.Add(Passing("C#", "The meaning component matches the program", new DoctorText("CF.Meaning.dll beside the program is " + Samples.InstalledVersion + ".")));
-        checks.Add(Passing("This repository", "The private copy is in order", new DoctorText("The private copy is ready for a review.")));
+        checks.Add(Passing("This repository", "The private copy is in order",
+            new DoctorText("In ", DoctorTextPart.CodeText(Samples.DataFolder + @"\invoicing"), ", index last written at ", DoctorTextPart.CodeText("17:05"), ".")));
         checks.Add(Passing("This repository", ".editorconfig is found", new DoctorText("At the root, with 31 lines that set a severity.")));
         return added ? report with { Checks = checks } : report with
         {

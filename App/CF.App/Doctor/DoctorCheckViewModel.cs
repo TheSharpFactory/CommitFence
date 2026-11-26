@@ -35,10 +35,19 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         EntryHeading = fix?.EntryHeading?.Parts;
         EntryHint = fix?.EntryHint?.Parts;
         EntryLines = EntryHeading == null ? [] : LinesOfEntry(fix!.Actions[0].Value);
-        Actions = (fix?.Actions ?? []).Select((action, index) =>
-            new DoctorActionViewModel(action, index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
-                && result.Title != "The pre-push hook runs CommitFence first", open, clipboard,
-                EntryHeading != null && action.Kind == DoctorActionKind.CopyText ? $"{action.Label}, {EntryLines.Count} lines for lefthook.yml" : null)).ToList();
+        var actions = fix?.Actions ?? [];
+        if(Addition != null)
+            actions = actions.OrderBy(action => action.Kind != DoctorActionKind.CopyText).ToList();
+
+        Actions = actions.Select((action, index) =>
+        {
+            var copiesEntry = HasEntry && action.Kind == DoctorActionKind.CopyText;
+            var isPrimary = copiesEntry || (index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
+                && result.Title != "The pre-push hook runs CommitFence first");
+            return new DoctorActionViewModel(action, isPrimary, open, clipboard,
+                copyName: copiesEntry ? $"{action.Label}, {EntryLines.Count} lines for lefthook.yml" : null,
+                isQuiet: (HasEntry || Addition != null) && action.Kind == DoctorActionKind.OpenFile);
+        }).ToList();
         Found = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes && result.Title == "The pre-push hook runs CommitFence first"
             ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
     }
@@ -48,11 +57,11 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     public bool CanAdd { get { return Addition != null && _addHookLine != null; } }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon))]
+    [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon), nameof(ShowsRetryIcon))]
     public partial bool IsAdding { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon), nameof(AddErrorParts))]
+    [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon), nameof(ShowsRetryIcon), nameof(AddErrorParts))]
     public partial string? AddError { get; set; }
 
     public IReadOnlyList<DoctorTextPart>? AddErrorParts
@@ -63,6 +72,8 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     public string AddLabel { get { return IsAdding ? "Adding" : AddError != null ? "Try again" : "Add the line"; } }
 
     public bool ShowsAddIcon { get { return !IsAdding && AddError == null; } }
+
+    public bool ShowsRetryIcon { get { return !IsAdding && AddError != null; } }
 
     public string? AddName
     {
@@ -95,6 +106,10 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool HasEntry { get { return EntryHeading != null; } }
 
+    public bool ShowsManualMark { get { return ShowsFailure && HasEntry; } }
+
+    public bool ShowsFailureMark { get { return ShowsFailure && !HasEntry; } }
+
     public bool IsHookSetup { get { return _result.Title == "The pre-push hook runs CommitFence first" && _result.Fix is { Excerpt.Line: null } or { Excerpt: null }; } }
 
     public bool ShowsNow { get { return HasAfterMove || IsHookSetup && HasLines; } }
@@ -112,6 +127,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsFailure), nameof(ShowsNotChecked), nameof(ShowsRing), nameof(ShowsQuietProgress), nameof(ShowsFinishedMark), nameof(ShowsResult))]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasLines), nameof(HasActions), nameof(SpokenName))]
+    [NotifyPropertyChangedFor(nameof(ShowsManualMark), nameof(ShowsFailureMark))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]

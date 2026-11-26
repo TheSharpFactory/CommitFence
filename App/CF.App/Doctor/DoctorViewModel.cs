@@ -344,7 +344,6 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         var path = _folder.FolderPath;
         IsAdding = true;
         row.IsAdding = true;
-        row.AddError = null;
         try
         {
             var report = await Task.Run(() => _setup!.AddHookLine(path, addition));

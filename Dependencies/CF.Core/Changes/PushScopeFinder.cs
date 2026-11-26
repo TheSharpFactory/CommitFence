@@ -4,8 +4,7 @@ namespace CF.Core.Changes;
 
 /// <summary>
 /// Finds what <c>git push</c> would send for the branch that is checked out, as git would tell the pre-push hook: the
-/// branch and its commit, the branch it follows and that branch's commit. A branch that was never pushed is a new
-/// branch on the remote it follows, else on <c>origin</c>, else on the first remote.
+/// branch and its commit, and the destination ref and its tracked commit on the configured push remote.
 /// </summary>
 public sealed class PushScopeFinder
 {
@@ -55,7 +54,11 @@ public sealed class PushScopeFinder
         if(remotes.Count == 0)
             return PushScopeAnswer.None($"This repository has no remote, so the branch {branch} has nowhere to be pushed.", branch);
 
-        var target = ChooseTarget(repository, branch, remotes);
+        var remote = _git.ConfiguredPushRemote(repository, branch);
+        if(remote != null && remote != "." && !remotes.Contains(remote))
+            return PushScopeAnswer.None($"The configured push remote '{remote}' for {branch} is not a remote of this repository.", branch);
+
+        var target = ChooseTarget(repository, branch, remotes, remote);
         var tracking = _git.ResolveCommit(repository, $"refs/remotes/{target.RemoteName}/{target.RemoteRef.Substring(_headsPrefix.Length)}");
         var remoteObject = tracking ?? new string('0', commit.Length);
         var url = _git.RemoteUrl(repository, target.RemoteName) ?? target.RemoteName;
@@ -64,13 +67,15 @@ public sealed class PushScopeFinder
         return PushScopeAnswer.Found(ReviewScope.ForPush(target.RemoteName, url, pushed).WithSource(ReviewSource.CommandLine), branch, target.RemoteName);
     }
 
-    private BranchUpstream ChooseTarget(RepositoryLocation repository, string branch, IReadOnlyList<string> remotes)
+    private BranchUpstream ChooseTarget(RepositoryLocation repository, string branch, IReadOnlyList<string> remotes, string? configuredRemote)
     {
         var upstream = _git.Upstream(repository, branch);
-        if(upstream != null && remotes.Contains(upstream.RemoteName) && upstream.RemoteRef.StartsWith(_headsPrefix, StringComparison.Ordinal))
+        var remote = configuredRemote == "." ? null : configuredRemote;
+        remote ??= upstream != null && remotes.Contains(upstream.RemoteName) ? upstream.RemoteName
+            : remotes.Contains(_preferredRemote) ? _preferredRemote : remotes[0];
+        if(upstream != null && upstream.RemoteName == remote && upstream.RemoteRef.StartsWith(_headsPrefix, StringComparison.Ordinal))
             return upstream;
 
-        var remote = remotes.Contains(_preferredRemote) ? _preferredRemote : remotes[0];
         return new BranchUpstream(remote, _headsPrefix + branch);
     }
 }

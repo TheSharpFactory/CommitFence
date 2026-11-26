@@ -1,4 +1,5 @@
 using CF.Adapters.Git;
+using CF.Core.Changes;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -100,6 +101,40 @@ public sealed class RealGitReviewTests
         Assert.Equal(0, sandbox.RunProgram(folder, "structure", "set", "add-module", "Core").ExitCode);
         Assert.Contains("Core", sandbox.RunProgram(folder, "structure", "show").Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(folder, "commitfence.json")));
+    }
+
+    [Fact]
+    public void PushScopeChoosesTheConfiguredRemoteBeforeTheUpstream()
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("push-remote");
+        repository.Write("src/Core.cs", _clean);
+        var published = repository.Commit("published");
+        repository.Write("src/Core.cs", _breach);
+        var tip = repository.Commit("outgoing");
+        repository.Git("remote", "add", "fork", "unused-fork");
+        repository.Git("remote", "add", "backup", "unused-backup");
+        repository.Git("config", "branch.main.remote", "origin");
+        repository.Git("config", "branch.main.merge", "refs/heads/integration");
+        repository.Git("update-ref", "refs/remotes/origin/integration", tip);
+        repository.Git("update-ref", "refs/remotes/fork/main", published);
+        repository.Git("config", "remote.pushDefault", "backup");
+        repository.Git("config", "branch.main.pushRemote", "fork");
+        var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder)));
+
+        var fork = finder.Find(repository.Folder);
+        Assert.Equal("fork", fork.Scope!.RemoteName);
+        var forkRef = Assert.Single(fork.Scope.PushedRefs.Refs);
+        Assert.Equal("refs/heads/main", forkRef.RemoteRef);
+        Assert.Equal(published, forkRef.RemoteObject);
+
+        repository.Git("config", "--unset", "branch.main.pushRemote");
+        Assert.Equal("backup", finder.Find(repository.Folder).Scope!.RemoteName);
+
+        repository.Git("config", "--unset", "remote.pushDefault");
+        var upstream = finder.Find(repository.Folder);
+        Assert.Equal("origin", upstream.Scope!.RemoteName);
+        Assert.Equal("refs/heads/integration", Assert.Single(upstream.Scope.PushedRefs.Refs).RemoteRef);
     }
 
     [Fact]

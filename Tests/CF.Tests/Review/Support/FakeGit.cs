@@ -276,6 +276,11 @@ internal sealed class FakeGit : IGit
         return "https://example.invalid/" + remoteName;
     }
 
+    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    {
+        return null;
+    }
+
     public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
     {
         return UpstreamOfBranch;

@@ -191,6 +191,11 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
+    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    {
+        return null;
+    }
+
     public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
     {
         throw new NotSupportedException();

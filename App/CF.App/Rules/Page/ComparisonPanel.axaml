@@ -6,10 +6,10 @@
              x:ClassModifier="internal"
              x:DataType="local:ComparisonPickerViewModel">
 
-  <!-- The panel of a comparison token: 340 wide; the comparisons that fit the property's type, each with its note and a tick for the
+  <!-- The panel of a comparison token: as wide as its longest line, 340 at the least; the comparisons that fit the property's type, each with its note and a tick for the
        current one, a hairline, then the value: two entries for true or false, the possible values to tick, a field for a number, a
        text or a pattern, or a list of fields. -->
-  <Border Name="Surface" Classes="picker" Width="340" AutomationProperties.Name="Comparison and value">
+  <Border Name="Surface" Classes="picker" MinWidth="340" AutomationProperties.Name="Comparison and value">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel>
 
@@ -19,7 +19,7 @@
             <Button Classes="pick" Classes.highlight="{Binding IsHighlighted}"
                     Command="{Binding $parent[ItemsControl].((local:ComparisonPickerViewModel)DataContext).ChooseComparisonCommand}"
                     CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
-              <Grid ColumnDefinitions="*,Auto,16" ColumnSpacing="10">
+              <Grid ColumnDefinitions="*,Auto,16" ColumnSpacing="24">
                 <TextBlock Classes="entry-name" Classes.current="{Binding IsCurrent}" Theme="{StaticResource type-body}"
                            Text="{Binding Name}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
@@ -56,8 +56,25 @@
       <Border Name="FieldFrame" Classes="valuefield" Classes.refused="{Binding FieldIsRefused}" IsVisible="{Binding ShowsField}"
               Height="36" Margin="4,0" CornerRadius="8" BorderThickness="2" Padding="8,0">
         <TextBox Name="Field" Classes="bare" Text="{Binding FieldText, Mode=TwoWay}" AutomationProperties.Name="{Binding FieldName}"
-                 FontSize="14"/>
+                 FontFamily="{StaticResource code-font}" FontSize="13"/>
       </Border>
+
+      <!-- A range: "at least" and "and at most", each with a box of 36 high, typed in the code face; under them what the ends mean. -->
+      <StackPanel IsVisible="{Binding ShowsRange}">
+        <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" Margin="10,4,4,2">
+          <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="at least"/>
+          <Border Grid.Column="1" Classes="valuefield row" Classes.refused="{Binding FieldIsRefused}" MinWidth="80" Height="36" CornerRadius="8" Padding="8,0">
+            <TextBox Name="LowBox" Classes="bare" Text="{Binding RangeLowText, Mode=TwoWay}" AutomationProperties.Name="Lower end, at least"
+                     FontFamily="{StaticResource code-font}" FontSize="13"/>
+          </Border>
+          <TextBlock Grid.Column="2" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="and at most"/>
+          <Border Grid.Column="3" Classes="valuefield row" Classes.refused="{Binding FieldIsRefused}" MinWidth="80" Height="36" CornerRadius="8" Padding="8,0">
+            <TextBox Name="HighBox" Classes="bare" Text="{Binding RangeHighText, Mode=TwoWay}" AutomationProperties.Name="Upper end, at most"
+                     FontFamily="{StaticResource code-font}" FontSize="13"/>
+          </Border>
+        </Grid>
+        <TextBlock Margin="10,6,10,4" TextWrapping="Wrap" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Text="{Binding RangeNote}"/>
+      </StackPanel>
 
       <!-- A value list: a row for each value, then the entry that adds one. -->
       <StackPanel IsVisible="{Binding ShowsList}" Spacing="6" Margin="4,0">
@@ -71,7 +88,8 @@
             <DataTemplate DataType="local:ValueRowViewModel" x:DataType="local:ValueRowViewModel">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
                 <Border Classes="valuefield row" Classes.refused="{Binding IsRefused}" Height="36" CornerRadius="8" Padding="8,0">
-                  <TextBox Classes="bare" Text="{Binding Text, Mode=TwoWay}" AutomationProperties.Name="{Binding SpokenName}" FontSize="14"/>
+                  <TextBox Classes="bare" Text="{Binding Text, Mode=TwoWay}" AutomationProperties.Name="{Binding SpokenName}"
+                           FontFamily="{StaticResource code-font}" FontSize="13"/>
                 </Border>
                 <Button Grid.Column="1" Classes="remove boxed" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this value"
                         AutomationProperties.Name="{Binding RemoveSpokenName}">

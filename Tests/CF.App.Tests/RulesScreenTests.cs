@@ -17,7 +17,7 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class RulesScreenTests
 {
-    private static readonly string[] _boundWords = { "is at least", "is at most" };
+    private static readonly string[] _boundWords = { "is at least" };
     private static readonly string[] _parameterBounds = { "parameterCount is at least 1", "parameterCount is at most 5" };
 
     [AvaloniaFact]
@@ -105,6 +105,7 @@ public sealed class RulesScreenTests
 
         Assert.Equal("is none of", Assert.Single(page.WhereFlow.OfType<ConditionViewModel>()).ComparisonWord);
         Assert.Equal(_boundWords, page.RequireFlow.Select(condition => condition.ComparisonWord));
+        Assert.True(Assert.Single(page.RequireFlow).IsRange);
         page.Title = "New title";
         Assert.True(page.SaveCommand.CanExecute(null));
         page.SaveCommand.Execute(null);

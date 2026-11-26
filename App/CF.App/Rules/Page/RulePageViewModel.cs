@@ -297,42 +297,6 @@ internal sealed partial class RulePageViewModel : ObservableObject
         }
     }
 
-    public string SaveStateSpokenName
-    {
-        get
-        {
-            if(!IsDirty)
-                return "Saved";
-
-            return SaveStateText.Replace("Unsaved", "Unsaved changes", StringComparison.Ordinal);
-        }
-    }
-
-    /// <summary>
-    /// What the save state says: "Unsaved", and, while the rule cannot be saved, what to do about it, beside Save rule.
-    /// </summary>
-    public string SaveStateText
-    {
-        get
-        {
-            if(CanSave)
-                return "Unsaved";
-
-            if(Title.Trim().Length == 0)
-                return "Unsaved. Name the rule to save it.";
-
-            return HasInvalidCondition ? "Unsaved. Fix the sentence to save it." : "Unsaved. Finish the sentence to save it.";
-        }
-    }
-
-    public bool ShowsSaved
-    {
-        get
-        {
-            return !IsDirty;
-        }
-    }
-
     public bool HasError
     {
         get
@@ -431,7 +395,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return IsComplete && (IsDirty || IsDraft);
+            return IsComplete && (IsDirty || IsDraft || HasOpenDraft);
         }
     }
 
@@ -747,12 +711,19 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return;
         }
 
-        LoadEdits(_baseline);
+        CancelOpenPickers();
+        if(IsDirty)
+            LoadEdits(_baseline);
+        else
+            RefreshHead();
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
     {
+        if(!CommitOpenDrafts() || !CanSave)
+            return;
+
         _justSaved = true;
         var message = _baseline == null ? _changes.AddRule(ToDraft(), _copyOf) : _changes.ChangeRule(Id, ToChange());
         if(message != null)
@@ -765,20 +736,15 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private static RuleSignature SignatureOf(RuleDefinition rule)
     {
-        var where = rule.Where.Select(ConditionSignatureOf).ToList();
-        var require = rule.Forbid ? new List<ConditionSignature>() : rule.Require.Select(ConditionSignatureOf).ToList();
+        var where = ConditionRanges.Merge(rule.Where).Select(ConditionSignatureOf).ToList();
+        var require = rule.Forbid ? new List<ConditionSignature>() : ConditionRanges.Merge(rule.Require).Select(ConditionSignatureOf).ToList();
 
         return new RuleSignature(rule.Title, rule.ArtifactType, rule.Forbid, rule.Message ?? string.Empty, rule.Why ?? string.Empty, rule.Paths, where, require);
     }
 
-    private static ConditionSignature ConditionSignatureOf(RuleCondition condition)
+    private static ConditionSignature ConditionSignatureOf(ConditionShape condition)
     {
-        return new ConditionSignature(condition.PropertyName, condition.Comparison, condition.IsList, ValuesOf(condition));
-    }
-
-    private static List<string> ValuesOf(RuleCondition condition)
-    {
-        return condition.ExpectedValues.Select(value => value.ToString()).ToList();
+        return new ConditionSignature(condition.PropertyName, condition.Comparison, condition.IsList, condition.Values);
     }
 
     private RuleSignature Signature()
@@ -863,8 +829,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void FillWords(RuleDefinition rule)
     {
         WhereFlow.Clear();
-        foreach(var condition in rule.Where)
-            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison, ValuesOf(condition), condition.IsList));
+        foreach(var condition in ConditionRanges.Merge(rule.Where))
+            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
 
         WhereFlow.Add(_addItem);
         RequireFlow.Clear();
@@ -883,8 +849,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private void FillRequire(RuleDefinition rule)
     {
-        foreach(var condition in rule.Require)
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, condition.PropertyName, condition.Comparison, ValuesOf(condition), condition.IsList));
+        foreach(var condition in ConditionRanges.Merge(rule.Require))
+            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
 
         if(RequireFlow.Count == 0)
             RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
@@ -978,9 +944,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SaveTip));
-        OnPropertyChanged(nameof(SaveStateText));
-        OnPropertyChanged(nameof(ShowsSaved));
-        OnPropertyChanged(nameof(SaveStateSpokenName));
+        RefreshHead();
         OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(InvalidReason));
         OnPropertyChanged(nameof(HasInvalidCondition));
@@ -1012,11 +976,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         var where = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
         if(where.Count > 0)
-            return $"No {ArtifactWords} can have {ConflictWords(where[0])}, so the rule checks no {ArtifactWords}.";
+            return $"No {ArtifactWords} {ConflictVerb(where[0])}, so the rule checks no {ArtifactWords}.";
 
         var require = ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow);
         if(require.Count > 0)
-            return $"No {ArtifactWords} can have {ConflictWords(require[0])}, so every {ArtifactWords} in these files would break the rule.";
+            return $"No {ArtifactWords} {ConflictVerb(require[0])}, so every {ArtifactWords} in these files would break the rule.";
 
         return null;
     }
@@ -1032,7 +996,19 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private static List<ConditionDraft> CompleteDrafts(IEnumerable<ConditionViewModel> clause)
     {
-        return clause.Where(condition => condition.IsComplete && !condition.IsInvalid).Select(condition => condition.ToDraft()).ToList();
+        return clause.Where(condition => condition.IsComplete && !condition.IsInvalid).SelectMany(condition => condition.ToDrafts()).ToList();
+    }
+
+    /// <summary>
+    /// What no artifact can have: a range that is empty reads "has at least 50 lines and at most 40"; conditions that cannot hold
+    /// together read "can have lines at most 40 and at least 50".
+    /// </summary>
+    private static string ConflictVerb(IReadOnlyList<ConditionViewModel> group)
+    {
+        if(group.Count == 1 && group[0].IsRange)
+            return $"has at least {group[0].RangeLow} {group[0].PropertyUnit} and at most {group[0].RangeHigh}";
+
+        return $"can have {ConflictWords(group)}";
     }
 
     private static string ConflictWords(IReadOnlyList<ConditionViewModel> group)
@@ -1058,16 +1034,16 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private RuleChange ToChange()
     {
-        var where = WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.ToDraft()).ToList();
-        IReadOnlyList<ConditionDraft>? require = IsForbid ? null : RequireFlow.Select(condition => condition.ToDraft()).ToList();
+        var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
+        IReadOnlyList<ConditionDraft>? require = IsForbid ? null : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
 
         return new RuleChange(Title, ArtifactName, where, require, IsForbid ? true : null, PathPatterns, MessageToSave(), WhyToSave());
     }
 
     private RuleDraft ToDraft()
     {
-        var where = WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.ToDraft()).ToList();
-        var require = IsForbid ? new List<ConditionDraft>() : RequireFlow.Select(condition => condition.ToDraft()).ToList();
+        var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
+        var require = IsForbid ? new List<ConditionDraft>() : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
 
         return new RuleDraft(Id, LanguageId, ArtifactName ?? string.Empty, Severity, Title, where, require, IsForbid, PathPatterns, MessageToSave(), WhyToSave()) { Enabled = IsOn };
     }

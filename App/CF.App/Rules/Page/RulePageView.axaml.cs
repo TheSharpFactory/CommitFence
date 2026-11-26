@@ -20,8 +20,8 @@ internal sealed partial class RulePageView : UserControl
     private const double _titleLetterSpacing = -0.7;
     private const double _contentMost = 900;
     private const double _titleLeast = 160;
-    private const double _switchGap = 12;
     private const double _renameRoom = 110;
+    private const double _headGap = 12;
 
     private RulePageViewModel? _page;
 
@@ -30,9 +30,11 @@ internal sealed partial class RulePageView : UserControl
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         Sheet.SizeChanged += (_, _) => Fit();
-        FirstRow.SizeChanged += (_, _) => PlaceRightGroup();
-        RightGroup.SizeChanged += (_, _) => PlaceRightGroup();
-        SwitchGroup.SizeChanged += (_, _) => PlaceRightGroup();
+        Scroller.SizeChanged += (_, _) => FitHead();
+        HeadRow.SizeChanged += (_, _) => FitHead();
+        RightGroup.SizeChanged += (_, _) => FitHead();
+        Loaded += (_, _) => FitHead();
+        Scroller.ScrollChanged += (_, _) => Head.Classes.Set("stuck", Scroller.Offset.Y > 0);
         TitleBox.TextChanged += (_, _) => FitTitle();
         LayoutUpdated += (_, _) => FitTryIt();
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
@@ -46,6 +48,7 @@ internal sealed partial class RulePageView : UserControl
     public void SetOnePane(bool onePane)
     {
         Classes.Set("onepane", onePane);
+        HeadRow.HorizontalAlignment = onePane ? Avalonia.Layout.HorizontalAlignment.Center : Avalonia.Layout.HorizontalAlignment.Left;
     }
 
     /// <summary>
@@ -103,7 +106,7 @@ internal sealed partial class RulePageView : UserControl
             SheetContent.Width = Math.Min(_contentMost, room);
 
         FitTitle();
-        PlaceRightGroup();
+        FitHead();
     }
 
     /// <summary>
@@ -133,25 +136,44 @@ internal sealed partial class RulePageView : UserControl
     }
 
     /// <summary>
-    /// The right end of the first row stands beside the left end when all fit. When they do not, the switch stays at the right end of
-    /// the first row and everything from the save state on takes the second line, at the right.
+    /// The head is as wide as the sheet's content and is one row in every state. When what it holds does not fit, first the word of
+    /// the switch goes, then the words of the tag and the back button, and their signs stay: the row never wraps.
     /// </summary>
-    private void PlaceRightGroup()
+    private void FitHead()
     {
-        var switchRoom = SwitchGroup.IsVisible ? SwitchGroup.DesiredSize.Width + _switchGap : 0;
-        var fits = LeftGroup.DesiredSize.Width + switchRoom + RightGroup.DesiredSize.Width + 10 <= FirstRow.Bounds.Width || FirstRow.Bounds.Width == 0;
-        Grid.SetRow(RightGroup, fits ? 0 : 1);
-        Grid.SetColumn(RightGroup, fits ? 2 : 0);
-        Grid.SetColumnSpan(RightGroup, fits ? 1 : 3);
-        RightGroup.Margin = fits ? default : new Thickness(0, 8, 0, 0);
-        SwitchGroup.Margin = fits ? new Thickness(0, 0, _switchGap, 0) : default;
+        var room = Math.Min(_contentMost, Scroller.Bounds.Width - Sheet.Padding.Left - Sheet.Padding.Right);
+        if(room > 0 && HeadRow.Width != room)
+        {
+            HeadRow.Width = room;
+            return;
+        }
+
+        // measuring before the page is in the window would give its buttons a template before the app's styles reach them
+        if(!IsLoaded)
+            return;
+
+        Head.Classes.Set("tight", false);
+        Head.Classes.Set("tighter", false);
+        if(HeadRow.Bounds.Width <= 0 || HeadNeeds() <= HeadRow.Bounds.Width)
+            return;
+
+        Head.Classes.Set("tight", true);
+        if(HeadNeeds() > HeadRow.Bounds.Width)
+            Head.Classes.Set("tighter", true);
+    }
+
+    private double HeadNeeds()
+    {
+        LeftGroup.Measure(Size.Infinity);
+        RightGroup.Measure(Size.Infinity);
+        return LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width + _headGap;
     }
 
     /// <summary>
     /// The keyboard stops of the page in this order: the back button in one pane, the title,
     /// Rename, the parts of the sentence in reading order, the choice of effect, Paste, Clear, the code box, and then the
-    /// switch, Discard, Save rule and the More button. The row that holds the switch stands first in the page's tree, so its
-    /// stops are moved to the end.
+    /// switch, Discard, Save rule and the More button. The head stands first in the page's tree, so its stops, but the back
+    /// button, are moved to the end.
     /// </summary>
     public IReadOnlyList<InputElement> TabStops()
     {
@@ -161,9 +183,10 @@ internal sealed partial class RulePageView : UserControl
             .Where(stop => stop is not ListBoxItem { IsSelected: false })
             .Where(stop => stop == editor.TextArea || (stop != editor && !editor.IsVisualAncestorOf(stop)))
             .ToList();
-        var last = all.Where(RightGroup.IsVisualAncestorOf).ToList();
+        var head = all.Where(Head.IsVisualAncestorOf).ToList();
+        var back = head.Where(stop => stop is Button button && button.Classes.Contains("back")).ToList();
 
-        return all.Except(last).Concat(last).ToList();
+        return back.Concat(all.Except(head)).Concat(head.Except(back)).ToList();
     }
 
     private bool MoveAlongTabStops(KeyEventArgs e)

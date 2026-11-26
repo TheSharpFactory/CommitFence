@@ -4,17 +4,9 @@ using Avalonia.Controls;
 namespace CF.App.Rules.Page;
 
 /// <summary>
-/// Marks the item that ends a clause's flow, the add button: it stays on the row of the last token, so the token before it is given
-/// the room that the button takes.
-/// </summary>
-internal interface IFlowTail
-{
-}
-
-/// <summary>
 /// The flow of the tokens of a clause: the items stand in lines as a wrapping panel lays them, a line break when the next item does
-/// not fit. The item that ends the flow (<see cref="IFlowTail" />) is measured first and the item before it is offered the line less
-/// the room of the end item, so the add button is never pushed to a line of its own by the last token.
+/// not fit. An item moves whole to the next line, the add button included; an item is offered a whole line, so it breaks inside itself
+/// only when it is wider than a line.
 /// </summary>
 internal sealed class TokenFlow : Panel
 {
@@ -86,16 +78,11 @@ internal sealed class TokenFlow : Panel
     private List<FlowLine> Flow(double width)
     {
         var items = Children.Where(child => child.IsVisible).ToList();
-        var tailRoom = MeasureTail(items, width);
         var lines = new List<FlowLine>();
         var line = new FlowLine();
-        for(var index = 0; index < items.Count; index++)
+        foreach(var item in items)
         {
-            var item = items[index];
-            var isBeforeTail = tailRoom > 0 && index == items.Count - 2;
-            if(index < items.Count - 1 || tailRoom == 0)
-                item.Measure(new Size(isBeforeTail ? Math.Max(0, width - tailRoom) : width, double.PositiveInfinity));
-
+            item.Measure(new Size(width, double.PositiveInfinity));
             var size = item.DesiredSize;
             if(line.Items.Count > 0 && line.Width + ItemSpacing + size.Width > width)
             {
@@ -110,18 +97,6 @@ internal sealed class TokenFlow : Panel
             lines.Add(line);
 
         return lines;
-    }
-
-    /// <summary>
-    /// Measures the end item when there is one after another item, and says how much of a line it and its spacing take.
-    /// </summary>
-    private double MeasureTail(List<Control> items, double width)
-    {
-        if(items.Count < 2 || items[^1].DataContext is not IFlowTail)
-            return 0;
-
-        items[^1].Measure(new Size(width, double.PositiveInfinity));
-        return items[^1].DesiredSize.Width + ItemSpacing;
     }
 
     private sealed class FlowLine

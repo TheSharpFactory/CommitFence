@@ -14,7 +14,7 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class RulesPageFieldsTests
 {
-    private static readonly string[] _numberComparisons = ["Is", "IsOneOf", "IsNot", "AtMost", "AtLeast"];
+    private static readonly string[] _numberComparisons = ["Is", "IsOneOf", "IsNot", "AtMost", "AtLeast", "Between"];
     private static readonly string[] _textComparisons = ["Is", "IsOneOf", "IsNot", "Matches"];
 
     [AvaloniaFact]
@@ -221,32 +221,35 @@ public sealed class RulesPageFieldsTests
         text.SetValues(["*Async"]);
         Assert.Equal("matches", text.ComparisonWord);
 
-        // a range is two conditions on one property, written as one object; one no code can meet is refused
-        number.SetComparison(Comparison.AtLeast);
-        number.SetValues(["1"]);
+        // a range is one token, written as one object with its two bounds and read back as one token; one no code can meet is refused
+        number.MakeRange();
+        number.SetValues(["1", "5"]);
         page.RemoveCondition(text);
-        page.AddRequirement();
-        var upper = page.RequireFlow[2];
-        upper.SetProperty("parameterCount");
-        upper.SetComparison(Comparison.AtMost);
-        upper.SetValues(["5"]);
         Assert.False(page.HasInvalidCondition);
         page.SaveCommand.Execute(null);
         Assert.Contains("\"parameterCount\": { \"atLeast\": 1, \"atMost\": 5 }", File.ReadAllText(host.SettingsPath), StringComparison.Ordinal);
-
         number = page.RequireFlow[1];
-        upper = page.RequireFlow[2];
-        number.SetValues(["50"]);
+        Assert.Equal(2, page.RequireFlow.Count);
+        Assert.True(number.IsRange);
+        Assert.Equal(["1", "5"], number.Values);
+        Assert.False(page.IsDirty);
+
+        number.SetValues(["50", "5"]);
         Assert.True(page.HasInvalidCondition);
-        Assert.Contains("at least 50 and at most 5, so every method in these files would break the rule.", page.InvalidText, StringComparison.Ordinal);
-        Assert.True(number.ShowsInvalid && upper.ShowsInvalid);
+        Assert.Contains("No method has at least 50 parameters and at most 5, so every method in these files would break the rule.", page.InvalidText, StringComparison.Ordinal);
+        Assert.True(number.ShowsInvalid);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("Fix the sentence to save it.", page.SaveTip);
+        Assert.Equal("Fix the sentence to save it: the parameter count requirement cannot be met.", page.HeadLine);
 
         // two conditions on one property that a range cannot hold are refused on the page before they are saved
+        number.SetComparison(Comparison.AtLeast);
         number.SetValues(["1"]);
-        upper.SetComparison(Comparison.IsNot);
-        upper.SetValues(["3"]);
+        page.AddRequirement();
+        var other = page.RequireFlow[2];
+        other.SetProperty("parameterCount");
+        other.SetComparison(Comparison.IsNot);
+        other.SetValues(["3"]);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or move one to where.", page.InvalidText);
     }

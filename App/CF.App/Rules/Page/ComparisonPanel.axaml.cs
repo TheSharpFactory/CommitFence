@@ -75,6 +75,13 @@ internal sealed partial class ComparisonPanel : UserControl
             return;
         }
 
+        if(Model?.ShowsRange == true)
+        {
+            HighBox.Focus();
+            HighBox.SelectAll();
+            return;
+        }
+
         if(Model?.ShowsList == true && Model.Rows.Count > 0)
             FocusRow(Model.Rows[0]);
         else
@@ -138,6 +145,8 @@ internal sealed partial class ComparisonPanel : UserControl
         var row = FocusedRow();
         if(row != null)
             Model?.MoveRow(row, step);
+        else if(Model?.ShowsRange == true && (LowBox.IsKeyboardFocusWithin || HighBox.IsKeyboardFocusWithin))
+            Model.StepRange(HighBox.IsKeyboardFocusWithin, -step);
         else if(Model?.ShowsField == true && Field.IsKeyboardFocusWithin)
             Model.Step(-step);
         else
@@ -152,6 +161,10 @@ internal sealed partial class ComparisonPanel : UserControl
         var row = FocusedRow();
         if(row != null)
             Model.EnterInRow(row);
+        else if(Model.ShowsRange && LowBox.IsKeyboardFocusWithin)
+            HighBox.Focus();
+        else if(Model.ShowsRange && HighBox.IsKeyboardFocusWithin)
+            Model.CommitRange();
         else if(Model.ShowsField && Field.IsKeyboardFocusWithin)
             Model.CommitField();
         else

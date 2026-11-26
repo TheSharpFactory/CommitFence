@@ -29,6 +29,26 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public bool IsList { get; private set; }
 
+    /// <summary>
+    /// A range: "is at least" one number "and at most" another, as one token. Its two values are the two bounds, the lower first.
+    /// </summary>
+    public bool IsRange { get; private set; }
+
+    public bool IsNotRange
+    {
+        get { return !IsRange; }
+    }
+
+    public string RangeLow
+    {
+        get { return IsRange && Values.Count > 0 ? Values[0] : string.Empty; }
+    }
+
+    public string RangeHigh
+    {
+        get { return IsRange && Values.Count > 1 ? Values[1] : string.Empty; }
+    }
+
     public bool CanEditComparison
     {
         get { return PropertyName != null; }
@@ -93,13 +113,14 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsWhereClause { get; set; }
 
-    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string? propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false)
+    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string? propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false, bool isRange = false)
     {
         _page = page;
         Clause = clause;
         PropertyName = propertyName;
         Comparison = comparison;
-        IsList = isList || IsOneOf;
+        IsRange = isRange;
+        IsList = !isRange && (isList || IsOneOf);
         Values = values;
         IsWhereClause = clause == ClauseKind.Where;
         PropertyPicker = new PickerViewModel("Property", 340, "Find a property", "No property matches.");
@@ -180,7 +201,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return SentenceWords.Value(Values);
+            return IsRange ? $"{RangeLow} and at most {RangeHigh}" : SentenceWords.Value(Values);
         }
     }
 
@@ -196,6 +217,9 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
+            if(IsRange)
+                return $"at least {RangeLow} and at most {RangeHigh}";
+
             var values = SentenceWords.Value(Values);
             return Comparison switch
             {
@@ -207,6 +231,37 @@ internal sealed partial class ConditionViewModel : ObservableObject
                 Comparison.Is => $"equal to {values}",
                 _ => $"equal to {values}"
             };
+        }
+    }
+
+    /// <summary>
+    /// The artifact the rule is about, as the words of a note say it.
+    /// </summary>
+    public string ArtifactWords
+    {
+        get { return _page.ArtifactWords; }
+    }
+
+    /// <summary>
+    /// "a" or "an" for the artifact words.
+    /// </summary>
+    public string Article
+    {
+        get { return "aeiou".Contains(char.ToLowerInvariant(ArtifactWords[0]), StringComparison.Ordinal) ? "an" : "a"; }
+    }
+
+    /// <summary>
+    /// What the numbers of this property count, said as a plural: "parameter count" counts parameters, "lines" counts lines.
+    /// </summary>
+    public string PropertyUnit
+    {
+        get
+        {
+            var words = PropertyWords;
+            if(words.EndsWith(" count", StringComparison.Ordinal))
+                return words[..^" count".Length] + "s";
+
+            return words.EndsWith(" depth", StringComparison.Ordinal) ? "levels of " + words[..^" depth".Length] : words;
         }
     }
 
@@ -230,7 +285,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return Comparison == Comparison.Matches ? $"Comparison: matches the pattern {ValueText}" : $"Comparison: {ComparisonWord} {ValueText}";
+            return Comparison == Comparison.Matches && !IsRange ? $"Comparison: matches the pattern {ValueText}" : $"Comparison: {ComparisonWord} {ValueText}";
         }
     }
 
@@ -251,11 +306,11 @@ internal sealed partial class ConditionViewModel : ObservableObject
     }
 
     /// <summary>
-    /// What the service is given for this condition.
+    /// What the service is given for this condition: one draft, or the two bounds of a range.
     /// </summary>
-    public ConditionDraft ToDraft()
+    public IEnumerable<ConditionDraft> ToDrafts()
     {
-        return new ConditionDraft(PropertyName ?? string.Empty, Values, Comparison, IsList);
+        return ConditionRanges.Drafts(PropertyName ?? string.Empty, Comparison, IsList, Values, IsRange);
     }
 
     public ConditionSignature Signature()
@@ -332,10 +387,11 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public void SetComparison(Comparison comparison)
     {
-        if(!CanEditComparison || Comparison == comparison)
+        if(!CanEditComparison || (Comparison == comparison && !IsRange))
             return;
 
         var keepsMany = comparison is Comparison.IsOneOf or Comparison.IsNot;
+        IsRange = false;
         Comparison = comparison;
         if(!keepsMany && Values.Count > 1)
             Values = new List<string> { Values[0] };
@@ -351,18 +407,36 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// <summary>
     /// Puts back the comparison, its form and the values the condition had, whatever was changed since.
     /// </summary>
-    public void Restore(Comparison comparison, bool isList, IReadOnlyList<string> values)
+    public void Restore(Comparison comparison, bool isList, IReadOnlyList<string> values, bool isRange)
     {
         Comparison = comparison;
         IsList = isList;
+        IsRange = isRange;
         Values = values;
+        Changed();
+    }
+
+    /// <summary>
+    /// Makes the condition a range. From "at most" the lower end is 0; otherwise both ends start at the number it held.
+    /// </summary>
+    public void MakeRange()
+    {
+        if(!CanEditComparison || IsRange)
+            return;
+
+        var first = Values.Count > 0 && long.TryParse(Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? Values[0] : "0";
+        var low = Comparison == Comparison.AtMost ? "0" : first;
+        Comparison = Comparison.AtLeast;
+        IsList = false;
+        IsRange = true;
+        Values = new List<string> { low, first };
         Changed();
     }
 
     public void SetValues(IReadOnlyList<string> values)
     {
         Values = values;
-        if(Comparison == Comparison.IsNot)
+        if(Comparison == Comparison.IsNot && !IsRange)
             IsList = values.Count > 1;
 
         Changed();
@@ -381,6 +455,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         {
             Comparison = Comparison.Is;
             IsList = false;
+            IsRange = false;
             Values = new List<string> { FirstValueFor(after) };
         }
 
@@ -416,6 +491,10 @@ internal sealed partial class ConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(IsNotEmpty));
         OnPropertyChanged(nameof(IsOneOf));
+        OnPropertyChanged(nameof(IsRange));
+        OnPropertyChanged(nameof(IsNotRange));
+        OnPropertyChanged(nameof(RangeLow));
+        OnPropertyChanged(nameof(RangeHigh));
         OnPropertyChanged(nameof(ValueIsCode));
         OnPropertyChanged(nameof(CodeValueText));
         OnPropertyChanged(nameof(PlainValueText));

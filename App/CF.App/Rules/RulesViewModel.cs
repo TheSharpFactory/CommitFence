@@ -100,6 +100,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public partial string NoMatchText { get; set; } = string.Empty;
 
     private readonly IClock? _clock;
+    private readonly Dictionary<string, DateTimeOffset> _savedAt = new Dictionary<string, DateTimeOffset>();
 
     public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource? watcher, ISettingsChangeSource? fileWatcher = null, ISetupService? setup = null, IClock? clock = null)
     {
@@ -445,14 +446,14 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public string? ChangeRule(string ruleId, RuleChange change)
     {
-        return Attempt(() => _rules.ChangeRule(_folder.SettingsPath, ruleId, change));
+        return Written(ruleId, () => Attempt(() => _rules.ChangeRule(_folder.SettingsPath, ruleId, change)));
     }
 
     /// <inheritdoc />
     public string? AddRule(RuleDraft draft, string? afterRuleId)
     {
         var code = _draft?.TryIt.Code ?? string.Empty;
-        var message = Attempt(() => AddAt(draft, afterRuleId));
+        var message = Written(draft.Id, () => Attempt(() => AddAt(draft, afterRuleId)));
         if(message == null)
         {
             if(_pages.TryGetValue(draft.Id, out var saved))
@@ -732,6 +733,40 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// Makes a change and shows what the file says after it. The message of a refusal is given back, to stand where the
     /// person made the change; nothing is given back when it worked.
     /// </summary>
+    /// <inheritdoc />
+    public string? SavedWhen(string ruleId)
+    {
+        if(_clock == null || !_savedAt.TryGetValue(ruleId, out var at))
+            return null;
+
+        var then = _clock.ToLocalTime(at);
+        var now = _clock.ToLocalTime(_clock.Now);
+        var time = then.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return then.Date == now.Date ? $"today at {time}" : $"on {then.ToString("d MMMM", CultureInfo.InvariantCulture)} at {time}";
+    }
+
+    /// <summary>
+    /// Runs a write of a rule and remembers when it was made. The moment is kept before the write, because the page reads it while
+    /// the write is still reloading it; a refused write forgets it again.
+    /// </summary>
+    private string? Written(string ruleId, Func<string?> write)
+    {
+        var before = _savedAt.TryGetValue(ruleId, out var earlier) ? earlier : (DateTimeOffset?)null;
+        if(_clock != null)
+            _savedAt[ruleId] = _clock.Now;
+
+        var message = write();
+        if(message != null)
+        {
+            if(before == null)
+                _savedAt.Remove(ruleId);
+            else
+                _savedAt[ruleId] = before.Value;
+        }
+
+        return message;
+    }
+
     private string? Attempt(Action change)
     {
         try

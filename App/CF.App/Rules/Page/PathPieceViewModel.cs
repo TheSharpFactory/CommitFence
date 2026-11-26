@@ -57,6 +57,15 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Whether the picker is open with a pattern in it that the page does not hold yet: an edit that is made and not kept, even
+    /// when the pattern is one the page would refuse.
+    /// </summary>
+    public bool HasOpenDraft
+    {
+        get { return IsOpen && FieldText.Trim() != Pattern; }
+    }
+
+    /// <summary>
     /// A pattern written by hand in the settings file that the picker would refuse.
     /// </summary>
     public bool IsInvalid
@@ -186,6 +195,18 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     partial void OnFieldTextChanged(string value)
     {
         Refresh();
+        DraftChanged();
+    }
+
+    partial void OnIsOpenChanged(bool value)
+    {
+        DraftChanged();
+    }
+
+    private void DraftChanged()
+    {
+        OnPropertyChanged(nameof(HasOpenDraft));
+        _page.DraftChanged();
     }
 
     partial void OnProblemChanged(string? value)

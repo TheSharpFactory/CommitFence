@@ -5,7 +5,7 @@ namespace CF.App.Rules.Page;
 /// <summary>
 /// The add button that ends the require clause. It is one more piece of the clause's flow, so it wraps with the requirements.
 /// </summary>
-internal sealed partial class AddRequirementItem : IFlowTail
+internal sealed partial class AddRequirementItem
 {
     private readonly RulePageViewModel _page;
 

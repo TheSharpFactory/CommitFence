@@ -18,7 +18,7 @@ internal static class ConditionConflicts
         var groups = clause
             .Where(condition => condition.IsComplete && !condition.IsInvalid && condition.PropertyName != null)
             .GroupBy(condition => condition.PropertyName)
-            .Where(group => group.Count() > 1 && !CanHold(group.ToList()))
+            .Where(group => (group.Count() > 1 || group.Any(condition => condition.IsRange)) && !CanHold(group.ToList()))
             .Select(group => (IReadOnlyList<ConditionViewModel>)group.ToList())
             .ToList();
 
@@ -33,6 +33,17 @@ internal static class ConditionConflicts
         var high = long.MaxValue;
         foreach(var condition in conditions)
         {
+            if(condition.IsRange)
+            {
+                if(TryNumber(condition.Values, 0, out var lower) && TryNumber(condition.Values, 1, out var upper))
+                {
+                    low = Math.Max(low, lower);
+                    high = Math.Min(high, upper);
+                }
+
+                continue;
+            }
+
             switch(condition.Comparison)
             {
                 case Comparison.Is:
@@ -42,10 +53,10 @@ internal static class ConditionConflicts
                 case Comparison.IsNot:
                     excluded.UnionWith(condition.Values);
                     break;
-                case Comparison.AtMost when TryNumber(condition.Values, out var most):
+                case Comparison.AtMost when TryNumber(condition.Values, 0, out var most):
                     high = Math.Min(high, most);
                     break;
-                case Comparison.AtLeast when TryNumber(condition.Values, out var least):
+                case Comparison.AtLeast when TryNumber(condition.Values, 0, out var least):
                     low = Math.Max(low, least);
                     break;
             }
@@ -71,9 +82,9 @@ internal static class ConditionConflicts
         return high - low + 1 > inside;
     }
 
-    private static bool TryNumber(IReadOnlyList<string> values, out long number)
+    private static bool TryNumber(IReadOnlyList<string> values, int index, out long number)
     {
         number = 0;
-        return values.Count > 0 && long.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
+        return values.Count > index && long.TryParse(values[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
     }
 }

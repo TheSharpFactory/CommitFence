@@ -74,6 +74,7 @@ internal static class PickerRoom
             return;
 
         child.ClearValue(Control.MaxHeightProperty);
+        child.MaxWidth = Math.Max(0, window.Bounds.Width - (2 * _edge));
         child.Measure(Size.Infinity);
         KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;

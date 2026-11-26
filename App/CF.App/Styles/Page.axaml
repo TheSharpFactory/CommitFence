@@ -145,14 +145,17 @@
     <Setter Property="IsVisible" Value="True"/>
   </Style>
 
-  <!-- The remove button of the rule page: the hit area stays 32 by 36; the box that shows is 28 by 28, radius 8, centred, on the
-       pointer and when pressed; the sign is 16. Inside the sentence's panel the box is line, since the panel is already well. -->
+  <!-- The remove button of the rule page: the hit area stays 32 by 36; the box that shows is 28 by 28, radius 8, centred, with
+       an edge of 1 in line-strong at rest and the sign in ink-2. Under the pointer the box fills with line and keeps its edge;
+       pressed it fills with line-strong and has no edge; the sign is ink in both. The keyboard rings the box with a line of 2
+       inside it. The sign is 16. -->
   <Style Selector="Button.remove.boxed">
+    <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
     <Setter Property="Template">
       <ControlTemplate>
         <Panel Background="Transparent">
-          <Border Name="Surface" Width="28" Height="28" CornerRadius="8" Background="Transparent" HorizontalAlignment="Center"
-                  VerticalAlignment="Center">
+          <Border Name="Surface" Width="28" Height="28" CornerRadius="8" Background="Transparent" BorderThickness="1"
+                  BorderBrush="{DynamicResource line-strong}" HorizontalAlignment="Center" VerticalAlignment="Center">
             <ContentPresenter Name="ContentHost" Content="{TemplateBinding Content}" HorizontalContentAlignment="Center"
                               VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
           </Border>
@@ -162,8 +165,15 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Border.sentence Button.remove.boxed:pointerover /template/ Border#Surface">
+  <Style Selector="Button.remove.boxed:pointerover /template/ Border#Surface">
     <Setter Property="Background" Value="{DynamicResource line}"/>
+  </Style>
+  <Style Selector="Button.remove.boxed:pressed /template/ Border#Surface">
+    <Setter Property="Background" Value="{DynamicResource line-strong}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+  </Style>
+  <Style Selector="Button.remove.boxed:pressed">
+    <Setter Property="Foreground" Value="{DynamicResource ink}"/>
   </Style>
 
   <!-- The word require or forbid: a plain word of the sentence that opens a picker. 36 high, radius 10, padding 0 6 0 8. -->

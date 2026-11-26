@@ -77,7 +77,7 @@ internal static class ReachFilter
 
     private static bool Touches(LineRange range, ArtifactReach reach)
     {
-        if(range.Touches(reach.Own.StartLine, reach.Own.EndLine))
+        if(reach.IsWholeFile || range.Touches(reach.Own.StartLine, reach.Own.EndLine))
             return true;
 
         if(reach.DependsOn.Any(span => range.Touches(span.StartLine, span.EndLine)))

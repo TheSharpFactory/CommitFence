@@ -190,6 +190,16 @@ internal sealed class SettingsWriter
     /// </summary>
     public string SetRequires(string settingsText, string version)
     {
+        return SetProperty(settingsText, "requires", JsonText.Quote(version));
+    }
+
+    public string SetStrictness(string settingsText, Strictness strictness)
+    {
+        return SetProperty(settingsText, "strictness", WriteStrictness(strictness));
+    }
+
+    private string SetProperty(string settingsText, string key, string value)
+    {
         var bytes = Encoding.UTF8.GetBytes(settingsText);
         var reader = new Utf8JsonReader(bytes);
         reader.Read();
@@ -198,14 +208,14 @@ internal sealed class SettingsWriter
         var hasProperties = false;
         while(reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
-            var isRequires = reader.ValueTextEquals("requires"u8);
+            var isKey = reader.ValueTextEquals(key);
             var isSchema = reader.ValueTextEquals("$schema"u8);
             reader.Read();
             var start = (int)reader.TokenStartIndex;
             reader.Skip();
             var end = (int)reader.BytesConsumed;
-            if(isRequires)
-                return Encoding.UTF8.GetString(bytes.AsSpan(0, start)) + JsonText.Quote(version) + Encoding.UTF8.GetString(bytes.AsSpan(end));
+            if(isKey)
+                return Encoding.UTF8.GetString(bytes.AsSpan(0, start)) + value + Encoding.UTF8.GetString(bytes.AsSpan(end));
 
             if(isSchema)
                 afterSchema = end;
@@ -213,7 +223,7 @@ internal sealed class SettingsWriter
             hasProperties = true;
         }
 
-        var line = _indent + "\"requires\": " + JsonText.Quote(version);
+        var line = _indent + JsonText.Quote(key) + ": " + value;
         if(afterSchema >= 0)
             return Encoding.UTF8.GetString(bytes.AsSpan(0, afterSchema)) + "," + _newline + line + Encoding.UTF8.GetString(bytes.AsSpan(afterSchema));
 

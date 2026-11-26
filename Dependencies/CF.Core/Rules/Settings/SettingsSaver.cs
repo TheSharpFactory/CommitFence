@@ -65,6 +65,21 @@ internal sealed class SettingsSaver
         return text;
     }
 
+    public string SaveStrictness(string settingsPath, string textRead, RuleSettings settings)
+    {
+        if(_fileSystem.IsReadOnly(settingsPath))
+            throw new RuleChangeException("Could not write commitfence.json: the file is read-only.");
+
+        var writer = WriterFor(textRead);
+        var text = writer.SetStrictness(textRead, settings.Strictness);
+        var featureVersion = _reader.HigherFeatureVersion(settings);
+        if(featureVersion != null)
+            text = writer.SetRequires(text, featureVersion);
+
+        SaveText(settingsPath, textRead, text, settings);
+        return text;
+    }
+
     public void Restore(string settingsPath, string textRead, string original)
     {
         SaveText(settingsPath, textRead, original, _reader.Read(original));

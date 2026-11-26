@@ -139,8 +139,8 @@
         </Border>
 
         <!-- What the file can say, and what a push does then: three rows, one per effect; the one the file holds is marked. -->
-        <TextBlock Theme="{StaticResource type-h2}" Margin="0,20,0,12" Text="What the file can say, and what a push does then"/>
-        <ItemsControl ItemsSource="{Binding Settings}">
+        <TextBlock Theme="{StaticResource type-h2}" Margin="0,20,0,12" IsVisible="{Binding !IsUnknown}" Text="What the file can say, and what a push does then"/>
+        <ItemsControl ItemsSource="{Binding Settings}" IsVisible="{Binding !IsUnknown}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="local:FileSettingRowViewModel" x:DataType="local:FileSettingRowViewModel">
               <Border Classes="setting" Classes.current="{Binding IsCurrent}" MinHeight="40" BorderBrush="{DynamicResource line}"

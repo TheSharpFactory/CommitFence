@@ -22,6 +22,9 @@ internal static class FileRuleTextFormatter
         foreach(var rule in listing.Rules)
         {
             lines.Add(FormatListLine(rule, idWidth));
+            if(rule.State == FileRuleState.NotKnown)
+                lines.Add(new string(' ', idWidth + 2) + FileRule.UnknownIdReason);
+
             lines.AddRange(rule.ExceptionLines().Select(line => new string(' ', idWidth + 2) + char.ToLowerInvariant(line[0]) + line.Substring(1)));
         }
 
@@ -72,6 +75,9 @@ internal static class FileRuleTextFormatter
 
     private static string FormatState(FileRule rule)
     {
+        if(rule.State == FileRuleState.NotKnown)
+            return "not known";
+
         if(rule.Main == null)
             return "not set";
 
@@ -100,6 +106,9 @@ internal static class FileRuleTextFormatter
 
     private static string FormatStatus(FileRule rule)
     {
+        if(rule.State == FileRuleState.NotKnown)
+            return "not known. " + FileRule.UnknownIdReason;
+
         if(rule.Exceptions.Count > 0)
         {
             var effect = rule.Main?.Effect.ToLowerInvariant() ?? "not set";

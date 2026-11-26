@@ -65,15 +65,20 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Rule?.Main?.Effect ?? "Not set";
+            return IsUnknown ? "not known" : Rule?.Main?.Effect ?? "Not set";
         }
+    }
+
+    public bool IsUnknown
+    {
+        get { return Rule?.State == FileRuleState.NotKnown; }
     }
 
     public string StateSpokenName
     {
         get
         {
-            return StateWord + StateSuffix;
+            return IsUnknown ? StateWord + ". " + FileRule.UnknownIdReason : StateWord + StateSuffix;
         }
     }
 
@@ -87,6 +92,9 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
 
     public static EffectKind PlaceKind(FileRulePlace place)
     {
+        if(place.State == FileRuleState.NotKnown)
+            return EffectKind.Unset;
+
         return place.Severity switch
         {
             Severity.Block => EffectKind.Block,
@@ -123,6 +131,9 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
+            if(IsUnknown)
+                return string.Empty;
+
             var count = Rule?.Exceptions.Count > 0 ? ", " + Rule.ExceptionCount : string.Empty;
             return $" for all {Rule?.Language} files{count}" + (Rule?.Main == null ? " in the file" : ", set in the file");
         }
@@ -132,6 +143,9 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
+            if(IsUnknown)
+                return FileRule.UnknownIdReason;
+
             if(Rule?.Main == null)
                 return StateSpokenName;
 

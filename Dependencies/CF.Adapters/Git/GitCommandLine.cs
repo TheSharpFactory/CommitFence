@@ -325,7 +325,8 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public WorkingStatus Read(RepositoryLocation repository)
     {
-        var arguments = new List<string> { "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal" };
+        // every untracked file on its own line: a new folder is not one file
+        var arguments = new List<string> { "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=all" };
         var fields = _git.RunChecked(repository, arguments).Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var staged = new List<string>();
         var unstaged = new List<string>();

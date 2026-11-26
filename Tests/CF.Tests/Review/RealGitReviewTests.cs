@@ -142,6 +142,26 @@ public sealed class RealGitReviewTests
     }
 
     [Fact]
+    public void ANewFolderIsCountedFileByFileInTheFilesChangedButNotStaged()
+    {
+        using var sandbox = new GitSandbox();
+        var repository = sandbox.CreateRepository("untracked");
+        repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", _clean));
+        repository.Commit("initial");
+        var git = new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder));
+        var finder = new StagedScopeFinder(git, git);
+        repository.Write("src/Billing/Invoice.cs", _clean);
+        repository.Write("src/Billing/Totals.cs", _clean);
+
+        var answer = finder.Find(repository.Folder);
+
+        Assert.Empty(answer.Staged);
+        Assert.Equal(2, answer.UnstagedCount);
+        Assert.Equal(["src/Billing/Invoice.cs", "src/Billing/Totals.cs"], answer.UnstagedFiles.Select(file => file.Path).Order().ToList());
+        Assert.All(answer.UnstagedFiles, file => Assert.True(file.IsNew));
+    }
+
+    [Fact]
     public void SettingsCommandsUseTheRepositoryRootFromASubfolder()
     {
         using var sandbox = new GitSandbox();

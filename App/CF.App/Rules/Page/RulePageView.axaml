@@ -467,7 +467,7 @@
                          Text="Shown under the message on an open finding."/>
             </WrapPanel>
             <Border Classes="textfield">
-              <TextBox Name="WhyBox" Classes="bare" Text="{Binding Why, Mode=TwoWay}"
+              <TextBox Name="WhyBox" Classes="bare" VerticalContentAlignment="Top" Text="{Binding Why, Mode=TwoWay}"
                        PlaceholderText="Why the team wants this, in a sentence or two."
                        Height="NaN" TextWrapping="Wrap" AcceptsReturn="True" FontSize="14" MinHeight="62" MaxHeight="162" ScrollViewer.VerticalScrollBarVisibility="Auto"
                        AutomationProperties.Name="Why. Shown under the message on an open finding"/>

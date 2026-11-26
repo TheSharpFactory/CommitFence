@@ -166,21 +166,26 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     }
 
     /// <summary>
-    /// The line of the file that sets the rule is a link in the last place, except on a rule the file switches off.
+    /// The setting shown in the row has a link to its line in the file.
     /// </summary>
     public bool ShowsLine
     {
         get
         {
-            return Rule.Line != null;
+            return Line != null;
         }
+    }
+
+    private int? Line
+    {
+        get { return _displayed?.Line; }
     }
 
     public string LineText
     {
         get
         {
-            return $"line {Rule.Line}";
+            return $"line {Line}";
         }
     }
 
@@ -188,7 +193,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return $"Line {Rule.Line} of {_fileName} sets this rule. Open the file there.";
+            return $"Line {Line} of {_fileName} sets this rule. Open the file there.";
         }
     }
 
@@ -196,7 +201,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return $"Set on line {Rule.Line} of {_fileName}. Open the file there.";
+            return $"Set on line {Line} of {_fileName}. Open the file there.";
         }
     }
 
@@ -207,10 +212,13 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            if(Rule.Main?.IsOffByStrictness == true)
-                return $"Off under the current strictness. {_fileName} sets it to {Rule.Setting} on line {Rule.Line}.";
+            if(_displayed == null)
+                return string.Empty;
 
-            return $"Off for all {Rule.Language} files: {Rule.Setting}, on line {Rule.Line} of {_fileName}. Change it in the file.";
+            if(_displayed.IsOffByStrictness)
+                return $"Off under the current strictness. {_fileName} sets it to {_displayed.Setting} on line {Line}.";
+
+            return $"Off for {Rule.Scope(_displayed)}: {_displayed.Setting}, on line {Line} of {_fileName}. Change it in the file.";
         }
     }
 
@@ -218,9 +226,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return Rule.State == FileRuleState.OwnDefault
-                ? $"{_fileName} sets this rule to default, on line {Rule.Line}: the rule's own default applies, and what it does to a push is not known here."
-                : $"{_fileName} sets this rule to '{Rule.Setting}', on line {Rule.Line}, and the build does not understand that word, so it has no effect the product can state.";
+            return _displayed?.State == FileRuleState.OwnDefault
+                ? $"{_fileName} sets this rule to default, on line {Line}: the rule's own default applies, and what it does to a push is not known here."
+                : $"{_fileName} sets this rule to '{_displayed?.Setting}', on line {Line}, and the build does not understand that word, so it has no effect the product can state.";
         }
     }
 
@@ -251,16 +259,16 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
             if(IsUnset)
                 return $"{Id}{title}. From {_fileName}, on and off set in the file. Not set for all {Rule.Language} files.";
 
-            if(Rule.Main?.IsOffByStrictness == true)
+            if(_displayed?.IsOffByStrictness == true)
                 return $"{Id}{title}. From {_fileName}. Off under the current strictness.";
 
             if(IsOffInFile)
                 return $"{Id}{title}. From {_fileName}, on and off set in the file. Off in the file.";
 
             if(ShowsStateWord)
-                return $"{Id}{title}. From {_fileName}, on and off set in the file. {StateWord}. Set on line {Rule.Line} of {_fileName}.";
+                return $"{Id}{title}. From {_fileName}, on and off set in the file. {StateWord}. Set on line {Line} of {_fileName}.";
 
-            return $"{Id}{title}. From {_fileName}, on and off set in the file. On. {(_displayed?.Severity == Severity.Block ? "Blocks a push" : "Only warns")}. Set on line {Rule.Line} of {_fileName}.";
+            return $"{Id}{title}. From {_fileName}, on and off set in the file. On. {(_displayed?.Severity == Severity.Block ? "Blocks a push" : "Only warns")}. Set on line {Line} of {_fileName}.";
         }
     }
 
@@ -278,10 +286,13 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         {
             if(HasMixedEffects && _displayed != null)
             {
+                var label = Rule.Title == null ? Id : $"{Id}, {Rule.Title}";
+                if(Rule.Main == null)
+                    return $"{label}. {string.Join("; ", OtherEffects.Select(effect => effect.Spoken))}. Set at line {_displayed.Line}.";
+
                 var primary = _displayed == Rule.Main ? _displayed.Effect : Describe(_displayed.Effect, Rule.Places.Where(place => place.Effect == _displayed.Effect).ToList()).Spoken;
                 var other = string.Join("; ", OtherEffects.Select(effect => char.ToLowerInvariant(effect.Spoken[0]) + effect.Spoken[1..]));
-                var label = Rule.Title == null ? Id : $"{Id}, {Rule.Title}";
-                return $"{label}. {primary}; {other}. Set at line {Rule.Line ?? _displayed.Line}.";
+                return $"{label}. {primary}; {other}. Set at line {Line}.";
             }
 
             if(Rule.Exceptions.Count == 0)
@@ -306,15 +317,12 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public void ShowUnder(RuleFilter filter)
     {
         _filter = filter;
-        var groups = Rule.Places.GroupBy(place => place.Effect)
-            .OrderBy(group => group.Key switch { "Blocks" => 0, "Warns" => 1, "Off" => 2, _ => 3 }).ToList();
-        _displayed = filter == RuleFilter.All ? Rule.Main : Rule.Places.FirstOrDefault(place => MatchesEffect(place, filter));
-        if(groups.Count > 1)
-            _displayed ??= Rule.ListedPlace;
-
-        OtherEffects = groups.Count > 1
-            ? groups.Where(group => group.Key != _displayed?.Effect).Select(group => Describe(group.Key, group.ToList())).ToList()
-            : [];
+        _displayed = filter == RuleFilter.All ? Rule.ListedPlace : Rule.Places.FirstOrDefault(place => MatchesEffect(place, filter)) ?? Rule.ListedPlace;
+        OtherEffects = Rule.Places.GroupBy(place => place.Effect)
+            .Where(group => Rule.Main == null || group.Key != _displayed?.Effect)
+            .OrderBy(group => group.Key != _displayed?.Effect)
+            .ThenBy(group => group.Key switch { "Blocks" => 0, "Warns" => 1, "Off" => 2, _ => 3 })
+            .Select(group => Describe(group.Key, group.ToList())).ToList();
         OnPropertyChanged(string.Empty);
     }
 
@@ -364,7 +372,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     [RelayCommand]
     private void OpenFile()
     {
-        if(Rule.Line is int line)
+        if(Line is int line)
             _openFile(line);
     }
 

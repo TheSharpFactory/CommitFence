@@ -65,6 +65,50 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public void ScopedOnlyRuleShowsItsEffectAndScope()
+    {
+        var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, [], _ => true);
+        var rule = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", null, [production]);
+        var row = new FileRuleRowViewModel(rule, _ => { });
+
+        Assert.Equal("Blocks", row.EffectWord);
+        Assert.False(row.IsUnset);
+        Assert.Equal("Blocks in src/**.cs", Assert.Single(row.OtherEffects).Spoken);
+        Assert.Equal("CA1822, Mark members as static. Blocks in src/**.cs. Set at line 7.", row.SpokenName);
+
+        row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, [production, production with { Pattern = "tests/**.cs", Line = 10 }]));
+        Assert.Equal("Blocks in 2 places", Assert.Single(row.OtherEffects).Spoken);
+    }
+
+    [AvaloniaFact]
+    public void FileRuleLineLinkFollowsTheDisplayedPlace()
+    {
+        var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, [], _ => true);
+        var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, [], _ => true);
+        var rule = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", main, [production, production with { Line = 10 }]);
+        var opened = 0;
+        var row = new FileRuleRowViewModel(rule, line => opened = line);
+        Assert.Equal("line 4", row.LineText);
+
+        row.ShowUnder(RuleFilter.Blocks);
+        Assert.Equal("line 7", row.LineText);
+        Assert.Contains("Set on line 7", row.LineSpokenName, StringComparison.Ordinal);
+        Assert.Contains("Set at line 7", row.SpokenName, StringComparison.Ordinal);
+        row.OpenFileCommand.Execute(null);
+        Assert.Equal(7, opened);
+
+        row.ShowUnder(RuleFilter.All);
+        Assert.Equal("line 4", row.LineText);
+        row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, [production]));
+        Assert.True(row.ShowsLine);
+        Assert.Equal("line 7", row.LineText);
+        Assert.Contains("Set on line 7", row.LineSpokenName, StringComparison.Ordinal);
+        opened = 0;
+        row.OpenFileCommand.Execute(null);
+        Assert.Equal(7, opened);
+    }
+
+    [AvaloniaFact]
     public async Task FileRuleAppearsUnderEveryEffectItHasInAnyScope()
     {
         var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, [], _ => true);
@@ -84,7 +128,7 @@ public sealed class RulesScreenTests
         var other = Assert.Single(row.OtherEffects);
         Assert.Equal("Warns outside ", other.Text);
         Assert.Equal("src/Production/**", other.Pattern);
-        Assert.Equal("IDE0055, Fix formatting. Blocks in src/Production/**; warns everywhere else. Set at line 4.", row.SpokenName);
+        Assert.Equal("IDE0055, Fix formatting. Blocks in src/Production/**; warns everywhere else. Set at line 7.", row.SpokenName);
         model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Warns);
         Assert.Same(rule, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()).Rule);
         model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Off);

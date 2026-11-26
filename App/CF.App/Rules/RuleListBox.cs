@@ -137,6 +137,7 @@ internal sealed class RuleListBox : ListBox
         e.Container.Classes.Set("heading", e.Container.DataContext is GroupHeadingViewModel);
         e.Container.Classes.Set("note", e.Container.DataContext is GroupNoteViewModel);
         e.Container.Classes.Set("setup", e.Container.DataContext is GroupNoteViewModel { OffersSetup: true });
+        e.Container.Classes.Set("file-rule", e.Container.DataContext is FileRuleRowViewModel);
     }
 
     private static void OnContainerClearing(object? sender, ContainerClearingEventArgs e)
@@ -145,6 +146,7 @@ internal sealed class RuleListBox : ListBox
         e.Container.Classes.Set("note", false);
         e.Container.Classes.Set("setup", false);
         e.Container.Classes.Set("ring", false);
+        e.Container.Classes.Set("file-rule", false);
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)

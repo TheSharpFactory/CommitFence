@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Styling;
@@ -7,6 +8,7 @@ using CF.App.Parts;
 using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Shell;
+using CF.App.Settings;
 using CF.App.Tests.Support;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -237,6 +239,28 @@ public sealed class ScreenshotTests
             window.Width = 1440;
             host.Pump();
 
+            var general = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 8, [], _ => true);
+            var production = new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, [],
+                path => path.StartsWith("src/Production/", StringComparison.Ordinal));
+            var mixed = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", general, [production]);
+            var mixedRules = fileRules.Select(rule => rule.Id == mixed.Id ? mixed : rule).ToList();
+            using(var mixedShell = new ShellHost(fileRules: mixedRules))
+            {
+                var rules = mixedShell.Model.Rules;
+                var mixedArrived = Signals.FileRulesArrived(rules);
+                window.DataContext = mixedShell.Model;
+                await mixedArrived;
+                rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
+                rules.OpenSelectedRule();
+                host.Pump();
+                host.Save(folder, $"rules-mixed-{theme}-1440.png");
+                rules.SelectedFilter = rules.Filters.Single(filter => filter.Filter == RuleFilter.Blocks);
+                host.Pump();
+                host.Save(folder, $"rules-mixedblocks-{theme}-1440.png");
+                window.DataContext = shell.Model;
+                host.Pump();
+            }
+
             // Review, after a push the review refused
             shell.Model.ShowReview();
             await shell.Model.Review.RunCommand.ExecuteAsync(null);
@@ -433,6 +457,7 @@ public sealed class ScreenshotTests
             host.Save(folder, $"settings-notes-{theme}-1440.png");
             shell.Model.Settings.ShowsNotes = false;
             window.Height = 900;
+            await SaveStrictnessScreens(folder, theme, shell, host);
             shell.SettingsService.Custom = new Strictness(StrictnessPreset.Custom, null, Severity.Block, Severity.Warn);
             await shell.Model.Settings.RefreshAsync();
             host.Pump();
@@ -487,6 +512,41 @@ public sealed class ScreenshotTests
             await SaveExemptions(folder, theme);
             await DashboardPictures.SaveAsync(folder, theme);
         }
+    }
+
+    private static async Task SaveStrictnessScreens(string folder, string theme, ShellHost shell, ViewHost host)
+    {
+        var settings = shell.Model.Settings;
+        host.Save(folder, $"settings-preset-{theme}-1440.png");
+        settings.SelectedChoice = settings.Choices[3];
+        await settings.ChoiceSettledAsync();
+        host.Save(folder, $"settings-own-{theme}-1440.png");
+
+        shell.SettingsService.SaveFailure = new RuleChangeException("Could not write commitfence.json: the file is read-only.");
+        settings.EffectEditors[1].Choose(Severity.Block);
+        await settings.ChoiceSettledAsync();
+        host.Save(folder, $"settings-refused-{theme}-1440.png");
+
+        shell.SettingsService.SaveFailure = null;
+        settings.EffectEditors[1].Choose(Severity.Block);
+        await settings.ChoiceSettledAsync();
+        foreach(var width in new List<int> { 1440, 900 })
+        {
+            host.Window.Width = width;
+            host.Pump();
+            var warning = host.Find<EffectPickerButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "warning effect")!;
+            Assert.True(warning.Focus(NavigationMethod.Tab));
+            host.Press(PhysicalKey.Enter);
+            host.Save(folder, $"settings-editing-{theme}-{width}.png");
+            host.Press(PhysicalKey.Escape);
+        }
+
+        host.Window.Width = 1440;
+        host.Window.FocusManager?.Focus(null);
+        settings.SelectedChoice = settings.Choices[1];
+        await settings.ChoiceSettledAsync();
+        host.Save(folder, $"settings-replaced-{theme}-1440.png");
+        await settings.ShownAsync();
     }
 
     private static async Task SaveExemptions(string folder, string theme)

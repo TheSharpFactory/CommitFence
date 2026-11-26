@@ -1,6 +1,5 @@
 using Avalonia.Threading;
 using CF.Core.Code;
-using CF.Core.Findings;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 
@@ -150,7 +149,11 @@ internal sealed partial class RulesViewModel
             yield return new GroupNoteViewModel(EmptyFileGroupText(), _fileRules.Count > 0);
 
         foreach(var rule in shown)
-            yield return _fileRows[rule.Id];
+        {
+            var row = _fileRows[rule.Id];
+            row.ShowUnder(SelectedFilter.Filter);
+            yield return row;
+        }
     }
 
     private static bool PassesFile(RuleFilter filter, FileRule rule)
@@ -158,9 +161,7 @@ internal sealed partial class RulesViewModel
         return filter switch
         {
             RuleFilter.All => true,
-            RuleFilter.Blocks => rule.Places.Any(place => place is { State: FileRuleState.On, Severity: Severity.Block }),
-            RuleFilter.Warns => rule.Places.Any(place => place is { State: FileRuleState.On, Severity: Severity.Warn }),
-            RuleFilter.Off => rule.Places.Any(place => place.State == FileRuleState.Off),
+            RuleFilter.Blocks or RuleFilter.Warns or RuleFilter.Off => rule.Places.Any(place => FileRuleRowViewModel.MatchesEffect(place, filter)),
             _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, null)
         };
     }

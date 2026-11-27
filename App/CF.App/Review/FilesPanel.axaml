@@ -100,7 +100,7 @@
     </ItemsControl>
 
     <Panel IsVisible="{Binding PanelIsListed}">
-      <review:CleanFilesDisclosure DataContext="{Binding PanelClean}" CapRows="{Binding $parent[review:FilesPanel].((review:ReviewViewModel)DataContext).IsOnePane}"/>
+      <review:CleanFilesDisclosure DataContext="{Binding PanelClean}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" CapRows="{Binding $parent[review:FilesPanel].((review:ReviewViewModel)DataContext).IsOnePane}"/>
     </Panel>
 
   </StackPanel>

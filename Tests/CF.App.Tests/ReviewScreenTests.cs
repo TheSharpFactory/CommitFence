@@ -680,6 +680,21 @@ public sealed class ReviewScreenTests
     }
 
     [AvaloniaFact]
+    public async Task AShortPushShowsNoCleanFilesCard()
+    {
+        using var host = new ReviewHost();
+        var view = new ReviewView { DataContext = host.Model };
+        using var window = new ViewHost(view, 1440, 900);
+        var coverage = new[] { Samples.Reviewed("src/A.cs"), Samples.Reviewed("src/B.cs") };
+        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, [Samples.Finding("src/A.cs", 1, "TEAM001", Severity.Block)], coverage);
+        await host.RunAsync();
+        window.Pump();
+
+        Assert.Null(host.Model.PanelClean);
+        Assert.Null(window.Find<Panel>(element => element.IsEffectivelyVisible && element.Name == "Card"));
+    }
+
+    [AvaloniaFact]
     public async Task CleanFilesDisclosureKeepsAndRestoresKeyboardFocus()
     {
         using var host = new ReviewHost();

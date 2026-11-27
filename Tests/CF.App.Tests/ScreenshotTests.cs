@@ -265,7 +265,8 @@ public sealed class ScreenshotTests
                 host.Pump();
             }
 
-            // Review, after a push the review refused
+            // Review, after a push the review refused, its files on disk as they were reviewed
+            WriteFiles(shell.RepositoryPath, RefusedSources());
             shell.Model.ShowReview();
             await shell.Model.Review.RunCommand.ExecuteAsync(null);
             Assert.Equal(VerdictKind.Refused, shell.Model.Review.Verdict.Kind);
@@ -699,19 +700,33 @@ public sealed class ScreenshotTests
     {
         var findings = new[]
         {
-            Samples.Finding("src/Billing/InvoiceTotals.cs", 5, "TEAM001", Severity.Block, "No braces around a single-line if"),
-            Samples.Finding("src/Billing/InvoiceTotals.cs", 9, "TEAM002", Severity.Warn, "Methods are documented"),
-            Samples.Finding("src/Billing/Ledger.cs", 3, "TEAM002", Severity.Warn, "Methods are documented"),
-            Samples.Finding("src/Orders/OrderLine.cs", 12, "TEAM004", Severity.Warn, "No partial classes")
+            Samples.Finding("src/Billing/InvoiceTotals.cs", 9, "TEAM001", Severity.Block, "No braces around a single-line if"),
+            Samples.Finding("src/Billing/InvoiceTotals.cs", 5, "TEAM002", Severity.Warn, "Methods are documented"),
+            Samples.Finding("src/Billing/Ledger.cs", 5, "TEAM002", Severity.Warn, "Methods are documented"),
+            Samples.Finding("src/Orders/OrderLine.cs", 3, "TEAM004", Severity.Warn, "No partial classes")
         };
         var coverage = new[] { Samples.Reviewed("src/Billing/InvoiceTotals.cs"), Samples.Reviewed("src/Billing/Ledger.cs"), Samples.Reviewed("src/Orders/OrderLine.cs"), Samples.Reviewed("src/Orders/Order.cs") };
+        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, RefusedSources());
+    }
+
+    private static Dictionary<string, string> RefusedSources()
+    {
         var totals = "namespace Billing;\n\npublic sealed class InvoiceTotals\n{\n    public int Total(int[] lines)\n    {\n        var sum = 0;\n        foreach(var line in lines)\n            if(line > 0) { sum += line; }\n\n        return sum;\n    }\n}\n";
-        var sources = new Dictionary<string, string>
+        return new Dictionary<string, string>
         {
             ["src/Billing/InvoiceTotals.cs"] = totals,
             ["src/Billing/Ledger.cs"] = "namespace Billing;\n\npublic sealed class Ledger\n{\n    public void Post(int amount)\n    {\n    }\n}\n",
             ["src/Orders/OrderLine.cs"] = "namespace Orders;\n\npublic partial class OrderLine\n{\n    public int Quantity { get; set; }\n}\n"
         };
-        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources);
+    }
+
+    private static void WriteFiles(string folder, Dictionary<string, string> files)
+    {
+        foreach(var (name, text) in files)
+        {
+            var path = Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
     }
 }

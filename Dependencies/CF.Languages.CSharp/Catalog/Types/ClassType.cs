@@ -8,6 +8,12 @@ namespace CF.Languages.CSharp.Catalog.Types;
 /// </summary>
 internal static class ClassType
 {
+    /// <summary>The folder property name.</summary>
+    public const string Folder = "folder";
+
+    /// <summary>The baseTypes property name.</summary>
+    public const string BaseTypes = "baseTypes";
+
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
     {
@@ -20,6 +26,8 @@ internal static class ClassType
             Syntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the class is immediately declared in, or none for a class that is not nested.", ContainingTypeKinds),
             NewProperty(CSharpNames.IsNested, PropertyValueType.Boolean, "Whether the class is declared inside another type."),
             new PropertyDescriptor(CSharpNames.IsNamedLikeFile, PropertyKind.Syntax, PropertyValueType.Boolean, "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed.", NoValues) { RuleVersion = FileRuleVersion, ReadsFileName = true },
+            new PropertyDescriptor(Folder, PropertyKind.Syntax, PropertyValueType.Text, "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root).", NoValues) { RuleVersion = CoverageRuleVersion, ReadsFileName = true },
+            CoverageSyntax(BaseTypes, PropertyValueType.Text, "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.", NoValues),
             Syntax(CSharpNames.IsPartial, PropertyValueType.Boolean, "Whether this part of the class is written partial.", NoValues),
             Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the class takes, attributes included, documentation comment not.", NoValues),
             Syntax(CSharpNames.FitsOnOneLine, PropertyValueType.Boolean, "Whether the whole class sits on one line.", NoValues),

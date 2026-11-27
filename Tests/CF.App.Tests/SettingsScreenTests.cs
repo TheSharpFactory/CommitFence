@@ -40,8 +40,8 @@ public sealed class SettingsScreenTests
 
         Assert.Equal(["Quiet", "Standard", "Strict", "Your own"], model.Choices.Select(choice => choice.Label));
         Assert.Equal("Standard", model.SelectedChoice?.Label);
-        Assert.Equal(["Standard"], model.Columns.Where(column => column.IsInForce).Select(column => column.Name));
-        Assert.StartsWith("Starts as Standard.", model.PresetNote, StringComparison.Ordinal);
+        Assert.Equal(["Standard"], model.Choices.Where(choice => choice.IsCurrent).Select(choice => choice.Label));
+        Assert.StartsWith("Your own would start as Standard, shown in grey.", model.PresetNote, StringComparison.Ordinal);
         Assert.StartsWith("With Standard, **41** rules of the file block a push, **26** only warn and **11** are off.", model.Sentence, StringComparison.Ordinal);
         Assert.Equal("Files ending in .cs: 502 in invoicing. A full review builds them with the repository's .NET SDK.", Assert.Single(model.LanguageCards).Detail);
         Assert.Equal("Each language comes as a plug-in. This version has one.", model.LanguagesNote);
@@ -56,9 +56,9 @@ public sealed class SettingsScreenTests
         host.Press(PhysicalKey.Enter);
         await model.ChoiceSettledAsync();
         Assert.Equal([StrictnessPreset.Strict], shell.SettingsService.Saved);
-        Assert.Equal(["Strict"], model.Columns.Where(column => column.IsInForce).Select(column => column.Name));
+        Assert.Equal(["Strict"], model.Choices.Where(choice => choice.IsCurrent).Select(choice => choice.Label));
         Assert.True(model.Rows[1].Cells[2].IsInForce);
-        Assert.StartsWith("Starts as Strict.", model.PresetNote, StringComparison.Ordinal);
+        Assert.StartsWith("Your own would start as Strict, shown in grey.", model.PresetNote, StringComparison.Ordinal);
         Assert.StartsWith("With Strict, **47** rules of the file block a push, **20** only warn and **11** are off.", model.Sentence, StringComparison.Ordinal);
 
         host.Press(PhysicalKey.ArrowLeft);
@@ -66,7 +66,7 @@ public sealed class SettingsScreenTests
         host.Press(PhysicalKey.Space);
         await model.ChoiceSettledAsync();
         Assert.Equal([StrictnessPreset.Strict, StrictnessPreset.Quiet], shell.SettingsService.Saved);
-        Assert.StartsWith("Starts as Quiet.", model.PresetNote, StringComparison.Ordinal);
+        Assert.StartsWith("Your own would start as Quiet, shown in grey.", model.PresetNote, StringComparison.Ordinal);
 
         shell.SettingsService.SaveFailure = new RuleChangeException("The file could not be written.");
         host.Press(PhysicalKey.ArrowRight);
@@ -131,10 +131,10 @@ public sealed class SettingsScreenTests
 
         Assert.Equal("Warns", Assert.IsType<IValueProvider>(ControlAutomationPeer.CreatePeerForElement(trigger), exactMatch: false).Value);
         Assert.Equal("Could not write commitfence.json: the file is read-only.", model.WriteFailure);
-        Assert.Equal("Your change was not kept: warning still warns. Make the file writable and choose again.", model.FailureDetail);
+        Assert.Equal("Your change was not kept: warning still warns.", model.FailureDetail);
         Assert.True(host.HasFocusWithin(trigger));
         var live = host.Find<Border>(border => border.Name == "StrictnessAnnouncement")!;
-        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(live));
+        Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(live));
         Assert.Contains("Could not write commitfence.json", AutomationProperties.GetName(live), StringComparison.Ordinal);
 
         var editor = new EffectPicker { DataContext = model.EffectEditors[1], Width = 124, VerticalAlignment = VerticalAlignment.Bottom };
@@ -150,6 +150,47 @@ public sealed class SettingsScreenTests
         Assert.InRange(top.Value.Y, 0, anchor.Value.Y - picker.Bounds.Height);
         shortHost.Press(PhysicalKey.Escape);
         Assert.True(shortHost.HasFocusWithin(editor));
+    }
+
+    [AvaloniaFact]
+    public async Task TryAgainRepeatsTheRefusedEditAgainstTheCurrentMapping()
+    {
+        using var shell = new ShellHost();
+        var model = shell.Model.Settings;
+        using var host = new ViewHost(new SettingsView { DataContext = model }, 1440, 900);
+        await model.RefreshAsync();
+        await ChoosePreset(model, StrictnessPreset.Custom);
+        host.Pump();
+
+        var choice = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice")!;
+        var selection = Assert.IsType<ISelectionProvider>(ControlAutomationPeer.CreatePeerForElement(choice), exactMatch: false);
+        Assert.False(selection.CanSelectMultiple);
+        Assert.Equal("Your own", Assert.Single(selection.GetSelection()).GetName());
+        var chosen = choice.ContainerFromIndex(3)!;
+        var chosenOrigin = chosen.TranslatePoint(default, choice)!.Value;
+        Assert.InRange(chosenOrigin.X + chosen.Bounds.Width, 0, choice.Bounds.Width);
+
+        shell.SettingsService.SaveFailure = new RuleChangeException("The file is read-only.");
+        model.EffectEditors[1].Choose(Severity.Block);
+        await model.ChoiceSettledAsync();
+        host.Pump();
+        var retry = host.Find<Button>(button => AutomationProperties.GetName(button) == "Try again" && button.IsEffectivelyVisible)!;
+
+        shell.SettingsService.SaveFailure = new RuleChangeException("Another program is writing the file.");
+        Assert.True(retry.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        await model.ChoiceSettledAsync();
+        Assert.Equal("Another program is writing the file.", model.WriteFailure);
+
+        shell.SettingsService.SaveFailure = null;
+        shell.SettingsService.Custom = shell.SettingsService.Custom! with { Suggestion = null };
+        host.Press(PhysicalKey.Enter);
+        await model.ChoiceSettledAsync();
+        Assert.False(model.HasWriteFailure);
+        Assert.Equal(Severity.Block, shell.SettingsService.Custom!.Warning);
+        Assert.Null(shell.SettingsService.Custom.Suggestion);
+        var live = host.Find<Border>(border => border.Name == "StrictnessAnnouncement")!;
+        Assert.Equal("warning blocks a push. Saved at once.", AutomationProperties.GetName(live));
     }
 
     private static async Task ChoosePreset(SettingsViewModel model, StrictnessPreset preset)
@@ -174,7 +215,7 @@ public sealed class SettingsScreenTests
         await model.ChoiceSettledAsync();
         Assert.Equal([StrictnessPreset.Strict, StrictnessPreset.Standard], shell.SettingsService.Saved);
         Assert.Equal("Standard", model.SelectedChoice?.Label);
-        Assert.Equal(["Standard"], model.Columns.Where(column => column.IsInForce).Select(column => column.Name));
+        Assert.Equal(["Standard"], model.Choices.Where(choice => choice.IsCurrent).Select(choice => choice.Label));
         Assert.StartsWith("With Standard, ", model.Sentence, StringComparison.Ordinal);
     }
 

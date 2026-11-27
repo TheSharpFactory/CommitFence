@@ -58,6 +58,7 @@ internal sealed partial class SettingsView : UserControl
     private void AnnounceStrictness(string message)
     {
         AutomationProperties.SetName(StrictnessAnnouncement, message);
+        AutomationProperties.SetLiveSetting(StrictnessAnnouncement, _model?.HasWriteFailure == true ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         ControlAutomationPeer.CreatePeerForElement(StrictnessAnnouncement)
             .RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }

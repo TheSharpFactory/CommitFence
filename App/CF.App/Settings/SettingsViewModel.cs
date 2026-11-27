@@ -35,6 +35,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     private StrictnessChange? _undo;
     private StrictnessReport? _report;
+    private StrictnessWrite? _refusedWrite;
 
     public SettingsViewModel(CommitFenceServices services, OpenedFolder folder, UpdatesViewModel updates, string installFolder, bool? followsSystemMotion = null)
     {
@@ -101,6 +102,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWriteFailure))]
+    [NotifyPropertyChangedFor(nameof(ShowsUndo))]
     public partial string? WriteFailure { get; private set; }
 
     [ObservableProperty]
@@ -108,18 +110,17 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUndo))]
+    [NotifyPropertyChangedFor(nameof(ShowsUndo))]
     public partial string? UndoText { get; private set; }
 
     public bool HasWriteFailure { get { return WriteFailure != null; } }
     public bool HasUndo { get { return UndoText != null; } }
+    public bool ShowsUndo { get { return HasUndo && !HasWriteFailure; } }
 
     public event Action<string>? StrictnessAnnounced;
 
     [ObservableProperty]
     public partial StrictnessChoiceViewModel? SelectedChoice { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<StrictnessColumnViewModel> Columns { get; private set; } = [];
 
     [ObservableProperty]
     public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = [];
@@ -190,6 +191,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         ShowsNotes = false;
         await _choosing;
         _undo = null;
+        _refusedWrite = null;
         UndoText = null;
         WriteFailure = null;
         FailureDetail = null;
@@ -255,28 +257,39 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     [RelayCommand]
     private void Undo()
     {
-        QueueWrite(null);
+        _choosing = UndoAfterAsync(_choosing);
     }
 
-    private void QueueWrite(Func<Strictness, Strictness>? change, string? word = null)
+    [RelayCommand]
+    private void RetryStrictness()
     {
-        _choosing = WriteAfterAsync(_choosing, change, word);
-    }
-
-    private async Task WriteAfterAsync(Task previous, Func<Strictness, Strictness>? change, string? word)
-    {
-        await previous;
-        var undo = _undo;
-        if(change == null && undo == null)
+        if(_refusedWrite is not { } write)
             return;
 
+        _refusedWrite = null;
+        _choosing = WriteAfterAsync(_choosing, write);
+    }
+
+    private void QueueWrite(Func<Strictness, Strictness> change, string? word = null)
+    {
+        _choosing = WriteAfterAsync(_choosing, new StrictnessWrite(change, word));
+    }
+
+    private async Task UndoAfterAsync(Task previous)
+    {
+        await previous;
+        if(_undo is { } undo)
+            await WriteAfterAsync(Task.CompletedTask, new StrictnessWrite(_ => undo.Before, null, undo.Revision));
+    }
+
+    private async Task WriteAfterAsync(Task previous, StrictnessWrite write)
+    {
+        await previous;
         string? failure = null;
         try
         {
-            var saved = change == null
-                ? await Task.Run(() => _settings.ChangeStrictness(_folderPath, _ => undo!.Before, undo!.Revision))
-                : await Task.Run(() => _settings.ChangeStrictness(_folderPath, change));
-            RememberUndo(saved, change == null);
+            var saved = await Task.Run(() => _settings.ChangeStrictness(_folderPath, write.Change, write.UndoRevision));
+            RememberUndo(saved, write.UndoRevision != null);
         }
         catch(SettingsException exception)
         {
@@ -291,9 +304,8 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         var report = await ReadReportAsync();
         ShowReport(report);
         UndoText = _undo is { } retained && report != null && !IsCustom ? DescribeUndo(retained.Before, report.Current) : null;
-        var detail = failure == null ? null : DescribeRefusal(report?.Current, word);
-        FailureDetail = failure == "Could not write commitfence.json: the file is read-only."
-            ? detail + " Make the file writable and choose again." : detail;
+        _refusedWrite = failure == null ? null : write;
+        FailureDetail = failure == null ? null : DescribeRefusal(report?.Current, write.Word);
         WriteFailure = failure;
 
         if(failure != null)
@@ -303,13 +315,18 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         }
 
         if(report == null)
+        {
+            StrictnessAnnounced?.Invoke($"Saved at once. {BannerText}");
             return;
+        }
 
-        var announcement = word == null
+        var announcement = write.Word == null
             ? $"{ChoiceName(report.Current.Preset)}. Saved at once."
-            : $"{EffectSentence(word, report.Current.EffectOf(word))}. Saved at once.";
+            : $"{EffectSentence(write.Word, report.Current.EffectOf(write.Word))}. Saved at once.";
         StrictnessAnnounced?.Invoke(UndoText ?? announcement);
     }
+
+    private sealed record StrictnessWrite(Func<Strictness, Strictness> Change, string? Word, string? UndoRevision = null);
 
     private void RememberUndo(StrictnessChange saved, bool restored)
     {
@@ -420,15 +437,18 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
         var current = report.Current;
         var custom = current.Preset == StrictnessPreset.Custom;
-        Columns = Choices.Select(choice => new StrictnessColumnViewModel(choice.Label, choice.IsCurrent)).ToList();
         Rows = report.Rows.Select(row => new StrictnessRowViewModel(row.Word, row.Effects.Take(3).Select((effect, column) =>
-            new StrictnessCellViewModel(effect, report.Columns[column] == current.Preset)).ToList())).ToList();
+            new StrictnessCellViewModel(effect, report.Columns[column] == current.Preset))
+            .Append(new StrictnessCellViewModel(current.EffectOf(row.Word), custom, isPreview: !custom, isAlwaysOff: custom && row.Word == "silent, none")).ToList())).ToList();
         foreach(var editor in EffectEditors)
             editor.Cell = new StrictnessCellViewModel(current.EffectOf(editor.Word), custom);
 
-        PresetNote = custom ? string.Empty : $"Starts as {ChoiceName(current.Preset)}. Choose Your own to set each word yourself.";
+        PresetNote = custom
+            ? "Your own: choose what each word does, in its column. Saved at once."
+            : $"Your own would start as {ChoiceName(current.Preset)}, shown in grey. Choose it to set each word yourself.";
         var name = custom ? "your own" : ChoiceName(current.Preset);
-        Sentence = $"With {name}, **{report.Blocking}** rules of the file block a push, **{report.Warning}** only warn and **{report.Off}** are off. A rule whose effect was changed on Rules keeps it, and team rules keep the effect they were given. Saved at once.";
+        var off = custom ? "silent and none mean a rule is never reported, so they stay off in your own too. " : string.Empty;
+        Sentence = $"{off}With {name}, **{report.Blocking}** rules of the file block a push, **{report.Warning}** only warn and **{report.Off}** are off. A rule whose effect was changed on Rules keeps it, and team rules keep the effect they were given.";
     }
 
     /// <summary>

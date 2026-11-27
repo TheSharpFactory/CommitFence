@@ -532,7 +532,7 @@ public sealed class ScreenshotTests
         host.Save(folder, $"settings-refused-{theme}-1440.png");
 
         shell.SettingsService.SaveFailure = null;
-        settings.EffectEditors[1].Choose(Severity.Block);
+        settings.RetryStrictnessCommand.Execute(null);
         await settings.ChoiceSettledAsync();
         foreach(var width in new List<int> { 1440, 900 })
         {

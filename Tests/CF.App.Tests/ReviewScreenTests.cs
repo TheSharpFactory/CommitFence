@@ -148,8 +148,10 @@ public sealed class ReviewScreenTests
         {
             Assert.Equal(VerdictKind.AllowedClean, model.Verdict.Kind);
             Assert.Empty(shown);
-            Assert.Equal(new[] { "src/a.cs", "src/b.cs", "src/c.cs" }, model.CleanPushFiles);
-            Assert.False(model.HasPanel);
+            Assert.Equal(new[] { "src/a.cs", "src/b.cs", "src/c.cs" }, model.PanelFiles.Select(file => file.Path));
+            Assert.All(model.PanelFiles, file => Assert.True(file.IsClean));
+            Assert.True(model.HasCleanPush);
+            Assert.Equal("3 in this push, none with findings", model.PanelHead);
         }
         else
         {
@@ -439,7 +441,7 @@ public sealed class ReviewScreenTests
 
         model.SelectedChoice = model.Choices[0];
         Assert.Equal(VerdictKind.AllowedClean, model.Verdict.Kind);
-        Assert.Equal(new[] { "c.cs" }, model.CleanPushFiles);
+        Assert.Equal(new[] { "c.cs" }, model.PanelFiles.Select(file => file.Path));
         model.SelectedChoice = model.Choices[2];
 
         Assert.Equal(VerdictKind.FolderFindings, model.Verdict.Kind);
@@ -571,26 +573,36 @@ public sealed class ReviewScreenTests
     }
 
     [Theory]
-    [InlineData(0, "the push")]
-    [InlineData(1, "the staged changes")]
-    [InlineData(2, "the folder")]
-    public async Task DisclosureCountsOnlyFullyReviewedFilesAndNamesTheScope(int choice, string scope)
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task DisclosureCountsOnlyFullyReviewedFilesAndFiltersTheOnesItHolds(int choice)
     {
         using var host = new ReviewHost();
         var model = host.Model;
         model.SelectedChoice = model.Choices[choice];
-        var paths = Enumerable.Range(1, 21).Select(index => $"src/File{index:D2}.cs").ToList();
+        var paths = Enumerable.Range(1, 21).Select(index => $"src/{(index % 2 == 0 ? "Billing" : "Orders")}/File{index:D2}.cs").Order(StringComparer.Ordinal).ToList();
         var coverage = paths.AsEnumerable().Reverse().Select(Samples.Reviewed).ToList();
         host.Review.Result = _ => Samples.Result(ReviewOutcome.Clean, coverage: coverage);
         await host.RunAsync();
 
-        Assert.Equal(paths.Take(20), model.CleanPushFiles);
-        Assert.Equal("1 more file, clean", model.PageClean?.Name);
-        Assert.Equal(paths[^1], Assert.Single(model.PageClean!.Rows).Path);
+        Assert.Empty(model.PanelFiles);
+        Assert.Equal("21 files, all clean", model.PanelClean?.Name);
+        Assert.Equal("No findings in the reviewed changes. Every file is in the Files panel.", model.CleanPushLine);
+        Assert.Equal("All 21 clean files are listed.", model.PanelClean!.ClosingText);
+
+        model.PanelClean.FilterText = "billing/file1";
+        var matching = paths.Where(path => path.Contains("Billing/File1", StringComparison.Ordinal)).ToList();
+        Assert.Equal(matching, model.PanelClean.VisibleRows.Select(row => row.Path));
+        Assert.Equal($"{matching.Count} of 21", model.PanelClean.FilterCountText);
+        Assert.Equal($"{matching.Count} of 21 clean files match.", model.PanelClean.ClosingText);
+        Assert.True(model.PanelClean.FilterShown);
+        model.PanelClean.FilterText = "nothing";
+        Assert.Equal("No file matches “nothing”.", model.PanelClean.ClosingText);
 
         coverage.RemoveAt(0);
         await host.RunAsync();
-        Assert.Null(model.PageClean);
+        Assert.Equal("20 files, all clean", model.PanelClean?.Name);
 
         coverage.Add(Samples.Reviewed(paths[^1]));
         coverage.Add(Samples.NotReviewed(paths[^1], "some lines could not be read"));
@@ -599,11 +611,12 @@ public sealed class ReviewScreenTests
         host.Review.Result = _ => Samples.Result(ReviewOutcome.Incomplete, findings, coverage);
         await host.RunAsync();
 
-        Assert.Null(model.PageClean);
+        Assert.False(model.HasCleanPush);
         var disclosure = Assert.IsType<CleanFilesViewModel>(model.PanelClean);
         Assert.Equal("19 more files, all clean", disclosure.Name);
         Assert.Equal(paths.Skip(1).Take(19), disclosure.Rows.Select(row => row.Path));
-        Assert.Equal($"All 22 files of {scope} are listed: 3 above, 19 here.", disclosure.Summary.Text);
+        Assert.Equal("All 19 clean files are listed.", disclosure.ClosingText);
+        Assert.Equal(paths[0], choice == 2 ? model.FileGroups[0].Path : model.PanelFiles[0].Path);
         Assert.Equal(paths[^1], model.PanelFiles.Single(row => row.NotReviewedReason == "some lines could not be read").Path);
         Assert.True(model.PanelFiles.Single(row => row.Path == "src/Skipped.cs").IsNotReviewed);
     }
@@ -636,7 +649,7 @@ public sealed class ReviewScreenTests
         Assert.False(other.IsClean);
         Assert.False(other.IsNotReviewed);
         Assert.Equal("12 in this folder, 1 with findings of TEAM001", model.PanelHead);
-        Assert.Equal("All 12 files of the folder are listed: 2 above, 10 here.", model.PanelClean.Summary.Text);
+        Assert.Equal("All 10 clean files are listed.", model.PanelClean.ClosingText);
 
         model.ClearRuleCommand.Execute(null);
 
@@ -689,6 +702,10 @@ public sealed class ReviewScreenTests
         Assert.True(model.PanelClean!.IsExpanded);
         Assert.Equal(ExpandCollapseState.Expanded, automation.ExpandCollapseState);
 
+        window.Pump();
+        Assert.True(model.PanelClean.FilterShown);
+        window.Press(PhysicalKey.Tab);
+        Assert.Equal("Filter", Assert.IsType<TextBox>(window.Window.FocusManager?.GetFocusedElement()).Name);
         window.Press(PhysicalKey.Tab);
         var scroller = Assert.IsType<ScrollViewer>(window.Window.FocusManager?.GetFocusedElement());
         Assert.Equal("CleanScroller", scroller.Name);

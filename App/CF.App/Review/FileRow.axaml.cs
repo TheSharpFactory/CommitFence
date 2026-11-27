@@ -2,9 +2,9 @@ using Avalonia.Controls;
 
 namespace CF.App.Review;
 
-internal sealed partial class CleanFileRow : UserControl
+internal sealed partial class FileRow : UserControl
 {
-    public CleanFileRow()
+    public FileRow()
     {
         InitializeComponent();
     }

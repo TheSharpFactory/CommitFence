@@ -25,9 +25,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
 {
     private const int _startOpenUpTo = 20;
     private const int _cleanFilesNamed = 8;
+    private const string _cleanLine = "No findings in the reviewed changes. Every file is in the Files panel.";
     private const int _recentFolders = 5;
     private const int _reasonsFirst = 5;
-    private const int _cleanPushFilesListed = 20;
     private const double _secondsWithDecimal = 10;
     private const int _shortCommit = 7;
     private const string _stagedNothingBlocks = "No blocking findings in the staged changes";
@@ -124,17 +124,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial string ReasonsLine { get; set; } = string.Empty;
 
     /// <summary>
-    /// The files of a clean push, by path, as the main column lists them (there is no panel for a push with nothing in it).
+    /// The one line a review with no findings says in the main column; the files themselves are in the panel.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCleanPush))]
-    public partial IReadOnlyList<string> CleanPushFiles { get; set; } = new List<string>();
-
-    [ObservableProperty]
     public partial string CleanPushLine { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial CleanFilesViewModel? PageClean { get; set; }
 
     /// <summary>
     /// What a push would meet in numbers: the rules that are on, as the filter of Rules counts them. Not set while the rules are not read.
@@ -437,7 +431,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return CleanPushFiles.Count > 0;
+            return CleanPushLine.Length > 0;
         }
     }
 
@@ -1093,9 +1087,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             Reasons = Reasons,
             ReasonsLine = ReasonsLine,
             AllReasonsShown = AllReasonsShown,
-            CleanPushFiles = CleanPushFiles,
-            CleanPushLine = CleanPushLine,
-            PageClean = PageClean
+            CleanPushLine = CleanPushLine
         };
     }
 
@@ -1126,7 +1118,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _resultLabel = state.ResultLabel;
         _startsOpen = state.StartsOpen;
         SetReasons(state.Reasons, state.ReasonsLine, state.AllReasonsShown);
-        SetCleanPush(state.CleanPushFiles, state.CleanPushLine, state.PageClean);
+        CleanPushLine = state.CleanPushLine;
         OnPropertyChanged(nameof(CanCopyAll));
     }
 
@@ -1156,7 +1148,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _resultTarget = string.Empty;
         _resultLabel = string.Empty;
         SetReasons(new List<ReasonViewModel>(), string.Empty, false);
-        SetCleanPush([], string.Empty, null);
+        CleanPushLine = string.Empty;
         OnPropertyChanged(nameof(CanCopyAll));
     }
 
@@ -1169,13 +1161,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         OnPropertyChanged(nameof(ReasonsShown));
         OnPropertyChanged(nameof(CanShowAllReasons));
         OnPropertyChanged(nameof(ShowAllReasonsText));
-    }
-
-    private void SetCleanPush(IReadOnlyList<string> files, string line, CleanFilesViewModel? more)
-    {
-        CleanPushFiles = files;
-        CleanPushLine = line;
-        PageClean = more;
     }
 
     /// <summary>
@@ -1501,17 +1486,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var paths = FilePaths(result);
         var files = PanelRows(result, paths, groups);
 
-        if(result.Outcome == ReviewOutcome.Clean && files.All(file => file.IsClean))
-        {
-            BuildCleanPage(paths, kind);
-            return;
-        }
-
-        SetCleanPush([], string.Empty, null);
+        var allClean = result.Outcome == ReviewOutcome.Clean && files.All(file => file.IsClean);
+        CleanPushLine = allClean && files.Count > 0 ? _cleanLine : string.Empty;
         var clean = files.Where(file => file.IsClean).Select(file => file.Path).ToList();
         var collapse = clean.Count > _cleanFilesNamed;
         SetPanelRows(files, paths.Count, groups, kind, collapse);
-        PanelClean = collapse ? new CleanFilesViewModel(clean, paths.Count, kind, true) : null;
+        PanelClean = collapse ? new CleanFilesViewModel(clean, clean.Count < paths.Count) : null;
     }
 
     /// <summary>
@@ -1526,7 +1506,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// One row per file. A file whose findings all belong to rules the list is not showing keeps its place, marked as such.
+    /// One row per file, the files with findings first in the order the page lists them (most findings first), then the others by
+    /// path. A file whose findings all belong to rules the list is not showing keeps its place, marked as such.
     /// </summary>
     private List<PanelFileViewModel> PanelRows(ReviewResult result, List<string> paths, IReadOnlyList<FileGroupViewModel> groups)
     {
@@ -1534,11 +1515,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var withFindings = result.Findings.Where(finding => finding.File != null).Select(finding => finding.File).ToHashSet(StringComparer.Ordinal);
         var failures = result.Coverage.Where(entry => entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
             .GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
+        var rank = groups.Select((group, index) => (group.Path, index)).Where(entry => entry.Path != _noFileGroup).ToDictionary(entry => entry.Path, entry => entry.index, StringComparer.Ordinal);
         return paths.Select(path =>
         {
             byPath.TryGetValue(path, out var group);
             return new PanelFileViewModel(path, group, ShowFile, failures.GetValueOrDefault(path), group == null && withFindings.Contains(path));
-        }).ToList();
+        }).OrderBy(file => file.Group == null ? int.MaxValue : rank[file.Path]).ToList();
     }
 
     /// <summary>
@@ -1548,13 +1530,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void SetPanelRows(List<PanelFileViewModel> files, int total, IReadOnlyList<FileGroupViewModel> groups, ReviewKind kind, bool collapse)
     {
         PanelFiles = files.Where(file => (!collapse || !file.IsClean) && (kind != ReviewKind.Folder || !file.HasFindings)).ToList();
-        var withFindings = FilesOf(groups);
+        var count = FilesOf(groups);
+        var withFindings = count == 0 ? "none with findings" : $"{count} with findings";
         PanelHead = kind switch
         {
-            ReviewKind.Staged => $"{total} staged, {withFindings} with findings",
-            ReviewKind.Folder when ChosenRule != null => $"{total} in this folder, {withFindings} with findings of {ChosenRule}",
-            ReviewKind.Folder => $"{total} in this folder, {withFindings} with findings",
-            ReviewKind.Push => $"{total} in this push, {withFindings} with findings",
+            ReviewKind.Staged => $"{total} staged, {withFindings}",
+            ReviewKind.Folder when ChosenRule != null => $"{total} in this folder, {count} with findings of {ChosenRule}",
+            ReviewKind.Folder => $"{total} in this folder, {withFindings}",
+            ReviewKind.Push => $"{total} in this push, {withFindings}",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
     }
@@ -1597,22 +1580,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var hasBuild = entries.Any(entry => entry.Kind == CoverageKind.Build);
         var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons") + (hasBuild ? ", the build first" : string.Empty);
         SetReasons(reasons, line, false);
-    }
-
-    /// <summary>
-    /// A clean push has no panel: it names the same files, so the main column lists them, each with its tick.
-    /// </summary>
-
-    private void BuildCleanPage(List<string> files, ReviewKind kind)
-    {
-        var word = kind == ReviewKind.Staged ? "staged" : "reviewed";
-        var line = files.Count == 1 ? $"1 file {word}, without findings" : $"{files.Count} files {word}, none with findings";
-        var more = files.Skip(_cleanPushFilesListed).ToList();
-        SetCleanPush(files.Take(_cleanPushFilesListed).ToList(), files.Count == 0 ? string.Empty : line,
-            more.Count == 0 ? null : new CleanFilesViewModel(more, files.Count, kind, false));
-        PanelFiles = [];
-        PanelClean = null;
-        PanelHead = string.Empty;
     }
 
     private void BuildRuleRows(ReviewResult result, Dictionary<Finding, RuleInfo> rules)
@@ -1684,32 +1651,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
         SyncItems();
     }
 
-    partial void OnPageCleanChanged(CleanFilesViewModel? oldValue, CleanFilesViewModel? newValue)
-    {
-        TrackDisclosure(oldValue, newValue);
-    }
-
-    partial void OnPanelCleanChanged(CleanFilesViewModel? oldValue, CleanFilesViewModel? newValue)
-    {
-        TrackDisclosure(oldValue, newValue);
-    }
-
-    private void TrackDisclosure(CleanFilesViewModel? oldValue, CleanFilesViewModel? newValue)
-    {
-        if(oldValue != null)
-            oldValue.ExpandedChanged -= SyncItems;
-        if(newValue != null)
-            newValue.ExpandedChanged += SyncItems;
-
-        SyncItems();
-    }
-
     private void SyncItems()
     {
         var desired = new List<ReviewListItemViewModel>(FileGroups.Count + 2) { _head };
-        if(PageClean is { IsExpanded: true })
-            desired.AddRange(PageClean.Rows);
-
         foreach(var group in FileGroups)
         {
             desired.Add(group);
@@ -1718,11 +1662,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
 
         desired.Add(_tail);
-        if(IsOnePane && PanelIsListed && PanelClean is { IsExpanded: true })
-        {
-            desired.AddRange(PanelClean.Rows);
-            desired.Add(PanelClean.Summary);
-        }
 
         for(var index = 0; index < desired.Count; index++)
         {

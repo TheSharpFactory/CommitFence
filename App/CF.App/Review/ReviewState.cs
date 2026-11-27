@@ -48,9 +48,5 @@ internal sealed class ReviewState
 
     public required bool AllReasonsShown { get; init; }
 
-    public required IReadOnlyList<string> CleanPushFiles { get; init; }
-
     public required string CleanPushLine { get; init; }
-
-    public required CleanFilesViewModel? PageClean { get; init; }
 }

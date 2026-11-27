@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using CF.Cli.Commands;
 using CF.Cli.Console;
 using CF.Core.Findings;
@@ -98,7 +97,7 @@ public sealed class SarifReportTests
         var setAside = Assert.Single(results, item => item.Suppressions != null);
         var suppression = Assert.Single(setAside.Suppressions!);
         // Only the set-aside result carries the key: the warning has no suppressions key at all, not even null.
-        Assert.Single(Regex.Matches(report.Output, "\"suppressions\"\\s*:"));
+        Assert.Equal(1, report.Output.Split("\"suppressions\"").Length - 1);
         Assert.Equal("inSource", suppression.Kind);
         Assert.Equal("accepted", suppression.Status);
         Assert.Equal("generated code", suppression.Justification);

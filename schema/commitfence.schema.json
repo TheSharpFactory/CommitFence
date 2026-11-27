@@ -1237,6 +1237,14 @@
           "description": "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed. Needs CommitFence 1.0.0.6 or newer.",
           "$ref": "#/$defs/booleanCondition"
         },
+        "folder": {
+          "description": "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root). Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "baseTypes": {
+          "description": "The base class and interfaces as written, separated by a comma and a space, or empty when there is none. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
         "isPartial": {
           "description": "Whether this part of the class is written partial.",
           "$ref": "#/$defs/booleanCondition"
@@ -1292,6 +1300,14 @@
         "typesInFile": {
           "description": "How many top-level classes, records, structs, interfaces, enums and delegates this file declares.",
           "$ref": "#/$defs/integerCondition"
+        },
+        "lines": {
+          "description": "How many lines the file has. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/integerCondition"
+        },
+        "hasTypeNamedLikeFile": {
+          "description": "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
         }
       }
     }

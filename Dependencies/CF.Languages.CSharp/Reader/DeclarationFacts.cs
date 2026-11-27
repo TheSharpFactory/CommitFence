@@ -65,8 +65,30 @@ internal static class DeclarationFacts
         }
     }
 
-    public static bool HasDocumentation(SyntaxNode node)
+    public static bool HasDocumentation(MemberDeclarationSyntax node)
     {
-        return node.GetLeadingTrivia().Any(trivia => trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia));
+        return DocumentationComments(node).Count > 0;
+    }
+
+    /// <summary>
+    /// The documentation comments of a declaration, in the order written. A comment counts where it sits above the first
+    /// attribute and where it sits on the token right after the last attribute list, between the closing bracket and the
+    /// first modifier or keyword.
+    /// </summary>
+    public static IReadOnlyList<SyntaxTrivia> DocumentationComments(MemberDeclarationSyntax node)
+    {
+        var comments = node.GetLeadingTrivia().Where(IsDocumentationComment).ToList();
+        if(node.AttributeLists.Count > 0)
+        {
+            var afterAttributes = node.AttributeLists[node.AttributeLists.Count - 1].GetLastToken().GetNextToken();
+            comments.AddRange(afterAttributes.LeadingTrivia.Where(IsDocumentationComment));
+        }
+
+        return comments;
+    }
+
+    private static bool IsDocumentationComment(SyntaxTrivia trivia)
+    {
+        return trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
     }
 }

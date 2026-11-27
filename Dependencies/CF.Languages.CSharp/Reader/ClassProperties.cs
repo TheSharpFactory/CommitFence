@@ -11,7 +11,7 @@ namespace CF.Languages.CSharp.Reader;
 /// </summary>
 internal static class ClassProperties
 {
-    public static IReadOnlyList<Property> Create(ClassDeclarationSyntax node, SourceLines lines, string fileStem)
+    public static IReadOnlyList<Property> Create(ClassDeclarationSyntax node, SourceLines lines, string filePath)
     {
         return new PropertyList()
             .Syntax(CSharpNames.Name, node.Identifier.ValueText)
@@ -19,7 +19,7 @@ internal static class ClassProperties
             .Syntax(CSharpNames.Modifiers, DeclarationFacts.ModifierText(node.Modifiers))
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(node.Parent as TypeDeclarationSyntax))
             .Syntax(CSharpNames.IsNested, node.Parent is TypeDeclarationSyntax)
-            .Syntax(CSharpNames.IsNamedLikeFile, string.Equals(node.Identifier.ValueText, fileStem, StringComparison.Ordinal))
+            .Syntax(CSharpNames.IsNamedLikeFile, string.Equals(node.Identifier.ValueText, Path.GetFileNameWithoutExtension(filePath), StringComparison.Ordinal))
             .Syntax(CSharpNames.IsPartial, node.Modifiers.Any(SyntaxKind.PartialKeyword))
             .Syntax(CSharpNames.Lines, lines.LineCount(node))
             .Syntax(CSharpNames.FitsOnOneLine, lines.FitsOnOneLine(node))

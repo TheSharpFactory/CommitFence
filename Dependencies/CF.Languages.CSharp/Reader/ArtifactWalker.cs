@@ -1,5 +1,4 @@
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -7,10 +6,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CF.Languages.CSharp.Reader;
 
 /// <summary>
-/// Walks the syntax tree and makes an artifact for the file and for each if statement, method and class. The parent of an
-/// artifact is the nearest artifact around it.
+/// Walks the syntax tree and makes artifacts. The parent of an artifact is the nearest artifact around it. This file holds
+/// what every artifact type shares; each type is visited in a partial file of its own, named ArtifactWalker.&lt;Type&gt;.cs.
 /// </summary>
-internal sealed class ArtifactWalker : CSharpSyntaxWalker
+internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
 {
     private readonly CodeFile _file;
     private readonly SourceLines _lines;
@@ -28,58 +27,36 @@ internal sealed class ArtifactWalker : CSharpSyntaxWalker
         get { return _artifacts; }
     }
 
-    public override void VisitCompilationUnit(CompilationUnitSyntax node)
-    {
-        var span = _lines.SpanBetween(node.FullSpan);
-        var reach = new ArtifactReach(span, [], null) { IsWholeFile = true };
-        var properties = new PropertyList()
-            .Syntax(CSharpNames.Name, Path.GetFileName(_file.Path))
-            .Syntax(CSharpNames.TypesInFile, CountTypes(node.Members))
-            .ToList();
-        _artifacts.Add(new Artifact(CSharpNames.File, _file.Language, _file.Path, span, null, properties, reach));
-        base.VisitCompilationUnit(node);
-    }
+    /// <summary>
+    /// Called once for a file that has preprocessor directives, before its members are visited. Nothing happens until a
+    /// partial file implements it.
+    /// </summary>
+    partial void VisitDirectives(CompilationUnitSyntax node);
 
-    private static int CountTypes(SyntaxList<MemberDeclarationSyntax> members)
-    {
-        var count = 0;
-        foreach(var member in members)
-        {
-            if(member is BaseNamespaceDeclarationSyntax space)
-                count += CountTypes(space.Members);
-            else if(member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
-                count++;
-        }
-
-        return count;
-    }
-
-    public override void VisitIfStatement(IfStatementSyntax node)
-    {
-        Enter(CSharpNames.IfStatement, node, IfStatementProperties.Create(node, _lines), ArtifactReaches.ForIfStatement(node, _lines));
-        base.VisitIfStatement(node);
-        _parents.Pop();
-    }
-
-    public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
-    {
-        Enter(CSharpNames.Method, node, MethodProperties.Create(node, _lines), ArtifactReaches.ForMethod(node, _lines));
-        base.VisitMethodDeclaration(node);
-        _parents.Pop();
-    }
-
-    public override void VisitClassDeclaration(ClassDeclarationSyntax node)
-    {
-        Enter(CSharpNames.Class, node, ClassProperties.Create(node, _lines, Path.GetFileNameWithoutExtension(_file.Path)), ArtifactReaches.ForClass(node, _lines));
-        base.VisitClassDeclaration(node);
-        _parents.Pop();
-    }
-
+    /// <summary>
+    /// Adds an artifact whose parent is the nearest artifact around it, and makes it the parent of what is inside it. The
+    /// caller pops it when it is done with the node.
+    /// </summary>
     private void Enter(string type, SyntaxNode node, IReadOnlyList<Property> properties, ArtifactReach reach)
+    {
+        var artifact = Add(type, properties, reach);
+        _parents.Push(artifact);
+    }
+
+    /// <summary>
+    /// Adds an artifact whose parent is the nearest artifact around it, without making it a parent: for many small
+    /// artifacts inside a method.
+    /// </summary>
+    internal void AddLeaf(string type, SyntaxNode node, IReadOnlyList<Property> properties, ArtifactReach reach)
+    {
+        Add(type, properties, reach);
+    }
+
+    private Artifact Add(string type, IReadOnlyList<Property> properties, ArtifactReach reach)
     {
         var parent = _parents.Count == 0 ? null : _parents.Peek();
         var artifact = new Artifact(type, _file.Language, _file.Path, reach.Own, parent, properties, reach);
         _artifacts.Add(artifact);
-        _parents.Push(artifact);
+        return artifact;
     }
 }

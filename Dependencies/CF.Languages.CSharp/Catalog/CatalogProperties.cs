@@ -1,0 +1,56 @@
+using CF.Core.Code;
+
+namespace CF.Languages.CSharp.Catalog;
+
+/// <summary>
+/// What every artifact type of the C# catalog shares: the rule versions, the allowed values several properties have, and
+/// the helpers that make a property.
+/// </summary>
+internal static class CatalogProperties
+{
+    /// <summary>The version a rule using the file type or one of the properties added with it asks for.</summary>
+    public const string FileRuleVersion = "1.0.0.6";
+
+    /// <summary>The version a rule using any of the types or properties of the team-rules coverage asks for.</summary>
+    public const string CoverageRuleVersion = "1.0.0.8";
+
+    public static string[] NoValues { get; } = Array.Empty<string>();
+
+    public static string[] DeclaredAccesses { get; } = { "public", "internal", "protected", "private", "protected internal", "private protected" };
+
+    public static string[] WrittenAccesses { get; } = { "none", "public", "internal", "protected", "private", "protected internal", "private protected" };
+
+    public static string[] ContainingDeclaredAccesses { get; } = { "none", "public", "internal", "protected", "private", "protected internal", "private protected" };
+
+    public static string[] ContainingTypeKinds { get; } = { "none", "class", "struct", "record", "interface" };
+
+    /// <summary>A property read from the file that rules written for version 1.0.0.6 can ask about, with no fixed values.</summary>
+    public static PropertyDescriptor NewProperty(string name, PropertyValueType type, string description)
+    {
+        return new PropertyDescriptor(name, PropertyKind.Syntax, type, description, NoValues) { RuleVersion = FileRuleVersion };
+    }
+
+    /// <summary>A property read from the file that only a rule for version 1.0.0.8 or later can ask about.</summary>
+    public static PropertyDescriptor CoverageSyntax(string name, PropertyValueType valueType, string description, string[] allowedValues)
+    {
+        return new PropertyDescriptor(name, PropertyKind.Syntax, valueType, description, allowedValues) { RuleVersion = CoverageRuleVersion };
+    }
+
+    /// <summary>A property known from the build that only a rule for version 1.0.0.8 or later can ask about.</summary>
+    public static PropertyDescriptor CoverageMeaning(string name, PropertyValueType valueType, string description, string[] allowedValues)
+    {
+        return new PropertyDescriptor(name, PropertyKind.Meaning, valueType, description, allowedValues) { RuleVersion = CoverageRuleVersion };
+    }
+
+    /// <summary>A property read from the file.</summary>
+    public static PropertyDescriptor Syntax(string name, PropertyValueType valueType, string description, string[] allowedValues)
+    {
+        return new PropertyDescriptor(name, PropertyKind.Syntax, valueType, description, allowedValues);
+    }
+
+    /// <summary>A property known from the build.</summary>
+    public static PropertyDescriptor Meaning(string name, PropertyValueType valueType, string description, string[] allowedValues)
+    {
+        return new PropertyDescriptor(name, PropertyKind.Meaning, valueType, description, allowedValues);
+    }
+}

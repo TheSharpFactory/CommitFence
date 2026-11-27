@@ -173,11 +173,14 @@
     <Style Selector="ListBoxItem.file-rule" x:DataType="local:FileRuleRowViewModel">
       <Setter Property="AutomationProperties.Name" Value="{Binding SpokenName}"/>
     </Style>
+    <Style Selector="ListBoxItem.heading" x:DataType="local:GroupHeadingViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding SpokenName}"/>
+    </Style>
     <Style Selector="local|FilePlacePattern">
       <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
     </Style>
     <Style Selector="Grid.dimmed parts|EffectMark">
-      <Setter Property="Shape" Value="{DynamicResource off}"/>
+      <Setter Property="Shape" Value="{DynamicResource ink-3}"/>
       <Setter Property="Sign" Value="{DynamicResource side}"/>
     </Style>
     <Style Selector="TextBlock.place-where">
@@ -446,6 +449,7 @@
                              IsVisible="{Binding !HasNoMatch}"
                              Padding="8,0,12,12" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Visible"
                              ScrollViewer.AllowAutoHide="False"
                              AutomationProperties.Name="Rules">
             <local:RuleListBox.ItemsPanel>
@@ -697,6 +701,9 @@
                             AutomationProperties.Name="{Binding MorePlacesName}">
                       <TextBlock Classes="line-text" Theme="{StaticResource type-meta-strong}" Text="{Binding MorePlacesText}"/>
                     </Button>
+                    <TextBlock IsVisible="{Binding ElsewhereText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Text="{Binding ElsewhereText}" Theme="{StaticResource type-meta}"
+                               Foreground="{DynamicResource ink-2}" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw"/>
                   </StackPanel>
 
                   <Button Grid.Column="3" Classes="linelink" Classes.ring="{Binding RingOnLine}"
@@ -707,7 +714,7 @@
                     <ToolTip.Tip>
                       <ToolTip>
                         <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink}" TextWrapping="Wrap">
-                          <Run Text="Opens "/><Run FontFamily="{StaticResource code-font}" Text=".editorconfig"/><Run Text=" at this line."/>
+                          <Run FontFamily="{StaticResource code-font}" Text="{Binding LineSection}"/><Run Text="{Binding LineTipEnd}"/>
                         </TextBlock>
                       </ToolTip>
                     </ToolTip.Tip>
@@ -725,7 +732,7 @@
 
           <!-- The heading of the group whose rules are at the top stays in view while they scroll under it, and leaves with
                its last rule. It is drawn over the list, 44 high, on the list column's colour. -->
-          <ContentControl Name="StickyHeading" IsVisible="False" VerticalAlignment="Top" Margin="8,0,12,0" Background="{DynamicResource side}"/>
+          <ContentControl Name="StickyHeading" IsVisible="False" VerticalAlignment="Top" Margin="8,0,24,0" Background="{DynamicResource side}"/>
 
           <!-- The search finds nothing: in place of the rows, 48 from the top, centred. -->
           <StackPanel IsVisible="{Binding HasNoMatch}" Margin="16,48,16,0" Spacing="12" HorizontalAlignment="Center"

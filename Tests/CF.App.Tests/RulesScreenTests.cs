@@ -1,8 +1,11 @@
 using System.Windows.Input;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.VisualTree;
+using CF.App.Parts;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Tests.Support;
@@ -80,6 +83,8 @@ public sealed class RulesScreenTests
         row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, [production, production with { Pattern = "tests/**.cs", Line = 10 }]));
         Assert.Equal(2, row.VisiblePlaces.Count);
         Assert.False(row.Varies);
+        Assert.Equal("not set elsewhere", row.ElsewhereText);
+        Assert.Contains("not set elsewhere", row.SpokenName, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -95,6 +100,7 @@ public sealed class RulesScreenTests
         Assert.False(row.Varies);
         Assert.Equal(2, row.VisiblePlaces.Count);
         Assert.False(row.ShowsLine);
+        Assert.Null(row.ElsewhereText);
         row.MoveRight();
         row.OpenFileCommand.Execute(null);
         row.MoveRight();
@@ -489,14 +495,18 @@ public sealed class RulesScreenTests
         await host.Loaded;
         var model = host.Model;
         var groups = model.Items.OfType<GroupHeadingViewModel>().ToList();
-        Assert.Equal("Custom, 4 rules", groups[0].SpokenName);
+        Assert.Equal("Custom, 4 rules, expanded", groups[0].SpokenName);
         model.SelectedFilter = model.Filters.Single(filter => filter.Filter == RuleFilter.Blocks);
-        Assert.Equal("Custom, 1 of 4 rules shown", groups[0].SpokenName);
-        Assert.Equal(".editorconfig, 1 of 1 rules shown", groups[1].SpokenName);
+        Assert.Equal("Custom, 1 of 4 rules shown, expanded", groups[0].SpokenName);
+        Assert.Equal(".editorconfig, 1 of 1 rules shown, expanded", groups[1].SpokenName);
         model.SearchText = "IDE0055";
         Assert.Equal(0, groups[0].Count);
         Assert.Equal(1, groups[1].Count);
-        Assert.Equal("Custom, 0 of 4 rules shown", groups[0].SpokenName);
+        Assert.Equal("Custom, 0 of 4 rules shown, expanded", groups[0].SpokenName);
+        groups[1].Toggle();
+        Assert.Equal(".editorconfig, 1 of 1 rules shown, collapsed", groups[1].SpokenName);
+        groups[1].Toggle();
+        Assert.Equal(".editorconfig, 1 of 1 rules shown, expanded", groups[1].SpokenName);
     }
 
     [AvaloniaFact]
@@ -553,10 +563,13 @@ public sealed class RulesScreenTests
         model.SaveOpenRule();
         var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!;
         Assert.True(field.IsFocused);
-        var save = window.Find<Button>(button => button.IsEffectivelyVisible
-            && AutomationProperties.GetName(button) == "Save rule, unavailable: A rule needs an ID.")!;
-        Assert.True(save.IsEnabled);
+        var save = window.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Save rule")!;
+        var peer = ControlAutomationPeer.CreatePeerForElement(save);
+        Assert.True(peer.IsEnabled());
+        Assert.Equal("A rule needs an ID. Press Save rule to go there.", peer.GetHelpText());
         Assert.True(save.Focus(NavigationMethod.Tab));
+        window.Pump();
+        Assert.True(save.FindDescendantOfType<FocusRing>()!.IsVisible);
         window.Press(PhysicalKey.Space);
         Assert.True(field.IsFocused);
 

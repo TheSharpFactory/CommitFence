@@ -78,7 +78,7 @@
     <Setter Property="Background" Value="{DynamicResource solid-hover}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource solid-hover}"/>
   </Style>
-  <Style Selector="Button.cf.main:focus-visible /template/ Border#Inner">
+  <Style Selector="Button.cf.main:not(.unavailable):focus-visible /template/ Border#Inner">
     <Setter Property="IsVisible" Value="True"/>
   </Style>
   <Style Selector="Button.cf.main:disabled, Button.cf.main.unavailable">
@@ -86,9 +86,6 @@
     <Setter Property="BorderBrush" Value="{DynamicResource line}"/>
     <Setter Property="Foreground" Value="{DynamicResource ink-3}"/>
     <Setter Property="Cursor" Value="Arrow"/>
-  </Style>
-  <Style Selector="Button.cf.main.unavailable:focus-visible /template/ Border#Inner">
-    <Setter Property="IsVisible" Value="False"/>
   </Style>
   <Style Selector="Button.cf.main.unavailable:pressed /template/ Panel#Root">
     <Setter Property="RenderTransform" Value="scale(1)"/>

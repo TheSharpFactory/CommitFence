@@ -137,18 +137,22 @@ internal static class RuleFieldsPictures
         Assert.True(rename.IsFocused);
 
         host.Window.FocusManager?.Focus(null);
+        var more = host.Find<Button>(button => button.Name == "MoreButton" && button.IsEffectivelyVisible)!;
+        Hover(host, more);
         page.OpenMoreCommand.Execute(null);
         host.Pump();
         var duplicate = host.Find<Button>(button => button.Name == "DuplicateEntry" && button.IsEffectivelyVisible)!;
         var removeEntry = host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible)!;
-        Hover(host, removeEntry);
-        ((IPseudoClasses)removeEntry.Classes).Set(":pointerover", true);
+        Assert.False(duplicate.IsPointerOver);
+        Assert.False(removeEntry.IsPointerOver);
         host.Save(folder, "rules-menu-dark-1440.png");
         page.IsMoreOpen = false;
         host.Pump();
-        var more = host.Find<Button>(button => button.Name == "MoreButton" && button.IsEffectivelyVisible)!;
         Assert.True(more.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
+        Assert.False(duplicate.IsFocused);
+        Assert.False(removeEntry.IsFocused);
+        host.Press(PhysicalKey.ArrowDown);
         Assert.True(duplicate.IsFocused);
         host.Press(PhysicalKey.ArrowDown);
         Assert.True(host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible)!.IsFocused);
@@ -162,8 +166,8 @@ internal static class RuleFieldsPictures
         var listScroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
         listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
         host.Pump();
-        var line = host.Find<Button>(button => button.Classes.Contains("linelink") && button.IsEffectivelyVisible
-            && button.DataContext is FileRuleRowViewModel { Id: "CA1000" })!;
+        var line = host.Find<Button>(button => button.Name == "PlaceLine" && button.IsEffectivelyVisible
+            && button.DataContext is FileRowPlace { IsEverywhereElse: true, LineText: "line 14" })!;
         ToolTip.SetShowDelay(line, 0);
         Hover(host, line);
         Assert.True(ToolTip.GetIsOpen(line));

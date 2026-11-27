@@ -95,7 +95,7 @@ internal sealed partial class RulePageViewModel
     public string? SuggestedId { get { return IsDraft ? _changes.SuggestedRuleId(Id) : null; } }
     public string? IdFixLabel { get { return SuggestedId is { } id ? $"Use {id}" : null; } }
     public string? IdFixDescription { get { return IsDraft ? _changes.TakenRule(Id)?.Title : null; } }
-    public string SaveButtonName { get { return SaveBlocker is { } blocker ? $"Save rule, unavailable: {blocker}" : "Save rule"; } }
+    public string? SaveButtonHelp { get { return SaveBlocker is { } blocker ? $"{blocker} Press Save rule to go there." : null; } }
 
     public event Action<string>? IdFixed;
 
@@ -279,7 +279,7 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(IdLine));
         OnPropertyChanged(nameof(IdFixLabel));
         OnPropertyChanged(nameof(IdFixDescription));
-        OnPropertyChanged(nameof(SaveButtonName));
+        OnPropertyChanged(nameof(SaveButtonHelp));
         OnPropertyChanged(nameof(IdStatus));
         OnPropertyChanged(nameof(HasOpenDraft));
         OnPropertyChanged(nameof(HasPendingEdit));

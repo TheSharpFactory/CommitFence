@@ -267,8 +267,7 @@ internal sealed partial class RulePageView : UserControl
 
     private void OnMoreOpened(object? sender, EventArgs e)
     {
-        if(MoreButton.Classes.Contains(":focus-visible"))
-            DuplicateEntry.Focus(NavigationMethod.Directional);
+        RuleMenu.Focus(NavigationMethod.Directional);
     }
 
     private void OnRuleMenuKey(object? sender, KeyEventArgs e)
@@ -276,6 +275,8 @@ internal sealed partial class RulePageView : UserControl
         switch(e.Key)
         {
             case Key.Up:
+                (RemoveEntry.IsFocused ? DuplicateEntry : RemoveEntry).Focus(NavigationMethod.Directional);
+                break;
             case Key.Down:
                 (DuplicateEntry.IsFocused ? RemoveEntry : DuplicateEntry).Focus(NavigationMethod.Directional);
                 break;

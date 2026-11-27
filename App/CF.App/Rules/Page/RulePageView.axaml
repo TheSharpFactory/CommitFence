@@ -134,7 +134,7 @@
         </Border>
         <TextBlock Name="IdText" IsVisible="{Binding IsSaved}" Theme="{StaticResource code-strong}" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding Id}"/>
-        <Panel Name="IdField" Classes="id-field" IsVisible="{Binding IsDraft}" MinWidth="148" MaxWidth="240" Height="36">
+        <Panel Name="IdField" Classes="id-field" IsVisible="{Binding IsDraft}" Width="220" Height="36">
           <Border Classes="id-outline" Classes.refused="{Binding HasIdProblem}" CornerRadius="10" Background="{DynamicResource page}">
             <TextBox Name="IdBox" Classes="bare rule-id" Height="32" VerticalAlignment="Center" Cursor="IBeam"
                      FontFamily="{StaticResource code-font}" FontSize="13" FontWeight="SemiBold"
@@ -184,11 +184,11 @@
                 AutomationProperties.Name="Discard">
           <TextBlock Theme="{StaticResource type-body-strong}" HorizontalAlignment="Center" Text="Discard"/>
         </Button>
-        <parts:SaveRuleButton Classes="cf main" Classes.unavailable="{Binding !CanSave}" Unavailable="{Binding !CanSave}"
-                              Width="104" IsVisible="{Binding IsUnsaved}" Command="{Binding AttemptSaveCommand}"
-                              AutomationProperties.Name="{Binding SaveButtonName}">
+        <Button Classes="cf main" Classes.unavailable="{Binding !CanSave}"
+                Width="104" IsVisible="{Binding IsUnsaved}" Command="{Binding AttemptSaveCommand}"
+                AutomationProperties.Name="Save rule" AutomationProperties.HelpText="{Binding SaveButtonHelp}">
           <TextBlock Theme="{StaticResource type-body-strong}" HorizontalAlignment="Center" Text="Save rule"/>
-        </parts:SaveRuleButton>
+        </Button>
 
         <Panel>
           <Button Name="MoreButton" Classes="cf quiet rule-more" Classes.open="{Binding IsMoreOpen}" Width="36" Padding="0" IsEnabled="{Binding IsSaved}" Command="{Binding OpenMoreCommand}"
@@ -200,7 +200,7 @@
                  Placement="BottomEdgeAlignedRight" VerticalOffset="6" IsLightDismissEnabled="True"
                  ShouldUseOverlayLayer="True" PlacementConstraintAdjustment="SlideX, FlipY">
             <Border Classes="picker" Width="264">
-              <StackPanel KeyDown="OnRuleMenuKey">
+              <StackPanel Name="RuleMenu" Focusable="True" IsTabStop="False" KeyDown="OnRuleMenuKey">
               <Button Name="DuplicateEntry" Focusable="True" Classes="pick rule-menu-entry" Height="52" Padding="10,8"
                       Command="{Binding DuplicateRuleCommand}" AutomationProperties.Name="Duplicate rule. A copy, with an ID you choose.">
                 <StackPanel Orientation="Horizontal" Spacing="8">

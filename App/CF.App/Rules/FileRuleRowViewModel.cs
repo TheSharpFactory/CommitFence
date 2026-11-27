@@ -22,6 +22,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public bool HasDetails { get { return IsScopedOnly || HasPlaces; } }
     public bool Varies { get; private set; }
     public bool HasPlaces { get { return _places.Count > 1; } }
+    public string? ElsewhereText { get { return HasPlaces && !Varies && Rule.Main == null ? "not set elsewhere" : null; } }
     public IReadOnlyList<FileRowPlace> VisiblePlaces { get; private set; } = [];
     private List<FileRowPlace> _places = [];
     private int _placeFocus = -1;
@@ -199,6 +200,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         }
     }
 
+    public string LineSection { get { return $"[{_displayed?.Pattern}]"; } }
+    public string LineTipEnd { get { return $" sets it to {_displayed?.Setting}. Opens the file at this line."; } }
+
     public string LineSpokenName
     {
         get
@@ -292,7 +296,8 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
                 var matching = string.Join("; ", _places.Where(place => !place.IsDimmed).Select(place => place.SpokenName));
                 var others = string.Join("; ", _places.Where(place => place.IsDimmed).Select(place => place.SpokenName));
                 var effect = IsOffInFile ? "Off" : ShowsStateWord ? StateWord : EffectWord;
-                return $"{label}. {effect}. {matching}." + (others.Length == 0 ? "" : $" Also: {others}.");
+                return $"{label}. {effect}. {matching}." + (others.Length == 0 ? "" : $" Also: {others}.")
+                    + (ElsewhereText is { } elsewhere ? $" {elsewhere}." : "");
             }
 
             if(IsScopedOnly)

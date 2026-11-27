@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CF.App.Rules;
 
 namespace CF.App.Shell;
 
@@ -107,18 +108,12 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         var limit = window.ClientSize;
         if(GetLineLink(target))
         {
-            if(LineTipRoom(target, gap) >= 160)
-            {
-                placement.Anchor = PopupAnchor.TopLeft;
-                placement.Gravity = PopupGravity.BottomLeft;
-                placement.Offset = new Point(-gap, 0);
-            }
-            else
-            {
-                placement.Anchor = PopupAnchor.TopRight;
-                placement.Gravity = PopupGravity.TopLeft;
-                placement.Offset = new Point(0, -gap);
-            }
+            var area = LineTipArea(target, gap);
+            placement.Anchor = PopupAnchor.TopLeft;
+            placement.Gravity = PopupGravity.BottomLeft;
+            placement.Offset = new Point(area.Right, Math.Clamp(0, area.Top, Math.Max(area.Top, area.Bottom - size.Height)));
+            placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.None;
+            return;
         }
         else
         {
@@ -137,10 +132,32 @@ internal sealed class ToolTipBehavior : AvaloniaObject
             return;
 
         var gap = GetRowFocus(target) || target.IsKeyboardFocusWithin ? 12 : 8;
-        var room = LineTipRoom(target, gap);
+        var area = LineTipArea(target, gap);
+        if(area.Width < 1 || area.Height < 1)
+        {
+            args.Cancel = true;
+            return;
+        }
+
+        var room = LineTipRoom(target, -area.Right);
+        tip.MaxWidth = Math.Min(area.Width, room >= 160 ? Math.Min(room, 280) : 280);
+        tip.MaxHeight = area.Height;
+    }
+
+    private static Rect LineTipArea(Control target, double gap)
+    {
         var viewport = target.FindAncestorOfType<ScrollContentPresenter>();
-        var right = viewport == null ? null : target.TranslatePoint(new Point(target.Bounds.Width, 0), viewport);
-        tip.MaxWidth = Math.Min(280, room >= 160 ? room : Math.Max(1, (right?.X ?? 288) - 8));
+        if(viewport == null || target.TranslatePoint(default, viewport) is not { } origin)
+            return default;
+
+        // Keep the entire link column clear, including links wider than the one being hovered.
+        var row = target.FindAncestorOfType<Grid>()!;
+        var linkColumn = row.ColumnDefinitions[Grid.GetColumn(target)].ActualWidth;
+        var columnLeft = origin.X + target.Bounds.Width + target.Margin.Right - linkColumn;
+        var right = Math.Min(origin.X - gap, columnLeft);
+        var rules = target.FindAncestorOfType<RulesView>()!;
+        var (top, bottom) = rules.LineTipVerticalBounds(viewport, origin.Y, viewport.Bounds.Height);
+        return new Rect(8 - origin.X, top - origin.Y, Math.Max(0, right - 8), Math.Max(0, bottom - top));
     }
 
     private static double LineTipRoom(Control target, double gap)
@@ -156,8 +173,8 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         if(row == null)
             return 0;
 
-        var title = row.Children.First(child => Grid.GetColumn(child) == 1);
-        var rightOfTitle = title.TranslatePoint(new Point(title.Bounds.Width, 0), target)?.X ?? 0;
+        var title = row.Children.OfType<TextBlock>().First(child => Grid.GetColumn(child) == 1);
+        var rightOfTitle = title.TranslatePoint(new Point(title.TextLayout.Width, 0), target)?.X ?? 0;
         return -rightOfTitle - gap - 8;
     }
 

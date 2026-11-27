@@ -148,7 +148,7 @@ public sealed class ReviewScreenTests
         {
             Assert.Equal(VerdictKind.AllowedClean, model.Verdict.Kind);
             Assert.Empty(shown);
-            Assert.Equal(new[] { "src/a.cs", "src/b.cs", "src/c.cs" }, model.PanelFiles.Select(file => file.Path));
+            Assert.Equal(model.PanelFiles.Select(file => file.Path), ["src/a.cs", "src/b.cs", "src/c.cs"], StringComparer.Ordinal);
             Assert.All(model.PanelFiles, file => Assert.True(file.IsClean));
             Assert.True(model.HasCleanPush);
             Assert.Equal("3 in this push, none with findings", model.PanelHead);
@@ -441,7 +441,7 @@ public sealed class ReviewScreenTests
 
         model.SelectedChoice = model.Choices[0];
         Assert.Equal(VerdictKind.AllowedClean, model.Verdict.Kind);
-        Assert.Equal(new[] { "c.cs" }, model.PanelFiles.Select(file => file.Path));
+        Assert.Equal("c.cs", Assert.Single(model.PanelFiles).Path);
         model.SelectedChoice = model.Choices[2];
 
         Assert.Equal(VerdictKind.FolderFindings, model.Verdict.Kind);

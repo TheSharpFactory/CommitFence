@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace CF.App.Shell;
 
@@ -12,12 +14,20 @@ namespace CF.App.Shell;
 internal sealed class ToolTipBehavior : AvaloniaObject
 {
     public static readonly AttachedProperty<bool> RowFocusProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, bool>("RowFocus");
-    public static readonly AttachedProperty<bool> ToRightProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, bool>("ToRight");
+    public static readonly AttachedProperty<bool> LineLinkProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, bool>("LineLink");
+    public static readonly AttachedProperty<Control?> LineWordsProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, Control?>("LineWords");
 
     private static readonly ConditionalWeakTable<TopLevel, TipState> _windows = new ConditionalWeakTable<TopLevel, TipState>();
 
     static ToolTipBehavior()
     {
+        LineLinkProperty.Changed.AddClassHandler<Control>((control, change) =>
+        {
+            if(change.NewValue is true)
+                ToolTip.AddToolTipOpeningHandler(control, FitLineTip);
+            else
+                ToolTip.RemoveToolTipOpeningHandler(control, FitLineTip);
+        });
         ToolTip.TipProperty.Changed.AddClassHandler<Control>((control, _) =>
         {
             if(ToolTip.GetTip(control) == null)
@@ -65,8 +75,10 @@ internal sealed class ToolTipBehavior : AvaloniaObject
 
     public static bool GetRowFocus(Control control) { return control.GetValue(RowFocusProperty); }
     public static void SetRowFocus(Control control, bool value) { control.SetValue(RowFocusProperty, value); }
-    public static bool GetToRight(Control control) { return control.GetValue(ToRightProperty); }
-    public static void SetToRight(Control control, bool value) { control.SetValue(ToRightProperty, value); }
+    public static bool GetLineLink(Control control) { return control.GetValue(LineLinkProperty); }
+    public static void SetLineLink(Control control, bool value) { control.SetValue(LineLinkProperty, value); }
+    public static Control? GetLineWords(Control control) { return control.GetValue(LineWordsProperty); }
+    public static void SetLineWords(Control control, Control? value) { control.SetValue(LineWordsProperty, value); }
 
     private static void StartFocus(Control control)
     {
@@ -93,18 +105,20 @@ internal sealed class ToolTipBehavior : AvaloniaObject
             return;
 
         var limit = window.ClientSize;
-        var right = GetToRight(target);
-        if(right && bounds.Right + gap + size.Width <= limit.Width - 8)
+        if(GetLineLink(target))
         {
-            placement.Anchor = PopupAnchor.Right;
-            placement.Gravity = PopupGravity.Right;
-            placement.Offset = new Point(gap, Fit(bounds.Center.Y - size.Height / 2, size.Height, limit.Height));
-        }
-        else if(right && bounds.X - gap - size.Width >= 8)
-        {
-            placement.Anchor = PopupAnchor.Left;
-            placement.Gravity = PopupGravity.Left;
-            placement.Offset = new Point(-gap, Fit(bounds.Center.Y - size.Height / 2, size.Height, limit.Height));
+            if(LineTipRoom(target, gap) >= 160)
+            {
+                placement.Anchor = PopupAnchor.TopLeft;
+                placement.Gravity = PopupGravity.BottomLeft;
+                placement.Offset = new Point(-gap, 0);
+            }
+            else
+            {
+                placement.Anchor = PopupAnchor.TopRight;
+                placement.Gravity = PopupGravity.TopLeft;
+                placement.Offset = new Point(0, -gap);
+            }
         }
         else
         {
@@ -115,6 +129,36 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         }
 
         placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.SlideX | PopupPositionerConstraintAdjustment.SlideY;
+    }
+
+    private static void FitLineTip(object? sender, CancelRoutedEventArgs args)
+    {
+        if(sender is not Control target || ToolTip.GetTip(target) is not ToolTip tip)
+            return;
+
+        var gap = GetRowFocus(target) || target.IsKeyboardFocusWithin ? 12 : 8;
+        var room = LineTipRoom(target, gap);
+        var viewport = target.FindAncestorOfType<ScrollContentPresenter>();
+        var right = viewport == null ? null : target.TranslatePoint(new Point(target.Bounds.Width, 0), viewport);
+        tip.MaxWidth = Math.Min(280, room >= 160 ? room : Math.Max(1, (right?.X ?? 288) - 8));
+    }
+
+    private static double LineTipRoom(Control target, double gap)
+    {
+        if(GetLineWords(target) is Grid words)
+        {
+            var right = words.Children.Where(child => child.IsVisible)
+                .Max(child => child.TranslatePoint(new Point(child.Bounds.Width, 0), target)?.X ?? 0);
+            return -right - gap - 8;
+        }
+
+        var row = target.FindAncestorOfType<Grid>();
+        if(row == null)
+            return 0;
+
+        var title = row.Children.First(child => Grid.GetColumn(child) == 1);
+        var rightOfTitle = title.TranslatePoint(new Point(title.Bounds.Width, 0), target)?.X ?? 0;
+        return -rightOfTitle - gap - 8;
     }
 
     private static double Fit(double start, double length, double limit)

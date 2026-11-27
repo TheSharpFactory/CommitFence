@@ -317,7 +317,7 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="review:FolderPickerEntryViewModel" x:DataType="review:FolderPickerEntryViewModel">
                       <StackPanel>
-                        <Border IsVisible="{Binding StartsDialogs}" BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0" Margin="0,4,0,4"/>
+                        <Separator Classes="menu-divider" IsVisible="{Binding StartsDialogs}"/>
                         <Button Classes="pickerentry" Command="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext).PickEntryCommand}"
                                 CommandParameter="{Binding}" AutomationProperties.Name="{Binding SpokenName}">
                           <Grid ColumnDefinitions="*,Auto,20" ColumnSpacing="8">

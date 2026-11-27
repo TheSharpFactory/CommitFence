@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Rules.Page;
@@ -88,11 +89,12 @@ internal static class RuleFieldsPictures
         await SaveReviewAsync(folder, theme);
     }
 
-    public static async Task SaveRulesDesignAsync(string folder)
+    public static async Task SaveRound67RulesAsync(string folder)
     {
         var formatting = RulesHost.ScopedRule();
         var exceptions = formatting.Exceptions;
         var method = RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning");
+        var configureAwait = RulesHost.FileRule("CA2007", "Consider calling ConfigureAwait", FileRuleState.On, Severity.Warn, 9, "warning");
         var fileRules = new List<FileRule>
         {
             new FileRule(formatting.Id, formatting.Title, formatting.File, formatting.Language, formatting.Main,
@@ -102,7 +104,9 @@ internal static class RuleFieldsPictures
             RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
             new FileRule(method.Id, method.Title, method.File, method.Language, method.Main,
                 [new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, [], _ => true)]),
-            RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "silent")
+            new FileRule(configureAwait.Id, configureAwait.Title, configureAwait.File, configureAwait.Language, configureAwait.Main,
+                [new FileRulePlace("src/Payments/**", "warning", FileRuleState.On, Severity.Warn, 26, [], _ => true)]),
+            RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "none")
         };
         using var shell = new ShellHost(_rulesDesign, fileRules);
         shell.Languages.Tracked = _payments;
@@ -122,12 +126,12 @@ internal static class RuleFieldsPictures
         page.SaveCommand.Execute(null);
         host.Pump();
 
+        host.Save(folder, "rules-idsaved-dark-1440.png");
         var rename = host.Find<Button>(button => button.Classes.Contains("rename") && button.IsEffectivelyVisible)!;
         ToolTip.SetShowDelay(rename, 0);
         rename.Focus(NavigationMethod.Tab);
         host.Pump();
         Assert.True(ToolTip.GetIsOpen(rename));
-        host.Save(folder, "rules-idsaved-dark-1440.png");
         host.Press(PhysicalKey.Escape);
         Assert.False(ToolTip.GetIsOpen(rename));
         Assert.True(rename.IsFocused);
@@ -136,8 +140,9 @@ internal static class RuleFieldsPictures
         page.OpenMoreCommand.Execute(null);
         host.Pump();
         var duplicate = host.Find<Button>(button => button.Name == "DuplicateEntry" && button.IsEffectivelyVisible)!;
-        Hover(host, duplicate);
-        ((IPseudoClasses)duplicate.Classes).Set(":pointerover", true);
+        var removeEntry = host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible)!;
+        Hover(host, removeEntry);
+        ((IPseudoClasses)removeEntry.Classes).Set(":pointerover", true);
         host.Save(folder, "rules-menu-dark-1440.png");
         page.IsMoreOpen = false;
         host.Pump();
@@ -152,26 +157,40 @@ internal static class RuleFieldsPictures
         host.Press(PhysicalKey.Escape);
         Assert.True(more.IsFocused);
 
+        host.Window.FocusManager?.Focus(null);
+        var list = host.Find<RuleListBox>(candidate => candidate.IsEffectivelyVisible)!;
+        var listScroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+        listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
+        host.Pump();
         var line = host.Find<Button>(button => button.Classes.Contains("linelink") && button.IsEffectivelyVisible
             && button.DataContext is FileRuleRowViewModel { Id: "CA1000" })!;
         ToolTip.SetShowDelay(line, 0);
         Hover(host, line);
         Assert.True(ToolTip.GetIsOpen(line));
         host.Save(folder, "rules-tipline-dark-1440.png");
+        ToolTip.SetIsOpen(line, false);
+        host.Save(folder, "rules-places-dark-1440.png");
+        var sameEffect = rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == configureAwait.Id);
+        Assert.Equal("Warns", sameEffect.EffectWord);
+        Assert.Equal(2, sameEffect.VisiblePlaces.Count);
         host.Window.MouseMove(default, RawInputModifiers.None);
         host.Pump();
+        host.Save(folder, "rules-sameeffect-dark-1440.png");
 
-        foreach(var filter in rules.Filters)
+        foreach(var filter in rules.Filters.Skip(1))
         {
             rules.SelectedFilter = filter;
+            listScroll.Offset = default;
             host.Pump();
             Assert.Same(page, rules.CurrentPage);
-            var suffix = filter.Filter == RuleFilter.All ? "" : filter.Filter.ToString().ToLowerInvariant();
+            var suffix = filter.Filter.ToString().ToLowerInvariant();
             host.Save(folder, $"rules-places{suffix}-dark-1440.png");
         }
 
         rules.SelectedFilter = rules.Filters[0];
         rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+        host.Pump();
+        listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
         host.Pump();
         var formattingRow = rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == formatting.Id);
         var first = host.Find<Button>(button => button.Name == "PlaceLine" && ReferenceEquals(button.DataContext, formattingRow.VisiblePlaces[0]))!;
@@ -184,6 +203,7 @@ internal static class RuleFieldsPictures
         formattingRow.IsRingVisible = false;
         formattingRow.ResetPart();
 
+        listScroll.Offset = default;
         rules.DuplicateRule(page.Id);
         var draft = rules.CurrentPage!;
         draft.Title = page.Title;
@@ -196,6 +216,7 @@ internal static class RuleFieldsPictures
         host.Window.FocusManager?.Focus(null);
         draft.Id = "";
         host.Save(folder, "rules-idempty-dark-1440.png");
+        host.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab);
         draft.Id = "SEC 004";
         host.Save(folder, "rules-idspace-dark-1440.png");
 
@@ -206,6 +227,8 @@ internal static class RuleFieldsPictures
         path.Open();
         host.Pump();
         path.FieldText = "C:\\invoicing\\src\\Payments";
+        listScroll.Offset = default;
+        host.Pump();
         host.Save(folder, "rules-pathbad-dark-1440.png");
         path.Cancel();
     }

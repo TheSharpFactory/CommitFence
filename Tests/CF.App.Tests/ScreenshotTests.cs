@@ -176,7 +176,7 @@ public sealed class ScreenshotTests
         if(string.IsNullOrWhiteSpace(folder))
             Assert.Skip(_variable + " names no folder.");
 
-        await RuleFieldsPictures.SaveRulesDesignAsync(folder);
+        await RuleFieldsPictures.SaveRound67RulesAsync(folder);
     }
 
     [AvaloniaFact]

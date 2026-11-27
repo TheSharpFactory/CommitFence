@@ -3,8 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Rules.Page;
 
 /// <summary>
-/// What the head of the page says in each of its three states. The head is one row in all of them: the state word, Discard, Save
-/// rule and the menu are always there, and the line under the title is never empty.
+/// What the head of the page says about saving the rule.
 /// </summary>
 internal enum SaveStateKind
 {
@@ -89,26 +88,36 @@ internal sealed partial class RulePageViewModel
     {
         get
         {
-            return IdProblem switch
-            {
-                null => "The ID can be changed until the rule is saved.",
-                "the rule needs an ID." => "A rule needs an ID.",
-                "an ID has no spaces." => "An ID has no spaces.",
-                "an ID has only letters, digits, -, _ and ." => "An ID has only letters, digits, -, _ and .",
-                var problem => problem
-            };
+            return IdProblem ?? "The ID can be changed until the rule is saved.";
         }
     }
 
+    public string? SuggestedId { get { return IsDraft ? _changes.SuggestedRuleId(Id) : null; } }
+    public string? IdFixLabel { get { return SuggestedId is { } id ? $"Use {id}" : null; } }
+    public string? IdFixDescription { get { return IsDraft ? _changes.TakenRule(Id)?.Title : null; } }
+    public string SaveButtonName { get { return SaveBlocker is { } blocker ? $"Save rule, unavailable: {blocker}" : "Save rule"; } }
+
+    public event Action<string>? IdFixed;
+
+    [RelayCommand]
+    private void UseSuggestedId()
+    {
+        if(SuggestedId is not { } id)
+            return;
+
+        Id = id;
+        IdFixed?.Invoke(id);
+    }
+
     /// <summary>
-    /// Why Save is disabled, or null when the draft can be saved.
+    /// Why Save is unavailable, or null when the draft can be saved.
     /// </summary>
     public string? SaveBlocker
     {
         get
         {
             if(IdProblem is { } idProblem)
-                return $"Cannot save: {idProblem}";
+                return idProblem;
 
             var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
             if(draft != null)
@@ -156,7 +165,7 @@ internal sealed partial class RulePageViewModel
 
             var conditions = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).ToList();
             var condition = conditions.FirstOrDefault(candidate => candidate.IsInvalid) ?? conditions.FirstOrDefault(candidate => candidate.IsConflicted);
-            return condition ?? conditions.FirstOrDefault(candidate => !candidate.IsComplete);
+            return condition ?? (HasTitle ? conditions.FirstOrDefault(candidate => !candidate.IsComplete) : null);
         }
     }
 
@@ -202,7 +211,7 @@ internal sealed partial class RulePageViewModel
 
     public string SaveStateSpoken
     {
-        get { return IsUnsavedState ? "Unsaved changes" : SaveStateWord; }
+        get { return IsUnsaved ? "Unsaved changes" : "Saved"; }
     }
 
     /// <summary>
@@ -261,7 +270,6 @@ internal sealed partial class RulePageViewModel
     public void DraftChanged()
     {
         RefreshHead();
-        SaveCommand.NotifyCanExecuteChanged();
     }
 
     private void RefreshHead()
@@ -269,6 +277,9 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(IdProblem));
         OnPropertyChanged(nameof(HasIdProblem));
         OnPropertyChanged(nameof(IdLine));
+        OnPropertyChanged(nameof(IdFixLabel));
+        OnPropertyChanged(nameof(IdFixDescription));
+        OnPropertyChanged(nameof(SaveButtonName));
         OnPropertyChanged(nameof(IdStatus));
         OnPropertyChanged(nameof(HasOpenDraft));
         OnPropertyChanged(nameof(HasPendingEdit));
@@ -288,6 +299,7 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(SaveBlockerText));
         OnPropertyChanged(nameof(SaveTip));
         OnPropertyChanged(nameof(CanSave));
+        SaveCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -327,6 +339,5 @@ internal sealed partial class RulePageViewModel
     partial void OnIsSetupWritingChanged(bool value)
     {
         RefreshHead();
-        SaveCommand.NotifyCanExecuteChanged();
     }
 }

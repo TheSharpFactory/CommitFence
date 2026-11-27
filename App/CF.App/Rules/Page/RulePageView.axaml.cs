@@ -1,5 +1,7 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -117,15 +119,26 @@ internal sealed partial class RulePageView : UserControl
                 TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
 
             FocusId();
+            AnnounceId(_page?.IdLine ?? string.Empty);
             return;
         }
 
-        if(target is PathPieceViewModel { IsOpen: true })
+        if(target is PathPieceViewModel { IsOpen: true } path)
+        {
+            TopLevel.GetTopLevel(this)?.GetVisualDescendants().OfType<TextBox>()
+                .FirstOrDefault(box => box.IsEffectivelyVisible && ReferenceEquals(box.DataContext, path))?.Focus(NavigationMethod.Tab);
             return;
+        }
 
         var stop = target == null ? null : TabStops().FirstOrDefault(candidate => ReferenceEquals(candidate.DataContext, target));
         if(stop != null)
             stop.Focus(NavigationMethod.Tab);
+        else if(_page is { IsComplete: false, HasTitle: true } page)
+        {
+            var button = page.ArtifactIsEmpty ? ArtifactButton
+                : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate => candidate.Classes.Contains("addrequirement"));
+            button?.Focus(NavigationMethod.Tab);
+        }
         else
             FocusTitle();
     }
@@ -203,6 +216,7 @@ internal sealed partial class RulePageView : UserControl
             _page.RenameRequested -= FocusTitle;
             _page.RequireAddFocusRequested -= FocusRequireAdd;
             _page.BlockerFocusRequested -= FocusBlocker;
+            _page.IdFixed -= FocusFixedId;
             _page.RemovalStarting -= KeepNeighbourOf;
             _page.RemovalDone -= FocusNeighbour;
         }
@@ -213,11 +227,28 @@ internal sealed partial class RulePageView : UserControl
             _page.RenameRequested += FocusTitle;
             _page.RequireAddFocusRequested += FocusRequireAdd;
             _page.BlockerFocusRequested += FocusBlocker;
+            _page.IdFixed += FocusFixedId;
             _page.RemovalStarting += KeepNeighbourOf;
             _page.RemovalDone += FocusNeighbour;
         }
 
         Fit();
+    }
+
+    private void FocusFixedId(string id)
+    {
+        IdBox.Focus(NavigationMethod.Tab);
+        IdBox.SelectionStart = id.Length;
+        IdBox.SelectionEnd = id.Length;
+        IdBox.CaretIndex = id.Length;
+        AnnounceId($"ID set to {id}");
+    }
+
+    private void AnnounceId(string message)
+    {
+        AutomationProperties.SetName(IdAnnouncement, message);
+        ControlAutomationPeer.CreatePeerForElement(IdAnnouncement)
+            .RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
     private void FitIdLine()
@@ -350,7 +381,7 @@ internal sealed partial class RulePageView : UserControl
             .Where(stop => stop == editor.TextArea || (stop != editor && !editor.IsVisualAncestorOf(stop)))
             .ToList();
         var head = all.Where(Head.IsVisualAncestorOf).ToList();
-        var first = head.Where(stop => stop == IdBox || stop is Button button && button.Classes.Contains("back")).ToList();
+        var first = head.Where(stop => stop == IdBox || stop == IdFix || stop is Button button && button.Classes.Contains("back")).ToList();
 
         return first.Concat(all.Except(head)).Concat(head.Except(first)).ToList();
     }
@@ -394,6 +425,13 @@ internal sealed partial class RulePageView : UserControl
     {
         if(e.Key == Key.Tab && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0 && MoveAlongTabStops(e))
         {
+            e.Handled = true;
+            return;
+        }
+
+        if(e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Alt && IdBox.IsFocused && _page?.HasIdProblem == true)
+        {
+            _page.UseSuggestedIdCommand.Execute(null);
             e.Handled = true;
             return;
         }

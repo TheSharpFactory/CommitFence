@@ -97,7 +97,6 @@ internal sealed partial class RulePageViewModel : ObservableObject
         _catalog = catalog;
         _changes = changes;
         _id = id;
-        IdPlaceholder = id;
         IsDraft = rule == null;
         _addItem = new AddConditionItem(this);
         _addPathItem = new AddPathItem(this);
@@ -126,8 +125,6 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public event Action? RenameRequested;
 
     private string _id;
-
-    public string IdPlaceholder { get; }
 
     public bool HasTitle { get { return Title.Trim().Length > 0; } }
 
@@ -785,17 +782,26 @@ internal sealed partial class RulePageViewModel : ObservableObject
             RefreshHead();
     }
 
+    [RelayCommand]
+    private void AttemptSave()
+    {
+        if(!IsUnsaved)
+            return;
+
+        if(CanSave)
+            Save();
+        else
+            GoToBlocker();
+    }
+
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
     {
-        if(HasIdProblem)
+        if(!CommitOpenDrafts() || !CanSave)
         {
-            BlockerFocusRequested?.Invoke(this);
+            GoToBlocker();
             return;
         }
-
-        if(!CommitOpenDrafts() || !CanSave)
-            return;
 
         _justSaved = true;
         var message = _baseline == null ? _changes.AddRule(ToDraft(), _copyOf) : _changes.ChangeRule(Id, ToChange());
@@ -1025,6 +1031,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SaveTip));
+        SaveCommand.NotifyCanExecuteChanged();
         RefreshHead();
         OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(InvalidReason));
@@ -1032,7 +1039,6 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(InvalidText));
         OnPropertyChanged(nameof(InvalidSpokenName));
         RefreshReasons();
-        SaveCommand.NotifyCanExecuteChanged();
         TryIt.PathsChanged(PathPatterns);
         TryIt.RuleChanged(Id, RepositoryName);
         TryIt.IsSaved = !IsDraft && !IsDirty;

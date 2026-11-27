@@ -78,7 +78,28 @@ public sealed class RulesScreenTests
         Assert.Equal("CA1822, Mark members as static. Blocks only in src/**.cs; not set elsewhere. Set at line 7.", row.SpokenName);
 
         row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, [production, production with { Pattern = "tests/**.cs", Line = 10 }]));
-        Assert.Equal("Blocks only in 2 places; not set elsewhere", Assert.Single(row.OtherEffects).Spoken);
+        Assert.Equal(2, row.VisiblePlaces.Count);
+        Assert.False(row.Varies);
+    }
+
+    [AvaloniaFact]
+    public void TwoWarningPlacesOpenTheirOwnLines()
+    {
+        var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, [], _ => true);
+        var payments = main with { Pattern = "src/Payments/**", Line = 9 };
+        var opened = new List<int>();
+        var rule = new FileRule("CA2007", "Consider calling ConfigureAwait", ".editorconfig", "C#", main, [payments]);
+        var row = new FileRuleRowViewModel(rule, opened.Add);
+
+        Assert.Equal("Warns", row.EffectWord);
+        Assert.False(row.Varies);
+        Assert.Equal(2, row.VisiblePlaces.Count);
+        Assert.False(row.ShowsLine);
+        row.MoveRight();
+        row.OpenFileCommand.Execute(null);
+        row.MoveRight();
+        row.OpenFileCommand.Execute(null);
+        Assert.Collection(opened, line => Assert.Equal(9, line), line => Assert.Equal(4, line));
     }
 
     [AvaloniaFact]
@@ -113,7 +134,7 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
-    public async Task AFileRowShowsTheSameEffectAndPlacesUnderEveryMatchingFilter()
+    public async Task AFilterDimsNonMatchingPlacesWithoutChangingTheRow()
     {
         var rule = RulesHost.ScopedRule();
         using var host = new RulesHost(fileRules: [rule]);
@@ -131,9 +152,20 @@ public sealed class RulesScreenTests
             model.SelectedFilter = filter;
             Assert.Same(row, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()));
             Assert.Equal("Varies", row.EffectWord);
-            Assert.True(row.MarkIsBlock);
+            Assert.False(row.MarkIsBlock);
             Assert.Same(places, row.VisiblePlaces);
-            Assert.Equal(spoken, row.SpokenName);
+            Assert.Equal(filter.Filter switch
+            {
+                RuleFilter.All => [false, false, false, false],
+                RuleFilter.Blocks => [true, true, true, false],
+                RuleFilter.Warns => [false, true, true, true],
+                RuleFilter.Off => [true, false, false, true],
+                _ => throw new InvalidOperationException()
+            }, row.VisiblePlaces.Select(place => place.IsDimmed));
+            if(filter.Filter == RuleFilter.All)
+                Assert.Equal(spoken, row.SpokenName);
+            else
+                Assert.Contains(" Also: ", row.SpokenName, StringComparison.Ordinal);
         }
     }
 
@@ -382,7 +414,6 @@ public sealed class RulesScreenTests
         var previous = model.SelectedItem;
         var counts = model.Filters.Select(filter => filter.Count).ToArray();
         var custom = model.Items.OfType<GroupHeadingViewModel>().First();
-        var customCount = custom.Count;
         model.NewRule();
         var draft = Assert.IsType<DraftRuleRowViewModel>(model.Items[1]);
         draft.Page.Id = "  SEC-004";
@@ -392,7 +423,7 @@ public sealed class RulesScreenTests
             model.SelectedFilter = filter;
             model.SearchText = "does not match";
             Assert.Same(draft, model.Items[1]);
-            Assert.Equal(customCount, custom.Count);
+            Assert.Equal(0, custom.Count);
             Assert.Equal(counts, model.Filters.Select(segment => segment.Count));
         }
 
@@ -422,7 +453,7 @@ public sealed class RulesScreenTests
         Assert.Empty(page.SaveBlockerText);
         Assert.Null(page.SaveTip);
         Assert.Null(window.Find<TextBlock>(text => text.Name == "IdText" && text.IsEffectivelyVisible));
-        Assert.Contains("TEAM001 is already the ID of", page.IdLine, StringComparison.Ordinal);
+        Assert.Contains("TEAM001 is taken by", page.IdLine, StringComparison.Ordinal);
         Assert.Contains("TEAM001", AutomationProperties.GetHelpText(field), StringComparison.Ordinal);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.True(field.IsFocused);
@@ -430,18 +461,18 @@ public sealed class RulesScreenTests
         page.Id = "";
         Assert.Equal("A rule needs an ID.", page.IdLine);
         page.Id = "SEC 004";
-        Assert.Equal("An ID has no spaces.", page.IdLine);
+        Assert.Equal("An ID uses letters, digits, - and _ only.", page.IdLine);
         page.Id = "SEC/004";
-        Assert.Equal("An ID has only letters, digits, -, _ and .", page.IdLine);
+        Assert.Equal("An ID uses letters, digits, - and _ only.", page.IdLine);
 
-        page.Id = "SEC_004.v2";
+        page.Id = "SEC_004-v2";
         Assert.True(page.SaveCommand.CanExecute(null));
-        host.Service.CopyRule(host.SettingsPath, "TEAM002", "sec_004.v2");
+        host.Service.CopyRule(host.SettingsPath, "TEAM002", "sec_004-v2");
         var before = host.SettingsBytes();
         page.SaveCommand.Execute(null);
 
         Assert.Same(page, model.CurrentPage);
-        Assert.Equal("sec_004.v2 is already the ID of “Copy of Methods are documented”.", page.IdLine);
+        Assert.Equal("sec_004-v2 is taken by “Copy of Methods are documented”.", page.IdLine);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal(before, host.SettingsBytes());
 
@@ -449,6 +480,61 @@ public sealed class RulesScreenTests
         page.SaveCommand.Execute(null);
         Assert.Contains(host.StoredRules(), rule => rule.Id == "SEC-005");
         Assert.False(model.CurrentPage!.IsDraft);
+    }
+
+    [AvaloniaFact]
+    public async Task GroupCountsAndNamesFollowFilterAndSearch()
+    {
+        using var host = new RulesHost(fileRules: [RulesHost.ScopedRule()]);
+        await host.Loaded;
+        var model = host.Model;
+        var groups = model.Items.OfType<GroupHeadingViewModel>().ToList();
+        Assert.Equal("Custom, 4 rules", groups[0].SpokenName);
+        model.SelectedFilter = model.Filters.Single(filter => filter.Filter == RuleFilter.Blocks);
+        Assert.Equal("Custom, 1 of 4 rules shown", groups[0].SpokenName);
+        Assert.Equal(".editorconfig, 1 of 1 rules shown", groups[1].SpokenName);
+        model.SearchText = "IDE0055";
+        Assert.Equal(0, groups[0].Count);
+        Assert.Equal(1, groups[1].Count);
+        Assert.Equal("Custom, 0 of 4 rules shown", groups[0].SpokenName);
+    }
+
+    [AvaloniaFact]
+    public async Task TakenIdCanBeRepairedFromTheFieldOrLink()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        var model = host.Model;
+        using var window = new ViewHost(new RulesView { DataContext = model }, 1440, 900);
+        model.DuplicateRule("TEAM001");
+        window.Pump();
+        var page = model.CurrentPage!;
+        var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!;
+        var fix = window.Find<Button>(button => button.Name == "IdFix" && button.IsEffectivelyVisible);
+        Assert.Null(fix);
+
+        page.Id = "TEAM001";
+        window.Pump();
+        Assert.True(host.Row("TEAM001").HasIdClash);
+        Assert.Equal("Use TEAM005", page.IdFixLabel);
+        Assert.True(field.Focus(NavigationMethod.Tab));
+        window.Press(PhysicalKey.Tab);
+        fix = window.Find<Button>(button => button.Name == "IdFix" && button.IsEffectivelyVisible)!;
+        Assert.True(fix.IsFocused);
+        window.Press(PhysicalKey.Tab, RawInputModifiers.Shift);
+        Assert.True(field.IsFocused);
+        window.Press(PhysicalKey.Enter, RawInputModifiers.Alt);
+        Assert.Equal("TEAM005", page.Id);
+        Assert.False(host.Row("TEAM001").HasIdClash);
+        Assert.True(field.IsFocused);
+        Assert.Equal(page.Id.Length, field.CaretIndex);
+
+        page.Id = "SEC 004";
+        window.Pump();
+        window.Press(PhysicalKey.Tab);
+        window.Press(PhysicalKey.Space);
+        Assert.Equal("SEC-004", page.Id);
+        Assert.True(field.IsFocused);
     }
 
     [AvaloniaFact]
@@ -466,6 +552,12 @@ public sealed class RulesScreenTests
         Assert.True(title.Focus(NavigationMethod.Tab));
         model.SaveOpenRule();
         var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!;
+        Assert.True(field.IsFocused);
+        var save = window.Find<Button>(button => button.IsEffectivelyVisible
+            && AutomationProperties.GetName(button) == "Save rule, unavailable: A rule needs an ID.")!;
+        Assert.True(save.IsEnabled);
+        Assert.True(save.Focus(NavigationMethod.Tab));
+        window.Press(PhysicalKey.Space);
         Assert.True(field.IsFocused);
 
         page.Id = "SEC-004";

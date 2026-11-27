@@ -512,7 +512,56 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public string? NewRuleIdProblem(string id)
     {
-        return RuleId.NewRuleProblem(id, _definitions);
+        if(id.Length == 0)
+            return "A rule needs an ID.";
+
+        if(!id.All(IsIdCharacter))
+            return "An ID uses letters, digits, - and _ only.";
+
+        var taken = TakenRule(id);
+        return taken == null ? null : $"{taken.Id} is taken by “{taken.Title}”.";
+    }
+
+    public RuleDefinition? TakenRule(string id)
+    {
+        return id.Length > 0 && id.All(IsIdCharacter) ? RuleId.FindTaken(id, _definitions) : null;
+    }
+
+    public string? SuggestedRuleId(string id)
+    {
+        if(NewRuleIdProblem(id) == null)
+            return null;
+
+        var cleaned = new string(id.Where(letter => IsIdCharacter(letter) || char.IsWhiteSpace(letter))
+            .Select(letter => char.IsWhiteSpace(letter) ? '-' : letter).ToArray());
+        if(cleaned.Length == 0)
+            return NextId();
+
+        if(TakenRule(cleaned) == null)
+            return cleaned;
+
+        var numberStart = cleaned.Length;
+        while(numberStart > 0 && char.IsAsciiDigit(cleaned[numberStart - 1]))
+            numberStart--;
+
+        var family = cleaned[..numberStart];
+        var digits = cleaned[numberStart..];
+        var number = digits.Length == 0 ? System.Numerics.BigInteger.Zero : System.Numerics.BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+        var width = digits.Length == 0 ? 3 : digits.Length;
+        string next;
+        do
+        {
+            number++;
+            next = family + number.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
+        }
+        while(TakenRule(next) != null);
+
+        return next;
+    }
+
+    private static bool IsIdCharacter(char letter)
+    {
+        return char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_';
     }
 
     /// <inheritdoc />
@@ -555,8 +604,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public void DiscardDraft()
     {
-        _draft = null;
-        _draftRow = null;
+        ReleaseDraft();
         ClearUnfinishedDraftBanner();
         IsDraftOpen = false;
         IsPageOpen = false;
@@ -587,12 +635,39 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             _beforeDraft = OpenItem;
 
         _customHeading.Open();
-        var row = _draftRow?.Page == page ? _draftRow : new DraftRuleRowViewModel(page);
-        _draftRow = row;
+        if(_draftRow?.Page != page)
+        {
+            _draftRow = new DraftRuleRowViewModel(page);
+            page.PropertyChanged += OnDraftPropertyChanged;
+        }
+
+        var row = _draftRow;
         IsDraftOpen = true;
         Rebuild();
         SelectedItem = Items.Contains(row) ? row : null;
         IsPageOpen = true;
+    }
+
+    private void OnDraftPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName == nameof(RulePageViewModel.Id))
+            RefreshIdClash();
+    }
+
+    private void RefreshIdClash()
+    {
+        var taken = _draft == null ? null : TakenRule(_draft.Id);
+        foreach(var row in _rows.Values)
+            row.HasIdClash = row.Id == taken?.Id;
+    }
+
+    private void ReleaseDraft()
+    {
+        if(_draft != null)
+            _draft.PropertyChanged -= OnDraftPropertyChanged;
+
+        _draft = null;
+        _draftRow = null;
     }
 
     /// <summary>
@@ -609,9 +684,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void SaveOpenRule()
     {
-        var page = CurrentPage;
-        if(page != null && (page.CanSave || page.HasIdProblem))
-            page.SaveCommand.Execute(null);
+        CurrentPage?.AttemptSaveCommand.Execute(null);
     }
 
     /// <summary>
@@ -855,8 +928,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var savedDraft = _draft?.Id == ruleId;
         if(savedDraft)
         {
-            _draft = null;
-            _draftRow = null;
+            ReleaseDraft();
             _beforeDraft = null;
             ClearUnfinishedDraftBanner();
             Rebuild();
@@ -956,6 +1028,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             SetupWrittenAt = null;
 
         UpdateRows();
+        RefreshIdClash();
         UpdateCounts();
         var desired = new List<RuleListItemViewModel>();
         if(_hasLoaded)
@@ -1010,9 +1083,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         foreach(var segment in Filters)
             segment.Count = _definitions.Count(rule => Passes(segment.Filter, rule)) + _fileRules.Count(rule => PassesFile(segment.Filter, rule));
 
-        _customHeading.Count = _definitions.Count;
+        _customHeading.TotalCount = _definitions.Count;
+        _customHeading.IsFiltered = IsListFiltered;
         UpdateFileHeading();
     }
+
+    private bool IsListFiltered { get { return SelectedFilter.Filter != RuleFilter.All || SearchText.Trim().Length > 0; } }
 
     private static bool Passes(RuleFilter filter, RuleDefinition rule)
     {
@@ -1037,6 +1113,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private IEnumerable<RuleListItemViewModel> CreateGroupItems()
     {
+        var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule))
+            .OrderBy(rule => rule.Id, StringComparer.OrdinalIgnoreCase).ToList();
+        _customHeading.Count = shown.Count;
         yield return _customHeading;
         if(!_customHeading.IsExpanded)
             yield break;
@@ -1044,8 +1123,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(_draftRow != null)
             yield return _draftRow;
 
-        var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule))
-            .OrderBy(rule => rule.Id, StringComparer.OrdinalIgnoreCase).ToList();
         if(NeedsSetup || (_startedHere && _definitions.Count == 0 && SelectedFilter.Filter == RuleFilter.All && SearchText.Trim().Length == 0))
             yield return _setupNote;
         else if(shown.Count == 0 && _draftRow == null && SearchText.Trim().Length == 0)

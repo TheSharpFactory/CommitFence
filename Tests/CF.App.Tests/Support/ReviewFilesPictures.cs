@@ -76,12 +76,15 @@ internal static class ReviewFilesPictures
 
         host.Press(PhysicalKey.Space);
         host.Window.FocusManager?.Focus(null);
+        host.Pump();
         host.Save(folder, $"review-filesopen-{theme}-1440.png");
-        var scroller = host.Find<ScrollViewer>(control => control.Name == "CleanScroller" && control.IsEffectivelyVisible)!;
-        scroller.Focus(NavigationMethod.Tab);
-        scroller.Offset = new Vector(0, 26 * 22);
+        var filter = host.Find<TextBox>(control => control.Name == "Filter" && control.IsEffectivelyVisible)!;
+        filter.Focus(NavigationMethod.Tab);
+        model.PanelClean!.FilterText = "Refunds";
+        host.Pump();
         host.Save(folder, $"review-fileskeys-{theme}-1440.png");
 
+        model.PanelClean.FilterText = string.Empty;
         host.Window.FocusManager?.Focus(null);
         host.Window.Width = 900;
         host.Pump();
@@ -115,8 +118,17 @@ internal static class ReviewFilesPictures
         host.Save(folder, $"review-cleanfocus-{theme}-1440.png");
 
         host.Press(PhysicalKey.Enter);
-        page.Offset = new Vector(0, page.Offset.Y + 352);
+        host.Pump();
+        host.Find<ScrollViewer>(control => control.Name == "CleanScroller" && control.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab);
         host.Save(folder, $"review-cleanopen-{theme}-1440.png");
+
+        host.Window.Width = 900;
+        host.Pump();
+        var panel = rows.GetVisualDescendants().OfType<FilesPanel>().First(control => control.Classes.Contains("inline-result") && control.IsEffectivelyVisible);
+        var position = panel.TranslatePoint(default, page)!.Value.Y;
+        page.Offset = new Vector(0, Math.Max(0, page.Offset.Y + position - 24));
+        host.Pump();
+        host.Save(folder, $"review-cleanopen-{theme}-900.png");
     }
 
     private static ToggleButton FindButton(ViewHost host)

@@ -16,35 +16,6 @@
     <Style Selector="review|FilesPanel.inline-result Panel.other-panel">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
-    <Style Selector="Button.panelfile">
-      <Setter Property="Padding" Value="10,9,12,9"/>
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Panel>
-            <Border Name="Surface" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
-                    Padding="{TemplateBinding Padding}">
-              <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch"/>
-            </Border>
-            <Border Name="Ring" IsVisible="False" IsHitTestVisible="False" CornerRadius="12" BorderThickness="2"
-                    BorderBrush="{DynamicResource focus}"/>
-          </Panel>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="Button.panelfile:pointerover /template/ Border#Surface">
-      <Setter Property="Background" Value="{DynamicResource hover}"/>
-    </Style>
-    <Style Selector="Button.panelfile:pressed /template/ Border#Surface">
-      <Setter Property="Background" Value="{DynamicResource line}"/>
-    </Style>
-    <Style Selector="Button.panelfile:focus-visible /template/ Border#Ring">
-      <Setter Property="IsVisible" Value="True"/>
-    </Style>
     <Style Selector="Button.rulerow">
       <Setter Property="Padding" Value="10,9,12,9"/>
       <Setter Property="CornerRadius" Value="12"/>
@@ -101,10 +72,10 @@
 
   <StackPanel>
   <Panel Classes="result-files">
-  <Border IsVisible="{Binding HasPanel}" Background="{DynamicResource side}" CornerRadius="16" Padding="8,12,8,8">
+  <Border IsVisible="{Binding HasPanel}" Background="{DynamicResource side}" CornerRadius="16" Padding="8">
   <StackPanel>
 
-    <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0,0,8" MinHeight="28">
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,0,6" MinHeight="28">
       <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="Files"/>
       <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Margin="10,2,0,0" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" Text="{Binding PanelHead}"/>
@@ -118,53 +89,18 @@
                   KeyboardNavigation.TabNavigation="Once">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-          <StackPanel Spacing="2"/>
+          <StackPanel/>
         </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="review:PanelFileViewModel" x:DataType="review:PanelFileViewModel">
-          <Panel>
-            <Button Classes="panelfile" IsVisible="{Binding HasFindings}" Command="{Binding ShowCommand}"
-                    AutomationProperties.Name="{Binding SpokenName}">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-                <TextBlock Grid.Column="1" Theme="{StaticResource code-strong}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Path}" Text="{Binding Path}"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="4" MinWidth="26">
-                      <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" IsVisible="{Binding Group.HasBlock}"/>
-                      <TextBlock Theme="{StaticResource type-meta-strong}" FontFeatures="+tnum" IsVisible="{Binding Group.HasBlock}" Text="{Binding Group.BlockText}"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4" MinWidth="26">
-                      <parts:EffectMark Classes="warn" Kind="Warn" Width="14" Height="14" IsVisible="{Binding Group.HasWarn}"/>
-                      <TextBlock Theme="{StaticResource type-meta-strong}" FontFeatures="+tnum" IsVisible="{Binding Group.HasWarn}" Text="{Binding Group.WarnText}"/>
-                    </StackPanel>
-                  </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding Group.HasFixedFindings}">
-                    <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
-                    <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="{Binding Group.FixedText}"/>
-                  </StackPanel>
-                </StackPanel>
-              </Grid>
-            </Button>
-            <Grid IsVisible="{Binding !HasFindings}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="10,9,12,9"
-                  AutomationProperties.Name="{Binding SpokenName}">
-              <parts:Icon Data="{StaticResource i-check}" Width="15" Height="15" Stroke="{DynamicResource req-ink}" IsVisible="{Binding IsClean}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-              <parts:Icon Data="{StaticResource i-off}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsNotReviewed}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-              <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsOtherRules}" VerticalAlignment="Top" Margin="0,2,0,0"/>
-              <TextBlock Grid.Column="1" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}" Text="{Binding Path}"/>
-              <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsClean}" Text="No findings"/>
-              <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsOtherRules}" Text="Other rules"/>
-              <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" IsVisible="{Binding IsNotReviewed}" Text="Not reviewed"
-                         ToolTip.Tip="{Binding NotReviewedReason}"/>
-            </Grid>
-          </Panel>
+          <review:FileRow/>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
 
     <Panel IsVisible="{Binding PanelIsListed}">
-      <review:CleanFilesDisclosure Classes="panel" DataContext="{Binding PanelClean}" ScrollInPlace="{Binding !$parent[review:FilesPanel].((review:ReviewViewModel)DataContext).IsOnePane}"/>
+      <review:CleanFilesDisclosure DataContext="{Binding PanelClean}" CapRows="{Binding $parent[review:FilesPanel].((review:ReviewViewModel)DataContext).IsOnePane}"/>
     </Panel>
 
   </StackPanel>

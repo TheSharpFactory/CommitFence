@@ -24,6 +24,12 @@ internal sealed partial class PanelFileViewModel : ObservableObject
             {
                 if(e.PropertyName == nameof(FileGroupViewModel.SpokenCounts))
                     OnPropertyChanged(nameof(SpokenName));
+                if(e.PropertyName is nameof(FileGroupViewModel.HasBlock) or nameof(FileGroupViewModel.HasWarn))
+                {
+                    OnPropertyChanged(nameof(StatusIsBlock));
+                    OnPropertyChanged(nameof(StatusIsWarn));
+                    OnPropertyChanged(nameof(StatusIsDone));
+                }
             };
         }
     }
@@ -48,6 +54,24 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         {
             return Group != null;
         }
+    }
+
+    /// <summary>
+    /// The mark at the start of a row with findings: the worst effect among them. A file whose findings are all fixed shows the tick.
+    /// </summary>
+    public bool StatusIsBlock
+    {
+        get { return Group is { HasBlock: true }; }
+    }
+
+    public bool StatusIsWarn
+    {
+        get { return Group is { HasBlock: false, HasWarn: true }; }
+    }
+
+    public bool StatusIsDone
+    {
+        get { return IsClean || Group is { HasBlock: false, HasWarn: false }; }
     }
 
     public bool IsClean

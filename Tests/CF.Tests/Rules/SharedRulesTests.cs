@@ -177,11 +177,13 @@ public sealed class SharedRulesTests
         using var fixture = Repository($"{{ \"extends\": [\"{_shared}\"], \"rules\": [] }}");
 
         var onto = fixture.Commands.Run("rules", "copy", "TEAM010", "TEAM010");
+        var ontoLowerCase = fixture.Commands.Run("rules", "copy", "TEAM010", "team010");
         var fresh = fixture.Commands.Run("rules", "copy", "TEAM010", "OWN2");
 
         Assert.NotEqual(ExitCode.Passed, onto.ExitCode);
         Assert.Contains($"TEAM010 comes from {_shared}; change it there, or copy it to a rule of your own.", onto.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("already used", onto.Error, StringComparison.Ordinal);
+        Assert.Contains($"TEAM010 comes from {_shared}; change it there", ontoLowerCase.Error, StringComparison.Ordinal);
         Assert.Equal(ExitCode.Passed, fresh.ExitCode);
         Assert.Equal(["TEAM010", "TEAM011", "TEAM012", "OWN2"], ReadAt(fixture.SettingsPath).Rules.Select(rule => rule.Id));
     }

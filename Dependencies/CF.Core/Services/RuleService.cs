@@ -180,8 +180,8 @@ public sealed class RuleService : IRuleService
 
     private static RuleDefinition CopyOf(RuleDefinition source, string newRuleId)
     {
-        // a copy onto the id of its own shared source would put a rule of the repository in the place of the shared one
-        if(source.SharedFrom != null && source.Id == newRuleId)
+        // a copy onto the id of its own shared source (ids compare without case, as everywhere) would put a rule of the repository in the place of the shared one
+        if(source.SharedFrom != null && string.Equals(source.Id, newRuleId, StringComparison.OrdinalIgnoreCase))
             throw SharedRuleRefusal(source);
 
         return new RuleDefinition(newRuleId, source.Language, source.ArtifactType, source.Severity, $"Copy of {source.Title}", source.Where, source.Require, source.Forbid, source.Paths, source.Message, source.Why, source.Enabled);

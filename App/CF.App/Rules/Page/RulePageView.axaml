@@ -31,20 +31,26 @@
     <Style Selector="local|RulePageView Border.rulehead.tighter TextBlock.tagword">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
-    <Style Selector="local|RulePageView Border.rulehead.tight TextBlock.switchword">
+    <Style Selector="local|RulePageView Border.rulehead.tight TextBlock.switchword:not(.draftword)">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
     <Style Selector="local|RulePageView StackPanel.stategroup">
-      <Setter Property="Opacity" Value="0"/>
+      <Setter Property="IsVisible" Value="False"/>
       <Setter Property="IsHitTestVisible" Value="False"/>
       <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
     </Style>
     <Style Selector="local|RulePageView StackPanel.stategroup.on">
-      <Setter Property="Opacity" Value="1"/>
+      <Setter Property="IsVisible" Value="True"/>
       <Setter Property="AutomationProperties.AccessibilityView" Value="Content"/>
     </Style>
-    <Style Selector="Border.id-label:pointerover">
+    <Style Selector="Border.id-label:pointerover, Border.id-label:focus">
       <Setter Property="Background" Value="{DynamicResource hover}"/>
+    </Style>
+    <Style Selector="TextBlock.id-help">
+      <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
+    </Style>
+    <Style Selector="TextBlock.id-help.refused">
+      <Setter Property="Foreground" Value="{DynamicResource block-ink}"/>
     </Style>
     <Style Selector="Border.id-outline">
       <Setter Property="BorderBrush" Value="{DynamicResource line-strong}"/>
@@ -94,11 +100,10 @@
 
   <Grid RowDefinitions="Auto,*">
 
-  <!-- The head: one row of 48 in every state, opaque, above the sheet that scrolls under it. At the left the tag, the id, a hairline
-       and the switch, which never move; at the right, always the same four, right to left: the menu, Save rule, Discard and
-       the state word. Once the sheet has scrolled, a line of 1 runs along its bottom. -->
-  <Border Name="Head" Classes="rulehead" Height="48" Background="{DynamicResource page}" BorderThickness="0,0,0,1" ZIndex="3">
-    <Grid Name="HeadRow" ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left">
+  <!-- The head stays above the scrolling sheet. The action row holds the ID and switch at the left and the state and actions
+       at the right. The draft ID message and the saved ID tooltip have room below it. -->
+  <Border Name="Head" Classes="rulehead" Background="{DynamicResource page}" BorderThickness="0,0,0,1" ZIndex="3">
+    <Grid Name="HeadRow" RowDefinitions="47,Auto,Auto" ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left">
       <StackPanel Name="LeftGroup" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Button Classes="cf quiet back" Padding="8,0,12,0" Command="{Binding $parent[rules:RulesView].((rules:RulesViewModel)DataContext).BackCommand}"
                 AutomationProperties.Name="Back to the rules">
@@ -107,22 +112,22 @@
             <TextBlock Classes="tagword" Theme="{StaticResource type-body-strong}" FontWeight="Medium" Text="Rules"/>
           </StackPanel>
         </Button>
-        <Border Height="24" CornerRadius="7" Padding="7,0,9,0" Background="{DynamicResource hover}" VerticalAlignment="Center">
+        <TextBlock IsVisible="{Binding IsDraft}" Theme="{StaticResource type-label}" FontWeight="SemiBold"
+                   VerticalAlignment="Center" Text="New rule"/>
+        <Border IsVisible="{Binding IsSaved}" Height="24" CornerRadius="7" Padding="7,0,9,0" Background="{DynamicResource hover}" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <parts:Icon IsVisible="{Binding IsSaved}" Data="{StaticResource i-pen}" Width="12" Height="12" Stroke="{DynamicResource ink-2}"/>
-            <parts:Icon IsVisible="{Binding IsDraft}" Data="{StaticResource i-plus}" Width="12" Height="12" Stroke="{DynamicResource ink-2}"/>
-            <TextBlock IsVisible="{Binding IsSaved}" Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="Custom rule"/>
-            <TextBlock IsVisible="{Binding IsDraft}" Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="New rule"/>
+            <parts:Icon Data="{StaticResource i-pen}" Width="12" Height="12" Stroke="{DynamicResource ink-2}"/>
+            <TextBlock Classes="tagword" Theme="{StaticResource type-label}" Foreground="{DynamicResource ink-2}" Text="Custom rule"/>
           </StackPanel>
         </Border>
-        <Border Classes="id-label" IsVisible="{Binding IsSaved}" Padding="6,3" Margin="-6,0" CornerRadius="6" VerticalAlignment="Center">
-          <ToolTip.Tip>
-            <TextBlock MaxWidth="404" TextWrapping="Wrap">
-              <Run Text="The ID stays once the rule is saved: "/><Run FontWeight="SemiBold" Text="// commitfence:allow"/>
-              <Run Text=" comments and the history name it. Duplicate makes a copy whose ID you choose."/>
-            </TextBlock>
-          </ToolTip.Tip>
-          <TextBlock Name="IdText" Theme="{StaticResource code-strong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding Id}"/>
+        <Border Name="SavedId" Classes="id-label" IsVisible="{Binding IsSaved}" Padding="6,3" Margin="-6,0" CornerRadius="6" VerticalAlignment="Center"
+                Focusable="True" ToolTip.ShowDelay="400" Background="Transparent"
+                AutomationProperties.Name="{Binding Id}"
+                AutomationProperties.HelpText="Fixed once saved: allow comments and the history name it. Duplicate to choose a new ID.">
+          <StackPanel Orientation="Horizontal" Spacing="5" AutomationProperties.AccessibilityView="Raw">
+            <parts:Icon Data="{StaticResource i-lock-line}" Width="12" Height="12" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+            <TextBlock Name="IdText" Theme="{StaticResource code-strong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{Binding Id}"/>
+          </StackPanel>
         </Border>
         <Border Name="IdField" Classes="id-outline" Classes.refused="{Binding HasIdProblem}" IsVisible="{Binding IsDraft}"
                 MinWidth="88" MaxWidth="200" Height="30" CornerRadius="8"
@@ -135,23 +140,22 @@
               <TextBox Name="IdBox" Grid.Column="1" Classes="bare" Height="26" VerticalAlignment="Center"
                        FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13" FontWeight="SemiBold"
                        Text="{Binding Id, Mode=TwoWay}" PlaceholderText="ID" AutomationProperties.Name="Rule ID"
-                       AutomationProperties.HelpText="{Binding IdProblem}"/>
+                       AutomationProperties.HelpText="{Binding IdLine}"/>
             </Grid>
           </Panel>
         </Border>
         <Border Width="1" Height="24" Margin="6,0,0,0" Background="{DynamicResource line}"/>
         <StackPanel Name="SwitchGroup" Orientation="Horizontal" Spacing="12" Margin="6,0,0,0" VerticalAlignment="Center">
-          <TextBlock Classes="switchword" Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
+          <TextBlock Classes="switchword" Classes.draftword="{Binding IsDraft}" Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
                      VerticalAlignment="Center" Text="{Binding SwitchWord}"/>
-          <ToggleButton Classes="cfswitch" Focusable="True" IsEnabled="{Binding IsSaved}" IsChecked="{Binding IsOn, Mode=OneWay}"
+          <ToggleButton Classes="cfswitch" Classes.draft="{Binding IsDraft}" Focusable="True" IsEnabled="{Binding IsSaved}" IsChecked="{Binding IsOn, Mode=OneWay}"
                         Command="{Binding ToggleSwitchCommand}" AutomationProperties.Name="{Binding SwitchSpokenName}"/>
         </StackPanel>
       </StackPanel>
 
       <StackPanel Name="RightGroup" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
 
-        <!-- The three states are drawn on top of each other and the one that is on shows: the state's place is as wide as the widest word,
-             "Cannot save", in every state, so the head keeps its shape. -->
+        <!-- Only the current state takes room, with the action buttons anchored at the right. -->
         <Panel Margin="0,0,2,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SaveStateSpoken}"
                AutomationProperties.LiveSetting="Polite">
           <StackPanel Classes="stategroup" Classes.on="{Binding IsSavedState}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
@@ -211,6 +215,20 @@
           </Popup>
         </Panel>
       </StackPanel>
+      <DockPanel Name="DraftIdLine" Grid.Row="1" Grid.ColumnSpan="3" IsVisible="{Binding IsDraft}" MinHeight="22">
+        <parts:EffectMark DockPanel.Dock="Left" IsVisible="{Binding HasIdProblem}" Kind="Block" Width="13" Height="13" Margin="0,2,6,0" VerticalAlignment="Top"
+                          Shape="{DynamicResource block}" Sign="{DynamicResource on-block}"/>
+        <TextBlock Classes="id-help" Classes.refused="{Binding HasIdProblem}"
+                   Theme="{StaticResource type-meta}" Text="{Binding IdLine}" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+      <Border Name="SavedIdTip" Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Left" IsVisible="False" IsHitTestVisible="False"
+              Background="{DynamicResource solid}" Padding="8,4" CornerRadius="8" AutomationProperties.AccessibilityView="Raw">
+        <TextBlock TextWrapping="Wrap" Theme="{StaticResource type-meta}" Foreground="{DynamicResource on-solid}">
+          <Run Text="Fixed once saved: "/><Run FontFamily="{StaticResource code-font}" Text="allow"/>
+          <Run Text=" comments and the history name it."/><LineBreak/><Run Text="Duplicate to choose a new ID."/>
+        </TextBlock>
+      </Border>
     </Grid>
   </Border>
 

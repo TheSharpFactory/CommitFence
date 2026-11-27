@@ -279,7 +279,7 @@ public sealed class SetupScreenTests
         Assert.Equal(!isValid, draft.SaveCommand.CanExecute(null));
         if(isValid)
         {
-            Assert.Contains("TEAM001 is already the ID of", draft.HeadLine, StringComparison.Ordinal);
+            Assert.Contains("TEAM001 is already the ID of", draft.IdLine, StringComparison.Ordinal);
             draft.Id = "TEAM005";
             Assert.True(draft.SaveCommand.CanExecute(null));
         }

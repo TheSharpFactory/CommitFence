@@ -488,7 +488,7 @@
               </DataTemplate>
 
               <DataTemplate DataType="local:DraftRuleRowViewModel" x:DataType="local:DraftRuleRowViewModel">
-                <Grid Margin="12,12,12,8" ColumnDefinitions="68,*,96,64" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                <Grid Margin="12,12,12,8" ColumnDefinitions="68,*,96,64,Auto" RowDefinitions="Auto,Auto">
                   <TextBlock IsVisible="{Binding Page.HasId}" Theme="{StaticResource code-strong}" TextTrimming="CharacterEllipsis"
                              ToolTip.Tip="{Binding Page.Id}" Text="{Binding Page.Id}"/>
                   <TextBlock IsVisible="{Binding !Page.HasId}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-3}" Text="no ID"/>
@@ -504,13 +504,14 @@
                       <TextBlock Theme="{StaticResource type-label}" Foreground="{DynamicResource for-ink}" VerticalAlignment="Center" Text="{Binding Page.LanguageText}"/>
                     </Border>
                   </StackPanel>
-                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <StackPanel Grid.Column="2" Margin="16,3,0,0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                     <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" IsVisible="{Binding Page.SelectedEffect.IsBlock}"/>
                     <parts:EffectMark Classes="warn" Kind="Warn" Width="14" Height="14" IsVisible="{Binding !Page.SelectedEffect.IsBlock}"/>
                     <TextBlock Theme="{StaticResource type-meta-strong}" IsVisible="{Binding Page.SelectedEffect.IsBlock}" Text="Blocks"/>
                     <TextBlock Theme="{StaticResource type-meta-strong}" IsVisible="{Binding !Page.SelectedEffect.IsBlock}" Text="Warns"/>
                   </StackPanel>
-                  <ToggleButton Grid.Column="3" Classes="cfswitch" HorizontalAlignment="Center" IsChecked="{Binding Page.IsOn, Mode=OneWay}" IsEnabled="False"/>
+                  <ToggleButton Grid.Column="3" Classes="cfswitch draft" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                IsChecked="{Binding Page.IsOn, Mode=OneWay}" IsEnabled="False"/>
                 </Grid>
               </DataTemplate>
 
@@ -653,13 +654,14 @@
                     <parts:EffectMark Classes="off" Kind="Unset" Width="14" Height="14"/>
                     <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="Not set" AutomationProperties.AccessibilityView="Raw"/>
                   </StackPanel>
-                  <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="12,4,0,0" ColumnDefinitions="12,*"
-                        ColumnSpacing="6" IsVisible="{Binding HasMixedEffects}" AutomationProperties.AccessibilityView="Raw">
-                    <parts:EffectMark Kind="{Binding OtherEffectKind}" Width="12" Height="12"
+                  <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="12,4,0,0"
+                             IsVisible="{Binding HasMixedEffects}" AutomationProperties.AccessibilityView="Raw">
+                    <parts:EffectMark Kind="{Binding OtherEffectKind}" Width="12" Height="12" DockPanel.Dock="Left"
+                                      IsVisible="{Binding !IsScopedOnly}" Margin="0,0,6,0"
                                       Classes.block="{Binding OtherIsBlock}" Classes.warn="{Binding OtherIsWarn}" Classes.off="{Binding OtherIsOff}"/>
-                    <local:FileEffectText Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
+                    <local:FileEffectText Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
                                           Scopes="{Binding OtherEffects}" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw"/>
-                  </Grid>
+                  </DockPanel>
 
                   <Button Grid.Column="3" Classes="linelink" Classes.ring="{Binding RingOnLine}" Width="72" Height="36"
                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,0,-8"

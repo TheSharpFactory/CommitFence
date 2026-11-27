@@ -73,6 +73,21 @@ internal sealed partial class RulePageViewModel
         get { return IdProblem != null; }
     }
 
+    public string IdLine
+    {
+        get
+        {
+            return IdProblem switch
+            {
+                null => "The ID can be changed until the rule is saved.",
+                "the rule needs an ID." => "A rule needs an ID.",
+                "an ID has no spaces." => "An ID has no spaces.",
+                "an ID has only letters, digits, -, _ and ." => "An ID has only letters, digits, -, _ and .",
+                var problem => problem
+            };
+        }
+    }
+
     /// <summary>
     /// Why Save is disabled, or null when the draft can be saved.
     /// </summary>
@@ -185,10 +200,10 @@ internal sealed partial class RulePageViewModel
     {
         get
         {
-            var saved = _changes.SavedWhen(Id);
-            if(ShowsDraftIdNote)
-                return UnsavedLine(saved);
+            if(IsDraft)
+                return "New, not saved yet.";
 
+            var saved = _changes.SavedWhen(Id);
             switch(SaveState)
             {
                 case SaveStateKind.Saved:
@@ -201,19 +216,14 @@ internal sealed partial class RulePageViewModel
         }
     }
 
-    private bool ShowsDraftIdNote
-    {
-        get { return IsDraft && !HasIdProblem && !HasPendingEdit && InvalidReason == null && !IsSetupWriting && (!IsComplete || Title.Trim().Length == 0); }
-    }
-
     public bool HeadLineShowsPen
     {
-        get { return IsUnsavedState || ShowsDraftIdNote; }
+        get { return IsUnsavedState || IsDraft; }
     }
 
     public bool HeadLineIsBad
     {
-        get { return IsCannotSaveState && !ShowsDraftIdNote; }
+        get { return IsCannotSaveState && !IsDraft; }
     }
 
     /// <summary>
@@ -221,14 +231,11 @@ internal sealed partial class RulePageViewModel
     /// </summary>
     public string SaveBlockerText
     {
-        get { return IsUnsaved ? SaveBlocker ?? string.Empty : string.Empty; }
+        get { return IsUnsaved && !HasIdProblem ? SaveBlocker ?? string.Empty : string.Empty; }
     }
 
-    private string UnsavedLine(string? saved)
+    private static string UnsavedLine(string? saved)
     {
-        if(IsDraft)
-            return "New, not saved yet. Its ID can be changed until it is saved.";
-
         return saved == null
             ? "Changed since it was saved. Save writes it to commitfence.json."
             : $"Changed since it was saved {saved}. Save writes it to commitfence.json.";
@@ -247,6 +254,7 @@ internal sealed partial class RulePageViewModel
     {
         OnPropertyChanged(nameof(IdProblem));
         OnPropertyChanged(nameof(HasIdProblem));
+        OnPropertyChanged(nameof(IdLine));
         OnPropertyChanged(nameof(HasOpenDraft));
         OnPropertyChanged(nameof(HasPendingEdit));
         OnPropertyChanged(nameof(IsUnsaved));

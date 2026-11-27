@@ -595,7 +595,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public void SaveOpenRule()
     {
         var page = CurrentPage;
-        if(page != null && page.SaveCommand.CanExecute(null))
+        if(page != null && (page.CanSave || page.HasIdProblem))
             page.SaveCommand.Execute(null);
     }
 

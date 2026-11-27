@@ -781,6 +781,12 @@ internal sealed partial class RulePageViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
     {
+        if(HasIdProblem)
+        {
+            BlockerFocusRequested?.Invoke(this);
+            return;
+        }
+
         if(!CommitOpenDrafts() || !CanSave)
             return;
 
@@ -789,7 +795,12 @@ internal sealed partial class RulePageViewModel : ObservableObject
         if(message != null)
         {
             _justSaved = false;
-            if(!HasIdProblem)
+            if(HasIdProblem)
+            {
+                RefreshHead();
+                BlockerFocusRequested?.Invoke(this);
+            }
+            else
             {
                 ErrorText = message;
                 OnPropertyChanged(nameof(HasError));

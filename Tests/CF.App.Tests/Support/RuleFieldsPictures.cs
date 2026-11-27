@@ -110,6 +110,7 @@ internal static class RuleFieldsPictures
         host.Type("SEC-004");
         host.Save(folder, $"rules-newid-{theme}-1440.png");
 
+        host.Window.FocusManager?.Focus(null);
         draft.Id = "TEAM005";
         host.Save(folder, $"rules-idtaken-{theme}-1440.png");
         draft.Id = "";

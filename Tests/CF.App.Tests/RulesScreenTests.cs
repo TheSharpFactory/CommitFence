@@ -1,7 +1,9 @@
+using Avalonia;
 using System.Windows.Input;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Tests.Support;
@@ -73,11 +75,11 @@ public sealed class RulesScreenTests
 
         Assert.Equal("Blocks", row.EffectWord);
         Assert.False(row.IsUnset);
-        Assert.Equal("Blocks in src/**.cs", Assert.Single(row.OtherEffects).Spoken);
-        Assert.Equal("CA1822, Mark members as static. Blocks in src/**.cs. Set at line 7.", row.SpokenName);
+        Assert.Equal("Blocks only in src/**.cs; not set elsewhere", Assert.Single(row.OtherEffects).Spoken);
+        Assert.Equal("CA1822, Mark members as static. Blocks only in src/**.cs; not set elsewhere. Set at line 7.", row.SpokenName);
 
         row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, [production, production with { Pattern = "tests/**.cs", Line = 10 }]));
-        Assert.Equal("Blocks in 2 places", Assert.Single(row.OtherEffects).Spoken);
+        Assert.Equal("Blocks only in 2 places; not set elsewhere", Assert.Single(row.OtherEffects).Spoken);
     }
 
     [AvaloniaFact]
@@ -386,17 +388,18 @@ public sealed class RulesScreenTests
         Assert.True(field.IsFocused);
         Assert.Equal(page.Id, field.SelectedText);
         window.Type("team001");
-        Assert.Contains("TEAM001 is already the ID of", page.HeadLine, StringComparison.Ordinal);
+        Assert.Equal("New, not saved yet.", page.HeadLine);
+        Assert.Contains("TEAM001 is already the ID of", page.IdLine, StringComparison.Ordinal);
         Assert.Contains("TEAM001", AutomationProperties.GetHelpText(field), StringComparison.Ordinal);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.True(field.IsFocused);
 
         page.Id = "";
-        Assert.Equal("Cannot save: the rule needs an ID.", page.HeadLine);
+        Assert.Equal("A rule needs an ID.", page.IdLine);
         page.Id = "SEC 004";
-        Assert.Equal("Cannot save: an ID has no spaces.", page.HeadLine);
+        Assert.Equal("An ID has no spaces.", page.IdLine);
         page.Id = "SEC/004";
-        Assert.Equal("Cannot save: an ID has only letters, digits, -, _ and .", page.HeadLine);
+        Assert.Equal("An ID has only letters, digits, -, _ and .", page.IdLine);
 
         page.Id = "SEC_004.v2";
         Assert.True(page.SaveCommand.CanExecute(null));
@@ -405,7 +408,7 @@ public sealed class RulesScreenTests
         page.SaveCommand.Execute(null);
 
         Assert.Same(page, model.CurrentPage);
-        Assert.Equal("Cannot save: sec_004.v2 is already the ID of “Copy of Methods are documented”.", page.HeadLine);
+        Assert.Equal("sec_004.v2 is already the ID of “Copy of Methods are documented”.", page.IdLine);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Equal(before, host.SettingsBytes());
 
@@ -413,6 +416,42 @@ public sealed class RulesScreenTests
         page.SaveCommand.Execute(null);
         Assert.Contains(host.StoredRules(), rule => rule.Id == "SEC-005");
         Assert.False(model.CurrentPage!.IsDraft);
+    }
+
+    [AvaloniaFact]
+    public async Task RefusedSaveFocusesTheIdAndTheSavedIdTipClearsTheControls()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        var model = host.Model;
+        using var window = new ViewHost(new RulesView { DataContext = model }, 1440, 900);
+        model.DuplicateRule("TEAM001");
+        window.Pump();
+        var page = model.CurrentPage!;
+        page.Id = string.Empty;
+        var title = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible)!;
+        Assert.True(title.Focus(NavigationMethod.Tab));
+        model.SaveOpenRule();
+        var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!;
+        Assert.True(field.IsFocused);
+
+        page.Id = "SEC-004";
+        model.SaveOpenRule();
+        window.Pump();
+        var label = window.Find<Border>(border => border.Name == "SavedId" && border.IsEffectivelyVisible)!;
+        Assert.Equal("SEC-004", AutomationProperties.GetName(label));
+        Assert.Contains("Duplicate to choose a new ID.", AutomationProperties.GetHelpText(label), StringComparison.Ordinal);
+        ToolTip.SetShowDelay(label, 0);
+        Assert.True(label.Focus(NavigationMethod.Tab));
+        window.Pump();
+        var tip = window.Find<Border>(control => control.Name == "SavedIdTip" && control.IsEffectivelyVisible)!;
+        var save = window.Find<Button>(button => AutomationProperties.GetName(button) == "Save rule" && button.IsEffectivelyVisible)!;
+        var tipOrigin = tip.TranslatePoint(default, window.Window)!.Value;
+        var saveOrigin = save.TranslatePoint(default, window.Window)!.Value;
+        var savedTitle = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible)!;
+        var titleOrigin = savedTitle.TranslatePoint(default, window.Window)!.Value;
+        Assert.False(new Rect(tipOrigin, tip.Bounds.Size).Intersects(new Rect(saveOrigin, save.Bounds.Size)));
+        Assert.True(tipOrigin.Y + tip.Bounds.Height <= titleOrigin.Y);
     }
 
     [AvaloniaFact]

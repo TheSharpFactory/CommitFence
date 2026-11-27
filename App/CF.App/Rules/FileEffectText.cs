@@ -34,7 +34,8 @@ internal sealed class FileEffectText : TextBlock
         var body = new Typeface(FontFamily);
         var mono = new Typeface(family);
         var labels = Scopes.Select((scope, index) => index == 0 ? scope.Text : ", " + char.ToLowerInvariant(scope.Text[0]) + scope.Text[1..]).ToList();
-        var room = Math.Max(0, availableSize.Width - labels.Sum(label => MeasureWidth(label, body, FontSize)));
+        var room = Math.Max(0, availableSize.Width - labels.Sum(label => MeasureWidth(label, body, FontSize))
+            - Scopes.Sum(scope => MeasureWidth(scope.Suffix, body, FontSize)));
         var remaining = Scopes.Count(scope => scope.Pattern != null);
         for(var index = 0; index < Scopes.Count; index++)
         {
@@ -46,6 +47,8 @@ internal sealed class FileEffectText : TextBlock
             room = Math.Max(0, room - MeasureWidth(cut, mono, _pathSize));
             remaining--;
             Inlines.Add(new Run(cut) { FontFamily = family, FontSize = _pathSize, Foreground = ThemeBrushes.Find(this, "ink") });
+            if(Scopes[index].Suffix.Length > 0)
+                Inlines.Add(new Run(Scopes[index].Suffix));
         }
 
         return base.MeasureOverride(availableSize);

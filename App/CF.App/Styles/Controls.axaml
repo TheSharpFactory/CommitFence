@@ -354,17 +354,17 @@
   <Style Selector="ToggleButton.cfswitch:checked:pointerover /template/ Border#Knob">
     <Setter Property="RenderTransform" Value="translateX(16px) scale(1.11)"/>
   </Style>
-  <Style Selector="ToggleButton.cfswitch:disabled:checked /template/ Border#Track">
+  <Style Selector="ToggleButton.cfswitch:disabled:checked:not(.draft) /template/ Border#Track">
     <Setter Property="Background" Value="{DynamicResource line-strong}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource line-strong}"/>
   </Style>
-  <Style Selector="ToggleButton.cfswitch:disabled:checked /template/ Border#Knob">
+  <Style Selector="ToggleButton.cfswitch:disabled:checked:not(.draft) /template/ Border#Knob">
     <Setter Property="Background" Value="{DynamicResource page}"/>
   </Style>
-  <Style Selector="ToggleButton.cfswitch:disabled /template/ Border#Track">
+  <Style Selector="ToggleButton.cfswitch:disabled:not(.draft) /template/ Border#Track">
     <Setter Property="BorderBrush" Value="{DynamicResource line-strong}"/>
   </Style>
-  <Style Selector="ToggleButton.cfswitch:disabled /template/ Border#Knob">
+  <Style Selector="ToggleButton.cfswitch:disabled:not(.draft) /template/ Border#Knob">
     <Setter Property="Background" Value="{DynamicResource line-strong}"/>
   </Style>
   <Style Selector="ToggleButton.cfswitch.ring /template/ parts|FocusRing#Ring">

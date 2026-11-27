@@ -20,6 +20,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
 
     public IReadOnlyList<FileEffectScope> OtherEffects { get; private set; } = [];
     public bool HasMixedEffects { get { return OtherEffects.Count > 0; } }
+    public bool IsScopedOnly { get { return Rule.Main == null && HasMixedEffects && OtherEffects.Count == 1; } }
     public EffectKind OtherEffectKind { get { return HasMixedEffects ? OtherEffects[0].Kind : EffectKind.Unset; } }
     public bool OtherIsBlock { get { return OtherEffectKind == EffectKind.Block; } }
     public bool OtherIsWarn { get { return OtherEffectKind == EffectKind.Warn; } }
@@ -351,6 +352,15 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         }
 
         var patterns = places.Select(place => place.Pattern).Distinct().ToList();
+        if(Rule.Main == null && Rule.Places.All(place => place.Effect == effect))
+        {
+            const string suffix = ", not set elsewhere";
+            if(patterns.Count == 1)
+                return new FileEffectScope(kind, "Only in ", patterns[0], $"{effect} only in {patterns[0]}; not set elsewhere", suffix);
+
+            return new FileEffectScope(kind, $"Only in {patterns.Count} places{suffix}", null, $"{effect} only in {patterns.Count} places; not set elsewhere");
+        }
+
         if(patterns.Count == 1)
             return new FileEffectScope(kind, effect + " in ", patterns[0], effect + " in " + patterns[0]);
 
@@ -382,4 +392,4 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         return (id.Substring(0, letters), id.Substring(letters));
     }
 }
-internal sealed record FileEffectScope(EffectKind Kind, string Text, string? Pattern, string Spoken);
+internal sealed record FileEffectScope(EffectKind Kind, string Text, string? Pattern, string Spoken, string Suffix = "");

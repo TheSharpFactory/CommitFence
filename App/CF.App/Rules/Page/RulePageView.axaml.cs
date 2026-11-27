@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace CF.App.Rules.Page;
@@ -21,12 +22,13 @@ internal sealed partial class RulePageView : UserControl
     private const double _contentMost = 900;
     private const double _titleLeast = 160;
     private const double _renameRoom = 110;
-    private const double _headGap = 12;
+    private const double _headGap = 8;
 
     private const double _idLeast = 48;
 
     private RulePageViewModel? _page;
     private (object? Item, int Role)? _afterRemoval;
+    private readonly DispatcherTimer _idTipDelay = new DispatcherTimer();
 
     public RulePageView()
     {
@@ -36,10 +38,18 @@ internal sealed partial class RulePageView : UserControl
         Scroller.SizeChanged += (_, _) => FitHead();
         HeadRow.SizeChanged += (_, _) => FitHead();
         RightGroup.SizeChanged += (_, _) => FitHead();
+        LeftGroup.SizeChanged += (_, _) => FitHead();
         Loaded += (_, _) => FitHead();
         Scroller.ScrollChanged += (_, _) => Head.Classes.Set("stuck", Scroller.Offset.Y > 0);
         TitleBox.TextChanged += (_, _) => FitTitle();
         LayoutUpdated += (_, _) => FitTryIt();
+        LayoutUpdated += (_, _) => FitIdLines();
+        _idTipDelay.Tick += (_, _) => ShowIdTip();
+        SavedId.PointerEntered += (_, _) => UpdateIdTip();
+        SavedId.PointerExited += (_, _) => UpdateIdTip();
+        SavedId.GotFocus += (_, _) => UpdateIdTip();
+        SavedId.LostFocus += (_, _) => UpdateIdTip();
+        DetachedFromVisualTree += (_, _) => HideIdTip();
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnKeyUpTunnel, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
@@ -196,6 +206,7 @@ internal sealed partial class RulePageView : UserControl
         }
 
         _page = DataContext as RulePageViewModel;
+        HideIdTip();
         if(_page != null)
         {
             _page.RenameRequested += FocusTitle;
@@ -206,6 +217,52 @@ internal sealed partial class RulePageView : UserControl
         }
 
         Fit();
+    }
+
+    private void UpdateIdTip()
+    {
+        if(!SavedId.IsEffectivelyVisible || (!SavedId.IsPointerOver && !SavedId.IsFocused))
+        {
+            HideIdTip();
+            return;
+        }
+
+        if(SavedIdTip.IsVisible || _idTipDelay.IsEnabled)
+            return;
+
+        _idTipDelay.Interval = TimeSpan.FromMilliseconds(ToolTip.GetShowDelay(SavedId));
+        if(_idTipDelay.Interval == TimeSpan.Zero)
+            ShowIdTip();
+        else
+            _idTipDelay.Start();
+    }
+
+    private void ShowIdTip()
+    {
+        _idTipDelay.Stop();
+        SavedIdTip.IsVisible = SavedId.IsEffectivelyVisible;
+    }
+
+    private void HideIdTip()
+    {
+        _idTipDelay.Stop();
+        SavedIdTip.IsVisible = false;
+    }
+
+    private void FitIdLines()
+    {
+        if(DraftIdLine.IsVisible)
+            DraftIdLine.Margin = new Thickness(LeftGroup.Bounds.X + IdField.Bounds.X, 0, 0, 0);
+
+        if(!SavedIdTip.IsVisible)
+            return;
+
+        // Keep the tooltip alongside the ID in its own line, clear of both header and title controls.
+        var start = LeftGroup.Bounds.X + SavedId.Bounds.Right + 8;
+        if(HeadRow.Bounds.Width - start < 200)
+            start = 0;
+
+        SavedIdTip.Margin = new Thickness(start, 0, 0, 4);
     }
 
     private void Fit()
@@ -251,7 +308,7 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     private void FitHead()
     {
-        var room = Math.Min(_contentMost, Scroller.Bounds.Width - Sheet.Padding.Left - Sheet.Padding.Right);
+        var room = Math.Min(_contentMost, Head.Bounds.Width - Head.Padding.Left - Head.Padding.Right);
         if(room > 0 && HeadRow.Width != room)
         {
             HeadRow.Width = room;

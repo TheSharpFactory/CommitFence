@@ -109,7 +109,8 @@
             "construct",
             "loop",
             "field",
-            "constructor"
+            "constructor",
+            "switch-statement"
           ],
           "enumDescriptions": [
             "An if statement. Each else if is an if statement of its own, and it is found where the if keyword after the else is.",
@@ -120,7 +121,8 @@
             "A piece of C# syntax a team may forbid, one per place it is written. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A for, foreach, while or do loop. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A field of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A constructor of a class, struct, record or interface. A primary constructor is not one. Rules for it need CommitFence 1.0.0.8 or newer."
+            "A constructor of a class, struct, record or interface. A primary constructor is not one. Rules for it need CommitFence 1.0.0.8 or newer.",
+            "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer."
           ]
         },
         "severity": {
@@ -412,6 +414,32 @@
               },
               "require": {
                 "$ref": "#/$defs/conditions-constructor"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "language": {
+                "const": "csharp"
+              },
+              "for": {
+                "const": "switch-statement"
+              }
+            },
+            "required": [
+              "language",
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "where": {
+                "$ref": "#/$defs/conditions-switch-statement"
+              },
+              "require": {
+                "$ref": "#/$defs/conditions-switch-statement"
               }
             }
           }
@@ -1463,6 +1491,10 @@
         "targetAssembly": {
           "description": "The name of the assembly that type comes from.",
           "$ref": "#/$defs/textCondition"
+        },
+        "writtenName": {
+          "description": "The simple name as written in source, without qualification or type arguments. Empty when the use has no simple name of its own. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
         }
       }
     },
@@ -2291,6 +2323,93 @@
         "lines": {
           "description": "How many lines the constructor takes, attributes included, documentation comment not. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/integerCondition"
+        }
+      }
+    },
+    "conditions-switch-statement": {
+      "type": "object",
+      "description": "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "sections": {
+          "description": "How many sections the switch contains. A section can have several labels. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/integerCondition"
+        },
+        "governingKind": {
+          "description": "The kind of expression type switched on: enum, integer (including native integers), string, char, boolean, or other. Nullable types count as their underlying type. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "enum",
+                "integer",
+                "string",
+                "char",
+                "boolean",
+                "other"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "enum",
+                  "integer",
+                  "string",
+                  "char",
+                  "boolean",
+                  "other"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "enum",
+                        "integer",
+                        "string",
+                        "char",
+                        "boolean",
+                        "other"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "enum",
+                          "integer",
+                          "string",
+                          "char",
+                          "boolean",
+                          "other"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
         }
       }
     }

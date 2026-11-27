@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
+using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp.Meaning;
@@ -15,11 +16,12 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal sealed class MeaningFactReader
 {
-    private const string _formatVersion = "1";
+    private const string _formatVersion = "2";
     private const string _closingLabel = "END";
     private const int _closingFields = 6;
     private const int _declarationFields = 8;
-    private const int _useFields = 10;
+    private const int _useFields = 11;
+    private const int _switchFields = 5;
 
     private readonly string _treeFolder;
 
@@ -44,10 +46,13 @@ internal sealed class MeaningFactReader
         var assembly = closing[2];
         var declarations = new List<MeaningDeclaration>();
         var uses = new List<MeaningUse>();
+        var switches = new List<SwitchFact>();
         var foreign = 0;
         foreach(var line in factLines)
         {
-            if(!ReadFact(line, assembly, declarations, uses))
+            var fields = FactLine.Split(line);
+            var inTree = fields[0] == "S" ? ReadSwitch(fields, switches) : ReadFact(fields, assembly, declarations, uses);
+            if(!inTree)
                 foreign++;
         }
 
@@ -55,7 +60,7 @@ internal sealed class MeaningFactReader
         if(foreign > 0 && foreign == factLines.Count)
             throw new MeaningLogException($"the meaning analyzer named no file inside the private copy ({_treeFolder}), so what it says cannot be placed in the repository");
 
-        return new UnitFacts(partKey, factLines, closingLines[0], declarations, uses);
+        return new UnitFacts(partKey, factLines, closingLines[0], declarations, uses) { Switches = switches };
     }
 
     private static string[] ReadClosing(IReadOnlyList<string> closingLines)
@@ -102,9 +107,8 @@ internal sealed class MeaningFactReader
     /// Takes one fact in, and says whether it was about a file of the tree. A fact about a file from outside it, such as
     /// a source file that a package adds to the compile, is not the repository's and is left out.
     /// </summary>
-    private bool ReadFact(string line, string assembly, List<MeaningDeclaration> declarations, List<MeaningUse> uses)
+    private bool ReadFact(string[] fields, string assembly, List<MeaningDeclaration> declarations, List<MeaningUse> uses)
     {
-        var fields = FactLine.Split(line);
         var isDeclaration = fields[0] == "D" && fields.Length == _declarationFields;
         if(!isDeclaration && !(fields[0] == "U" && fields.Length == _useFields))
             throw new MeaningLogException("a fact of the meaning analyzer is not written as expected");
@@ -130,9 +134,43 @@ internal sealed class MeaningFactReader
     private MeaningUse ReadUse(string[] fields, string file, string assembly)
     {
         var places = fields[9].Split(',').Select(ReadPlace).ToList();
+        ReadWrittenNames(fields[10], places);
 
         // what is used may be declared in a file from outside the tree: then it has no file of the repository
         return new MeaningUse(file, fields[2], fields[3], assembly, fields[4], fields[5], fields[6], fields[7], RelativeFile(fields[8]) ?? string.Empty, places);
+    }
+
+    private bool ReadSwitch(string[] fields, List<SwitchFact> switches)
+    {
+        if(fields.Length != _switchFields || !SwitchStatementType.IsGoverningKind(fields[4]))
+            throw new MeaningLogException("a switch fact of the meaning analyzer is not written as expected");
+
+        var file = RelativeFile(fields[1]);
+        if(file == null)
+            return false;
+
+        var start = new SourcePoint(FactLine.ReadNumber(fields[2], "a line"), FactLine.ReadNumber(fields[3], "a column"));
+        switches.Add(new SwitchFact(file, start, fields[4]));
+        return true;
+    }
+
+    private static void ReadWrittenNames(string names, List<SourcePoint> places)
+    {
+        if(names.Length == 0)
+            return;
+
+        var index = 0;
+        foreach(var range in names.AsSpan().Split(','))
+        {
+            if(index >= places.Count)
+                throw new MeaningLogException("a use fact of the meaning analyzer has more written names than places");
+
+            var name = names.AsSpan()[range];
+            if(!name.IsEmpty)
+                WrittenUseNames.Add(places[index], name.ToString());
+
+            index++;
+        }
     }
 
     private static SourcePoint ReadPlace(string text)

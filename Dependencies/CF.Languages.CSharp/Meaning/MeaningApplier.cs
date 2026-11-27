@@ -1,5 +1,6 @@
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
+using CF.Languages.CSharp.Catalog.Types;
 
 namespace CF.Languages.CSharp.Meaning;
 
@@ -56,6 +57,9 @@ internal sealed class MeaningApplier
         if(artifact.Type == CSharpNames.Method)
             return FindMethodProperties(file, artifact);
 
+        if(artifact.Type == SwitchStatementType.Name)
+            return FindSwitchProperties(file, artifact);
+
         return new List<Property>();
     }
 
@@ -93,13 +97,23 @@ internal sealed class MeaningApplier
         return usages;
     }
 
+    private List<Property>? FindSwitchProperties(CodeFile file, Artifact artifact)
+    {
+        var kind = _index.FindSwitchKind(file.Path, artifact.Span);
+        if(kind == null)
+            return null;
+
+        return new List<Property> { Text(SwitchStatementType.GoverningKind, kind) };
+    }
+
     private static Artifact CreateUsage(CodeFile file, MeaningUse use, SourcePoint place)
     {
         var properties = new List<Property>
         {
             Text(CSharpNames.Target, use.Used),
             Text(CSharpNames.TargetType, use.UsedType),
-            Text(CSharpNames.TargetAssembly, use.UsedAssembly)
+            Text(CSharpNames.TargetAssembly, use.UsedAssembly),
+            Text(UsageType.WrittenName, WrittenUseNames.Find(place))
         };
 
         return new Artifact(CSharpNames.Usage, file.Language, file.Path, new SourceSpan(place.Line, place.Column, place.Line, place.Column), null, properties);

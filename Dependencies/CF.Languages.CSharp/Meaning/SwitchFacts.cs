@@ -1,0 +1,63 @@
+using System.Runtime.CompilerServices;
+using CF.Core.Code;
+using CF.Languages.CSharp.Toolchain;
+
+namespace CF.Languages.CSharp.Meaning;
+
+/// <summary>Indexes C# switch facts by location and keeps them for the lifetime of the answers they belong to.</summary>
+internal sealed class SwitchFacts
+{
+    private static readonly ConditionalWeakTable<MeaningAnswers, SwitchFacts> _answers = new ConditionalWeakTable<MeaningAnswers, SwitchFacts>();
+
+    private readonly Dictionary<string, List<SwitchFact>> _files = new Dictionary<string, List<SwitchFact>>(ToolchainPaths.Comparer);
+
+    /// <summary>Indexes each unit's switches, in build order when a file was compiled more than once.</summary>
+    public SwitchFacts(IReadOnlyList<UnitFacts> units)
+    {
+        foreach(var unit in units)
+        {
+            foreach(var fact in unit.Switches)
+            {
+                Add(fact);
+            }
+        }
+    }
+
+    /// <summary>Attaches the index to its C# build answers.</summary>
+    public static void Keep(MeaningAnswers answers, SwitchFacts facts)
+    {
+        _answers.Add(answers, facts);
+    }
+
+    /// <summary>Gets the switch index for this set of build answers, if it has one.</summary>
+    public static SwitchFacts? For(MeaningAnswers answers)
+    {
+        return _answers.TryGetValue(answers, out var facts) ? facts : null;
+    }
+
+    /// <summary>The governing kind at a statement's start, or null when no build compiled that switch.</summary>
+    public string? FindKind(string file, SourceSpan span)
+    {
+        if(!_files.TryGetValue(file, out var facts))
+            return null;
+
+        foreach(var fact in facts)
+        {
+            if(fact.Start.Line == span.StartLine && fact.Start.Column == span.StartColumn)
+                return fact.GoverningKind;
+        }
+
+        return null;
+    }
+
+    private void Add(SwitchFact fact)
+    {
+        if(!_files.TryGetValue(fact.File, out var facts))
+        {
+            facts = new List<SwitchFact>();
+            _files[fact.File] = facts;
+        }
+
+        facts.Add(fact);
+    }
+}

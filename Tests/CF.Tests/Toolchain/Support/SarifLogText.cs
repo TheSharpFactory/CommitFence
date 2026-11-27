@@ -29,7 +29,7 @@ internal sealed class SarifLogText
     public static string ClosingMessage(string assembly, int filesAnalyzed)
     {
         var checksum = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Empty))).ToLowerInvariant();
-        return string.Join("|", "END", "1", assembly, filesAnalyzed.ToString(CultureInfo.InvariantCulture), "0", checksum);
+        return string.Join("|", "END", CF.Meaning.ClosingEntry.FormatVersion, assembly, filesAnalyzed.ToString(CultureInfo.InvariantCulture), "0", checksum);
     }
 
     /// <summary>

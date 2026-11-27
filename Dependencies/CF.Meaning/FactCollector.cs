@@ -23,6 +23,12 @@ internal static class FactCollector
             if(node is SimpleNameSyntax name)
                 uses.Add(name);
 
+            if(node is PredefinedTypeSyntax type)
+                uses.Add(type);
+
+            if(node is SwitchStatementSyntax statement)
+                facts.Add(SwitchFactWriter.Write(model, statement, cancellation));
+
             resolved.Add(node);
         }
 

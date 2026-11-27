@@ -13,9 +13,12 @@ internal sealed class MeaningIndex
 
     private readonly Dictionary<string, Dictionary<(int Line, int Column), MeaningDeclaration>> _declarations = new Dictionary<string, Dictionary<(int Line, int Column), MeaningDeclaration>>(ToolchainPaths.Comparer);
     private readonly Dictionary<string, List<MeaningUse>> _uses = new Dictionary<string, List<MeaningUse>>(ToolchainPaths.Comparer);
+    private readonly SwitchFacts? _switches;
 
     public MeaningIndex(MeaningAnswers answers)
     {
+        _switches = SwitchFacts.For(answers);
+
         foreach(var declaration in answers.Declarations)
             AddDeclaration(declaration);
 
@@ -38,6 +41,12 @@ internal sealed class MeaningIndex
     public IReadOnlyList<MeaningUse> FindUses(string file)
     {
         return _uses.TryGetValue(file, out var uses) ? uses : _noUses;
+    }
+
+    /// <summary>The kind of the expression switched on, or null if the statement is absent from the build.</summary>
+    public string? FindSwitchKind(string file, SourceSpan span)
+    {
+        return _switches?.FindKind(file, span);
     }
 
     private void AddDeclaration(MeaningDeclaration declaration)

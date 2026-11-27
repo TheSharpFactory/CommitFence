@@ -32,7 +32,9 @@ internal static class MeaningAnswerBuilder
 
         var files = FindTypeFiles(declarations.Values);
         var parts = units.Select(unit => unit.PartKey).Distinct(StringComparer.Ordinal).ToList();
-        return new MeaningAnswers(_languageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+        var answers = new MeaningAnswers(_languageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+        SwitchFacts.Keep(answers, new SwitchFacts(units));
+        return answers;
     }
 
     private static string DeclarationKey(MeaningDeclaration declaration)
@@ -71,7 +73,7 @@ internal static class MeaningAnswerBuilder
             return;
         }
 
-        var places = known.Places.Concat(use.Places).DistinctBy(place => (place.Line, place.Column)).OrderBy(place => place.Line).ThenBy(place => place.Column).ToList();
+        var places = known.Places.Concat(use.Places).OrderByDescending(WrittenUseNames.Has).DistinctBy(place => (place.Line, place.Column)).OrderBy(place => place.Line).ThenBy(place => place.Column).ToList();
         uses[key] = new MeaningUse(known.File, known.Member, known.MemberNamespace, known.MemberAssembly, known.Used, known.UsedType, known.UsedNamespace, known.UsedAssembly, known.UsedFile, places);
     }
 }

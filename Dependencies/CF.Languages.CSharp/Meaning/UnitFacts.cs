@@ -29,4 +29,7 @@ internal sealed class UnitFacts
     public IReadOnlyList<MeaningDeclaration> Declarations { get; }
 
     public IReadOnlyList<MeaningUse> Uses { get; }
+
+    /// <summary>The switch statements compiled in this unit.</summary>
+    public IReadOnlyList<SwitchFact> Switches { get; init; } = Array.Empty<SwitchFact>();
 }

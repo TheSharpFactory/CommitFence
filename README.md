@@ -64,7 +64,7 @@ you can filter. "Open at line" opens a finding's file at its line, and says so
 when the code on disk has moved. A finding of a rule of `.editorconfig` can be fixed there: the SDK's formatter
 prepares the change, you see all of it, and "Apply fix" writes it.
 
-![The Review screen after a refused push: one finding blocks it and three only warn, with the code of the blocking finding and every file of the push](docs/images/review-screen.png)
+![The Review screen after a refused push: one finding blocks it and three only warn, with the code of the blocking finding and the files reviewed](docs/images/review-screen.png)
 
 **Dashboard.** The reviews of pushes on this machine in the last 30 days: how many were blocked or incomplete, which
 rules found the most, which never fired, and how long a push waited.
@@ -109,16 +109,19 @@ be reviewed, each with how to fix it.
 | `commitfence --version`, `--help` | The version and the usage |
 
 `commitfence --help` has every option. Exit codes of `review`: 0 the push may go, 1 a rule that blocks is broken,
-2 the review could not be completed, 3 wrong settings or a wrong command.
+2 the review could not be completed, 3 wrong settings, a wrong command, or a review that would have passed whose
+report `--output` could not write.
 
 In a GitHub Actions job, write the SARIF log and upload it, even when the review blocks, so the findings show on the pull
-request's lines; the job still fails from the review's exit code. The job needs the whole history, so that `origin/main`
-is there, and the permission to upload:
+request's lines; the job still fails from the review's exit code. The job needs the history of the branch the pull
+request targets (here `main`; `fetch-depth: 0` fetches it) and the permission to upload. A private repository also
+needs `actions: read`, and GitHub Code Security for code scanning:
 
 ```yaml
 permissions:
   contents: read
   security-events: write
+  actions: read
 steps:
   - uses: actions/checkout@v4
     with:

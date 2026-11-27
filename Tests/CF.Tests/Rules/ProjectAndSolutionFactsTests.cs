@@ -263,6 +263,25 @@ public sealed class ProjectAndSolutionFactsTests
         Assert.True(project.FindProperty("pinnedVersions")?.Value.Flag);
     }
 
+    /// <summary>A solution-only push in a repository without commitfence.json passes, as it did when solution files were not read.</summary>
+    [Fact]
+    public void SolutionOnlyPushWithoutSettingsPasses()
+    {
+        using var folder = new TestFolder();
+        var tree = Path.Combine(folder.Path, "tree");
+        TreeFiles.Write(tree, "src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        TreeFiles.Write(tree, "src/App/App.cs", "namespace App;\n\npublic sealed class App\n{\n}\n");
+        TreeFiles.Write(tree, "App.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
+
+        var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+        var slnChange = new List<ChangedFile> { new ChangedFile("App.sln", "csharp", ChangeStatus.Modified, [LineRange.ForWholeFile()]) };
+
+        var review = harness.Review(ChangeSet.ForChanges("solution edit", "before", "after", slnChange, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Passed, review.ExitCode);
+        Assert.Empty(review.Skipped);
+    }
+
     /// <summary>A solution-only push reviews complete when only other-kind meaning rules exist, and still applies solution rules.</summary>
     [Fact]
     public void SolutionOnlyPushReviewsCompleteWithOtherMeaningRulesAndAppliesSolutionRules()

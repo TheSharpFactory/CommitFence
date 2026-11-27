@@ -93,7 +93,7 @@ public sealed class ChangeSetReview
             return;
 
         // a settings file that is there is always read strictly, also when it is the only thing the push changes
-        var settings = _settings.Load(tree.SettingsPath(), toReview.Count > 0, workFolder);
+        var settings = _settings.Load(tree.SettingsPath(), NeedsSettings(toReview), workFolder);
         SettingsInTree.NoteSharedRules(settings, run);
         try
         {
@@ -107,6 +107,22 @@ public sealed class ChangeSetReview
             run.ApplyPolicies(settings?.Strictness ?? Strictness.Standard, finding => ReadExemptions(tree, finding, run),
                 settings?.ActiveRules, () => ReadFileRules(tree, settings));
         }
+    }
+
+    /// <summary>
+    /// Whether the files need a settings file: a file that is read only when a rule is about it (a project or solution
+    /// file) does not, so a change to it alone reviews as it did before such files were read.
+    /// </summary>
+    private bool NeedsSettings(IReadOnlyList<ChangedFile> files)
+    {
+        foreach(var file in files)
+        {
+            var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(file.Path));
+            if(language == null || !language.ReadsOnlyWithApplicableRules(file.Path))
+                return true;
+        }
+
+        return false;
     }
 
     private List<FileRule> ReadFileRules(TreeUnderReview tree, RuleSettings? settings)

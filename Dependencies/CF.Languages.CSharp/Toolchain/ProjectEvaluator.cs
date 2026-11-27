@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using CF.Core.Ports;
+using CF.Languages.CSharp.Meaning;
 
 namespace CF.Languages.CSharp.Toolchain;
 
@@ -7,8 +9,8 @@ namespace CF.Languages.CSharp.Toolchain;
 /// Asks the build's own evaluation, without compiling, which target frameworks a project has.
 /// </summary>
 /// <remarks>
-/// For each, it asks which source files it compiles, which projects it references and where its compiler output goes
-///.
+/// For each, it asks which source files it compiles, which projects it references, where its compiler output goes, and
+/// the evaluated project properties and package references.
 /// </remarks>
 internal sealed class ProjectEvaluator
 {
@@ -28,14 +30,26 @@ internal sealed class ProjectEvaluator
 
     public IReadOnlyList<ProjectEvaluation> EvaluateAll(IReadOnlyList<ProjectFile> projects, string treeFolder)
     {
-        return projects.AsParallel().AsOrdered().WithDegreeOfParallelism(_parallelEvaluations).Select(project => Evaluate(project, treeFolder)).ToList();
+        var facts = new ConcurrentDictionary<string, ProjectFact>(ToolchainPaths.Comparer);
+        var evaluations = projects.AsParallel().AsOrdered().WithDegreeOfParallelism(_parallelEvaluations).Select(project => Evaluate(project, treeFolder, facts)).ToList();
+        if(!facts.IsEmpty)
+            ProjectFacts.RecordEvaluated(treeFolder, facts.Values);
+
+        return evaluations;
     }
 
-    private ProjectEvaluation Evaluate(ProjectFile project, string treeFolder)
+    private ProjectEvaluation Evaluate(ProjectFile project, string treeFolder, ConcurrentDictionary<string, ProjectFact> facts)
     {
         try
         {
-            var units = ReadFrameworks(project, treeFolder).Select(framework => ReadUnit(project, framework, treeFolder)).ToList();
+            var frameworks = ReadFrameworks(project, treeFolder, out var targetFramework);
+            var relativeFile = ToolchainPaths.RelativeTo(treeFolder, project.Path);
+            var factBuilder = new ProjectFactBuilder(relativeFile, targetFramework);
+            var units = new List<ProjectUnit>();
+            foreach(var framework in frameworks)
+                units.Add(ReadUnit(project, framework, treeFolder, factBuilder));
+
+            facts[relativeFile] = factBuilder.Build();
             return ProjectEvaluation.Succeeded(project, units);
         }
         catch(JsonException exception)
@@ -49,11 +63,12 @@ internal sealed class ProjectEvaluator
         }
     }
 
-    private List<string> ReadFrameworks(ProjectFile project, string treeFolder)
+    private List<string> ReadFrameworks(ProjectFile project, string treeFolder, out string targetFramework)
     {
         var answer = Ask(project, treeFolder, new List<string> { "-getProperty:TargetFramework", "-getProperty:TargetFrameworks" });
         var single = ReadProperty(answer, "TargetFramework");
         var several = ReadProperty(answer, "TargetFrameworks");
+        targetFramework = !string.IsNullOrWhiteSpace(single) ? single.Trim() : several.Trim();
         var names = string.IsNullOrEmpty(single) ? several.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : new[] { single };
         if(names.Length == 0)
             throw new InvalidOperationException("the project has no target framework");
@@ -61,17 +76,71 @@ internal sealed class ProjectEvaluator
         return names.ToList();
     }
 
-    private ProjectUnit ReadUnit(ProjectFile project, string framework, string treeFolder)
+    private ProjectUnit ReadUnit(ProjectFile project, string framework, string treeFolder, ProjectFactBuilder factBuilder)
     {
-        var arguments = new List<string> { "-p:TargetFramework=" + framework, "-getItem:Compile", "-getItem:ProjectReference", "-getItem:IntermediateAssembly", "-getProperty:DefineConstants", "-getProperty:CustomAfterDirectoryBuildTargets" };
-        var answer = AskWithImplicitSymbols(project, treeFolder, arguments);
+        var arguments = new List<string>
+        {
+            "-p:TargetFramework=" + framework,
+            "-getItem:Compile",
+            "-getItem:ProjectReference",
+            "-getItem:IntermediateAssembly",
+            "-getItem:PackageReference",
+            "-getProperty:DefineConstants",
+            "-getProperty:CustomAfterDirectoryBuildTargets",
+            "-getProperty:Nullable",
+            "-getProperty:ImplicitUsings",
+            "-getProperty:GenerateDocumentationFile",
+            "-getProperty:EnforceCodeStyleInBuild",
+            "-getProperty:RootNamespace",
+            "-getProperty:SatelliteResourceLanguages",
+            "-getProperty:ResourceLanguages",
+            "-getProperty:OutputType",
+            "-getProperty:IsTestProject",
+            "-getProperty:RestorePackagesWithLockFile"
+        };
+        var result = RunWithImplicitSymbols(project, treeFolder, arguments);
+        var answer = ReadAnswer(result);
         var items = answer.Items ?? throw new JsonException("the build's answer has no item groups");
         var compile = ReadFullPaths(items, "Compile").ToHashSet(ToolchainPaths.Comparer);
         var references = ReadFullPaths(items, "ProjectReference");
         var assembly = ReadFullPaths(items, "IntermediateAssembly").FirstOrDefault() ?? string.Empty;
         var symbols = ReadProperty(answer, "DefineConstants").Split(_symbolSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
 
+        if(answer.Properties != null)
+            factBuilder.AddUnitProperties(answer.Properties);
+
+        ReadPackageReferences(result.Output, factBuilder);
         return new ProjectUnit(project, framework, compile, references, assembly, symbols, ReadProperty(answer, "CustomAfterDirectoryBuildTargets"));
+    }
+
+    private static void ReadPackageReferences(string output, ProjectFactBuilder factBuilder)
+    {
+        using var document = JsonDocument.Parse(output);
+        if(!document.RootElement.TryGetProperty("Items", out var items) || items.ValueKind != JsonValueKind.Object)
+            return;
+
+        if(!items.TryGetProperty("PackageReference", out var references) || references.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach(var item in references.EnumerateArray())
+        {
+            if(item.ValueKind != JsonValueKind.Object)
+                continue;
+
+            var identity = ReadJsonString(item, "Identity");
+            if(identity == null)
+                continue;
+
+            factBuilder.AddPackage(identity, ReadJsonString(item, "Version"), ReadJsonString(item, "VersionOverride"));
+        }
+    }
+
+    private static string? ReadJsonString(JsonElement element, string propertyName)
+    {
+        if(element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String)
+            return value.GetString();
+
+        return null;
     }
 
     private static string ReadProperty(MsBuildAnswerDto answer, string name)
@@ -102,7 +171,7 @@ internal sealed class ProjectEvaluator
     /// such target (one not written for the SDK) is asked again without it; any other failure, a time limit included,
     /// stays a failure, so that a list of symbols that is not the build's is never taken for it.
     /// </remarks>
-    private MsBuildAnswerDto AskWithImplicitSymbols(ProjectFile project, string treeFolder, List<string> questions)
+    private ProcessResult RunWithImplicitSymbols(ProjectFile project, string treeFolder, List<string> questions)
     {
         var withTarget = new List<string> { "-t:" + _implicitSymbolsTarget };
         withTarget.AddRange(questions);
@@ -110,7 +179,7 @@ internal sealed class ProjectEvaluator
         if(HasNoSuchTarget(result))
             result = Run(project, treeFolder, questions);
 
-        return ReadAnswer(result);
+        return result;
     }
 
     private MsBuildAnswerDto Ask(ProjectFile project, string treeFolder, List<string> questions)

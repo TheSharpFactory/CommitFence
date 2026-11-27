@@ -60,6 +60,9 @@ internal sealed class MeaningApplier
         if(artifact.Type == SwitchStatementType.Name)
             return FindSwitchProperties(file, artifact);
 
+        if(artifact.Type == ProjectType.Name)
+            return FindProjectProperties(file);
+
         return new List<Property>();
     }
 
@@ -106,6 +109,30 @@ internal sealed class MeaningApplier
         return new List<Property> { Text(SwitchStatementType.GoverningKind, kind) };
     }
 
+    private List<Property>? FindProjectProperties(CodeFile file)
+    {
+        var project = _index.FindProject(file.Path);
+        if(project == null)
+            return null;
+
+        return new List<Property>
+        {
+            Text(ProjectType.TargetFramework, project.TargetFramework),
+            Text(ProjectType.Nullable, project.Nullable),
+            Text(ProjectType.ImplicitUsings, project.ImplicitUsings),
+            Text(ProjectType.GenerateDocumentationFile, project.GenerateDocumentationFile),
+            Text(ProjectType.EnforceCodeStyleInBuild, project.EnforceCodeStyleInBuild),
+            Text(ProjectType.RootNamespace, project.RootNamespace),
+            Text(ProjectType.SatelliteResourceLanguages, project.SatelliteResourceLanguages),
+            Text(ProjectType.ResourceLanguages, project.ResourceLanguages),
+            Text(ProjectType.OutputType, project.OutputType),
+            Text(ProjectType.IsTestProject, project.IsTestProject),
+            Text(ProjectType.RestorePackagesWithLockFile, project.RestorePackagesWithLockFile),
+            Text(ProjectType.Packages, project.Packages),
+            Flag(ProjectType.PinnedVersions, project.PinnedVersions)
+        };
+    }
+
     private static Artifact CreateUsage(CodeFile file, MeaningUse use, SourcePoint place)
     {
         var properties = new List<Property>
@@ -122,5 +149,10 @@ internal sealed class MeaningApplier
     private static Property Text(string name, string value)
     {
         return new Property(name, PropertyKind.Meaning, PropertyValue.FromText(value));
+    }
+
+    private static Property Flag(string name, bool value)
+    {
+        return new Property(name, PropertyKind.Meaning, PropertyValue.FromBoolean(value));
     }
 }

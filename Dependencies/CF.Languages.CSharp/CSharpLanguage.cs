@@ -64,7 +64,7 @@ public sealed class CSharpLanguage : ILanguage
     public IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> FileEndings { get; } = [".cs"];
+    public IReadOnlyList<string> FileEndings { get; } = [".cs", ".csproj", ".slnx", ".sln"];
 
     /// <inheritdoc />
     public string? FullReviewNote
@@ -75,12 +75,14 @@ public sealed class CSharpLanguage : ILanguage
     /// <inheritdoc />
     public IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
     {
-        return CSharpExemptions.Read(file.Content);
+        return CSharpExemptions.Read(file);
     }
 
     /// <inheritdoc />
     public bool OwnsFile(string path)
     {
-        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+            || ProjectFileReader.IsProjectFile(path)
+            || ProjectFileReader.IsSolutionFile(path);
     }
 }

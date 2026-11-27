@@ -1,18 +1,29 @@
 using CF.Core.Code;
+using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
 
-// The names of this type's own properties go in this file as internal const string, next to the type that uses them:
-// CSharpNames is not edited. A rule that uses this type or any property of it asks for CatalogProperties.CoverageRuleVersion.
-
 /// <summary>
-/// The solution artifact type: the facts of a solution file. Not made yet: Create returns nothing, and the catalog skips it.
+/// The solution artifact type: the format of a solution file.
 /// </summary>
 internal static class SolutionType
 {
-    /// <summary>Nothing yet.</summary>
+    /// <summary>The name of the solution artifact.</summary>
+    public const string Name = "solution";
+
+    /// <summary>The solution format property name.</summary>
+    public const string Format = "format";
+
+    private static readonly string[] _formats = { "slnx", "sln" };
+
+    /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
     {
-        return null;
+        var properties = new List<PropertyDescriptor>
+        {
+            new PropertyDescriptor(Format, PropertyKind.Syntax, PropertyValueType.Text, "The solution file format, read from the file name: slnx or sln.", _formats) { RuleVersion = CoverageRuleVersion, ReadsFileName = true }
+        };
+
+        return new ArtifactType(Name, "A solution file.", properties) { RuleVersion = CoverageRuleVersion };
     }
 }

@@ -110,7 +110,9 @@
             "loop",
             "field",
             "constructor",
-            "switch-statement"
+            "switch-statement",
+            "project",
+            "solution"
           ],
           "enumDescriptions": [
             "An if statement. Each else if is an if statement of its own, and it is found where the if keyword after the else is.",
@@ -122,7 +124,9 @@
             "A for, foreach, while or do loop. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A field of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A constructor of a class, struct, record or interface. A primary constructor is not one. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer."
+            "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer.",
+            "A project file (.csproj). Rules for it need CommitFence 1.0.0.8 or newer.",
+            "A solution file. Rules for it need CommitFence 1.0.0.8 or newer."
           ]
         },
         "severity": {
@@ -440,6 +444,58 @@
               },
               "require": {
                 "$ref": "#/$defs/conditions-switch-statement"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "language": {
+                "const": "csharp"
+              },
+              "for": {
+                "const": "project"
+              }
+            },
+            "required": [
+              "language",
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "where": {
+                "$ref": "#/$defs/conditions-project"
+              },
+              "require": {
+                "$ref": "#/$defs/conditions-project"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "language": {
+                "const": "csharp"
+              },
+              "for": {
+                "const": "solution"
+              }
+            },
+            "required": [
+              "language",
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "where": {
+                "$ref": "#/$defs/conditions-solution"
+              },
+              "require": {
+                "$ref": "#/$defs/conditions-solution"
               }
             }
           }
@@ -2397,6 +2453,141 @@
                           "char",
                           "boolean",
                           "other"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "conditions-project": {
+      "type": "object",
+      "description": "A project file (.csproj). Rules for it need CommitFence 1.0.0.8 or newer.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "name": {
+          "description": "The file name, including its .csproj extension and without its directory. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "sdk": {
+          "description": "The Sdk attribute of the Project element, or empty when none is written. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "targetFramework": {
+          "description": "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "nullable": {
+          "description": "The evaluated Nullable property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "implicitUsings": {
+          "description": "The evaluated ImplicitUsings property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "generateDocumentationFile": {
+          "description": "The evaluated GenerateDocumentationFile property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "enforceCodeStyleInBuild": {
+          "description": "The evaluated EnforceCodeStyleInBuild property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "rootNamespace": {
+          "description": "The evaluated RootNamespace property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "satelliteResourceLanguages": {
+          "description": "The evaluated SatelliteResourceLanguages property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "resourceLanguages": {
+          "description": "The evaluated ResourceLanguages property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "outputType": {
+          "description": "The evaluated OutputType property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "isTestProject": {
+          "description": "The evaluated IsTestProject property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "restorePackagesWithLockFile": {
+          "description": "The evaluated RestorePackagesWithLockFile property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "packages": {
+          "description": "The PackageReference names, sorted and separated by a comma and a space, or empty when none. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "pinnedVersions": {
+          "description": "Whether any PackageReference version is an exact [x] range. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        }
+      }
+    },
+    "conditions-solution": {
+      "type": "object",
+      "description": "A solution file. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "format": {
+          "description": "The solution file format, read from the file name: slnx or sln. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "slnx",
+                "sln"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "slnx",
+                  "sln"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "slnx",
+                        "sln"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "slnx",
+                          "sln"
                         ]
                       },
                       "minItems": 1

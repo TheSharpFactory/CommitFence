@@ -14,10 +14,12 @@ internal sealed class MeaningIndex
     private readonly Dictionary<string, Dictionary<(int Line, int Column), MeaningDeclaration>> _declarations = new Dictionary<string, Dictionary<(int Line, int Column), MeaningDeclaration>>(ToolchainPaths.Comparer);
     private readonly Dictionary<string, List<MeaningUse>> _uses = new Dictionary<string, List<MeaningUse>>(ToolchainPaths.Comparer);
     private readonly SwitchFacts? _switches;
+    private readonly ProjectFacts? _projects;
 
     public MeaningIndex(MeaningAnswers answers)
     {
         _switches = SwitchFacts.For(answers);
+        _projects = ProjectFacts.For(answers);
 
         foreach(var declaration in answers.Declarations)
             AddDeclaration(declaration);
@@ -47,6 +49,12 @@ internal sealed class MeaningIndex
     public string? FindSwitchKind(string file, SourceSpan span)
     {
         return _switches?.FindKind(file, span);
+    }
+
+    /// <summary>The evaluated MSBuild facts for this project file, or null when not evaluated.</summary>
+    public ProjectFact? FindProject(string file)
+    {
+        return _projects?.Find(file);
     }
 
     private void AddDeclaration(MeaningDeclaration declaration)

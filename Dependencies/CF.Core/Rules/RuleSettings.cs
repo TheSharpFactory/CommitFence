@@ -1,4 +1,3 @@
-using CF.Core.Findings;
 using CF.Core.Rules.Settings;
 using CF.Core.Structure;
 

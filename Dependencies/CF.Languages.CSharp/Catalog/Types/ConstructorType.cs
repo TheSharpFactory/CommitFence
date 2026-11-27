@@ -1,18 +1,31 @@
 using CF.Core.Code;
+using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
 
-// The names of this type's own properties go in this file as internal const string, next to the type that uses them:
-// CSharpNames is not edited. A rule that uses this type or any property of it asks for CatalogProperties.CoverageRuleVersion.
-
 /// <summary>
-/// The constructor artifact type: a constructor declaration. Not made yet: Create returns nothing, and the catalog skips it.
+/// The constructor artifact type: a constructor declaration.
 /// </summary>
 internal static class ConstructorType
 {
-    /// <summary>Nothing yet.</summary>
+    internal const string Constructor = "constructor";
+    internal const string IsStatic = "isStatic";
+
+    /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
     {
-        return null;
+        var properties = new List<PropertyDescriptor>
+        {
+            CoverageSyntax(CSharpNames.ParameterCount, PropertyValueType.Number, "How many parameters the constructor has.", NoValues),
+            CoverageSyntax(CSharpNames.WrittenAccess, PropertyValueType.Text, "The access keyword written in the file, or none.", WrittenAccesses),
+            CoverageSyntax(IsStatic, PropertyValueType.Boolean, "Whether the constructor is declared static.", NoValues),
+            CoverageSyntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the constructor is immediately declared in, or none. A record struct is a record.", ContainingTypeKinds),
+            CoverageSyntax(CSharpNames.ContainingTypeName, PropertyValueType.Text, "The name of that type, or empty.", NoValues),
+            CoverageSyntax(CSharpNames.ContainingTypeWrittenAccess, PropertyValueType.Text, "The access keyword written on that type, or none.", WrittenAccesses),
+            CoverageSyntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the constructor.", NoValues),
+            CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the constructor takes, attributes included, documentation comment not.", NoValues)
+        };
+
+        return new ArtifactType(Constructor, "A constructor of a class, struct or record. A primary constructor is not one.", properties) { RuleVersion = CoverageRuleVersion };
     }
 }

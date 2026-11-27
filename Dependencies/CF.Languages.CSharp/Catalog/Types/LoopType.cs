@@ -1,18 +1,34 @@
 using CF.Core.Code;
+using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
 
-// The names of this type's own properties go in this file as internal const string, next to the type that uses them:
-// CSharpNames is not edited. A rule that uses this type or any property of it asks for CatalogProperties.CoverageRuleVersion.
-
 /// <summary>
-/// The loop artifact type: a for, foreach, while or do statement. Not made yet: Create returns nothing, and the catalog skips it.
+/// The loop artifact type: a for, foreach, while or do statement.
 /// </summary>
 internal static class LoopType
 {
-    /// <summary>Nothing yet.</summary>
+    internal const string Loop = "loop";
+    internal const string Kind = "kind";
+    internal const string Counter = "counter";
+    internal const string StartsAtZero = "startsAtZero";
+    internal const string ForDepth = "forDepth";
+
+    private static readonly string[] _kinds = { "for", "foreach", "while", "do" };
+
+    /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
     {
-        return null;
+        var properties = new List<PropertyDescriptor>
+        {
+            CoverageSyntax(Kind, PropertyValueType.Text, "The loop keyword: for, foreach, while or do.", _kinds),
+            CoverageSyntax(CSharpNames.Braces, PropertyValueType.Boolean, "Whether the body is written inside braces.", NoValues),
+            CoverageSyntax(Counter, PropertyValueType.Text, "For a for loop, the name of its first declared variable; empty otherwise or when it declares none.", NoValues),
+            CoverageSyntax(StartsAtZero, PropertyValueType.Boolean, "For a for loop, whether its first declared variable starts at the integer literal 0 or 0L.", NoValues),
+            CoverageSyntax(ForDepth, PropertyValueType.Number, "How many for loops that declare a variable surround this loop in the same method, starting again inside a lambda or local function.", NoValues),
+            CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the loop takes, from its keyword to its end.", NoValues)
+        };
+
+        return new ArtifactType(Loop, "A for, foreach, while or do loop.", properties) { RuleVersion = CoverageRuleVersion };
     }
 }

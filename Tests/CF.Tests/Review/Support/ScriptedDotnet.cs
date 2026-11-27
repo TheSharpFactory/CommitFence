@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Toolchain;
+using CF.Tests.Wire;
 
 namespace CF.Tests.Review.Support;
 
@@ -27,16 +28,14 @@ internal static class ScriptedDotnet
         if(appCannotBeEvaluated && NameOf(request) == "App")
             return ScriptedProcessRunner.Failure(1, "error MSB4025: The project file could not be loaded.");
 
-        var answer = new MsBuildAnswerDto
+        var properties = new Dictionary<string, string>
         {
-            Properties = new Dictionary<string, string>
-            {
-                ["TargetFramework"] = "net11.0",
-                ["TargetFrameworks"] = string.Empty
-            }
+            ["TargetFramework"] = "net11.0",
+            ["TargetFrameworks"] = string.Empty
         };
+        var answer = new MsBuildWire(properties);
 
-        return ScriptedProcessRunner.Output(JsonSerializer.Serialize(answer, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto));
+        return ScriptedProcessRunner.Output(JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire));
     }
 
     private static ProcessResult AnswerItems(ProcessRequest request)
@@ -45,25 +44,23 @@ internal static class ScriptedDotnet
         var folder = Path.GetDirectoryName(request.Arguments[1])!;
         var source = Path.Combine(folder, name == "App" ? "Program.cs" : "Lib.cs");
         var assembly = Path.Combine(folder, "obj", "Debug", "net11.0", name + ".dll");
-        List<MsBuildItemDto> references = name == "App"
-            ? [new MsBuildItemDto(Path.GetFullPath(Path.Combine(folder, "..", "Lib", "Lib.csproj")))]
+        List<MsBuildItemWire> references = name == "App"
+            ? [new MsBuildItemWire(Path.GetFullPath(Path.Combine(folder, "..", "Lib", "Lib.csproj")))]
             : [];
-        var answer = new MsBuildAnswerDto
+        var properties = new Dictionary<string, string>
         {
-            Items = new Dictionary<string, List<MsBuildItemDto>>
-            {
-                ["Compile"] = [new MsBuildItemDto(source)],
-                ["ProjectReference"] = references,
-                ["IntermediateAssembly"] = [new MsBuildItemDto(assembly)]
-            },
-            Properties = new Dictionary<string, string>
-            {
-                ["DefineConstants"] = string.Empty,
-                ["CustomAfterDirectoryBuildTargets"] = string.Empty
-            }
+            ["DefineConstants"] = string.Empty,
+            ["CustomAfterDirectoryBuildTargets"] = string.Empty
         };
+        var items = new Dictionary<string, List<MsBuildItemWire>>
+        {
+            ["Compile"] = [new MsBuildItemWire(source)],
+            ["ProjectReference"] = references,
+            ["IntermediateAssembly"] = [new MsBuildItemWire(assembly)]
+        };
+        var answer = new MsBuildWire(properties, items);
 
-        return ScriptedProcessRunner.Output(JsonSerializer.Serialize(answer, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto));
+        return ScriptedProcessRunner.Output(JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire));
     }
 
     private static string NameOf(ProcessRequest request)

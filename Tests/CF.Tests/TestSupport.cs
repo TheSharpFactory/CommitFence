@@ -8,6 +8,7 @@ using System.Text.Json;
 using CF.Adapters.Updates;
 using CF.Core.Ports;
 using CF.Core.Updates;
+using CF.Tests.Wire;
 
 namespace CF.Tests;
 
@@ -402,19 +403,19 @@ internal static class ReleaseFixtures
     /// </summary>
     public static string ComposeReleaseJson(string tag, string packageName, bool withChecksums, string body = "Better things.")
     {
-        var assets = new List<GitHubReleaseAssetDto?>
+        var assets = new List<ReleaseAssetWire>
         {
-            new GitHubReleaseAssetDto(packageName, LocalFeed.Address + packageName),
-            new GitHubReleaseAssetDto("other-download.zip", LocalFeed.Address + "other-download.zip")
+            new ReleaseAssetWire(packageName, LocalFeed.Address + packageName),
+            new ReleaseAssetWire("other-download.zip", LocalFeed.Address + "other-download.zip")
         };
         if(withChecksums)
         {
-            assets.Add(new GitHubReleaseAssetDto("SHA256SUMS.txt", LocalFeed.Address + "SHA256SUMS.txt"));
-            assets.Add(new GitHubReleaseAssetDto("SHA256SUMS.txt.sig", LocalFeed.Address + "SHA256SUMS.txt.sig"));
+            assets.Add(new ReleaseAssetWire("SHA256SUMS.txt", LocalFeed.Address + "SHA256SUMS.txt"));
+            assets.Add(new ReleaseAssetWire("SHA256SUMS.txt.sig", LocalFeed.Address + "SHA256SUMS.txt.sig"));
         }
 
-        var release = new GitHubReleaseDto(tag, "https://github.com/TheSharpFactory/CommitFence/releases/tag/" + tag, body, assets);
-        return JsonSerializer.Serialize(release, GitHubReleaseJsonContext.Default.GitHubReleaseDto);
+        var release = new ReleaseWire(tag, "https://github.com/TheSharpFactory/CommitFence/releases/tag/" + tag, body, assets);
+        return JsonSerializer.Serialize(release, WireJsonContext.Default.ReleaseWire);
     }
 
     /// <summary>

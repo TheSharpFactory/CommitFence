@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Toolchain;
+using CF.Tests.Wire;
 
 namespace CF.Tests.Toolchain.Support;
 
@@ -224,36 +225,32 @@ internal sealed class FakeDotnet : IProcessRunner
     {
         var frameworks = project.Units.Select(unit => unit.Framework).ToList();
         var single = frameworks.Count == 1 ? frameworks[0] : string.Empty;
-        var answer = new MsBuildAnswerDto
+        var properties = new Dictionary<string, string>
         {
-            Properties = new Dictionary<string, string>
-            {
-                ["TargetFramework"] = single,
-                ["TargetFrameworks"] = string.Join(";", frameworks)
-            }
+            ["TargetFramework"] = single,
+            ["TargetFrameworks"] = string.Join(";", frameworks)
         };
-        return JsonSerializer.Serialize(answer, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto);
+        var answer = new MsBuildWire(properties);
+        return JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire);
     }
 
     private string DescribeUnit(FakeUnit unit)
     {
         var assembly = unit.IntermediateAssembly ?? "obj/Debug/" + unit.Framework + "/fake.dll";
-        var answer = new MsBuildAnswerDto
+        var properties = new Dictionary<string, string>
         {
-            Items = new Dictionary<string, List<MsBuildItemDto>>
-            {
-                ["Compile"] = unit.Compiles.Select(path => new MsBuildItemDto(FullPath(path))).ToList(),
-                ["ProjectReference"] = unit.References.Select(path => new MsBuildItemDto(FullPath(path))).ToList(),
-                ["IntermediateAssembly"] = [new MsBuildItemDto(FullPath(assembly))]
-            },
-            Properties = new Dictionary<string, string>
-            {
-                ["DefineConstants"] = string.Join(SymbolSeparator, unit.Defines),
-                ["CustomAfterDirectoryBuildTargets"] = string.Empty
-            }
+            ["DefineConstants"] = string.Join(SymbolSeparator, unit.Defines),
+            ["CustomAfterDirectoryBuildTargets"] = string.Empty
         };
+        var items = new Dictionary<string, List<MsBuildItemWire>>
+        {
+            ["Compile"] = unit.Compiles.Select(path => new MsBuildItemWire(FullPath(path))).ToList(),
+            ["ProjectReference"] = unit.References.Select(path => new MsBuildItemWire(FullPath(path))).ToList(),
+            ["IntermediateAssembly"] = [new MsBuildItemWire(FullPath(assembly))]
+        };
+        var answer = new MsBuildWire(properties, items);
 
-        return JsonSerializer.Serialize(answer, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto);
+        return JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire);
     }
 
     private static string? FindValue(IReadOnlyList<string> arguments, string prefix)

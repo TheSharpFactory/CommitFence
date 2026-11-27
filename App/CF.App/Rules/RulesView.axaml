@@ -1,6 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:CF.App.Rules"
+             xmlns:page="using:CF.App.Rules.Page"
+             xmlns:shell="using:CF.App.Shell"
              xmlns:parts="using:CF.App.Parts"
              xmlns:review="using:CF.App.Review"
              xmlns:doctor="using:CF.App.Doctor"
@@ -165,8 +167,20 @@
     <Style Selector="Grid#RowRoot.scoped">
       <Setter Property="Margin" Value="12,12,12,8"/>
     </Style>
+    <Style Selector="ListBoxItem.draft-rule" x:DataType="local:DraftRuleRowViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Page.DraftSpokenName}"/>
+    </Style>
     <Style Selector="ListBoxItem.file-rule" x:DataType="local:FileRuleRowViewModel">
       <Setter Property="AutomationProperties.Name" Value="{Binding SpokenName}"/>
+    </Style>
+    <Style Selector="local|FilePlacePattern">
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
+    </Style>
+    <Style Selector="Button.linelink.more-places TextBlock.line-text">
+      <Setter Property="Foreground" Value="{DynamicResource ink-2}"/>
+    </Style>
+    <Style Selector="Button.linelink.more-places:pointerover TextBlock.line-text">
+      <Setter Property="Foreground" Value="{DynamicResource ink}"/>
     </Style>
     <Style Selector="Grid#RowRoot.scoped Button.linelink">
       <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
@@ -273,16 +287,20 @@
       <Setter Property="Focusable" Value="False"/>
     </Style>
     <Style Selector="Button.linelink">
+      <Setter Property="HorizontalContentAlignment" Value="Right"/>
       <Setter Property="Focusable" Value="False"/>
+      <Setter Property="ClipToBounds" Value="False"/>
       <Setter Property="Padding" Value="0,0,12,0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <ControlTemplate>
           <Panel Background="Transparent">
-            <Border Name="Ring" IsVisible="False" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2"
-                    BorderBrush="{DynamicResource focus}"/>
-            <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
-                              HorizontalContentAlignment="Right" VerticalContentAlignment="Center"/>
+            <Panel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"
+                   Margin="{TemplateBinding Padding}">
+              <parts:FocusRing Name="Ring" IsVisible="False" ControlRadius="6" Height="16"
+                               GapBrush="{DynamicResource focus-gap}" LineBrush="{DynamicResource focus}"/>
+              <ContentPresenter Content="{TemplateBinding Content}" VerticalContentAlignment="Center"/>
+            </Panel>
           </Panel>
         </ControlTemplate>
       </Setter>
@@ -294,7 +312,13 @@
       <Setter Property="Foreground" Value="{DynamicResource ink}"/>
       <Setter Property="TextDecorations" Value="Underline"/>
     </Style>
-    <Style Selector="Button.linelink.ring /template/ Border#Ring">
+    <Style Selector="Button.linelink.ring">
+      <Setter Property="ZIndex" Value="1"/>
+    </Style>
+    <Style Selector="Button.linelink.ring TextBlock.line-text">
+      <Setter Property="Foreground" Value="{DynamicResource ink}"/>
+    </Style>
+    <Style Selector="Button.linelink.ring /template/ parts|FocusRing#Ring">
       <Setter Property="IsVisible" Value="True"/>
     </Style>
 
@@ -488,13 +512,16 @@
               </DataTemplate>
 
               <DataTemplate DataType="local:DraftRuleRowViewModel" x:DataType="local:DraftRuleRowViewModel">
-                <Grid Margin="12,12,12,8" ColumnDefinitions="68,*,96,64,Auto" RowDefinitions="Auto,Auto">
-                  <TextBlock IsVisible="{Binding Page.HasId}" Theme="{StaticResource code-strong}" TextTrimming="CharacterEllipsis"
-                             ToolTip.Tip="{Binding Page.Id}" Text="{Binding Page.Id}"/>
+                <Grid Margin="12,12,12,8" ColumnDefinitions="56,*,148,Auto" RowDefinitions="Auto,Auto"
+                      AutomationProperties.AccessibilityView="Raw">
+                  <TextBlock IsVisible="{Binding Page.HasId}" Theme="{StaticResource code}" Foreground="{DynamicResource ink-2}"
+                             TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Page.Id}"/>
                   <TextBlock IsVisible="{Binding !Page.HasId}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-3}" Text="no ID"/>
-                  <TextBlock Grid.Column="1" Theme="{StaticResource type-body-strong}" TextWrapping="Wrap" MaxLines="2"
-                             TextTrimming="CharacterEllipsis" Text="{Binding Page.Title, FallbackValue='New rule'}"/>
-                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="5" Height="20" Margin="0,4,0,0">
+                  <TextBlock Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding Page.HasTitle}" Theme="{StaticResource type-body-strong}"
+                             TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Text="{Binding Page.Title}"/>
+                  <TextBlock Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding !Page.HasTitle}" Theme="{StaticResource type-body}"
+                             Foreground="{DynamicResource ink-3}" Text="Name the rule"/>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="5" Height="20" Margin="12,4,0,0">
                     <Border IsVisible="{Binding !Page.ArtifactIsEmpty}" Background="{DynamicResource for}" CornerRadius="6" Padding="7,0">
                       <TextBlock Theme="{StaticResource type-label}" Foreground="{DynamicResource for-ink}" VerticalAlignment="Center" Text="{Binding Page.ArtifactWords}"/>
                     </Border>
@@ -504,14 +531,10 @@
                       <TextBlock Theme="{StaticResource type-label}" Foreground="{DynamicResource for-ink}" VerticalAlignment="Center" Text="{Binding Page.LanguageText}"/>
                     </Border>
                   </StackPanel>
-                  <StackPanel Grid.Column="2" Margin="16,3,0,0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                    <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" IsVisible="{Binding Page.SelectedEffect.IsBlock}"/>
-                    <parts:EffectMark Classes="warn" Kind="Warn" Width="14" Height="14" IsVisible="{Binding !Page.SelectedEffect.IsBlock}"/>
-                    <TextBlock Theme="{StaticResource type-meta-strong}" IsVisible="{Binding Page.SelectedEffect.IsBlock}" Text="Blocks"/>
-                    <TextBlock Theme="{StaticResource type-meta-strong}" IsVisible="{Binding !Page.SelectedEffect.IsBlock}" Text="Warns"/>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="4,2,0,0">
+                    <Ellipse Width="7" Height="7" Fill="{DynamicResource ink}" VerticalAlignment="Center"/>
+                    <TextBlock Theme="{StaticResource type-meta-strong}" Text="Not saved yet"/>
                   </StackPanel>
-                  <ToggleButton Grid.Column="3" Classes="cfswitch draft" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                IsChecked="{Binding Page.IsOn, Mode=OneWay}" IsEnabled="False"/>
                 </Grid>
               </DataTemplate>
 
@@ -620,7 +643,7 @@
 
               <!-- File rows grow to fit the narrower settings beneath the title. -->
               <DataTemplate DataType="local:FileRuleRowViewModel" x:DataType="local:FileRuleRowViewModel">
-                <Grid Name="RowRoot" Classes.scoped="{Binding HasMixedEffects}" RowDefinitions="Auto,Auto" ColumnDefinitions="56,*,84,64,Auto"
+                <Grid Name="RowRoot" Classes.scoped="{Binding HasDetails}" RowDefinitions="Auto,Auto" ColumnDefinitions="56,*,96,64,Auto"
                       AutomationProperties.AccessibilityView="Raw">
 
                   <TextBlock Grid.Column="0" AutomationProperties.AccessibilityView="Raw" Theme="{StaticResource code}" TextWrapping="NoWrap">
@@ -633,7 +656,7 @@
 
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,3,0,0" VerticalAlignment="Top"
                               IsVisible="{Binding ShowsEffect}">
-                    <parts:EffectMark Classes.block="{Binding MarkIsBlock}" Classes.warn="{Binding MarkIsWarn}"
+                    <parts:EffectMark Classes.block="{Binding MarkIsBlock}" Classes.warn="{Binding MarkIsWarn}" Classes.off="{Binding MarkIsOff}"
                                       Kind="{Binding EffectKind}" Width="14" Height="14"/>
                     <TextBlock Theme="{StaticResource type-effect}" Text="{Binding EffectWord}" AutomationProperties.AccessibilityView="Raw"/>
                   </StackPanel>
@@ -655,18 +678,59 @@
                     <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="Not set" AutomationProperties.AccessibilityView="Raw"/>
                   </StackPanel>
                   <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="12,4,0,0"
-                             IsVisible="{Binding HasMixedEffects}" AutomationProperties.AccessibilityView="Raw">
-                    <parts:EffectMark Kind="{Binding OtherEffectKind}" Width="12" Height="12" DockPanel.Dock="Left"
-                                      IsVisible="{Binding !IsScopedOnly}" Margin="0,0,6,0"
-                                      Classes.block="{Binding OtherIsBlock}" Classes.warn="{Binding OtherIsWarn}" Classes.off="{Binding OtherIsOff}"/>
+                             IsVisible="{Binding IsScopedOnly}" AutomationProperties.AccessibilityView="Raw">
                     <local:FileEffectText Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
                                           Scopes="{Binding OtherEffects}" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw"/>
                   </DockPanel>
 
-                  <Button Grid.Column="3" Classes="linelink" Classes.ring="{Binding RingOnLine}" Width="72" Height="36"
-                          HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,0,-8"
+                  <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="12,4,0,0"
+                              IsVisible="{Binding Varies}" AutomationProperties.AccessibilityView="Raw">
+                    <ItemsControl ItemsSource="{Binding VisiblePlaces}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="local:FileRowPlace" x:DataType="local:FileRowPlace">
+                          <Grid Height="20" ColumnDefinitions="*,96,64">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+                              <parts:EffectMark Kind="{Binding Kind}" Classes.block="{Binding IsBlock}" Classes.warn="{Binding IsWarn}" Classes.off="{Binding IsOff}" Width="12" Height="12" VerticalAlignment="Center"/>
+                              <TextBlock Grid.Column="1" Theme="{StaticResource type-effect}" Text="{Binding Effect}"/>
+                              <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" Text="{Binding Where}"/>
+                              <local:FilePlacePattern Grid.Column="3" IsVisible="{Binding !IsEverywhereElse}" Classes="compact"
+                                                      Values="{Binding Pattern}" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Button Grid.Column="2" Classes="linelink" Classes.ring="{Binding IsFocused}" Name="PlaceLine"
+                                    shell:ToolTipBehavior.ToRight="True" shell:ToolTipBehavior.RowFocus="{Binding IsFocused}"
+                                    AutomationProperties.AccessibilityView="Raw" Width="52" Height="24" Margin="0,-2,-6,-2"
+                                    Padding="0,0,6,0" HorizontalAlignment="Right" Command="{Binding OpenCommand}">
+                              <ToolTip.Tip>
+                                <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink}" TextWrapping="Wrap">
+                                  <Run Text="{Binding TipStart}"/><Run FontFamily="{StaticResource code-font}" Text=".editorconfig"/><Run Text=": "/>
+                                  <Run FontFamily="{StaticResource code-font}" Text="{Binding Section}"/><Run Text="{Binding TipEnd}"/>
+                                </TextBlock>
+                              </ToolTip.Tip>
+                              <TextBlock Classes="line-text" Theme="{StaticResource type-meta}" FontFeatures="+tnum" Text="{Binding LineText}"/>
+                            </Button>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Classes="linelink more-places" Classes.ring="{Binding RingOnMorePlaces}" Name="MorePlaces"
+                            HorizontalAlignment="Left" HorizontalContentAlignment="Left" Height="20" Padding="0,0,0,0"
+                            IsVisible="{Binding ShowsMorePlaces}" Command="{Binding OpenPageCommand}"
+                            AutomationProperties.AccessibilityView="Raw">
+                      <TextBlock Classes="line-text" Theme="{StaticResource type-meta-strong}" Text="{Binding MorePlacesText}"/>
+                    </Button>
+                  </StackPanel>
+
+                  <Button Grid.Column="3" Classes="linelink" Classes.ring="{Binding RingOnLine}" Width="52" Height="24"
+                          shell:ToolTipBehavior.ToRight="True" shell:ToolTipBehavior.RowFocus="{Binding RingOnLine}"
+                          HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,-2" Padding="0,0,6,0"
                           IsVisible="{Binding ShowsLine}" Command="{Binding OpenFileCommand}"
-                          ToolTip.Tip="{Binding LineToolTip}" AutomationProperties.Name="{Binding LineSpokenName}">
+                          AutomationProperties.Name="{Binding LineSpokenName}">
+                    <ToolTip.Tip>
+                      <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink}" TextWrapping="Wrap">
+                        <Run Text="{Binding LineTipStart}"/><Run FontFamily="{StaticResource code-font}" Text=".editorconfig"/>
+                        <Run Text=" sets this rule. Open the file there."/>
+                      </TextBlock>
+                    </ToolTip.Tip>
                     <TextBlock Classes="line-text" Theme="{StaticResource type-meta}" FontFeatures="+tnum" Text="{Binding LineText}"/>
                   </Button>
 

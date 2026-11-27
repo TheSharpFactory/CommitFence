@@ -97,6 +97,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         _catalog = catalog;
         _changes = changes;
         _id = id;
+        IdPlaceholder = id;
         IsDraft = rule == null;
         _addItem = new AddConditionItem(this);
         _addPathItem = new AddPathItem(this);
@@ -126,6 +127,15 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private string _id;
 
+    public string IdPlaceholder { get; }
+
+    public bool HasTitle { get { return Title.Trim().Length > 0; } }
+
+    public string DraftSpokenName
+    {
+        get { return $"New rule, not saved yet: {(HasId ? Id : "no ID")}, {(HasTitle ? Title : "Name the rule")}."; }
+    }
+
     public string Id
     {
         get { return _id; }
@@ -135,6 +145,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
                 return;
 
             OnPropertyChanged(nameof(HasId));
+            OnPropertyChanged(nameof(DraftSpokenName));
             EditMade();
         }
     }
@@ -429,14 +440,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            if(HasIdProblem)
-                return "Fix the rule ID to save it.";
-
-            if(Paths.Any(candidate => candidate.HasInvalidDraft))
-                return "Fix the path to save it.";
-
-            if(PendingRanges().Any(candidate => candidate.ComparisonPicker.PendingProblem != null))
-                return "Fix the range to save it.";
+            if(HasLocalRefusal)
+                return null;
 
             if(InvalidReason != null)
                 return "Fix the sentence to save it.";
@@ -651,6 +656,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     partial void OnTitleChanged(string value)
     {
+        OnPropertyChanged(nameof(HasTitle));
+        OnPropertyChanged(nameof(DraftSpokenName));
         OnPropertyChanged(nameof(SwitchSpokenName));
         OnPropertyChanged(nameof(MessagePlaceholder));
         EditMade();

@@ -1,4 +1,3 @@
-using Avalonia;
 using System.Windows.Input;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -83,58 +82,59 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
-    public void FileRuleLineLinkFollowsTheDisplayedPlace()
+    public void PlaceLinksFollowKeyboardOrderAndOpenTheirOwnLines()
     {
         var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, [], _ => true);
         var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, [], _ => true);
-        var rule = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", main, [production, production with { Line = 10 }]);
-        var opened = 0;
-        var row = new FileRuleRowViewModel(rule, line => opened = line);
-        Assert.Equal("line 4", row.LineText);
+        var other = Enumerable.Range(8, 4).Select(line => production with { Line = line }).Prepend(production).ToList();
+        var rule = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", main, other);
+        var opened = new List<int>();
+        var row = new FileRuleRowViewModel(rule, opened.Add);
+        var opensPage = false;
+        row.OpenPageRequested += () => opensPage = true;
 
-        row.ShowUnder(RuleFilter.Blocks);
-        Assert.Equal("line 7", row.LineText);
-        Assert.Contains("Set on line 7", row.LineSpokenName, StringComparison.Ordinal);
-        Assert.Contains("Set at line 7", row.SpokenName, StringComparison.Ordinal);
-        row.OpenFileCommand.Execute(null);
-        Assert.Equal(7, opened);
+        Assert.Equal("line 7, line 8, line 4", string.Join(", ", row.VisiblePlaces.Select(place => place.LineText)));
+        Assert.Equal("3 more places", row.MorePlacesText);
+        for(var index = 0; index < row.VisiblePlaces.Count; index++)
+        {
+            row.MoveRight();
+            row.OpenFileCommand.Execute(null);
+        }
 
-        row.ShowUnder(RuleFilter.All);
-        Assert.Equal("line 4", row.LineText);
-        row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, [production]));
-        Assert.True(row.ShowsLine);
-        Assert.Equal("line 7", row.LineText);
-        Assert.Contains("Set on line 7", row.LineSpokenName, StringComparison.Ordinal);
-        opened = 0;
+        Assert.Equal("7, 8, 4", string.Join(", ", opened));
+        row.MoveRight();
         row.OpenFileCommand.Execute(null);
-        Assert.Equal(7, opened);
+        Assert.True(opensPage);
+        row.MoveLeft();
+        row.OpenFileCommand.Execute(null);
+        Assert.Equal(4, opened[^1]);
+        row.ResetPart();
+        Assert.Equal(RowPart.Row, row.Part);
     }
 
     [AvaloniaFact]
-    public async Task FileRuleAppearsUnderEveryEffectItHasInAnyScope()
+    public async Task AFileRowShowsTheSameEffectAndPlacesUnderEveryMatchingFilter()
     {
-        var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, [], _ => true);
-        var production = new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 7, [],
-            path => path.StartsWith("src/Production/", StringComparison.Ordinal));
-        var rule = new FileRule("IDE0055", "Fix formatting", ".editorconfig", "C#", main, [production, production with { Line = 10 }]);
+        var rule = RulesHost.ScopedRule();
         using var host = new RulesHost(fileRules: [rule]);
         await host.Loaded;
         var model = host.Model;
-
-        Assert.Equal(2, model.CountOf(RuleFilter.Blocks));
-        Assert.Equal(3, model.CountOf(RuleFilter.Warns));
-        model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Blocks);
         var row = Assert.Single(model.Items.OfType<FileRuleRowViewModel>());
-        Assert.Same(rule, row.Rule);
-        Assert.Equal("Blocks", row.EffectWord);
-        var other = Assert.Single(row.OtherEffects);
-        Assert.Equal("Warns outside ", other.Text);
-        Assert.Equal("src/Production/**", other.Pattern);
-        Assert.Equal("IDE0055, Fix formatting. Blocks in src/Production/**; warns everywhere else. Set at line 7.", row.SpokenName);
-        model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Warns);
-        Assert.Same(rule, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()).Rule);
-        model.SelectedFilter = model.Filters.Single(segment => segment.Filter == RuleFilter.Off);
-        Assert.Empty(model.Items.OfType<FileRuleRowViewModel>());
+        var places = row.VisiblePlaces;
+        var spoken = row.SpokenName;
+
+        Assert.Equal("line 18, line 21, line 24, line 14", string.Join(", ", places.Select(place => place.LineText)));
+        Assert.Contains("blocks everywhere else, line 14", spoken, StringComparison.Ordinal);
+        foreach(var filter in model.Filters)
+        {
+            Assert.True(filter.Count > 0);
+            model.SelectedFilter = filter;
+            Assert.Same(row, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()));
+            Assert.Equal("Varies", row.EffectWord);
+            Assert.True(row.MarkIsBlock);
+            Assert.Same(places, row.VisiblePlaces);
+            Assert.Equal(spoken, row.SpokenName);
+        }
     }
 
     [AvaloniaFact]
@@ -374,6 +374,36 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
+    public async Task DraftStaysFirstAndDoesNotCountUnderAnyFilterOrSearch()
+    {
+        using var host = new RulesHost();
+        await host.Loaded;
+        var model = host.Model;
+        var previous = model.SelectedItem;
+        var counts = model.Filters.Select(filter => filter.Count).ToArray();
+        var custom = model.Items.OfType<GroupHeadingViewModel>().First();
+        var customCount = custom.Count;
+        model.NewRule();
+        var draft = Assert.IsType<DraftRuleRowViewModel>(model.Items[1]);
+        draft.Page.Id = "  SEC-004";
+        Assert.Same(draft, model.Items[1]);
+        foreach(var filter in model.Filters)
+        {
+            model.SelectedFilter = filter;
+            model.SearchText = "does not match";
+            Assert.Same(draft, model.Items[1]);
+            Assert.Equal(customCount, custom.Count);
+            Assert.Equal(counts, model.Filters.Select(segment => segment.Count));
+        }
+
+        model.SearchText = "";
+        model.SelectedFilter = model.Filters[0];
+        model.DiscardDraft();
+        Assert.DoesNotContain(draft, model.Items);
+        Assert.Same(previous, model.SelectedItem);
+    }
+
+    [AvaloniaFact]
     public async Task DraftIdIsCheckedWhileTypingAndAgainstTheFileWhenSaved()
     {
         using var host = new RulesHost();
@@ -388,7 +418,10 @@ public sealed class RulesScreenTests
         Assert.True(field.IsFocused);
         Assert.Equal(page.Id, field.SelectedText);
         window.Type("team001");
-        Assert.Equal("New, not saved yet.", page.HeadLine);
+        Assert.Equal("Save adds it to commitfence.json. Until then it checks nothing.", page.HeadLine);
+        Assert.Empty(page.SaveBlockerText);
+        Assert.Null(page.SaveTip);
+        Assert.Null(window.Find<TextBlock>(text => text.Name == "IdText" && text.IsEffectivelyVisible));
         Assert.Contains("TEAM001 is already the ID of", page.IdLine, StringComparison.Ordinal);
         Assert.Contains("TEAM001", AutomationProperties.GetHelpText(field), StringComparison.Ordinal);
         Assert.False(page.SaveCommand.CanExecute(null));
@@ -419,7 +452,7 @@ public sealed class RulesScreenTests
     }
 
     [AvaloniaFact]
-    public async Task RefusedSaveFocusesTheIdAndTheSavedIdTipClearsTheControls()
+    public async Task RefusedSaveFocusesTheIdAndTheSavedIdIsPlainText()
     {
         using var host = new RulesHost();
         await host.Loaded;
@@ -438,20 +471,11 @@ public sealed class RulesScreenTests
         page.Id = "SEC-004";
         model.SaveOpenRule();
         window.Pump();
-        var label = window.Find<Border>(border => border.Name == "SavedId" && border.IsEffectivelyVisible)!;
-        Assert.Equal("SEC-004", AutomationProperties.GetName(label));
-        Assert.Contains("Duplicate to choose a new ID.", AutomationProperties.GetHelpText(label), StringComparison.Ordinal);
-        ToolTip.SetShowDelay(label, 0);
-        Assert.True(label.Focus(NavigationMethod.Tab));
-        window.Pump();
-        var tip = window.Find<Border>(control => control.Name == "SavedIdTip" && control.IsEffectivelyVisible)!;
-        var save = window.Find<Button>(button => AutomationProperties.GetName(button) == "Save rule" && button.IsEffectivelyVisible)!;
-        var tipOrigin = tip.TranslatePoint(default, window.Window)!.Value;
-        var saveOrigin = save.TranslatePoint(default, window.Window)!.Value;
-        var savedTitle = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible)!;
-        var titleOrigin = savedTitle.TranslatePoint(default, window.Window)!.Value;
-        Assert.False(new Rect(tipOrigin, tip.Bounds.Size).Intersects(new Rect(saveOrigin, save.Bounds.Size)));
-        Assert.True(tipOrigin.Y + tip.Bounds.Height <= titleOrigin.Y);
+        var label = window.Find<TextBlock>(text => text.Name == "IdText" && text.IsEffectivelyVisible)!;
+        Assert.Equal("SEC-004", label.Text);
+        Assert.False(label.Focusable);
+        Assert.True(string.IsNullOrEmpty(AutomationProperties.GetHelpText(label)));
+        Assert.Null(ToolTip.GetTip(label));
     }
 
     [AvaloniaFact]
@@ -483,7 +507,7 @@ public sealed class RulesScreenTests
         Assert.Equal(source.ArtifactType, saved.ArtifactType);
         Assert.Equal(Conditions(source), Conditions(saved));
         Assert.Equal("TEAM005", model.SelectedRule?.Id);
-        Assert.Equal("TEAM005", host.RowIds()[host.RowIds().ToList().IndexOf("TEAM003") + 1]);
+        Assert.Equal("TEAM005", host.RowIds()[^1]);
     }
 
     [AvaloniaFact]
@@ -523,7 +547,11 @@ public sealed class RulesScreenTests
         using var host = new RulesHost(fileRules: [RulesHost.ScopedRule()]);
         await host.Loaded;
         var row = Assert.Single(host.Model.Items.OfType<FileRuleRowViewModel>());
-        Assert.Equal(new List<string> { "Warns in tests/**/*.cs", "Off in 2 places" }, row.OtherEffects.Select(effect => effect.Spoken));
+        Assert.Collection(row.VisiblePlaces,
+            place => Assert.Equal("warns in tests/**/*.cs, line 18", place.SpokenName),
+            place => Assert.Equal("off in **/Generated/*.cs, line 21", place.SpokenName),
+            place => Assert.Equal("off in *.Designer.cs, line 24", place.SpokenName),
+            place => Assert.Equal("blocks everywhere else, line 14", place.SpokenName));
         host.Model.SelectedItem = row;
         Assert.Equal(new List<string> { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FilePage.Places.Select(place => place.ButtonText));
         var opened = 0;
@@ -555,9 +583,9 @@ public sealed class RulesScreenTests
         row.OpenFileCommand.Execute(null);
         Assert.Equal(Path.Combine(host.RepositoryPath, ".editorconfig") + ":4", Assert.Single(opened));
 
-        // the product does not change that file: the row has no command but the one that opens it, and a change asked for anyway is refused
+        // The row can open the source or the rule page, and the file still refuses a change.
         var commands = typeof(FileRuleRowViewModel).GetProperties().Where(property => typeof(ICommand).IsAssignableFrom(property.PropertyType)).Select(property => property.Name);
-        Assert.Equal(new[] { nameof(FileRuleRowViewModel.OpenFileCommand) }, commands);
+        Assert.Equal("OpenFileCommand, OpenPageCommand", string.Join(", ", commands.OrderBy(name => name, StringComparer.Ordinal)));
         var before = host.SettingsBytes();
         model.SetEnabled("CA1000", false);
         Assert.NotNull(model.BannerText);

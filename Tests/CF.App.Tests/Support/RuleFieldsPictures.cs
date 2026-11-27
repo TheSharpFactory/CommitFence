@@ -12,6 +12,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
+using Xunit;
 
 namespace CF.App.Tests.Support;
 
@@ -45,6 +46,23 @@ internal static class RuleFieldsPictures
         }
         """;
 
+    private static readonly string _rulesDesign = _rule.Replace(
+        "\"id\": \"TEAM005\"", """
+        "id": "TEAM002", "language": "csharp", "for": "method", "severity": "warn",
+        "title": "Methods are documented", "require": { "documentationPresent": true }
+        },
+        {
+            "id": "TEAM003", "language": "csharp", "for": "class", "severity": "block", "enabled": false,
+            "title": "Classes are documented", "require": { "documentationPresent": true }
+        },
+        {
+            "id": "TEAM004", "language": "csharp", "for": "class", "severity": "warn",
+            "title": "No partial classes", "where": { "isPartial": true }, "forbid": true
+        },
+        {
+            "id": "TEAM005"
+        """, StringComparison.Ordinal);
+
     private const string _fileRule = """
         {
             "rules": [
@@ -70,16 +88,24 @@ internal static class RuleFieldsPictures
         await SaveReviewAsync(folder, theme);
     }
 
-    public static async Task SaveIdsAsync(string folder, string theme)
+    public static async Task SaveRulesDesignAsync(string folder)
     {
+        var formatting = RulesHost.ScopedRule();
+        var exceptions = formatting.Exceptions;
+        var method = RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning");
         var fileRules = new List<FileRule>
         {
-            RulesHost.ScopedRule(),
+            new FileRule(formatting.Id, formatting.Title, formatting.File, formatting.Language, formatting.Main,
+                [exceptions[0] with { Line = 22, Setting = "warning" },
+                    exceptions[1] with { Line = 30, Pattern = "src/Generated/**" },
+                    exceptions[2] with { Line = 34, Pattern = "**/*.Designer.cs" }]),
             RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
-            RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
+            new FileRule(method.Id, method.Title, method.File, method.Language, method.Main,
+                [new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, [], _ => true)]),
             RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "silent")
         };
-        using var shell = new ShellHost(_rule, fileRules);
+        using var shell = new ShellHost(_rulesDesign, fileRules);
+        shell.Languages.Tracked = _payments;
         var rules = shell.Model.Rules;
         var arrived = Signals.FileRulesArrived(rules);
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900, RequestedThemeVariant = ThemeVariant.Dark });
@@ -96,27 +122,99 @@ internal static class RuleFieldsPictures
         page.SaveCommand.Execute(null);
         host.Pump();
 
-        var label = host.Find<Border>(border => border.Classes.Contains("id-label") && border.IsEffectivelyVisible)!;
-        ToolTip.SetShowDelay(label, 0);
-        var pointer = label.TranslatePoint(new Rect(label.Bounds.Size).Center, host.Window)!.Value;
-        host.Window.MouseMove(pointer, RawInputModifiers.None);
-        host.Save(folder, $"rules-idfixed-{theme}-1440.png");
+        var rename = host.Find<Button>(button => button.Classes.Contains("rename") && button.IsEffectivelyVisible)!;
+        ToolTip.SetShowDelay(rename, 0);
+        rename.Focus(NavigationMethod.Tab);
+        host.Pump();
+        Assert.True(ToolTip.GetIsOpen(rename));
+        host.Save(folder, "rules-idsaved-dark-1440.png");
+        host.Press(PhysicalKey.Escape);
+        Assert.False(ToolTip.GetIsOpen(rename));
+        Assert.True(rename.IsFocused);
+
+        host.Window.FocusManager?.Focus(null);
+        page.OpenMoreCommand.Execute(null);
+        host.Pump();
+        var duplicate = host.Find<Button>(button => button.Name == "DuplicateEntry" && button.IsEffectivelyVisible)!;
+        Hover(host, duplicate);
+        ((IPseudoClasses)duplicate.Classes).Set(":pointerover", true);
+        host.Save(folder, "rules-menu-dark-1440.png");
+        page.IsMoreOpen = false;
+        host.Pump();
+        var more = host.Find<Button>(button => button.Name == "MoreButton" && button.IsEffectivelyVisible)!;
+        Assert.True(more.Focus(NavigationMethod.Tab));
+        host.Press(PhysicalKey.Enter);
+        Assert.True(duplicate.IsFocused);
+        host.Press(PhysicalKey.ArrowDown);
+        Assert.True(host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible)!.IsFocused);
+        host.Press(PhysicalKey.ArrowUp);
+        Assert.True(duplicate.IsFocused);
+        host.Press(PhysicalKey.Escape);
+        Assert.True(more.IsFocused);
+
+        var line = host.Find<Button>(button => button.Classes.Contains("linelink") && button.IsEffectivelyVisible
+            && button.DataContext is FileRuleRowViewModel { Id: "CA1000" })!;
+        ToolTip.SetShowDelay(line, 0);
+        Hover(host, line);
+        Assert.True(ToolTip.GetIsOpen(line));
+        host.Save(folder, "rules-tipline-dark-1440.png");
         host.Window.MouseMove(default, RawInputModifiers.None);
+        host.Pump();
+
+        foreach(var filter in rules.Filters)
+        {
+            rules.SelectedFilter = filter;
+            host.Pump();
+            Assert.Same(page, rules.CurrentPage);
+            var suffix = filter.Filter == RuleFilter.All ? "" : filter.Filter.ToString().ToLowerInvariant();
+            host.Save(folder, $"rules-places{suffix}-dark-1440.png");
+        }
+
+        rules.SelectedFilter = rules.Filters[0];
+        rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+        host.Pump();
+        var formattingRow = rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == formatting.Id);
+        var first = host.Find<Button>(button => button.Name == "PlaceLine" && ReferenceEquals(button.DataContext, formattingRow.VisiblePlaces[0]))!;
+        ToolTip.SetShowDelay(first, 0);
+        formattingRow.MoveRight();
+        formattingRow.IsRingVisible = true;
+        host.Pump();
+        Assert.True(ToolTip.GetIsOpen(first));
+        host.Save(folder, "rules-placesfocus-dark-1440.png");
+        formattingRow.IsRingVisible = false;
+        formattingRow.ResetPart();
 
         rules.DuplicateRule(page.Id);
         var draft = rules.CurrentPage!;
         draft.Title = page.Title;
         host.Pump();
         host.Type("SEC-004");
-        host.Save(folder, $"rules-newid-{theme}-1440.png");
+        host.Save(folder, "rules-newid-dark-1440.png");
 
-        host.Window.FocusManager?.Focus(null);
         draft.Id = "TEAM005";
-        host.Save(folder, $"rules-idtaken-{theme}-1440.png");
+        host.Save(folder, "rules-idtaken-dark-1440.png");
+        host.Window.FocusManager?.Focus(null);
         draft.Id = "";
-        host.Save(folder, $"rules-idempty-{theme}-1440.png");
+        host.Save(folder, "rules-idempty-dark-1440.png");
         draft.Id = "SEC 004";
-        host.Save(folder, $"rules-idspace-{theme}-1440.png");
+        host.Save(folder, "rules-idspace-dark-1440.png");
+
+        draft.DiscardCommand.Execute(null);
+        host.Pump();
+        Assert.Same(page, rules.CurrentPage);
+        var path = page.Paths[1];
+        path.Open();
+        host.Pump();
+        path.FieldText = "C:\\invoicing\\src\\Payments";
+        host.Save(folder, "rules-pathbad-dark-1440.png");
+        path.Cancel();
+    }
+
+    private static void Hover(ViewHost host, Control control)
+    {
+        var pointer = control.TranslatePoint(new Rect(control.Bounds.Size).Center, host.Window)!.Value;
+        host.Window.MouseMove(pointer, RawInputModifiers.None);
+        host.Pump();
     }
 
     private static async Task SaveRulesAsync(string folder, string theme)

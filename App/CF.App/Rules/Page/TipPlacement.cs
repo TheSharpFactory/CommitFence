@@ -18,7 +18,7 @@ internal static class TipPlacement
 {
     private const double _gap = 8;
 
-    private static readonly FuncValueConverter<Size, double> _maxTipWidth = new FuncValueConverter<Size, double>(size => WithMargins(size.Width));
+    private static readonly FuncValueConverter<Size, double> _maxTipWidth = new FuncValueConverter<Size, double>(size => Math.Min(360, WithMargins(size.Width)));
     private static readonly FuncValueConverter<Size, double> _maxTipHeight = new FuncValueConverter<Size, double>(size => WithMargins(size.Height));
 
     public static readonly AttachedProperty<bool> AvoidsHeadProperty = AvaloniaProperty.RegisterAttached<Control, bool>("AvoidsHead", typeof(TipPlacement));
@@ -73,7 +73,7 @@ internal static class TipPlacement
         }
         else if(ToolTip.GetTip(token) is ToolTip tip)
         {
-            tip.SetCurrentValue(Layoutable.MaxWidthProperty, WithMargins(window.ClientSize.Width));
+            tip.SetCurrentValue(Layoutable.MaxWidthProperty, Math.Min(360, WithMargins(window.ClientSize.Width)));
             tip.SetCurrentValue(Layoutable.MaxHeightProperty, WithMargins(window.ClientSize.Height));
         }
     }

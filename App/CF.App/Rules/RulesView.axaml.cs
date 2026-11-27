@@ -266,6 +266,7 @@ internal sealed partial class RulesView : UserControl
             _model.PropertyChanged -= OnModelPropertyChanged;
             _model.Items.CollectionChanged -= OnItemsChanged;
             _model.FileRulesArrived -= WarmUp;
+            _model.DraftSaved -= OnDraftSaved;
         }
 
         _model = DataContext as RulesViewModel;
@@ -277,10 +278,20 @@ internal sealed partial class RulesView : UserControl
             _model.PropertyChanged += OnModelPropertyChanged;
             _model.Items.CollectionChanged += OnItemsChanged;
             _model.FileRulesArrived += WarmUp;
+            _model.DraftSaved += OnDraftSaved;
             _model.SettingsAppeared += OnSettingsAppeared;
             _windowWidth = Bounds.Width + _railWidth;
             ApplyLayout();
         }
+    }
+
+    private void OnDraftSaved(TeamRuleRowViewModel row)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if(ReferenceEquals(Rows.SelectedItem, row))
+                Rows.Reveal(row);
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

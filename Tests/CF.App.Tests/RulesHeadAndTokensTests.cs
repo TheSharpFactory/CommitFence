@@ -282,7 +282,7 @@ public sealed class RulesHeadAndTokensTests
     }
 
     [AvaloniaFact]
-    public async Task TheHeadSaysSavedUnsavedOrCannotSaveAndTheLineUnderTheTitleIsNeverEmpty()
+    public async Task LocalRefusalsStayAtTheirClauseWhileTheHeadSaysUnsaved()
     {
         using var host = new RulesHost(_rangeSettings);
         await host.Loaded;
@@ -303,12 +303,13 @@ public sealed class RulesHeadAndTokensTests
         path.Open();
         Assert.True(page.IsSavedState);
         path.FieldText = "C:\\invoicing\\src";
-        Assert.Equal(SaveStateKind.CannotSave, page.SaveState);
-        Assert.Equal("Cannot save", page.SaveStateWord);
+        Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
+        Assert.Equal("Unsaved", page.SaveStateWord);
         Assert.True(page.IsUnsaved);
         Assert.False(page.SaveCommand.CanExecute(null));
-        Assert.Equal("Cannot save: the path in within is not valid.", page.HeadLine);
-        Assert.StartsWith("Path C:\\invoicing\\src: Write the path from the root of ", page.SaveBlockerText, StringComparison.Ordinal);
+        Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
+        Assert.Empty(page.SaveBlockerText);
+        Assert.StartsWith("Write the path from the root of ", path.Problem, StringComparison.Ordinal);
         seen.Add(page.HeadLine);
         path.FieldText = "src/Billing";
         Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
@@ -331,11 +332,11 @@ public sealed class RulesHeadAndTokensTests
         // the range no method can meet: the line names the clause and the reason, and following it goes to the token
         var range = page.RequireFlow[0];
         range.SetValues(["50", "5"]);
-        Assert.Equal("Cannot save", page.SaveStateWord);
-        Assert.Equal("Cannot save: the parameter count requirement cannot be met.", page.HeadLine);
+        Assert.Equal("Unsaved", page.SaveStateWord);
+        Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
         Assert.Equal("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.RequireReason);
         Assert.Null(page.WhereReason);
-        Assert.True(page.HeadLineIsBad);
+        Assert.False(page.HeadLineIsBad);
         Assert.True(page.IsUnsaved);
         Assert.Same(range, page.SaveBlockerTarget);
         seen.Add(page.HeadLine);
@@ -373,9 +374,10 @@ public sealed class RulesHeadAndTokensTests
         Assert.Equal("Unsaved", page.SaveStateWord);
         Assert.True(page.SaveCommand.CanExecute(null));
         range.ComparisonPicker.RangeHighText = "-";
-        Assert.Equal("Cannot save", page.SaveStateWord);
-        Assert.Equal("Cannot save: the range of parameter count is not valid.", page.HeadLine);
-        Assert.Equal("Range of parameter count: Type a number.", page.SaveBlockerText);
+        Assert.Equal("Unsaved", page.SaveStateWord);
+        Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
+        Assert.Empty(page.SaveBlockerText);
+        Assert.Equal("Type a number.", range.ComparisonPicker.PendingProblem);
         Assert.False(page.SaveCommand.CanExecute(null));
         Assert.Same(range, page.SaveBlockerTarget);
         range.ComparisonPicker.RangeHighText = "9";

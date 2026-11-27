@@ -59,7 +59,17 @@ internal sealed partial class RulePageViewModel
             if(!IsUnsaved)
                 return SaveStateKind.Saved;
 
-            return SaveBlocker == null ? SaveStateKind.Unsaved : SaveStateKind.CannotSave;
+            return HasLocalRefusal || SaveBlocker == null ? SaveStateKind.Unsaved : SaveStateKind.CannotSave;
+        }
+    }
+
+    private bool HasLocalRefusal
+    {
+        get
+        {
+            return HasIdProblem || Paths.Any(path => path.HasInvalidDraft || path.IsInvalid)
+                || WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).Any(condition => condition.IsConflicted)
+                || PendingRanges().Any(range => range.ComparisonPicker.PendingProblem != null);
         }
     }
 
@@ -72,6 +82,8 @@ internal sealed partial class RulePageViewModel
     {
         get { return IdProblem != null; }
     }
+
+    public string IdStatus { get { return HasIdProblem ? "invalid" : string.Empty; } }
 
     public string IdLine
     {
@@ -201,7 +213,7 @@ internal sealed partial class RulePageViewModel
         get
         {
             if(IsDraft)
-                return "New, not saved yet.";
+                return "Save adds it to commitfence.json. Until then it checks nothing.";
 
             var saved = _changes.SavedWhen(Id);
             switch(SaveState)
@@ -216,9 +228,11 @@ internal sealed partial class RulePageViewModel
         }
     }
 
+    public bool HeadLineShowsFile { get { return IsDraft || IsSavedState; } }
+
     public bool HeadLineShowsPen
     {
-        get { return IsUnsavedState || IsDraft; }
+        get { return IsUnsavedState && !IsDraft; }
     }
 
     public bool HeadLineIsBad
@@ -231,7 +245,7 @@ internal sealed partial class RulePageViewModel
     /// </summary>
     public string SaveBlockerText
     {
-        get { return IsUnsaved && !HasIdProblem ? SaveBlocker ?? string.Empty : string.Empty; }
+        get { return IsUnsaved && !HasLocalRefusal ? SaveBlocker ?? string.Empty : string.Empty; }
     }
 
     private static string UnsavedLine(string? saved)
@@ -255,6 +269,7 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(IdProblem));
         OnPropertyChanged(nameof(HasIdProblem));
         OnPropertyChanged(nameof(IdLine));
+        OnPropertyChanged(nameof(IdStatus));
         OnPropertyChanged(nameof(HasOpenDraft));
         OnPropertyChanged(nameof(HasPendingEdit));
         OnPropertyChanged(nameof(IsUnsaved));
@@ -267,6 +282,7 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(HeadLine));
         OnPropertyChanged(nameof(HeadLineIsBad));
         OnPropertyChanged(nameof(HeadLineShowsPen));
+        OnPropertyChanged(nameof(HeadLineShowsFile));
         OnPropertyChanged(nameof(SaveBlocker));
         RefreshReasons();
         OnPropertyChanged(nameof(SaveBlockerText));

@@ -43,6 +43,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private IReadOnlyList<RuleDefinition> _definitions = new List<RuleDefinition>();
     private RulePageViewModel? _draft;
     private DraftRuleRowViewModel? _draftRow;
+    private RuleListItemViewModel? _beforeDraft;
 
     // the page of the rule that was sent here from another screen to be narrowed, while its strip stands
     private RulePageViewModel? _narrowed;
@@ -360,12 +361,17 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var rows = Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList();
         if(open != null && StillExists(open))
         {
-            if(SelectedItem == null && !rows.Contains(open))
+            if(SelectedItem != null)
+                return;
+
+            if(rows.Contains(open))
             {
-                HiddenOpen = open;
-                NotifyOpenChanged();
+                SelectedItem = open;
+                return;
             }
 
+            HiddenOpen = open;
+            NotifyOpenChanged();
             return;
         }
 
@@ -555,6 +561,11 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         IsDraftOpen = false;
         IsPageOpen = false;
         Rebuild();
+        var previous = _beforeDraft;
+        _beforeDraft = null;
+        SelectedItem = previous != null && Items.Contains(previous) ? previous
+            : Items.FirstOrDefault(item => item is TeamRuleRowViewModel or FileRuleRowViewModel);
+        IsPageOpen = IsOnePane && ReferenceEquals(SelectedItem, previous) && previous != null;
     }
 
     /// <summary>
@@ -572,6 +583,10 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private void ShowDraft(RulePageViewModel page)
     {
+        if(_draftRow == null)
+            _beforeDraft = OpenItem;
+
+        _customHeading.Open();
         var row = _draftRow?.Page == page ? _draftRow : new DraftRuleRowViewModel(page);
         _draftRow = row;
         IsDraftOpen = true;
@@ -833,12 +848,16 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
     }
 
+    public event Action<TeamRuleRowViewModel>? DraftSaved;
+
     private void OpenSaved(string ruleId)
     {
-        if(_draft != null && _draft.Id == ruleId)
+        var savedDraft = _draft?.Id == ruleId;
+        if(savedDraft)
         {
             _draft = null;
             _draftRow = null;
+            _beforeDraft = null;
             ClearUnfinishedDraftBanner();
             Rebuild();
         }
@@ -846,8 +865,20 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         IsDraftOpen = false;
         if(_rows.TryGetValue(ruleId, out var row))
         {
+            if(savedDraft)
+            {
+                var definition = _definitions.First(rule => rule.Id == ruleId);
+                if(!MatchesSearch(definition))
+                    SearchText = string.Empty;
+
+                if(!Passes(SelectedFilter.Filter, definition))
+                    SelectedFilter = Filters[0];
+            }
+
             SelectedItem = row;
             IsPageOpen = IsOnePane;
+            if(savedDraft && !IsOnePane)
+                DraftSaved?.Invoke(row);
         }
     }
 
@@ -1010,17 +1041,18 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(!_customHeading.IsExpanded)
             yield break;
 
-        var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule)).ToList();
+        if(_draftRow != null)
+            yield return _draftRow;
+
+        var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule))
+            .OrderBy(rule => rule.Id, StringComparer.OrdinalIgnoreCase).ToList();
         if(NeedsSetup || (_startedHere && _definitions.Count == 0 && SelectedFilter.Filter == RuleFilter.All && SearchText.Trim().Length == 0))
             yield return _setupNote;
-        else if(shown.Count == 0 && SearchText.Trim().Length == 0)
+        else if(shown.Count == 0 && _draftRow == null && SearchText.Trim().Length == 0)
             yield return new GroupNoteViewModel(EmptyGroupText(), SelectedFilter.Filter != RuleFilter.All);
 
         foreach(var rule in shown)
             yield return _rows[rule.Id];
-
-        if(_draftRow != null)
-            yield return _draftRow;
     }
 
     private string EmptyGroupText()

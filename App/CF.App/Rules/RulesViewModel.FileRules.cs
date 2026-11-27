@@ -92,7 +92,15 @@ internal sealed partial class RulesViewModel
             if(_fileRows.TryGetValue(rule.Id, out var row))
                 row.Update(rule);
             else
-                _fileRows[rule.Id] = new FileRuleRowViewModel(rule, OpenEditorConfigLine);
+            {
+                row = new FileRuleRowViewModel(rule, OpenEditorConfigLine);
+                row.OpenPageRequested += () =>
+                {
+                    SelectedItem = row;
+                    OpenSelectedRule();
+                };
+                _fileRows[rule.Id] = row;
+            }
         }
 
         if(SelectedItem is FileRuleRowViewModel selected && _fileRows.TryGetValue(selected.Id, out var current))
@@ -149,11 +157,7 @@ internal sealed partial class RulesViewModel
             yield return new GroupNoteViewModel(EmptyFileGroupText(), _fileRules.Count > 0);
 
         foreach(var rule in shown)
-        {
-            var row = _fileRows[rule.Id];
-            row.ShowUnder(SelectedFilter.Filter);
-            yield return row;
-        }
+            yield return _fileRows[rule.Id];
     }
 
     private static bool PassesFile(RuleFilter filter, FileRule rule)

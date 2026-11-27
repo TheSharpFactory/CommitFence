@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace CF.App.Rules.Page;
@@ -28,7 +27,6 @@ internal sealed partial class RulePageView : UserControl
 
     private RulePageViewModel? _page;
     private (object? Item, int Role)? _afterRemoval;
-    private readonly DispatcherTimer _idTipDelay = new DispatcherTimer();
 
     public RulePageView()
     {
@@ -43,13 +41,14 @@ internal sealed partial class RulePageView : UserControl
         Scroller.ScrollChanged += (_, _) => Head.Classes.Set("stuck", Scroller.Offset.Y > 0);
         TitleBox.TextChanged += (_, _) => FitTitle();
         LayoutUpdated += (_, _) => FitTryIt();
-        LayoutUpdated += (_, _) => FitIdLines();
-        _idTipDelay.Tick += (_, _) => ShowIdTip();
-        SavedId.PointerEntered += (_, _) => UpdateIdTip();
-        SavedId.PointerExited += (_, _) => UpdateIdTip();
-        SavedId.GotFocus += (_, _) => UpdateIdTip();
-        SavedId.LostFocus += (_, _) => UpdateIdTip();
-        DetachedFromVisualTree += (_, _) => HideIdTip();
+        LayoutUpdated += (_, _) => FitIdLine();
+        IdBox.GotFocus += (_, _) => FitIdLine();
+        IdBox.LostFocus += (_, _) => FitIdLine();
+        DraftIdLine.PropertyChanged += (_, change) =>
+        {
+            if(change.Property == IsVisibleProperty)
+                FitIdLine();
+        };
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnKeyUpTunnel, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
@@ -114,7 +113,10 @@ internal sealed partial class RulePageView : UserControl
     {
         if(target is RulePageViewModel)
         {
-            IdBox.Focus(NavigationMethod.Tab);
+            if(IdBox.IsFocused)
+                TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
+
+            FocusId();
             return;
         }
 
@@ -206,7 +208,6 @@ internal sealed partial class RulePageView : UserControl
         }
 
         _page = DataContext as RulePageViewModel;
-        HideIdTip();
         if(_page != null)
         {
             _page.RenameRequested += FocusTitle;
@@ -219,50 +220,43 @@ internal sealed partial class RulePageView : UserControl
         Fit();
     }
 
-    private void UpdateIdTip()
-    {
-        if(!SavedId.IsEffectivelyVisible || (!SavedId.IsPointerOver && !SavedId.IsFocused))
-        {
-            HideIdTip();
-            return;
-        }
-
-        if(SavedIdTip.IsVisible || _idTipDelay.IsEnabled)
-            return;
-
-        _idTipDelay.Interval = TimeSpan.FromMilliseconds(ToolTip.GetShowDelay(SavedId));
-        if(_idTipDelay.Interval == TimeSpan.Zero)
-            ShowIdTip();
-        else
-            _idTipDelay.Start();
-    }
-
-    private void ShowIdTip()
-    {
-        _idTipDelay.Stop();
-        SavedIdTip.IsVisible = SavedId.IsEffectivelyVisible;
-    }
-
-    private void HideIdTip()
-    {
-        _idTipDelay.Stop();
-        SavedIdTip.IsVisible = false;
-    }
-
-    private void FitIdLines()
+    private void FitIdLine()
     {
         if(DraftIdLine.IsVisible)
             DraftIdLine.Margin = new Thickness(LeftGroup.Bounds.X + IdField.Bounds.X, 0, 0, 0);
 
-        if(!SavedIdTip.IsVisible)
-            return;
+        IdRefusedRing.IsVisible = IdBox.IsKeyboardFocusWithin && _page?.HasIdProblem == true;
+    }
 
-        // Keep the tooltip alongside the ID in its own line, clear of both header and title controls.
-        var start = LeftGroup.Bounds.X + SavedId.Bounds.Right + 8;
-        if(HeadRow.Bounds.Width - start < 200)
-            start = 0;
+    private void OnIdLabelPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if(e.GetCurrentPoint(IdBox).Properties.IsLeftButtonPressed)
+            IdBox.Focus(NavigationMethod.Pointer);
+    }
 
-        SavedIdTip.Margin = new Thickness(start, 0, 0, 4);
+    private void OnMoreOpened(object? sender, EventArgs e)
+    {
+        if(MoreButton.Classes.Contains(":focus-visible"))
+            DuplicateEntry.Focus(NavigationMethod.Directional);
+    }
+
+    private void OnRuleMenuKey(object? sender, KeyEventArgs e)
+    {
+        switch(e.Key)
+        {
+            case Key.Up:
+            case Key.Down:
+                (DuplicateEntry.IsFocused ? RemoveEntry : DuplicateEntry).Focus(NavigationMethod.Directional);
+                break;
+            case Key.Escape:
+                MorePopup.IsOpen = false;
+                MoreButton.Focus(NavigationMethod.Directional);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
     }
 
     private void Fit()

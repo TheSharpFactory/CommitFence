@@ -170,6 +170,16 @@ public sealed class ScreenshotTests
     private static readonly string[] _themes = ["dark"];
 
     [AvaloniaFact]
+    public async Task RulesDesignStatesAreSavedWhenAFolderIsNamed()
+    {
+        var folder = Environment.GetEnvironmentVariable(_variable);
+        if(string.IsNullOrWhiteSpace(folder))
+            Assert.Skip(_variable + " names no folder.");
+
+        await RuleFieldsPictures.SaveRulesDesignAsync(folder);
+    }
+
+    [AvaloniaFact]
     public async Task EachScreenIsSavedWhenAFolderIsNamed()
     {
         var folder = Environment.GetEnvironmentVariable(_variable);
@@ -230,7 +240,7 @@ public sealed class ScreenshotTests
 
             shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == "IDE0055");
             host.Pump();
-            host.Save(folder, $"rules-places-{theme}-1440.png");
+            host.Save(folder, $"rules-file-page-{theme}-1440.png");
             window.Width = 760;
             host.Pump();
             host.Save(folder, $"rules-places-{theme}-760.png");
@@ -303,7 +313,6 @@ public sealed class ScreenshotTests
             window.Height = 900;
             await SaveFixStates(folder, theme, host);
             await RuleFieldsPictures.SaveAsync(folder, theme);
-            await RuleFieldsPictures.SaveIdsAsync(folder, theme);
             await ReviewFilesPictures.SaveAsync(folder, theme);
             using var cleanShell = new ShellHost(fileRules: fileRules);
             shell = cleanShell;

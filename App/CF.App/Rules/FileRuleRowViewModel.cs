@@ -15,23 +15,28 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     private const string _fileName = ".editorconfig";
 
     private readonly Action<int> _openFile;
-    private RuleFilter _filter;
     private FileRulePlace? _displayed;
 
     public IReadOnlyList<FileEffectScope> OtherEffects { get; private set; } = [];
-    public bool HasMixedEffects { get { return OtherEffects.Count > 0; } }
-    public bool IsScopedOnly { get { return Rule.Main == null && HasMixedEffects && OtherEffects.Count == 1; } }
-    public EffectKind OtherEffectKind { get { return HasMixedEffects ? OtherEffects[0].Kind : EffectKind.Unset; } }
-    public bool OtherIsBlock { get { return OtherEffectKind == EffectKind.Block; } }
-    public bool OtherIsWarn { get { return OtherEffectKind == EffectKind.Warn; } }
-    public bool OtherIsOff { get { return OtherEffectKind == EffectKind.Off; } }
+    public bool IsScopedOnly { get { return OtherEffects.Count > 0; } }
+    public bool HasDetails { get { return IsScopedOnly || Varies; } }
+    public bool Varies { get { return _places.Count > 0; } }
+    public IReadOnlyList<FileRowPlace> VisiblePlaces { get; private set; } = [];
+    private List<FileRowPlace> _places = [];
+    private int _placeFocus = -1;
 
+    public int HiddenPlaces { get { return _places.Count - VisiblePlaces.Count; } }
+    public bool ShowsMorePlaces { get { return HiddenPlaces > 0; } }
+    public string MorePlacesText { get { return $"{HiddenPlaces} more places"; } }
+    public bool RingOnMorePlaces { get { return IsRingVisible && _placeFocus == VisiblePlaces.Count; } }
+
+    public event Action? OpenPageRequested;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RingOnRow), nameof(RingOnLine))]
+    [NotifyPropertyChangedFor(nameof(RingOnRow), nameof(RingOnLine), nameof(RingOnMorePlaces))]
     public partial RowPart Part { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RingOnRow), nameof(RingOnLine))]
+    [NotifyPropertyChangedFor(nameof(RingOnRow), nameof(RingOnLine), nameof(RingOnMorePlaces))]
     public partial bool IsRingVisible { get; set; }
 
     public FileRuleRowViewModel(FileRule rule, Action<int> openFile)
@@ -40,7 +45,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         Rule = rule;
         Id = rule.Id;
         (IdFamily, IdNumber) = SplitId(rule.Id);
-        ShowUnder(RuleFilter.All);
+        Update(rule);
     }
 
     /// <summary>
@@ -58,7 +63,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return _displayed == null;
+            return !Varies && _displayed == null;
         }
     }
 
@@ -85,7 +90,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return _displayed?.State == FileRuleState.On;
+            return Varies || _displayed?.State == FileRuleState.On;
         }
     }
 
@@ -96,7 +101,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return _displayed?.State == FileRuleState.Off;
+            return !Varies && _displayed?.State == FileRuleState.Off;
         }
     }
 
@@ -108,7 +113,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return !IsUnset && _displayed?.State is FileRuleState.OwnDefault or FileRuleState.NotUnderstood;
+            return !Varies && !IsUnset && _displayed?.State is FileRuleState.OwnDefault or FileRuleState.NotUnderstood;
         }
     }
 
@@ -116,7 +121,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return ShowsEffect && _displayed?.Severity == Severity.Block;
+            return ShowsEffect && EffectKind == EffectKind.Block;
         }
     }
 
@@ -124,14 +129,19 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return ShowsEffect && _displayed?.Severity == Severity.Warn;
+            return ShowsEffect && EffectKind == EffectKind.Warn;
         }
     }
+
+    public bool MarkIsOff { get { return ShowsEffect && EffectKind == EffectKind.Off; } }
 
     public EffectKind EffectKind
     {
         get
         {
+            if(Varies)
+                return _places.Min(place => place.Kind);
+
             return _displayed?.Severity == Severity.Block ? EffectKind.Block : EffectKind.Warn;
         }
     }
@@ -140,7 +150,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return _displayed?.Severity == Severity.Block ? "Blocks" : "Warns";
+            return Varies ? "Varies" : _displayed?.Severity == Severity.Block ? "Blocks" : "Warns";
         }
     }
 
@@ -173,7 +183,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return Line != null;
+            return !Varies && Line != null;
         }
     }
 
@@ -190,11 +200,11 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         }
     }
 
-    public string LineToolTip
+    public string LineTipStart
     {
         get
         {
-            return $"Line {Line} of {_fileName} sets this rule. Open the file there.";
+            return $"Line {Line} of ";
         }
     }
 
@@ -245,7 +255,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return IsRingVisible && Part == RowPart.Line;
+            return !Varies && IsRingVisible && Part == RowPart.Line;
         }
     }
 
@@ -285,16 +295,14 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            if(HasMixedEffects && _displayed != null)
+            if(Varies)
             {
                 var label = Rule.Title == null ? Id : $"{Id}, {Rule.Title}";
-                if(Rule.Main == null)
-                    return $"{label}. {string.Join("; ", OtherEffects.Select(effect => effect.Spoken))}. Set at line {_displayed.Line}.";
-
-                var primary = _displayed == Rule.Main ? _displayed.Effect : Describe(_displayed.Effect, Rule.Places.Where(place => place.Effect == _displayed.Effect).ToList()).Spoken;
-                var other = string.Join("; ", OtherEffects.Select(effect => char.ToLowerInvariant(effect.Spoken[0]) + effect.Spoken[1..]));
-                return $"{label}. {primary}; {other}. Set at line {Line}.";
+                return $"{label}. Varies by place: {string.Join("; ", _places.Select(place => place.SpokenName))}.";
             }
+
+            if(IsScopedOnly)
+                return $"{Id}, {Title}. {OtherEffects[0].Spoken}. Set at line {Line}.";
 
             if(Rule.Exceptions.Count == 0)
                 return MainSpokenName;
@@ -312,18 +320,21 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public void Update(FileRule rule)
     {
         Rule = rule;
-        ShowUnder(_filter);
-    }
-
-    public void ShowUnder(RuleFilter filter)
-    {
-        _filter = filter;
-        _displayed = filter == RuleFilter.All ? Rule.ListedPlace : Rule.Places.FirstOrDefault(place => MatchesEffect(place, filter)) ?? Rule.ListedPlace;
-        OtherEffects = Rule.Places.GroupBy(place => place.Effect)
-            .Where(group => Rule.Main == null || group.Key != _displayed?.Effect)
-            .OrderBy(group => group.Key != _displayed?.Effect)
-            .ThenBy(group => group.Key switch { "Blocks" => 0, "Warns" => 1, "Off" => 2, _ => 3 })
-            .Select(group => Describe(group.Key, group.ToList())).ToList();
+        _displayed = rule.ListedPlace;
+        var places = rule.Places.ToList();
+        var varies = places.Select(place => place.Effect).Distinct().Skip(1).Any();
+        _places = varies
+            ? places.OrderBy(place => place == rule.Main).ThenBy(place => place.Effect switch
+              {
+                  "Blocks" => 0,
+                  "Warns" => 1,
+                  "Off" => 2,
+                  _ => 3
+              }).ThenBy(place => place.Line).Select(place => new FileRowPlace(place, place == rule.Main, _openFile)).ToList()
+            : [];
+        VisiblePlaces = _places.Count <= 4 ? _places : _places.Take(2).Concat(_places.Where(place => place.IsEverywhereElse)).ToList();
+        OtherEffects = !varies && rule.Main == null && places.Count > 0 ? [DescribeScope(places)] : [];
+        ResetPart();
         OnPropertyChanged(string.Empty);
     }
 
@@ -339,51 +350,74 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         };
     }
 
-    private FileEffectScope Describe(string effect, List<FileRulePlace> places)
+    private static FileEffectScope DescribeScope(List<FileRulePlace> places)
     {
         var kind = Page.FileRulePageViewModel.PlaceKind(places[0]);
-        if(Rule.Main is { } main && places.Contains(main))
-        {
-            var exclusions = Rule.Exceptions.Where(place => place.Effect != effect).Select(place => place.Pattern).Distinct().ToList();
-            if(exclusions.Count == 1)
-                return new FileEffectScope(kind, effect + " outside ", exclusions[0], effect + " everywhere else");
-
-            return new FileEffectScope(kind, effect + " everywhere else", null, effect + " everywhere else");
-        }
-
+        var effect = places[0].Effect;
         var patterns = places.Select(place => place.Pattern).Distinct().ToList();
-        if(Rule.Main == null && Rule.Places.All(place => place.Effect == effect))
-        {
-            const string suffix = ", not set elsewhere";
-            if(patterns.Count == 1)
-                return new FileEffectScope(kind, "Only in ", patterns[0], $"{effect} only in {patterns[0]}; not set elsewhere", suffix);
-
-            return new FileEffectScope(kind, $"Only in {patterns.Count} places{suffix}", null, $"{effect} only in {patterns.Count} places; not set elsewhere");
-        }
-
+        const string suffix = ", not set elsewhere";
         if(patterns.Count == 1)
-            return new FileEffectScope(kind, effect + " in ", patterns[0], effect + " in " + patterns[0]);
+            return new FileEffectScope(kind, "Only in ", patterns[0], $"{effect} only in {patterns[0]}; not set elsewhere", suffix);
 
-        var summary = $"{effect} in {patterns.Count} places";
-        return new FileEffectScope(kind, summary, null, summary);
+        return new FileEffectScope(kind, $"Only in {patterns.Count} places{suffix}", null, $"{effect} only in {patterns.Count} places; not set elsewhere");
     }
 
     public void MoveRight()
     {
-        if(ShowsLine)
+        if(Varies)
+            FocusPlace(Math.Min(_placeFocus + 1, VisiblePlaces.Count - (ShowsMorePlaces ? 0 : 1)));
+        else if(ShowsLine)
             Part = RowPart.Line;
     }
 
     public void MoveLeft()
     {
-        Part = RowPart.Row;
+        if(Varies)
+            FocusPlace(Math.Max(-1, _placeFocus - 1));
+        else
+            Part = RowPart.Row;
+    }
+
+    public void ResetPart()
+    {
+        FocusPlace(-1);
+    }
+
+    private void FocusPlace(int index)
+    {
+        _placeFocus = index;
+        Part = index < 0 ? RowPart.Row : RowPart.Line;
+        UpdatePlaceRings();
+    }
+
+    partial void OnIsRingVisibleChanged(bool value)
+    {
+        UpdatePlaceRings();
+    }
+
+    private void UpdatePlaceRings()
+    {
+        for(var index = 0; index < VisiblePlaces.Count; index++)
+            VisiblePlaces[index].IsFocused = IsRingVisible && _placeFocus == index;
+
+        OnPropertyChanged(nameof(RingOnMorePlaces));
     }
 
     [RelayCommand]
     private void OpenFile()
     {
-        if(Line is int line)
+        if(Varies && _placeFocus == VisiblePlaces.Count)
+            OpenPage();
+        else if(Varies && _placeFocus >= 0)
+            VisiblePlaces[_placeFocus].OpenCommand.Execute(null);
+        else if(Line is int line)
             _openFile(line);
+    }
+
+    [RelayCommand]
+    private void OpenPage()
+    {
+        OpenPageRequested?.Invoke();
     }
 
     private static (string Family, string Number) SplitId(string id)

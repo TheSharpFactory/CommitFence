@@ -13,16 +13,8 @@
        that can take the keyboard draws its ring in its own template, with the radius of the control. -->
   <Style Selector=":is(Control)">
     <Setter Property="FocusAdorner" Value="{x:Null}"/>
-  </Style>
-
-  <!-- Every tooltip: solid background, on-solid text in type-meta, padding 4 8, radius 8, no shadow, no arrow. -->
-  <Style Selector="ToolTip">
-    <Setter Property="Background" Value="{DynamicResource solid}"/>
-    <Setter Property="Foreground" Value="{DynamicResource on-solid}"/>
-    <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="CornerRadius" Value="8"/>
-    <Setter Property="Padding" Value="8,4"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="ToolTip.ShowDelay" Value="400"/>
+    <Setter Property="ToolTip.BetweenShowDelay" Value="-1"/>
   </Style>
 
   <!-- Buttons: 36 high, radius 10, padding 0 14, gap 8. Main is solid; quiet has no fill. The ring is two

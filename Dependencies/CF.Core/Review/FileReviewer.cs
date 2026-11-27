@@ -3,6 +3,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
+using CF.Core.Structure;
 
 namespace CF.Core.Review;
 
@@ -41,6 +42,12 @@ public sealed class FileReviewer
         if(language == null)
         {
             run.AddCoverage(path, CoverageStatus.Skipped, "no language of the product owns this kind of file");
+            return null;
+        }
+
+        if(language.ReadsOnlyWithApplicableRules(path) && !HasApplicableRule(rules, language, path))
+        {
+            run.AddCoverage(path, CoverageStatus.Reviewed, string.Empty);
             return null;
         }
 
@@ -115,5 +122,24 @@ public sealed class FileReviewer
             run.AddCoverage(file.Path, CoverageStatus.Failed, $"does not parse{place}: {exception.Message}");
             return null;
         }
+    }
+
+    private static bool HasApplicableRule(IReadOnlyList<RuleDefinition> rules, ILanguage language, string path)
+    {
+        foreach(var rule in rules)
+        {
+            if(AppliesToFile(rule, language, path))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool AppliesToFile(RuleDefinition rule, ILanguage language, string path)
+    {
+        return rule.Enabled
+            && string.CompareOrdinal(rule.Language, language.Id) == 0
+            && language.CanHoldArtifact(path, rule.ArtifactType)
+            && PathFilter.Matches(rule.Paths, path);
     }
 }

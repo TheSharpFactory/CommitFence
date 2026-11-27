@@ -54,6 +54,22 @@ public interface ILanguage
     bool OwnsFile(string path);
 
     /// <summary>
+    /// Whether the file at this path can hold artifacts of the given type.
+    /// </summary>
+    bool CanHoldArtifact(string path, string artifactType)
+    {
+        return OwnsFile(path);
+    }
+
+    /// <summary>
+    /// Whether the file at this path is parsed only when at least one active rule can apply to it.
+    /// </summary>
+    bool ReadsOnlyWithApplicableRules(string path)
+    {
+        return false;
+    }
+
+    /// <summary>
     /// The endings of the file names the language owns, such as .cs, for the people who read what a build covers.
     /// </summary>
     IReadOnlyList<string> FileEndings

@@ -1,8 +1,10 @@
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Languages.CSharp;
+using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
@@ -259,5 +261,300 @@ public sealed class ProjectAndSolutionFactsTests
         Assert.Equal("true", project.FindProperty("restorePackagesWithLockFile")?.Value.Text);
         Assert.Equal("Alpha.Pkg, Zeta.Pkg", project.FindProperty("packages")?.Value.Text);
         Assert.True(project.FindProperty("pinnedVersions")?.Value.Flag);
+    }
+
+    /// <summary>A solution-only push reviews complete when only other-kind meaning rules exist, and still applies solution rules.</summary>
+    [Fact]
+    public void SolutionOnlyPushReviewsCompleteWithOtherMeaningRulesAndAppliesSolutionRules()
+    {
+        using var folder = new TestFolder();
+        var tree = Path.Combine(folder.Path, "tree");
+        TreeFiles.Write(tree, "src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        TreeFiles.Write(tree, "src/App/App.cs", "namespace App;\n\npublic sealed class App\n{\n}\n");
+        TreeFiles.Write(tree, "App.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
+        TreeFiles.Write(tree, "App.slnx", "<Solution>\n  <Project Path=\"src/App/App.csproj\" />\n</Solution>\n");
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "CLASS01",
+                        "language": "csharp",
+                        "for": "class",
+                        "severity": "block",
+                        "title": "Public classes must be documented",
+                        "where": { "declaredAccess": "public" },
+                        "require": { "documentationPresent": true }
+                    }
+                ]
+            }
+            """);
+
+        var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+        var slnChange = new List<ChangedFile> { new ChangedFile("App.sln", "csharp", ChangeStatus.Modified, [LineRange.ForWholeFile()]) };
+        var slnxChange = new List<ChangedFile> { new ChangedFile("App.slnx", "csharp", ChangeStatus.Modified, [LineRange.ForWholeFile()]) };
+
+        var withoutSolutionRule = harness.Review(ChangeSet.ForChanges("solution edit", "before", "after", slnChange, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Passed, withoutSolutionRule.ExitCode);
+        Assert.Equal(ReviewOutcome.Clean, withoutSolutionRule.Outcome);
+        Assert.Empty(withoutSolutionRule.Skipped);
+        Assert.DoesNotContain(withoutSolutionRule.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
+
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "CLASS01",
+                        "language": "csharp",
+                        "for": "class",
+                        "severity": "block",
+                        "title": "Public classes must be documented",
+                        "where": { "declaredAccess": "public" },
+                        "require": { "documentationPresent": true }
+                    },
+                    {
+                        "id": "CR37-2",
+                        "language": "csharp",
+                        "for": "solution",
+                        "severity": "block",
+                        "title": "Solutions must use slnx",
+                        "require": { "format": "slnx" }
+                    }
+                ]
+            }
+            """);
+
+        var slnxReview = harness.Review(ChangeSet.ForChanges("slnx edit", "before", "after", slnxChange, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Passed, slnxReview.ExitCode);
+        Assert.Equal(ReviewOutcome.Clean, slnxReview.Outcome);
+        Assert.Empty(slnxReview.Skipped);
+
+        var slnReview = harness.Review(ChangeSet.ForChanges("sln edit", "before", "after", slnChange, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Blocked, slnReview.ExitCode);
+        Assert.Empty(slnReview.Skipped);
+        var finding = Assert.Single(slnReview.Findings);
+        Assert.Equal("CR37-2", finding.RuleId);
+        Assert.Equal("App.sln", finding.File);
+    }
+
+    /// <summary>Malformed .csproj or .slnx XML does not make a review incomplete without applicable rules, and reports the XML error and line when a rule exists.</summary>
+    [Fact]
+    public void MalformedXmlProjectOrSolutionOnlyFailsWhenApplicableRuleExists()
+    {
+        using var folder = new TestFolder();
+        var tree = Path.Combine(folder.Path, "tree");
+        TreeFiles.Write(tree, "App.slnx", "<Solution>");
+        TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project>");
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "TEAM010",
+                        "language": "csharp",
+                        "for": "if-statement",
+                        "severity": "block",
+                        "title": "No braces around a single-line if",
+                        "where": { "statementsInBody": 1, "bodyFitsOnOneLine": true },
+                        "require": { "braces": false }
+                    }
+                ]
+            }
+            """);
+
+        var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+        var changes = new List<ChangedFile>
+        {
+            new ChangedFile("App.slnx", "csharp", ChangeStatus.Modified, [LineRange.ForWholeFile()]),
+            new ChangedFile("obj/Fixture.csproj", "csharp", ChangeStatus.Modified, [LineRange.ForWholeFile()])
+        };
+
+        var noProjectOrSolutionRules = harness.Review(ChangeSet.ForChanges("malformed xml", "before", "after", changes, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Passed, noProjectOrSolutionRules.ExitCode);
+        Assert.Equal(ReviewOutcome.Clean, noProjectOrSolutionRules.Outcome);
+        Assert.DoesNotContain(noProjectOrSolutionRules.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
+
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "CR37-2",
+                        "language": "csharp",
+                        "for": "solution",
+                        "severity": "block",
+                        "title": "Solutions must use slnx",
+                        "require": { "format": "slnx" }
+                    }
+                ]
+            }
+            """);
+
+        var withSolutionRule = harness.Review(ChangeSet.ForChanges("malformed slnx", "before", "after", changes, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Incomplete, withSolutionRule.ExitCode);
+        var failedSlnx = Assert.Single(withSolutionRule.Coverage, entry => entry.Status == CoverageStatus.Failed);
+        Assert.Equal("App.slnx", failedSlnx.What);
+        Assert.Contains("line 1", failedSlnx.Reason, StringComparison.Ordinal);
+
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "CR37-1",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "Projects target net11.0",
+                        "require": { "targetFramework": "net11.0" }
+                    }
+                ]
+            }
+            """);
+
+        var withProjectRule = harness.Review(ChangeSet.ForChanges("malformed csproj", "before", "after", changes, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Incomplete, withProjectRule.ExitCode);
+        var failedCsproj = Assert.Single(withProjectRule.Coverage, entry => entry.Status == CoverageStatus.Failed);
+        Assert.Equal("obj/Fixture.csproj", failedCsproj.What);
+        Assert.Contains("line 1", failedCsproj.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>An unevaluated .csproj marks build-dependent project rules not run for that file while syntax project rules still run.</summary>
+    [Fact]
+    public void UnevaluatedProjectMarksMeaningRulesNotRunWhileSyntaxRulesStillRun()
+    {
+        using var folder = new TestFolder();
+        var tree = Path.Combine(folder.Path, "tree");
+        TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project Sdk=\"Wrong.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "CR37-1",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "Projects target net11.0",
+                        "require": { "targetFramework": "net11.0" }
+                    },
+                    {
+                        "id": "CR37-NAME",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "Fixture project name check",
+                        "require": { "name": "Fixture.csproj" }
+                    }
+                ]
+            }
+            """);
+
+        var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+        var changes = new List<ChangedFile> { new ChangedFile("obj/Fixture.csproj", "csharp", ChangeStatus.Modified, [LineRange.ForWholeFile()]) };
+
+        var incomplete = harness.Review(ChangeSet.ForChanges("unevaluated csproj", "before", "after", changes, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Incomplete, incomplete.ExitCode);
+        Assert.Equal(ReviewOutcome.Incomplete, incomplete.Outcome);
+        Assert.Contains(incomplete.Skipped, sentence => sentence.StartsWith("CR37-1 was not run:", StringComparison.Ordinal) && sentence.Contains("obj/Fixture.csproj", StringComparison.Ordinal));
+        Assert.DoesNotContain(incomplete.Skipped, sentence => sentence.StartsWith("CR37-NAME was not run:", StringComparison.Ordinal));
+
+        TreeFiles.Write(tree, "commitfence.json", """
+            {
+                "rules": [
+                    {
+                        "id": "CR37-1",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "Projects target net11.0",
+                        "require": { "targetFramework": "net11.0" }
+                    },
+                    {
+                        "id": "CR37-SDK",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "Projects use Microsoft.NET.Sdk",
+                        "require": { "sdk": "Microsoft.NET.Sdk" }
+                    }
+                ]
+            }
+            """);
+
+        var syntaxStillBlocks = harness.Review(ChangeSet.ForChanges("unevaluated csproj with sdk rule", "before", "after", changes, new List<string>(), string.Empty));
+
+        Assert.Equal(ExitCode.Blocked, syntaxStillBlocks.ExitCode);
+        var sdkFinding = Assert.Single(syntaxStillBlocks.Findings);
+        Assert.Equal("CR37-SDK", sdkFinding.RuleId);
+        Assert.Equal("obj/Fixture.csproj", sdkFinding.File);
+        Assert.Contains(syntaxStillBlocks.Skipped, sentence => sentence.StartsWith("CR37-1 was not run:", StringComparison.Ordinal) && sentence.Contains("obj/Fixture.csproj", StringComparison.Ordinal));
+    }
+
+    /// <summary>Multi-targeted projects keep uniform property values and join differing values by semicolon in TargetFrameworks order.</summary>
+    [Fact]
+    public void MultiTargetProjectJoinsDifferingPropertiesInTargetFrameworksOrder()
+    {
+        var catalog = new CSharpArtifactCatalog();
+        var projectType = catalog.FindArtifactType("project");
+        Assert.NotNull(projectType);
+        var nullableDescription = projectType.FindProperty("nullable")?.Description ?? string.Empty;
+        Assert.Contains("TargetFrameworks", nullableDescription, StringComparison.Ordinal);
+        Assert.Contains(";", nullableDescription, StringComparison.Ordinal);
+
+        using var folder = new LinkedFolder();
+        var tree = Path.Combine(folder.Path, "tree");
+        TreeFiles.Write(tree, "Multi/Multi.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFrameworks>net9.0;net11.0</TargetFrameworks>
+                <RootNamespace>Custom.Multi</RootNamespace>
+              </PropertyGroup>
+              <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'">
+                <Nullable>disable</Nullable>
+              </PropertyGroup>
+              <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+                <PackageReference Include="Beta.Pkg" Version="1.0.0" />
+              </ItemGroup>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+                <PackageReference Include="Alpha.Pkg" Version="2.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+        var evaluator = new ProjectEvaluator(new DotnetTool(runner));
+        var projectPath = ToolchainPaths.Combine(tree, "Multi/Multi.csproj");
+        var evaluations = evaluator.EvaluateAll([new ProjectFile(projectPath, "Multi")], tree);
+
+        var evaluation = Assert.Single(evaluations);
+        Assert.Null(evaluation.Failure);
+
+        var unit = evaluation.Units[0];
+        var unitFacts = new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>());
+        var answers = MeaningAnswerBuilder.Build([unitFacts], Array.Empty<string>(), Array.Empty<string>());
+        var codeFile = new CodeFile("Multi/Multi.csproj", "csharp", File.ReadAllText(projectPath));
+        var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);
+        var enriched = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, syntaxArtifacts);
+
+        var project = Assert.Single(enriched);
+        Assert.Equal("net9.0;net11.0", project.FindProperty("targetFramework")?.Value.Text);
+        Assert.Equal("disable;enable", project.FindProperty("nullable")?.Value.Text);
+        Assert.Equal("Custom.Multi", project.FindProperty("rootNamespace")?.Value.Text);
+        Assert.Equal(string.Empty, project.FindProperty("implicitUsings")?.Value.Text);
+        Assert.Equal("Alpha.Pkg, Beta.Pkg", project.FindProperty("packages")?.Value.Text);
+
+        var reversed = new ProjectFactBuilder("Multi/Multi.csproj", "net11.0;net9.0");
+        reversed.AddUnitProperties(new Dictionary<string, string> { ["Nullable"] = "enable", ["RootNamespace"] = "Custom.Multi" });
+        reversed.AddUnitProperties(new Dictionary<string, string> { ["Nullable"] = "disable", ["RootNamespace"] = "Custom.Multi" });
+        var reversedFact = reversed.Build();
+
+        Assert.Equal("enable;disable", reversedFact.Nullable);
+        Assert.Equal("Custom.Multi", reversedFact.RootNamespace);
     }
 }

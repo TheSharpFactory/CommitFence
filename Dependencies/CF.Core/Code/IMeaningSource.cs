@@ -27,4 +27,12 @@ public interface IMeaningSource
     /// judged.
     /// </remarks>
     IReadOnlyList<Artifact> Apply(CodeFile file, IReadOnlyList<Artifact> artifacts, MeaningAnswers answers);
+
+    /// <summary>
+    /// Why the build answers do not cover this file for rules that need meaning, or nothing when they do.
+    /// </summary>
+    string? FindMissingCoverage(CodeFile file, MeaningAnswers answers)
+    {
+        return null;
+    }
 }

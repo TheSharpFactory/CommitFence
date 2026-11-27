@@ -61,20 +61,26 @@ internal static class ProjectType
             new PropertyDescriptor(CSharpNames.Name, PropertyKind.Syntax, PropertyValueType.Text, "The file name, including its .csproj extension and without its directory.", NoValues) { RuleVersion = CoverageRuleVersion, ReadsFileName = true },
             CoverageSyntax(Sdk, PropertyValueType.Text, "The Sdk attribute of the Project element, or empty when none is written.", NoValues),
             CoverageMeaning(TargetFramework, PropertyValueType.Text, "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set.", NoValues),
-            CoverageMeaning(Nullable, PropertyValueType.Text, "The evaluated Nullable property, or empty when not set.", NoValues),
-            CoverageMeaning(ImplicitUsings, PropertyValueType.Text, "The evaluated ImplicitUsings property, or empty when not set.", NoValues),
-            CoverageMeaning(GenerateDocumentationFile, PropertyValueType.Text, "The evaluated GenerateDocumentationFile property, or empty when not set.", NoValues),
-            CoverageMeaning(EnforceCodeStyleInBuild, PropertyValueType.Text, "The evaluated EnforceCodeStyleInBuild property, or empty when not set.", NoValues),
-            CoverageMeaning(RootNamespace, PropertyValueType.Text, "The evaluated RootNamespace property, or empty when not set.", NoValues),
-            CoverageMeaning(SatelliteResourceLanguages, PropertyValueType.Text, "The evaluated SatelliteResourceLanguages property, or empty when not set.", NoValues),
-            CoverageMeaning(ResourceLanguages, PropertyValueType.Text, "The evaluated ResourceLanguages property, or empty when not set.", NoValues),
-            CoverageMeaning(OutputType, PropertyValueType.Text, "The evaluated OutputType property, or empty when not set.", NoValues),
-            CoverageMeaning(IsTestProject, PropertyValueType.Text, "The evaluated IsTestProject property, or empty when not set.", NoValues),
-            CoverageMeaning(RestorePackagesWithLockFile, PropertyValueType.Text, "The evaluated RestorePackagesWithLockFile property, or empty when not set.", NoValues),
+            EvaluatedProperty(Nullable, "Nullable"),
+            EvaluatedProperty(ImplicitUsings, "ImplicitUsings"),
+            EvaluatedProperty(GenerateDocumentationFile, "GenerateDocumentationFile"),
+            EvaluatedProperty(EnforceCodeStyleInBuild, "EnforceCodeStyleInBuild"),
+            EvaluatedProperty(RootNamespace, "RootNamespace"),
+            EvaluatedProperty(SatelliteResourceLanguages, "SatelliteResourceLanguages"),
+            EvaluatedProperty(ResourceLanguages, "ResourceLanguages"),
+            EvaluatedProperty(OutputType, "OutputType"),
+            EvaluatedProperty(IsTestProject, "IsTestProject"),
+            EvaluatedProperty(RestorePackagesWithLockFile, "RestorePackagesWithLockFile"),
             CoverageMeaning(Packages, PropertyValueType.Text, "The PackageReference names, sorted and separated by a comma and a space, or empty when none.", NoValues),
             CoverageMeaning(PinnedVersions, PropertyValueType.Boolean, "Whether any PackageReference version is an exact [x] range.", NoValues)
         };
 
         return new ArtifactType(Name, "A project file (.csproj).", properties) { RuleVersion = CoverageRuleVersion };
+    }
+
+    private static PropertyDescriptor EvaluatedProperty(string name, string msBuildName)
+    {
+        var description = $"The evaluated {msBuildName} property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.";
+        return CoverageMeaning(name, PropertyValueType.Text, description, NoValues);
     }
 }

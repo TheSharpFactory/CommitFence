@@ -8,17 +8,16 @@ internal sealed class ProjectFactBuilder
     private readonly string _file;
     private readonly string _targetFramework;
     private readonly HashSet<string> _packages = new HashSet<string>(StringComparer.Ordinal);
-    private bool _hasProperties;
-    private string _nullable = string.Empty;
-    private string _implicitUsings = string.Empty;
-    private string _generateDocumentationFile = string.Empty;
-    private string _enforceCodeStyleInBuild = string.Empty;
-    private string _rootNamespace = string.Empty;
-    private string _satelliteResourceLanguages = string.Empty;
-    private string _resourceLanguages = string.Empty;
-    private string _outputType = string.Empty;
-    private string _isTestProject = string.Empty;
-    private string _restorePackagesWithLockFile = string.Empty;
+    private readonly List<string> _nullable = new List<string>();
+    private readonly List<string> _implicitUsings = new List<string>();
+    private readonly List<string> _generateDocumentationFile = new List<string>();
+    private readonly List<string> _enforceCodeStyleInBuild = new List<string>();
+    private readonly List<string> _rootNamespace = new List<string>();
+    private readonly List<string> _satelliteResourceLanguages = new List<string>();
+    private readonly List<string> _resourceLanguages = new List<string>();
+    private readonly List<string> _outputType = new List<string>();
+    private readonly List<string> _isTestProject = new List<string>();
+    private readonly List<string> _restorePackagesWithLockFile = new List<string>();
     private bool _pinnedVersions;
 
     /// <summary>Creates a builder for one project file and its target framework text.</summary>
@@ -28,23 +27,19 @@ internal sealed class ProjectFactBuilder
         _targetFramework = targetFramework;
     }
 
-    /// <summary>Records the MSBuild properties from an evaluated target framework unit.</summary>
+    /// <summary>Records the MSBuild properties from an evaluated target framework unit in TargetFrameworks order.</summary>
     public void AddUnitProperties(Dictionary<string, string> properties)
     {
-        if(_hasProperties)
-            return;
-
-        _hasProperties = true;
-        _nullable = Read(properties, "Nullable");
-        _implicitUsings = Read(properties, "ImplicitUsings");
-        _generateDocumentationFile = Read(properties, "GenerateDocumentationFile");
-        _enforceCodeStyleInBuild = Read(properties, "EnforceCodeStyleInBuild");
-        _rootNamespace = Read(properties, "RootNamespace");
-        _satelliteResourceLanguages = Read(properties, "SatelliteResourceLanguages");
-        _resourceLanguages = Read(properties, "ResourceLanguages");
-        _outputType = Read(properties, "OutputType");
-        _isTestProject = Read(properties, "IsTestProject");
-        _restorePackagesWithLockFile = Read(properties, "RestorePackagesWithLockFile");
+        _nullable.Add(Read(properties, "Nullable"));
+        _implicitUsings.Add(Read(properties, "ImplicitUsings"));
+        _generateDocumentationFile.Add(Read(properties, "GenerateDocumentationFile"));
+        _enforceCodeStyleInBuild.Add(Read(properties, "EnforceCodeStyleInBuild"));
+        _rootNamespace.Add(Read(properties, "RootNamespace"));
+        _satelliteResourceLanguages.Add(Read(properties, "SatelliteResourceLanguages"));
+        _resourceLanguages.Add(Read(properties, "ResourceLanguages"));
+        _outputType.Add(Read(properties, "OutputType"));
+        _isTestProject.Add(Read(properties, "IsTestProject"));
+        _restorePackagesWithLockFile.Add(Read(properties, "RestorePackagesWithLockFile"));
     }
 
     /// <summary>Records one PackageReference item and whether its version is pinned to an exact range.</summary>
@@ -68,19 +63,34 @@ internal sealed class ProjectFactBuilder
         {
             File = _file,
             TargetFramework = _targetFramework,
-            Nullable = _nullable,
-            ImplicitUsings = _implicitUsings,
-            GenerateDocumentationFile = _generateDocumentationFile,
-            EnforceCodeStyleInBuild = _enforceCodeStyleInBuild,
-            RootNamespace = _rootNamespace,
-            SatelliteResourceLanguages = _satelliteResourceLanguages,
-            ResourceLanguages = _resourceLanguages,
-            OutputType = _outputType,
-            IsTestProject = _isTestProject,
-            RestorePackagesWithLockFile = _restorePackagesWithLockFile,
+            Nullable = CombineValues(_nullable),
+            ImplicitUsings = CombineValues(_implicitUsings),
+            GenerateDocumentationFile = CombineValues(_generateDocumentationFile),
+            EnforceCodeStyleInBuild = CombineValues(_enforceCodeStyleInBuild),
+            RootNamespace = CombineValues(_rootNamespace),
+            SatelliteResourceLanguages = CombineValues(_satelliteResourceLanguages),
+            ResourceLanguages = CombineValues(_resourceLanguages),
+            OutputType = CombineValues(_outputType),
+            IsTestProject = CombineValues(_isTestProject),
+            RestorePackagesWithLockFile = CombineValues(_restorePackagesWithLockFile),
             Packages = string.Join(", ", sorted),
             PinnedVersions = _pinnedVersions
         };
+    }
+
+    private static string CombineValues(List<string> values)
+    {
+        if(values.Count == 0)
+            return string.Empty;
+
+        var first = values[0];
+        for(var i = 1; i < values.Count; i++)
+        {
+            if(string.CompareOrdinal(values[i], first) != 0)
+                return string.Join(";", values);
+        }
+
+        return first;
     }
 
     private static string Read(Dictionary<string, string> properties, string name)

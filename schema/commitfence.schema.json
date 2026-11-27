@@ -2524,43 +2524,43 @@
           "$ref": "#/$defs/textCondition"
         },
         "nullable": {
-          "description": "The evaluated Nullable property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated Nullable property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "implicitUsings": {
-          "description": "The evaluated ImplicitUsings property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated ImplicitUsings property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "generateDocumentationFile": {
-          "description": "The evaluated GenerateDocumentationFile property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated GenerateDocumentationFile property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "enforceCodeStyleInBuild": {
-          "description": "The evaluated EnforceCodeStyleInBuild property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated EnforceCodeStyleInBuild property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "rootNamespace": {
-          "description": "The evaluated RootNamespace property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated RootNamespace property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "satelliteResourceLanguages": {
-          "description": "The evaluated SatelliteResourceLanguages property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated SatelliteResourceLanguages property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "resourceLanguages": {
-          "description": "The evaluated ResourceLanguages property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated ResourceLanguages property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "outputType": {
-          "description": "The evaluated OutputType property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated OutputType property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "isTestProject": {
-          "description": "The evaluated IsTestProject property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated IsTestProject property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "restorePackagesWithLockFile": {
-          "description": "The evaluated RestorePackagesWithLockFile property, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated RestorePackagesWithLockFile property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "packages": {

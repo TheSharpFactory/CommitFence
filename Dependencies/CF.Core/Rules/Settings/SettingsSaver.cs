@@ -43,9 +43,9 @@ internal sealed class SettingsSaver
     /// Judges settings as a save would, before anything is written: the text they would be written as must read back the
     /// same. Throws the same <see cref="RuleChangeException" /> a save would.
     /// </summary>
-    public void CheckWouldSave(RuleSettings settings, string newline)
+    public void CheckWouldSave(string settingsPath, RuleSettings settings, string newline)
     {
-        CheckReadsBack(new SettingsWriter(newline).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
+        CheckReadsBack(settingsPath, new SettingsWriter(newline).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
     }
 
     public void Save(string settingsPath, string textRead, RuleSettings settings)
@@ -82,7 +82,7 @@ internal sealed class SettingsSaver
 
     public void Restore(string settingsPath, string textRead, string original)
     {
-        SaveText(settingsPath, textRead, original, _reader.Read(original));
+        SaveText(settingsPath, textRead, original, _reader.Read(original, LoaderFor(settingsPath)));
     }
 
     private static SettingsWriter WriterFor(string textRead)
@@ -90,9 +90,14 @@ internal sealed class SettingsSaver
         return new SettingsWriter(textRead.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
     }
 
+    private SharedFileLoader LoaderFor(string settingsPath)
+    {
+        return new SharedFileLoader(_fileSystem, _reader, settingsPath, null);
+    }
+
     private void SaveText(string settingsPath, string textRead, string text, RuleSettings settings, string? revisionRead = null)
     {
-        CheckReadsBack(text, settings);
+        CheckReadsBack(settingsPath, text, settings);
 
         var temporaryPath = $"{settingsPath}.{Guid.NewGuid():N}{_temporarySuffix}";
         var created = false;
@@ -100,7 +105,7 @@ internal sealed class SettingsSaver
         {
             _fileSystem.WriteNewFile(temporaryPath, text);
             created = true;
-            CheckReadsBack(_fileSystem.ReadAllText(temporaryPath), settings);
+            CheckReadsBack(settingsPath, _fileSystem.ReadAllText(temporaryPath), settings);
             CheckUnchanged(settingsPath, textRead, revisionRead);
             _fileSystem.ReplaceFile(temporaryPath, settingsPath);
         }
@@ -139,12 +144,12 @@ internal sealed class SettingsSaver
             _fileSystem.DeleteFile(temporaryPath);
     }
 
-    private void CheckReadsBack(string text, RuleSettings expected)
+    private void CheckReadsBack(string settingsPath, string text, RuleSettings expected)
     {
         RuleSettings readBack;
         try
         {
-            readBack = _reader.Read(text);
+            readBack = _reader.Read(text, LoaderFor(settingsPath));
         }
         catch(SettingsException exception)
         {
@@ -152,7 +157,7 @@ internal sealed class SettingsSaver
         }
 
         var sameStructure = readBack.Structure.Describe() == expected.Structure.Describe();
-        if(!sameStructure || readBack.Rules.Count != expected.Rules.Count || readBack.ConfiguredStrictness != expected.ConfiguredStrictness)
+        if(!sameStructure || !readBack.HasSameRulesAs(expected) || readBack.ConfiguredStrictness != expected.ConfiguredStrictness)
             throw new RuleChangeException("The settings would not read back the same, so nothing was written.");
     }
 }

@@ -141,6 +141,18 @@ public sealed class ReviewResult
     public string Summary { get; }
 
     /// <summary>
+    /// What the review noticed about the shared rule files it read, one plain sentence each: which files, and an on/off
+    /// entry for a rule no shared file has. The plain report says them before any finding. Empty when the review read none.
+    /// </summary>
+    public IReadOnlyList<string> SharedRuleNotes { get; init; } = [];
+
+    /// <summary>
+    /// The summary without <see cref="SharedRuleNotes" />, for a report that has already said them; nothing when the result
+    /// was not made by a review run, and then the summary is the whole account.
+    /// </summary>
+    public string? SummaryAfterSharedNotes { get; init; }
+
+    /// <summary>
     /// How long the review took.
     /// </summary>
     public TimeSpan Duration { get; }

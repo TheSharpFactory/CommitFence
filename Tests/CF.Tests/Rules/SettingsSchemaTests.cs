@@ -16,9 +16,11 @@ public sealed class SettingsSchemaTests
     private const string _allFeatures = """
         {
             "$schema": "https://commitfence.com/schema/commitfence.schema.json",
-            "requires": "1.0.0.7",
+            "requires": "1.0.0.8",
             "strictness": { "error": "block", "warning": "warn", "suggestion": "off" },
+            "extends": ["../team/commitfence.json", "C:/shared/rules.json"],
             "rules": [
+                { "id": "S1", "enabled": false },
                 {
                     "id": "A1", "language": "csharp", "for": "method", "severity": "warn", "enabled": false, "title": "Parameters and names",
                     "where": { "parameterCount": { "atLeast": 1, "atMost": 5 }, "name": { "matches": "Get*" }, "isOverride": [true, false], "writtenAccess": { "not": ["none", "private"] }, "lines": [3, 4] },
@@ -98,6 +100,12 @@ public sealed class SettingsSchemaTests
             Rule("""{ "severity": "error", "forbid": true }"""),
             Rule("""{ "id": " ", "forbid": true }"""),
             Rule("""{ "title": null, "forbid": true }"""),
+            """{ "extends": "../team/commitfence.json", "rules": [] }""",
+            """{ "extends": [""], "rules": [] }""",
+            """{ "extends": [1], "rules": [] }""",
+            """{ "rules": [ { "id": "S1" } ] }""",
+            """{ "rules": [ { "id": "S1", "enabled": "no" } ] }""",
+            """{ "rules": [ { "id": "S1", "enabled": false, "title": "Other words" } ] }""",
             """{ "requires": "v1", "rules": [] }""",
             """{ "requires": "1.2.3.4.5", "rules": [] }""",
             """{ "strictness": "loud", "rules": [] }""",

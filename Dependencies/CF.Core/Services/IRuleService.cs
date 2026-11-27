@@ -11,19 +11,22 @@ namespace CF.Core.Services;
 public interface IRuleService
 {
     /// <summary>
-    /// Every rule of the settings file, in the order of the file. Throws a <see cref="SettingsException" /> when the
-    /// file is missing or wrong.
+    /// Every rule in effect for the settings file, in order: the rules of the shared files its <c>extends</c> names, then
+    /// the file's own. A shared rule says which file it comes from in <see cref="RuleDefinition.SharedFrom" />. Throws a
+    /// <see cref="SettingsException" /> when the file or a shared file is missing or wrong.
     /// </summary>
     IReadOnlyList<RuleDefinition> ListRules(string settingsPath);
 
     /// <summary>
-    /// Everything the settings file holds: its rules and its structure rules. Throws a <see cref="SettingsException" />
-    /// when the file is missing or wrong.
+    /// Everything the settings file holds: its rules, in effect and as the file itself holds them, the shared files it
+    /// extends and its structure rules. Throws a <see cref="SettingsException" /> when the file or a shared file is
+    /// missing or wrong.
     /// </summary>
     RuleSettings ReadSettings(string settingsPath);
 
     /// <summary>
-    /// The value of the requires key alone, read before the rest of the file is interpreted.
+    /// The version the file asks for, read before the rest of the file is interpreted: the highest requires key across the
+    /// file and the shared files it extends.
     /// </summary>
     /// <remarks>
     /// Nothing when the file is missing, cannot be read, is broken or has no readable value: the strict read of the
@@ -32,7 +35,8 @@ public interface IRuleService
     string? ReadRequires(string settingsPath);
 
     /// <summary>
-    /// Everything the text of a settings file holds. Throws a <see cref="SettingsException" /> when the text is wrong.
+    /// Everything the text of a settings file holds, without reading the shared files it extends: its rules in effect are
+    /// then its own whole rules. Throws a <see cref="SettingsException" /> when the text is wrong.
     /// </summary>
     RuleSettings ParseSettings(string text);
 
@@ -69,9 +73,12 @@ public interface IRuleService
     /// Switches a rule on or off.
     /// </summary>
     /// <remarks>
-    /// A rule that is off stays in the file but is not run in a review. Every change below is checked as the strict
-    /// reader checks a file, before anything is written; a refused change throws a <see cref="RuleChangeException" />
-    /// and leaves the file as it was.
+    /// A rule that is off stays in the file but is not run in a review. A shared rule is switched by an entry of the
+    /// repository's own with only its id and <c>enabled</c>, which is written, or removed when the rule stands as the
+    /// shared file has it. Every change below is checked as the strict reader checks a file, before anything is written; a
+    /// refused change throws a <see cref="RuleChangeException" /> and leaves the file as it was. A shared rule is changed
+    /// in its own file: changing its severity, its parts or removing it is refused with the file's name, and copying it to
+    /// a new id makes a rule of the repository.
     /// </remarks>
     void SetEnabled(string settingsPath, string ruleId, bool enabled);
 

@@ -23,7 +23,8 @@ public sealed class RuleDefinition
         IReadOnlyList<string> paths,
         string? message,
         string? why,
-        bool enabled)
+        bool enabled,
+        string? sharedFrom = null)
     {
         Id = id;
         Language = language;
@@ -37,6 +38,7 @@ public sealed class RuleDefinition
         Message = message;
         Why = why;
         Enabled = enabled;
+        SharedFrom = sharedFrom;
     }
 
     /// <summary>
@@ -101,11 +103,25 @@ public sealed class RuleDefinition
     public bool Enabled { get; }
 
     /// <summary>
+    /// The shared rule file this rule comes from, as the repository's <c>extends</c> names it; nothing for a rule the
+    /// repository file holds itself. A shared rule is changed in its own file, never from the repository.
+    /// </summary>
+    public string? SharedFrom { get; }
+
+    /// <summary>
     /// The same rule with another severity.
     /// </summary>
     public RuleDefinition WithSeverity(Severity severity)
     {
-        return new RuleDefinition(Id, Language, ArtifactType, severity, Title, Where, Require, Forbid, Paths, Message, Why, Enabled);
+        return new RuleDefinition(Id, Language, ArtifactType, severity, Title, Where, Require, Forbid, Paths, Message, Why, Enabled, SharedFrom);
+    }
+
+    /// <summary>
+    /// The same rule, marked as coming from a shared rule file.
+    /// </summary>
+    internal RuleDefinition FromSharedFile(string path)
+    {
+        return new RuleDefinition(Id, Language, ArtifactType, Severity, Title, Where, Require, Forbid, Paths, Message, Why, Enabled, path);
     }
 
     /// <summary>
@@ -113,6 +129,6 @@ public sealed class RuleDefinition
     /// </summary>
     public RuleDefinition WithEnabled(bool enabled)
     {
-        return new RuleDefinition(Id, Language, ArtifactType, Severity, Title, Where, Require, Forbid, Paths, Message, Why, enabled);
+        return new RuleDefinition(Id, Language, ArtifactType, Severity, Title, Where, Require, Forbid, Paths, Message, Why, enabled, SharedFrom);
     }
 }

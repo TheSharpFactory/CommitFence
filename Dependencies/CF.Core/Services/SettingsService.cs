@@ -62,13 +62,13 @@ public sealed class SettingsService : ISettingsService
         if(expectedRevision != null && expectedRevision != previousRevision)
             throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
 
-        var settings = _file.Parse(text);
+        var settings = _file.ParseAt(path, text);
         var before = settings.Strictness;
         var after = change(before);
         if(after == settings.ConfiguredStrictness)
             return new StrictnessChange(before, after, previousRevision, previousRevision);
 
-        var saved = _saver.SaveStrictness(path, text, new RuleSettings(settings.Requires, settings.Rules, settings.Structure, after, settings.Schema), previousRevision);
+        var saved = _saver.SaveStrictness(path, text, settings.WithStrictness(after), previousRevision);
         // The file system port writes UTF-8 without a byte order mark.
         var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(saved)));
         return new StrictnessChange(before, after, previousRevision, revision);

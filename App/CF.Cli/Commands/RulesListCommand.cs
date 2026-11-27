@@ -5,7 +5,8 @@ using CF.Core.Services;
 namespace CF.Cli.Commands;
 
 /// <summary>
-/// Prints one line for each rule of the settings file, then the rules the repository's own files set.
+/// Prints one line for each rule of the settings file, marking each shared rule with its file, then a line for each note
+/// the merge of shared and own rules made, then the rules the repository's own files set.
 /// </summary>
 internal sealed class RulesListCommand
 {
@@ -22,9 +23,12 @@ internal sealed class RulesListCommand
 
     public ExitCode Run()
     {
-        var rules = _ruleService.ListRules(_settingsPath);
+        var settings = _ruleService.ReadSettings(_settingsPath);
         var fileListings = _ruleService.ListFileRules(_settingsPath);
-        WriteTeamRules(rules);
+        WriteTeamRules(settings.Rules);
+        foreach(var note in settings.Notes)
+            _output.WriteLine("note: " + note);
+
         foreach(var line in fileListings.SelectMany(FileRuleTextFormatter.FormatListing))
             _output.WriteLine(line);
 
@@ -38,6 +42,6 @@ internal sealed class RulesListCommand
 
         var idWidth = rules.Count == 0 ? 0 : rules.Max(rule => rule.Id.Length);
         foreach(var rule in rules)
-            _output.WriteLine(RuleTextFormatter.FormatListLine(rule, idWidth));
+            _output.WriteLine(RuleTextFormatter.FormatListLine(rule, idWidth) + (rule.SharedFrom == null ? string.Empty : "  (from " + rule.SharedFrom + ")"));
     }
 }

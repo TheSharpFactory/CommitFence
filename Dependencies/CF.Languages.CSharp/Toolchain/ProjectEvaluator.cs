@@ -67,7 +67,7 @@ internal sealed class ProjectEvaluator
         var answer = AskWithImplicitSymbols(project, treeFolder, arguments);
         var items = answer.Items ?? throw new JsonException("the build's answer has no item groups");
         var compile = ReadFullPaths(items, "Compile").ToHashSet(ToolchainPaths.Comparer);
-        var references = ReadFullPaths(items, "ProjectReference").ToList();
+        var references = ReadFullPaths(items, "ProjectReference");
         var assembly = ReadFullPaths(items, "IntermediateAssembly").FirstOrDefault() ?? string.Empty;
         var symbols = ReadProperty(answer, "DefineConstants").Split(_symbolSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
 
@@ -82,7 +82,7 @@ internal sealed class ProjectEvaluator
         return value ?? string.Empty;
     }
 
-    private static IEnumerable<string> ReadFullPaths(Dictionary<string, List<MsBuildItemDto>> items, string name)
+    private static List<string> ReadFullPaths(Dictionary<string, List<MsBuildItemDto>> items, string name)
     {
         if(!items.TryGetValue(name, out var list))
             return [];

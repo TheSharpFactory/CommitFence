@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CF.Core.Ports;
+using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Tests.Toolchain.Support;
 
@@ -223,20 +224,36 @@ internal sealed class FakeDotnet : IProcessRunner
     {
         var frameworks = project.Units.Select(unit => unit.Framework).ToList();
         var single = frameworks.Count == 1 ? frameworks[0] : string.Empty;
-        return JsonSerializer.Serialize(new { Properties = new { TargetFramework = single, TargetFrameworks = string.Join(";", frameworks) } });
+        var answer = new MsBuildAnswerDto
+        {
+            Properties = new Dictionary<string, string>
+            {
+                ["TargetFramework"] = single,
+                ["TargetFrameworks"] = string.Join(";", frameworks)
+            }
+        };
+        return JsonSerializer.Serialize(answer, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto);
     }
 
     private string DescribeUnit(FakeUnit unit)
     {
         var assembly = unit.IntermediateAssembly ?? "obj/Debug/" + unit.Framework + "/fake.dll";
-        var items = new
+        var answer = new MsBuildAnswerDto
         {
-            Compile = unit.Compiles.Select(path => new { FullPath = FullPath(path) }).ToList(),
-            ProjectReference = unit.References.Select(path => new { FullPath = FullPath(path) }).ToList(),
-            IntermediateAssembly = new[] { new { FullPath = FullPath(assembly) } }
+            Items = new Dictionary<string, List<MsBuildItemDto>>
+            {
+                ["Compile"] = unit.Compiles.Select(path => new MsBuildItemDto(FullPath(path))).ToList(),
+                ["ProjectReference"] = unit.References.Select(path => new MsBuildItemDto(FullPath(path))).ToList(),
+                ["IntermediateAssembly"] = [new MsBuildItemDto(FullPath(assembly))]
+            },
+            Properties = new Dictionary<string, string>
+            {
+                ["DefineConstants"] = string.Join(SymbolSeparator, unit.Defines),
+                ["CustomAfterDirectoryBuildTargets"] = string.Empty
+            }
         };
 
-        return JsonSerializer.Serialize(new { Items = items, Properties = new { DefineConstants = string.Join(SymbolSeparator, unit.Defines), CustomAfterDirectoryBuildTargets = string.Empty } });
+        return JsonSerializer.Serialize(answer, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto);
     }
 
     private static string? FindValue(IReadOnlyList<string> arguments, string prefix)

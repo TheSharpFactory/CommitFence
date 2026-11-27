@@ -50,11 +50,11 @@ public sealed class SettingsReader
     {
         try
         {
-            using var document = JsonDocument.Parse(text);
-            if(document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("requires", out var value) || value.ValueKind != JsonValueKind.String)
+            var file = JsonSerializer.Deserialize(text, SettingsJsonContext.Default.SettingsRequirementDto);
+            if(file == null || file.Requires.ValueKind != JsonValueKind.String)
                 return null;
 
-            var requires = value.GetString();
+            var requires = file.Requires.GetString();
             return requires != null && VersionRequirement.IsValid(requires) ? requires : null;
         }
         catch(JsonException)

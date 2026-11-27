@@ -44,6 +44,8 @@ public sealed class ClassAndFilePropertiesTests
     [InlineData("namespace App;\n\nclass A\n{\n}", 5)]
     [InlineData("namespace App;\n\nclass A\n{\n}\n", 5)]
     [InlineData("namespace App;\r\n\r\nclass A\r\n{\r\n}\r\n", 5)]
+    [InlineData("class A {}\u2028class B {}", 2)]
+    [InlineData("class A {}\u0085class B {}\u2029", 2)]
     public void ReadsFileLineCount(string source, long expected)
     {
         var artifact = ReadSingle("file", "src/A.cs", source);

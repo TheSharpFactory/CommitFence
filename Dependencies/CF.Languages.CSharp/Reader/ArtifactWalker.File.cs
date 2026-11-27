@@ -15,7 +15,7 @@ internal sealed partial class ArtifactWalker
         var properties = new PropertyList()
             .Syntax(CSharpNames.Name, Path.GetFileName(_file.Path))
             .Syntax(CSharpNames.TypesInFile, CountTypes(node.Members))
-            .Syntax(CSharpNames.Lines, CountLines(_file.Content))
+            .Syntax(CSharpNames.Lines, CountLines(node))
             .Syntax(FileType.HasTypeNamedLikeFile, HasTypeNamed(node.Members, ExpectedTypeName(_file.Path)))
             .ToList();
         _artifacts.Add(new Artifact(CSharpNames.File, _file.Language, _file.Path, span, null, properties, reach));
@@ -39,32 +39,22 @@ internal sealed partial class ArtifactWalker
         return count;
     }
 
-    private static int CountLines(string content)
+    /// <summary>
+    /// Counts lines the way the compiler does (CR, LF, CRLF, U+0085, U+2028 and U+2029 end a line); a final line ending
+    /// does not start another line, and an empty file has none.
+    /// </summary>
+    private static int CountLines(CompilationUnitSyntax node)
     {
-        if(content.Length == 0)
+        var text = node.SyntaxTree.GetText();
+        if(text.Length == 0)
             return 0;
 
-        var lines = 1;
-        var last = content.Length - 1;
-        for(var i = 0; i < content.Length; i++)
-        {
-            var current = content[i];
-            if(current == '\r')
-            {
-                if(i + 1 < content.Length && content[i + 1] == '\n')
-                    i++;
+        var lines = text.Lines;
+        var last = lines[lines.Count - 1];
+        if(last.Span.IsEmpty)
+            return lines.Count - 1;
 
-                if(i < last)
-                    lines++;
-
-                continue;
-            }
-
-            if(current == '\n' && i < last)
-                lines++;
-        }
-
-        return lines;
+        return lines.Count;
     }
 
     private static ReadOnlySpan<char> ExpectedTypeName(string filePath)

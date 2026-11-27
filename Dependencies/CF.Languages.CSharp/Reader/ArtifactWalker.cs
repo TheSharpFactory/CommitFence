@@ -47,7 +47,7 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     /// Adds an artifact whose parent is the nearest artifact around it, without making it a parent: for many small
     /// artifacts inside a method.
     /// </summary>
-    internal void AddLeaf(string type, SyntaxNode node, IReadOnlyList<Property> properties, ArtifactReach reach)
+    public void AddLeaf(string type, SyntaxNode node, IReadOnlyList<Property> properties, ArtifactReach reach)
     {
         Add(type, properties, reach);
     }

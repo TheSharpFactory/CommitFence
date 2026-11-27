@@ -219,7 +219,8 @@ internal sealed class ReviewRun
 
     public void AddNote(string note)
     {
-        _notes.Add(note);
+        if(!_notes.Contains(note))
+            _notes.Add(note);
     }
 
     public void AddNotRun(string ruleId, string reason)

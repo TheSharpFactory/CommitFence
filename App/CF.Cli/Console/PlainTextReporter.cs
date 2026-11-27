@@ -24,6 +24,9 @@ internal sealed class PlainTextReporter
 
     public void Write(ReviewResult result)
     {
+        foreach(var note in result.SharedRuleNotes)
+            _output.WriteLine(note);
+
         foreach(var finding in result.Findings)
             _output.WriteLine(FormatFinding(finding));
 
@@ -40,7 +43,11 @@ internal sealed class PlainTextReporter
         if(_countByRule && result.Findings.Count > 0)
             _output.WriteLine("By rule: " + string.Join(", ", result.CountByRule().Select(count => $"{count.RuleId} {count.Count}")));
 
-        _output.WriteLine(result.Summary);
+        // the shared-file notes were said first; a summary that was only those notes has nothing left to say
+        if(result.SummaryAfterSharedNotes == null)
+            _output.WriteLine(result.Summary);
+        else if(result.SummaryAfterSharedNotes.Length > 0)
+            _output.WriteLine(result.SummaryAfterSharedNotes);
     }
 
     private static string? FormatCoverage(Coverage entry)

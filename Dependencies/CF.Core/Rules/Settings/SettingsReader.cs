@@ -14,6 +14,9 @@ public sealed class SettingsReader
     // the first version that accepts the $schema key
     private const string _schemaKeyVersion = "1.0.0.7";
 
+    // the first version that accepts a shared rule file named by extends, and an on/off entry for a shared rule
+    private const string _sharedFileVersion = "1.0.0.8";
+
     private readonly IReadOnlyList<ILanguage> _languages;
 
     /// <summary>
@@ -29,13 +32,77 @@ public sealed class SettingsReader
     /// </summary>
     public RuleSettings Read(string text)
     {
+        return Read(text, null);
+    }
+
+    /// <summary>
+    /// The settings the text holds, with the rules of the shared files it extends read through the loader and merged in.
+    /// Without a loader the shared files are not read: the rules in effect are then the file's own whole rules.
+    /// </summary>
+    internal RuleSettings Read(string text, SharedFileLoader? loader)
+    {
         var bytes = Encoding.UTF8.GetBytes(text);
         var positions = new SettingsScanner(bytes).Scan();
         positions.RejectNulls();
         var file = Deserialize(bytes, positions);
         RejectUnknownKeys(file, positions);
 
-        return BuildSettings(file, positions);
+        return BuildSettings(file, positions, loader);
+    }
+
+    /// <summary>
+    /// The rules of a shared rule file. Such a file holds rules only (and <c>$schema</c> and <c>requires</c>): the keys
+    /// <c>structure</c>, <c>strictness</c> and <c>extends</c> are refused, so a shared file never extends another.
+    /// </summary>
+    internal SharedRuleFile ReadShared(string text, string path, string fullPath)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var positions = new SettingsScanner(bytes).Scan();
+        positions.RejectNulls();
+        var file = Deserialize(bytes, positions);
+        RejectUnknownKeys(file, positions);
+        RejectKeysOfRepositoryFiles(file, positions);
+        CheckRequires(file, positions);
+        var entries = BuildEntries(file, positions);
+        var rules = new List<RuleDefinition>();
+        for(var index = 0; index < entries.Count; index++)
+        {
+            if(entries[index].IsSwitch)
+                throw positions.ErrorAt("rules[" + index + "]", "A shared rule file holds whole rules; an entry with only an id and 'enabled' belongs in the repository's own file.");
+
+            rules.Add(entries[index].Rule!.FromSharedFile(path));
+        }
+
+        return new SharedRuleFile(path, fullPath, file.Requires, rules);
+    }
+
+    /// <summary>
+    /// The paths in the extends key, read leniently like <see cref="ReadRequires" />. Nothing is returned when the text is
+    /// broken or the key is not a list of texts.
+    /// </summary>
+    public static IReadOnlyList<string> ReadExtends(string text)
+    {
+        try
+        {
+            var file = JsonSerializer.Deserialize(text, SettingsJsonContext.Default.SettingsRequirementDto);
+            if(file == null || file.Extends.ValueKind != JsonValueKind.Array)
+                return [];
+
+            var paths = new List<string>();
+            foreach(var item in file.Extends.EnumerateArray())
+            {
+                if(item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                    return [];
+
+                paths.Add(item.GetString()!);
+            }
+
+            return paths;
+        }
+        catch(JsonException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -85,8 +152,15 @@ public sealed class SettingsReader
         if(settings.Schema != null)
             yield return _schemaKeyVersion;
 
-        foreach(var version in settings.Rules.SelectMany(FeatureVersions))
-            yield return version;
+        if(settings.Extends.Count > 0 || settings.Entries.Any(entry => entry.IsSwitch))
+            yield return _sharedFileVersion;
+
+        // the shared files' rules are the shared files' own business: each says what it requires
+        foreach(var entry in settings.Entries.Where(entry => !entry.IsSwitch))
+        {
+            foreach(var version in FeatureVersions(entry.Rule!))
+                yield return version;
+        }
     }
 
     private IEnumerable<string> FeatureVersions(RuleDefinition rule)
@@ -144,13 +218,86 @@ public sealed class SettingsReader
         throw positions.ErrorAt(JsonPositions.Join(string.Empty, key), $"The key '{key}' is not known in the settings file.");
     }
 
-    private RuleSettings BuildSettings(SettingsFileDto file, JsonPositions positions)
+    private static void RejectKeysOfRepositoryFiles(SettingsFileDto file, JsonPositions positions)
+    {
+        if(file.Extends != null)
+            throw positions.ErrorAt("extends", "A shared rule file cannot extend another file; only the repository's commitfence.json has 'extends'.");
+
+        if(file.Structure != null)
+            throw positions.ErrorAt("structure", "A shared rule file holds rules only; 'structure' belongs in the repository's commitfence.json.");
+
+        if(file.Strictness.ValueKind != JsonValueKind.Undefined)
+            throw positions.ErrorAt("strictness", "A shared rule file holds rules only; 'strictness' belongs in the repository's commitfence.json.");
+    }
+
+    private static void CheckRequires(SettingsFileDto file, JsonPositions positions)
     {
         if(file.Requires != null && !VersionRequirement.IsValid(file.Requires))
             throw positions.ErrorAt("requires", $"The value of 'requires' must be a version of one to four numbers separated by dots, such as 1.0.0.0, not '{file.Requires}'.");
+    }
 
+    private RuleSettings BuildSettings(SettingsFileDto file, JsonPositions positions, SharedFileLoader? loader)
+    {
+        CheckRequires(file, positions);
+        var extends = ReadExtendsKey(file, positions);
+        var entries = BuildEntries(file, positions);
+        var shared = ReadSharedFiles(extends, loader, positions);
+        RuleLayers layers;
+        try
+        {
+            layers = RuleMerge.Merge(extends, shared, entries);
+        }
+        catch(SettingsException exception)
+        {
+            throw positions.ErrorAt("extends", exception.Message);
+        }
+
+        var structure = new StructureReader(positions).Read(file.Structure, "structure");
+
+        return new RuleSettings(file.Requires, layers, structure, new StrictnessReader(positions).Read(file.Strictness), file.Schema);
+    }
+
+    private static List<string> ReadExtendsKey(SettingsFileDto file, JsonPositions positions)
+    {
+        var extends = file.Extends ?? new List<string>();
+        for(var index = 0; index < extends.Count; index++)
+        {
+            var path = "extends[" + index + "]";
+            if(string.IsNullOrWhiteSpace(extends[index]))
+                throw positions.ErrorAt(path, "An 'extends' entry must be the path of a shared rule file.");
+
+            if(extends.IndexOf(extends[index]) != index)
+                throw positions.ErrorAt(path, $"The shared rule file '{extends[index]}' is named twice.");
+        }
+
+        return extends;
+    }
+
+    private static List<SharedRuleFile> ReadSharedFiles(List<string> extends, SharedFileLoader? loader, JsonPositions positions)
+    {
+        var shared = new List<SharedRuleFile>();
+        if(loader == null)
+            return shared;
+
+        for(var index = 0; index < extends.Count; index++)
+        {
+            try
+            {
+                shared.Add(loader.Load(extends[index]));
+            }
+            catch(SettingsException exception)
+            {
+                throw positions.ErrorAt("extends[" + index + "]", exception.Message);
+            }
+        }
+
+        return shared;
+    }
+
+    private List<RuleEntry> BuildEntries(SettingsFileDto file, JsonPositions positions)
+    {
         var builder = new RuleBuilder(_languages, positions);
-        var rules = new List<RuleDefinition>();
+        var entries = new List<RuleEntry>();
         var dtos = file.Rules ?? new List<RuleDto>();
         for(var index = 0; index < dtos.Count; index++)
         {
@@ -159,19 +306,28 @@ public sealed class SettingsReader
             if(dto == null)
                 throw positions.ErrorAt(path, "A rule must be a JSON object.");
 
-            var rule = builder.Build(dto, path);
-            RejectDuplicateId(rules, rule, path, positions);
-            rules.Add(rule);
+            var entry = BuildEntry(dto, path, builder, positions);
+            RejectDuplicateId(entries, entry.Id, path, positions);
+            entries.Add(entry);
         }
 
-        var structure = new StructureReader(positions).Read(file.Structure, "structure");
-
-        return new RuleSettings(file.Requires, rules, structure, new StrictnessReader(positions).Read(file.Strictness), file.Schema);
+        return entries;
     }
 
-    private static void RejectDuplicateId(List<RuleDefinition> earlier, RuleDefinition rule, string path, JsonPositions positions)
+    private static RuleEntry BuildEntry(RuleDto dto, string path, RuleBuilder builder, JsonPositions positions)
     {
-        if(earlier.Any(candidate => candidate.Id == rule.Id))
-            throw positions.ErrorAt(path + ".id", $"The rule id '{rule.Id}' is already used by an earlier rule.");
+        if(!dto.IsSwitch)
+            return RuleEntry.ForRule(builder.Build(dto, path));
+
+        if(string.IsNullOrWhiteSpace(dto.Id))
+            throw positions.ErrorAt(JsonPositions.Join(path, "id"), "The key 'id' must not be empty.");
+
+        return RuleEntry.ForSwitch(dto.Id, dto.Enabled!.Value);
+    }
+
+    private static void RejectDuplicateId(List<RuleEntry> earlier, string id, string path, JsonPositions positions)
+    {
+        if(earlier.Any(candidate => candidate.Id == id))
+            throw positions.ErrorAt(path + ".id", $"The rule id '{id}' is already used by an earlier rule.");
     }
 }

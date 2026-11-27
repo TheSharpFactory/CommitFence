@@ -44,6 +44,20 @@ internal sealed class RuleDto
     [JsonPropertyName("why")]
     public string? Why { get; set; }
 
+    /// <summary>
+    /// True for an on/off entry: an id and <c>enabled</c> and nothing else, which switches a shared rule on or off.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsSwitch
+    {
+        get
+        {
+            return Id != null && Enabled != null && Language == null && For == null && Severity == null && Title == null
+                && Where == null && Require == null && Forbid == null && Paths == null && Message == null && Why == null
+                && (UnknownKeys == null || UnknownKeys.Count == 0);
+        }
+    }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? UnknownKeys { get; set; }
 }

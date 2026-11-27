@@ -43,6 +43,7 @@ public sealed class NamedFilesReview
             return run.ToResult(_clock.Now - started);
 
         var settings = _settings.Read(settingsPath);
+        SettingsInTree.NoteSharedRules(settings, run);
         foreach(var file in files)
             ReviewOne(file, settings.ActiveRules, run);
 

@@ -62,11 +62,27 @@
         }
       ]
     },
+    "extends": {
+      "type": "array",
+      "description": "Shared rule files this repository takes its rules from, as paths relative to this file or absolute. Their rules come first, in this order, then the rules below. A rule below with the same id replaces the shared one; an entry below with only an id and enabled switches a shared rule on or off. A file that has it needs CommitFence 1.0.0.8 or newer.",
+      "items": {
+        "type": "string",
+        "description": "The path of one shared rule file: a file with rules only.",
+        "pattern": "\\S"
+      }
+    },
     "rules": {
       "type": "array",
-      "description": "The code rules, in the order they are shown.",
+      "description": "The code rules, in the order they are shown: whole rules, and entries that switch a shared rule on or off.",
       "items": {
-        "$ref": "#/$defs/rule"
+        "oneOf": [
+          {
+            "$ref": "#/$defs/rule"
+          },
+          {
+            "$ref": "#/$defs/ruleSwitch"
+          }
+        ]
       }
     },
     "structure": {
@@ -445,6 +461,26 @@
           }
         }
       ]
+    },
+    "ruleSwitch": {
+      "type": "object",
+      "description": "Switches a rule of a shared file on or off: the id of that rule and enabled, and nothing else.",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "enabled"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The identifier of the shared rule.",
+          "pattern": "\\S"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "True to run the shared rule, false to switch it off for this repository."
+        }
+      }
     },
     "structure": {
       "type": "object",

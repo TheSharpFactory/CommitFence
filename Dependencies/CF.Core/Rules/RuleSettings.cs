@@ -1,3 +1,4 @@
+using CF.Core.Rules.Settings;
 using CF.Core.Structure;
 
 namespace CF.Core.Rules;
@@ -5,16 +6,33 @@ namespace CF.Core.Rules;
 /// <summary>
 /// What the settings file holds, once read and checked.
 /// </summary>
+/// <remarks>
+/// The repository's own entries and the rules in effect are kept apart: <see cref="Entries" /> is what the file holds and
+/// what a save writes back, <see cref="Rules" /> is what a review runs, after the shared files named by
+/// <see cref="Extends" /> are merged in.
+/// </remarks>
 public sealed class RuleSettings
 {
+    // The separator of the fields of a described rule: no text of a rule holds it, so two rules that differ anywhere (a
+    // condition, a path, the severity, the words) describe differently.
+    private const char _separator = '\u001f';
+
+    private readonly RuleLayers _layers;
+
     /// <summary>
-    /// Creates the settings.
+    /// Creates the settings of a file with no shared files: every rule is the file's own.
     /// </summary>
     public RuleSettings(string? requires, IReadOnlyList<RuleDefinition> rules, StructureRules structure, Strictness? configuredStrictness = null, string? schema = null)
+        : this(requires, RuleLayers.Local(rules), structure, configuredStrictness, schema)
+    {
+    }
+
+    internal RuleSettings(string? requires, RuleLayers layers, StructureRules structure, Strictness? configuredStrictness, string? schema)
     {
         Requires = requires;
-        Rules = rules;
-        ActiveRules = rules.Where(rule => rule.Enabled).ToList();
+        _layers = layers;
+        Rules = layers.Rules;
+        ActiveRules = layers.Rules.Where(rule => rule.Enabled).ToList();
         Structure = structure;
         ConfiguredStrictness = configuredStrictness;
         Schema = schema;
@@ -38,14 +56,49 @@ public sealed class RuleSettings
     public string? Requires { get; }
 
     /// <summary>
-    /// The rules, in the order of the file.
+    /// The rules in effect, in order: the shared files' rules in the order of <see cref="Extends" />, then the
+    /// repository's own, each with its changes applied.
     /// </summary>
     public IReadOnlyList<RuleDefinition> Rules { get; }
 
     /// <summary>
-    /// The rules that are on, in the order of the file: the ones a review runs.
+    /// The rules that are on, in the order of <see cref="Rules" />: the ones a review runs.
     /// </summary>
     public IReadOnlyList<RuleDefinition> ActiveRules { get; }
+
+    /// <summary>
+    /// The paths of the shared rule files, as the file writes them; empty when it extends nothing.
+    /// </summary>
+    public IReadOnlyList<string> Extends
+    {
+        get { return _layers.Extends; }
+    }
+
+    /// <summary>
+    /// What the repository's file holds of its own: whole rules and on/off entries, in the order of the file. This is all a
+    /// save writes, and never a shared rule.
+    /// </summary>
+    public IReadOnlyList<RuleEntry> Entries
+    {
+        get { return _layers.Entries; }
+    }
+
+    /// <summary>
+    /// The shared files that were read, in the order of <see cref="Extends" />; empty when the settings were read without
+    /// them.
+    /// </summary>
+    public IReadOnlyList<SharedRuleFile> SharedFiles
+    {
+        get { return _layers.SharedFiles; }
+    }
+
+    /// <summary>
+    /// What the merge of shared and own rules found worth saying, such as an on/off entry for a rule no shared file has.
+    /// </summary>
+    public IReadOnlyList<string> Notes
+    {
+        get { return _layers.Notes; }
+    }
 
     /// <summary>
     /// The structure rules: modules and the directions between them; empty when the file has no structure part.
@@ -53,7 +106,7 @@ public sealed class RuleSettings
     public StructureRules Structure { get; }
 
     /// <summary>
-    /// The rule with this identifier, or nothing.
+    /// The rule in effect with this identifier, or nothing.
     /// </summary>
     public RuleDefinition? FindRule(string id)
     {
@@ -64,5 +117,78 @@ public sealed class RuleSettings
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The same settings with other entries of the repository's own: the shared files are kept and merged again.
+    /// </summary>
+    public RuleSettings WithEntries(IReadOnlyList<RuleEntry> entries)
+    {
+        return new RuleSettings(Requires, RuleMerge.Merge(Extends, SharedFiles, entries), Structure, ConfiguredStrictness, Schema);
+    }
+
+    /// <summary>
+    /// The same settings with other structure rules.
+    /// </summary>
+    public RuleSettings WithStructure(StructureRules structure)
+    {
+        return new RuleSettings(Requires, _layers, structure, ConfiguredStrictness, Schema);
+    }
+
+    /// <summary>
+    /// The same settings with another strictness written; nothing removes the key.
+    /// </summary>
+    public RuleSettings WithStrictness(Strictness? strictness)
+    {
+        return new RuleSettings(Requires, _layers, Structure, strictness, Schema);
+    }
+
+    internal bool HasSameRulesAs(RuleSettings other)
+    {
+        return Extends.SequenceEqual(other.Extends) && Describe(Entries) == Describe(other.Entries) && Describe(Rules) == Describe(other.Rules);
+    }
+
+    private static string Describe(IReadOnlyList<RuleEntry> entries)
+    {
+        var parts = new List<string>();
+        foreach(var entry in entries)
+            parts.Add(entry.IsSwitch ? $"switch{_separator}{entry.Id}{_separator}{entry.SwitchedOn}" : "rule" + _separator + Describe(entry.Rule!));
+
+        return string.Join("\n", parts);
+    }
+
+    private static string Describe(IReadOnlyList<RuleDefinition> rules)
+    {
+        var parts = new List<string>();
+        foreach(var rule in rules)
+            parts.Add(Describe(rule));
+
+        return string.Join("\n", parts);
+    }
+
+    private static string Describe(RuleDefinition rule)
+    {
+        var fields = new List<string>
+        {
+            rule.Id, rule.Language, rule.ArtifactType, rule.Severity.ToString(), rule.Title, rule.Forbid.ToString(), rule.Enabled.ToString(),
+            rule.Message ?? "(no message)", rule.Why ?? "(no why)", rule.SharedFrom ?? "(own)", "where", Describe(rule.Where), "require", Describe(rule.Require), "paths"
+        };
+        fields.AddRange(rule.Paths);
+        return string.Join(_separator, fields);
+    }
+
+    private static string Describe(IReadOnlyList<RuleCondition> conditions)
+    {
+        var parts = new List<string>();
+        foreach(var condition in conditions)
+        {
+            var values = new List<string>();
+            foreach(var value in condition.ExpectedValues)
+                values.Add($"{value.Type}:{value}");
+
+            parts.Add($"{condition.PropertyName} {condition.Comparison} [{string.Join(", ", values)}] list={condition.IsList}");
+        }
+
+        return string.Join("; ", parts);
     }
 }

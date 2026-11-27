@@ -30,6 +30,9 @@ internal sealed class RulesShowCommand
             return ShowFileRule();
 
         _output.WriteLine(RuleTextFormatter.FormatDetail(rule));
+        if(rule.SharedFrom != null)
+            _output.WriteLine($"  {"from:",-9} {rule.SharedFrom} (a shared rule file: change it there, or copy it to a rule of your own)");
+
         return ExitCode.Passed;
     }
 

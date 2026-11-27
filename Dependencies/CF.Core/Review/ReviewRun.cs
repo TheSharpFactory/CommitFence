@@ -19,6 +19,7 @@ internal sealed class ReviewRun
     private readonly ExemptionFilter _exemptions = new ExemptionFilter();
     private readonly List<Coverage> _coverage = new List<Coverage>();
     private readonly List<string> _notes = new List<string>();
+    private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
     private readonly List<string> _advice = new List<string>();
     private bool _uncommittedWork;
@@ -223,6 +224,17 @@ internal sealed class ReviewRun
             _notes.Add(note);
     }
 
+    /// <summary>
+    /// A note on the shared rule files the review read: part of the summary like any note, and kept apart so that the plain
+    /// report can say it before any finding.
+    /// </summary>
+    public void AddSharedNote(string note)
+    {
+        AddNote(note);
+        if(!_sharedNotes.Contains(note))
+            _sharedNotes.Add(note);
+    }
+
     public void AddNotRun(string ruleId, string reason)
     {
         var sentence = $"{ruleId} was not run: {reason}";
@@ -259,8 +271,10 @@ internal sealed class ReviewRun
                 sources[(_reportedTrees[finding], finding.File)] = text;
         }
 
-        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(), duration)
+        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(true), duration)
         {
+            SharedRuleNotes = _sharedNotes.ToList(),
+            SummaryAfterSharedNotes = Summarize(false),
             ReviewedRules = _rules,
             IsQuick = Quick,
             ReportedTrees = _reportedTrees,
@@ -293,10 +307,11 @@ internal sealed class ReviewRun
         return _coverage.Count(entry => entry.Status != CoverageStatus.Reviewed);
     }
 
-    private string Summarize()
+    private string Summarize(bool withSharedNotes)
     {
+        var notes = withSharedNotes ? _notes : _notes.Where(note => !_sharedNotes.Contains(note)).ToList();
         if(_coverage.Count == 0 && _notes.Count > 0 && _exempted.Count == 0)
-            return string.Join(" ", _notes);
+            return string.Join(" ", notes);
 
         var blocking = _findings.Count(finding => finding.Severity == Severity.Block);
         var warnings = _findings.Count - blocking;
@@ -308,7 +323,7 @@ internal sealed class ReviewRun
         if(notReviewed > 0)
             summary += $" {notReviewed} could not be reviewed, so the review is incomplete.";
 
-        return string.Join(" ", _notes.Append(summary).Concat(_advice));
+        return string.Join(" ", notes.Append(summary).Concat(_advice));
     }
 
     private string DescribeCoverage()

@@ -167,6 +167,32 @@ public sealed class SettingsFile
         return highest;
     }
 
+    /// <summary>
+    /// Makes sure every shared file the settings file extends can be read, so that a missing or unreadable one is named
+    /// before anything else is said about the settings, such as a version refusal that comes from another shared file.
+    /// Throws a <see cref="SettingsException" /> that holds the path. Nothing is judged when the settings file itself is
+    /// missing, cannot be read or does not hold a usable <c>extends</c> list: the strict read says what is wrong with it.
+    /// </summary>
+    public void CheckSharedFilesAvailable(string settingsPath, string? workFolder = null)
+    {
+        if(!_fileSystem.FileExists(settingsPath))
+            return;
+
+        string text;
+        try
+        {
+            text = _fileSystem.ReadAllText(settingsPath);
+        }
+        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        var loader = new SharedFileLoader(_fileSystem, _reader, settingsPath, workFolder);
+        foreach(var path in SettingsReader.ReadExtends(text))
+            loader.CheckAvailable(path);
+    }
+
     private static string? Higher(string? first, string? second)
     {
         if(first == null || second == null)

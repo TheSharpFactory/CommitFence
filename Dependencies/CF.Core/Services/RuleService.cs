@@ -178,6 +178,15 @@ public sealed class RuleService : IRuleService
         WhileHoldingLock(settingsPath, () => AddNextTo(settingsPath, ruleId, true, source => CopyOf(source, newRuleId)));
     }
 
+    private static RuleDefinition CopyOf(RuleDefinition source, string newRuleId)
+    {
+        // a copy onto the id of its own shared source would put a rule of the repository in the place of the shared one
+        if(source.SharedFrom != null && source.Id == newRuleId)
+            throw SharedRuleRefusal(source);
+
+        return new RuleDefinition(newRuleId, source.Language, source.ArtifactType, source.Severity, $"Copy of {source.Title}", source.Where, source.Require, source.Forbid, source.Paths, source.Message, source.Why, source.Enabled);
+    }
+
     private static void CheckIdAvailable(string id, RuleSettings settings)
     {
         var existing = RuleId.FindTaken(id, settings.Rules);
@@ -197,11 +206,6 @@ public sealed class RuleService : IRuleService
     {
         if(rule.SharedFrom != null)
             throw SharedRuleRefusal(rule);
-    }
-
-    private static RuleDefinition CopyOf(RuleDefinition source, string newRuleId)
-    {
-        return new RuleDefinition(newRuleId, source.Language, source.ArtifactType, source.Severity, $"Copy of {source.Title}", source.Where, source.Require, source.Forbid, source.Paths, source.Message, source.Why, source.Enabled);
     }
 
     private void AddNextTo(string settingsPath, string anchorId, bool after, Func<RuleDefinition, RuleDefinition> build)

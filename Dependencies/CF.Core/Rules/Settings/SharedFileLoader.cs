@@ -57,14 +57,31 @@ internal sealed class SharedFileLoader
     /// </summary>
     public string? TryReadRequires(string path)
     {
+        try
+        {
+            var fullPath = Locate(path);
+            return _fileSystem.FileExists(fullPath) ? SettingsReader.ReadRequires(_fileSystem.ReadAllText(fullPath)) : null;
+        }
+        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or SettingsException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Makes sure the shared file can be read at all: throws a <see cref="SettingsException" /> that names it when the path
+    /// is not a path, the file is missing or it cannot be read. What is in the file is not judged here.
+    /// </summary>
+    public void CheckAvailable(string path)
+    {
         var fullPath = Locate(path);
         try
         {
-            return _fileSystem.FileExists(fullPath) ? SettingsReader.ReadRequires(_fileSystem.ReadAllText(fullPath)) : null;
+            ReadText(fullPath);
         }
         catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
         {
-            return null;
+            throw new SettingsException($"The shared rule file {fullPath} cannot be read: {exception.Message}");
         }
     }
 
@@ -79,13 +96,29 @@ internal sealed class SharedFileLoader
     private string Locate(string path)
     {
         if(Path.IsPathRooted(path))
-            return Path.GetFullPath(path);
+            return FullPathOf(path, null);
 
-        var beside = Path.GetFullPath(path, _settingsFolder);
+        var beside = FullPathOf(path, _settingsFolder);
         if(_workFolder == null || (StaysInside(beside) && _fileSystem.FileExists(beside)))
             return beside;
 
-        return Path.GetFullPath(path, _workFolder);
+        return FullPathOf(path, _workFolder);
+    }
+
+    /// <summary>
+    /// The full path, or a <see cref="SettingsException" /> that names the path as the file writes it when it cannot be a
+    /// path at all.
+    /// </summary>
+    private static string FullPathOf(string path, string? folder)
+    {
+        try
+        {
+            return folder == null ? Path.GetFullPath(path) : Path.GetFullPath(path, folder);
+        }
+        catch(Exception exception) when(exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new SettingsException($"The shared rule file {path.Replace("\0", "\\0", StringComparison.Ordinal)} cannot be read: it is not a valid path ({exception.Message}).");
+        }
     }
 
     private bool StaysInside(string fullPath)

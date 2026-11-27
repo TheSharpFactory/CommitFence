@@ -29,10 +29,12 @@ public sealed class SettingsInTree
     /// <summary>
     /// A program older than the repository's requires key judges nothing: the review is incomplete, with the
     /// instruction to update. The version asked for is the highest requires across the repository's file and the shared
-    /// files it extends. Returns true when it refused.
+    /// files it extends. Returns true when it refused. A shared file that is missing or cannot be read is named first, by a
+    /// <see cref="SettingsException" />, whatever the other files ask for and whatever the review is about to read.
     /// </summary>
     internal bool RefusesOlderProgram(string settingsPath, ReviewRun run, string? workFolder = null)
     {
+        _settingsFile.CheckSharedFilesAvailable(settingsPath, workFolder);
         var refusal = VersionRequirement.Refusal(_settingsFile.ReadHighestRequires(settingsPath, workFolder), _programVersion);
         if(refusal == null)
             return false;
@@ -70,9 +72,9 @@ public sealed class SettingsInTree
             return;
 
         if(settings.SharedFiles.Count > 0)
-            run.AddNote("Shared rules read from " + string.Join(", ", settings.SharedFiles.Select(file => file.FullPath)) + ".");
+            run.AddSharedNote("Shared rules read from " + string.Join(", ", settings.SharedFiles.Select(file => file.FullPath)) + ".");
 
         foreach(var note in settings.Notes)
-            run.AddNote(note);
+            run.AddSharedNote(note);
     }
 }

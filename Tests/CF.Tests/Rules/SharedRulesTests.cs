@@ -19,6 +19,7 @@ public sealed class SharedRulesTests
 {
     private const string _shared = "shared.json";
     private const string _ownRule = "{\"id\":\"OWN1\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"warn\",\"title\":\"Own rule\",\"require\":{\"lines\":{\"atMost\":40}}}";
+    private const string _visibleSource = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
     private static readonly string _sharedFile = "{ \"rules\": [ " + RulesFixture.BracedIfRule + ", " + RulesFixture.MethodRule + ", " + RulesFixture.ClockRule + " ] }\n";
 
     [Fact]
@@ -134,6 +135,71 @@ public sealed class SharedRulesTests
         Assert.Contains("TEAM012", exception.Message, StringComparison.Ordinal);
         Assert.Contains(Path.Combine(fixture.Folder, _shared), exception.Message, StringComparison.Ordinal);
         Assert.Contains(Path.Combine(fixture.Folder, "more.json"), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASharedPathThatCannotBeAPathFailsLikeAMissingFile()
+    {
+        using var fixture = new RulesFixture("{ \"extends\": [\"bad\\u0000name.json\"], \"rules\": [] }");
+        fixture.Write("src/Visible.cs", _visibleSource);
+
+        var exception = Assert.Throws<SettingsException>(() => ReadAt(fixture.SettingsPath));
+        var listing = fixture.Commands.Run("rules", "list");
+        var review = fixture.Commands.Run("review", "--files", "src/Visible.cs");
+
+        Assert.Contains("bad", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not a valid path", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.BadSettingsOrUsage, listing.ExitCode);
+        Assert.Contains("bad", listing.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.BadSettingsOrUsage, review.ExitCode);
+        Assert.Contains("bad", review.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANamedFilesReviewSaysTheSharedFilesAndTheOrphanSwitchBeforeAnyFinding()
+    {
+        using var fixture = Repository($"{{ \"extends\": [\"{_shared}\"], \"rules\": [ {{ \"id\": \"DROPPED\", \"enabled\": false }} ] }}");
+        fixture.Write("src/Visible.cs", _visibleSource);
+
+        var review = fixture.Commands.Run("review", "--files", "src/Visible.cs");
+
+        Assert.Equal(ExitCode.Blocked, review.ExitCode);
+        var lines = review.Output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("Shared rules read from " + Path.Combine(fixture.Folder, _shared), lines[0], StringComparison.Ordinal);
+        Assert.Contains("DROPPED", lines[1], StringComparison.Ordinal);
+        Assert.Contains("TEAM010", lines[2], StringComparison.Ordinal);
+        Assert.Equal(1, review.Output.Split("Shared rules read from", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void CopyingASharedRuleOntoItsOwnIdGivesTheSharedRuleMessageAndACopyToANewIdIsAllowed()
+    {
+        using var fixture = Repository($"{{ \"extends\": [\"{_shared}\"], \"rules\": [] }}");
+
+        var onto = fixture.Commands.Run("rules", "copy", "TEAM010", "TEAM010");
+        var fresh = fixture.Commands.Run("rules", "copy", "TEAM010", "OWN2");
+
+        Assert.NotEqual(ExitCode.Passed, onto.ExitCode);
+        Assert.Contains($"TEAM010 comes from {_shared}; change it there, or copy it to a rule of your own.", onto.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("already used", onto.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Passed, fresh.ExitCode);
+        Assert.Equal(["TEAM010", "TEAM011", "TEAM012", "OWN2"], ReadAt(fixture.SettingsPath).Rules.Select(rule => rule.Id));
+    }
+
+    [Fact]
+    public void TheReadBackCheckComparesRuleContentsNotOnlyIds()
+    {
+        using var fixture = Repository($"{{ \"extends\": [\"{_shared}\"], \"rules\": [ {_ownRule} ] }}");
+        var before = ReadAt(fixture.SettingsPath);
+        var sameAgain = ReadAt(fixture.SettingsPath);
+        fixture.Write(_shared, _sharedFile.Replace("\"braces\":false", "\"braces\":true", StringComparison.Ordinal));
+        var sharedChanged = ReadAt(fixture.SettingsPath);
+        fixture.Write("commitfence.json", $"{{ \"extends\": [\"{_shared}\"], \"rules\": [ {_ownRule.Replace("\"atMost\":40", "\"atMost\":20", StringComparison.Ordinal)} ] }}");
+        var ownChanged = ReadAt(fixture.SettingsPath);
+
+        Assert.True(before.HasSameRulesAs(sameAgain));
+        Assert.False(before.HasSameRulesAs(sharedChanged));
+        Assert.False(sharedChanged.HasSameRulesAs(ownChanged));
     }
 
     private static RulesFixture Repository(string settingsText)

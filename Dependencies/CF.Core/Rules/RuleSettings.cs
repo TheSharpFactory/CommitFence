@@ -13,6 +13,10 @@ namespace CF.Core.Rules;
 /// </remarks>
 public sealed class RuleSettings
 {
+    // The separator of the fields of a described rule: no text of a rule holds it, so two rules that differ anywhere (a
+    // condition, a path, the severity, the words) describe differently.
+    private const char _separator = '\u001f';
+
     private readonly RuleLayers _layers;
 
     /// <summary>
@@ -148,17 +152,43 @@ public sealed class RuleSettings
     {
         var parts = new List<string>();
         foreach(var entry in entries)
-            parts.Add($"{entry.Id}/{entry.IsSwitch}/{entry.SwitchedOn}");
+            parts.Add(entry.IsSwitch ? $"switch{_separator}{entry.Id}{_separator}{entry.SwitchedOn}" : "rule" + _separator + Describe(entry.Rule!));
 
-        return string.Join(",", parts);
+        return string.Join("\n", parts);
     }
 
     private static string Describe(IReadOnlyList<RuleDefinition> rules)
     {
         var parts = new List<string>();
         foreach(var rule in rules)
-            parts.Add($"{rule.Id}/{rule.Enabled}");
+            parts.Add(Describe(rule));
 
-        return string.Join(",", parts);
+        return string.Join("\n", parts);
+    }
+
+    private static string Describe(RuleDefinition rule)
+    {
+        var fields = new List<string>
+        {
+            rule.Id, rule.Language, rule.ArtifactType, rule.Severity.ToString(), rule.Title, rule.Forbid.ToString(), rule.Enabled.ToString(),
+            rule.Message ?? "(no message)", rule.Why ?? "(no why)", rule.SharedFrom ?? "(own)", "where", Describe(rule.Where), "require", Describe(rule.Require), "paths"
+        };
+        fields.AddRange(rule.Paths);
+        return string.Join(_separator, fields);
+    }
+
+    private static string Describe(IReadOnlyList<RuleCondition> conditions)
+    {
+        var parts = new List<string>();
+        foreach(var condition in conditions)
+        {
+            var values = new List<string>();
+            foreach(var value in condition.ExpectedValues)
+                values.Add($"{value.Type}:{value}");
+
+            parts.Add($"{condition.PropertyName} {condition.Comparison} [{string.Join(", ", values)}] list={condition.IsList}");
+        }
+
+        return string.Join("; ", parts);
     }
 }

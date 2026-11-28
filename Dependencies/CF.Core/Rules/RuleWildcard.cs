@@ -57,7 +57,7 @@ internal static class RuleWildcard
         // Each bit tracks a prefix of the segment that ends at the current character.
         // Updating all active prefixes together avoids restarting the scan at each possible match.
         const int wordSize = 64;
-        var words = (segment.Length - 1) / wordSize + 1;
+        var words = ((segment.Length - 1) / wordSize) + 1;
         var active = new ulong[words];
         var any = new ulong[words];
         var literals = new Dictionary<(int Word, char Letter), ulong>();

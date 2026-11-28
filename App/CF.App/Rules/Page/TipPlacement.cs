@@ -98,7 +98,7 @@ internal static class TipPlacement
         var roomAbove = top - _gap;
         var roomBelow = height - bounds.Bottom - _gap;
         var below = roomAbove < size.Height && (roomBelow >= size.Height || roomBelow >= bounds.Y - _gap);
-        var wantedX = bounds.Center.X - size.Width / 2;
+        var wantedX = bounds.Center.X - (size.Width / 2);
         var wantedY = below ? bounds.Bottom + _gap : bounds.Y - size.Height - _gap;
 
         placement.Anchor = below ? PopupAnchor.Bottom : PopupAnchor.Top;
@@ -109,7 +109,7 @@ internal static class TipPlacement
 
     private static double WithMargins(double length)
     {
-        return Math.Max(0, length - 2 * _gap);
+        return Math.Max(0, length - (2 * _gap));
     }
 
     private static double FitOffset(double start, double length, double available)

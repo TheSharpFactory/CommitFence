@@ -46,7 +46,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
                 && result.Title != "The pre-push hook runs CommitFence first");
             return new DoctorActionViewModel(action, isPrimary, open, clipboard,
                 copyName: copiesEntry ? $"{action.Label}, {EntryLines.Count(line => line.ShowsPlus)} lines for lefthook.yml" : null,
-                isQuiet: HasEntry && !copiesEntry || Addition != null && action.Kind == DoctorActionKind.OpenFile);
+                isQuiet: (HasEntry && !copiesEntry) || (Addition != null && action.Kind == DoctorActionKind.OpenFile));
         }).ToList();
         var justAdded = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes;
         Found = justAdded ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
@@ -144,7 +144,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool IsHookSetup { get { return _result.Title == "The pre-push hook runs CommitFence first" && _result.Fix is { Excerpt.Line: null } or { Excerpt: null }; } }
 
-    public bool ShowsNow { get { return HasAfterMove || IsHookSetup && HasLines; } }
+    public bool ShowsNow { get { return HasAfterMove || (IsHookSetup && HasLines); } }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task AddAsync()

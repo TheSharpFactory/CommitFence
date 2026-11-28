@@ -375,8 +375,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return IsBusy && _busyInEmptyBlock
-                || Verdict.Kind is VerdictKind.NoReview or VerdictKind.NoPush or VerdictKind.NoRepository or VerdictKind.StagedReady or VerdictKind.StagedUnreadable or VerdictKind.NothingStaged && !HasBanner;
+            return (IsBusy && _busyInEmptyBlock)
+                || (Verdict.Kind is VerdictKind.NoReview or VerdictKind.NoPush or VerdictKind.NoRepository or VerdictKind.StagedReady or VerdictKind.StagedUnreadable or VerdictKind.NothingStaged && !HasBanner);
         }
     }
 

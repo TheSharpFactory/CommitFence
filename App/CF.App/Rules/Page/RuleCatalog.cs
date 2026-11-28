@@ -1,4 +1,3 @@
-using System.Text;
 using CF.Core.Code;
 using CF.Core.Rules;
 

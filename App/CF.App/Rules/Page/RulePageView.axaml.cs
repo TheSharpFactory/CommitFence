@@ -387,7 +387,7 @@ internal sealed partial class RulePageView : UserControl
             .Where(stop => stop == editor.TextArea || (stop != editor && !editor.IsVisualAncestorOf(stop)))
             .ToList();
         var head = all.Where(Head.IsVisualAncestorOf).ToList();
-        var first = head.Where(stop => stop == IdBox || stop == IdFix || stop is Button button && button.Classes.Contains("back")).ToList();
+        var first = head.Where(stop => stop == IdBox || stop == IdFix || (stop is Button button && button.Classes.Contains("back"))).ToList();
 
         return first.Concat(all.Except(head)).Concat(head.Except(first)).ToList();
     }

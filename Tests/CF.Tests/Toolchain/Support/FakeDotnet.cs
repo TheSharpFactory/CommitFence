@@ -205,7 +205,7 @@ internal sealed class FakeDotnet : IProcessRunner
         foreach(var reference in unit.References)
         {
             var referenced = _projects.First(candidate => FullPath(candidate.Path) == FullPath(reference)).Units[0];
-            lines.Add("reference|" + FullPath(referenced.IntermediateAssembly ?? "obj/Debug/" + referenced.Framework + "/fake.dll"));
+            lines.Add("reference|" + FullPath(referenced.IntermediateAssembly ?? ("obj/Debug/" + referenced.Framework + "/fake.dll")));
         }
 
         lines.AddRange(ManifestAdditions(call));
@@ -235,7 +235,7 @@ internal sealed class FakeDotnet : IProcessRunner
 
     private string DescribeUnit(FakeUnit unit)
     {
-        var assembly = unit.IntermediateAssembly ?? "obj/Debug/" + unit.Framework + "/fake.dll";
+        var assembly = unit.IntermediateAssembly ?? ("obj/Debug/" + unit.Framework + "/fake.dll");
         var properties = new Dictionary<string, string>
         {
             ["DefineConstants"] = string.Join(SymbolSeparator, unit.Defines),

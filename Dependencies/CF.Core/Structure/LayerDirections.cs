@@ -13,8 +13,8 @@ public sealed class LayerDirections
     {
         Allow = allow;
         Forbid = forbid;
-        HasAllowList = hasAllowList ?? allow.Count > 0;
-        HasForbidList = hasForbidList ?? forbid.Count > 0;
+        HasAllowList = hasAllowList ?? (allow.Count > 0);
+        HasForbidList = hasForbidList ?? (forbid.Count > 0);
         NoCycles = noCycles;
     }
 

@@ -81,9 +81,9 @@ public sealed class DashboardScreenTests
         days[28] = new StatsDay(days[28].Date, 0, 0, 25);
         var edgeLabels = DashboardChartLayout.TotalLabels(days, 10, narrow, TextWidth);
         Assert.Equal([0, 10, 29], edgeLabels.Select(label => label.Day));
-        Assert.Equal(narrow.BoxLeft(0) + narrow.Box / 2, edgeLabels[0].Anchor);
+        Assert.Equal(narrow.BoxLeft(0) + (narrow.Box / 2), edgeLabels[0].Anchor);
         Assert.Null(edgeLabels[1].Anchor);
-        Assert.Equal(narrow.BoxLeft(29) + narrow.Box / 2, edgeLabels[2].Anchor);
+        Assert.Equal(narrow.BoxLeft(29) + (narrow.Box / 2), edgeLabels[2].Anchor);
     }
 
     [Fact]

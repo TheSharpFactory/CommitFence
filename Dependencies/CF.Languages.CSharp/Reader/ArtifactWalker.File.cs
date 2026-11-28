@@ -16,6 +16,7 @@ internal sealed partial class ArtifactWalker
             .Syntax(CSharpNames.Name, Path.GetFileName(_file.Path))
             .Syntax(CSharpNames.TypesInFile, CountTypes(node.Members))
             .Syntax(CSharpNames.Lines, CountLines(node))
+            .Syntax(FileType.LineEndings, LineEndingsOf(node))
             .Syntax(FileType.HasTypeNamedLikeFile, HasTypeNamed(node.Members, ExpectedTypeName(_file.Path)))
             .ToList();
         _artifacts.Add(new Artifact(CSharpNames.File, _file.Language, _file.Path, span, null, properties, reach));
@@ -55,6 +56,50 @@ internal sealed partial class ArtifactWalker
             return lines.Count - 1;
 
         return lines.Count;
+    }
+
+    private static string LineEndingsOf(CompilationUnitSyntax node)
+    {
+        var text = node.SyntaxTree.GetText();
+        var kind = "none";
+        var mixed = false;
+
+        foreach(var line in text.Lines)
+        {
+            var breakLength = line.SpanIncludingLineBreak.Length - line.Span.Length;
+
+            if(breakLength == 0)
+                continue;
+
+            var current = LineEndingOf(text[line.End], breakLength);
+
+            if(string.CompareOrdinal(current, "other") == 0)
+                return current;
+
+            if(string.CompareOrdinal(kind, "none") == 0)
+            {
+                kind = current;
+                continue;
+            }
+
+            mixed |= string.CompareOrdinal(kind, current) != 0;
+        }
+
+        return mixed ? "mixed" : kind;
+    }
+
+    private static string LineEndingOf(char start, int length)
+    {
+        if(length == 2)
+            return "crlf";
+
+        if(start == '\n')
+            return "lf";
+
+        if(start == '\r')
+            return "cr";
+
+        return "other";
     }
 
     private static ReadOnlySpan<char> ExpectedTypeName(string filePath)

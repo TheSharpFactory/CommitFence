@@ -129,6 +129,7 @@
             "switch-statement",
             "project",
             "solution",
+            "statement",
             "property",
             "compiler-warning"
           ],
@@ -145,6 +146,7 @@
             "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A project file (.csproj). Rules for it need CommitFence 1.0.0.8 or newer.",
             "A solution file. Rules for it need CommitFence 1.0.0.8 or newer.",
+            "A C# statement directly inside a block or switch section. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A property or indexer of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A C# compiler warning on a source file of the review. Only known from the build. Rules for it need CommitFence 1.0.0.8 or newer."
           ]
@@ -516,6 +518,32 @@
               },
               "require": {
                 "$ref": "#/$defs/conditions-solution"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "language": {
+                "const": "csharp"
+              },
+              "for": {
+                "const": "statement"
+              }
+            },
+            "required": [
+              "language",
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "where": {
+                "$ref": "#/$defs/conditions-statement"
+              },
+              "require": {
+                "$ref": "#/$defs/conditions-statement"
               }
             }
           }
@@ -1668,6 +1696,81 @@
           "description": "How many lines the file has. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/integerCondition"
         },
+        "lineEndings": {
+          "description": "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "lf",
+                "crlf",
+                "cr",
+                "mixed",
+                "other",
+                "none"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "lf",
+                  "crlf",
+                  "cr",
+                  "mixed",
+                  "other",
+                  "none"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "lf",
+                        "crlf",
+                        "cr",
+                        "mixed",
+                        "other",
+                        "none"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "lf",
+                          "crlf",
+                          "cr",
+                          "mixed",
+                          "other",
+                          "none"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
         "hasTypeNamedLikeFile": {
           "description": "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/booleanCondition"
@@ -2713,6 +2816,252 @@
               }
             }
           ]
+        }
+      }
+    },
+    "conditions-statement": {
+      "type": "object",
+      "description": "A C# statement directly inside a block or switch section. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "kind": {
+          "description": "The statement's syntax kind. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "declaration",
+                "expression",
+                "if",
+                "return",
+                "throw",
+                "break",
+                "continue",
+                "for",
+                "foreach",
+                "while",
+                "do",
+                "switch",
+                "try",
+                "using",
+                "lock",
+                "block",
+                "yield",
+                "goto",
+                "local-function",
+                "empty",
+                "checked",
+                "fixed",
+                "unsafe",
+                "labeled",
+                "other"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "declaration",
+                  "expression",
+                  "if",
+                  "return",
+                  "throw",
+                  "break",
+                  "continue",
+                  "for",
+                  "foreach",
+                  "while",
+                  "do",
+                  "switch",
+                  "try",
+                  "using",
+                  "lock",
+                  "block",
+                  "yield",
+                  "goto",
+                  "local-function",
+                  "empty",
+                  "checked",
+                  "fixed",
+                  "unsafe",
+                  "labeled",
+                  "other"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "declaration",
+                        "expression",
+                        "if",
+                        "return",
+                        "throw",
+                        "break",
+                        "continue",
+                        "for",
+                        "foreach",
+                        "while",
+                        "do",
+                        "switch",
+                        "try",
+                        "using",
+                        "lock",
+                        "block",
+                        "yield",
+                        "goto",
+                        "local-function",
+                        "empty",
+                        "checked",
+                        "fixed",
+                        "unsafe",
+                        "labeled",
+                        "other"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "declaration",
+                          "expression",
+                          "if",
+                          "return",
+                          "throw",
+                          "break",
+                          "continue",
+                          "for",
+                          "foreach",
+                          "while",
+                          "do",
+                          "switch",
+                          "try",
+                          "using",
+                          "lock",
+                          "block",
+                          "yield",
+                          "goto",
+                          "local-function",
+                          "empty",
+                          "checked",
+                          "fixed",
+                          "unsafe",
+                          "labeled",
+                          "other"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "blankLineBefore": {
+          "description": "Whether a whitespace-only line separates the statement from its predecessor, the opening brace, or the last switch label. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "follows": {
+          "description": "What precedes the statement in its block or switch section. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "early-exit",
+                "opening-declaration",
+                "declaration",
+                "other"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "early-exit",
+                  "opening-declaration",
+                  "declaration",
+                  "other"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "early-exit",
+                        "opening-declaration",
+                        "declaration",
+                        "other"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "early-exit",
+                          "opening-declaration",
+                          "declaration",
+                          "other"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "guardsPrevious": {
+          "description": "Whether this is an if whose condition reads a local declared by the preceding statement. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "firstAssert": {
+          "description": "Whether this is the first statement of an xUnit test method to contain an Assert call, after an earlier statement. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "lines": {
+          "description": "How many lines the statement occupies, including its first and last lines. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/integerCondition"
         }
       }
     },

@@ -10,33 +10,44 @@ internal sealed partial class ArtifactWalker
     /// <inheritdoc />
     public override void VisitBlock(BlockSyntax node)
     {
-        var awaitingAssert = node.Parent is MethodDeclarationSyntax method && StatementProperties.IsTestMethod(method);
+        var method = node.Parent as MethodDeclarationSyntax;
 
-        AddStatements(node.Statements, node.OpenBraceToken, awaitingAssert);
+        AddStatements(node.Statements, node.OpenBraceToken, method);
         base.VisitBlock(node);
     }
 
     /// <inheritdoc />
     public override void VisitSwitchSection(SwitchSectionSyntax node)
     {
-        AddStatements(node.Statements, node.Labels[node.Labels.Count - 1].GetLastToken(), false);
+        AddStatements(node.Statements, node.Labels[node.Labels.Count - 1].GetLastToken(), null);
         base.VisitSwitchSection(node);
     }
 
-    private void AddStatements(SyntaxList<StatementSyntax> statements, SyntaxToken anchor, bool awaitingAssert)
+    private void AddStatements(SyntaxList<StatementSyntax> statements, SyntaxToken anchor, MethodDeclarationSyntax? method)
     {
         var previous = (SyntaxNodeOrToken)anchor;
         var openingDeclarations = true;
-        var before = _lines.SpanOf(anchor);
+        var startOfBlock = _lines.SpanOf(anchor);
+        var before = startOfBlock;
+        var awaitingAssert = method != null && StatementProperties.IsTestMethod(method);
 
         foreach(var statement in statements)
         {
             var includesFirstAssert = awaitingAssert && StatementProperties.ContainsAssert(statement);
             var own = _lines.SpanOf(statement);
             var gap = new SourceSpan(before.EndLine, before.EndColumn, own.StartLine, own.StartColumn);
-            var reach = new ArtifactReach(own, new[] { gap }, null);
-            var properties = new StatementProperties(statement, previous, openingDeclarations)
-                .Create(own, gap, includesFirstAssert && previous.IsNode);
+            var firstAssert = includesFirstAssert && previous.IsNode;
+            var dependencyStart = before;
+
+            // Include the brace or label to cover a deletion just before the first surviving declaration.
+            if(openingDeclarations && previous.IsNode)
+                dependencyStart = startOfBlock;
+            if(firstAssert && method != null)
+                dependencyStart = _lines.SpanOf(method);
+
+            var dependency = new SourceSpan(dependencyStart.StartLine, dependencyStart.StartColumn, own.StartLine, own.StartColumn);
+            var reach = new ArtifactReach(own, new[] { dependency }, null);
+            var properties = new StatementProperties(statement, previous, openingDeclarations).Create(own, gap, firstAssert);
 
             AddLeaf(StatementType.Name, statement, properties, reach);
             awaitingAssert &= !includesFirstAssert;

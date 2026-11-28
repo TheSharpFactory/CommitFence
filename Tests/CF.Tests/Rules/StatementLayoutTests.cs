@@ -181,6 +181,28 @@ public sealed class StatementLayoutTests
         Assert.False(Value(statements[0], "guardsPrevious").Flag);
     }
 
+    /// <summary>Checks which declarations outside a local declaration statement are visible to a guard.</summary>
+    /// <param name="previous">The statement before the guard.</param>
+    /// <param name="name">The local read in the guard.</param>
+    /// <param name="expected">Whether the previous statement introduced the local.</param>
+    [Theory]
+    [InlineData("var (x, (y, _)) = Read();", "y", true)]
+    [InlineData("(int x, int y) = Read();", "x", true)]
+    [InlineData("int.TryParse(s, out var n);", "n", true)]
+    [InlineData("int.TryParse(s, out int n);", "n", true)]
+    [InlineData("var ok = int.TryParse(s, out var n);", "n", true)]
+    [InlineData("if(int.TryParse(s, out var n)) Work();", "n", true)]
+    [InlineData("int.TryParse(s, out n);", "n", false)]
+    [InlineData("if(o is not string s) return;", "s", false)]
+    [InlineData("if(ready) { int.TryParse(s, out var n); }", "n", false)]
+    [InlineData("Run(() => int.TryParse(s, out var n));", "n", false)]
+    public void DetectsDeconstructionAndOutLocals(string previous, string name, bool expected)
+    {
+        var statements = Statements($"{previous}\nif({name} == default) return;");
+
+        Assert.Equal(expected, Value(statements[1], "guardsPrevious").Flag);
+    }
+
     /// <summary>Checks that a first assertion in a block never demands a leading blank line.</summary>
     [Fact]
     public void FirstStatementInFactConsumesTheFirstAssert()

@@ -12,6 +12,7 @@ namespace CF.Adapters.Git;
 /// </remarks>
 public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
 {
+    private static string AutoCrlfSetting { get; } = "core.autocrlf=false";
     private readonly GitRunner _git;
     private readonly IDataFolder _dataFolder;
 
@@ -153,32 +154,50 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         var environment = CreateEnvironment(treeFolder, indexPath);
 
         PrepareFolders(treeFolder, indexPath);
+
+        var settingsPath = Path.Combine(folder, "checkout-settings");
+        var refresh = !File.Exists(settingsPath) || !string.Equals(File.ReadAllText(settingsPath), AutoCrlfSetting, StringComparison.Ordinal);
         var previous = File.Exists(indexPath) ? FindCurrentTree(repository, environment) : null;
-        if(previous != tree)
-            MoveIndexAndFiles(repository, environment, previous, tree, treeFolder, indexPath);
-
-        RestoreChangedTrackedFiles(repository, environment);
-
-        return treeFolder;
-    }
-
-    private void MoveIndexAndFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment, string? previous, string tree, string treeFolder, string indexPath)
-    {
         var lockPath = indexPath + ".lock";
         var lockWasPresent = File.Exists(lockPath);
+
         try
         {
-            if(previous != null && TryMove(repository, environment, new List<string> { "read-tree", "-u", "-m", previous, tree }))
-                return;
-
-            StartOver(treeFolder, indexPath);
-            _git.RunChecked(repository, WithSettings(new List<string> { "read-tree", "-u", "--reset", tree }), environment, null);
+            if(refresh && previous != null)
+                previous = ClearTrackedFiles(repository, environment);
+            if(previous != tree)
+                MoveIndexAndFiles(repository, environment, previous, tree, treeFolder, indexPath);
         }
         catch(GitException exception) when(exception.TimedOut && !lockWasPresent)
         {
             DiscardInterruptedCheckout(treeFolder, indexPath, lockPath);
             throw;
         }
+
+        RestoreChangedTrackedFiles(repository, environment);
+        if(refresh)
+            File.WriteAllText(settingsPath, AutoCrlfSetting);
+
+        return treeFolder;
+    }
+
+    private string ClearTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment)
+    {
+        // Moving through the empty tree makes Git rewrite tracked files even when their index stats still match.
+        var emptyTree = _git.RunChecked(repository, ["hash-object", "-t", "tree", "--stdin"], environment, string.Empty).Trim();
+
+        _git.RunChecked(repository, WithSettings(["read-tree", "-u", "--reset", emptyTree]), environment, null);
+
+        return emptyTree;
+    }
+
+    private void MoveIndexAndFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment, string? previous, string tree, string treeFolder, string indexPath)
+    {
+        if(previous != null && TryMove(repository, environment, new List<string> { "read-tree", "-u", "-m", previous, tree }))
+            return;
+
+        StartOver(treeFolder, indexPath);
+        _git.RunChecked(repository, WithSettings(new List<string> { "read-tree", "-u", "--reset", tree }), environment, null);
     }
 
     private static void DiscardInterruptedCheckout(string treeFolder, string indexPath, string lockPath)
@@ -250,7 +269,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
 
     private static List<string> WithSettings(List<string> arguments)
     {
-        var settings = new List<string> { "-c", "core.sparseCheckout=false", "-c", "core.longpaths=true", "-c", "core.autocrlf=false" };
+        var settings = new List<string> { "-c", "core.sparseCheckout=false", "-c", "core.longpaths=true", "-c", AutoCrlfSetting };
         settings.AddRange(arguments);
 
         return settings;

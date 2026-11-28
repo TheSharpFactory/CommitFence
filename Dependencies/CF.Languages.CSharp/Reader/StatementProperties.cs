@@ -163,22 +163,63 @@ internal sealed class StatementProperties
 
     private bool GuardsPrevious()
     {
-        if(!(_statement is IfStatementSyntax guard) || !(_previous.AsNode() is LocalDeclarationStatementSyntax declaration))
+        if(!(_statement is IfStatementSyntax guard))
+            return false;
+
+        var declarations = DeclarationScope(_previous.AsNode());
+        if(declarations == null)
+            return false;
+
+        var names = DeclaredNames(declarations);
+        if(names.Count == 0)
             return false;
 
         foreach(var node in guard.Condition.DescendantNodesAndSelf())
         {
-            if(!(node is IdentifierNameSyntax name) || !IsRead(name))
-                continue;
-
-            foreach(var variable in declaration.Declaration.Variables)
-            {
-                if(string.CompareOrdinal(variable.Identifier.ValueText, name.Identifier.ValueText) == 0)
-                    return true;
-            }
+            if(node is IdentifierNameSyntax name && IsRead(name) && names.Contains(name.Identifier.ValueText))
+                return true;
         }
 
         return false;
+    }
+
+    private static SyntaxNode? DeclarationScope(SyntaxNode? previous)
+    {
+        if(previous is LocalDeclarationStatementSyntax local)
+            return local.Declaration;
+        if(previous is ExpressionStatementSyntax expression)
+            return expression.Expression;
+        if(previous is IfStatementSyntax previousIf)
+            return previousIf.Condition;
+
+        return null;
+    }
+
+    private static HashSet<string> DeclaredNames(SyntaxNode declarations)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var node in declarations.DescendantNodesAndSelf(DescendIntoStatement))
+        {
+            if(node is VariableDeclaratorSyntax variable)
+                names.Add(variable.Identifier.ValueText);
+            if(node is SingleVariableDesignationSyntax designation && IsDeclarationExpression(designation))
+                names.Add(designation.Identifier.ValueText);
+        }
+
+        return names;
+    }
+
+    private static bool IsDeclarationExpression(SingleVariableDesignationSyntax designation)
+    {
+        var parent = designation.Parent;
+
+        while(parent is ParenthesizedVariableDesignationSyntax)
+        {
+            parent = parent.Parent;
+        }
+
+        return parent is DeclarationExpressionSyntax;
     }
 
     private static bool IsRead(IdentifierNameSyntax name)

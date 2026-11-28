@@ -84,6 +84,9 @@ internal static class ConstructKinds
     /// <summary>The name of the this-access kind.</summary>
     public static string ThisAccess { get; } = "this-access";
 
+    /// <summary>The name of the null-comparison kind.</summary>
+    public static string NullComparison { get; } = "null-comparison";
+
     /// <summary>The name of the null-forgiving kind.</summary>
     public static string NullForgiving { get; } = "null-forgiving";
 

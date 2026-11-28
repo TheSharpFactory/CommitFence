@@ -11,8 +11,10 @@ namespace CF.Meaning;
 /// <remarks>
 /// A fact is U, file, the member that uses, its namespace, what is used (the member, or the type itself), the type that
 /// holds it, that type's namespace and assembly and the file that declares it (empty when it comes from a library), and
-/// the places, as line:column separated by commas. The last field lists any written names in the order of the places,
-/// leaving out trailing empty names. The same use in the same member is one fact with all its places. A name in a using
+/// the places, as line:column separated by commas. The last four fields are lists in the order of the places, each
+/// leaving out its trailing empty entries: the written names, a 1 for each place that is a call (an invocation or an
+/// object creation), the type arguments of the constructed type or generic method of each call, and the parameter types
+/// that receive an argument at each call. The same use in the same member is one fact with all its places. A name in a using
 /// directive is not a use. A use in a field's initializer belongs to the variable it initializes.
 /// </remarks>
 internal sealed class UseFactWriter
@@ -38,14 +40,14 @@ internal sealed class UseFactWriter
             return;
 
         var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
-        AddTarget(TargetOf(symbol), name, name.SpanStart, name.Identifier.Text);
+        AddTarget(TargetOf(symbol), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
     }
 
     /// <summary>Records an explicitly written unsigned 32-bit type, including declarations without operations.</summary>
     public void Add(PredefinedTypeSyntax type)
     {
         if(type.Keyword.IsKind(SyntaxKind.UIntKeyword))
-            AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32)), type, type.SpanStart);
+            AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32)), type, type.SpanStart, UsePlace.Reference);
     }
 
     /// <summary>
@@ -58,6 +60,15 @@ internal sealed class UseFactWriter
     /// </remarks>
     public void AddSymbol(ISymbol? symbol, SyntaxNode scope, int position)
     {
+        AddSymbol(symbol, scope, position, UsePlace.Reference);
+    }
+
+    /// <summary>
+    /// A use that the compiler resolved, with what is known of the occurrence: the symbol itself is called when the place
+    /// says so, the types it is made of are only referred to.
+    /// </summary>
+    public void AddSymbol(ISymbol? symbol, SyntaxNode scope, int position, UsePlace place)
+    {
         switch(symbol)
         {
             case null:
@@ -69,10 +80,10 @@ internal sealed class UseFactWriter
                 AddType(local.Type, scope, position, 0);
                 return;
             case IMethodSymbol method:
-                AddMethod(method, scope, position);
+                AddMethod(method, scope, position, place);
                 return;
             default:
-                AddTarget(TargetOf(symbol), scope, position);
+                AddTarget(TargetOf(symbol), scope, position, place);
                 AddTypeArguments(symbol.ContainingType, scope, position, 0);
                 return;
         }
@@ -87,9 +98,9 @@ internal sealed class UseFactWriter
         }
     }
 
-    private void AddMethod(IMethodSymbol method, SyntaxNode scope, int position)
+    private void AddMethod(IMethodSymbol method, SyntaxNode scope, int position, UsePlace place)
     {
-        AddTarget(TargetOf(method), scope, position);
+        AddTarget(TargetOf(method), scope, position, place);
         AddTypeArguments(method.ContainingType, scope, position, 0);
         foreach(var argument in method.TypeArguments)
             AddType(argument, scope, position, 0);
@@ -124,7 +135,7 @@ internal sealed class UseFactWriter
     private void AddNamedType(INamedTypeSymbol type, SyntaxNode scope, int position, int depth)
     {
         if(!IsOfTheLanguage(type))
-            AddTarget(TargetOf(type), scope, position);
+            AddTarget(TargetOf(type), scope, position, UsePlace.Reference);
 
         AddTypeArguments(type, scope, position, depth);
     }
@@ -158,7 +169,7 @@ internal sealed class UseFactWriter
         return target;
     }
 
-    private void AddTarget(UseTarget? target, SyntaxNode scope, int position, string writtenName = "")
+    private void AddTarget(UseTarget? target, SyntaxNode scope, int position, UsePlace place)
     {
         if(target == null)
             return;
@@ -180,7 +191,7 @@ internal sealed class UseFactWriter
             _uses[key] = places;
         }
 
-        places.Add(position, writtenName);
+        places.Add(position, place);
     }
 
     private string MemberText(ISymbol member)

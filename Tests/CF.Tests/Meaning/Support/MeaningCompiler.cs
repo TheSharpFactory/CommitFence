@@ -72,9 +72,19 @@ internal static class MeaningCompiler
     /// </summary>
     public static MeaningAnalysis Analyze(string assembly, string treeFolder, IReadOnlyDictionary<string, string> sources, params MeaningAnalysis[] references)
     {
-        var trees = sources.Select(source => CSharpSyntaxTree.ParseText(source.Value, new CSharpParseOptions(LanguageVersion.Latest), Path.Combine(treeFolder, source.Key))).ToList();
-        var metadata = _runtime.Concat(references.Select(reference => reference.Compilation.ToMetadataReference())).ToList();
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+        return AnalyzeWith(assembly, treeFolder, sources, new CompileSettings { References = references });
+    }
+
+    /// <summary>
+    /// The same, compiled with the preprocessor symbols and options of the settings, as one build of a file that other builds
+    /// compile differently.
+    /// </summary>
+    public static MeaningAnalysis AnalyzeWith(string assembly, string treeFolder, IReadOnlyDictionary<string, string> sources, CompileSettings settings)
+    {
+        var parse = new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: settings.Symbols);
+        var trees = sources.Select(source => CSharpSyntaxTree.ParseText(source.Value, parse, Path.Combine(treeFolder, source.Key))).ToList();
+        var metadata = _runtime.Concat(settings.References.Select(reference => reference.Compilation.ToMetadataReference())).ToList();
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: settings.AllowUnsafe);
         var compilation = CSharpCompilation.Create(assembly, trees, metadata, options);
         var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToList();
         if(errors.Count > 0)

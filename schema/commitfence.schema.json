@@ -1675,6 +1675,18 @@
         "writtenName": {
           "description": "The simple name as written in source, without qualification or type arguments. Empty when the use has no simple name of its own. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
+        },
+        "isCall": {
+          "description": "Whether this place is a call: an invocation or an object creation. false for a reference to a type or a member. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "typeArguments": {
+          "description": "For a call, the type arguments of the constructed type that is created or of the generic method that is called, full names joined by a comma and a space (System.String, System.Int32). Empty when there are none and on a reference. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "passedParameterTypes": {
+          "description": "For a call, the types of the parameters that receive an argument the code wrote (or a params array), in parameter order, full names joined by a comma and a space. An argument that is the constant null does not count, and neither does a parameter left to its default value. For an extension method called as a member, the first is the type of the receiver. Empty on a reference. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
         }
       }
     },
@@ -1784,7 +1796,7 @@
       "minProperties": 1,
       "properties": {
         "kind": {
-          "description": "The kind of C# syntax. conditional-access — Conditional member or element access (a?.b or a?[0]). coalesce — Null-coalescing (a ?? b). coalesce-assignment — Null-coalescing assignment (a ??= b). throw-expression — A throw used as an expression. switch-expression — A switch used as an expression. recursive-pattern — A property or positional pattern. relational-pattern — A comparison in a pattern (> 0). not-pattern — A negated pattern (not null). and-pattern — Two patterns joined by and. or-pattern — Two patterns joined by or. list-pattern — A list pattern ([1, ..]). constant-pattern — A constant used directly in an is pattern (x is null). index-from-end — An index counted from the end (^1). range — A range (a..b). lambda — A lambda, with or without parentheses around its parameters. anonymous-method — An anonymous method written with delegate. local-function — A function declared inside another function or a statement block. query-expression — A LINQ query written in query syntax (from x in items select x). target-typed-new — Object creation without a written type (new()). collection-expression — A bracketed collection expression ([1, 2]). primary-constructor — A parameter list on a type declaration. using-declaration — A local variable declaration with using and no enclosing using statement. tuple-type — A tuple type ((int, string)). tuple-literal — A tuple expression ((1, 2)). deconstruction — A parenthesized variable designation in a deconstruction (var (a, b)). multiple-variables — A local declaration with more than one variable. this-access — Member access qualified with this.. An extension method called on this inside a type is written in its static form or exempted. null-forgiving — A postfix ! that suppresses nullable warnings. nullable-directive — A #nullable directive. inline-attribute — A member or accessor attribute list whose closing bracket shares a line with the next token. doc-below-attribute — A member attribute list followed by a documentation comment before the next token. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The kind of C# syntax. conditional-access — Conditional member or element access (a?.b or a?[0]). coalesce — Null-coalescing (a ?? b). coalesce-assignment — Null-coalescing assignment (a ??= b). throw-expression — A throw used as an expression. switch-expression — A switch used as an expression. recursive-pattern — A property or positional pattern. relational-pattern — A comparison in a pattern (> 0). not-pattern — A negated pattern (not null). and-pattern — Two patterns joined by and. or-pattern — Two patterns joined by or. list-pattern — A list pattern ([1, ..]). constant-pattern — A constant used directly in an is pattern (x is null). index-from-end — An index counted from the end (^1). range — A range (a..b). lambda — A lambda, with or without parentheses around its parameters. anonymous-method — An anonymous method written with delegate. local-function — A function declared inside another function or a statement block. query-expression — A LINQ query written in query syntax (from x in items select x). target-typed-new — Object creation without a written type (new()). collection-expression — A bracketed collection expression ([1, 2]). primary-constructor — A parameter list on a type declaration. using-declaration — A local variable declaration with using and no enclosing using statement. tuple-type — A tuple type ((int, string)). tuple-literal — A tuple expression ((1, 2)). deconstruction — A parenthesized variable designation in a deconstruction (var (a, b)). multiple-variables — A local declaration with more than one variable. this-access — Member access qualified with this.. An extension method called on this inside a type is written in its static form or exempted; memberKind tells it from other members. null-comparison — A comparison with null written with == or != (x == null, null != x); operandKind says what the other side is. null-forgiving — A postfix ! that suppresses nullable warnings. nullable-directive — A #nullable directive. inline-attribute — A member or accessor attribute list whose closing bracket shares a line with the next token. doc-below-attribute — A member attribute list followed by a documentation comment before the next token. Needs CommitFence 1.0.0.8 or newer.",
           "anyOf": [
             {
               "type": "string",
@@ -1816,6 +1828,7 @@
                 "deconstruction",
                 "multiple-variables",
                 "this-access",
+                "null-comparison",
                 "null-forgiving",
                 "nullable-directive",
                 "inline-attribute",
@@ -1854,6 +1867,7 @@
                   "deconstruction",
                   "multiple-variables",
                   "this-access",
+                  "null-comparison",
                   "null-forgiving",
                   "nullable-directive",
                   "inline-attribute",
@@ -1902,6 +1916,7 @@
                         "deconstruction",
                         "multiple-variables",
                         "this-access",
+                        "null-comparison",
                         "null-forgiving",
                         "nullable-directive",
                         "inline-attribute",
@@ -1940,6 +1955,7 @@
                           "deconstruction",
                           "multiple-variables",
                           "this-access",
+                          "null-comparison",
                           "null-forgiving",
                           "nullable-directive",
                           "inline-attribute",
@@ -1961,6 +1977,156 @@
         "lines": {
           "description": "How many lines the construct's own syntax occupies. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/integerCondition"
+        },
+        "operandKind": {
+          "description": "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "nullable-value",
+                "reference",
+                "type-parameter",
+                "other",
+                "none"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "nullable-value",
+                  "reference",
+                  "type-parameter",
+                  "other",
+                  "none"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "nullable-value",
+                        "reference",
+                        "type-parameter",
+                        "other",
+                        "none"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "nullable-value",
+                          "reference",
+                          "type-parameter",
+                          "other",
+                          "none"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "memberKind": {
+          "description": "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "field",
+                "property",
+                "method",
+                "extension-method",
+                "event",
+                "other",
+                "none"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "field",
+                  "property",
+                  "method",
+                  "extension-method",
+                  "event",
+                  "other",
+                  "none"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "field",
+                        "property",
+                        "method",
+                        "extension-method",
+                        "event",
+                        "other",
+                        "none"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "field",
+                          "property",
+                          "method",
+                          "extension-method",
+                          "event",
+                          "other",
+                          "none"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -2320,6 +2486,10 @@
         },
         "documentationPresent": {
           "description": "Whether a documentation comment comes right before the field. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "neededAsConstant": {
+          "description": "For a const field: whether the language needs it to be a constant, as the compiler says. That is when it is named in an attribute argument, a case label or a constant pattern, a goto case, the default value of a parameter, the value of an enum member, the size of a fixed-size buffer, or the initializer of another const field that is needed itself. A name inside nameof or typeof does not count. false on a field that is not const. Known limit: only uses in the same compilation are seen, so a const used only from another project reads false. Code that no build compiled (switched off by #if) is not judged. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/booleanCondition"
         }
       }

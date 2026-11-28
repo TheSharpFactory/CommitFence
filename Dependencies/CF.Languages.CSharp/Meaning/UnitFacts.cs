@@ -33,6 +33,12 @@ internal sealed class UnitFacts
     /// <summary>The switch statements compiled in this unit.</summary>
     public IReadOnlyList<SwitchFact> Switches { get; init; } = Array.Empty<SwitchFact>();
 
+    /// <summary>What the compiler says of the null comparisons and the this accesses compiled in this unit.</summary>
+    public IReadOnlyList<ConstructFact> Constructs { get; init; } = Array.Empty<ConstructFact>();
+
+    /// <summary>The const field declarations compiled in this unit and whether each is needed as a constant.</summary>
+    public IReadOnlyList<ConstFieldFact> ConstFields { get; init; } = Array.Empty<ConstFieldFact>();
+
     /// <summary>The warnings the compiler gave on the source files of this unit.</summary>
     public IReadOnlyList<CompilerWarningFact> CompilerWarnings { get; set; } = Array.Empty<CompilerWarningFact>();
 }

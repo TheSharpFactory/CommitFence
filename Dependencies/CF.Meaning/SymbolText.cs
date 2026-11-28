@@ -22,6 +22,14 @@ internal static class SymbolText
         return type.ToDisplayString(_typeFormat);
     }
 
+    /// <summary>
+    /// Any type as its full name: a named type, an array, a pointer, a tuple or a type parameter.
+    /// </summary>
+    public static string TypeText(ITypeSymbol type)
+    {
+        return type.ToDisplayString(_typeFormat);
+    }
+
     public static string MemberName(ISymbol member)
     {
         return member.ToDisplayString(_memberFormat);

@@ -13,17 +13,40 @@ internal static class ConstructType
     /// <summary>The property that names the kind of construct.</summary>
     public const string Kind = "kind";
 
-    /// <summary>Makes a descriptor for the construct artifact and its syntax properties.</summary>
+    /// <summary>The property that says what the other side of a comparison with null is.</summary>
+    public const string OperandKind = "operandKind";
+
+    /// <summary>The property that says what a member accessed through this is.</summary>
+    public const string MemberKind = "memberKind";
+
+    private static readonly string[] _operandKinds = { "nullable-value", "reference", "type-parameter", "other", "none" };
+    private static readonly string[] _memberKinds = { "field", "property", "method", "extension-method", "event", "other", "none" };
+
+    /// <summary>Makes a descriptor for the construct artifact and its properties.</summary>
     public static ArtifactType Create()
     {
         return new ArtifactType(Name, "A piece of C# syntax a team may forbid, one per place it is written.",
         [
             CreateKindProperty(),
-            CatalogProperties.CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the construct's own syntax occupies.", CatalogProperties.NoValues)
+            CatalogProperties.CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the construct's own syntax occupies.", CatalogProperties.NoValues),
+            CatalogProperties.CoverageMeaning(OperandKind, PropertyValueType.Text, "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _operandKinds),
+            CatalogProperties.CoverageMeaning(MemberKind, PropertyValueType.Text, "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _memberKinds)
         ])
         {
             RuleVersion = CatalogProperties.CoverageRuleVersion
         };
+    }
+
+    /// <summary>Whether the compiler fact names an operand kind a comparison with null can have.</summary>
+    public static bool IsOperandKind(string value)
+    {
+        return value != "none" && Array.IndexOf(_operandKinds, value) >= 0;
+    }
+
+    /// <summary>Whether the compiler fact names a member kind a member access through this can have.</summary>
+    public static bool IsMemberKind(string value)
+    {
+        return value != "none" && Array.IndexOf(_memberKinds, value) >= 0;
     }
 
     /// <summary>Describes each allowed kind in the catalog's description of the kind property.</summary>
@@ -57,7 +80,8 @@ internal static class ConstructType
             KeyValuePair.Create(ConstructKinds.TupleLiteral, "A tuple expression ((1, 2))."),
             KeyValuePair.Create(ConstructKinds.Deconstruction, "A parenthesized variable designation in a deconstruction (var (a, b))."),
             KeyValuePair.Create(ConstructKinds.MultipleVariables, "A local declaration with more than one variable."),
-            KeyValuePair.Create(ConstructKinds.ThisAccess, "Member access qualified with this.. An extension method called on this inside a type is written in its static form or exempted."),
+            KeyValuePair.Create(ConstructKinds.ThisAccess, "Member access qualified with this.. An extension method called on this inside a type is written in its static form or exempted; memberKind tells it from other members."),
+            KeyValuePair.Create(ConstructKinds.NullComparison, "A comparison with null written with == or != (x == null, null != x); operandKind says what the other side is."),
             KeyValuePair.Create(ConstructKinds.NullForgiving, "A postfix ! that suppresses nullable warnings."),
             KeyValuePair.Create(ConstructKinds.NullableDirective, "A #nullable directive."),
             KeyValuePair.Create(ConstructKinds.InlineAttribute, "A member or accessor attribute list whose closing bracket shares a line with the next token."),

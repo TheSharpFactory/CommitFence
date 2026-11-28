@@ -122,7 +122,7 @@ public sealed class MeaningFormatTests
         Assert.Equal(switches[0].Span.StartLine, switches[1].Span.StartLine);
 
         // a rule that judges both kinds still reports the switch once
-        const string rule = """
+        const string rule = /*lang=json,strict*/ """
             {
                 "id": "CR16",
                 "language": "csharp",

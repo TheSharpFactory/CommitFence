@@ -48,10 +48,10 @@ public sealed class HookReviewTests
     private static readonly string[] _hookArguments = { "review", "--hook", "pre-push", _remoteName, "https://example.invalid/origin" };
 
     [Theory]
-    [InlineData("{ \"requires\": \"99.0.0.0\", \"unknownRootKey\": 1, \"rules\": [] }", "readme", ExitCode.Incomplete, "99.0.0.0", TestDisplayName = "a minimum the program does not meet is told before an unknown key is, and before a push of no code is skipped")]
+    [InlineData(/*lang=json,strict*/ "{ \"requires\": \"99.0.0.0\", \"unknownRootKey\": 1, \"rules\": [] }", "readme", ExitCode.Incomplete, "99.0.0.0", TestDisplayName = "a minimum the program does not meet is told before an unknown key is, and before a push of no code is skipped")]
     [InlineData("{ \"requires\": \"1.0.0.0\", \"rules\": [" + ReviewSources.Team010 + "] }", "breach", ExitCode.Blocked, "TEAM010", TestDisplayName = "a minimum the program meets still has the change judged by the rule")]
-    [InlineData("{ \"requires\": \"1.0.0.0\", \"unknownRootKey\": true, \"rules\": [] }", "clean", ExitCode.BadSettingsOrUsage, "unknownRootKey", TestDisplayName = "an unknown key of the settings is named")]
-    [InlineData("{ \"requires\": \"1-2\", \"rules\": [] }", "clean", ExitCode.BadSettingsOrUsage, "1-2", TestDisplayName = "a minimum that is not a version is named")]
+    [InlineData(/*lang=json,strict*/ "{ \"requires\": \"1.0.0.0\", \"unknownRootKey\": true, \"rules\": [] }", "clean", ExitCode.BadSettingsOrUsage, "unknownRootKey", TestDisplayName = "an unknown key of the settings is named")]
+    [InlineData(/*lang=json,strict*/ "{ \"requires\": \"1-2\", \"rules\": [] }", "clean", ExitCode.BadSettingsOrUsage, "1-2", TestDisplayName = "a minimum that is not a version is named")]
     public void HookReviewHonorsRepositorySettingsBeforeSkippingOrJudgingChanges(string settings, string change, ExitCode expectedExit, string expectedText)
     {
         var before = ReviewSources.Class("Core", ReviewSources.Add);
@@ -162,7 +162,7 @@ public sealed class HookReviewTests
         var newSettings = scenario == "Malformed" ? "{ \"rules\": [ \n" : ReviewSources.Settings(ReviewSources.Team011);
         using(var harness = new ReviewHarness())
         {
-            harness.Languages = new List<CF.Core.Code.ILanguage> { new TestLanguage(toolchain) };
+            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
             harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["src/Core.cs"] = source });
             harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = newSettings, ["src/Core.cs"] = source }, "old");
 

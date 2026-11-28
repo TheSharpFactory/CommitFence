@@ -101,7 +101,7 @@ internal sealed partial class ReviewView : UserControl
         if(_model != null)
         {
             _model.Clipboard = new TopLevelClipboard(this);
-            _model.EditorName ??= Parts.SourceFileLauncher.FindEditorName();
+            _model.EditorName ??= SourceFileLauncher.FindEditorName();
         }
 
         if(_model != null)
@@ -239,7 +239,7 @@ internal sealed partial class ReviewView : UserControl
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
         if(launcher != null)
-            await Parts.SourceFileLauncher.OpenAsync(launcher, path, line);
+            await SourceFileLauncher.OpenAsync(launcher, path, line);
     }
 
     private async void OnOpenFileRequested(string path)
@@ -291,11 +291,11 @@ internal sealed partial class ReviewView : UserControl
             target = TryAgainButton;
 
         // by the time the focus runs another lookup may have replaced the answer: the target is only taken while that answer still stands
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() =>
         {
             if(_model?.Verdict.Kind == kind)
                 target.Focus(NavigationMethod.Tab);
-        }, Avalonia.Threading.DispatcherPriority.Loaded);
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>

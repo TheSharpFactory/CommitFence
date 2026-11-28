@@ -187,7 +187,7 @@ public sealed class ConstructMeaningTests
         var sources = new Dictionary<string, string> { [_file] = _builds };
         var plain = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-disagree-rule"), sources, new CompileSettings());
         var wide = MeaningCompiler.AnalyzeWith("ExamplesWide", Path.Combine(TestPaths.Temp, "cf-meaning-disagree-rule"), sources, new CompileSettings { Symbols = _wideSymbols });
-        const string rule = """
+        const string rule = /*lang=json,strict*/ """
             {
                 "id": "NC1",
                 "language": "csharp",
@@ -227,7 +227,7 @@ public sealed class ConstructMeaningTests
     {
         foreach(var condition in new[] { "operandKind=reference", "memberKind=field" })
         {
-            using var fixture = new RulesFixture("""{"rules":[]}""");
+            using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
 
             var added = fixture.Commands.Run("rules", "add", "R", "--for", "construct", "--title", "Rule", "--require", condition);
 

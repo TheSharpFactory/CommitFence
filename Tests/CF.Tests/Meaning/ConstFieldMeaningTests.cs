@@ -223,7 +223,7 @@ public sealed class ConstFieldMeaningTests
     {
         var sources = new Dictionary<string, string> { [_constants] = _constantsSource, [_users] = _usersSource };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-const-rule"), sources, new CompileSettings());
-        const string rule = """
+        const string rule = /*lang=json,strict*/ """
             {
                 "id": "CR19",
                 "language": "csharp",
@@ -245,7 +245,7 @@ public sealed class ConstFieldMeaningTests
     [Fact]
     public void AddingARuleOnNeededAsConstantRequiresTheCoverageVersion()
     {
-        using var fixture = new RulesFixture("""{"rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
 
         var added = fixture.Commands.Run("rules", "add", "R", "--for", "field", "--title", "Rule", "--require", "neededAsConstant=true");
 

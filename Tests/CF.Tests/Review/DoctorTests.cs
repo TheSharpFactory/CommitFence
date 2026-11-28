@@ -22,7 +22,7 @@ public sealed class DoctorTests
     private const string _lateFound = "It runs on line 4 of .git/hooks/pre-push. Line 3, git lfs pre-push, reads the push's ref lines before it, so CommitFence gets none.";
     private const string _firstCommand = "printf '%s' example\n" + HookLine.PrePush;
     private const string _noStop = "#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n";
-    private const string _global = "{\n  \"sdk\": {\n    \"version\": \"10.0.100\",\n    \"rollForward\": \"disable\"\n  }\n}\n";
+    private const string _global = /*lang=json,strict*/ "{\n  \"sdk\": {\n    \"version\": \"10.0.100\",\n    \"rollForward\": \"disable\"\n  }\n}\n";
     private static readonly SystemFileSystem _files = new SystemFileSystem();
 
     [Theory]
@@ -213,7 +213,7 @@ public sealed class DoctorTests
     {
         using var folder = new TestFolder();
         var program = Path.Combine(folder.Path, "commitfence");
-        Write(Path.Combine(folder.Path, SettingsFileName.Default), """{"requires":"1.0.0.0","rules":[]}""");
+        Write(Path.Combine(folder.Path, SettingsFileName.Default), /*lang=json,strict*/ """{"requires":"1.0.0.0","rules":[]}""");
         if(exists)
             Write(program, "");
 
@@ -250,7 +250,7 @@ public sealed class DoctorTests
 
     [Theory]
     [InlineData(_global, 3, 4)]
-    [InlineData("{\r\n  \"version\": \"10.0.100\",\r\n  \"sdk\": {\r\n    \"rollForward\": \"disable\",\r\n    \"extra\": {\"version\": \"10.0.100\"},\r\n    // The pinned SDK\r\n\r\n    \"version\":\r\n      \"10.0.100\",\r\n  },\r\n  \"rollForward\": \"latestMajor\"\r\n}", 8, 4)]
+    [InlineData(/*lang=json*/ "{\r\n  \"version\": \"10.0.100\",\r\n  \"sdk\": {\r\n    \"rollForward\": \"disable\",\r\n    \"extra\": {\"version\": \"10.0.100\"},\r\n    // The pinned SDK\r\n\r\n    \"version\":\r\n      \"10.0.100\",\r\n  },\r\n  \"rollForward\": \"latestMajor\"\r\n}", 8, 4)]
     public void MarksTheSdkVersionAndRollForwardPolicy(string globalJson, int versionLine, int rollForwardLine)
     {
         using var folder = new TestFolder();

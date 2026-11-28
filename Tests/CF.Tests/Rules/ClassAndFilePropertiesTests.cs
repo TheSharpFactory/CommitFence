@@ -102,7 +102,7 @@ public sealed class ClassAndFilePropertiesTests
     [InlineData("file", "hasTypeNamedLikeFile=true")]
     public void AddingARuleWithNewPropertiesRaisesRequiresToCoverageVersion(string artifactType, string condition)
     {
-        using(var fixture = new RulesFixture("""{"rules":[]}"""))
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
         {
             var added = fixture.Commands.Run("rules", "add", "R", "--for", artifactType, "--title", "Rule", "--require", condition);
 

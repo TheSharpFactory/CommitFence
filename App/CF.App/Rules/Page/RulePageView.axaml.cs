@@ -132,7 +132,9 @@ internal sealed partial class RulePageView : UserControl
 
         var stop = target == null ? null : TabStops().FirstOrDefault(candidate => ReferenceEquals(candidate.DataContext, target));
         if(stop != null)
+        {
             stop.Focus(NavigationMethod.Tab);
+        }
         else if(_page is { IsComplete: false, HasTitle: true } page)
         {
             var button = page.ArtifactIsEmpty ? ArtifactButton
@@ -140,7 +142,9 @@ internal sealed partial class RulePageView : UserControl
             button?.Focus(NavigationMethod.Tab);
         }
         else
+        {
             FocusTitle();
+        }
     }
 
     /// <summary>
@@ -473,7 +477,7 @@ internal sealed partial class RulePageView : UserControl
 
     private void OnKeyUpTunnel(object? sender, KeyEventArgs e)
     {
-        if(e.Key == Key.Space && e.Source is Button { DataContext: ConditionViewModel condition } button && button.Classes.Contains("comparison") && condition.Descriptor?.ValueType == CF.Core.Code.PropertyValueType.Boolean)
+        if(e.Key == Key.Space && e.Source is Button { DataContext: ConditionViewModel condition } button && button.Classes.Contains("comparison") && condition.Descriptor?.ValueType == Core.Code.PropertyValueType.Boolean)
             e.Handled = true;
     }
 

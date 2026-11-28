@@ -25,7 +25,7 @@ internal static class RuleFieldsPictures
 {
     private const string _commit = "4f2a91c";
 
-    private const string _rule = """
+    private const string _rule = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -64,7 +64,7 @@ internal static class RuleFieldsPictures
             "id": "TEAM005"
         """, StringComparison.Ordinal);
 
-    private const string _fileRule = """
+    private const string _fileRule = /*lang=json,strict*/ """
         {
             "rules": [
                 {

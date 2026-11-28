@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using Avalonia.Headless.XUnit;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using CF.App.Doctor;
 using CF.App.Parts;
@@ -31,7 +31,7 @@ public sealed class SetupScreenTests
         Assert.True(rules.NeedsSetup);
         Assert.Equal("Not written yet", rules.SetupState);
         Assert.Equal(!rules.IsOnePane, rules.ShowsNoRuleBlock);
-        Assert.Contains(rules.Items, item => item is CF.App.Rules.FileRuleRowViewModel);
+        Assert.Contains(rules.Items, item => item is Rules.FileRuleRowViewModel);
         Assert.Null(rules.SelectedItem);
         var start = host.Find<BusyButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Start CommitFence here");
         Assert.NotNull(start);
@@ -229,7 +229,7 @@ public sealed class SetupScreenTests
         host.Pump();
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
-        Assert.Contains(rules.Items, item => item is CF.App.Rules.TeamRuleRowViewModel);
+        Assert.Contains(rules.Items, item => item is Rules.TeamRuleRowViewModel);
         var newRule = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "New rule");
         Assert.NotNull(newRule);
         Assert.True(newRule.IsFocused);
@@ -287,7 +287,7 @@ public sealed class SetupScreenTests
         Assert.False(rules.NeedsSetup);
         Assert.Null(rules.SetupError);
         Assert.Null(rules.SetupConfirmation);
-        Assert.Equal(isValid, rules.Items.Any(item => item is CF.App.Rules.TeamRuleRowViewModel));
+        Assert.Equal(isValid, rules.Items.Any(item => item is Rules.TeamRuleRowViewModel));
         if(isValid)
             Assert.Null(rules.BannerText);
         else

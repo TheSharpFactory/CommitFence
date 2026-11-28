@@ -36,7 +36,7 @@ public sealed class TryItTests
     [AvaloniaFact]
     public async Task ARuleTriedOnAFileOffersTheCommandOnlyOnceItIsSaved()
     {
-        using var host = new RulesHost("""{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
+        using var host = new RulesHost(/*lang=json,strict*/ """{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
         await host.Loaded;
         var page = host.Open("NAME");
         var tryIt = page.TryIt;

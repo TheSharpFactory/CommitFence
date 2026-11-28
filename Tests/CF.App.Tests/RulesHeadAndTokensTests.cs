@@ -16,7 +16,7 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class RulesHeadAndTokensTests
 {
-    private const string _rangeSettings = """
+    private const string _rangeSettings = /*lang=json,strict*/ """
         {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Few parameters",
             "require":{"parameterCount":{"atLeast":1,"atMost":5}}}]}
         """;
@@ -351,7 +351,7 @@ public sealed class RulesHeadAndTokensTests
     [AvaloniaFact]
     public async Task ARangeKeepsItsStoredEndsAndTheHeadSaysWhatItsPickerHolds()
     {
-        const string signed = """
+        const string signed = /*lang=json,strict*/ """
             {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Few parameters",
                 "require":{"parameterCount":{"atLeast":-1,"atMost":5}}}]}
             """;

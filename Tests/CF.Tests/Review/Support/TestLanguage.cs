@@ -100,7 +100,7 @@ internal sealed class FakeToolchain : IToolchain
 
     public static ToolchainResult Nothing()
     {
-        return new ToolchainResult(new List<CF.Core.Findings.Finding>(), new List<CF.Core.Findings.Coverage>(), new List<string>(), CompleteAnswers(), new List<FileReading>());
+        return new ToolchainResult(new List<Core.Findings.Finding>(), new List<Core.Findings.Coverage>(), new List<string>(), CompleteAnswers(), new List<FileReading>());
     }
 
     public static MeaningAnswers CompleteAnswers()

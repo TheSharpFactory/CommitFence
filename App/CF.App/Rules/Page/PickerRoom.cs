@@ -102,7 +102,7 @@ internal static class PickerRoom
         if(!popup.IsOpen || popup is not { PlacementTarget: Control target, Child: Control child } || TopLevel.GetTopLevel(target) is not { } window)
             return;
 
-        child.ClearValue(Control.MaxHeightProperty);
+        child.ClearValue(Avalonia.Layout.Layoutable.MaxHeightProperty);
         var available = Math.Max(0, window.Bounds.Width - (2 * _edge));
         child.MaxWidth = available;
         foreach(var surface in child.GetVisualDescendants().OfType<Border>().Prepend(child as Border).OfType<Border>().Where(candidate => candidate.Classes.Contains("picker")))

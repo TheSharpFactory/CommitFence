@@ -45,7 +45,7 @@ public sealed class ToolchainRealTests
 
         """;
 
-    private const string _clockRule = """
+    private const string _clockRule = /*lang=json,strict*/ """
         {
             "rules": [
                 {

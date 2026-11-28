@@ -207,7 +207,7 @@ public sealed class RulesScreenTests
     [AvaloniaFact]
     public async Task EditingTheTitleKeepsComparisonsThePickerDoesNotOffer()
     {
-        const string settings = """
+        const string settings = /*lang=json,strict*/ """
             {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Original title",
                 "where":{"name":{"not":["Run"]}},
                 "require":{"parameterCount":{"atLeast":1,"atMost":5}}}]}

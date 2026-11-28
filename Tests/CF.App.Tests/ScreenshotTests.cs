@@ -1,5 +1,5 @@
-using Avalonia.Controls;
 using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Styling;
@@ -7,8 +7,8 @@ using CF.App.Exemptions;
 using CF.App.Parts;
 using CF.App.Review;
 using CF.App.Rules;
-using CF.App.Shell;
 using CF.App.Settings;
+using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -39,7 +39,7 @@ public sealed class ScreenshotTests
         await Signals.FileRulesArrived(shell.Model.Rules);
         host.Pump();
         Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Classes.Contains("main")
-            && Avalonia.Automation.AutomationProperties.GetName(button) == "Start CommitFence here"));
+            && AutomationProperties.GetName(button) == "Start CommitFence here"));
         host.Save(folder, $"rules-start-{theme}-1440.png");
         var rules = shell.Model.Rules;
         var failedStart = new SetupReport(["Could not write commitfence.json: the folder is read-only.",
@@ -101,7 +101,7 @@ public sealed class ScreenshotTests
         Assert.True(checkAgain.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Tab);
         var add = host.Find<Button>(button => button.IsEffectivelyVisible
-            && Avalonia.Automation.AutomationProperties.GetName(button) == "Add the line to .husky/pre-push, as line 2")!;
+            && AutomationProperties.GetName(button) == "Add the line to .husky/pre-push, as line 2")!;
         Assert.True(host.HasFocusWithin(add));
         host.Save(folder, $"doctor-addfocus-{theme}-1440.png");
 
@@ -117,7 +117,7 @@ public sealed class ScreenshotTests
         };
         host.Window.FocusManager?.Focus(null);
         var openScript = host.Find<Button>(button => button.IsEffectivelyVisible
-            && Avalonia.Automation.AutomationProperties.GetName(button) == "Open the hook script")!;
+            && AutomationProperties.GetName(button) == "Open the hook script")!;
         var adding = row.AddCommand.ExecuteAsync(null);
         try
         {
@@ -125,11 +125,11 @@ public sealed class ScreenshotTests
             host.Pump();
             Assert.False(checkAgain.IsEffectivelyEnabled);
             Assert.False(host.Find<Button>(button => button.IsEffectivelyVisible
-                && Avalonia.Automation.AutomationProperties.GetName(button) == "Copy the hook line")!.IsEffectivelyEnabled);
+                && AutomationProperties.GetName(button) == "Copy the hook line")!.IsEffectivelyEnabled);
             Assert.False(openScript.IsEffectivelyEnabled);
             var status = host.Find<ItemsControl>(control => control.Name == "GroupList" && control.IsEffectivelyVisible)!;
-            Assert.Equal("Adding", Avalonia.Automation.AutomationProperties.GetName(status));
-            Assert.Equal(Avalonia.Automation.AutomationLiveSetting.Polite, Avalonia.Automation.AutomationProperties.GetLiveSetting(status));
+            Assert.Equal("Adding", AutomationProperties.GetName(status));
+            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(status));
             host.Save(folder, $"doctor-adding-{theme}-1440.png");
         }
         finally
@@ -223,7 +223,7 @@ public sealed class ScreenshotTests
             host.Pump();
             host.Save(folder, $"rules-try-paths-{theme}-1440x900.png");
 
-            using var fileNameShell = new ShellHost("""{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
+            using var fileNameShell = new ShellHost(/*lang=json,strict*/ """{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
             window.DataContext = fileNameShell.Model;
             var fileNameTryIt = fileNameShell.Model.Rules.CurrentPage!.TryIt;
             await Signals.Idle(fileNameTryIt);
@@ -395,7 +395,7 @@ public sealed class ScreenshotTests
             var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible)!;
             Assert.True(checkAgain.Focus(NavigationMethod.Tab));
             host.Press(PhysicalKey.Tab);
-            var openHook = host.Find<Button>(button => button.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(button) == "Open the hook script")!;
+            var openHook = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open the hook script")!;
             Assert.True(host.HasFocusWithin(openHook));
             host.Save(folder, $"doctor-focus-{theme}-1440.png");
             host.Window.FocusManager?.Focus(null);

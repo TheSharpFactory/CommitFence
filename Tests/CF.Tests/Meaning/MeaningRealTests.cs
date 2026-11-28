@@ -11,7 +11,7 @@ namespace CF.Tests.Meaning;
 /// </summary>
 public sealed class MeaningRealTests
 {
-    private const string _settings = """
+    private const string _settings = /*lang=json,strict*/ """
         {
             "rules": [],
             "structure": {

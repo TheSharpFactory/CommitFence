@@ -190,7 +190,9 @@ internal sealed class ReviewRun
             RememberTree(key, Tree);
 
         if(_findingPositions.TryAdd(key, _findings.Count))
+        {
             _findings.Add(judged);
+        }
         else
         {
             var previous = _findings[_findingPositions[key]];

@@ -125,7 +125,7 @@ internal sealed partial class TryItView : UserControl
         _try.Shown += OnShown;
         _try.ExampleLoaded += OnExampleLoaded;
         _try.PropertyChanged += OnTryPropertyChanged;
-        _try.Clipboard = new CF.App.Review.TopLevelClipboard(this);
+        _try.Clipboard = new Review.TopLevelClipboard(this);
         TakeCodeFromModel();
         OnShown();
     }

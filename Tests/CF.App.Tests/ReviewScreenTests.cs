@@ -60,9 +60,13 @@ public sealed class ReviewScreenTests
             branch = "feature";
         }
         else if(situation == "no remote")
+        {
             git.Remotes.Clear();
+        }
         else
+        {
             git.Branch = null;
+        }
 
         var finder = new PushScopeFinder(git);
         var review = new FakeReviewService

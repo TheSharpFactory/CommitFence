@@ -17,7 +17,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class CompilerWarningTests
 {
-    private const string _oneZeroZeroSevenRules = """
+    private const string _oneZeroZeroSevenRules = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -33,7 +33,7 @@ public sealed class CompilerWarningTests
         }
         """;
 
-    private const string _compilerWarningRule = """
+    private const string _compilerWarningRule = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -55,7 +55,7 @@ public sealed class CompilerWarningTests
     {
         using(var folder = new TestFolder())
         {
-            TreeFiles.Write(folder.Path, "commitfence.json", """
+            TreeFiles.Write(folder.Path, "commitfence.json", /*lang=json,strict*/ """
                 {
                     "rules": [
                         {
@@ -78,7 +78,7 @@ public sealed class CompilerWarningTests
             Assert.Contains("not run: W1", result.Output, StringComparison.Ordinal);
         }
 
-        using var fixture = new RulesFixture("""{"rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
 
         var added = fixture.Commands.Run("rules", "add", "W1", "--for", "compiler-warning", "--title", "No compiler warnings", "--forbid");
 

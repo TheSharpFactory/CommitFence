@@ -101,7 +101,7 @@ public sealed class RulesKeyboardTests
     [AvaloniaFact]
     public async Task EscapeClosesAPickerAndPutsTheKeyboardBackOnItsTokenAndEveryRemoveButtonNamesWhatItRemoves()
     {
-        const string rule = """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public","lines":{"atMost":40}},"require":{"documentationPresent":true}}]}""";
+        const string rule = /*lang=json,strict*/ """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public","lines":{"atMost":40}},"require":{"documentationPresent":true}}]}""";
         using var shell = new ShellHost(rule);
         await Signals.FileRulesArrived(shell.Model.Rules);
         using var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
@@ -156,7 +156,7 @@ public sealed class RulesKeyboardTests
     [AvaloniaFact]
     public async Task TabAndShiftTabVisitTheClauseInTheOrderItIsSeenWithTheAddButtonInTheKeywordColumn()
     {
-        const string rule = """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public"},"require":{"documentationPresent":true,"lines":{"atMost":40}}}]}""";
+        const string rule = /*lang=json,strict*/ """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public"},"require":{"documentationPresent":true,"lines":{"atMost":40}}}]}""";
         using var shell = new ShellHost(rule);
         await Signals.FileRulesArrived(shell.Model.Rules);
         using var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });

@@ -149,7 +149,7 @@ internal sealed class FakeDotnet : IProcessRunner
             return VersionAnswer;
 
         if(arguments.Count > 1 && arguments[0] == "restore")
-            return RestoreAnswer(System.IO.Path.GetFileNameWithoutExtension(arguments[1]));
+            return RestoreAnswer(Path.GetFileNameWithoutExtension(arguments[1]));
 
         if(arguments.Count > 1 && arguments[0] == "msbuild")
             return RunMsBuild(arguments);
@@ -217,7 +217,7 @@ internal sealed class FakeDotnet : IProcessRunner
 
     private string FullPath(string relative)
     {
-        return System.IO.Path.GetFullPath(System.IO.Path.Combine(_tree, relative)).Replace('\\', '/');
+        return Path.GetFullPath(Path.Combine(_tree, relative)).Replace('\\', '/');
     }
 
     private static string DescribeFrameworks(FakeProject project)

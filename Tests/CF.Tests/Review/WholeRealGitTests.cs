@@ -125,7 +125,7 @@ public sealed partial class WholeRealGitTests
             Assert.Equal("refs/heads/main " + warmTip, repository.RemoteRefs());
             var useLine = ReviewSources.LineOf(_consumer, "Greeter.Old()");
             // the whole text of the hook goes with a failure: on another system that is the only evidence there is
-            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(hookText, $@"(?m)^Consumer/Use\.cs\({useLine},\d+\): error CS0117: .*\[Consumer, net9\.0\]\s*$"), "the hook said: " + hookText);
+            Assert.True(Regex.IsMatch(hookText, $@"(?m)^Consumer/Use\.cs\({useLine},\d+\): error CS0117: .*\[Consumer, net9\.0\]\s*$"), "the hook said: " + hookText);
             Assert.DoesNotContain("[Consumer, net11.0", hookText, StringComparison.Ordinal);
             Assert.Equal(1, cold.ExitCode);
             var hookFindings = FindingsIn(hookText);

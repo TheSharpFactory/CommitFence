@@ -379,7 +379,7 @@ internal sealed class DirectionList : UserControl
         token.BorderThickness = new Thickness(ofChosen ? 1.5 : 1);
         token.Bind(Border.BorderBrushProperty, token.GetResourceObservable(ofChosen ? "ink" : "line-strong"));
         if(token.Child is TextBlock text)
-            text.Bind(StyledElement.ThemeProperty, text.GetResourceObservable(ofChosen ? "code-strong" : "code"));
+            text.Bind(ThemeProperty, text.GetResourceObservable(ofChosen ? "code-strong" : "code"));
     }
 
     /// <summary>A use that breaks a direction: red, with the stop sign, the name of the module it may not use, a rule and "Breaks".</summary>

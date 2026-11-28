@@ -47,7 +47,7 @@ public sealed class SharedRulesReviewTests
     public void AMissingSharedFileFailsTheReviewWithItsFullPath()
     {
         using var harness = new ReviewHarness();
-        var settings = "{ \"extends\": [\"../team/commitfence.json\"], \"rules\": [] }";
+        var settings = /*lang=json,strict*/ "{ \"extends\": [\"../team/commitfence.json\"], \"rules\": [] }";
         AddCommits(harness, "old", settings, true, ReviewSources.SignOk);
         AddCommits(harness, "new", settings, true, ReviewSources.SignBad);
 
@@ -61,7 +61,7 @@ public sealed class SharedRulesReviewTests
     public void AReviewNamesTheSharedFilesBeforeItsFirstFinding()
     {
         using var harness = new ReviewHarness();
-        var settings = "{ \"extends\": [\"team/commitfence.json\"], \"rules\": [ { \"id\": \"DROPPED\", \"enabled\": false } ] }";
+        var settings = /*lang=json,strict*/ "{ \"extends\": [\"team/commitfence.json\"], \"rules\": [ { \"id\": \"DROPPED\", \"enabled\": false } ] }";
         AddCommits(harness, "old", settings, true, ReviewSources.SignOk);
         AddCommits(harness, "new", settings, true, ReviewSources.SignBad);
 
@@ -78,7 +78,7 @@ public sealed class SharedRulesReviewTests
     public void AMissingSharedFileFailsTheReviewAlsoWhenTheChangeTouchesNoSourceFile()
     {
         using var harness = new ReviewHarness();
-        var settings = "{ \"extends\": [\"../team/commitfence.json\"], \"rules\": [] }";
+        var settings = /*lang=json,strict*/ "{ \"extends\": [\"../team/commitfence.json\"], \"rules\": [] }";
         AddCommits(harness, "old", settings, true, ReviewSources.SignOk);
         harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = settings, ["Core.cs"] = ReviewSources.Class("Core", ReviewSources.SignOk), ["notes.txt"] = "a note" }, ["old"]);
 
@@ -92,9 +92,9 @@ public sealed class SharedRulesReviewTests
     public void AMissingSharedFileIsReportedBeforeANewerVersionRefusalFromAnotherSharedFile()
     {
         using var harness = new ReviewHarness();
-        var settings = "{ \"extends\": [\"missing.json\", \"team/commitfence.json\"], \"rules\": [] }";
-        AddCommits(harness, "old", settings, true, ReviewSources.SignOk, "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
-        AddCommits(harness, "new", settings, true, ReviewSources.SignBad, "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
+        var settings = /*lang=json,strict*/ "{ \"extends\": [\"missing.json\", \"team/commitfence.json\"], \"rules\": [] }";
+        AddCommits(harness, "old", settings, true, ReviewSources.SignOk, /*lang=json,strict*/ "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
+        AddCommits(harness, "new", settings, true, ReviewSources.SignBad, /*lang=json,strict*/ "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
 
         var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
@@ -107,7 +107,7 @@ public sealed class SharedRulesReviewTests
     public void ASharedPathThatCannotBeAPathFailsTheReviewLikeAMissingFile()
     {
         using var harness = new ReviewHarness();
-        var settings = "{ \"extends\": [\"bad\\u0000name.json\"], \"rules\": [] }";
+        var settings = /*lang=json,strict*/ "{ \"extends\": [\"bad\\u0000name.json\"], \"rules\": [] }";
         AddCommits(harness, "old", settings, true, ReviewSources.SignOk);
         AddCommits(harness, "new", settings, true, ReviewSources.SignBad);
 
@@ -121,9 +121,9 @@ public sealed class SharedRulesReviewTests
     public void ASharedFileThatNeedsANewerProgramRefusesTheReview()
     {
         using var harness = new ReviewHarness();
-        var settings = "{ \"extends\": [\"team/commitfence.json\"], \"rules\": [] }";
-        AddCommits(harness, "old", settings, true, ReviewSources.SignOk, "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
-        AddCommits(harness, "new", settings, true, ReviewSources.SignBad, "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
+        var settings = /*lang=json,strict*/ "{ \"extends\": [\"team/commitfence.json\"], \"rules\": [] }";
+        AddCommits(harness, "old", settings, true, ReviewSources.SignOk, /*lang=json,strict*/ "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
+        AddCommits(harness, "new", settings, true, ReviewSources.SignBad, /*lang=json,strict*/ "{ \"requires\": \"9.0.0.0\", \"rules\": [] }");
 
         var outcome = harness.Run("review", "--base", "old", "--head", "new");
 

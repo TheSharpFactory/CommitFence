@@ -519,7 +519,7 @@ public sealed class PropertyAndDocumentationTests
     [InlineData("constructor", "documentationComplete=true")]
     public void RulesUsingPropertyOrDocumentationCompleteAskForVersion1008(string type, string condition)
     {
-        using(var fixture = new RulesFixture("""{"rules":[]}"""))
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
         {
             var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
 
@@ -531,7 +531,7 @@ public sealed class PropertyAndDocumentationTests
     [Fact]
     public void DirectorTargetRulesEvaluatePropertiesAndDocumentationComplete()
     {
-        const string settings = """
+        const string settings = /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -650,7 +650,7 @@ public sealed class PropertyAndDocumentationTests
     [Fact]
     public void RepositoryWithoutNewRulesReviewsUnchanged()
     {
-        const string settings = """
+        const string settings = /*lang=json,strict*/ """
             {
                 "rules": [
                     {

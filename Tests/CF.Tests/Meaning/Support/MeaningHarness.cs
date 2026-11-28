@@ -15,7 +15,7 @@ namespace CF.Tests.Meaning.Support;
 /// </summary>
 internal static class MeaningSettings
 {
-    public const string MethodAccessRule = """
+    public const string MethodAccessRule = /*lang=json,strict*/ """
         {
             "id": "TEAM011",
             "language": "csharp",
@@ -27,7 +27,7 @@ internal static class MeaningSettings
         }
         """;
 
-    public const string ClockRule = """
+    public const string ClockRule = /*lang=json,strict*/ """
         {
             "id": "TEAM012",
             "language": "csharp",
@@ -39,7 +39,7 @@ internal static class MeaningSettings
         }
         """;
 
-    public const string FileApiRule = """
+    public const string FileApiRule = /*lang=json,strict*/ """
         {
             "id": "TEAM013",
             "language": "csharp",

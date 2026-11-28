@@ -259,7 +259,7 @@ internal sealed class SandboxRepository
         var init = _sandbox.RunProgram(Folder, "init");
         Assert.True(init.ExitCode == 0, "init ended with " + init.ExitCode + ": " + init.Error);
         var hook = Path.Combine(Folder, ".git", "hooks", "pre-push");
-        Assert.StartsWith("#!/bin/sh\n" + CF.Core.Setup.HookLine.PrePush + "\n", File.ReadAllText(hook), StringComparison.Ordinal);
+        Assert.StartsWith("#!/bin/sh\n" + HookLine.PrePush + "\n", File.ReadAllText(hook), StringComparison.Ordinal);
         File.AppendAllText(hook, "exit 0\n");
     }
 

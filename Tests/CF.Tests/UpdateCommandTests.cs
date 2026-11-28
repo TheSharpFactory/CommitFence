@@ -281,7 +281,7 @@ public sealed class UpdateCommandTests
         return CreateRunner(_updater);
     }
 
-    private CommandRunner CreateRunner(CF.Core.Ports.IUpdater updater)
+    private CommandRunner CreateRunner(Core.Ports.IUpdater updater)
     {
         return new CommandRunner(null!, null!, null!, null!, updater, CreateEnvironment());
     }

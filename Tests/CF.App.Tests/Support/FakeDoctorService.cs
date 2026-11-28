@@ -103,11 +103,11 @@ internal sealed class FakeDoctorService : IDoctorService
         {
             var source = new List<string> { "# The tests must pass before a push", "dotnet test --nologo --verbosity quiet" };
             var before = DoctorExcerpt.Around(path, source, null);
-            var after = new DoctorExcerpt(path, 2, [new FileLine(1, source[0]), new FileLine(2, CF.Core.Setup.HookLine.PrePush), new FileLine(3, source[1])]);
+            var after = new DoctorExcerpt(path, 2, [new FileLine(1, source[0]), new FileLine(2, Core.Setup.HookLine.PrePush), new FileLine(3, source[1])]);
             var actions = new List<DoctorAction>
             {
                 new DoctorAction(DoctorActionKind.OpenFile, "Open the hook script", path),
-                new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", CF.Core.Setup.HookLine.PrePush)
+                new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", Core.Setup.HookLine.PrePush)
             };
             var found = managed ? new DoctorText(LefthookAdvice.NotConfirmed) : new DoctorText("No line of ", shown, " runs CommitFence.");
             var advice = new DoctorText("Add the CommitFence line as the first command of ", shown,

@@ -91,7 +91,7 @@ public sealed class UsageCallMeaningTests
     {
         var sources = new Dictionary<string, string> { [_file] = _source };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-comparer"), sources, new CompileSettings());
-        const string rule = """
+        const string rule = /*lang=json,strict*/ """
             {
                 "id": "CR27",
                 "language": "csharp",
@@ -119,7 +119,7 @@ public sealed class UsageCallMeaningTests
     {
         foreach(var condition in new[] { "isCall=true", "typeArguments~System.String*", "passedParameterTypes~*Comparer*" })
         {
-            using var fixture = new RulesFixture("""{"rules":[]}""");
+            using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
 
             var added = fixture.Commands.Run("rules", "add", "R", "--for", "usage", "--title", "Rule", "--require", condition);
 

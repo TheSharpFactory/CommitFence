@@ -72,9 +72,12 @@ public sealed class RealGitReviewTests
         using var sandbox = new GitSandbox();
         var repository = sandbox.CreateRepository("without-hunks");
         var rules = ReviewSources.Settings(
-            """{"id":"FILETYPES","language":"csharp","for":"file","severity":"block","title":"Declare a type","require":{"typesInFile":{"atLeast":1}}}""",
-            """{"id":"FILENAME","language":"csharp","for":"file","severity":"block","title":"Avoid temporary names","where":{"name":{"matches":"*.tmp.cs"}},"forbid":true}""",
-            """{"id":"CLASSNAME","language":"csharp","for":"class","severity":"block","title":"Keep the original class name","require":{"name":"Original"}}""");
+                                 /*lang=json,strict*/
+                                 """{"id":"FILETYPES","language":"csharp","for":"file","severity":"block","title":"Declare a type","require":{"typesInFile":{"atLeast":1}}}""",
+                                 /*lang=json,strict*/
+                                 """{"id":"FILENAME","language":"csharp","for":"file","severity":"block","title":"Avoid temporary names","where":{"name":{"matches":"*.tmp.cs"}},"forbid":true}""",
+                                 /*lang=json,strict*/
+                                 """{"id":"CLASSNAME","language":"csharp","for":"class","severity":"block","title":"Keep the original class name","require":{"name":"Original"}}""");
         repository.WriteProject(rules, ("Order.cs", "class Order {}\n"));
         var before = repository.Commit("initial");
         if(rename)

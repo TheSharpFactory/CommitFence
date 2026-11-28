@@ -15,11 +15,11 @@ namespace CF.Tests.Rules.Support;
 /// </summary>
 internal sealed class RulesFixture : IDisposable
 {
-    public const string BracedIfRule = "{\"id\":\"TEAM010\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braces around a single-line if\",\"where\":{\"statementsInBody\":1,\"bodyFitsOnOneLine\":true},\"require\":{\"braces\":false}}";
+    public const string BracedIfRule = /*lang=json,strict*/ "{\"id\":\"TEAM010\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braces around a single-line if\",\"where\":{\"statementsInBody\":1,\"bodyFitsOnOneLine\":true},\"require\":{\"braces\":false}}";
 
-    public const string MethodRule = "{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Only public and private methods inside an internal class\",\"where\":{\"containingType\":\"class\",\"containingTypeDeclaredAccess\":\"internal\",\"isOverride\":false},\"require\":{\"declaredAccess\":[\"public\",\"private\"]}}";
+    public const string MethodRule = /*lang=json,strict*/ "{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Only public and private methods inside an internal class\",\"where\":{\"containingType\":\"class\",\"containingTypeDeclaredAccess\":\"internal\",\"isOverride\":false},\"require\":{\"declaredAccess\":[\"public\",\"private\"]}}";
 
-    public const string ClockRule = "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
+    public const string ClockRule = /*lang=json,strict*/ "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
 
     private readonly TestFolder _folder = new TestFolder();
 

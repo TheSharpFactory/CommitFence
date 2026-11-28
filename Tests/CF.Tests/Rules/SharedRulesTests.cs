@@ -18,7 +18,7 @@ namespace CF.Tests.Rules;
 public sealed class SharedRulesTests
 {
     private const string _shared = "shared.json";
-    private const string _ownRule = "{\"id\":\"OWN1\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"warn\",\"title\":\"Own rule\",\"require\":{\"lines\":{\"atMost\":40}}}";
+    private const string _ownRule = /*lang=json,strict*/ "{\"id\":\"OWN1\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"warn\",\"title\":\"Own rule\",\"require\":{\"lines\":{\"atMost\":40}}}";
     private const string _visibleSource = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
     private static readonly string _sharedFile = "{ \"rules\": [ " + RulesFixture.BracedIfRule + ", " + RulesFixture.MethodRule + ", " + RulesFixture.ClockRule + " ] }\n";
 
@@ -71,7 +71,7 @@ public sealed class SharedRulesTests
 
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "disable", "TEAM010").ExitCode);
 
-        Assert.Contains("{ \"id\": \"TEAM010\", \"enabled\": false }", fixture.SettingsText(), StringComparison.Ordinal);
+        Assert.Contains(/*lang=json,strict*/ "{ \"id\": \"TEAM010\", \"enabled\": false }", fixture.SettingsText(), StringComparison.Ordinal);
         Assert.False(ReadAt(fixture.SettingsPath).FindRule("TEAM010")!.Enabled);
         Assert.Equal(["TEAM011", "TEAM012"], ReadAt(fixture.SettingsPath).ActiveRules.Select(rule => rule.Id));
 
@@ -110,9 +110,9 @@ public sealed class SharedRulesTests
     }
 
     [Theory]
-    [InlineData("{ \"structure\": { \"modules\": {} }, \"rules\": [] }", "structure")]
-    [InlineData("{ \"strictness\": \"strict\", \"rules\": [] }", "strictness")]
-    [InlineData("{ \"extends\": [\"other.json\"], \"rules\": [] }", "extends")]
+    [InlineData(/*lang=json,strict*/ "{ \"structure\": { \"modules\": {} }, \"rules\": [] }", "structure")]
+    [InlineData(/*lang=json,strict*/ "{ \"strictness\": \"strict\", \"rules\": [] }", "strictness")]
+    [InlineData(/*lang=json,strict*/ "{ \"extends\": [\"other.json\"], \"rules\": [] }", "extends")]
     public void ASharedFileHoldsRulesOnlyAndIsRefusedWithItsPath(string sharedText, string key)
     {
         using var fixture = Repository($"{{ \"extends\": [\"{_shared}\"], \"rules\": [] }}");
@@ -127,7 +127,7 @@ public sealed class SharedRulesTests
     [Fact]
     public void ARuleIdInTwoSharedFilesNamesBothFiles()
     {
-        using var fixture = Repository("{ \"extends\": [\"shared.json\", \"more.json\"], \"rules\": [] }");
+        using var fixture = Repository(/*lang=json,strict*/ "{ \"extends\": [\"shared.json\", \"more.json\"], \"rules\": [] }");
         fixture.Write("more.json", "{ \"rules\": [ " + RulesFixture.ClockRule + " ] }");
 
         var exception = Assert.Throws<SettingsException>(() => ReadAt(fixture.SettingsPath));
@@ -140,7 +140,7 @@ public sealed class SharedRulesTests
     [Fact]
     public void ASharedPathThatCannotBeAPathFailsLikeAMissingFile()
     {
-        using var fixture = new RulesFixture("{ \"extends\": [\"bad\\u0000name.json\"], \"rules\": [] }");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ "{ \"extends\": [\"bad\\u0000name.json\"], \"rules\": [] }");
         fixture.Write("src/Visible.cs", _visibleSource);
 
         var exception = Assert.Throws<SettingsException>(() => ReadAt(fixture.SettingsPath));

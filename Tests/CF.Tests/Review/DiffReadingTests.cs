@@ -141,7 +141,7 @@ public sealed class DiffReadingTests
             new MeaningDeclaration("src/Doc.cs", new SourcePoint(line, 5), "method", "Size", "Demo", "protected", "internal")
         };
         var answers = new MeaningAnswers("csharp", declarations, new List<MeaningUse>(), new List<string>(), new List<string>(), new List<string>());
-        var toolchain = new FakeToolchain { Answer = request => new ToolchainResult(new List<CF.Core.Findings.Finding>(), new List<CF.Core.Findings.Coverage>(), new List<string>(), answers, new List<FileReading>()) };
+        var toolchain = new FakeToolchain { Answer = request => new ToolchainResult(new List<Core.Findings.Finding>(), new List<Core.Findings.Coverage>(), new List<string>(), answers, new List<FileReading>()) };
         harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
         AddChange(harness, string.Join(",", ReviewSources.Team011Written, ReviewSources.Team011), before, after);
 

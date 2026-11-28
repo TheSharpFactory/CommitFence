@@ -302,17 +302,17 @@ public sealed class SettingsScreenTests
         await shell.Model.Updates.CheckAsync(false);
         Assert.Equal(string.Empty, status.Meta);
         host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible)!.Command!.Execute(null);
-        await WaitUntil(host, () => shell.Model.Settings.Notes.Lines.Count > 0 && host.Find<Button>(InSettings("UpdateNowButton")) != null);
+        await WaitUntil(host, () => shell.Model.Settings.Notes.Lines.Count > 0 && host.Find(InSettings("UpdateNowButton")) != null);
         Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
         Assert.True(shell.Model.Settings.ShowsNotes);
         Assert.True(shell.Model.Updates.IsNoticeVisible);
-        Assert.True(host.HasFocusWithin(host.Find<Button>(InSettings("UpdateNowButton"))!));
+        Assert.True(host.HasFocusWithin(host.Find(InSettings("UpdateNowButton"))!));
 
         // Ctrl+U is "Update now" while it shows
         shell.Model.Updates.StartAndExit = _ => false;
         shell.Updater.Delivery = ProgressDelivery.Never;
         shell.Updater.HoldInstall = new TaskCompletionSource();
-        host.Press(PhysicalKey.U, Avalonia.Input.RawInputModifiers.Control);
+        host.Press(PhysicalKey.U, RawInputModifiers.Control);
         await shell.Updater.InstallStarted.Task;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(UpdateStatusKind.Downloading, status.Kind);

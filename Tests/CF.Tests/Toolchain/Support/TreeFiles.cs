@@ -10,9 +10,9 @@ internal static class TreeFiles
 {
     public const string SourceText = "namespace N;\n\npublic class C\n{\n}\n";
 
-    public const string NoRules = "{ \"rules\": [] }\n";
+    public const string NoRules = /*lang=json,strict*/ "{ \"rules\": [] }\n";
 
-    public const string BracedIfRule = """
+    public const string BracedIfRule = /*lang=json,strict*/ """
         {
             "rules": [
                 {

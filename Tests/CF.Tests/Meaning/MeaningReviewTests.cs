@@ -14,7 +14,7 @@ public sealed class MeaningReviewTests
 {
     private static string RulesAndLayers()
     {
-        return """
+        return /*lang=json,strict*/ """
             {
                 "rules": [
                     {

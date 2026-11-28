@@ -285,7 +285,7 @@ public sealed class StatementsAndMembersTests
     [InlineData("constructor", "parameterCount<=4")]
     public void RulesUsingNewTypesOrPropertiesAskForVersion1008(string type, string condition)
     {
-        using var fixture = new RulesFixture("""{"rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
 
         var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
 

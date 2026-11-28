@@ -90,7 +90,9 @@ internal sealed partial class RulesViewModel
         foreach(var rule in _fileRules)
         {
             if(_fileRows.TryGetValue(rule.Id, out var row))
+            {
                 row.Update(rule);
+            }
             else
             {
                 row = new FileRuleRowViewModel(rule, OpenEditorConfigLine);

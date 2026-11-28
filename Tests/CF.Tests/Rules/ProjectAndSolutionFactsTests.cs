@@ -16,7 +16,7 @@ namespace CF.Tests.Rules;
 /// <summary>Checks project and solution ownership, syntax reading, XML exemptions, and MSBuild evaluation facts.</summary>
 public sealed class ProjectAndSolutionFactsTests
 {
-    private const string _projectRules = """
+    private const string _projectRules = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -292,7 +292,7 @@ public sealed class ProjectAndSolutionFactsTests
         TreeFiles.Write(tree, "src/App/App.cs", "namespace App;\n\npublic sealed class App\n{\n}\n");
         TreeFiles.Write(tree, "App.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
         TreeFiles.Write(tree, "App.slnx", "<Solution>\n  <Project Path=\"src/App/App.csproj\" />\n</Solution>\n");
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -319,7 +319,7 @@ public sealed class ProjectAndSolutionFactsTests
         Assert.Empty(withoutSolutionRule.Skipped);
         Assert.DoesNotContain(withoutSolutionRule.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
 
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -366,7 +366,7 @@ public sealed class ProjectAndSolutionFactsTests
         var tree = Path.Combine(folder.Path, "tree");
         TreeFiles.Write(tree, "App.slnx", "<Solution>");
         TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project>");
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -395,7 +395,7 @@ public sealed class ProjectAndSolutionFactsTests
         Assert.Equal(ReviewOutcome.Clean, noProjectOrSolutionRules.Outcome);
         Assert.DoesNotContain(noProjectOrSolutionRules.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
 
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -417,7 +417,7 @@ public sealed class ProjectAndSolutionFactsTests
         Assert.Equal("App.slnx", failedSlnx.What);
         Assert.Contains("line 1", failedSlnx.Reason, StringComparison.Ordinal);
 
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -447,7 +447,7 @@ public sealed class ProjectAndSolutionFactsTests
         using var folder = new TestFolder();
         var tree = Path.Combine(folder.Path, "tree");
         TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project Sdk=\"Wrong.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -480,7 +480,7 @@ public sealed class ProjectAndSolutionFactsTests
         Assert.Contains(incomplete.Skipped, sentence => sentence.StartsWith("CR37-1 was not run:", StringComparison.Ordinal) && sentence.Contains("obj/Fixture.csproj", StringComparison.Ordinal));
         Assert.DoesNotContain(incomplete.Skipped, sentence => sentence.StartsWith("CR37-NAME was not run:", StringComparison.Ordinal));
 
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {

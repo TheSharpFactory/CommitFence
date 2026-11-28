@@ -105,10 +105,10 @@ internal sealed class FixReviewFixture : IFixService
         get { return WithMark(_after); }
     }
 
-    public static IReadOnlyList<CF.Core.Code.FileRule> FileRules { get; } =
+    public static IReadOnlyList<Core.Code.FileRule> FileRules { get; } =
         [
-            RulesHost.FileRule("IDE0011", "Add braces", CF.Core.Code.FileRuleState.On, Severity.Block, 4),
-            RulesHost.FileRule("IDE0055", "Fix formatting", CF.Core.Code.FileRuleState.On, Severity.Warn, 5)
+            RulesHost.FileRule("IDE0011", "Add braces", Core.Code.FileRuleState.On, Severity.Block, 4),
+            RulesHost.FileRule("IDE0055", "Fix formatting", Core.Code.FileRuleState.On, Severity.Warn, 5)
         ];
 
     public ReviewResult Result(bool multipleTrees = false)

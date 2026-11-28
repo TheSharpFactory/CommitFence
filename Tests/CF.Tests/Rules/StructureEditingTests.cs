@@ -115,7 +115,7 @@ public sealed class StructureEditingTests
     [InlineData("stale-write", "docs", null, "changed while this command was working")]
     public void RefusalsLeaveTheFileAlone(string action, string name, string? value, string reason)
     {
-        const string newer = "{\"rules\":[]}";
+        const string newer = /*lang=json,strict*/ "{\"rules\":[]}";
         var files = new ObservedFileSystem(_ => { }, (path, _) =>
         {
             if(path.EndsWith(".new", StringComparison.Ordinal))

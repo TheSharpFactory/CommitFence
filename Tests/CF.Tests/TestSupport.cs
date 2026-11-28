@@ -93,17 +93,17 @@ internal sealed class LocalFeed : HttpMessageHandler
 
     public void Write(string name, string text)
     {
-        File.WriteAllText(System.IO.Path.Combine(Folder, name), text);
+        File.WriteAllText(Path.Combine(Folder, name), text);
     }
 
     public void Write(string name, byte[] bytes)
     {
-        File.WriteAllBytes(System.IO.Path.Combine(Folder, name), bytes);
+        File.WriteAllBytes(Path.Combine(Folder, name), bytes);
     }
 
     public byte[] Read(string name)
     {
-        return File.ReadAllBytes(System.IO.Path.Combine(Folder, name));
+        return File.ReadAllBytes(Path.Combine(Folder, name));
     }
 
     public HttpClient CreateClient()
@@ -132,7 +132,7 @@ internal sealed class LocalFeed : HttpMessageHandler
         if(string.Equals(uri, DropWhileReading, StringComparison.Ordinal))
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new DroppedContent() };
 
-        var path = System.IO.Path.Combine(Folder, uri.Substring(Address.Length));
+        var path = Path.Combine(Folder, uri.Substring(Address.Length));
         if(!uri.StartsWith(Address, StringComparison.Ordinal) || !File.Exists(path))
             return new HttpResponseMessage(HttpStatusCode.NotFound);
 

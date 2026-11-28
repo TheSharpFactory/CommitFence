@@ -135,7 +135,7 @@ public sealed class ReviewHistoryTests
             "complete" => complete,
             "torn" => complete[..^2],
             "unknown" => complete.Replace("\"format\":1", "\"format\":9", StringComparison.Ordinal),
-            "missing fields" => "{\"format\":1}",
+            "missing fields" => /*lang=json,strict*/ "{\"format\":1}",
             _ => string.Empty
         };
         File.WriteAllText(path, prefix);

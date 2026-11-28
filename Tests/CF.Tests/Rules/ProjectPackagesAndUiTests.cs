@@ -123,7 +123,7 @@ public sealed class ProjectPackagesAndUiTests
             </Project>
             """);
         TreeFiles.Write(tree, "NoPackages/Program.cs", "namespace NoPackages;\n\npublic static class Program\n{\n    public static void Main()\n    {\n    }\n}\n");
-        TreeFiles.Write(tree, "commitfence.json", """
+        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -234,7 +234,7 @@ public sealed class ProjectPackagesAndUiTests
     [InlineData("useMaui=true")]
     public void RulesUsingUiProjectPropertiesAskForVersion1008(string condition)
     {
-        using var fixture = new RulesFixture("""{"rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
 
         var added = fixture.Commands.Run("rules", "add", "UI", "--for", "project", "--title", "Warn on UI framework", "--where", condition, "--forbid");
 

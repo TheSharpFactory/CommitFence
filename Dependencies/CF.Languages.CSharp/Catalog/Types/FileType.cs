@@ -11,6 +11,11 @@ internal static class FileType
     /// <summary>The hasTypeNamedLikeFile property name.</summary>
     public const string HasTypeNamedLikeFile = "hasTypeNamedLikeFile";
 
+    /// <summary>The lineEndings property name.</summary>
+    public static string LineEndings { get; } = "lineEndings";
+
+    private static readonly string[] _lineEndings = { "lf", "crlf", "cr", "mixed", "other", "none" };
+
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
     {
@@ -19,6 +24,7 @@ internal static class FileType
             new PropertyDescriptor(CSharpNames.Name, PropertyKind.Syntax, PropertyValueType.Text, "The file name, including its extension and without its directory.", NoValues) { ReadsFileName = true },
             Syntax(CSharpNames.TypesInFile, PropertyValueType.Number, "How many top-level classes, records, structs, interfaces, enums and delegates this file declares.", NoValues),
             CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the file has.", NoValues),
+            CoverageSyntax(LineEndings, PropertyValueType.Text, "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none.", _lineEndings),
             new PropertyDescriptor(HasTypeNamedLikeFile, PropertyKind.Syntax, PropertyValueType.Boolean, "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot.", NoValues) { RuleVersion = CoverageRuleVersion, ReadsFileName = true }
         };
 

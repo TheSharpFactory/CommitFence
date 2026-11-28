@@ -250,7 +250,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
 
     private static List<string> WithSettings(List<string> arguments)
     {
-        var settings = new List<string> { "-c", "core.sparseCheckout=false", "-c", "core.longpaths=true" };
+        var settings = new List<string> { "-c", "core.sparseCheckout=false", "-c", "core.longpaths=true", "-c", "core.autocrlf=false" };
         settings.AddRange(arguments);
 
         return settings;

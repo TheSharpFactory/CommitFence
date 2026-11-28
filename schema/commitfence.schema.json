@@ -128,7 +128,8 @@
             "constructor",
             "switch-statement",
             "project",
-            "solution"
+            "solution",
+            "property"
           ],
           "enumDescriptions": [
             "An if statement. Each else if is an if statement of its own, and it is found where the if keyword after the else is.",
@@ -142,7 +143,8 @@
             "A constructor of a class, struct, record or interface. A primary constructor is not one. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A project file (.csproj). Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A solution file. Rules for it need CommitFence 1.0.0.8 or newer."
+            "A solution file. Rules for it need CommitFence 1.0.0.8 or newer.",
+            "A property or indexer of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer."
           ]
         },
         "severity": {
@@ -512,6 +514,32 @@
               },
               "require": {
                 "$ref": "#/$defs/conditions-solution"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "language": {
+                "const": "csharp"
+              },
+              "for": {
+                "const": "property"
+              }
+            },
+            "required": [
+              "language",
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "where": {
+                "$ref": "#/$defs/conditions-property"
+              },
+              "require": {
+                "$ref": "#/$defs/conditions-property"
               }
             }
           }
@@ -1281,6 +1309,10 @@
         },
         "documentationPresent": {
           "description": "Whether a documentation comment comes right before the method.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "documentationComplete": {
+          "description": "Whether the documentation comment is complete: an inheritdoc element, or a summary, a param for every parameter, a typeparam for every type parameter, and a returns when the method returns a value (not void, Task or ValueTask). False when there is no documentation comment. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/booleanCondition"
         },
         "attributes": {
@@ -2412,6 +2444,10 @@
           "description": "Whether a documentation comment comes right before the constructor. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/booleanCondition"
         },
+        "documentationComplete": {
+          "description": "Whether the documentation comment is complete: an inheritdoc element, or a summary and a param for every parameter. False when there is no documentation comment. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
         "lines": {
           "description": "How many lines the constructor takes, attributes included, documentation comment not. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/integerCondition"
@@ -2637,6 +2673,350 @@
               }
             }
           ]
+        }
+      }
+    },
+    "conditions-property": {
+      "type": "object",
+      "description": "A property or indexer of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "name": {
+          "description": "The name of the property, or this for an indexer. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "writtenAccess": {
+          "description": "The access keyword written in the file, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "public",
+                "internal",
+                "protected",
+                "private",
+                "protected internal",
+                "private protected"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "public",
+                  "internal",
+                  "protected",
+                  "private",
+                  "protected internal",
+                  "private protected"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "public",
+                        "internal",
+                        "protected",
+                        "private",
+                        "protected internal",
+                        "private protected"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "public",
+                          "internal",
+                          "protected",
+                          "private",
+                          "protected internal",
+                          "private protected"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "modifiers": {
+          "description": "Every modifier keyword written, in the order written, separated by a space. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "isStatic": {
+          "description": "Whether the property is declared static. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "isOverride": {
+          "description": "Whether the property is written with the override keyword. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "containingType": {
+          "description": "The kind of type the property is immediately declared in, or none. A record struct is a record. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "class",
+                "struct",
+                "record",
+                "interface"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "class",
+                  "struct",
+                  "record",
+                  "interface"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "class",
+                        "struct",
+                        "record",
+                        "interface"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "class",
+                          "struct",
+                          "record",
+                          "interface"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "containingTypeWrittenAccess": {
+          "description": "The access keyword written on that type, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "public",
+                "internal",
+                "protected",
+                "private",
+                "protected internal",
+                "private protected"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "public",
+                  "internal",
+                  "protected",
+                  "private",
+                  "protected internal",
+                  "private protected"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "public",
+                        "internal",
+                        "protected",
+                        "private",
+                        "protected internal",
+                        "private protected"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "public",
+                          "internal",
+                          "protected",
+                          "private",
+                          "protected internal",
+                          "private protected"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "documentationPresent": {
+          "description": "Whether a documentation comment comes right before the property. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "setterAccess": {
+          "description": "The access of the set or init accessor, or none when there is neither. When the accessor writes no access, it inherits the property's access (public in an interface, private otherwise when unwritten). Needs CommitFence 1.0.0.8 or newer.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "public",
+                "internal",
+                "protected",
+                "private",
+                "protected internal",
+                "private protected"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "public",
+                  "internal",
+                  "protected",
+                  "private",
+                  "protected internal",
+                  "private protected"
+                ]
+              },
+              "minItems": 1
+            },
+            {
+              "type": "object",
+              "description": "A comparison; one at a time.",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "not": {
+                  "description": "Is none of these.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "public",
+                        "internal",
+                        "protected",
+                        "private",
+                        "protected internal",
+                        "private protected"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "public",
+                          "internal",
+                          "protected",
+                          "private",
+                          "protected internal",
+                          "private protected"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ]
+                },
+                "matches": {
+                  "type": "string",
+                  "description": "Matches this pattern, where * stands for any text and ? for any one character."
+                }
+              }
+            }
+          ]
+        },
+        "hasInit": {
+          "description": "Whether the property has an init accessor. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "lines": {
+          "description": "How many lines the property takes, attributes included, documentation comment not. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/integerCondition"
         }
       }
     }

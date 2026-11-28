@@ -15,4 +15,7 @@ internal sealed class KeptPartDto
 
     [JsonPropertyName("closing")]
     public string? Closing { get; set; }
+
+    [JsonPropertyName("warnings")]
+    public List<KeptWarningDto>? Warnings { get; set; }
 }

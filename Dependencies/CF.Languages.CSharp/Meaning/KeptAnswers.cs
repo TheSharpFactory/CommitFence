@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Toolchain;
 
@@ -64,22 +65,61 @@ internal sealed class KeptAnswers
 
     private static KeptPartDto ToDto(UnitFacts unit)
     {
-        return new KeptPartDto { Part = unit.PartKey, Facts = unit.FactLines.ToList(), Closing = unit.ClosingLine };
+        var warnings = new List<KeptWarningDto>(unit.CompilerWarnings.Count);
+        foreach(var warning in unit.CompilerWarnings)
+        {
+            warnings.Add(new KeptWarningDto
+            {
+                File = warning.File,
+                StartLine = warning.Span.StartLine,
+                StartColumn = warning.Span.StartColumn,
+                EndLine = warning.Span.EndLine,
+                EndColumn = warning.Span.EndColumn,
+                Id = warning.Id,
+                Message = warning.Message
+            });
+        }
+
+        return new KeptPartDto { Part = unit.PartKey, Facts = unit.FactLines.ToList(), Closing = unit.ClosingLine, Warnings = warnings };
     }
 
     private static UnitFacts? TryRead(MeaningFactReader reader, KeptPartDto kept)
     {
-        if(kept.Part == null || kept.Facts == null || kept.Closing == null)
+        if(kept.Part == null || kept.Facts == null || kept.Closing == null || kept.Warnings == null)
+            return null;
+
+        var warnings = ReadWarnings(kept.Warnings);
+        if(warnings == null)
             return null;
 
         try
         {
-            return reader.Read(kept.Facts, new List<string> { kept.Closing }, kept.Part, 0);
+            var facts = reader.Read(kept.Facts, new List<string> { kept.Closing }, kept.Part, 0);
+            facts.CompilerWarnings = warnings;
+            return facts;
         }
         catch(MeaningLogException)
         {
             return null;
         }
+    }
+
+    private static List<CompilerWarningFact>? ReadWarnings(List<KeptWarningDto> dtos)
+    {
+        var warnings = new List<CompilerWarningFact>(dtos.Count);
+        foreach(var dto in dtos)
+        {
+            if(dto.File == null || Path.IsPathRooted(dto.File) || dto.Id == null || dto.Message == null)
+                return null;
+
+            if(dto.StartLine < 1 || dto.StartColumn < 1 || dto.EndLine < dto.StartLine || dto.EndColumn < 1)
+                return null;
+
+            var span = new SourceSpan(dto.StartLine, dto.StartColumn, dto.EndLine, dto.EndColumn);
+            warnings.Add(new CompilerWarningFact(dto.File, span, dto.Id, dto.Message));
+        }
+
+        return warnings;
     }
 
     private KeptFileDto? ReadFile(string key)

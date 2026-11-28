@@ -63,6 +63,11 @@ internal sealed class ReviewRun
     /// </summary>
     private readonly record struct CoverageKey(string What, CoverageStatus Status, string Reason, CoverageKind Kind);
 
+    /// <summary>
+    /// Identifies a build diagnostic at one source place so a matching code-rule finding replaces it.
+    /// </summary>
+    private readonly record struct DiagnosticPlace(string RuleId, string File, int Line, int Column, string Message);
+
     public void AddFindings(IEnumerable<Finding> findings)
     {
         var ordered = findings.OrderBy(finding => finding.Line).ThenBy(finding => finding.Column).ThenBy(finding => finding.RuleId, StringComparer.Ordinal);
@@ -105,30 +110,72 @@ internal sealed class ReviewRun
     public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>>? readSource = null,
         IReadOnlyList<RuleDefinition>? activeRules = null, Func<IReadOnlyList<FileRule>>? readFileRules = null)
     {
-        IReadOnlyList<FileRule>? fileRules = null;
+        var kept = new List<Finding>();
+        var coveredDiagnostics = new HashSet<DiagnosticPlace>();
         foreach(var finding in _pending)
         {
             var exempted = _exemptions.Match(finding, readSource);
             if(exempted != null)
-                _exempted.Add(exempted);
-            else
             {
-                var teamRule = finding.Source == FindingSource.CodeRule
-                    ? activeRules?.FirstOrDefault(rule => rule.Id == finding.RuleId) : null;
-                if(finding.Source == FindingSource.EditorConfig && fileRules == null)
-                    fileRules = readFileRules?.Invoke() ?? [];
-
-                var fileRule = finding.Source == FindingSource.EditorConfig
-                    ? fileRules?.FirstOrDefault(rule => string.Equals(rule.Id, finding.RuleId, StringComparison.OrdinalIgnoreCase)) : null;
-                var reviewedRule = teamRule != null || fileRule != null ? new ReviewedRule(teamRule, fileRule) : null;
-                if(AddUnderStrictness(finding, strictness, reviewedRule) is { } judged && reviewedRule != null)
-                    _rules[judged] = reviewedRule;
+                _exempted.Add(exempted);
+                continue;
             }
+
+            kept.Add(finding);
+            if(finding.CoveredRuleId != null && finding.File != null && finding.Line.HasValue)
+                coveredDiagnostics.Add(new DiagnosticPlace(finding.CoveredRuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.CoveredMessage ?? string.Empty));
+        }
+
+        IReadOnlyList<FileRule>? fileRules = null;
+        foreach(var finding in kept)
+        {
+            if(IsCoveredDiagnostic(finding, coveredDiagnostics))
+                continue;
+
+            var teamRule = finding.Source == FindingSource.CodeRule
+                ? activeRules?.FirstOrDefault(rule => rule.Id == finding.RuleId) : null;
+            if(finding.Source == FindingSource.EditorConfig && fileRules == null)
+                fileRules = readFileRules?.Invoke() ?? [];
+
+            var fileRule = finding.Source == FindingSource.EditorConfig
+                ? fileRules?.FirstOrDefault(rule => string.Equals(rule.Id, finding.RuleId, StringComparison.OrdinalIgnoreCase)) : null;
+            var reviewedRule = teamRule != null || fileRule != null ? new ReviewedRule(teamRule, fileRule) : null;
+            if(AddUnderStrictness(finding, strictness, reviewedRule) is { } judged && reviewedRule != null)
+                _rules[judged] = reviewedRule;
         }
 
         _pending.Clear();
         _pendingKeys.Clear();
         _exemptions.Clear();
+    }
+
+    private static bool IsCoveredDiagnostic(Finding finding, HashSet<DiagnosticPlace> coveredDiagnostics)
+    {
+        if(coveredDiagnostics.Count == 0)
+            return false;
+
+        if(finding.Source != FindingSource.Compiler && finding.Source != FindingSource.EditorConfig)
+            return false;
+
+        if(finding.File == null || !finding.Line.HasValue)
+            return false;
+
+        return coveredDiagnostics.Contains(new DiagnosticPlace(finding.RuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.Message));
+    }
+
+    /// <summary>
+    /// A file path as a key for matching diagnostics: letter case does not tell two files apart where the file system
+    /// ignores it, so the compiler's path and the repository's path of one file match.
+    /// </summary>
+    private static string PlaceFile(string file)
+    {
+        var path = file.Replace('\\', '/');
+        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? path.ToUpperInvariant() : path;
+    }
+
+    private static int NormalizedColumn(int? column)
+    {
+        return column.HasValue ? Math.Max(column.Value, 1) : 0;
     }
 
     private Finding? AddUnderStrictness(Finding finding, Strictness strictness, ReviewedRule? rule)

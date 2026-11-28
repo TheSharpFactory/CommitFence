@@ -46,4 +46,13 @@ internal sealed class ProjectFact
 
     /// <summary>Whether any PackageReference version is an exact [x] range.</summary>
     public bool PinnedVersions { get; init; }
+
+    /// <summary>Whether any target framework evaluates UseWPF to true.</summary>
+    public bool UseWPF { get; init; }
+
+    /// <summary>Whether any target framework evaluates UseWindowsForms to true.</summary>
+    public bool UseWindowsForms { get; init; }
+
+    /// <summary>Whether any target framework evaluates UseMaui to true.</summary>
+    public bool UseMaui { get; init; }
 }

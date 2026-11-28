@@ -1,4 +1,5 @@
 using CF.Core.Code;
+using CF.Languages.CSharp.Reader;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
@@ -23,6 +24,7 @@ internal static class ConstructorType
             CoverageSyntax(CSharpNames.ContainingTypeName, PropertyValueType.Text, "The name of that type, or empty.", NoValues),
             CoverageSyntax(CSharpNames.ContainingTypeWrittenAccess, PropertyValueType.Text, "The access keyword written on that type, or none.", WrittenAccesses),
             CoverageSyntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the constructor.", NoValues),
+            CoverageSyntax(DocumentationCompleteness.PropertyName, PropertyValueType.Boolean, "Whether the documentation comment is complete: an inheritdoc element, or a summary and a param for every parameter. False when there is no documentation comment.", NoValues),
             CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the constructor takes, attributes included, documentation comment not.", NoValues)
         };
 

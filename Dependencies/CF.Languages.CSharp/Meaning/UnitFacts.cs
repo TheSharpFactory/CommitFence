@@ -34,5 +34,5 @@ internal sealed class UnitFacts
     public IReadOnlyList<SwitchFact> Switches { get; init; } = Array.Empty<SwitchFact>();
 
     /// <summary>The warnings the compiler gave on the source files of this unit.</summary>
-    public IReadOnlyList<CompilerWarningFact> CompilerWarnings { get; init; } = Array.Empty<CompilerWarningFact>();
+    public IReadOnlyList<CompilerWarningFact> CompilerWarnings { get; set; } = Array.Empty<CompilerWarningFact>();
 }

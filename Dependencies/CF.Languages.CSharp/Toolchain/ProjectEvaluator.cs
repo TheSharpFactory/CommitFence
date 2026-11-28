@@ -85,6 +85,7 @@ internal sealed class ProjectEvaluator
             "-getItem:ProjectReference",
             "-getItem:IntermediateAssembly",
             "-getItem:PackageReference",
+            "-getItem:PackageVersion",
             "-getProperty:DefineConstants",
             "-getProperty:CustomAfterDirectoryBuildTargets",
             "-getProperty:Nullable",
@@ -96,7 +97,11 @@ internal sealed class ProjectEvaluator
             "-getProperty:ResourceLanguages",
             "-getProperty:OutputType",
             "-getProperty:IsTestProject",
-            "-getProperty:RestorePackagesWithLockFile"
+            "-getProperty:RestorePackagesWithLockFile",
+            "-getProperty:ManagePackageVersionsCentrally",
+            "-getProperty:UseWPF",
+            "-getProperty:UseWindowsForms",
+            "-getProperty:UseMaui"
         };
         var result = RunWithImplicitSymbols(project, treeFolder, arguments);
         var answer = ReadAnswer(result);
@@ -109,16 +114,21 @@ internal sealed class ProjectEvaluator
         if(answer.Properties != null)
             factBuilder.AddUnitProperties(answer.Properties);
 
-        ReadPackageReferences(result.Output, factBuilder);
+        var manageCentrally = answer.Properties != null
+            && answer.Properties.TryGetValue("ManagePackageVersionsCentrally", out var central)
+            && central != null
+            && string.Equals(central.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        ReadPackages(result.Output, manageCentrally, factBuilder);
         return new ProjectUnit(project, framework, compile, references, assembly, symbols, ReadProperty(answer, "CustomAfterDirectoryBuildTargets"));
     }
 
-    private static void ReadPackageReferences(string output, ProjectFactBuilder factBuilder)
+    private static void ReadPackages(string output, bool manageCentrally, ProjectFactBuilder factBuilder)
     {
         using var document = JsonDocument.Parse(output);
         if(!document.RootElement.TryGetProperty("Items", out var items) || items.ValueKind != JsonValueKind.Object)
             return;
 
+        var centralPins = manageCentrally ? ReadCentralPins(items) : null;
         if(!items.TryGetProperty("PackageReference", out var references) || references.ValueKind != JsonValueKind.Array)
             return;
 
@@ -131,8 +141,41 @@ internal sealed class ProjectEvaluator
             if(identity == null)
                 continue;
 
-            factBuilder.AddPackage(identity, ReadJsonString(item, "Version"), ReadJsonString(item, "VersionOverride"));
+            var version = ReadJsonString(item, "Version");
+            var versionOverride = ReadJsonString(item, "VersionOverride");
+            var trimmed = identity.Trim();
+            var centrallyPinned = centralPins != null
+                && string.IsNullOrWhiteSpace(versionOverride)
+                && centralPins.TryGetValue(trimmed, out var pinned)
+                && pinned;
+            factBuilder.AddPackage(identity, version, versionOverride, centrallyPinned);
         }
+    }
+
+    private static Dictionary<string, bool> ReadCentralPins(JsonElement items)
+    {
+        // NuGet package IDs are case-insensitive across PackageReference and PackageVersion.
+        var centralPins = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        if(!items.TryGetProperty("PackageVersion", out var versions) || versions.ValueKind != JsonValueKind.Array)
+            return centralPins;
+
+        foreach(var item in versions.EnumerateArray())
+        {
+            if(item.ValueKind != JsonValueKind.Object)
+                continue;
+
+            var identity = ReadJsonString(item, "Identity");
+            if(identity == null)
+                continue;
+
+            var trimmed = identity.Trim();
+            if(trimmed.Length == 0)
+                continue;
+
+            centralPins[trimmed] = ProjectFactBuilder.IsExactPin(ReadJsonString(item, "Version"));
+        }
+
+        return centralPins;
     }
 
     private static string? ReadJsonString(JsonElement element, string propertyName)

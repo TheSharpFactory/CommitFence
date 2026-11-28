@@ -1,4 +1,5 @@
 using CF.Core.Code;
+using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp.Meaning;
@@ -36,5 +37,17 @@ internal sealed class CSharpMeaningSource : IMeaningSource
         }
 
         return _applier.Apply(file, artifacts);
+    }
+
+    public string? FindMissingCoverage(CodeFile file, MeaningAnswers answers)
+    {
+        if(!ProjectFileReader.IsProjectFile(file.Path))
+            return null;
+
+        var facts = ProjectFacts.For(answers);
+        if(facts != null && facts.Find(file.Path) != null)
+            return null;
+
+        return $"no build evaluated {file.Path}";
     }
 }

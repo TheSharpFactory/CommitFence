@@ -52,8 +52,8 @@ public sealed class RulesTrialTests
     public static TheoryData<string, string, string> Unreadable { get; } = new TheoryData<string, string, string>
     {
         new TheoryDataRow<string, string, string>("{ \"rules\": [ { \"id\": \"A\"\n \"language\": \"csharp\" } ] }", "\"language\"", "not valid JSON") { TestDisplayName = "malformed JSON" },
-        new TheoryDataRow<string, string, string>("{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"colour\": \"red\"\n        }\n    ]\n}\n", "\"colour\"", "'colour' is not known in a rule") { TestDisplayName = "an unknown member of a rule" },
-        new TheoryDataRow<string, string, string>("{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"paths\": [ null ]\n        }\n    ]\n}\n", "null", "is null") { TestDisplayName = "a null in a list" }
+        new TheoryDataRow<string, string, string>(/*lang=json,strict*/ "{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"colour\": \"red\"\n        }\n    ]\n}\n", "\"colour\"", "'colour' is not known in a rule") { TestDisplayName = "an unknown member of a rule" },
+        new TheoryDataRow<string, string, string>(/*lang=json,strict*/ "{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"paths\": [ null ]\n        }\n    ]\n}\n", "null", "is null") { TestDisplayName = "a null in a list" }
     };
 
     private static void AssertPlace(string text, string marker, SettingsException exception)
@@ -68,7 +68,7 @@ public sealed class RulesTrialTests
     [Fact]
     public void CatalogDescribesTheRequestedArtifact()
     {
-        using(var fixture = new RulesFixture("{ \"rules\": [] }"))
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ "{ \"rules\": [] }"))
         {
             var result = fixture.Commands.Run("catalog", "csharp", "method");
 

@@ -26,8 +26,8 @@ internal sealed class AllowNote : TextBlock
     public AllowNote()
     {
         TextWrapping = TextWrapping.Wrap;
-        this.Bind(ThemeProperty, this.GetResourceObservable("type-meta"));
-        this.Bind(ForegroundProperty, this.GetResourceObservable("ink-2"));
+        Bind(ThemeProperty, this.GetResourceObservable("type-meta"));
+        Bind(ForegroundProperty, this.GetResourceObservable("ink-2"));
     }
 
     public StructureBreach? Breach

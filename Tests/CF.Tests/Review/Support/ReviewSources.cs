@@ -7,7 +7,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal static class ReviewSources
 {
-    public const string Team010 = """
+    public const string Team010 = /*lang=json,strict*/ """
         {
             "id": "TEAM010",
             "language": "csharp",
@@ -19,7 +19,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Team011 = """
+    public const string Team011 = /*lang=json,strict*/ """
         {
             "id": "TEAM011",
             "language": "csharp",
@@ -31,7 +31,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Team011Written = """
+    public const string Team011Written = /*lang=json,strict*/ """
         {
             "id": "TEAM011S",
             "language": "csharp",
@@ -43,7 +43,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Documented = """
+    public const string Documented = /*lang=json,strict*/ """
         {
             "id": "DOC1",
             "language": "csharp",
@@ -54,7 +54,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string NoRun = """
+    public const string NoRun = /*lang=json,strict*/ """
         {
             "id": "EXT010",
             "language": "csharp",

@@ -36,7 +36,10 @@ internal sealed class SettingsWriter
         if(settings.ConfiguredStrictness != null)
             parts.Add(_indent + "\"strictness\": " + WriteStrictness(settings.ConfiguredStrictness));
 
-        parts.Add(WriteRules(settings.Rules));
+        if(settings.Extends.Count > 0)
+            parts.Add(_indent + "\"extends\": " + JsonText.InlineArray(settings.Extends.Select(JsonText.Quote)));
+
+        parts.Add(WriteRules(settings.Entries));
         if(settings.Structure != StructureRules.None)
             parts.Add(_indent + "\"structure\": " + WriteStructure(settings.Structure));
 
@@ -56,13 +59,21 @@ internal sealed class SettingsWriter
         return JsonText.Quote(effect?.ToString().ToLowerInvariant() ?? "off");
     }
 
-    private string WriteRules(IReadOnlyList<RuleDefinition> rules)
+    private string WriteRules(IReadOnlyList<RuleEntry> entries)
     {
-        if(rules.Count == 0)
+        if(entries.Count == 0)
             return _indent + "\"rules\": []";
 
-        var items = rules.Select(WriteRule);
+        var items = entries.Select(WriteEntry);
         return _indent + "\"rules\": [" + _newline + string.Join("," + _newline, items) + _newline + _indent + "]";
+    }
+
+    private string WriteEntry(RuleEntry entry)
+    {
+        if(!entry.IsSwitch)
+            return WriteRule(entry.Rule!);
+
+        return _indent + _indent + "{ \"id\": " + JsonText.Quote(entry.Id) + ", \"enabled\": " + (entry.SwitchedOn ? "true" : "false") + " }";
     }
 
     private string WriteRule(RuleDefinition rule)

@@ -13,7 +13,8 @@ namespace CF.Tests.Rules.Support;
 /// </summary>
 /// <remarks>
 /// The schema says what the settings reader accepts. What only the reader can judge stays out of it: a rule id used
-/// twice, a key given twice, a direction that names a module the file does not define, a range whose lower end is above
+/// twice (also across a repository's own entries and its on/off entries), a shared file named twice in extends, a key
+/// given twice, a direction that names a module the file does not define, a range whose lower end is above
 /// its upper end, and a whole number written with a fraction or an exponent (1.0, 1e0), which the reader refuses and a
 /// schema cannot tell from 1. Texts that hold only a character on which the reader and an editor's regular expressions
 /// disagree about white space (U+0085, U+FEFF) are judged differently too. CommitFence itself is the last word.
@@ -43,6 +44,7 @@ internal static class SettingsSchemaGenerator
         var definitions = new JsonObject
         {
             ["rule"] = RuleDefinition(languageId, catalog),
+            ["ruleSwitch"] = RuleSwitchDefinition(),
             ["structure"] = StructureDefinition(),
             ["noNulls"] = NoNulls(),
             ["integerCondition"] = IntegerCondition(),
@@ -83,11 +85,17 @@ internal static class SettingsSchemaGenerator
                 ["description"] = "The lowest version of CommitFence the repository accepts: one to four numbers separated by dots, such as 1.0.0.6. An older program refuses to review. Saving a rule that needs a newer version raises it."
             },
             ["strictness"] = StrictnessSchema(),
+            ["extends"] = new JsonObject
+            {
+                ["type"] = "array",
+                ["description"] = "Shared rule files this repository takes its rules from, as paths relative to this file or absolute. Their rules come first, in this order, then the rules below. A rule below with the same id replaces the shared one; an entry below with only an id and enabled switches a shared rule on or off. A file that has it needs CommitFence 1.0.0.8 or newer.",
+                ["items"] = PatternText("The path of one shared rule file: a file with rules only.", _nonEmpty)
+            },
             ["rules"] = new JsonObject
             {
                 ["type"] = "array",
-                ["description"] = "The code rules, in the order they are shown.",
-                ["items"] = Reference("rule")
+                ["description"] = "The code rules, in the order they are shown: whole rules, and entries that switch a shared rule on or off.",
+                ["items"] = new JsonObject { ["oneOf"] = new JsonArray(Reference("rule"), Reference("ruleSwitch")) }
             },
             ["structure"] = Reference("structure", "The modules of the code and the directions allowed between them.")
         };
@@ -161,6 +169,22 @@ internal static class SettingsSchemaGenerator
             ["properties"] = properties,
             ["oneOf"] = new JsonArray(RequiredKey("require"), RequiredKey("forbid")),
             ["allOf"] = AllTypes(languageId, types)
+        };
+    }
+
+    private static JsonObject RuleSwitchDefinition()
+    {
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "Switches a rule of a shared file on or off: the id of that rule and enabled, and nothing else.",
+            ["additionalProperties"] = false,
+            ["required"] = Texts(["id", "enabled"]),
+            ["properties"] = new JsonObject
+            {
+                ["id"] = PatternText("The identifier of the shared rule.", _nonEmpty),
+                ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "True to run the shared rule, false to switch it off for this repository." }
+            }
         };
     }
 

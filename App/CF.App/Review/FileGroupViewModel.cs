@@ -65,7 +65,7 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
     {
         get
         {
-            return BlockCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return BlockCount.ToString(CultureInfo.InvariantCulture);
         }
     }
 
@@ -73,7 +73,7 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
     {
         get
         {
-            return WarnCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return WarnCount.ToString(CultureInfo.InvariantCulture);
         }
     }
 

@@ -1,4 +1,6 @@
 using System.Reflection.Metadata;
+using System.Xml;
+using System.Xml.Linq;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -7,15 +9,80 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Languages.CSharp.Reader;
 
-/// <summary>Finds exemptions in C# syntax, including compiler suppressions.</summary>
+/// <summary>Finds exemptions in C# syntax, compiler suppressions, and XML project or solution comments.</summary>
 internal static class CSharpExemptions
 {
     private static readonly Lazy<IReadOnlyList<MetadataReference>> _references = new Lazy<IReadOnlyList<MetadataReference>>(CoreLibrary);
+
+    /// <summary>Reads exemptions from a C# source file, XML project/solution file, or legacy solution file.</summary>
+    public static IReadOnlyList<SourceExemption> Read(CodeFile file)
+    {
+        if(ProjectFileReader.IsXmlFile(file.Path))
+            return ReadXml(file.Content);
+
+        if(ProjectFileReader.IsSlnFile(file.Path))
+            return Array.Empty<SourceExemption>();
+
+        return Read(file.Content);
+    }
+
+    /// <summary>Reads exemptions from C# source text.</summary>
     public static IReadOnlyList<SourceExemption> Read(string content)
     {
         var result = new List<SourceExemption>();
         ReadSyntax(content, 0, result);
         return result.OrderBy(exemption => exemption.Line).ThenBy(exemption => exemption.Column).ToList();
+    }
+
+    private static IReadOnlyList<SourceExemption> ReadXml(string content)
+    {
+        XDocument document;
+        try
+        {
+            document = XDocument.Parse(content, LoadOptions.SetLineInfo | LoadOptions.PreserveWhitespace);
+        }
+        catch(XmlException)
+        {
+            return Array.Empty<SourceExemption>();
+        }
+
+        var lines = SourceText.From(content).Lines;
+        var result = new List<SourceExemption>();
+        foreach(var node in document.DescendantNodes())
+        {
+            if(node is not XComment comment)
+                continue;
+
+            AddXmlAllow(result, comment, lines);
+        }
+
+        return result.OrderBy(exemption => exemption.Line).ThenBy(exemption => exemption.Column).ToList();
+    }
+
+    private static void AddXmlAllow(List<SourceExemption> result, XComment comment, TextLineCollection lines)
+    {
+        if(comment.Value.Contains('\n', StringComparison.Ordinal) || comment.Value.Contains('\r', StringComparison.Ordinal))
+            return;
+
+        if(comment is not IXmlLineInfo info || !info.HasLineInfo())
+            return;
+
+        var lineNumber = info.LineNumber;
+        if(lineNumber < 1 || lineNumber > lines.Count)
+            return;
+
+        var column = Math.Max(1, info.LinePosition - 4);
+        var lineText = lines[lineNumber - 1].ToString().AsSpan();
+        var startIndex = column - 1;
+        if(startIndex + 4 > lineText.Length || !lineText.Slice(startIndex, 4).SequenceEqual("<!--".AsSpan()))
+            return;
+
+        var endIndex = startIndex + 4 + comment.Value.Length + 3;
+        var only = lineText.Slice(0, startIndex).Trim().IsEmpty
+            && (endIndex >= lineText.Length || lineText.Slice(endIndex).Trim().IsEmpty);
+        var exemption = AllowComment.Read(comment.Value, lineNumber, column, only);
+        if(exemption != null)
+            result.Add(exemption);
     }
 
     private static void ReadSyntax(string content, int lineOffset, List<SourceExemption> result)

@@ -54,7 +54,7 @@ public sealed class RulesEditingTests
 
         """;
 
-    private const string _untidySettings = "{\"structure\":{\"directions\":{\"forbid\":[\"alpha -> beta\"],\"allow\":[\"beta -> alpha\"]},\"modules\":{\"alpha\":[\"namespace:Alpha\"],\"beta\":[\"namespace:Beta\",\"folder:src/beta/**\"]}},\r\n\"rules\":[{\"for\":\"if-statement\",\"id\":\"TEAM010\",\"language\":\"csharp\",\"severity\":\"block\",\"title\":\"No braces\",\"where\":{\"statementsInBody\":1},\"require\":{\"braces\":false}},\r\n{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Tidy > ünïcode\",\"where\":{\"isOverride\":false},\"require\":{\"writtenAccess\":[\"public\",\"private\"]},\"paths\":[\"src/**\"],\"why\":\"because\"}],\r\n\"requires\":\"1.0.0.0\"}\r\n";
+    private const string _untidySettings = /*lang=json,strict*/ "{\"structure\":{\"directions\":{\"forbid\":[\"alpha -> beta\"],\"allow\":[\"beta -> alpha\"]},\"modules\":{\"alpha\":[\"namespace:Alpha\"],\"beta\":[\"namespace:Beta\",\"folder:src/beta/**\"]}},\r\n\"rules\":[{\"for\":\"if-statement\",\"id\":\"TEAM010\",\"language\":\"csharp\",\"severity\":\"block\",\"title\":\"No braces\",\"where\":{\"statementsInBody\":1},\"require\":{\"braces\":false}},\r\n{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Tidy > ünïcode\",\"where\":{\"isOverride\":false},\"require\":{\"writtenAccess\":[\"public\",\"private\"]},\"paths\":[\"src/**\"],\"why\":\"because\"}],\r\n\"requires\":\"1.0.0.0\"}\r\n";
 
     public static TheoryData<string, string> InvalidEdits { get; } = new TheoryData<string, string>
     {

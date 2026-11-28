@@ -2,6 +2,7 @@ using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Setup;
 using CF.Languages.CSharp.Catalog;
+using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.EditorConfig;
 using CF.Languages.CSharp.Fixer;
 using CF.Languages.CSharp.Meaning;
@@ -64,7 +65,7 @@ public sealed class CSharpLanguage : ILanguage
     public IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> FileEndings { get; } = [".cs"];
+    public IReadOnlyList<string> FileEndings { get; } = [".cs", ".csproj", ".slnx", ".sln"];
 
     /// <inheritdoc />
     public string? FullReviewNote
@@ -75,12 +76,41 @@ public sealed class CSharpLanguage : ILanguage
     /// <inheritdoc />
     public IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
     {
-        return CSharpExemptions.Read(file.Content);
+        return CSharpExemptions.Read(file);
     }
 
     /// <inheritdoc />
     public bool OwnsFile(string path)
     {
-        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+            || ProjectFileReader.IsProjectFile(path)
+            || ProjectFileReader.IsSolutionFile(path);
+    }
+
+    /// <inheritdoc />
+    public bool CanHoldArtifact(string path, string artifactType)
+    {
+        if(ProjectFileReader.IsProjectFile(path))
+            return string.CompareOrdinal(artifactType, ProjectType.Name) == 0;
+
+        if(ProjectFileReader.IsSolutionFile(path))
+            return string.CompareOrdinal(artifactType, SolutionType.Name) == 0;
+
+        if(path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            return IsCodeArtifact(artifactType);
+
+        return false;
+    }
+
+    private static bool IsCodeArtifact(string artifactType)
+    {
+        return string.CompareOrdinal(artifactType, ProjectType.Name) != 0
+            && string.CompareOrdinal(artifactType, SolutionType.Name) != 0;
+    }
+
+    /// <inheritdoc />
+    public bool ReadsOnlyWithApplicableRules(string path)
+    {
+        return ProjectFileReader.IsProjectFile(path) || ProjectFileReader.IsSolutionFile(path);
     }
 }

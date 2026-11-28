@@ -139,7 +139,7 @@ public sealed class FileRulesTests
     public void ListMapsTheMainSettingAndEachException()
     {
         using var sdk = new FakeSdk();
-        using var fixture = new RulesFixture("""{"strictness":"strict","rules":[]}""", sdk.Runner(true));
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"strictness":"strict","rules":[]}""", sdk.Runner(true));
         ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
 
         var result = fixture.Commands.Run("rules", "list");

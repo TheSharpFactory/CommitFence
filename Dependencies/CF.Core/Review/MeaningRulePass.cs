@@ -1,6 +1,7 @@
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
+using CF.Core.Structure;
 
 namespace CF.Core.Review;
 
@@ -8,8 +9,8 @@ namespace CF.Core.Review;
 /// Applies the rules that need meaning, once the build has answered.
 /// </summary>
 /// <remarks>
-/// When a language has no complete answers, each of its rules that needs meaning is reported as not run, which makes
-/// the review incomplete: never silently clean.
+/// When a language has no complete answers, each of its rules that needs meaning and can apply to a reviewed file is
+/// reported as not run, which makes the review incomplete: never silently clean.
 /// </remarks>
 internal static class MeaningRulePass
 {
@@ -34,23 +35,77 @@ internal static class MeaningRulePass
 
     private static List<RuleDefinition> FindRules(IReadOnlyList<RuleDefinition> rules, ILanguage language)
     {
-        return rules.Where(rule => rule.Language == language.Id && MeaningNeeds.Has(rule, language)).ToList();
+        var found = new List<RuleDefinition>();
+        foreach(var rule in rules)
+        {
+            if(string.CompareOrdinal(rule.Language, language.Id) == 0 && MeaningNeeds.Has(rule, language))
+                found.Add(rule);
+        }
+
+        return found;
     }
 
     private static void RunLanguage(ILanguage language, List<RuleDefinition> rules, IReadOnlyList<ReadSource> sources, IReadOnlyList<LanguageAnswers> answers, ReviewRun run)
     {
-        var found = answers.FirstOrDefault(candidate => candidate.Language == language)?.Answers;
+        var languageSources = new List<ReadSource>();
+        foreach(var candidate in sources)
+        {
+            if(candidate.Language == language)
+                languageSources.Add(candidate);
+        }
+
+        if(languageSources.Count == 0)
+            return;
+
+        var applicableRules = new List<RuleDefinition>();
+        foreach(var rule in rules)
+        {
+            if(HasApplicableSource(language, rule, languageSources))
+                applicableRules.Add(rule);
+        }
+
+        if(applicableRules.Count == 0)
+            return;
+
+        var found = FindAnswers(answers, language);
         var problem = FindProblem(language, found);
         if(problem != null)
         {
-            foreach(var rule in rules)
+            foreach(var rule in applicableRules)
                 run.AddNotRun(rule.Id, problem);
 
             return;
         }
 
-        foreach(var source in sources.Where(candidate => candidate.Language == language))
-            ApplyRules(language, rules, source, found!, run);
+        foreach(var source in languageSources)
+            ApplyRules(language, applicableRules, source, found!, run);
+    }
+
+    private static MeaningAnswers? FindAnswers(IReadOnlyList<LanguageAnswers> answers, ILanguage language)
+    {
+        foreach(var candidate in answers)
+        {
+            if(candidate.Language == language)
+                return candidate.Answers;
+        }
+
+        return null;
+    }
+
+    private static bool HasApplicableSource(ILanguage language, RuleDefinition rule, List<ReadSource> sources)
+    {
+        foreach(var source in sources)
+        {
+            if(AppliesToFile(language, rule, source.File.Path))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool AppliesToFile(ILanguage language, RuleDefinition rule, string path)
+    {
+        return language.CanHoldArtifact(path, rule.ArtifactType) && PathFilter.Matches(rule.Paths, path);
     }
 
     private static string? FindProblem(ILanguage language, MeaningAnswers? answers)
@@ -69,11 +124,30 @@ internal static class MeaningRulePass
 
     private static void ApplyRules(ILanguage language, List<RuleDefinition> rules, ReadSource source, MeaningAnswers answers, ReviewRun run)
     {
+        var rulesForFile = new List<RuleDefinition>();
+        foreach(var rule in rules)
+        {
+            if(AppliesToFile(language, rule, source.File.Path))
+                rulesForFile.Add(rule);
+        }
+
+        if(rulesForFile.Count == 0)
+            return;
+
+        var missingCoverage = language.Meaning!.FindMissingCoverage(source.File, answers);
+        if(missingCoverage != null)
+        {
+            foreach(var rule in rulesForFile)
+                run.AddNotRun(rule.Id, missingCoverage);
+
+            return;
+        }
+
         var findings = new List<Finding>();
         foreach(var way in source.Ways)
         {
-            var artifacts = language.Meaning!.Apply(source.File, way.Artifacts, answers);
-            foreach(var rule in rules)
+            var artifacts = language.Meaning.Apply(source.File, way.Artifacts, answers);
+            foreach(var rule in rulesForFile)
                 findings.AddRange(RuleEvaluator.Evaluate(rule, artifacts));
         }
 

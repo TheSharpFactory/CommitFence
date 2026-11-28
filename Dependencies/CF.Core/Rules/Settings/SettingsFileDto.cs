@@ -18,6 +18,9 @@ internal sealed class SettingsFileDto
     [JsonPropertyName("strictness")]
     public JsonElement Strictness { get; set; }
 
+    [JsonPropertyName("extends")]
+    public List<string>? Extends { get; set; }
+
     [JsonPropertyName("rules")]
     public List<RuleDto>? Rules { get; set; }
 

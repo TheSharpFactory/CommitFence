@@ -17,11 +17,19 @@ internal sealed class CSharpCodeReader : ICodeReader
 
     public IReadOnlyList<Artifact> Read(CodeFile file)
     {
+        var nonCode = TryReadNonCode(file);
+        if(nonCode != null)
+            return nonCode;
+
         return ReadWith(file, _plainOptions);
     }
 
     public IReadOnlyList<Artifact> ReadPiece(CodeFile file)
     {
+        var nonCode = TryReadNonCode(file);
+        if(nonCode != null)
+            return nonCode;
+
         var whole = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
         if(!HasSyntaxErrors(whole))
             return WalkArtifacts(file, whole);
@@ -35,15 +43,33 @@ internal sealed class CSharpCodeReader : ICodeReader
 
     public IReadOnlyList<Artifact> Read(CodeFile file, IReadOnlyList<string> definedSymbols)
     {
+        var nonCode = TryReadNonCode(file);
+        if(nonCode != null)
+            return nonCode;
+
         return ReadWith(file, _plainOptions.WithPreprocessorSymbols(definedSymbols));
     }
 
     public bool HasConditionalSections(CodeFile file)
     {
+        if(ProjectFileReader.IsProjectFile(file.Path) || ProjectFileReader.IsSolutionFile(file.Path))
+            return false;
+
         var tree = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
         var directives = tree.GetRoot().DescendantTrivia(descendIntoTrivia: true).Where(trivia => trivia.IsDirective).Select(trivia => trivia.GetStructure());
 
         return directives.OfType<BranchingDirectiveTriviaSyntax>().Any(directive => !directive.BranchTaken);
+    }
+
+    private static IReadOnlyList<Artifact>? TryReadNonCode(CodeFile file)
+    {
+        if(ProjectFileReader.IsProjectFile(file.Path))
+            return ProjectFileReader.ReadProject(file);
+
+        if(ProjectFileReader.IsSolutionFile(file.Path))
+            return ProjectFileReader.ReadSolution(file);
+
+        return null;
     }
 
     private static IReadOnlyList<Artifact> ReadWith(CodeFile file, CSharpParseOptions options)

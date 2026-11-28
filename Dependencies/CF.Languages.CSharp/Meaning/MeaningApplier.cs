@@ -1,5 +1,6 @@
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
+using CF.Languages.CSharp.Catalog.Types;
 
 namespace CF.Languages.CSharp.Meaning;
 
@@ -9,9 +10,11 @@ namespace CF.Languages.CSharp.Meaning;
 /// </summary>
 /// <remarks>
 /// A class or a method that no part of the build compiled (code switched off by a symbol of another framework, or a
-/// file that no project compiles) is left out: nothing true can be said of it.
+/// file that no project compiles) is left out: nothing true can be said of it. So are a switch, a null comparison, a this
+/// access and a const field that no part compiled. When the builds of one file disagree about a switch, a null
+/// comparison or a this access, there is one artifact for each answer, so that a rule judges each build.
 /// </remarks>
-internal sealed class MeaningApplier
+internal sealed partial class MeaningApplier
 {
     private readonly MeaningIndex _index;
 
@@ -27,25 +30,44 @@ internal sealed class MeaningApplier
         foreach(var artifact in artifacts)
         {
             var enriched = Enrich(file, artifact, replaced);
-            if(enriched == null)
+            if(enriched.Count == 0)
                 continue;
 
-            replaced[artifact] = enriched;
-            result.Add(enriched);
+            replaced[artifact] = enriched[0];
+            result.AddRange(enriched);
         }
 
         result.AddRange(CreateUsages(file));
+        result.AddRange(CreateCompilerWarnings(file));
         return result;
     }
 
-    private Artifact? Enrich(CodeFile file, Artifact artifact, Dictionary<Artifact, Artifact> replaced)
+    /// <summary>The artifact with its meaning properties: one for each answer the builds gave, or none when no build compiled it.</summary>
+    private List<Artifact> Enrich(CodeFile file, Artifact artifact, Dictionary<Artifact, Artifact> replaced)
     {
-        var extra = FindMeaningProperties(file, artifact);
-        if(extra == null)
-            return null;
-
         var parent = artifact.Parent != null && replaced.TryGetValue(artifact.Parent, out var newParent) ? newParent : artifact.Parent;
-        return new Artifact(artifact.Type, artifact.Language, artifact.File, artifact.Span, parent, artifact.Properties.Concat(extra).ToList(), artifact.Reach);
+        var enriched = new List<Artifact>();
+        foreach(var extra in FindMeaningAnswers(file, artifact))
+            enriched.Add(new Artifact(artifact.Type, artifact.Language, artifact.File, artifact.Span, parent, artifact.Properties.Concat(extra).ToList(), artifact.Reach));
+
+        return enriched;
+    }
+
+    /// <summary>The meaning properties of the artifact for each distinct answer of the builds, in a fixed order.</summary>
+    private List<List<Property>> FindMeaningAnswers(CodeFile file, Artifact artifact)
+    {
+        if(artifact.Type == SwitchStatementType.Name)
+            return FindSwitchAnswers(file, artifact);
+
+        if(artifact.Type == ConstructType.Name)
+            return FindConstructAnswers(file, artifact);
+
+        var answers = new List<List<Property>>();
+        var only = FindMeaningProperties(file, artifact);
+        if(only != null)
+            answers.Add(only);
+
+        return answers;
     }
 
     private List<Property>? FindMeaningProperties(CodeFile file, Artifact artifact)
@@ -55,6 +77,12 @@ internal sealed class MeaningApplier
 
         if(artifact.Type == CSharpNames.Method)
             return FindMethodProperties(file, artifact);
+
+        if(artifact.Type == ProjectType.Name)
+            return FindProjectProperties(file);
+
+        if(artifact.Type == FieldType.Field)
+            return FindFieldProperties(file, artifact);
 
         return new List<Property>();
     }
@@ -93,13 +121,27 @@ internal sealed class MeaningApplier
         return usages;
     }
 
+    private List<List<Property>> FindSwitchAnswers(CodeFile file, Artifact artifact)
+    {
+        var answers = new List<List<Property>>();
+        foreach(var kind in _index.FindSwitchKinds(file.Path, artifact.Span))
+            answers.Add(new List<Property> { Text(SwitchStatementType.GoverningKind, kind) });
+
+        return answers;
+    }
+
     private static Artifact CreateUsage(CodeFile file, MeaningUse use, SourcePoint place)
     {
+        var detail = UseDetails.Find(place);
         var properties = new List<Property>
         {
             Text(CSharpNames.Target, use.Used),
             Text(CSharpNames.TargetType, use.UsedType),
-            Text(CSharpNames.TargetAssembly, use.UsedAssembly)
+            Text(CSharpNames.TargetAssembly, use.UsedAssembly),
+            Text(UsageType.WrittenName, WrittenUseNames.Find(place)),
+            Flag(UsageType.IsCall, detail.IsCall),
+            Text(UsageType.TypeArguments, detail.TypeArguments),
+            Text(UsageType.PassedParameterTypes, detail.PassedParameterTypes)
         };
 
         return new Artifact(CSharpNames.Usage, file.Language, file.Path, new SourceSpan(place.Line, place.Column, place.Line, place.Column), null, properties);
@@ -108,5 +150,10 @@ internal sealed class MeaningApplier
     private static Property Text(string name, string value)
     {
         return new Property(name, PropertyKind.Meaning, PropertyValue.FromText(value));
+    }
+
+    private static Property Flag(string name, bool value)
+    {
+        return new Property(name, PropertyKind.Meaning, PropertyValue.FromBoolean(value));
     }
 }

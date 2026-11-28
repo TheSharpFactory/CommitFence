@@ -44,7 +44,10 @@ public sealed class ReviewScreenTests
     public async Task PushPreviewUsesHookScope(string situation)
     {
         var git = new FakeGit { HeadCommit = Samples.Commit('a') };
-        git.Remotes.Add("origin");
+        var hasRemote = situation != "no remote";
+        if(hasRemote)
+            git.Remotes.Add("origin");
+
         git.RemoteAddresses["origin"] = "https://example.com/r.git";
         var remoteObject = new string('0', 40);
         var branch = "main";
@@ -59,10 +62,10 @@ public sealed class ReviewScreenTests
             git.Branch = "feature";
             branch = "feature";
         }
-        else if(situation == "no remote")
-            git.Remotes.Clear();
         else
-            git.Branch = null;
+        {
+            git.Branch = hasRemote ? null : branch;
+        }
 
         var finder = new PushScopeFinder(git);
         var review = new FakeReviewService

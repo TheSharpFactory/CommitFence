@@ -207,7 +207,7 @@ public sealed class ExemptionsScreenTests
         Assert.True(rows[4].IsFocused);
         host.Press(PhysicalKey.ArrowUp);
         Assert.True(rows[3].IsFocused);
-        host.Press(PhysicalKey.Tab, Avalonia.Input.RawInputModifiers.Shift);
+        host.Press(PhysicalKey.Tab, RawInputModifiers.Shift);
         Assert.True(toggle.IsFocused);
 
         shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), [
@@ -313,7 +313,7 @@ public sealed class ExemptionsScreenTests
         Assert.True(conditions[^1].PropertyPicker.IsOpen);
         Assert.True(page.IsDirty);
         Assert.Equal(before, File.ReadAllText(settings));
-        Assert.NotNull(host.Find<Button>(button => button.IsEffectivelyVisible && button.GetValue(Avalonia.Automation.AutomationProperties.NameProperty) == "Back to Exemptions"));
+        Assert.NotNull(host.Find<Button>(button => button.IsEffectivelyVisible && button.GetValue(AutomationProperties.NameProperty) == "Back to Exemptions"));
 
         // "Back to Exemptions" returns with the rule still chosen
         page.BackToOriginCommand.Execute(null);

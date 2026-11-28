@@ -63,8 +63,121 @@ internal static class TryExamples
         }
         """;
 
+    private const string _construct = """
+        public string FormatCustomer(Invoice invoice)
+        {
+            var name = invoice?.Customer ?? "Cash";
+            List<string> tags = new();
+            return tags.FirstOrDefault(tag => tag.Length > 0) ?? name;
+        }
+        """;
+
+    private const string _loop = """
+        public void ProcessBatch(Invoice[] invoices)
+        {
+            for(var i = 0; i < invoices.Length; i++)
+            {
+                foreach(var line in invoices[i].Lines)
+                    Record(line);
+
+                for(var j = 1; j < 4; j++)
+                {
+                    Step(i, j);
+                }
+            }
+        }
+        """;
+
+    private const string _field = """
+        internal class InvoiceBatch
+        {
+            /// <summary>Maximum number of invoices in one batch.</summary>
+            public static readonly int MaxSize = 100;
+            private const int _retryLimit = 3;
+            private int _count, _skipped;
+        }
+        """;
+
+    private const string _statement = """
+        public static class InvoiceTotals
+        {
+            public static int Sum(int[] amounts)
+            {
+                var total = 0;
+                if(amounts.Length == 0)
+                    return 0;
+                foreach(var amount in amounts)
+                {
+                    total = total + amount;
+                }
+
+                return total;
+            }
+        }
+        """;
+
+    private const string _property = """
+        internal class InvoiceBatch
+        {
+            /// <summary>The batch's number.</summary>
+            public int Number { get; private set; }
+            internal string Customer { get; set; }
+            public bool IsClosed { get; init; }
+        }
+        """;
+
+    private const string _constructor = """
+        public class InvoiceBatch
+        {
+            static InvoiceBatch()
+            {
+            }
+
+            /// <summary>Creates an empty batch.</summary>
+            public InvoiceBatch()
+            {
+            }
+
+            internal InvoiceBatch(string name, int limit)
+            {
+                Name = name;
+                Limit = limit;
+            }
+        }
+        """;
+
+    private const string _switchStatement = """
+        internal class InvoiceStatus
+        {
+            public string DescribeCode(int code)
+            {
+                switch(code)
+                {
+                    case 0:
+                        return "Draft";
+                    case 1:
+                        return "Sent";
+                    default:
+                        return "Unknown";
+                }
+            }
+
+            public int TaxRate(bool exempt)
+            {
+                switch(exempt)
+                {
+                    case true:
+                        return 0;
+                    default:
+                        return 20;
+                }
+            }
+        }
+        """;
+
     /// <summary>
-    /// The example for an artifact named in words ("if statement", "method", "class"), or null when there is none.
+    /// The example for an artifact named in words ("if statement", "method", "class", "construct", "loop", "field",
+    /// "constructor", "switch statement", "statement", "property"), or null when there is none.
     /// </summary>
     public static string? For(string artifactWords)
     {
@@ -73,6 +186,13 @@ internal static class TryExamples
             "if statement" => _ifStatement,
             "method" => _method,
             "class" => _class,
+            "construct" => _construct,
+            "loop" => _loop,
+            "field" => _field,
+            "constructor" => _constructor,
+            "switch statement" => _switchStatement,
+            "statement" => _statement,
+            "property" => _property,
             _ => null
         };
     }

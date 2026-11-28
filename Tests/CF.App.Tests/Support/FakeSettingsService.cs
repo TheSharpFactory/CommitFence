@@ -97,7 +97,7 @@ internal sealed class FakeLanguageService : ILanguageService
 /// <summary>
 /// What the app keeps about itself on this machine, in memory.
 /// </summary>
-internal sealed class MemoryMachineSettings : CF.Core.Ports.IMachineSettings
+internal sealed class MemoryMachineSettings : Core.Ports.IMachineSettings
 {
     public string DataFolder { get; set; } = Samples.DataFolder;
 

@@ -65,7 +65,12 @@ internal sealed class UseTarget
             return null;
 
         if(method.MethodKind == MethodKind.Constructor)
+        {
+            if(method.ContainingType.SpecialType == SpecialType.System_Int32)
+                return null;
+
             return FromType(method.ContainingType);
+        }
 
         return FromMember(method);
     }

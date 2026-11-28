@@ -1,5 +1,6 @@
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
+using CF.Languages.CSharp.Catalog.Types;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Languages.CSharp.Reader;
@@ -21,8 +22,20 @@ internal static class IfStatementProperties
             .Syntax(CSharpNames.Braces, body is BlockSyntax)
             .Syntax(CSharpNames.IsElseIf, node.Parent is ElseClauseSyntax)
             .Syntax(CSharpNames.HasElse, node.Else != null)
+            .Syntax(IfStatementType.ElseBody, ElseBodyOf(node.Else))
             .Syntax(CSharpNames.Lines, lines.LineCount(node))
             .ToList();
+    }
+
+    private static string ElseBodyOf(ElseClauseSyntax? elseClause)
+    {
+        if(elseClause == null)
+            return CSharpNames.None;
+
+        if(elseClause.Statement is IfStatementSyntax)
+            return "if";
+
+        return elseClause.Statement is BlockSyntax ? "block" : "statement";
     }
 
     private static IReadOnlyList<StatementSyntax> StatementsOf(StatementSyntax body)

@@ -26,7 +26,7 @@ public sealed class RuleConditionsTests
     [InlineData("--where", "parameterCount<=5", "parameterCount<=6", "move one to require.")]
     public void RefusesTwoConditionsOnOnePropertyThatARangeDoesNotHold(string clause, string first, string second, string ending)
     {
-        using var fixture = new RulesFixture("""{"rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
         var before = fixture.SettingsBytes();
 
         var result = fixture.Commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count", clause, first, clause, second);
@@ -106,7 +106,7 @@ public sealed class RuleConditionsTests
     [Fact]
     public void WritesBothBoundsAsOnePropertyAndReadsThemAfterAnEdit()
     {
-        using var fixture = new RulesFixture("""{"rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
         var commands = fixture.Commands;
 
         var added = commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count",
@@ -143,7 +143,7 @@ public sealed class RuleConditionsTests
         Assert.Equal(expected, artifact.FindProperty(property)?.Value.ToString());
         if(type == "file")
         {
-            var rule = Assert.Single(RulesFixture.Parse("""{"rules":[{"id":"F","language":"csharp","for":"file","severity":"warn","title":"File rule","forbid":true}]}""").Rules);
+            var rule = Assert.Single(RulesFixture.Parse(/*lang=json,strict*/ """{"rules":[{"id":"F","language":"csharp","for":"file","severity":"warn","title":"File rule","forbid":true}]}""").Rules);
             var finding = Assert.Single(RuleEvaluator.Evaluate(rule, artifacts));
             Assert.Equal(1, finding.Line);
             Assert.Single(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [LineRange.ForLines(3, 3)])));

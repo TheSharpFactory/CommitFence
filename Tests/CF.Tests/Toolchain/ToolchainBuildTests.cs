@@ -241,7 +241,7 @@ public sealed class ToolchainBuildTests
         var sorted = string.Join('\n', factLines.Order(StringComparer.Ordinal));
         var checksum = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sorted))).ToLowerInvariant();
 
-        return string.Join("|", "END", "1", "Library", "1", factLines.Length.ToString(CultureInfo.InvariantCulture), checksum);
+        return string.Join("|", "END", CF.Meaning.ClosingEntry.FormatVersion, "Library", "1", factLines.Length.ToString(CultureInfo.InvariantCulture), checksum);
     }
 
     [Fact]

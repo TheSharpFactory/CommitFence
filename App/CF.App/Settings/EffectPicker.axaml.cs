@@ -95,7 +95,7 @@ internal sealed partial class EffectPicker : UserControl
     }
 }
 
-internal sealed class EffectPickerOption(Severity? effect, string description, CF.App.Parts.EffectKind selected)
+internal sealed class EffectPickerOption(Severity? effect, string description, Parts.EffectKind selected)
 {
     public StrictnessCellViewModel Cell { get; } = new StrictnessCellViewModel(effect, false);
 

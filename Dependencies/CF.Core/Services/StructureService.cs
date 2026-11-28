@@ -167,12 +167,12 @@ public sealed class StructureService : IStructureService
         var path = SettingsFileName.PathIn(folder);
         using var held = SettingsSaver.TakeLock(_settingsLock, path);
         var text = _file.ReadText(path);
-        var settings = _file.Parse(text);
+        var settings = _file.ParseAt(path, text);
         var structure = settings.Structure;
         var modules = structure.Modules.ToList();
         var directions = edit(modules, structure.Directions);
         var updated = new StructureRules(modules, directions, structure.References, structure.Layout);
-        var after = _saver.SaveStructure(path, text, new RuleSettings(settings.Requires, settings.Rules, updated, settings.ConfiguredStrictness, settings.Schema));
+        var after = _saver.SaveStructure(path, text, settings.WithStructure(updated));
         return new StructureChange(path, text, after, message);
     }
 

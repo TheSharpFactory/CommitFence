@@ -80,6 +80,10 @@ public static class RuleEvaluator
             artifact.Span.StartColumn,
             message,
             rule.Why,
-            artifact.Reach);
+            artifact.Reach)
+        {
+            CoveredRuleId = artifact.CoveredRuleId,
+            CoveredMessage = artifact.CoveredMessage
+        };
     }
 }

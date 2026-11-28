@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Meaning;
 
@@ -11,8 +11,11 @@ namespace CF.Meaning;
 /// <remarks>
 /// A fact is U, file, the member that uses, its namespace, what is used (the member, or the type itself), the type that
 /// holds it, that type's namespace and assembly and the file that declares it (empty when it comes from a library), and
-/// the places, as line:column separated by commas. The same use in the same member is one fact with all its places. A
-/// name in a using directive is not a use. A use in a field's initializer belongs to the variable it initializes.
+/// the places, as line:column separated by commas. The last four fields are lists in the order of the places, each
+/// leaving out its trailing empty entries: the written names, a 1 for each place that is a call (an invocation or an
+/// object creation), the type arguments of the constructed type or generic method of each call, and the parameter types
+/// that receive an argument at each call. The same use in the same member is one fact with all its places. A name in a using
+/// directive is not a use. A use in a field's initializer belongs to the variable it initializes.
 /// </remarks>
 internal sealed class UseFactWriter
 {
@@ -30,13 +33,21 @@ internal sealed class UseFactWriter
         _cancellation = cancellation;
     }
 
+    /// <summary>Records the target and spelling of a simple name.</summary>
     public void Add(SimpleNameSyntax name)
     {
         if(name.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null)
             return;
 
         var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
-        AddTarget(TargetOf(symbol), name, name.SpanStart);
+        AddTarget(TargetOf(symbol), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
+    }
+
+    /// <summary>Records an explicitly written unsigned 32-bit type, including declarations without operations.</summary>
+    public void Add(PredefinedTypeSyntax type)
+    {
+        if(type.Keyword.IsKind(SyntaxKind.UIntKeyword))
+            AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32)), type, type.SpanStart, UsePlace.Reference);
     }
 
     /// <summary>
@@ -45,10 +56,18 @@ internal sealed class UseFactWriter
     /// <remarks>
     /// A type counts with the types it is made of (type arguments, array elements, tuple elements); a method counts
     /// with its type arguments, inferred ones included; a local variable counts as its type; a lambda counts as the
-    /// types of its parameters and of what it returns. The types of the language itself (int, string, object and the
-    /// like) are left out.
+    /// types of its parameters and of what it returns. Inferred built-in types are left out except for DateTime and UInt32.
     /// </remarks>
     public void AddSymbol(ISymbol? symbol, SyntaxNode scope, int position)
+    {
+        AddSymbol(symbol, scope, position, UsePlace.Reference);
+    }
+
+    /// <summary>
+    /// A use that the compiler resolved, with what is known of the occurrence: the symbol itself is called when the place
+    /// says so, the types it is made of are only referred to.
+    /// </summary>
+    public void AddSymbol(ISymbol? symbol, SyntaxNode scope, int position, UsePlace place)
     {
         switch(symbol)
         {
@@ -61,23 +80,27 @@ internal sealed class UseFactWriter
                 AddType(local.Type, scope, position, 0);
                 return;
             case IMethodSymbol method:
-                AddMethod(method, scope, position);
+                AddMethod(method, scope, position, place);
                 return;
             default:
-                AddTarget(TargetOf(symbol), scope, position);
+                AddTarget(TargetOf(symbol), scope, position, place);
                 AddTypeArguments(symbol.ContainingType, scope, position, 0);
                 return;
         }
     }
 
+    /// <summary>Writes a fact for every target used in each member.</summary>
     public IEnumerable<string> ToFacts()
     {
-        return _uses.Select(use => use.Key + "|" + use.Value.ToText());
+        foreach(var use in _uses)
+        {
+            yield return use.Key + "|" + use.Value.ToText(_model.SyntaxTree, _cancellation);
+        }
     }
 
-    private void AddMethod(IMethodSymbol method, SyntaxNode scope, int position)
+    private void AddMethod(IMethodSymbol method, SyntaxNode scope, int position, UsePlace place)
     {
-        AddTarget(TargetOf(method), scope, position);
+        AddTarget(TargetOf(method), scope, position, place);
         AddTypeArguments(method.ContainingType, scope, position, 0);
         foreach(var argument in method.TypeArguments)
             AddType(argument, scope, position, 0);
@@ -112,7 +135,7 @@ internal sealed class UseFactWriter
     private void AddNamedType(INamedTypeSymbol type, SyntaxNode scope, int position, int depth)
     {
         if(!IsOfTheLanguage(type))
-            AddTarget(TargetOf(type), scope, position);
+            AddTarget(TargetOf(type), scope, position, UsePlace.Reference);
 
         AddTypeArguments(type, scope, position, depth);
     }
@@ -130,7 +153,7 @@ internal sealed class UseFactWriter
 
     private static bool IsOfTheLanguage(INamedTypeSymbol type)
     {
-        return type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_DateTime;
+        return type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_DateTime && type.SpecialType != SpecialType.System_UInt32;
     }
 
     private UseTarget? TargetOf(ISymbol? symbol)
@@ -146,7 +169,7 @@ internal sealed class UseFactWriter
         return target;
     }
 
-    private void AddTarget(UseTarget? target, SyntaxNode scope, int position)
+    private void AddTarget(UseTarget? target, SyntaxNode scope, int position, UsePlace place)
     {
         if(target == null)
             return;
@@ -168,8 +191,7 @@ internal sealed class UseFactWriter
             _uses[key] = places;
         }
 
-        var start = _model.SyntaxTree.GetLineSpan(new TextSpan(position, 0), _cancellation).StartLinePosition;
-        places.Add(start.Line + 1, start.Character + 1);
+        places.Add(position, place);
     }
 
     private string MemberText(ISymbol member)

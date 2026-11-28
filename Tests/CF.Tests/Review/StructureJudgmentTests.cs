@@ -16,7 +16,7 @@ namespace CF.Tests.Review;
 public sealed class StructureJudgmentTests
 {
     private const string _file = "src/App/Caller.cs";
-    private const string _settings = """
+    private const string _settings = /*lang=json,strict*/ """
         {
           "structure": {
             "modules": {"app":["folder:src/App/**"],"web":["folder:src/Web/**"],"store":["namespace:Demo.Store"]},

@@ -44,7 +44,7 @@ public sealed class UpdateReadingTests
         }
 
         // a feed that is not one, a release of another kind of folder, and a download that is not https are not taken
-        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("{\"message\":\"Not Found\"}", new Version(1, 0), _package).Status);
+        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease(/*lang=json,strict*/ "{\"message\":\"Not Found\"}", new Version(1, 0), _package).Status);
         Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("<html>", new Version(1, 0), _package).Status);
         Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("[]", new Version(1, 0), _package).Status);
         var otherKind = UpdateChecker.ReadRelease(ReleaseFixtures.ComposeReleaseJson("v9.0.0.0", _package, true), new Version(1, 0), "commitfence-cli-win-x64.zip");

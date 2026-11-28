@@ -32,7 +32,16 @@ internal static class MeaningAnswerBuilder
 
         var files = FindTypeFiles(declarations.Values);
         var parts = units.Select(unit => unit.PartKey).Distinct(StringComparer.Ordinal).ToList();
-        return new MeaningAnswers(_languageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+        var answers = new MeaningAnswers(_languageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+        SwitchFacts.Keep(answers, new SwitchFacts(units));
+        ConstructFacts.Keep(answers, new ConstructFacts(units));
+        ConstFieldFacts.Keep(answers, new ConstFieldFacts(units));
+        CompilerWarningFacts.Keep(answers, new CompilerWarningFacts(units));
+        var projectFacts = ProjectFacts.CaptureFor(units);
+        if(projectFacts != null)
+            ProjectFacts.Keep(answers, projectFacts);
+
+        return answers;
     }
 
     private static string DeclarationKey(MeaningDeclaration declaration)
@@ -62,6 +71,15 @@ internal static class MeaningAnswerBuilder
         return new MeaningUse(use.File, use.Member, use.MemberNamespace, use.MemberAssembly, use.Used, use.UsedType, use.UsedNamespace, use.UsedAssembly, file, use.Places);
     }
 
+    /// <summary>
+    /// What a unit knows of an occurrence, so that of two units that found it at the same place the one that knows more is
+    /// kept: its written name, then that it is a call.
+    /// </summary>
+    private static int KnownDetails(SourcePoint place)
+    {
+        return (WrittenUseNames.Has(place) ? 2 : 0) + (UseDetails.IsCall(place) ? 1 : 0);
+    }
+
     private static void AddUse(Dictionary<string, MeaningUse> uses, MeaningUse use)
     {
         var key = string.Join("\u001f", use.File, use.Member, use.Used, use.UsedType, use.UsedAssembly, use.MemberAssembly);
@@ -71,7 +89,7 @@ internal static class MeaningAnswerBuilder
             return;
         }
 
-        var places = known.Places.Concat(use.Places).DistinctBy(place => (place.Line, place.Column)).OrderBy(place => place.Line).ThenBy(place => place.Column).ToList();
+        var places = known.Places.Concat(use.Places).OrderByDescending(KnownDetails).DistinctBy(place => (place.Line, place.Column)).OrderBy(place => place.Line).ThenBy(place => place.Column).ToList();
         uses[key] = new MeaningUse(known.File, known.Member, known.MemberNamespace, known.MemberAssembly, known.Used, known.UsedType, known.UsedNamespace, known.UsedAssembly, known.UsedFile, places);
     }
 }

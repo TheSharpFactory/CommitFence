@@ -110,7 +110,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _setup = setup;
         _clock = clock;
         _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
-        CopyStarter = new CF.App.Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
+        CopyStarter = new Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;
@@ -335,7 +335,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// The picture of a rule that the block shows: the sample first rule, written the way a finding writes a rule.
     /// </summary>
-    public IReadOnlyList<CF.App.Review.SentencePieceViewModel> Specimen { get; } = CF.App.Review.SentencePieceViewModel.Specimen();
+    public IReadOnlyList<Review.SentencePieceViewModel> Specimen { get; } = Review.SentencePieceViewModel.Specimen();
 
     /// <summary>
     /// What a screen reader says for the specimen.

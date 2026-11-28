@@ -3,6 +3,67 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.8 — 2026-11-28
+
+### One rule file for many repositories
+
+- **`"extends"`:** a repository's `commitfence.json` can share rules from other files, by a path relative to its
+  folder or an absolute one (a sibling folder or a git submodule both work). The shared rules apply first, in order,
+  then the repository's own. A repository rule with the same `id` replaces a shared rule whole, and
+  `{ "id": "X", "enabled": false }` switches one off.
+- `commitfence rules disable <id>` and `rules enable <id>` write and remove that entry. Editing or removing a shared
+  rule from the repository is refused and names the shared file; `rules copy` to a new `id` makes a repository rule.
+  `rules list` marks each shared rule with its file.
+- A review names the shared files it read in its first lines. A missing or unreadable shared file fails the review
+  with its path (exit code 3). A file with `extends` asks for CommitFence 1.0.0.8.
+
+### Rules: many more things a rule can be about (C#)
+
+- **Constructs:** forbidden syntax, one kind per rule: `?.`, `??`, patterns, lambdas, local functions, `new()`,
+  collection expressions, primary constructors, `using var`, tuples, `#nullable`, `!`, `this.` (allowed where C#
+  needs it for an extension method), attributes on the same line, `== null` on a nullable value, and more.
+- **Statements:** blank lines between steps: after an early return, between a declaration and its guard, before the
+  first action, before a test's assertions; and what a statement follows.
+- **Loops, fields, properties, constructors and switch statements**, each with what it can be checked for (a loop's
+  counter and depth, a field's access and whether the language needs it to be `const`, a property's setter and
+  documentation, a switch's type).
+- **Compiler warnings from the build:** a team can make `CS0162`, `CS0168` or `CS0219` block. Such a rule replaces
+  exactly the warning it was made from.
+- **Projects and solutions**, with their MSBuild-evaluated settings: target frameworks, package versions (central
+  package management included), WPF, Windows Forms and MAUI.
+- **New properties:** a file's line endings, line count and whether its types match its name; a class's folder and
+  base types; whether a method's or constructor's documentation is complete (summary, every `param` and
+  `typeparam`, `returns`); how a usage is written and called, its type arguments and the parameter types passed.
+- `commitfence catalog csharp` lists every kind and property, the JSON Schema knows them all, and the rule page has
+  a Try it example for each new kind but compiler warnings. A rule that uses them asks for CommitFence 1.0.0.8.
+
+### Fixes
+
+- Members of a C# 14 `extension(...)` block belong to the class around the block.
+- A documentation comment above an attribute counts as the member's documentation.
+- A push that changes only a solution file needs no `commitfence.json`.
+- A file's line count ends lines where the compiler does, Unicode line separators included.
+- CommitFence's own code passes `dotnet format --verify-no-changes`, checked on every build.
+
+### Known limits
+
+- Whether a `const` is needed is seen inside its own project only: a public `const` another project needs must be
+  exempted.
+- Complete documentation reads the written return type: a `using` alias that renames `Task` can fool the `returns`
+  check.
+- Changing the line above a statement, the declarations above it or an earlier assertion reviews that statement
+  again, so an old missing blank line there is reported then.
+- A switch whose type differs between two builds of one file is judged once per kind.
+- The copied setup commands use `&&`: they run in PowerShell 7 and in git's own shells, not in Windows PowerShell 5.1.
+- lefthook does not escape the hook's arguments: a remote name or URL holding `"`, `$` or a backtick is read by the shell.
+- A copied Windows command whose hook path holds an apostrophe does not run as copied.
+- The GitHub code scanning upload has not been tried on a hosted runner yet.
+
+### Downloads
+
+| Download | What |
+|---
+
 ## 1.0.0.7 — 2026-11-27
 
 ### Build servers and editors

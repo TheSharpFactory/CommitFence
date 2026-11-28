@@ -8,7 +8,7 @@ internal static class SettingsText
     /// <summary>
     /// Four rules: two block (one of them off), two warn. The ids are in the order of the file.
     /// </summary>
-    public const string Four = """
+    public const string Four = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -54,7 +54,7 @@ internal static class SettingsText
     /// <summary>
     /// The four team rules the exemptions of the tests name; TEAM001 is the sentence of the picture of the screen.
     /// </summary>
-    public const string Exempted = """
+    public const string Exempted = /*lang=json,strict*/ """
         {
             "rules": [
                 {

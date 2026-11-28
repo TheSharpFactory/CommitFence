@@ -16,7 +16,7 @@ namespace CF.Tests.Rules;
 /// <summary>Strictness settings, the shared mapping, and settings changes through the command line.</summary>
 public sealed class StrictnessTests
 {
-    private const string _custom = """{"error":"off","warning":"block","suggestion":"warn"}""";
+    private const string _custom = /*lang=json,strict*/ """{"error":"off","warning":"block","suggestion":"warn"}""";
     private const string _structure = """
         "structure": { "modules": { "app": ["folder:App"], "core": ["folder:Core"] },
                        "directions": { "allow": ["app -> core"] } }
@@ -40,14 +40,14 @@ public sealed class StrictnessTests
 
     [Theory]
     [InlineData("{}", StrictnessPreset.Standard, null, 0, 0)]
-    [InlineData("{\"strictness\":\"quiet\"}", StrictnessPreset.Quiet, null, 0, 0)]
-    [InlineData("{\"strictness\":\"standard\"}", StrictnessPreset.Standard, null, 0, 0)]
-    [InlineData("{\"strictness\":\"strict\"}", StrictnessPreset.Strict, null, 0, 0)]
+    [InlineData(/*lang=json,strict*/ "{\"strictness\":\"quiet\"}", StrictnessPreset.Quiet, null, 0, 0)]
+    [InlineData(/*lang=json,strict*/ "{\"strictness\":\"standard\"}", StrictnessPreset.Standard, null, 0, 0)]
+    [InlineData(/*lang=json,strict*/ "{\"strictness\":\"strict\"}", StrictnessPreset.Strict, null, 0, 0)]
     [InlineData("{\"strictness\":" + _custom + "}", StrictnessPreset.Custom, null, 0, 0)]
-    [InlineData("{\n  \"strictness\": \"loud\"\n}", null, "Strictness must be", 2, 3)]
-    [InlineData("{\n  \"strictness\": {\"error\":\"block\"}\n}", null, "needs a value for 'warning'", 2, 3)]
-    [InlineData("{\n  \"strictness\": {\n    \"note\":\"warn\"\n  }\n}", null, "key 'note' is not known", 3, 5)]
-    [InlineData("{\n  \"strictness\": {\n    \"error\":true\n  }\n}", null, "effect of 'error' must be", 3, 5)]
+    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": \"loud\"\n}", null, "Strictness must be", 2, 3)]
+    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\"error\":\"block\"}\n}", null, "needs a value for 'warning'", 2, 3)]
+    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\n    \"note\":\"warn\"\n  }\n}", null, "key 'note' is not known", 3, 5)]
+    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\n    \"error\":true\n  }\n}", null, "effect of 'error' must be", 3, 5)]
     public void StrictnessIsReadStrictly(string text, StrictnessPreset? preset, string? message, int line, int column)
     {
         if(preset is { } choice)
@@ -85,7 +85,7 @@ public sealed class StrictnessTests
     [Fact]
     public void OwnMappingReadsBackAndAChangedFileRefusesItsUndo()
     {
-        using var fixture = new RulesFixture("""{"$schema":"https://example.org/schema.json","strictness":"quiet","rules":[]}""");
+        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"$schema":"https://example.org/schema.json","strictness":"quiet","rules":[]}""");
         var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), []);
 
         service.ChangeStrictness(fixture.Folder, current => current with { Preset = StrictnessPreset.Custom });

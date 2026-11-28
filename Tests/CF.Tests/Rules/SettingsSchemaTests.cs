@@ -13,12 +13,14 @@ public sealed class SettingsSchemaTests
 {
     private const string _writeVariable = "CF_WRITE_SCHEMA";
     private const string _address = "https://commitfence.com/schema/commitfence.schema.json";
-    private const string _allFeatures = """
+    private const string _allFeatures = /*lang=json,strict*/ """
         {
             "$schema": "https://commitfence.com/schema/commitfence.schema.json",
-            "requires": "1.0.0.7",
+            "requires": "1.0.0.8",
             "strictness": { "error": "block", "warning": "warn", "suggestion": "off" },
+            "extends": ["../team/commitfence.json", "C:/shared/rules.json"],
             "rules": [
+                { "id": "S1", "enabled": false },
                 {
                     "id": "A1", "language": "csharp", "for": "method", "severity": "warn", "enabled": false, "title": "Parameters and names",
                     "where": { "parameterCount": { "atLeast": 1, "atMost": 5 }, "name": { "matches": "Get*" }, "isOverride": [true, false], "writtenAccess": { "not": ["none", "private"] }, "lines": [3, 4] },
@@ -62,7 +64,7 @@ public sealed class SettingsSchemaTests
             ["this repository"] = File.ReadAllText(Path.Combine(RepositoryFolder(), "commitfence.json")),
             ["the file setup writes"] = SetupService.StarterSettings,
             ["every kind of condition"] = _allFeatures,
-            ["the same words spelled with escapes"] = """{ "rules": [ { "id": "A", "language": "c\u0073harp", "for": "m\u0065thod", "severity": "bl\u006fck", "title": "T", "forbid": true } ] }"""
+            ["the same words spelled with escapes"] = /*lang=json,strict*/ """{ "rules": [ { "id": "A", "language": "c\u0073harp", "for": "m\u0065thod", "severity": "bl\u006fck", "title": "T", "forbid": true } ] }"""
         };
 
         foreach(var (name, text) in accepted)
@@ -78,40 +80,66 @@ public sealed class SettingsSchemaTests
         var schema = LoadSchema();
         var refused = new[]
         {
-            """{ "rule": [] }""",
-            """{ "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "forbid": true, "color": "red" } ] }""",
-            Rule("""{ "for": "tree", "forbid": true }"""),
-            Rule("""{ "for": "if-statement", "where": { "parameterCount": 1 }, "forbid": true }"""),
-            Rule("""{ "where": { "lines": "40" }, "forbid": true }"""),
-            Rule("""{ "where": { "name": { "atMost": 3 } }, "forbid": true }"""),
-            Rule("""{ "where": { "isOverride": { "not": true } }, "forbid": true }"""),
-            Rule("""{ "where": { "lines": { "matches": "4*" } }, "forbid": true }"""),
-            Rule("""{ "where": { "lines": { "atLeast": 1, "not": 2 } }, "forbid": true }"""),
-            Rule("""{ "where": { "lines": { "below": 4 } }, "forbid": true }"""),
-            Rule("""{ "where": { "declaredAccess": "open" }, "forbid": true }"""),
-            Rule("""{ "where": { "lines": 4.5 }, "forbid": true }"""),
-            Rule("""{ "where": {}, "forbid": true }"""),
-            Rule("""{ "where": { "lines": [] }, "forbid": true }"""),
-            Rule("""{ "require": { "lines": 4 }, "forbid": true }"""),
-            Rule("""{ "forbid": null }"""),
-            Rule("""{ "forbid": false }"""),
-            Rule("""{ "severity": "error", "forbid": true }"""),
-            Rule("""{ "id": " ", "forbid": true }"""),
-            Rule("""{ "title": null, "forbid": true }"""),
-            """{ "requires": "v1", "rules": [] }""",
-            """{ "requires": "1.2.3.4.5", "rules": [] }""",
-            """{ "strictness": "loud", "rules": [] }""",
-            """{ "strictness": { "error": "block", "warning": "warn" }, "rules": [] }""",
-            """{ "rules": [], "structure": { "modules": { "web": ["assembly:Core"] } } }""",
-            """{ "rules": [], "structure": { "modules": { "web": [] }, "directions": { "allow": ["web => web"] } } }""",
-            """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }""",
-            """{ "rules": [], "structure": { "modules": {}, "references": [ { "from": null } ] } }""",
-            """{ "rules": [], "structure": { "modules": {}, "layout": [ { "of": [ { "deep": null } ] } ] } }""",
-            """{ "requires": "1.0.0.6\n", "rules": [] }""",
-            """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "allow": ["web->->app"] } } }""",
-            """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "forbid": ["web -> web"] } } }""",
-            Rule("""{ "where": { "lines": 9223372036854775808 }, "forbid": true }"""),
-            Rule("""{ "where": { "lines": { "atMost": -9223372036854775809 } }, "forbid": true }""")
+            /*lang=json,strict*/
+                                 """{ "rule": [] }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "forbid": true, "color": "red" } ] }""",
+            Rule(/*lang=json,strict*/ """{ "for": "tree", "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "for": "if-statement", "where": { "parameterCount": 1 }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": "40" }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "name": { "atMost": 3 } }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "isOverride": { "not": true } }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": { "matches": "4*" } }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": { "atLeast": 1, "not": 2 } }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": { "below": 4 } }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "declaredAccess": "open" }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": 4.5 }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": {}, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": [] }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "require": { "lines": 4 }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "forbid": null }"""),
+            Rule(/*lang=json,strict*/ """{ "forbid": false }"""),
+            Rule(/*lang=json,strict*/ """{ "severity": "error", "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "id": " ", "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "title": null, "forbid": true }"""),
+            /*lang=json,strict*/
+                                 """{ "extends": "../team/commitfence.json", "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "extends": [""], "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "extends": [1], "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [ { "id": "S1" } ] }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [ { "id": "S1", "enabled": "no" } ] }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [ { "id": "S1", "enabled": false, "title": "Other words" } ] }""",
+            /*lang=json,strict*/
+                                 """{ "requires": "v1", "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "requires": "1.2.3.4.5", "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "strictness": "loud", "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "strictness": { "error": "block", "warning": "warn" }, "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": { "web": ["assembly:Core"] } } }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": { "web": [] }, "directions": { "allow": ["web => web"] } } }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": {}, "layout": [1] } }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": {}, "references": [ { "from": null } ] } }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": {}, "layout": [ { "of": [ { "deep": null } ] } ] } }""",
+            /*lang=json,strict*/
+                                 """{ "requires": "1.0.0.6\n", "rules": [] }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "allow": ["web->->app"] } } }""",
+            /*lang=json,strict*/
+                                 """{ "rules": [], "structure": { "modules": { "web": ["namespace:W"], "app": ["namespace:A"] }, "directions": { "forbid": ["web -> web"] } } }""",
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": 9223372036854775808 }, "forbid": true }"""),
+            Rule(/*lang=json,strict*/ """{ "where": { "lines": { "atMost": -9223372036854775809 } }, "forbid": true }""")
         };
 
         foreach(var text in refused)
@@ -125,7 +153,7 @@ public sealed class SettingsSchemaTests
     public void ASchemaKeyIsReadKeptFirstAndAsksForTheVersionThatReadsIt()
     {
         using var named = new RulesFixture($$"""{ "$schema": "{{_address}}", "rules": [] }""");
-        using var plain = new RulesFixture("""{ "rules": [] }""");
+        using var plain = new RulesFixture(/*lang=json,strict*/ """{ "rules": [] }""");
         Assert.Equal(_address, named.Settings().Schema);
 
         foreach(var fixture in new[] { named, plain })
@@ -145,7 +173,7 @@ public sealed class SettingsSchemaTests
                 "rules": []
             }
             """);
-        using var ranged = new RulesFixture("""
+        using var ranged = new RulesFixture(/*lang=json,strict*/ """
             {
                 "requires": "1.0.0.1",
                 "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "where": { "parameterCount": { "atLeast": 1 } }, "forbid": true } ]

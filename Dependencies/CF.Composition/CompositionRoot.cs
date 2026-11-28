@@ -4,9 +4,9 @@ using CF.Adapters.Storage;
 using CF.Adapters.Updates;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
-using CF.Core.Ports;
 using CF.Core.Services;
 using CF.Languages.CSharp;
 

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Ports;
+using CF.Core.Setup;
 
 namespace CF.Core.Rules.Settings;
 
@@ -31,7 +32,25 @@ public sealed class SettingsFile
     /// </summary>
     public RuleSettings Read(string settingsPath)
     {
-        return _reader.Read(ReadText(settingsPath));
+        return Read(settingsPath, null);
+    }
+
+    /// <summary>
+    /// The settings in the file, which must exist, with the shared rule files it extends read and merged in. A relative
+    /// path in <c>extends</c> is taken from the folder of the file; when it leaves that folder, or the file is not
+    /// there, from the work folder instead (a review reads the file from a private copy of the tree).
+    /// </summary>
+    public RuleSettings Read(string settingsPath, string? workFolder)
+    {
+        return ParseAt(settingsPath, ReadText(settingsPath), workFolder);
+    }
+
+    /// <summary>
+    /// The settings the text holds, as the file at that path would give them: the shared files it extends are read.
+    /// </summary>
+    public RuleSettings ParseAt(string settingsPath, string text, string? workFolder = null)
+    {
+        return _reader.Read(text, new SharedFileLoader(_fileSystem, _reader, settingsPath, workFolder));
     }
 
     /// <summary>Reads settings when a file exists, applying the same validation as a required read.</summary>
@@ -121,7 +140,69 @@ public sealed class SettingsFile
     }
 
     /// <summary>
-    /// The settings the text holds, as the reader reads them.
+    /// The highest requires of the file and of the shared files it extends, read leniently like
+    /// <see cref="ReadRequires" />: nothing when no file states one. A shared file that is missing or cannot be read says
+    /// nothing here; the strict read of the settings names it.
+    /// </summary>
+    public string? ReadHighestRequires(string settingsPath, string? workFolder = null)
+    {
+        if(!_fileSystem.FileExists(settingsPath))
+            return null;
+
+        string text;
+        try
+        {
+            text = _fileSystem.ReadAllText(settingsPath);
+        }
+        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        var highest = SettingsReader.ReadRequires(text);
+        var loader = new SharedFileLoader(_fileSystem, _reader, settingsPath, workFolder);
+        foreach(var path in SettingsReader.ReadExtends(text))
+            highest = Higher(highest, loader.TryReadRequires(path));
+
+        return highest;
+    }
+
+    /// <summary>
+    /// Makes sure every shared file the settings file extends can be read, so that a missing or unreadable one is named
+    /// before anything else is said about the settings, such as a version refusal that comes from another shared file.
+    /// Throws a <see cref="SettingsException" /> that holds the path. Nothing is judged when the settings file itself is
+    /// missing, cannot be read or does not hold a usable <c>extends</c> list: the strict read says what is wrong with it.
+    /// </summary>
+    public void CheckSharedFilesAvailable(string settingsPath, string? workFolder = null)
+    {
+        if(!_fileSystem.FileExists(settingsPath))
+            return;
+
+        string text;
+        try
+        {
+            text = _fileSystem.ReadAllText(settingsPath);
+        }
+        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        var loader = new SharedFileLoader(_fileSystem, _reader, settingsPath, workFolder);
+        foreach(var path in SettingsReader.ReadExtends(text))
+            loader.CheckAvailable(path);
+    }
+
+    private static string? Higher(string? first, string? second)
+    {
+        if(first == null || second == null)
+            return first ?? second;
+
+        return ProductVersion.TryParse(second)!.CompareTo(ProductVersion.TryParse(first)!) > 0 ? second : first;
+    }
+
+    /// <summary>
+    /// The settings the text holds, as the reader reads them, without the shared files it extends.
     /// </summary>
     public RuleSettings Parse(string text)
     {

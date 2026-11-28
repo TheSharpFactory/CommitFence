@@ -169,9 +169,50 @@ A rule can also be about a whole file (`"for": "file"`, with its `name` and `typ
 needs CommitFence 1.0.0.6 or newer, so saving it writes `"requires": "1.0.0.6"`: an older program then says the review
 is incomplete and asks to be updated.
 
-`commitfence catalog csharp` lists what a rule can be about (an if statement, a method, a use of an API, and more) and
-what it can look at in each. A rule can also forbid something altogether, apply only to some paths, and carry a message
-and a reason. This repository's own `commitfence.json` holds the rules it is reviewed by.
+A rule can be about if statements, methods, classes, files, and usages resolved by the build. It can also be about
+constructs (forbidden C# syntax, one kind each: `?.`, `??`, patterns, lambdas, local functions, `new()`, `[1, 2]`,
+primary constructors, `using var`, tuples, `#nullable`, `!`, `this.`, attributes on the same line, `== null` on a
+nullable value, and more), statements (blank lines between steps: after an early return, before a guard, before the
+first action, before a test's assertions), loops, fields, properties, constructors, switch statements, compiler
+warnings from the build (so a team can make `CS0162` or `CS0219` block), projects and solutions. Run
+`commitfence catalog csharp` for the full list of what a rule can be about and every property it can look at.
+
+A rule can forbid something altogether, apply only to some paths, and carry a message and a reason. Here are two rules
+you can copy into `commitfence.json`:
+
+```json
+{
+    "rules": [
+        {
+            "id": "TEAM020",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "No null-conditional operators",
+            "where": { "kind": "conditional-access" },
+            "forbid": true
+        }
+    ]
+}
+```
+
+```json
+{
+    "rules": [
+        {
+            "id": "TEAM021",
+            "language": "csharp",
+            "for": "loop",
+            "severity": "block",
+            "title": "Outer zero-based for loops use counter i",
+            "where": { "kind": "for", "startsAtZero": true, "forDepth": 0 },
+            "require": { "counter": "i" }
+        }
+    ]
+}
+```
+
+This repository's own `commitfence.json` holds the rules it is reviewed by.
 
 An editor can complete and check `commitfence.json` as you type it: its JSON Schema is at
 `https://commitfence.com/schema/commitfence.schema.json`. In VS Code, add this to your user or workspace settings:
@@ -180,6 +221,57 @@ Or put `"$schema": "https://commitfence.com/schema/commitfence.schema.json"` fir
 1.0.0.7 or newer on every machine that reads it. The schema is a guide for the editor, and CommitFence itself is the
 last word: it also refuses a whole number written as `1.0`, and a text made only of an unusual space character
 (U+0085, U+FEFF), which a schema cannot tell apart.
+
+## One rule file for many repositories
+
+A repository's `commitfence.json` can share rules from other files with `"extends"`. Each entry is a path relative to
+the repository file's folder or an absolute path; a file in a sibling folder or in a git submodule both work. The shared
+files' rules apply in order first, followed by the repository's own rules. A repository rule with the same `id` replaces
+the shared rule whole at that place, and `{ "id": "X", "enabled": false }` switches a shared rule off.
+
+`commitfence rules disable <id>` writes that entry into the repository's `commitfence.json` (and `enable` removes it).
+Editing or removing a shared rule from the repository is refused and names the shared file instead, while
+`commitfence rules copy` to a new `id` makes a repository rule. `commitfence rules list` marks each shared rule with its
+file, a review names the shared files it read in its first lines, and a missing or unreadable shared file fails the
+review with exit code 3. A file with `extends` asks for CommitFence 1.0.0.8 or newer.
+
+A shared file (for example `../team/commitfence.json`) holds rules only:
+
+```json
+{
+    "rules": [
+        {
+            "id": "TEAM010",
+            "language": "csharp",
+            "for": "if-statement",
+            "severity": "block",
+            "title": "No braces around a single-line if",
+            "where": { "statementsInBody": 1, "bodyFitsOnOneLine": true },
+            "require": { "braces": false }
+        }
+    ]
+}
+```
+
+The repository's `commitfence.json` extends it, switches a rule off if needed, and adds its own rules:
+
+```json
+{
+    "requires": "1.0.0.8",
+    "extends": [ "../team/commitfence.json" ],
+    "rules": [
+        { "id": "TEAM010", "enabled": false },
+        {
+            "id": "REPO001",
+            "language": "csharp",
+            "for": "method",
+            "severity": "warn",
+            "title": "Keep methods at most 40 lines",
+            "require": { "lines": { "atMost": 40 } }
+        }
+    ]
+}
+```
 
 ## Good to know
 

@@ -310,7 +310,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         const string run = "run: '";
         foreach(var text in DoctorExcerpt.ReadLines(entry))
         {
-            var line = new CF.Core.Code.FileLine(1, text);
+            var line = new Core.Code.FileLine(1, text);
             var trimmed = text.AsSpan().TrimStart(' ');
             if(trimmed.StartsWith(run, StringComparison.Ordinal))
             {
@@ -326,10 +326,10 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         return lines;
     }
 
-    private static FileLineViewModel AddedLine(CF.Core.Code.FileLine line, bool fragment = false)
+    private static FileLineViewModel AddedLine(Core.Code.FileLine line, bool fragment = false)
     {
         var model = new FileLineViewModel { IsAdded = true, IsContinuation = line.Number == 0 };
-        model.Take(fragment ? new CF.Core.Code.FileLine(0, line.Text) : line, false);
+        model.Take(fragment ? new Core.Code.FileLine(0, line.Text) : line, false);
         model.Segments = HookSegments(line.Text);
         return model;
     }

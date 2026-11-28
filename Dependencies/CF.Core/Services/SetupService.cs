@@ -12,7 +12,7 @@ public sealed class SetupService : ISetupService
 {
     private const string _settingsFile = "commitfence.json";
     /// <summary>The exact settings content written by setup.</summary>
-    public const string StarterSettings = "{\n    \"rules\": []\n}\n";
+    public const string StarterSettings = /*lang=json,strict*/ "{\n    \"rules\": []\n}\n";
 
     private readonly IUserGitSettings _gitSettings;
     private readonly IUserPath _userPath;

@@ -430,7 +430,7 @@ internal sealed partial class RulesView : UserControl
 
     private Button? OpenFileButton()
     {
-        return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(button) == "Open file" && IsInView(button));
+        return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open file" && IsInView(button));
     }
 
     private bool IsInView(Control control)
@@ -455,7 +455,7 @@ internal sealed partial class RulesView : UserControl
             return;
 
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        var onOpenFile = source is Button button && Avalonia.Automation.AutomationProperties.GetName(button) == "Open file";
+        var onOpenFile = source is Button button && AutomationProperties.GetName(button) == "Open file";
         var setup = SetupLineButton();
         var onSetup = ReferenceEquals(source, setup);
         var onCopy = source is Button { DataContext: CopyButtonViewModel };

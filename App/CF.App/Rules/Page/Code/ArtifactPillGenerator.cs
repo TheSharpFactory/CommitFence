@@ -2,8 +2,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using CF.Core.Rules;
 using AvaloniaEdit.Rendering;
+using CF.Core.Rules;
 
 namespace CF.App.Rules.Page.Code;
 

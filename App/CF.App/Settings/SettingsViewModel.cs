@@ -1,8 +1,8 @@
-using CF.Core.Findings;
 using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Updates;
 using CF.Composition;
+using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;

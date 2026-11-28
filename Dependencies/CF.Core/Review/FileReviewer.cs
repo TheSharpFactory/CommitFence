@@ -87,7 +87,7 @@ public sealed class FileReviewer
     /// <summary>
     /// The file read with no symbol defined, for a review that has no build to say how the file is compiled.
     /// </summary>
-    private static IReadOnlyList<ReadWay> ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
+    private static List<ReadWay> ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
         var artifacts = TryReadArtifacts(language, codeFile, run);
         if(artifacts == null)

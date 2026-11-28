@@ -107,7 +107,7 @@ internal sealed class GitRunner
         return $"git {command} failed: {reason}";
     }
 
-    private static IReadOnlyDictionary<string, string> MergeEnvironment(IReadOnlyDictionary<string, string> environment)
+    private static Dictionary<string, string> MergeEnvironment(IReadOnlyDictionary<string, string> environment)
     {
         var merged = new Dictionary<string, string>(_baseEnvironment);
         foreach(var variable in environment)

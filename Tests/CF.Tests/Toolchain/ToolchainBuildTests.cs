@@ -99,7 +99,8 @@ public sealed class ToolchainBuildTests
             var finding = Assert.Single(common.Findings);
             Assert.Equal("Consumer/Common.cs", finding.File);
             Assert.Equal("Consumer", finding.Project);
-            Assert.Equal(new[] { "net11.0", "net9.0" }, finding.TargetFramework.Split(", ").Order(StringComparer.Ordinal));
+            var expectedFrameworks = new[] { "net11.0", "net9.0" };
+            Assert.Equal(expectedFrameworks, finding.TargetFramework.Split(", ").Order(StringComparer.Ordinal));
             Assert.Equal(new[] { "Tool (net11.0)" }, FailedBuilds(common.Coverage));
 
             // a failure of one framework only: its downstream unit is skipped, the other framework is reviewed

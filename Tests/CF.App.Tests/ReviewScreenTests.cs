@@ -416,7 +416,8 @@ public sealed class ReviewScreenTests
         Assert.Equal("TEAM001", model.ChosenRule);
         var group = Assert.Single(model.FileGroups);
         Assert.Equal("a.cs", group.Path);
-        Assert.Equal(new[] { 3, 5 }, group.Findings.Select(finding => finding.Line.Value));
+        var expectedLines = new[] { 3, 5 };
+        Assert.Equal(expectedLines, group.Findings.Select(finding => finding.Line.Value));
         Assert.Contains(model.Verdict.Counts, piece => piece.IsFilter);
 
         model.ClearRuleCommand.Execute(null);

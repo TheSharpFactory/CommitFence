@@ -91,7 +91,8 @@ public sealed class ToolchainSelectionTests
         Assert.Equal(new List<string> { null, "error", null, "suggestion", null }, findings.Select(finding => finding.FileSeverity));
         Assert.All(findings, finding => Assert.Equal("Consumer", finding.Project));
         Assert.All(findings, finding => Assert.Equal("net11.0", finding.TargetFramework));
-        Assert.Equal(new[] { 7, 3, 1, 5 }, findings.Where(finding => finding.File != null).Select(finding => finding.Line.Value));
+        var expectedLines = new[] { 7, 3, 1, 5 };
+        Assert.Equal(expectedLines, findings.Where(finding => finding.File != null).Select(finding => finding.Line.Value));
         Assert.All(findings.Where(finding => finding.File != null), finding => Assert.Equal("Consumer/Use.cs", finding.File));
         Assert.Null(findings[4].File);
         Assert.Null(findings[4].Line);

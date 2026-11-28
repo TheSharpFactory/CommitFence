@@ -21,7 +21,7 @@ internal static class OperationSymbols
             yield return symbol;
     }
 
-    private static IEnumerable<ISymbol> Resolved(IOperation operation)
+    private static ISymbol[] Resolved(IOperation operation)
     {
         switch(operation)
         {

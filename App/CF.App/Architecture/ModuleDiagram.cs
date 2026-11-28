@@ -160,7 +160,7 @@ internal sealed class ModuleDiagram : UserControl
     {
         var breach = line.Kind == DiagramLineKind.Breach;
         var brush = breach ? "block" : line.Kind == DiagramLineKind.Incoming ? "ink-2" : "ink";
-        var path = new Avalonia.Controls.Shapes.Path
+        var path = new Path
         {
             Data = PathOf(line),
             StrokeThickness = breach ? 3 : line.Kind == DiagramLineKind.Incoming ? 1.75 : 2,

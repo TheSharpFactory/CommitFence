@@ -134,17 +134,18 @@ internal sealed partial class RulePageView : UserControl
         if(stop != null)
         {
             stop.Focus(NavigationMethod.Tab);
+            return;
         }
-        else if(_page is { IsComplete: false, HasTitle: true } page)
+
+        if(_page is { IsComplete: false, HasTitle: true } page)
         {
             var button = page.ArtifactIsEmpty ? ArtifactButton
                 : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate => candidate.Classes.Contains("addrequirement"));
             button?.Focus(NavigationMethod.Tab);
+            return;
         }
-        else
-        {
-            FocusTitle();
-        }
+
+        FocusTitle();
     }
 
     /// <summary>

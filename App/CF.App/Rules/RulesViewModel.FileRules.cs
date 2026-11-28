@@ -92,17 +92,16 @@ internal sealed partial class RulesViewModel
             if(_fileRows.TryGetValue(rule.Id, out var row))
             {
                 row.Update(rule);
+                continue;
             }
-            else
+
+            row = new FileRuleRowViewModel(rule, OpenEditorConfigLine);
+            row.OpenPageRequested += () =>
             {
-                row = new FileRuleRowViewModel(rule, OpenEditorConfigLine);
-                row.OpenPageRequested += () =>
-                {
-                    SelectedItem = row;
-                    OpenSelectedRule();
-                };
-                _fileRows[rule.Id] = row;
-            }
+                SelectedItem = row;
+                OpenSelectedRule();
+            };
+            _fileRows[rule.Id] = row;
         }
 
         if(SelectedItem is FileRuleRowViewModel selected && _fileRows.TryGetValue(selected.Id, out var current))

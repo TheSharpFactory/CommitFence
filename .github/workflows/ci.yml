@@ -29,5 +29,9 @@ jobs:
       - name: Build
         run: dotnet build CF.slnx -c Release
 
+      - name: Verify formatting
+        if: runner.os == 'Linux'
+        run: dotnet format CF.slnx --verify-no-changes -v q --no-restore
+
       - name: Tests
         run: dotnet test CF.slnx -c Release --no-build

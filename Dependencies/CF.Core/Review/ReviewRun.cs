@@ -189,11 +189,7 @@ internal sealed class ReviewRun
         if(Tree != null && finding.Source == FindingSource.EditorConfig)
             RememberTree(key, Tree);
 
-        if(_findingPositions.TryAdd(key, _findings.Count))
-        {
-            _findings.Add(judged);
-        }
-        else
+        if(!_findingPositions.TryAdd(key, _findings.Count))
         {
             var previous = _findings[_findingPositions[key]];
             if(judged.Severity != Severity.Block || previous.Severity == Severity.Block)
@@ -202,6 +198,10 @@ internal sealed class ReviewRun
             _reportedTrees.Remove(previous);
             _rules.Remove(previous);
             _findings[_findingPositions[key]] = judged;
+        }
+        else
+        {
+            _findings.Add(judged);
         }
 
         _reportedTrees[judged] = Tree;

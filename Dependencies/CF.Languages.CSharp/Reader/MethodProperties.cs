@@ -28,6 +28,7 @@ internal static class MethodProperties
             .Syntax(CSharpNames.Lines, lines.LineCount(node))
             .Syntax(CSharpNames.FitsOnOneLine, lines.FitsOnOneLine(node))
             .Syntax(CSharpNames.DocumentationPresent, DeclarationFacts.HasDocumentation(node))
+            .Syntax(DocumentationCompleteness.PropertyName, DocumentationCompleteness.IsComplete(node))
             .Syntax(CSharpNames.Attributes, DeclarationFacts.AttributeNames(node.AttributeLists))
             .ToList();
     }

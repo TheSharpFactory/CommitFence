@@ -48,6 +48,28 @@ internal sealed class CompilerWarningFacts
             _files[fact.File] = facts;
         }
 
-        facts.Add(fact);
+        if(!ContainsWarning(facts, fact))
+            facts.Add(fact);
+    }
+
+    private static bool ContainsWarning(List<CompilerWarningFact> existing, CompilerWarningFact candidate)
+    {
+        foreach(var item in existing)
+        {
+            if(SameWarning(item, candidate))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool SameWarning(CompilerWarningFact left, CompilerWarningFact right)
+    {
+        return left.Span.StartLine == right.Span.StartLine
+            && left.Span.StartColumn == right.Span.StartColumn
+            && left.Span.EndLine == right.Span.EndLine
+            && left.Span.EndColumn == right.Span.EndColumn
+            && string.CompareOrdinal(left.Id, right.Id) == 0
+            && string.CompareOrdinal(left.Message, right.Message) == 0;
     }
 }

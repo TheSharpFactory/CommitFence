@@ -50,8 +50,17 @@ internal static class ProjectType
     /// <summary>The sorted PackageReference names, separated by a comma and a space.</summary>
     public const string Packages = "packages";
 
-    /// <summary>Whether any PackageReference version is an exact [x] range.</summary>
+    /// <summary>Whether any PackageReference or referenced PackageVersion is an exact [x] range.</summary>
     public const string PinnedVersions = "pinnedVersions";
+
+    /// <summary>Whether any target framework evaluates UseWPF to true.</summary>
+    public const string UseWPF = "useWPF";
+
+    /// <summary>Whether any target framework evaluates UseWindowsForms to true.</summary>
+    public const string UseWindowsForms = "useWindowsForms";
+
+    /// <summary>Whether any target framework evaluates UseMaui to true.</summary>
+    public const string UseMaui = "useMaui";
 
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
@@ -72,7 +81,10 @@ internal static class ProjectType
             EvaluatedProperty(IsTestProject, "IsTestProject"),
             EvaluatedProperty(RestorePackagesWithLockFile, "RestorePackagesWithLockFile"),
             CoverageMeaning(Packages, PropertyValueType.Text, "The PackageReference names, sorted and separated by a comma and a space, or empty when none.", NoValues),
-            CoverageMeaning(PinnedVersions, PropertyValueType.Boolean, "Whether any PackageReference version is an exact [x] range.", NoValues)
+            CoverageMeaning(PinnedVersions, PropertyValueType.Boolean, "Whether any PackageReference or referenced PackageVersion is an exact [x] range.", NoValues),
+            CoverageMeaning(UseWPF, PropertyValueType.Boolean, "Whether any target framework evaluates UseWPF to true.", NoValues),
+            CoverageMeaning(UseWindowsForms, PropertyValueType.Boolean, "Whether any target framework evaluates UseWindowsForms to true.", NoValues),
+            CoverageMeaning(UseMaui, PropertyValueType.Boolean, "Whether any target framework evaluates UseMaui to true.", NoValues)
         };
 
         return new ArtifactType(Name, "A project file (.csproj).", properties) { RuleVersion = CoverageRuleVersion };

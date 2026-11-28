@@ -1,4 +1,5 @@
 using CF.Core.Code;
+using CF.Languages.CSharp.Reader;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
@@ -28,6 +29,7 @@ internal static class MethodType
             Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the method takes, attributes included, documentation comment not.", NoValues),
             Syntax(CSharpNames.FitsOnOneLine, PropertyValueType.Boolean, "Whether the whole method sits on one line.", NoValues),
             Syntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the method.", NoValues),
+            CoverageSyntax(DocumentationCompleteness.PropertyName, PropertyValueType.Boolean, "Whether the documentation comment is complete: an inheritdoc element, or a summary, a param for every parameter, a typeparam for every type parameter, and a returns when the method returns a value (not void, Task or ValueTask). False when there is no documentation comment.", NoValues),
             Syntax(CSharpNames.Attributes, PropertyValueType.Text, "The names of the attributes, as written, separated by a comma and a space.", NoValues)
         };
 

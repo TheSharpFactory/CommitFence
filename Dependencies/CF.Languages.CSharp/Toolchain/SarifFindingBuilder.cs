@@ -2,6 +2,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Languages.CSharp.EditorConfig;
+using CF.Languages.CSharp.Meaning;
 
 namespace CF.Languages.CSharp.Toolchain;
 
@@ -38,6 +39,63 @@ internal sealed class SarifFindingBuilder
         }
 
         return findings;
+    }
+
+    /// <summary>
+    /// Reads the compiler warnings (CS* at warning level, unsuppressed, placed on a source file of the tree) from the
+    /// log.
+    /// </summary>
+    public IReadOnlyList<CompilerWarningFact> ReadCompilerWarnings(SarifRunDto run)
+    {
+        var warnings = new List<CompilerWarningFact>();
+        if(run.Results == null)
+            return warnings;
+
+        foreach(var result in run.Results)
+        {
+            var warning = ToCompilerWarning(result);
+            if(warning != null)
+                warnings.Add(warning);
+        }
+
+        return warnings;
+    }
+
+    private CompilerWarningFact? ToCompilerWarning(SarifResultDto result)
+    {
+        if(result.Suppressions != null && result.Suppressions.Count > 0)
+            return null;
+
+        if(result.RuleId == null || !result.RuleId.StartsWith("CS", StringComparison.Ordinal))
+            return null;
+
+        if(string.CompareOrdinal(result.Level, "warning") != 0)
+            return null;
+
+        var file = FindFile(result);
+        if(file == null || Path.IsPathRooted(file))
+            return null;
+
+        var region = FirstRegion(result);
+        if(region == null || region.StartLine < 1)
+            return null;
+
+        var startLine = region.StartLine;
+        var startColumn = Math.Max(region.StartColumn, 1);
+        var endLine = Math.Max(region.EndLine, startLine);
+        var endColumn = Math.Max(region.EndColumn, 1);
+        var message = result.Message != null && result.Message.Text != null ? result.Message.Text : string.Empty;
+
+        return new CompilerWarningFact(file, new SourceSpan(startLine, startColumn, endLine, endColumn), result.RuleId, message);
+    }
+
+    private static SarifRegionDto? FirstRegion(SarifResultDto result)
+    {
+        if(result.Locations == null || result.Locations.Count == 0)
+            return null;
+
+        var physical = result.Locations[0].PhysicalLocation;
+        return physical != null ? physical.Region : null;
     }
 
     private static bool IsFinding(SarifResultDto result)

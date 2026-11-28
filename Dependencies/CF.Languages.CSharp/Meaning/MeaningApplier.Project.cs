@@ -28,7 +28,10 @@ internal sealed partial class MeaningApplier
             Text(ProjectType.IsTestProject, project.IsTestProject),
             Text(ProjectType.RestorePackagesWithLockFile, project.RestorePackagesWithLockFile),
             Text(ProjectType.Packages, project.Packages),
-            Flag(ProjectType.PinnedVersions, project.PinnedVersions)
+            Flag(ProjectType.PinnedVersions, project.PinnedVersions),
+            Flag(ProjectType.UseWPF, project.UseWPF),
+            Flag(ProjectType.UseWindowsForms, project.UseWindowsForms),
+            Flag(ProjectType.UseMaui, project.UseMaui)
         };
     }
 }

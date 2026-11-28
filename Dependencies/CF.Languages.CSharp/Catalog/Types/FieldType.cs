@@ -13,6 +13,7 @@ internal static class FieldType
     internal const string IsStatic = "isStatic";
     internal const string IsReadonly = "isReadonly";
     internal const string Variables = "variables";
+    internal const string NeededAsConstant = "neededAsConstant";
 
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType? Create()
@@ -28,7 +29,8 @@ internal static class FieldType
             CoverageSyntax(Variables, PropertyValueType.Number, "How many variables the field declaration declares.", NoValues),
             CoverageSyntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the field is immediately declared in, or none. A record struct is a record.", ContainingTypeKinds),
             CoverageSyntax(CSharpNames.ContainingTypeWrittenAccess, PropertyValueType.Text, "The access keyword written on that type, or none.", WrittenAccesses),
-            CoverageSyntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the field.", NoValues)
+            CoverageSyntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the field.", NoValues),
+            CoverageMeaning(NeededAsConstant, PropertyValueType.Boolean, "For a const field: whether the language needs it to be a constant, as the compiler says. That is when it is named in an attribute argument, a case label or a constant pattern, a goto case, the default value of a parameter, the value of an enum member, the size of a fixed-size buffer, or the initializer of another const field that is needed itself. A name inside nameof or typeof does not count. false on a field that is not const. Known limit: only uses in the same compilation are seen, so a const used only from another project reads false. Code that no build compiled (switched off by #if) is not judged.", NoValues)
         };
 
         return new ArtifactType(Field, "A field of a class, struct, record or interface.", properties) { RuleVersion = CoverageRuleVersion };

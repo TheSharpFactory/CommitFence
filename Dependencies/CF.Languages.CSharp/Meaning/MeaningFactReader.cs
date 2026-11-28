@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
+using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp.Meaning;
@@ -16,12 +17,16 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal sealed class MeaningFactReader
 {
-    private const string _formatVersion = "2";
+    private const string _formatVersion = "3";
     private const string _closingLabel = "END";
     private const int _closingFields = 6;
     private const int _declarationFields = 8;
-    private const int _useFields = 11;
+    private const int _useFields = 14;
     private const int _switchFields = 5;
+    private const int _constructFields = 5;
+    private const int _constDeclarationFields = 5;
+    private const int _neededFields = 3;
+    private const int _chainFields = 4;
 
     private readonly string _treeFolder;
 
@@ -43,16 +48,11 @@ internal sealed class MeaningFactReader
         var closing = ReadClosing(closingLines);
         CheckClosing(closing, factLines, expectedFiles);
 
-        var assembly = closing[2];
-        var declarations = new List<MeaningDeclaration>();
-        var uses = new List<MeaningUse>();
-        var switches = new List<SwitchFact>();
+        var batch = new FactBatch(closing[2]);
         var foreign = 0;
         foreach(var line in factLines)
         {
-            var fields = FactLine.Split(line);
-            var inTree = fields[0] == "S" ? ReadSwitch(fields, switches) : ReadFact(fields, assembly, declarations, uses);
-            if(!inTree)
+            if(!ReadFact(FactLine.Split(line), batch))
                 foreign++;
         }
 
@@ -60,7 +60,7 @@ internal sealed class MeaningFactReader
         if(foreign > 0 && foreign == factLines.Count)
             throw new MeaningLogException($"the meaning analyzer named no file inside the private copy ({_treeFolder}), so what it says cannot be placed in the repository");
 
-        return new UnitFacts(partKey, factLines, closingLines[0], declarations, uses) { Switches = switches };
+        return new UnitFacts(partKey, factLines, closingLines[0], batch.Declarations, batch.Uses) { Switches = batch.Switches, Constructs = batch.Constructs, ConstFields = batch.ConstFields() };
     }
 
     private static string[] ReadClosing(IReadOnlyList<string> closingLines)
@@ -107,7 +107,25 @@ internal sealed class MeaningFactReader
     /// Takes one fact in, and says whether it was about a file of the tree. A fact about a file from outside it, such as
     /// a source file that a package adds to the compile, is not the repository's and is left out.
     /// </summary>
-    private bool ReadFact(string[] fields, string assembly, List<MeaningDeclaration> declarations, List<MeaningUse> uses)
+    private bool ReadFact(string[] fields, FactBatch batch)
+    {
+        switch(fields[0])
+        {
+            case "S":
+                return ReadSwitch(fields, batch.Switches);
+            case "N":
+            case "T":
+                return ReadConstruct(fields, batch.Constructs);
+            case "K":
+            case "Q":
+            case "E":
+                return ReadConstField(fields, batch);
+            default:
+                return ReadDeclarationOrUse(fields, batch);
+        }
+    }
+
+    private bool ReadDeclarationOrUse(string[] fields, FactBatch batch)
     {
         var isDeclaration = fields[0] == "D" && fields.Length == _declarationFields;
         if(!isDeclaration && !(fields[0] == "U" && fields.Length == _useFields))
@@ -118,11 +136,54 @@ internal sealed class MeaningFactReader
             return false;
 
         if(isDeclaration)
-            declarations.Add(ReadDeclaration(fields, file, assembly));
+            batch.Declarations.Add(ReadDeclaration(fields, file, batch.Assembly));
         else
-            uses.Add(ReadUse(fields, file, assembly));
+            batch.Uses.Add(ReadUse(fields, file, batch.Assembly));
 
         return true;
+    }
+
+    private bool ReadConstruct(string[] fields, List<ConstructFact> constructs)
+    {
+        if(fields.Length != _constructFields || !IsKnownWord(fields))
+            throw new MeaningLogException("a construct fact of the meaning analyzer is not written as expected");
+
+        var isNull = fields[0] == "N";
+
+        var file = RelativeFile(fields[1]);
+        if(file == null)
+            return false;
+
+        var start = new SourcePoint(FactLine.ReadNumber(fields[2], "a line"), FactLine.ReadNumber(fields[3], "a column"));
+        constructs.Add(new ConstructFact(file, start, isNull ? ConstructKinds.NullComparison : ConstructKinds.ThisAccess, fields[4]));
+        return true;
+    }
+
+    private static bool IsKnownWord(string[] fields)
+    {
+        return fields[0] == "N" ? ConstructType.IsOperandKind(fields[4]) : ConstructType.IsMemberKind(fields[4]);
+    }
+
+    private bool ReadConstField(string[] fields, FactBatch batch)
+    {
+        var expected = fields[0] == "K" ? _constDeclarationFields : fields[0] == "Q" ? _neededFields : _chainFields;
+        if(fields.Length != expected)
+            throw new MeaningLogException("a const field fact of the meaning analyzer is not written as expected");
+
+        var file = RelativeFile(fields[1]);
+        if(fields[0] == "Q")
+            batch.AddNeeded(fields[2]);
+
+        if(fields[0] == "E")
+            batch.AddChain(fields[2], fields[3]);
+
+        if(fields[0] == "K" && file != null)
+        {
+            var start = new SourcePoint(FactLine.ReadNumber(fields[2], "a line"), FactLine.ReadNumber(fields[3], "a column"));
+            batch.AddConstDeclaration(new ConstDeclarationFact(file, start, fields[4].Split(';')));
+        }
+
+        return file != null;
     }
 
     private static MeaningDeclaration ReadDeclaration(string[] fields, string file, string assembly)
@@ -135,6 +196,7 @@ internal sealed class MeaningFactReader
     {
         var places = fields[9].Split(',').Select(ReadPlace).ToList();
         ReadWrittenNames(fields[10], places);
+        ReadDetails(fields, places);
 
         // what is used may be declared in a file from outside the tree: then it has no file of the repository
         return new MeaningUse(file, fields[2], fields[3], assembly, fields[4], fields[5], fields[6], fields[7], RelativeFile(fields[8]) ?? string.Empty, places);
@@ -170,6 +232,28 @@ internal sealed class MeaningFactReader
                 WrittenUseNames.Add(places[index], name.ToString());
 
             index++;
+        }
+    }
+
+    /// <summary>
+    /// The call marks, the type arguments and the parameter types of each place: lists in the order of the places that
+    /// leave out their empty entries at the end.
+    /// </summary>
+    private static void ReadDetails(string[] fields, List<SourcePoint> places)
+    {
+        var calls = fields[11].Split(',');
+        var typeArguments = fields[12].Split(';');
+        var passed = fields[13].Split(';');
+        if(calls.Length > places.Count || typeArguments.Length > places.Count || passed.Length > places.Count)
+            throw new MeaningLogException("a use fact of the meaning analyzer has more details than places");
+
+        for(var index = 0; index < places.Count; index++)
+        {
+            var isCall = index < calls.Length && calls[index] == "1";
+            var arguments = index < typeArguments.Length ? typeArguments[index] : string.Empty;
+            var parameters = index < passed.Length ? passed[index] : string.Empty;
+            if(isCall)
+                UseDetails.Add(places[index], new UseDetail(true, arguments, parameters));
         }
     }
 

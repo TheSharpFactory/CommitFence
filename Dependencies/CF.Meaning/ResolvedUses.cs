@@ -66,8 +66,13 @@ internal sealed class ResolvedUses
             return;
 
         var position = UsePosition.Of(syntax);
+        var called = CallDetails.Called(operation);
         foreach(var symbol in OperationSymbols.Of(operation))
-            _uses.AddSymbol(symbol, syntax, position);
+        {
+            // the method or constructor is called; the types it is made of, and the type of the expression, are only referred to
+            var place = called != null && ReferenceEquals(symbol, called) ? CallDetails.Of(operation) : UsePlace.Reference;
+            _uses.AddSymbol(symbol, syntax, position, place);
+        }
     }
 
     private void AddAwait(AwaitExpressionSyntax node)

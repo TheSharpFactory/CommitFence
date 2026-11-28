@@ -14,7 +14,7 @@ namespace CF.Meaning;
 /// </remarks>
 internal static class ClosingEntry
 {
-    public const string FormatVersion = "2";
+    public const string FormatVersion = "3";
 
     public static string Create(IEnumerable<string> facts, string assembly, int analyzedFiles)
     {

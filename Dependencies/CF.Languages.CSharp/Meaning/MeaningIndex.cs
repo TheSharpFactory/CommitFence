@@ -14,12 +14,16 @@ internal sealed class MeaningIndex
     private readonly Dictionary<string, Dictionary<(int Line, int Column), MeaningDeclaration>> _declarations = new Dictionary<string, Dictionary<(int Line, int Column), MeaningDeclaration>>(ToolchainPaths.Comparer);
     private readonly Dictionary<string, List<MeaningUse>> _uses = new Dictionary<string, List<MeaningUse>>(ToolchainPaths.Comparer);
     private readonly SwitchFacts? _switches;
+    private readonly ConstructFacts? _constructs;
+    private readonly ConstFieldFacts? _constFields;
     private readonly ProjectFacts? _projects;
     private readonly CompilerWarningFacts? _compilerWarnings;
 
     public MeaningIndex(MeaningAnswers answers)
     {
         _switches = SwitchFacts.For(answers);
+        _constructs = ConstructFacts.For(answers);
+        _constFields = ConstFieldFacts.For(answers);
         _projects = ProjectFacts.For(answers);
         _compilerWarnings = CompilerWarningFacts.For(answers);
 
@@ -47,10 +51,28 @@ internal sealed class MeaningIndex
         return _uses.TryGetValue(file, out var uses) ? uses : _noUses;
     }
 
-    /// <summary>The kind of the expression switched on, or null if the statement is absent from the build.</summary>
-    public string? FindSwitchKind(string file, SourceSpan span)
+    /// <summary>
+    /// The kinds of the expression switched on, one for each distinct kind the builds gave, or nothing if the statement is
+    /// absent from the build.
+    /// </summary>
+    public IReadOnlyList<string> FindSwitchKinds(string file, SourceSpan span)
     {
-        return _switches?.FindKind(file, span);
+        return _switches == null ? Array.Empty<string>() : _switches.FindKinds(file, span);
+    }
+
+    /// <summary>
+    /// What the builds say of the construct of this kind that starts here, one word for each distinct answer, or nothing
+    /// when no build compiled it.
+    /// </summary>
+    public IReadOnlyList<string> FindConstructValues(string file, SourceSpan span, string kind)
+    {
+        return _constructs == null ? Array.Empty<string>() : _constructs.Find(file, span, kind);
+    }
+
+    /// <summary>Whether the const field declaration that starts here is needed as a constant, or null when no build compiled it.</summary>
+    public bool? FindNeededAsConstant(string file, SourceSpan span)
+    {
+        return _constFields?.FindNeeded(file, span);
     }
 
     /// <summary>The evaluated MSBuild facts for this project file, or null when not evaluated.</summary>

@@ -35,19 +35,24 @@ internal sealed class SwitchFacts
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }
 
-    /// <summary>The governing kind at a statement's start, or null when no build compiled that switch.</summary>
-    public string? FindKind(string file, SourceSpan span)
+    /// <summary>
+    /// The governing kinds of the switch at a statement's start, each distinct kind once in a fixed (ordinal) order;
+    /// nothing when no build compiled that switch. Builds of one file disagree when a symbol changes the type switched on.
+    /// </summary>
+    public IReadOnlyList<string> FindKinds(string file, SourceSpan span)
     {
+        var kinds = new List<string>();
         if(!_files.TryGetValue(file, out var facts))
-            return null;
+            return kinds;
 
         foreach(var fact in facts)
         {
-            if(fact.Start.Line == span.StartLine && fact.Start.Column == span.StartColumn)
-                return fact.GoverningKind;
+            if(fact.Start.Line == span.StartLine && fact.Start.Column == span.StartColumn && !kinds.Contains(fact.GoverningKind))
+                kinds.Add(fact.GoverningKind);
         }
 
-        return null;
+        kinds.Sort(StringComparer.Ordinal);
+        return kinds;
     }
 
     private void Add(SwitchFact fact)

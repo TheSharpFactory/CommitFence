@@ -166,10 +166,19 @@ internal sealed class MeaningHarness
     /// </summary>
     public IReadOnlyList<Finding> RuleFindings(string settingsJson, MeaningAnalysis analysis)
     {
+        return RuleFindings(settingsJson, new[] { analysis });
+    }
+
+    /// <summary>
+    /// The same for a tree built several ways: the files of the first build are read once, and the answers of every build
+    /// are put together.
+    /// </summary>
+    public IReadOnlyList<Finding> RuleFindings(string settingsJson, IReadOnlyList<MeaningAnalysis> analyses)
+    {
         var languages = new List<ILanguage> { _csharp };
-        var sources = analysis.Sources.Select(source => ReadSource(source.Key, source.Value)).ToList();
+        var sources = analyses[0].Sources.Select(source => ReadSource(source.Key, source.Value)).ToList();
         var run = new ReviewRun();
-        MeaningRulePass.Run(_settingsFile.Parse(settingsJson).ActiveRules, sources, new[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analysis)) }, languages, run);
+        MeaningRulePass.Run(_settingsFile.Parse(settingsJson).ActiveRules, sources, new[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analyses.ToArray())) }, languages, run);
 
         return run.ToResult(TimeSpan.Zero).Findings;
     }

@@ -25,7 +25,19 @@ internal sealed partial class ArtifactWalker
         if(node.IsKind(SyntaxKind.CoalesceExpression))
             AddConstruct(node, ConstructKinds.Coalesce);
 
+        if(IsNullComparison(node))
+            AddConstruct(node, ConstructKinds.NullComparison);
+
         base.VisitBinaryExpression(node);
+    }
+
+    /// <summary>A == or != with the null literal on either side.</summary>
+    private static bool IsNullComparison(BinaryExpressionSyntax node)
+    {
+        if(!node.IsKind(SyntaxKind.EqualsExpression) && !node.IsKind(SyntaxKind.NotEqualsExpression))
+            return false;
+
+        return node.Left.IsKind(SyntaxKind.NullLiteralExpression) || node.Right.IsKind(SyntaxKind.NullLiteralExpression);
     }
 
     /// <inheritdoc/>

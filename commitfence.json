@@ -1,4 +1,5 @@
 {
+    "requires": "1.0.0.8",
     "rules": [
         {
             "id": "TEAM010",
@@ -38,6 +39,23 @@
             "forbid": true,
             "paths": [ "Dependencies/CF.Core/**" ],
             "why": "Core touches files, processes and the network only through its ports (IFileSystem, IProcessRunner and the others), so that a check can replace them and the adapters stay the only place that does real work."
+        },
+        {
+            "id": "TEAM014",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 37: no #nullable and no null-forgiving !",
+            "where": { "kind": ["nullable-directive", "null-forgiving"] },
+            "forbid": true
+        },
+        {
+            "id": "TEAM015",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "Rule 37: no ImplicitUsings or Nullable",
+            "require": { "implicitUsings": ["", "disable", "false"], "nullable": ["", "disable"] }
         }
     ],
     "structure": {

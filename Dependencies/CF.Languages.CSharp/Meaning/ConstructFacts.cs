@@ -12,7 +12,7 @@ internal sealed class ConstructFacts
     private static readonly ConditionalWeakTable<MeaningAnswers, ConstructFacts> _answers = new ConditionalWeakTable<MeaningAnswers, ConstructFacts>();
     private static readonly IReadOnlyList<string> _none = new List<string>();
 
-    private readonly Dictionary<string, List<ConstructFact>> _files = new Dictionary<string, List<ConstructFact>>(ToolchainPaths.Comparer);
+    private readonly Dictionary<string, Dictionary<long, List<ConstructFact>>> _files = new Dictionary<string, Dictionary<long, List<ConstructFact>>>(ToolchainPaths.Comparer);
 
     /// <summary>Indexes each unit's construct facts.</summary>
     public ConstructFacts(IReadOnlyList<UnitFacts> units)
@@ -44,13 +44,13 @@ internal sealed class ConstructFacts
     /// </summary>
     public IReadOnlyList<string> Find(string file, SourceSpan span, string kind)
     {
-        if(!_files.TryGetValue(file, out var facts))
+        if(!_files.TryGetValue(file, out var inFile) || !inFile.TryGetValue(KeyOf(span.StartLine, span.StartColumn), out var facts))
             return _none;
 
         var values = new List<string>();
         foreach(var fact in facts)
         {
-            if(fact.Start.Line == span.StartLine && fact.Start.Column == span.StartColumn && fact.Kind == kind && !values.Contains(fact.Value))
+            if(fact.Kind == kind && !values.Contains(fact.Value))
                 values.Add(fact.Value);
         }
 
@@ -60,12 +60,24 @@ internal sealed class ConstructFacts
 
     private void Add(ConstructFact fact)
     {
-        if(!_files.TryGetValue(fact.File, out var facts))
+        if(!_files.TryGetValue(fact.File, out var inFile))
+        {
+            inFile = new Dictionary<long, List<ConstructFact>>();
+            _files[fact.File] = inFile;
+        }
+
+        var key = KeyOf(fact.Start.Line, fact.Start.Column);
+        if(!inFile.TryGetValue(key, out var facts))
         {
             facts = new List<ConstructFact>();
-            _files[fact.File] = facts;
+            inFile[key] = facts;
         }
 
         facts.Add(fact);
+    }
+
+    private static long KeyOf(int line, int column)
+    {
+        return ((long)line << 32) | (uint)column;
     }
 }

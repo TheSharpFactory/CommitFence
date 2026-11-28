@@ -12,7 +12,7 @@ internal static class MethodProperties
 {
     public static IReadOnlyList<Property> Create(MethodDeclarationSyntax node, SourceLines lines)
     {
-        var containingType = node.Parent as TypeDeclarationSyntax;
+        var containingType = DeclarationFacts.ContainingType(node);
 
         return new PropertyList()
             .Syntax(CSharpNames.Name, node.Identifier.ValueText)

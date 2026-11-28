@@ -15,7 +15,7 @@ internal static class FieldProperties
     /// <summary>Reads the properties of one field declaration.</summary>
     public static IReadOnlyList<Property> Create(FieldDeclarationSyntax node)
     {
-        var containingType = node.Parent as TypeDeclarationSyntax;
+        var containingType = DeclarationFacts.ContainingType(node);
         var variables = node.Declaration.Variables;
         var firstName = variables.Count > 0 ? variables[0].Identifier.ValueText : string.Empty;
 

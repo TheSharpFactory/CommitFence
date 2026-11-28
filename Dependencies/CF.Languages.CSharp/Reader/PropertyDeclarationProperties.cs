@@ -28,7 +28,7 @@ internal static class PropertyDeclarationProperties
 
     private static IReadOnlyList<Property> CreateForMember(BasePropertyDeclarationSyntax node, string name, SourceLines lines)
     {
-        var containingType = node.Parent as TypeDeclarationSyntax;
+        var containingType = DeclarationFacts.ContainingType(node);
         var writtenAccess = AccessRules.WrittenAccess(node.Modifiers);
         var setter = FindSetterAccessor(node.AccessorList);
         var hasInit = setter != null && setter.IsKind(SyntaxKind.InitAccessorDeclaration);

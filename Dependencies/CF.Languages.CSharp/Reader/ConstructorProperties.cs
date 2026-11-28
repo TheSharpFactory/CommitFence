@@ -15,7 +15,7 @@ internal static class ConstructorProperties
     /// <summary>Reads the properties of one constructor declaration.</summary>
     public static IReadOnlyList<Property> Create(ConstructorDeclarationSyntax node, SourceLines lines)
     {
-        var containingType = node.Parent as TypeDeclarationSyntax;
+        var containingType = DeclarationFacts.ContainingType(node);
 
         return new PropertyList()
             .Syntax(CSharpNames.ParameterCount, node.ParameterList.Parameters.Count)

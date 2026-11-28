@@ -28,6 +28,19 @@ internal static class DeclarationFacts
         }
     }
 
+    /// <summary>
+    /// The type a member is declared in. A member of an extension block (<c>extension(string value) { ... }</c>)
+    /// belongs to the static class around the block, not to the block.
+    /// </summary>
+    public static TypeDeclarationSyntax? ContainingType(SyntaxNode node)
+    {
+        var parent = node.Parent;
+        while(parent != null && parent.IsKind(SyntaxKind.ExtensionBlockDeclaration))
+            parent = parent.Parent;
+
+        return parent as TypeDeclarationSyntax;
+    }
+
     public static string ModifierText(SyntaxTokenList modifiers)
     {
         return string.Join(" ", modifiers.Select(modifier => modifier.Text));

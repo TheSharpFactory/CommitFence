@@ -30,7 +30,7 @@ internal static class ArtifactReaches
     public static ArtifactReach ForMember(MemberDeclarationSyntax node, SourceLines lines)
     {
         var spans = new List<SourceSpan>();
-        var header = HeaderOf(node.Parent as TypeDeclarationSyntax, lines);
+        var header = HeaderOf(DeclarationFacts.ContainingType(node), lines);
         if(header != null)
             spans.Add(header);
 

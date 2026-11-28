@@ -41,7 +41,7 @@ internal sealed class ConstFactWriter
         foreach(var variable in node.Declaration.Variables)
         {
             if(_model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol field)
-                keys.Add(SymbolText.MemberName(field));
+                keys.Add(KeyOf(field));
         }
 
         var start = _model.SyntaxTree.GetLineSpan(node.Span, _cancellation).StartLinePosition;
@@ -62,10 +62,10 @@ internal sealed class ConstFactWriter
 
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
         if(context == ConstContextKind.Needed)
-            _references.Add(FactText.Join("Q", _model.SyntaxTree.FilePath, SymbolText.MemberName(field)));
+            _references.Add(FactText.Join("Q", _model.SyntaxTree.FilePath, KeyOf(field)));
 
         if(context == ConstContextKind.Initializer && _model.GetDeclaredSymbol(variable!, _cancellation) is IFieldSymbol holder)
-            _references.Add(FactText.Join("E", _model.SyntaxTree.FilePath, SymbolText.MemberName(holder), SymbolText.MemberName(field)));
+            _references.Add(FactText.Join("E", _model.SyntaxTree.FilePath, KeyOf(holder), KeyOf(field)));
     }
 
     /// <summary>The Q and E facts, each once.</summary>
@@ -89,6 +89,15 @@ internal sealed class ConstFactWriter
         var expression = SyntaxFactory.ParseExpression(written.ToString());
 
         return _model.GetSpeculativeSymbolInfo(field.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol;
+    }
+
+    /// <summary>
+    /// The key of a field: its declaration's own name, so a field named through a constructed type (G of int) has the same
+    /// key as the field the declaration of the generic type wrote (G of T).
+    /// </summary>
+    private static string KeyOf(IFieldSymbol field)
+    {
+        return SymbolText.MemberName(field.OriginalDefinition);
     }
 
     private static bool IsSourceConst(IFieldSymbol field)

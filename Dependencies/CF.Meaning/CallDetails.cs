@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace CF.Meaning;
@@ -35,9 +36,9 @@ internal static class CallDetails
         switch(operation)
         {
             case IInvocationOperation invocation:
-                return UsePlace.Call(TypesText(invocation.TargetMethod.TypeArguments), PassedTypes(invocation.Arguments));
+                return UsePlace.Call(TypesText(invocation.TargetMethod.TypeArguments), PassedTypes(invocation.Arguments, IsReduced(invocation)));
             case IObjectCreationOperation creation:
-                return UsePlace.Call(CreatedTypeArguments(creation), PassedTypes(creation.Arguments));
+                return UsePlace.Call(CreatedTypeArguments(creation), PassedTypes(creation.Arguments, false));
             default:
                 return UsePlace.Reference;
         }
@@ -61,27 +62,48 @@ internal static class CallDetails
     }
 
     /// <summary>
-    /// The parameter types that receive an argument the code wrote (or a params array the compiler made of several), in
-    /// parameter order. An argument that is the constant null does not count, and neither does a parameter left to its
-    /// default.
+    /// The parameter types that receive an argument the code wrote, in parameter order whatever the order the arguments
+    /// were written in. A params parameter counts when an array was written for it or values were written to be made into
+    /// one, not when the compiler made an empty array. An argument that is the constant null does not count, a parameter
+    /// left to its default does not, and neither does the receiver of an extension method called on it.
     /// </summary>
-    private static string PassedTypes(ImmutableArray<IArgumentOperation> arguments)
+    private static string PassedTypes(ImmutableArray<IArgumentOperation> arguments, bool reduced)
     {
-        var names = new List<string>();
+        var byParameter = new SortedDictionary<int, string>();
         foreach(var argument in arguments)
         {
-            if(argument.Parameter == null || !IsWritten(argument) || IsNull(argument.Value))
+            if(argument.Parameter == null || !IsWritten(argument) || IsNull(argument.Value) || IsReceiver(argument, reduced))
                 continue;
 
-            names.Add(SymbolText.TypeText(argument.Parameter.Type));
+            byParameter[argument.Parameter.Ordinal] = SymbolText.TypeText(argument.Parameter.Type);
         }
 
+        var names = new List<string>(byParameter.Values);
         return string.Join(_separator, names);
+    }
+
+    /// <summary>Whether an invocation calls an extension method on the value it is called on, not as a static method.</summary>
+    private static bool IsReduced(IInvocationOperation invocation)
+    {
+        return invocation.TargetMethod.IsExtensionMethod && invocation.Instance == null && invocation.Syntax is InvocationExpressionSyntax written && written.Expression is MemberAccessExpressionSyntax;
+    }
+
+    private static bool IsReceiver(IArgumentOperation argument, bool reduced)
+    {
+        return reduced && argument.Parameter != null && argument.Parameter.Ordinal == 0 && argument.Syntax is not ArgumentSyntax;
     }
 
     private static bool IsWritten(IArgumentOperation argument)
     {
-        return argument.ArgumentKind == ArgumentKind.Explicit || argument.ArgumentKind == ArgumentKind.ParamArray;
+        if(argument.ArgumentKind == ArgumentKind.Explicit)
+            return true;
+
+        return argument.ArgumentKind == ArgumentKind.ParamArray && argument.Value is IArrayCreationOperation array && HasValues(array);
+    }
+
+    private static bool HasValues(IArrayCreationOperation array)
+    {
+        return array.Initializer != null && array.Initializer.ElementValues.Length > 0;
     }
 
     private static bool IsNull(IOperation value)

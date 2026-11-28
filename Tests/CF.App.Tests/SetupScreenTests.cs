@@ -1,4 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -69,7 +75,7 @@ public sealed class SetupScreenTests
         Directory.CreateDirectory(repository);
         var config = Path.Combine(folder.Path, "gitconfig");
         File.WriteAllText(config, "[user]\n    name = Setup Test\n    email = setup@example.invalid\n");
-        var environment = new Dictionary<string, string?>
+        var environment = new Dictionary<string, string>
         {
             ["GIT_CONFIG_NOSYSTEM"] = "1",
             ["GIT_CONFIG_GLOBAL"] = config,
@@ -77,7 +83,7 @@ public sealed class SetupScreenTests
             ["GIT_WORK_TREE"] = null,
             ["GIT_INDEX_FILE"] = null
         };
-        async Task<string> Run(string program, string workingFolder, IReadOnlyList<string> arguments, string? input = null)
+        async Task<string> Run(string program, string workingFolder, IReadOnlyList<string> arguments, string input = null)
         {
             var start = new ProcessStartInfo(program)
             {
@@ -94,7 +100,7 @@ public sealed class SetupScreenTests
             foreach(var variable in environment)
                 start.Environment[variable.Key] = variable.Value;
 
-            using var process = Process.Start(start)!;
+            using var process = Process.Start(start);
             var cancellation = TestContext.Current.CancellationToken;
             var output = process.StandardOutput.ReadToEndAsync(cancellation);
             var error = process.StandardError.ReadToEndAsync(cancellation);
@@ -156,7 +162,7 @@ public sealed class SetupScreenTests
     {
         using var shell = new ShellHost(settings: null, setup: new FakeSetupService());
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
-        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton")!;
+        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
         Assert.Contains("outlined", newRule.Classes);
         Assert.DoesNotContain("main", newRule.Classes);
 
@@ -188,7 +194,7 @@ public sealed class SetupScreenTests
         Assert.NotNull(copy);
         Assert.True(copy.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
-        await rules.CopyStarter.CopyCommand.ExecutionTask!;
+        await rules.CopyStarter.CopyCommand.ExecutionTask;
         Assert.Equal(SetupService.StarterSettings, clipboard.Text);
         Assert.Equal("Copied", AutomationProperties.GetName(copy));
         rules.CopyStarter.EndCopied();
@@ -255,7 +261,7 @@ public sealed class SetupScreenTests
         using var shell = new ShellHost(settings: null, setup: setup);
         var rules = shell.Model.Rules;
         rules.NewRule();
-        var draft = rules.CurrentPage!;
+        var draft = rules.CurrentPage;
         draft.Title = "No methods";
         draft.ArtifactName = "method";
         draft.IsForbid = true;
@@ -314,10 +320,10 @@ public sealed class SetupScreenTests
         var start = host.Find<BusyButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Start CommitFence here");
         Assert.NotNull(start);
         var rules = shell.Model.Rules;
-        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton")!;
+        var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
         Assert.True(start.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
-        var starting = shell.Model.Rules.StartSettingsCommand.ExecutionTask!;
+        var starting = shell.Model.Rules.StartSettingsCommand.ExecutionTask;
         try
         {
             await entered.Task;
@@ -434,7 +440,7 @@ public sealed class SetupScreenTests
         {
             await entered.Task;
             Assert.False(doctor.AgainCommand.CanExecute(null));
-            var copy = row.Actions.Single(action => action.IsCopy).Copy!;
+            var copy = row.Actions.Single(action => action.IsCopy).Copy;
             Assert.False(copy.CopyCommand.CanExecute(null));
             Assert.False(open.CanExecute(null));
             doctor.AgainCommand.Execute(null);

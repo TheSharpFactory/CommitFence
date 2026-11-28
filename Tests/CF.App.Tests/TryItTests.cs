@@ -1,4 +1,10 @@
+using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.Platform;
@@ -56,7 +62,7 @@ public sealed class TryItTests
 
         // a new rule has nothing saved to run
         host.Model.NewRule();
-        var draft = host.Model.CurrentPage!;
+        var draft = host.Model.CurrentPage;
         Assert.False(draft.TryIt.ShowsCommand);
     }
 
@@ -87,7 +93,7 @@ public sealed class TryItTests
 
         // a rule that is not saved yet
         host.Model.NewRule();
-        var draft = host.Model.CurrentPage!;
+        var draft = host.Model.CurrentPage;
         draft.Title = "Ifs have braces";
         draft.OpenArtifactPicker(false);
         draft.ArtifactPicker.ChooseCommand.Execute(draft.ArtifactPicker.Items.OfType<PickerEntryViewModel>().First(entry => entry.Key == "if-statement"));
@@ -98,11 +104,11 @@ public sealed class TryItTests
 
         // each page keeps its own code while another is open
         host.Model.SelectedItem = host.Row("TEAM002");
-        Assert.Equal(string.Empty, host.Model.CurrentPage!.TryIt.Code);
+        Assert.Equal(string.Empty, host.Model.CurrentPage.TryIt.Code);
         host.Model.SelectedItem = host.Row("TEAM001");
         Assert.Equal(_snippet, tryIt.Code);
         host.Model.NewRule();
-        Assert.Equal(_snippet, host.Model.CurrentPage!.TryIt.Code);
+        Assert.Equal(_snippet, host.Model.CurrentPage.TryIt.Code);
 
         // nothing of the code was written
         Assert.Equal(before, host.SettingsBytes());

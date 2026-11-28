@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -19,7 +23,7 @@ internal sealed partial class ReviewView : UserControl
     private const double _folderButtonLeast = 180;
     private const double _folderButtonMost = 320;
 
-    private ReviewViewModel? _model;
+    private ReviewViewModel _model;
 
     public ReviewView()
     {
@@ -40,7 +44,7 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// A file's line: Right opens it and Left folds it (Enter and Space press the button).
     /// </summary>
-    private void OnFileKeyDown(object? sender, KeyEventArgs e)
+    private void OnFileKeyDown(object sender, KeyEventArgs e)
     {
         if(e.Source is not Button { DataContext: FileGroupViewModel group } button || !button.Classes.Contains("fileline"))
             return;
@@ -58,7 +62,7 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// The finding whose header or body holds the keyboard.
     /// </summary>
-    private static FindingViewModel? FindingOf(object? source)
+    private static FindingViewModel FindingOf(object source)
     {
         for(var visual = source as Visual; visual != null; visual = visual.GetVisualParent())
         {
@@ -72,7 +76,7 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// Escape ends a rule chosen (and closes the picker first, when it is open).
     /// </summary>
-    private void OnEscape(object? sender, KeyEventArgs e)
+    private void OnEscape(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control && FindingOf(e.Source) is { } finding && finding.OpenSourceCommand.CanExecute(null))
         {
@@ -85,7 +89,7 @@ internal sealed partial class ReviewView : UserControl
             e.Handled = true;
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
         {
@@ -126,7 +130,7 @@ internal sealed partial class ReviewView : UserControl
             _model.IsOnePane = !twoPanes;
 
         var side = PageLayout.Side(twoPanes);
-        ((Border)Bar.Parent!).Padding = new Thickness(side, 4, side, 12);
+        ((Border)Bar.Parent).Padding = new Thickness(side, 4, side, 12);
         Bar.MaxWidth = PageLayout.FrameMost(twoPanes);
         PlaceFolderButton(twoPanes);
     }
@@ -153,7 +157,7 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// The scroll viewer of the list of rows: the first one under it (the ones in its rows come after).
     /// </summary>
-    private ScrollViewer? Scroller
+    private ScrollViewer Scroller
     {
         get
         {
@@ -161,7 +165,7 @@ internal sealed partial class ReviewView : UserControl
         }
     }
 
-    private void OnRowsScrolled(object? sender, ScrollChangedEventArgs e)
+    private void OnRowsScrolled(object sender, ScrollChangedEventArgs e)
     {
         if(ReferenceEquals(e.Source, Scroller))
             KeepPanelInView();
@@ -183,7 +187,7 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// The wheel over the panel scrolls the page, as it did when the panel was a part of it.
     /// </summary>
-    private void OnPanelWheel(object? sender, PointerWheelEventArgs e)
+    private void OnPanelWheel(object sender, PointerWheelEventArgs e)
     {
         if(Scroller == null)
             return;
@@ -260,7 +264,7 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var start = await top.StorageProvider.TryGetFolderFromPathAsync(_model.FolderRoot);
-        string? path;
+        string path;
         if(folder)
         {
             var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder", AllowMultiple = false, SuggestedStartLocation = start });

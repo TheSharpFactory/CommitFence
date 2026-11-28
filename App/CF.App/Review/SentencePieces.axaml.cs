@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -9,7 +10,7 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class SentencePieces : UserControl
 {
-    public static readonly StyledProperty<IReadOnlyList<SentencePieceViewModel>?> PiecesProperty = AvaloniaProperty.Register<SentencePieces, IReadOnlyList<SentencePieceViewModel>?>(nameof(Pieces));
+    public static readonly StyledProperty<IReadOnlyList<SentencePieceViewModel>> PiecesProperty = AvaloniaProperty.Register<SentencePieces, IReadOnlyList<SentencePieceViewModel>>(nameof(Pieces));
 
     static SentencePieces()
     {
@@ -21,7 +22,7 @@ internal sealed partial class SentencePieces : UserControl
         InitializeComponent();
     }
 
-    public IReadOnlyList<SentencePieceViewModel>? Pieces
+    public IReadOnlyList<SentencePieceViewModel> Pieces
     {
         get
         {

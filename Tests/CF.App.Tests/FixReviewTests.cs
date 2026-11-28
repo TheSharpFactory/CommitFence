@@ -1,3 +1,7 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -55,7 +59,7 @@ public sealed class FixReviewTests
         var group = Assert.Single(shell.Model.Review.FileGroups);
         var findings = group.Findings;
         var first = findings[0];
-        await first.Preparation!;
+        await first.Preparation;
         host.Pump();
 
         var labels = first.Difference.Where(line => line.HasPlaceLabel).ToList();
@@ -86,7 +90,7 @@ public sealed class FixReviewTests
         Assert.Equal("Apply fix", AutomationProperties.GetName(apply));
         var reviewsBeforeApply = shell.Review.Scopes.Count;
         host.Press(PhysicalKey.Enter);
-        await first.ApplyFixCommand.ExecutionTask!;
+        await first.ApplyFixCommand.ExecutionTask;
         host.Pump();
 
         Assert.Equal(reviewsBeforeApply, shell.Review.Scopes.Count);
@@ -134,7 +138,7 @@ public sealed class FixReviewTests
         var group = Assert.Single(review.FileGroups);
         var fixable = group.Findings.Single(finding => finding.Line == 8);
         fixable.IsOpen = true;
-        await fixable.Preparation!;
+        await fixable.Preparation;
         await fixable.ApplyFixCommand.ExecuteAsync(null);
 
         Assert.Same(fixable, Assert.Single(group.Findings, finding => finding.IsFixed));

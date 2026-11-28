@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using CF.Tests.Review.Support;
@@ -118,7 +122,7 @@ public sealed partial class WholeRealGitTests
             var brokenTip = repository.Commit("Greeter.cs is renamed and Old() is removed");
 
             var push = sandbox.RunGit(repository.Folder, "push", "origin", "main");
-            var cold = sandbox.RunProgramWith(repository.Folder, new Dictionary<string, string?> { ["COMMITFENCE_DATA_FOLDER"] = Path.Combine(sandbox.Root, "data-cold") }, "review", "--base", warmTip, "--head", brokenTip);
+            var cold = sandbox.RunProgramWith(repository.Folder, new Dictionary<string, string> { ["COMMITFENCE_DATA_FOLDER"] = Path.Combine(sandbox.Root, "data-cold") }, "review", "--base", warmTip, "--head", brokenTip);
 
             var hookText = push.Output + push.Error;
             Assert.NotEqual(0, push.ExitCode);
@@ -145,7 +149,7 @@ public sealed partial class WholeRealGitTests
         return FindingPattern().Matches(text).Select(match => match.Value.TrimEnd('\r')).Order(StringComparer.Ordinal).ToList();
     }
 
-    private static string ProjectOf(string frameworks, string? reference)
+    private static string ProjectOf(string frameworks, string reference)
     {
         var references = reference == null ? string.Empty : $"  <ItemGroup>\n    <ProjectReference Include=\"..\\{reference}\\{reference}.csproj\" />\n  </ItemGroup>\n";
         return $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFrameworks>{frameworks}</TargetFrameworks>\n    <Nullable>enable</Nullable>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n{references}</Project>\n";

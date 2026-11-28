@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.App.Shell;
 using CF.Composition;
 using CF.Core.Changes;
@@ -14,7 +17,7 @@ internal sealed class ShellHost : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
 
-    public ShellHost(string? settings = SettingsText.Four, IReadOnlyList<FileRule>? fileRules = null, string repositoryName = "invoicing", IFixService? fixes = null, string? parentFolder = null, ISetupService? setup = null)
+    public ShellHost(string settings = SettingsText.Four, IReadOnlyList<FileRule> fileRules = null, string repositoryName = "invoicing", IFixService fixes = null, string parentFolder = null, ISetupService setup = null)
     {
         RepositoryPath = Path.Combine(parentFolder ?? _folder.Path, repositoryName);
         Directory.CreateDirectory(RepositoryPath);
@@ -26,7 +29,7 @@ internal sealed class ShellHost : IDisposable
             Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", fileRules, new List<string>()) };
 
         Review.UseRules(Rules, RepositoryPath);
-        Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, setup!, new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)), Updater, Record, Doctor, SettingsService, Structure, Languages, Machine, Exemptions, Stats, fixes);
+        Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, setup, new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)), Updater, Record, Doctor, SettingsService, Structure, Languages, Machine, Exemptions, Stats, fixes);
         Model = new MainWindowViewModel(Services, RepositoryPath, Samples.InstallFolder);
     }
 

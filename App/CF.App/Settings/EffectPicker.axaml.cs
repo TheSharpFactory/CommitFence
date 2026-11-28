@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
@@ -18,7 +21,7 @@ internal sealed partial class EffectPicker : UserControl
     {
         InitializeComponent();
         Picker.CustomPopupPlacementCallback = PlacePicker;
-        Picker.Child!.AddHandler(KeyDownEvent, OnPickerKey, RoutingStrategies.Tunnel);
+        Picker.Child.AddHandler(KeyDownEvent, OnPickerKey, RoutingStrategies.Tunnel);
     }
 
     private static void PlacePicker(CustomPopupPlacement placement)
@@ -33,7 +36,7 @@ internal sealed partial class EffectPicker : UserControl
             | PopupPositionerConstraintAdjustment.ResizeX | PopupPositionerConstraintAdjustment.ResizeY;
     }
 
-    private void OpenPicker(object? sender, RoutedEventArgs e)
+    private void OpenPicker(object sender, RoutedEventArgs e)
     {
         if(DataContext is not EffectEditorViewModel editor)
             return;
@@ -47,7 +50,7 @@ internal sealed partial class EffectPicker : UserControl
         Picker.IsOpen = true;
     }
 
-    private void PickerOpened(object? sender, EventArgs e)
+    private void PickerOpened(object sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(() =>
         {
@@ -56,7 +59,7 @@ internal sealed partial class EffectPicker : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    private void ChooseEffect(object? sender, RoutedEventArgs e)
+    private void ChooseEffect(object sender, RoutedEventArgs e)
     {
         if(sender is not Button { DataContext: EffectPickerOption option } || DataContext is not EffectEditorViewModel editor)
             return;
@@ -65,7 +68,7 @@ internal sealed partial class EffectPicker : UserControl
         editor.Choose(option.Effect);
     }
 
-    private void OnPickerKey(object? sender, KeyEventArgs e)
+    private void OnPickerKey(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Escape)
         {
@@ -131,7 +134,7 @@ internal sealed class EffectPickerButton : Button
         public bool IsReadOnly { get { return true; } }
         public string Value { get { return owner.EffectValue; } }
 
-        public void SetValue(string? value)
+        public void SetValue(string value)
         {
             throw new InvalidOperationException("Choose an effect from the picker.");
         }

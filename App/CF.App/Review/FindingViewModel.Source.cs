@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Review;
@@ -11,12 +13,12 @@ internal sealed partial class FindingViewModel
 {
     private const string _noEditorTip = "No editor that opens at a line was found.";
 
-    private SourceCopyAnswer? _copy;
+    private SourceCopyAnswer _copy;
 
     /// <summary>
     /// Where the code comes from and how to open it; nothing for a result that has no files on disk to open.
     /// </summary>
-    public CodeOrigin? Origin { get; init; }
+    public CodeOrigin Origin { get; init; }
 
     public bool HasCodeHead
     {
@@ -299,8 +301,8 @@ internal sealed partial class FindingViewModel
         if(!HasCodeHead || Origin == null)
             return;
 
-        var path = Path.Combine(Origin.RepositoryRoot, _finding.File!.Replace('/', Path.DirectorySeparatorChar));
-        _copy = SourceCopy.Compare(_content, path, _finding.Line!.Value);
+        var path = Path.Combine(Origin.RepositoryRoot, _finding.File.Replace('/', Path.DirectorySeparatorChar));
+        _copy = SourceCopy.Compare(_content, path, _finding.Line.Value);
         BuildLines();
         foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsGone), nameof(TagIsLost), nameof(TagIsAmbiguous), nameof(TagIsNotCompared), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
             OnPropertyChanged(name);

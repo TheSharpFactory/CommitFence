@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 
 namespace CF.Core.Rules;
@@ -12,7 +13,7 @@ public sealed class RuleDraft
     /// </summary>
     public RuleDraft(
         string id,
-        string? language,
+        string language,
         string artifactType,
         Severity severity,
         string title,
@@ -20,8 +21,8 @@ public sealed class RuleDraft
         IReadOnlyList<ConditionDraft> require,
         bool forbid,
         IReadOnlyList<string> paths,
-        string? message,
-        string? why)
+        string message,
+        string why)
     {
         Id = id;
         Language = language;
@@ -44,7 +45,7 @@ public sealed class RuleDraft
     /// <summary>
     /// The language identifier, or nothing for the only language there is.
     /// </summary>
-    public string? Language { get; }
+    public string Language { get; }
 
     /// <summary>
     /// The artifact type the rule is for.
@@ -84,12 +85,12 @@ public sealed class RuleDraft
     /// <summary>
     /// The message of a finding, or nothing to use the title.
     /// </summary>
-    public string? Message { get; }
+    public string Message { get; }
 
     /// <summary>
     /// Why the team has the rule, or nothing.
     /// </summary>
-    public string? Why { get; }
+    public string Why { get; }
 
     /// <summary>
     /// Whether the new rule is on. A new rule is on; a copy of a rule that is off stays off.

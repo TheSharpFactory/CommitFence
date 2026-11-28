@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Services;
 using CF.Core.Setup;
@@ -23,7 +26,7 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
 
     private void ShowChecks(IReadOnlyList<DoctorCheckResult> checks)
     {
-        string? group = null;
+        string group = null;
         foreach(var check in checks)
         {
             if(group != check.Group)

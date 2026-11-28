@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Review;
 using CF.Tests.Meaning.Support;
 using CF.Tests.Rules.Support;
@@ -177,7 +180,7 @@ public sealed class ConstFieldMeaningTests
 
         // Mate is a case label; Pair is declared with it
         var pair = BuildChecksFixture.OfType(artifacts, "field").Single(field => BuildChecksFixture.Text(field, "name") == "Pair");
-        Assert.Equal(2, pair.FindProperty("variables")!.Value.Number);
+        Assert.Equal(2, pair.FindProperty("variables").Value.Number);
         Assert.True(BuildChecksFixture.Flag(pair, "neededAsConstant"));
     }
 

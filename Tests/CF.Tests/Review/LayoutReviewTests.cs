@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using CF.Tests.Review.Support;
 using Xunit;
 

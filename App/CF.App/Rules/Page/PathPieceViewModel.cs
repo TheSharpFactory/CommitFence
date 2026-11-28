@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -28,7 +30,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     public partial string FieldText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string? Problem { get; set; }
+    public partial string Problem { get; set; }
 
     [ObservableProperty]
     public partial string MatchesBefore { get; set; } = string.Empty;
@@ -172,7 +174,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     /// <summary>
     /// Opens the picker with the field holding the pattern, or the character that was typed on the token.
     /// </summary>
-    public void Open(string? typed = null)
+    public void Open(string typed = null)
     {
         FieldText = typed ?? Pattern;
         Refresh();
@@ -258,7 +260,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         _page.DraftChanged();
     }
 
-    partial void OnProblemChanged(string? value)
+    partial void OnProblemChanged(string value)
     {
         OnPropertyChanged(nameof(HasInvalidDraft));
         OnPropertyChanged(nameof(ShowsRefused));

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -11,20 +13,20 @@ namespace CF.App.Review;
 /// </summary>
 internal static class CodeText
 {
-    public static readonly AttachedProperty<IReadOnlyList<CodeSegment>?> SegmentsProperty =
-        AvaloniaProperty.RegisterAttached<TextBlock, IReadOnlyList<CodeSegment>?>("Segments", typeof(CodeText));
+    public static readonly AttachedProperty<IReadOnlyList<CodeSegment>> SegmentsProperty =
+        AvaloniaProperty.RegisterAttached<TextBlock, IReadOnlyList<CodeSegment>>("Segments", typeof(CodeText));
 
     static CodeText()
     {
         SegmentsProperty.Changed.AddClassHandler<TextBlock>((block, _) => Fill(block));
     }
 
-    public static IReadOnlyList<CodeSegment>? GetSegments(TextBlock block)
+    public static IReadOnlyList<CodeSegment> GetSegments(TextBlock block)
     {
         return block.GetValue(SegmentsProperty);
     }
 
-    public static void SetSegments(TextBlock block, IReadOnlyList<CodeSegment>? segments)
+    public static void SetSegments(TextBlock block, IReadOnlyList<CodeSegment> segments)
     {
         block.SetValue(SegmentsProperty, segments);
     }
@@ -48,7 +50,7 @@ internal static class CodeText
         }
     }
 
-    private static void OnThemeChanged(object? sender, EventArgs e)
+    private static void OnThemeChanged(object sender, EventArgs e)
     {
         if(sender is TextBlock block)
             Fill(block);

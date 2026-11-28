@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.App.Architecture;
 
 /// <summary>The room one module takes in the diagram. Its place can still move while the rows are being made.</summary>

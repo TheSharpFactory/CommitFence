@@ -5,7 +5,7 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed class MachineRowViewModel
 {
-    public MachineRowViewModel(string name, string? value, bool hasLine = true)
+    public MachineRowViewModel(string name, string value, bool hasLine = true)
     {
         Name = name;
         HasLine = hasLine;

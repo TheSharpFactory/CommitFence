@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using CF.Core.Ports;
 
 namespace CF.Tests.Review.Support;
@@ -39,7 +44,7 @@ internal sealed class FakeGit : IGit
     /// <summary>
     /// What happens right after HEAD is read: a test moves HEAD here, as a commit made in the middle of a review does.
     /// </summary>
-    public Action? AfterHeadRead { get; set; }
+    public Action AfterHeadRead { get; set; }
 
     public string StagedTree { get; set; } = EmptyTreeId;
 
@@ -49,9 +54,9 @@ internal sealed class FakeGit : IGit
 
     public List<string> Remotes { get; } = new List<string> { "origin" };
 
-    public string? Branch { get; set; } = "main";
+    public string Branch { get; set; } = "main";
 
-    public BranchUpstream? UpstreamOfBranch { get; set; }
+    public BranchUpstream UpstreamOfBranch { get; set; }
 
     /// <summary>
     /// Whether the working folder holds work that is not committed under the folder it is asked about.
@@ -61,12 +66,12 @@ internal sealed class FakeGit : IGit
     /// <summary>
     /// Replaces the diff between two trees (the ids it is given are the ones the product passes).
     /// </summary>
-    public Func<string, string, string>? DiffAnswer { get; set; }
+    public Func<string, string, string> DiffAnswer { get; set; }
 
     /// <summary>
     /// Replaces the diff of the files read as text.
     /// </summary>
-    public Func<IReadOnlyList<IReadOnlyList<string>>, string>? TextDiffAnswer { get; set; }
+    public Func<IReadOnlyList<IReadOnlyList<string>>, string> TextDiffAnswer { get; set; }
 
     /// <summary>
     /// A test that must never see a diff asked for sets this.
@@ -148,7 +153,7 @@ internal sealed class FakeGit : IGit
         return _trees.TryGetValue(tree, out var files) ? files : throw new GitException($"git has no tree {tree}");
     }
 
-    public RepositoryLocation? FindRepository(string folder)
+    public RepositoryLocation FindRepository(string folder)
     {
         var full = Path.GetFullPath(folder);
         var relative = Path.GetRelativePath(Repository.WorkFolder, full);
@@ -161,7 +166,7 @@ internal sealed class FakeGit : IGit
         return Shallow;
     }
 
-    public string? ResolveCommit(RepositoryLocation repository, string revision)
+    public string ResolveCommit(RepositoryLocation repository, string revision)
     {
         if(revision == "HEAD")
         {
@@ -177,7 +182,7 @@ internal sealed class FakeGit : IGit
         return _treeOfCommit.ContainsKey(revision) ? revision : null;
     }
 
-    public string? ResolveTree(RepositoryLocation repository, string revision)
+    public string ResolveTree(RepositoryLocation repository, string revision)
     {
         var commit = ResolveCommit(repository, revision);
         if(commit != null)
@@ -196,7 +201,7 @@ internal sealed class FakeGit : IGit
         return RemoteTips;
     }
 
-    public string? CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
+    public string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
     {
         var common = AncestorsOf(commits[0]);
         foreach(var commit in commits.Skip(1))
@@ -230,7 +235,7 @@ internal sealed class FakeGit : IGit
         return StagedTree;
     }
 
-    public string? ReadFile(RepositoryLocation repository, string tree, string path)
+    public string ReadFile(RepositoryLocation repository, string tree, string path)
     {
         return FilesOf(tree).TryGetValue(path, out var text) ? text : null;
     }
@@ -245,7 +250,7 @@ internal sealed class FakeGit : IGit
         if(ForbidDiffs)
             throw new InvalidOperationException("a diff was asked for, and this review has nothing to compare");
 
-        return DiffAnswer != null ? DiffAnswer(before, after) : UnifiedDiffMaker.Between(FilesOf(ResolveTree(repository, before)!), FilesOf(ResolveTree(repository, after)!));
+        return DiffAnswer != null ? DiffAnswer(before, after) : UnifiedDiffMaker.Between(FilesOf(ResolveTree(repository, before)), FilesOf(ResolveTree(repository, after)));
     }
 
     public string ReadDiffAsText(RepositoryLocation repository, string before, string after, IReadOnlyList<IReadOnlyList<string>> namesOfEachFile)
@@ -264,7 +269,7 @@ internal sealed class FakeGit : IGit
         return FilesOf(tree).Keys.Where(path => folder.Length == 0 || path == folder || path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
     }
 
-    public string? CurrentBranch(RepositoryLocation repository)
+    public string CurrentBranch(RepositoryLocation repository)
     {
         return Branch;
     }
@@ -279,7 +284,7 @@ internal sealed class FakeGit : IGit
         return HasWork(folder);
     }
 
-    public string? CheckedOutBranch(RepositoryLocation repository)
+    public string CheckedOutBranch(RepositoryLocation repository)
     {
         return Branch;
     }
@@ -289,22 +294,22 @@ internal sealed class FakeGit : IGit
         return Remotes;
     }
 
-    public string? RemoteUrl(RepositoryLocation repository, string remoteName)
+    public string RemoteUrl(RepositoryLocation repository, string remoteName)
     {
         return "https://example.invalid/" + remoteName;
     }
 
-    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    public string ConfiguredPushRemote(RepositoryLocation repository, string branch)
     {
         return null;
     }
 
-    public string? PushDefault(RepositoryLocation repository)
+    public string PushDefault(RepositoryLocation repository)
     {
         return null;
     }
 
-    public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
+    public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         return UpstreamOfBranch;
     }

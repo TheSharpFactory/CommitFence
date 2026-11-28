@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Ports;
 using CF.Tests.Wire;
@@ -40,7 +44,7 @@ internal static class ScriptedDotnet
     private static ProcessResult AnswerItems(ProcessRequest request)
     {
         var name = NameOf(request);
-        var folder = Path.GetDirectoryName(request.Arguments[1])!;
+        var folder = Path.GetDirectoryName(request.Arguments[1]);
         var source = Path.Combine(folder, name == "App" ? "Program.cs" : "Lib.cs");
         var assembly = Path.Combine(folder, "obj", "Debug", "net11.0", name + ".dll");
         List<MsBuildItemWire> references = name == "App"

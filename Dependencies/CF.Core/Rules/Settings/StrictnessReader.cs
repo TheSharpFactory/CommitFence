@@ -6,7 +6,7 @@ namespace CF.Core.Rules.Settings;
 /// <summary>Reads the two supported shapes of the strictness key.</summary>
 internal sealed class StrictnessReader(JsonPositions positions)
 {
-    public Strictness? Read(JsonElement value)
+    public Strictness Read(JsonElement value)
     {
         if(value.ValueKind == JsonValueKind.Undefined)
             return null;

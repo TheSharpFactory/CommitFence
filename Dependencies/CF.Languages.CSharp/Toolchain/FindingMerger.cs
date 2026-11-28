@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Findings;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -14,7 +16,7 @@ internal static class FindingMerger
         return groups.Select(MergeGroup).ToList();
     }
 
-    private static Finding MergeGroup(IGrouping<(string RuleId, string? File, int? Line, int? Column, string Message), Finding> group)
+    private static Finding MergeGroup(IGrouping<(string RuleId, string File, int? Line, int? Column, string Message), Finding> group)
     {
         var first = group.First();
         var projects = JoinDistinct(group.Select(finding => finding.Project));
@@ -23,7 +25,7 @@ internal static class FindingMerger
         return first.HoldingFor(projects, frameworks);
     }
 
-    private static string? JoinDistinct(IEnumerable<string?> values)
+    private static string JoinDistinct(IEnumerable<string> values)
     {
         var distinct = values.OfType<string>().Distinct().ToList();
         return distinct.Count == 0 ? null : string.Join(", ", distinct);

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Services;
 
 /// <summary>The files of a language that a path pattern names, as the last commit holds them.</summary>

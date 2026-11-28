@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -19,7 +21,7 @@ internal static class ConstContext
     /// <summary>
     /// The kind of place the name is in. For the initializer of a const field, the variable it initializes is given.
     /// </summary>
-    public static ConstContextKind Find(SimpleNameSyntax name, SemanticModel model, CancellationToken cancellation, out VariableDeclaratorSyntax? variable)
+    public static ConstContextKind Find(SimpleNameSyntax name, SemanticModel model, CancellationToken cancellation, out VariableDeclaratorSyntax variable)
     {
         variable = null;
         SyntaxNode child = name;

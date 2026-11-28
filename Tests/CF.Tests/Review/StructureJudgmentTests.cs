@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Changes;
@@ -31,7 +34,7 @@ public sealed class StructureJudgmentTests
     [InlineData(true, false, null)]
     [InlineData(false, false, "src/App/Original.cs")]
     [InlineData(false, false, "src/Web/Original.cs")]
-    public void CompletedJudgmentSurvivesOtherReviews(bool wholeFolder, bool failWrite, string? originalPath)
+    public void CompletedJudgmentSurvivesOtherReviews(bool wholeFolder, bool failWrite, string originalPath)
     {
         using var harness = new ReviewHarness();
         var files = new SystemFileSystem();

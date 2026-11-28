@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Text;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
@@ -48,7 +50,7 @@ public sealed class StrictnessTests
     [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\"error\":\"block\"}\n}", null, "needs a value for 'warning'", 2, 3)]
     [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\n    \"note\":\"warn\"\n  }\n}", null, "key 'note' is not known", 3, 5)]
     [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\n    \"error\":true\n  }\n}", null, "effect of 'error' must be", 3, 5)]
-    public void StrictnessIsReadStrictly(string text, StrictnessPreset? preset, string? message, int line, int column)
+    public void StrictnessIsReadStrictly(string text, StrictnessPreset? preset, string message, int line, int column)
     {
         if(preset is { } choice)
         {
@@ -57,7 +59,7 @@ public sealed class StrictnessTests
         }
 
         var error = Assert.Throws<SettingsException>(() => RulesFixture.Parse(text));
-        Assert.Contains(message!, error.Message, StringComparison.Ordinal);
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
         Assert.Equal(line, error.Line);
         Assert.Equal(column, error.Column);
     }
@@ -126,13 +128,13 @@ public sealed class StrictnessTests
     [Fact]
     public void StrictnessSaveRefusesAByteOrderMarkAddedWhileWorking()
     {
-        byte[]? withMark = null;
+        byte[] withMark = null;
         var files = new ObservedFileSystem(_ => { }, (path, _) =>
         {
             if(!path.EndsWith(".new", StringComparison.Ordinal))
                 return;
 
-            var settingsPath = Path.Combine(Path.GetDirectoryName(path)!, SettingsFileName.Default);
+            var settingsPath = Path.Combine(Path.GetDirectoryName(path), SettingsFileName.Default);
             File.WriteAllText(settingsPath, File.ReadAllText(settingsPath), Encoding.UTF8);
             withMark = File.ReadAllBytes(settingsPath);
         });
@@ -155,7 +157,7 @@ public sealed class StrictnessTests
             if(!changed && path.EndsWith(".new", StringComparison.Ordinal))
             {
                 changed = true;
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, SettingsFileName.Default), newer);
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(path), SettingsFileName.Default), newer);
             }
         });
         using var sdk = new FakeSdk();

@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using System.Text;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
@@ -146,7 +149,7 @@ public sealed class FixServiceTests
         var answer = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0011")));
 
         Assert.True(answer.Fix != null, answer.Reason);
-        Assert.Equal(2, answer.Fix!.Patch.Split('\n').Count(line => line.TrimEnd('\r') == "+        {"));
+        Assert.Equal(2, answer.Fix.Patch.Split('\n').Count(line => line.TrimEnd('\r') == "+        {"));
         Assert.DoesNotContain("Sibling.cs", answer.Fix.Patch, StringComparison.Ordinal);
         Assert.Equal(WithMark(source), answer.Fix.Before.ToArray());
         var fixedBytes = answer.Fix.After.ToArray();
@@ -170,13 +173,13 @@ public sealed class FixServiceTests
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text)];
     }
 
-    private static (GitSnapshotStore Store, FixService Service, RepositoryLocation Location) Services(GitSandbox sandbox, SandboxRepository repository, IProcessRunner? formatter = null)
+    private static (GitSnapshotStore Store, FixService Service, RepositoryLocation Location) Services(GitSandbox sandbox, SandboxRepository repository, IProcessRunner formatter = null)
     {
         var data = new FolderOfTest(sandbox.DataFolder);
         var files = new SystemFileSystem();
         var store = new GitSnapshotStore(sandbox.Runner, data);
         var service = new FixService([new CSharpLanguage(formatter ?? sandbox.Runner, files, data)], store, new FileReviewLock(data), files);
-        var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder)!;
+        var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
         return (store, service, location);
     }
 
@@ -187,7 +190,7 @@ public sealed class FixServiceTests
             if(request.FileName != "dotnet")
                 return git.Run(request);
 
-            var folder = request.WorkingFolder!;
+            var folder = request.WorkingFolder;
             var text = outcome switch
             {
                 "line endings" => "class Sample { }\n",

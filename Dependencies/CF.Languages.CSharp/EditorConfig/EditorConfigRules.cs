@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Toolchain;
@@ -56,7 +60,7 @@ internal sealed class EditorConfigRules : IRepositoryRules
         return new FileRuleListing(_languageId, _fileName, rules, notes);
     }
 
-    private string? ReadText(string path)
+    private string ReadText(string path)
     {
         try
         {
@@ -83,7 +87,7 @@ internal sealed class EditorConfigRules : IRepositoryRules
 
     private static FileRule ToRule(IEnumerable<EditorConfigSetting> settings, Dictionary<string, SectionPattern> patterns, CSharpFileSet files, DiagnosticTitles titles, IReadOnlyList<string> lines)
     {
-        FileRulePlace? main = null;
+        FileRulePlace main = null;
         var exceptions = new List<FileRulePlace>();
         var primary = settings.LastOrDefault(setting => CSharpFileSet.NamesAll(patterns[setting.Section]));
         foreach(var setting in settings.Where(setting => primary == null || setting.Line >= primary.Line))

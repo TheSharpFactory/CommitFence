@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -16,10 +18,10 @@ internal sealed class RulesTryCommand
     private readonly TextWriter _output;
     private readonly string _settingsPath;
     private readonly string _ruleId;
-    private readonly string? _file;
+    private readonly string _file;
     private readonly string _currentFolder;
 
-    public RulesTryCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, string ruleId, string? file)
+    public RulesTryCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, string ruleId, string file)
     {
         _ruleService = ruleService;
         _input = environment.Input;

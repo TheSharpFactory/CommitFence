@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Core.Ports;
 
 /// <summary>
@@ -9,7 +12,7 @@ public sealed class ProcessRequest
     /// <summary>
     /// Creates a request.
     /// </summary>
-    public ProcessRequest(string fileName, IReadOnlyList<string> arguments, string? workingFolder, IReadOnlyDictionary<string, string?> environment, string? standardInput, TimeSpan timeLimit)
+    public ProcessRequest(string fileName, IReadOnlyList<string> arguments, string workingFolder, IReadOnlyDictionary<string, string> environment, string standardInput, TimeSpan timeLimit)
     {
         FileName = fileName;
         Arguments = arguments;
@@ -32,17 +35,17 @@ public sealed class ProcessRequest
     /// <summary>
     /// The folder to start in, or nothing for the current one.
     /// </summary>
-    public string? WorkingFolder { get; }
+    public string WorkingFolder { get; }
 
     /// <summary>
     /// Environment variables to set on top of the current ones; a value of nothing removes the variable.
     /// </summary>
-    public IReadOnlyDictionary<string, string?> Environment { get; }
+    public IReadOnlyDictionary<string, string> Environment { get; }
 
     /// <summary>
     /// Text to give on standard input, or nothing for an empty input.
     /// </summary>
-    public string? StandardInput { get; }
+    public string StandardInput { get; }
 
     /// <summary>
     /// How long the program may run, from its start until it has ended and written everything. After that the program

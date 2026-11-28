@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using CF.Adapters.Machine;
 using CF.Core.Code;
@@ -278,14 +282,14 @@ public sealed class ToolchainKeptEvidenceTests
             return new FakeProject(name + "/" + name + ".csproj", new FakeUnit(framework, new[] { source }, references.Select(reference => reference + "/" + reference + ".csproj").ToList(), null, name + "/obj/Debug/" + framework + "/" + name + ".dll"));
         }
 
-        private BuildAnswer? Answer(BuildCall call)
+        private BuildAnswer Answer(BuildCall call)
         {
             var output = _fixture.FullPath(call.Project + "/obj/Debug/" + call.Framework + "/" + call.Project + ".dll");
             Calls.Add(new Call(call.Project, File.Exists(output)));
             if(Skipped.Contains(call.Project))
                 return new BuildAnswer(0, null);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
             File.WriteAllText(output, _assemblies[call.Project]);
 
             return Answers.GetValueOrDefault(call.Project);

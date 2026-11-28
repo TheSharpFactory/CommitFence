@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Adapters.Machine;
@@ -17,7 +21,7 @@ internal sealed class GitSandbox : IDisposable
     private static readonly TimeSpan _timeLimit = TimeSpan.FromMinutes(10);
 
     private readonly ProcessRunner _runner = new ProcessRunner();
-    private readonly Dictionary<string, string?> _environment;
+    private readonly Dictionary<string, string> _environment;
     private readonly string _real;
 
     public GitSandbox()
@@ -35,7 +39,7 @@ internal sealed class GitSandbox : IDisposable
         var home = Path.Combine(Root, "home");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(Root, "gitconfig"), "[user]\n\tname = Check Runner\n\temail = check@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tlongpaths = true\n[advice]\n\tdetachedHead = false\n");
-        _environment = new Dictionary<string, string?>
+        _environment = new Dictionary<string, string>
         {
             ["GIT_CONFIG_GLOBAL"] = Path.Combine(Root, "gitconfig"),
             ["GIT_CONFIG_NOSYSTEM"] = "1",
@@ -86,7 +90,7 @@ internal sealed class GitSandbox : IDisposable
     /// Starts the program and waits for it. The extra variables are set for this process only; a value of nothing removes
     /// the variable.
     /// </summary>
-    public ProcessResult Run(string program, string? folder, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?>? extra = null)
+    public ProcessResult Run(string program, string folder, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> extra = null)
     {
         return _runner.Run(new ProcessRequest(program, arguments, folder, WithSandbox(extra), null, _timeLimit));
     }
@@ -104,7 +108,7 @@ internal sealed class GitSandbox : IDisposable
         return Run(ProgramPath, folder, arguments);
     }
 
-    public ProcessResult RunProgramWith(string folder, IReadOnlyDictionary<string, string?> extra, params string[] arguments)
+    public ProcessResult RunProgramWith(string folder, IReadOnlyDictionary<string, string> extra, params string[] arguments)
     {
         return Run(ProgramPath, folder, arguments, extra);
     }
@@ -117,7 +121,7 @@ internal sealed class GitSandbox : IDisposable
         return Run("git", folder, arguments);
     }
 
-    public ProcessResult RunGitWith(string folder, IReadOnlyDictionary<string, string?> extra, params string[] arguments)
+    public ProcessResult RunGitWith(string folder, IReadOnlyDictionary<string, string> extra, params string[] arguments)
     {
         return Run("git", folder, arguments, extra);
     }
@@ -161,10 +165,10 @@ internal sealed class GitSandbox : IDisposable
         return new SandboxRepository(this, folder, remote);
     }
 
-    private Dictionary<string, string?> WithSandbox(IReadOnlyDictionary<string, string?>? extra)
+    private Dictionary<string, string> WithSandbox(IReadOnlyDictionary<string, string> extra)
     {
-        var environment = new Dictionary<string, string?>(_environment);
-        foreach(var variable in extra ?? new Dictionary<string, string?>())
+        var environment = new Dictionary<string, string>(_environment);
+        foreach(var variable in extra ?? new Dictionary<string, string>())
             environment[variable.Key] = variable.Value;
 
         return environment;
@@ -225,7 +229,7 @@ internal sealed class SandboxRepository
     public void Write(string path, string text)
     {
         var full = Path.Combine(Folder, path);
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(full));
         File.WriteAllText(full, text);
     }
 
@@ -307,7 +311,7 @@ internal sealed class SandboxRepository
         Write("notes.txt", "untracked\n");
     }
 
-    private static void AppendFiles(StringBuilder state, string label, string folder, string? skippedFolder = null)
+    private static void AppendFiles(StringBuilder state, string label, string folder, string skippedFolder = null)
     {
         if(!Directory.Exists(folder))
             return;

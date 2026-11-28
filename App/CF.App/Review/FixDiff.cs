@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using CF.App.Rules.Page.Code;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -59,7 +63,7 @@ internal sealed class FixDiff
             if(removed.Count > 0)
             {
                 var firstChanged = rows[rows.Count - removed.Count - added.Count];
-                firstChanged.PlaceLabel = PlaceLabel(finding, fileFindings, isFolderReview, removed[0].OldLine!.Value, removed[^1].OldLine!.Value);
+                firstChanged.PlaceLabel = PlaceLabel(finding, fileFindings, isFolderReview, removed[0].OldLine.Value, removed[^1].OldLine.Value);
             }
 
             MarkChanges(removed, added);
@@ -99,7 +103,7 @@ internal sealed class FixDiff
             var updated = index < added.Count ? added[index] : null;
             if(old == null || updated == null)
             {
-                MarkLine(old ?? updated!);
+                MarkLine(old ?? updated);
                 continue;
             }
 
@@ -151,7 +155,7 @@ internal sealed class FixDiff
 
         public FixDiffLine Row(int? oldLine, int? newLine)
         {
-            var excerpt = Excerpt.Around(_text, _starts, newLine ?? oldLine!.Value, 0);
+            var excerpt = Excerpt.Around(_text, _starts, newLine ?? oldLine.Value, 0);
             var segments = excerpt.Count > 0 ? CodeAround.Segments(_text, excerpt[0].Start, excerpt[0].End, _tokens) : new List<CodeSegment>();
             return new FixDiffLine(oldLine, newLine, segments);
         }

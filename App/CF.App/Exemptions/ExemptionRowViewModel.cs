@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.App.Parts;
 using CF.Core.Code;
 using CF.Core.Services;
@@ -98,7 +101,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     /// <summary>
     /// The forms used by directives or attributes. Allow comments stand in the code when the row opens.
     /// </summary>
-    public string? FormText
+    public string FormText
     {
         get
         {

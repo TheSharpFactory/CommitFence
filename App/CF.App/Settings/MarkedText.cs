@@ -1,3 +1,4 @@
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -83,7 +84,7 @@ internal sealed class MarkedText : TextBlock
         AddRun(text.Substring(start), bold, isCode, code, ink);
     }
 
-    private void AddRun(string text, bool bold, bool isCode, (FontFamily? Family, double? Size) code, IBrush ink)
+    private void AddRun(string text, bool bold, bool isCode, (FontFamily Family, double? Size) code, IBrush ink)
     {
         if(text.Length == 0 || Inlines == null)
             return;
@@ -110,12 +111,12 @@ internal sealed class MarkedText : TextBlock
     /// <summary>
     /// The family and the size of the design's <c>code-strong</c> style, read from where the style is defined.
     /// </summary>
-    private (FontFamily? Family, double? Size) CodeStyle()
+    private (FontFamily Family, double? Size) CodeStyle()
     {
         if(!this.TryFindResource("code-strong", out var found) || found is not ControlTheme theme)
             return (null, null);
 
-        FontFamily? family = null;
+        FontFamily family = null;
         double? size = null;
         foreach(var setter in theme.Setters.OfType<Setter>())
         {

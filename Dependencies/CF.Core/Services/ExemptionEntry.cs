@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 
 namespace CF.Core.Services;
@@ -13,4 +14,4 @@ namespace CF.Core.Services;
 /// Up to three lines before the exemption's line, that line, and up to three after, from the same commit; empty when the scan
 /// was made without them.
 /// </param>
-public sealed record ExemptionEntry(string File, int Line, string RuleId, ExemptionForm Form, string? Reason, bool IsFinding, IReadOnlyList<FileLine> Lines);
+public sealed record ExemptionEntry(string File, int Line, string RuleId, ExemptionForm Form, string Reason, bool IsFinding, IReadOnlyList<FileLine> Lines);

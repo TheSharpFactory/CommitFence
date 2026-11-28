@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 
@@ -21,7 +23,7 @@ internal static class Signals
             return Task.CompletedTask;
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Check(object? sender, PropertyChangedEventArgs e)
+        void Check(object sender, PropertyChangedEventArgs e)
         {
             if(!condition())
                 return;

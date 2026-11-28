@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
@@ -9,7 +12,7 @@ namespace CF.App.Rules.Page;
 internal sealed class RuleSignature : IEquatable<RuleSignature>
 {
     private readonly string _title;
-    private readonly string? _artifactType;
+    private readonly string _artifactType;
     private readonly bool _forbid;
     private readonly string _message;
     private readonly string _why;
@@ -17,7 +20,7 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     private readonly IReadOnlyList<ConditionSignature> _where;
     private readonly IReadOnlyList<ConditionSignature> _require;
 
-    public RuleSignature(string title, string? artifactType, bool forbid, string message, string why, IReadOnlyList<string> paths, IReadOnlyList<ConditionSignature> where, IReadOnlyList<ConditionSignature> require)
+    public RuleSignature(string title, string artifactType, bool forbid, string message, string why, IReadOnlyList<string> paths, IReadOnlyList<ConditionSignature> where, IReadOnlyList<ConditionSignature> require)
     {
         _title = title;
         _artifactType = artifactType;
@@ -29,7 +32,7 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
         _require = require;
     }
 
-    public bool Equals(RuleSignature? other)
+    public bool Equals(RuleSignature other)
     {
         return other != null
             && _title == other._title
@@ -42,7 +45,7 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
             && _require.SequenceEqual(other._require);
     }
 
-    public override bool Equals(object? obj)
+    public override bool Equals(object obj)
     {
         return Equals(obj as RuleSignature);
     }
@@ -58,12 +61,12 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
 /// </summary>
 internal sealed class ConditionSignature : IEquatable<ConditionSignature>
 {
-    private readonly string? _propertyName;
+    private readonly string _propertyName;
     private readonly Comparison _comparison;
     private readonly bool _isList;
     private readonly IReadOnlyList<string> _values;
 
-    public ConditionSignature(string? propertyName, Comparison comparison, bool isList, IReadOnlyList<string> values)
+    public ConditionSignature(string propertyName, Comparison comparison, bool isList, IReadOnlyList<string> values)
     {
         _propertyName = propertyName;
         _comparison = comparison;
@@ -71,12 +74,12 @@ internal sealed class ConditionSignature : IEquatable<ConditionSignature>
         _values = values;
     }
 
-    public bool Equals(ConditionSignature? other)
+    public bool Equals(ConditionSignature other)
     {
         return other != null && _propertyName == other._propertyName && _comparison == other._comparison && _isList == other._isList && _values.SequenceEqual(other._values);
     }
 
-    public override bool Equals(object? obj)
+    public override bool Equals(object obj)
     {
         return Equals(obj as ConditionSignature);
     }

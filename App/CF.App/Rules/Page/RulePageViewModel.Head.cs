@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Rules.Page;
@@ -72,7 +75,7 @@ internal sealed partial class RulePageViewModel
         }
     }
 
-    public string? IdProblem
+    public string IdProblem
     {
         get { return IsDraft ? _changes.NewRuleIdProblem(Id) : null; }
     }
@@ -92,12 +95,12 @@ internal sealed partial class RulePageViewModel
         }
     }
 
-    public string? SuggestedId { get { return IsDraft ? _changes.SuggestedRuleId(Id) : null; } }
-    public string? IdFixLabel { get { return SuggestedId is { } id ? $"Use {id}" : null; } }
-    public string? IdFixDescription { get { return IsDraft ? _changes.TakenRule(Id)?.Title : null; } }
-    public string? SaveButtonHelp { get { return SaveBlocker is { } blocker ? $"{blocker} Press Save rule to go there." : null; } }
+    public string SuggestedId { get { return IsDraft ? _changes.SuggestedRuleId(Id) : null; } }
+    public string IdFixLabel { get { return SuggestedId is { } id ? $"Use {id}" : null; } }
+    public string IdFixDescription { get { return IsDraft ? _changes.TakenRule(Id)?.Title : null; } }
+    public string SaveButtonHelp { get { return SaveBlocker is { } blocker ? $"{blocker} Press Save rule to go there." : null; } }
 
-    public event Action<string>? IdFixed;
+    public event Action<string> IdFixed;
 
     [RelayCommand]
     private void UseSuggestedId()
@@ -112,7 +115,7 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// Why Save is unavailable, or null when the draft can be saved.
     /// </summary>
-    public string? SaveBlocker
+    public string SaveBlocker
     {
         get
         {
@@ -144,7 +147,7 @@ internal sealed partial class RulePageViewModel
     /// The part of the page the reason is about, so that the keyboard can go there: the path or the condition at fault, or nothing
     /// for the title and for a sentence that is not finished.
     /// </summary>
-    public object? SaveBlockerTarget
+    public object SaveBlockerTarget
     {
         get
         {
@@ -172,7 +175,7 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// Raised when the reason in the line under the title is followed: the keyboard goes to the part of the page it is about.
     /// </summary>
-    public event Action<object?>? BlockerFocusRequested;
+    public event Action<object> BlockerFocusRequested;
 
     [RelayCommand]
     private void GoToBlocker()
@@ -257,7 +260,7 @@ internal sealed partial class RulePageViewModel
         get { return IsUnsaved && !HasLocalRefusal ? SaveBlocker ?? string.Empty : string.Empty; }
     }
 
-    private static string UnsavedLine(string? saved)
+    private static string UnsavedLine(string saved)
     {
         return saved == null
             ? "Changed since it was saved. Save writes it to commitfence.json."

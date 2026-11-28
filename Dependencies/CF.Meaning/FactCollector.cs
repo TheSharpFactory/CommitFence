@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -44,7 +46,7 @@ internal static class FactCollector
 
     private static void AddConstructFacts(SemanticModel model, SyntaxNode node, ConstFactWriter constants, List<string> facts, CancellationToken cancellation)
     {
-        var fact = (string?)null;
+        var fact = (string)null;
         if(node is BinaryExpressionSyntax comparison)
             fact = ConstructFactWriter.WriteNullComparison(model, comparison, cancellation);
 

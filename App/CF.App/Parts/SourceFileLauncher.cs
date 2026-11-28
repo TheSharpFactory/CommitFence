@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Microsoft.Win32;
 
@@ -12,7 +15,7 @@ internal static class SourceFileLauncher
     /// The name of the editor that opens a file at a line for a file of this kind, or nothing when the system's program for it
     /// does not take a line.
     /// </summary>
-    public static string? FindEditorName(string extension = ".cs")
+    public static string FindEditorName(string extension = ".cs")
     {
         return IsCodeRegistered(extension) ? _codeEditor : null;
     }

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using CF.Core.Ports;
 
@@ -92,7 +96,7 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     /// <inheritdoc />
-    public void WriteHook(string path, byte[]? original, byte[] content)
+    public void WriteHook(string path, byte[] original, byte[] content)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         WriteNewFile(temporary, content);
@@ -194,7 +198,7 @@ public sealed class SystemFileSystem : IFileSystem
         return current;
     }
 
-    private static string? FindLinkTarget(string path)
+    private static string FindLinkTarget(string path)
     {
         try
         {

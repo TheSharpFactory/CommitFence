@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -32,7 +33,7 @@ public interface IRuleService
     /// Nothing when the file is missing, cannot be read, is broken or has no readable value: the strict read of the
     /// file says what is wrong.
     /// </remarks>
-    string? ReadRequires(string settingsPath);
+    string ReadRequires(string settingsPath);
 
     /// <summary>
     /// Everything the text of a settings file holds, without reading the shared files it extends: its rules in effect are
@@ -44,7 +45,7 @@ public interface IRuleService
     /// The rule with this identifier, or nothing when the file has none. Throws a <see cref="SettingsException" /> when
     /// the file is missing or wrong.
     /// </summary>
-    RuleDefinition? ShowRule(string settingsPath, string ruleId);
+    RuleDefinition ShowRule(string settingsPath, string ruleId);
 
     /// <summary>
     /// The rules the repository's own files set for the languages' tools, one listing for each language that has
@@ -57,7 +58,7 @@ public interface IRuleService
     /// The rule of a repository file with this identifier (case does not matter), or nothing. Throws a
     /// <see cref="RuleChangeException" /> when such a file exists and cannot be read.
     /// </summary>
-    FileRule? ShowFileRule(string settingsPath, string ruleId);
+    FileRule ShowFileRule(string settingsPath, string ruleId);
 
     /// <summary>
     /// What the languages offer to rules: the artifact types and their properties, with value types and whether they
@@ -67,7 +68,7 @@ public interface IRuleService
     /// Given a language, only that one; given a type as well, only that type. Throws a
     /// <see cref="RuleChangeException" /> for a name the product does not have.
     /// </remarks>
-    IReadOnlyList<LanguageCatalog> ListCatalogs(string? languageId, string? artifactTypeName);
+    IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName);
 
     /// <summary>
     /// Switches a rule on or off.
@@ -128,13 +129,13 @@ public interface IRuleService
     /// The change is built and judged exactly as <see cref="ChangeRule" /> would build and judge it, so an edit that a save
     /// would refuse is refused here with the same <see cref="RuleChangeException" />.
     /// </remarks>
-    RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string? fileName);
+    RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string fileName);
 
     /// <summary>
     /// Runs a rule that is not saved yet, as <see cref="AddRule" /> would add it, on source text, saving nothing and taking
     /// no lock. A draft that adding would refuse is refused here with the same <see cref="RuleChangeException" />.
     /// </summary>
-    RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string? fileName);
+    RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName);
 
     /// <summary>
     /// Runs a rule on source text and says, for each artifact of the rule's type, whether the code breaks the rule,
@@ -144,5 +145,5 @@ public interface IRuleService
     /// The file name is only used for the rule's paths; nothing means they are not applied. A rule that needs meaning
     /// is not tried.
     /// </remarks>
-    RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string? fileName);
+    RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName);
 }

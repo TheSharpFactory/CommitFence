@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Findings;
 
 namespace CF.Core.Rules;
@@ -21,7 +22,7 @@ public sealed record Strictness(StrictnessPreset Preset, Severity? Error, Severi
     }
 
     /// <summary>Reads the name of a selectable preset as written in settings and command arguments.</summary>
-    public static StrictnessPreset? ReadPreset(string? name)
+    public static StrictnessPreset? ReadPreset(string name)
     {
         return name switch
         {

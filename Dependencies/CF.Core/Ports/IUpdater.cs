@@ -1,4 +1,7 @@
+using System;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Updates;
 
 namespace CF.Core.Ports;
@@ -23,7 +26,7 @@ public interface IUpdater
     /// The reason the program cannot install this release here, for the user (a copy that is not a release download,
     /// a release without a download for this system); null when it can.
     /// </summary>
-    string? FindProblem(ReleaseInfo release);
+    string FindProblem(ReleaseInfo release);
 
     /// <summary>
     /// Downloads the release, checks it, and replaces the program's files with it. <paramref name="progress" /> and
@@ -31,7 +34,7 @@ public interface IUpdater
     /// when a step fails, in which case the program is as it was.
     /// </summary>
     /// <exception cref="OperationCanceledException">The update was cancelled.</exception>
-    Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation);
+    Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation);
 
     /// <summary>
     /// Deletes what an earlier update left in the program's folder. A file of the old program that is still running
@@ -42,5 +45,5 @@ public interface IUpdater
     /// <summary>
     /// How to start this program again from where it is, with the argument if there is one (the folder it works on).
     /// </summary>
-    ProcessStartInfo CreateStartInfo(string? argument);
+    ProcessStartInfo CreateStartInfo(string argument);
 }

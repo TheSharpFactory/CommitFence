@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -69,7 +72,7 @@ public sealed class ReviewPolicyTests
     [InlineData("strict", "warning", false, true, ExitCode.Blocked, Severity.Block)]
     [InlineData("strict", null, false, false, ExitCode.Passed, Severity.Warn)]
     [InlineData("quiet", "error", false, false, ExitCode.Blocked, Severity.Block)]
-    public void RangeMapsOnlyFileRulesAndKeepsCompileErrors(string preset, string? word, bool teamRule, bool compileError, ExitCode code, Severity? fileEffect)
+    public void RangeMapsOnlyFileRulesAndKeepsCompileErrors(string preset, string word, bool teamRule, bool compileError, ExitCode code, Severity? fileEffect)
     {
         var settings = $"{{ \"strictness\": \"{preset}\", \"rules\": [" + (teamRule ? ReviewSources.Team010 : "") + "] }";
         var after = WithLine(compileError ? "// commitfence:allow CS1002: still a compile error" : "", _bad.Replace("x > 0", "x != 0", StringComparison.Ordinal));
@@ -104,7 +107,7 @@ public sealed class ReviewPolicyTests
     [InlineData("/*/", 0, null, ExemptionForm.AllowComment, null, 0)]
     [InlineData("[System.Diagnostics.CodeAnalysis.SuppressMessage(\"Style\", \"IDE0001:Title\", Justification = @\"Generated\")]\nclass Core { }", 1, "IDE0001", ExemptionForm.SuppressMessage, "Generated", 1)]
     [InlineData("\n[SuppressMessage(\"Style\", \"IDE0001\")]\nclass Core { }", 2, "IDE0001", ExemptionForm.SuppressMessage, null, 1)]
-    public void CSharpListsEachExemptionWithItsFormAndReason(string source, int line, string? id, ExemptionForm form, string? reason, int count)
+    public void CSharpListsEachExemptionWithItsFormAndReason(string source, int line, string id, ExemptionForm form, string reason, int count)
     {
         var exemptions = CSharpExemptions.Read(source);
 

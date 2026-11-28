@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -43,7 +46,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleDefinition? ShowRule(string settingsPath, string ruleId)
+    public RuleDefinition ShowRule(string settingsPath, string ruleId)
     {
         return LoadSettings(settingsPath).FindRule(ruleId);
     }
@@ -55,7 +58,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public FileRule? ShowFileRule(string settingsPath, string ruleId)
+    public FileRule ShowFileRule(string settingsPath, string ruleId)
     {
         return _fileRules.Find(settingsPath, ruleId, _settingsFile.ReadIfPresent(settingsPath)?.Strictness);
     }
@@ -67,7 +70,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public string? ReadRequires(string settingsPath)
+    public string ReadRequires(string settingsPath)
     {
         return _settingsFile.ReadHighestRequires(settingsPath);
     }
@@ -79,7 +82,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<LanguageCatalog> ListCatalogs(string? languageId, string? artifactTypeName)
+    public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)
     {
         var languages = _languages.Where(language => languageId == null || language.Id == languageId).ToList();
         if(languages.Count == 0)
@@ -260,7 +263,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string? fileName)
+    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string fileName)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
@@ -272,7 +275,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string? fileName)
+    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
@@ -284,20 +287,20 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string? fileName)
+    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
     {
         var rule = FindExistingRule(settingsPath, LoadSettings(settingsPath), ruleId);
         return Try(rule, sourceText, fileName);
     }
 
-    private RuleTryResult TryAfterChecking(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries, RuleDefinition rule, string sourceText, string? fileName)
+    private RuleTryResult TryAfterChecking(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries, RuleDefinition rule, string sourceText, string fileName)
     {
         _settingsSaver.CheckWouldSave(settingsPath, settings.WithEntries(entries), NewlineOf(currentText));
 
         return Try(rule, sourceText, fileName);
     }
 
-    private RuleTryResult Try(RuleDefinition rule, string sourceText, string? fileName)
+    private RuleTryResult Try(RuleDefinition rule, string sourceText, string fileName)
     {
         var language = _languages.First(candidate => candidate.Id == rule.Language);
         if(string.IsNullOrEmpty(fileName) && ReadsFileName(rule, language))
@@ -323,7 +326,7 @@ public sealed class RuleService : IRuleService
         return artifactType != null && rule.Where.Concat(rule.Require).Any(condition => artifactType.FindProperty(condition.PropertyName)?.ReadsFileName == true);
     }
 
-    private static LanguageCatalog CreateCatalog(ILanguage language, string? artifactTypeName)
+    private static LanguageCatalog CreateCatalog(ILanguage language, string artifactTypeName)
     {
         var types = language.Catalog.ArtifactTypes.Where(type => artifactTypeName == null || type.Name == artifactTypeName).ToList();
         if(types.Count == 0)

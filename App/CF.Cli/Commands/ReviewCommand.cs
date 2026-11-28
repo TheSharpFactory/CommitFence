@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Cli.Console;
 using CF.Core.Review;
 using CF.Core.Services;

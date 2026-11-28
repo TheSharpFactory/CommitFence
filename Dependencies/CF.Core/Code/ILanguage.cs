@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Setup;
 
 namespace CF.Core.Code;
@@ -30,10 +31,10 @@ public interface ILanguage
     /// <summary>
     /// The language's own tools, run on the private copy of the tree under review, or nothing when the language has none.
     /// </summary>
-    IToolchain? Toolchain { get; }
+    IToolchain Toolchain { get; }
 
     /// <summary>The tool that can fix a finding of this language, when one is available.</summary>
-    IFixer? Fixer
+    IFixer Fixer
     {
         get { return null; }
     }
@@ -41,12 +42,12 @@ public interface ILanguage
     /// <summary>
     /// Where the language's meaning comes from, or nothing when the language has none.
     /// </summary>
-    IMeaningSource? Meaning { get; }
+    IMeaningSource Meaning { get; }
 
     /// <summary>
     /// The rules the language's tools take from the repository's own files, or nothing when the language has none.
     /// </summary>
-    IRepositoryRules? RepositoryRules { get; }
+    IRepositoryRules RepositoryRules { get; }
 
     /// <summary>
     /// Whether the file at this path is a source file of the language, judged by its name alone.
@@ -80,7 +81,7 @@ public interface ILanguage
     /// <summary>
     /// One sentence about what a full review does with the language's files, or nothing when there is nothing to add.
     /// </summary>
-    string? FullReviewNote
+    string FullReviewNote
     {
         get { return null; }
     }

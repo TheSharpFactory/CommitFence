@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace CF.Cli.Commands;
 
 /// <summary>

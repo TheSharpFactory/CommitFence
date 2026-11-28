@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Updates;
 
 /// <summary>

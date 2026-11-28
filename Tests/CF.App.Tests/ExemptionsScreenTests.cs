@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -120,7 +125,7 @@ public sealed class ExemptionsScreenTests
         var merged = file.Rows[0];
         var row = host.FindAll<Button>(button => button.Classes.Contains("exrow") && ReferenceEquals(button.DataContext, file.Rows[0])).Single();
         Assert.Equal("TEAM001, Kept, 2 lines: 10 and 40, folded", AutomationProperties.GetName(row));
-        row.Command!.Execute(null);
+        row.Command.Execute(null);
         host.Pump();
         Assert.Equal("TEAM001, Kept, 2 lines: 10 and 40, expanded", AutomationProperties.GetName(row));
         var excerpt = Assert.Single(host.FindAll<FileLines>(lines => lines.IsEffectivelyVisible));
@@ -145,12 +150,12 @@ public sealed class ExemptionsScreenTests
         var showAll = Assert.Single(merged.Actions, action => action.IsQuiet);
         merged.IsOpen = true;
         host.Pump();
-        var showAllButton = host.Find<Button>(button => button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, showAll))!;
+        var showAllButton = host.Find<Button>(button => button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, showAll));
         Assert.True(showAllButton.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
         host.Pump();
         Assert.Equal(["Open at line 16", "Open at line 17", "Open at line 18", "Open the rule"], merged.Actions.Skip(6).Select(action => action.Text));
-        var next = host.Find<Button>(button => button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, merged.Actions[6]))!;
+        var next = host.Find<Button>(button => button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, merged.Actions[6]));
         Assert.True(next.IsFocused);
         host.Press(PhysicalKey.Tab);
         Assert.Equal("Open at line 17", AutomationProperties.GetName(Assert.IsType<Button>(host.Window.FocusManager?.GetFocusedElement())));
@@ -190,8 +195,8 @@ public sealed class ExemptionsScreenTests
         host.Pump();
 
         Assert.Empty(VisibleGroupNames());
-        var toggle = host.Find<Button>(button => button.Name == "PanelToggleButton")!;
-        toggle.Command!.Execute(null);
+        var toggle = host.Find<Button>(button => button.Name == "PanelToggleButton");
+        toggle.Command.Execute(null);
         host.Pump();
 
         Assert.Equal(["Custom rules, 4", "Rules of .editorconfig, 4"], VisibleGroupNames());
@@ -217,7 +222,7 @@ public sealed class ExemptionsScreenTests
         host.Pump();
         Assert.Equal(["Rules of .editorconfig, 1", "Rules the repository does not have, 1"], VisibleGroupNames());
 
-        IEnumerable<string?> VisibleGroupNames()
+        IEnumerable<string> VisibleGroupNames()
         {
             return host.FindAll<TextBlock>(block => block.IsEffectivelyVisible && block.DataContext is ExemptionRuleGroupHeading
                 && AutomationProperties.GetName(block) != null).Select(AutomationProperties.GetName);
@@ -246,13 +251,13 @@ public sealed class ExemptionsScreenTests
         host.Pump();
 
         // "2 have no reason": the list is those two, each open, and the clear button says how many it shows again
-        host.Find<Button>(button => button.Name == "WithoutReasonButton")!.Command!.Execute(null);
+        host.Find<Button>(button => button.Name == "WithoutReasonButton").Command.Execute(null);
         host.Pump();
         Assert.Equal("**2** exemptions have no reason", model.SummaryMarked);
         Assert.Equal(["App/CF.App/Review/ReviewViewModel.cs", "Dependencies/CF.Adapters/Git/GitRunner.cs"], model.Items.OfType<ExemptionFileViewModel>().Select(file => file.Path));
         Assert.All(model.Items.OfType<ExemptionRowViewModel>(), row => Assert.True(row.IsOpen && row.IsFinding));
         Assert.Equal("Show all 28 exemptions", model.ClearName);
-        host.Find<Button>(button => button.Name == "ClearFilterButton")!.Command!.Execute(null);
+        host.Find<Button>(button => button.Name == "ClearFilterButton").Command.Execute(null);
         host.Pump();
         Assert.False(model.HasFilter);
         Assert.Equal(17, model.Items.OfType<ExemptionFileViewModel>().Count());
@@ -266,20 +271,20 @@ public sealed class ExemptionsScreenTests
         Assert.Equal(["TEAM001"], model.RuleRows.Where(row => row.IsChosen).Select(row => row.RuleId));
         Assert.Equal(7, model.RuleRows.Count(row => row.IsSteppedBack));
         Assert.Equal("1 without a reason", model.RuleRows.Single(row => row.RuleId == "TEAM011").WithoutReasonText);
-        var chosen = model.Chosen!;
+        var chosen = model.Chosen;
         Assert.Equal("Custom rule", chosen.TagText);
         Assert.Equal("Narrow the rule", chosen.ButtonText);
         Assert.Equal("7 lines set it aside, 5 of them in Dependencies/CF.Adapters/Updates. Narrow the rule opens it on Rules with a new condition, so it stops reaching code it should leave alone.", chosen.Aside);
         Assert.Equal(["For if statement", "where statements in body is 1", "and body fits on one line is true", "require braces is false"], chosen.Sentence.Select(piece => piece.Spoken));
         var updater = model.Items.OfType<ExemptionFileViewModel>().First();
         Assert.Equal(("4", "of 5 exemptions"), (updater.TallyNumber, updater.TallyWords));
-        Assert.True(host.Find<Border>(border => border.Name == "ChosenBox")!.IsEffectivelyVisible);
+        Assert.True(host.Find<Border>(border => border.Name == "ChosenBox").IsEffectivelyVisible);
 
         // a rule of the file has no sentence and its button opens it; Esc ends the choice
         model.RuleRows.Single(row => row.RuleId == "CA1822").ChooseCommand.Execute(null);
-        Assert.Equal("Set in .editorconfig, line 8.", model.Chosen!.SetIn);
+        Assert.Equal("Set in .editorconfig, line 8.", model.Chosen.SetIn);
         Assert.Equal("Open the rule", model.Chosen.ButtonText);
-        host.Find<TextBox>(box => box.Name == "Search")!.Focus();
+        host.Find<TextBox>(box => box.Name == "Search").Focus();
         host.Pump();
         host.Press(PhysicalKey.Escape);
         Assert.False(model.HasFilter);
@@ -301,10 +306,10 @@ public sealed class ExemptionsScreenTests
         model.RuleRows.Single(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
 
         // the rule opens on Rules, selected, with one empty condition added to its where clause, its property picker open, and the strip
-        model.Chosen!.ActCommand.Execute(null);
+        model.Chosen.ActCommand.Execute(null);
         host.Pump();
         Assert.Equal(Screen.Rules, shell.Model.CurrentScreen);
-        var page = shell.Model.Rules.CurrentPage!;
+        var page = shell.Model.Rules.CurrentPage;
         Assert.Equal("TEAM001", page.Id);
         Assert.Equal("**From Exemptions.** 7 lines set this rule aside, 5 of them in Dependencies/CF.Adapters/Updates. Add a condition so it stops reaching them; nothing is saved until Save rule.", page.OriginText);
         var conditions = page.WhereFlow.OfType<ConditionViewModel>().ToList();
@@ -358,7 +363,7 @@ public sealed class ExemptionsScreenTests
         Assert.True(model.HasNothingFound);
         Assert.Equal("“zzz”", model.NothingFoundText);
         Assert.Empty(model.Items.OfType<ExemptionFileViewModel>());
-        Assert.True(host.Find<StackPanel>(panel => panel.Name == "NothingFound")!.IsEffectivelyVisible);
+        Assert.True(host.Find<StackPanel>(panel => panel.Name == "NothingFound").IsEffectivelyVisible);
         Assert.Equal("No exemption matches", host.FindAll<TextBlock>(block => block.IsEffectivelyVisible && block.Text == "No exemption matches").Single().Text);
         model.ClearSearchCommand.Execute(null);
         host.Pump();
@@ -366,7 +371,7 @@ public sealed class ExemptionsScreenTests
         Assert.Equal(17, model.Items.OfType<ExemptionFileViewModel>().Count());
     }
 
-    private static ExemptionEntry Entry(string file, int line, string rule, ExemptionForm form, string? reason)
+    private static ExemptionEntry Entry(string file, int line, string rule, ExemptionForm form, string reason)
     {
         return new ExemptionEntry(file, line, rule, form, reason, form == ExemptionForm.AllowComment && reason == null, [new FileLine(line, "// the line")]);
     }

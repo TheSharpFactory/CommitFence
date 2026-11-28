@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.App.Updates;
 using CF.Core.Services;
 using CF.Core.Updates;
@@ -33,12 +36,12 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     /// <summary>
     /// The version the notes are about: the one that waits, or the one installed.
     /// </summary>
-    private ReleaseInfo? Waiting
+    private ReleaseInfo Waiting
     {
         get { return _updates.AvailableRelease; }
     }
 
-    private string? Markdown
+    private string Markdown
     {
         get { return Waiting != null ? Waiting.Notes : _product.Notes?.Markdown; }
     }

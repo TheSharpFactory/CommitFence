@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.App.Review;
 using CF.Core.Code;
 using CF.Core.Rules;

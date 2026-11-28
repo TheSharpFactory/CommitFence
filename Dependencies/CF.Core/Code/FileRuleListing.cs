@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -8,7 +10,7 @@ public sealed class FileRuleListing
     /// <summary>
     /// Creates a listing.
     /// </summary>
-    public FileRuleListing(string languageId, string? file, IReadOnlyList<FileRule> rules, IReadOnlyList<string> notes)
+    public FileRuleListing(string languageId, string file, IReadOnlyList<FileRule> rules, IReadOnlyList<string> notes)
     {
         LanguageId = languageId;
         File = file;
@@ -24,7 +26,7 @@ public sealed class FileRuleListing
     /// <summary>
     /// The name of the file the rules come from, or nothing when the repository has none.
     /// </summary>
-    public string? File { get; }
+    public string File { get; }
 
     /// <summary>
     /// The rules, in the order of the file.

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Structure;
 
 /// <summary>

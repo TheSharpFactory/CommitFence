@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Core.Setup;
 
 /// <summary>A sentence with the runs a face can style individually.</summary>

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -38,7 +40,7 @@ internal sealed class RuleBuilder
         return new RuleDefinition(id, languageId, typeName, severity, title, where, require, forbid, paths, dto.Message, dto.Why, dto.Enabled ?? true);
     }
 
-    private void RejectUnknownKeys(Dictionary<string, JsonElement>? unknownKeys, string path)
+    private void RejectUnknownKeys(Dictionary<string, JsonElement> unknownKeys, string path)
     {
         if(unknownKeys == null || unknownKeys.Count == 0)
             return;
@@ -47,7 +49,7 @@ internal sealed class RuleBuilder
         throw _positions.ErrorAt(JsonPositions.Join(path, key), $"The key '{key}' is not known in a rule.");
     }
 
-    private string RequireText(string? value, string key, string path)
+    private string RequireText(string value, string key, string path)
     {
         if(value == null)
             throw _positions.ErrorAt(path, $"The rule is missing the key '{key}'.");
@@ -58,7 +60,7 @@ internal sealed class RuleBuilder
         return value;
     }
 
-    private Severity ReadSeverity(string? text, string path)
+    private Severity ReadSeverity(string text, string path)
     {
         var value = RequireText(text, "severity", path);
         if(value == "block")

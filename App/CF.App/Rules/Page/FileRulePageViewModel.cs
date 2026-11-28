@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Parts;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -25,7 +28,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id), nameof(Title), nameof(HasTitle), nameof(StateWord), nameof(StateSpokenName), nameof(StateToolTip), nameof(Note), nameof(HasNote), nameof(LineHeadText), nameof(LinesSpokenName))]
-    public partial FileRule? Rule { get; set; }
+    public partial FileRule Rule { get; set; }
 
     /// <summary>
     /// The id, empty while no rule is bound.
@@ -174,7 +177,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         get { return Rule?.Exceptions.Count > 0; }
     }
 
-    public FilePlaceViewModel? FirstPlace
+    public FilePlaceViewModel FirstPlace
     {
         get { return Places.Count > 0 ? Places[0] : null; }
     }

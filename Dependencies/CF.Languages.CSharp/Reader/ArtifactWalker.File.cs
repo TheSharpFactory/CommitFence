@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;

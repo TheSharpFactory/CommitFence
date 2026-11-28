@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Ports;
 using static CF.Core.Setup.DoctorTextPart;
 
@@ -36,7 +38,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return ReadHook(edit) with { HookPath = edit.Path };
     }
 
-    private DoctorCheckResult? CheckMissingReview(DoctorContext context, HookEdit edit)
+    private DoctorCheckResult CheckMissingReview(DoctorContext context, HookEdit edit)
     {
         var managed = IsLefthook(edit) && CanRun(context, edit);
         var workFolder = context.Repository.WorkFolder;
@@ -63,7 +65,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         return edit.ManualReason == null && edit.Manager == "lefthook";
     }
 
-    private DoctorCheckResult? CheckLefthook(string workFolder, string path, out int? jobIndent)
+    private DoctorCheckResult CheckLefthook(string workFolder, string path, out int? jobIndent)
     {
         var config = files.ReadAllText(path);
         var (hasEntry, indent) = LefthookAdvice.Inspect(config);
@@ -160,8 +162,8 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
     {
         var path = CodeText(edit.ShownPath);
         return edit.RunsGitLfs
-            ? new DoctorText("To use the line below in ", path, ", arrange for both commands to get the hook input. ", edit.ManualReason!)
-            : new DoctorText("Add the CommitFence line as the first command of ", path, ". ", edit.ManualReason!);
+            ? new DoctorText("To use the line below in ", path, ", arrange for both commands to get the hook input. ", edit.ManualReason)
+            : new DoctorText("Add the CommitFence line as the first command of ", path, ". ", edit.ManualReason);
     }
 
     private static DoctorText ManagedAdvice(HookEdit edit, string manager, string config)

@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Cli.Console;
 using CF.Core.Changes;
 using CF.Core.Review;
@@ -18,11 +19,11 @@ internal sealed class ChangesReviewCommand
     private readonly TextWriter _error;
     private readonly string _currentFolder;
     private readonly string _programFolder;
-    private readonly string? _settingsPath;
+    private readonly string _settingsPath;
     private readonly ReviewArguments _arguments;
     private readonly CommandEnvironment _environment;
 
-    public ChangesReviewCommand(IProductInfoService productInfo, IReviewService reviewService, CommandEnvironment environment, string? settingsPath, ReviewArguments arguments)
+    public ChangesReviewCommand(IProductInfoService productInfo, IReviewService reviewService, CommandEnvironment environment, string settingsPath, ReviewArguments arguments)
     {
         _productInfo = productInfo;
         _reviewService = reviewService;
@@ -55,7 +56,7 @@ internal sealed class ChangesReviewCommand
         return new ReviewReportWriter(_arguments, _environment, _arguments.AsSarif ? _productInfo.Version : string.Empty, _currentFolder, countByRule: _arguments.Mode == ReviewMode.All).Write(result);
     }
 
-    private ReviewScope? CreateScope()
+    private ReviewScope CreateScope()
     {
         switch(_arguments.Mode)
         {
@@ -72,7 +73,7 @@ internal sealed class ChangesReviewCommand
         }
     }
 
-    private ReviewScope? FindPushScope()
+    private ReviewScope FindPushScope()
     {
         var answer = _reviewService.FindPushScope(_currentFolder);
         if(!answer.HasPush)

@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using System.Threading;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
@@ -84,7 +88,7 @@ internal sealed class FixReviewFixture : IFixService
         _apply = new FixService([], new GitSnapshotStore(new NoProcessRunner(), data), new FileReviewLock(data), new SystemFileSystem());
     }
 
-    public ManualResetEventSlim? Gate { get; init; }
+    public ManualResetEventSlim Gate { get; init; }
     public int Previews
     {
         get { return Volatile.Read(ref _previews); }

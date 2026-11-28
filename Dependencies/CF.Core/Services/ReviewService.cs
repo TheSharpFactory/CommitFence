@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Review;
 
@@ -12,12 +13,12 @@ public sealed class ReviewService : IReviewService
     private readonly NamedFilesReview _namedFiles;
     private readonly TreeReview _tree;
     private readonly PushScopeFinder _pushScope;
-    private readonly StagedScopeFinder? _staged;
+    private readonly StagedScopeFinder _staged;
 
     /// <summary>
     /// Creates the service.
     /// </summary>
-    public ReviewService(NamedFilesReview namedFiles, TreeReview tree, PushScopeFinder pushScope, StagedScopeFinder? staged = null)
+    public ReviewService(NamedFilesReview namedFiles, TreeReview tree, PushScopeFinder pushScope, StagedScopeFinder staged = null)
     {
         _namedFiles = namedFiles;
         _tree = tree;
@@ -32,7 +33,7 @@ public sealed class ReviewService : IReviewService
     }
 
     /// <inheritdoc />
-    public ReviewResult ReviewChanges(string folder, ReviewScope scope, string? settingsPath)
+    public ReviewResult ReviewChanges(string folder, ReviewScope scope, string settingsPath)
     {
         return _tree.Review(folder, scope, settingsPath);
     }

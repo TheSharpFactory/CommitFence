@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -13,8 +15,8 @@ internal partial class ShortValueText : UserControl
     private const double _moreGap = 8;
     private const double _morePadding = 14;
 
-    public static readonly StyledProperty<IReadOnlyList<string>?> ValuesProperty =
-        AvaloniaProperty.Register<ShortValueText, IReadOnlyList<string>?>(nameof(Values));
+    public static readonly StyledProperty<IReadOnlyList<string>> ValuesProperty =
+        AvaloniaProperty.Register<ShortValueText, IReadOnlyList<string>>(nameof(Values));
 
     public static readonly StyledProperty<bool> IsListProperty = AvaloniaProperty.Register<ShortValueText, bool>(nameof(IsList));
 
@@ -34,7 +36,7 @@ internal partial class ShortValueText : UserControl
     /// <summary>
     /// The values of the condition, or the one pattern of a path.
     /// </summary>
-    public IReadOnlyList<string>? Values
+    public IReadOnlyList<string> Values
     {
         get { return GetValue(ValuesProperty); }
         set { SetValue(ValuesProperty, value); }
@@ -76,7 +78,7 @@ internal partial class ShortValueText : UserControl
     /// <summary>
     /// Raised when what the tooltip says changes: the value starts or stops being shortened, or a shortened value is replaced by another.
     /// </summary>
-    public event Action? ShortenedChanged;
+    public event Action ShortenedChanged;
 
     protected override Size MeasureOverride(Size availableSize)
     {

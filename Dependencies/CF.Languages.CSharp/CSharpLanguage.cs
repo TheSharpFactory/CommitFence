@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Setup;
@@ -50,16 +52,16 @@ public sealed class CSharpLanguage : ILanguage
     public ICodeReader Reader { get; } = new CSharpCodeReader();
 
     /// <inheritdoc />
-    public IToolchain? Toolchain { get; }
+    public IToolchain Toolchain { get; }
 
     /// <inheritdoc />
-    public IFixer? Fixer { get; }
+    public IFixer Fixer { get; }
 
     /// <inheritdoc />
-    public IMeaningSource? Meaning { get; }
+    public IMeaningSource Meaning { get; }
 
     /// <inheritdoc />
-    public IRepositoryRules? RepositoryRules { get; }
+    public IRepositoryRules RepositoryRules { get; }
 
     /// <inheritdoc />
     public IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
@@ -68,7 +70,7 @@ public sealed class CSharpLanguage : ILanguage
     public IReadOnlyList<string> FileEndings { get; } = [".cs", ".csproj", ".slnx", ".sln"];
 
     /// <inheritdoc />
-    public string? FullReviewNote
+    public string FullReviewNote
     {
         get { return "A full review builds them with the repository's .NET SDK."; }
     }

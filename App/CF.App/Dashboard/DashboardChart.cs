@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -43,7 +46,7 @@ internal sealed class DashboardChart : Control
     private double _labelSize;
     private int _captionLines = 1;
 
-    public event Action<int>? DayChosen;
+    public event Action<int> DayChosen;
 
     public bool KeyboardFocus { get; private set; }
 

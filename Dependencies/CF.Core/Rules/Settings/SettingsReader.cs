@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CF.Core.Code;
@@ -39,7 +41,7 @@ public sealed class SettingsReader
     /// The settings the text holds, with the rules of the shared files it extends read through the loader and merged in.
     /// Without a loader the shared files are not read: the rules in effect are then the file's own whole rules.
     /// </summary>
-    internal RuleSettings Read(string text, SharedFileLoader? loader)
+    internal RuleSettings Read(string text, SharedFileLoader loader)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         var positions = new SettingsScanner(bytes).Scan();
@@ -70,7 +72,7 @@ public sealed class SettingsReader
             if(entries[index].IsSwitch)
                 throw positions.ErrorAt("rules[" + index + "]", "A shared rule file holds whole rules; an entry with only an id and 'enabled' belongs in the repository's own file.");
 
-            rules.Add(entries[index].Rule!.FromSharedFile(path));
+            rules.Add(entries[index].Rule.FromSharedFile(path));
         }
 
         return new SharedRuleFile(path, fullPath, file.Requires, rules);
@@ -94,7 +96,7 @@ public sealed class SettingsReader
                 if(item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
                     return [];
 
-                paths.Add(item.GetString()!);
+                paths.Add(item.GetString());
             }
 
             return paths;
@@ -113,7 +115,7 @@ public sealed class SettingsReader
     /// Returns nothing when the text is broken, has no such key, or the value is not a version; the strict read says
     /// what is wrong.
     /// </remarks>
-    public static string? ReadRequires(string text)
+    public static string ReadRequires(string text)
     {
         try
         {
@@ -130,13 +132,13 @@ public sealed class SettingsReader
         }
     }
 
-    internal string? HigherFeatureVersion(RuleSettings settings)
+    internal string HigherFeatureVersion(RuleSettings settings)
     {
         var minimum = settings.Requires == null ? null : ProductVersion.TryParse(settings.Requires);
-        string? raised = null;
+        string raised = null;
         foreach(var required in FeatureVersions(settings))
         {
-            var version = ProductVersion.TryParse(required)!;
+            var version = ProductVersion.TryParse(required);
             if(minimum != null && minimum.CompareTo(version) >= 0)
                 continue;
 
@@ -158,7 +160,7 @@ public sealed class SettingsReader
         // the shared files' rules are the shared files' own business: each says what it requires
         foreach(var entry in settings.Entries.Where(entry => !entry.IsSwitch))
         {
-            foreach(var version in FeatureVersions(entry.Rule!))
+            foreach(var version in FeatureVersions(entry.Rule))
                 yield return version;
         }
     }
@@ -236,7 +238,7 @@ public sealed class SettingsReader
             throw positions.ErrorAt("requires", $"The value of 'requires' must be a version of one to four numbers separated by dots, such as 1.0.0.0, not '{file.Requires}'.");
     }
 
-    private RuleSettings BuildSettings(SettingsFileDto file, JsonPositions positions, SharedFileLoader? loader)
+    private RuleSettings BuildSettings(SettingsFileDto file, JsonPositions positions, SharedFileLoader loader)
     {
         CheckRequires(file, positions);
         var extends = ReadExtendsKey(file, positions);
@@ -273,7 +275,7 @@ public sealed class SettingsReader
         return extends;
     }
 
-    private static List<SharedRuleFile> ReadSharedFiles(List<string> extends, SharedFileLoader? loader, JsonPositions positions)
+    private static List<SharedRuleFile> ReadSharedFiles(List<string> extends, SharedFileLoader loader, JsonPositions positions)
     {
         var shared = new List<SharedRuleFile>();
         if(loader == null)
@@ -302,7 +304,7 @@ public sealed class SettingsReader
         for(var index = 0; index < dtos.Count; index++)
         {
             var path = "rules[" + index + "]";
-            var dto = (RuleDto?)dtos[index];
+            var dto = (RuleDto)dtos[index];
             if(dto == null)
                 throw positions.ErrorAt(path, "A rule must be a JSON object.");
 
@@ -322,7 +324,7 @@ public sealed class SettingsReader
         if(string.IsNullOrWhiteSpace(dto.Id))
             throw positions.ErrorAt(JsonPositions.Join(path, "id"), "The key 'id' must not be empty.");
 
-        return RuleEntry.ForSwitch(dto.Id, dto.Enabled!.Value);
+        return RuleEntry.ForSwitch(dto.Id, dto.Enabled.Value);
     }
 
     private static void RejectDuplicateId(List<RuleEntry> earlier, string id, string path, JsonPositions positions)

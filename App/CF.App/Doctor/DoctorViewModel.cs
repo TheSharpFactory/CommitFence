@@ -1,4 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Review;
 using CF.App.Shell;
@@ -22,18 +27,18 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private readonly IDoctorService _doctor;
     private readonly IClock _clock;
-    private readonly ISetupService? _setup;
-    private string? _addedHookPath;
-    private string? _hookAddedAt;
-    private SetupNextStep? _commitHook;
+    private readonly ISetupService _setup;
+    private string _addedHookPath;
+    private string _hookAddedAt;
+    private SetupNextStep _commitHook;
     private OpenedFolder _folder;
-    private DoctorReport? _report;
+    private DoctorReport _report;
 
     // which check is the latest: only its report is shown
     private int _run;
     private bool _started;
 
-    public DoctorViewModel(IDoctorService doctor, IClock clock, OpenedFolder folder, ISetupService? setup = null)
+    public DoctorViewModel(IDoctorService doctor, IClock clock, OpenedFolder folder, ISetupService setup = null)
     {
         _doctor = doctor;
         _clock = clock;
@@ -44,33 +49,33 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// <summary>
     /// The window opens a file at a line in the program the system uses for it.
     /// </summary>
-    public event Action<string, int?>? OpenFileRequested;
+    public event Action<string, int?> OpenFileRequested;
 
-    public event Action<string>? OpenFolderRequested;
+    public event Action<string> OpenFolderRequested;
 
     /// <summary>
     /// The window opens a web page.
     /// </summary>
-    public event Action<string>? OpenWebRequested;
+    public event Action<string> OpenWebRequested;
 
     /// <summary>
     /// The checks are about to hide their results: the screen notes where the keyboard is.
     /// </summary>
-    public event Action? ChecksStarting;
+    public event Action ChecksStarting;
 
     /// <summary>
     /// The refreshed rows and "Check again" are available for restoring keyboard focus.
     /// </summary>
-    public event Action? ChecksFinished;
+    public event Action ChecksFinished;
 
-    public event Action? HookAdded;
+    public event Action HookAdded;
 
-    public event Action<string>? HookWriteFinished;
+    public event Action<string> HookWriteFinished;
 
     /// <summary>
     /// Where the app puts a text the person asked to copy. The window gives the system's clipboard.
     /// </summary>
-    public ITextClipboard? Clipboard { get; set; }
+    public ITextClipboard Clipboard { get; set; }
 
     /// <summary>
     /// The checks run now.
@@ -155,7 +160,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             if(kind == DoctorVerdictKind.Checking)
                 return "Checking";
 
-            return kind == DoctorVerdictKind.LeftToYou ? "1 check is left to you" : _report!.Heading;
+            return kind == DoctorVerdictKind.LeftToYou ? "1 check is left to you" : _report.Heading;
         }
     }
 
@@ -172,14 +177,14 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
             return kind == DoctorVerdictKind.LeftToYou
                 ? ["Until the entry is in lefthook.yml, pushes from this machine are not reviewed."]
-                : _report!.Verdict.Parts;
+                : _report.Verdict.Parts;
         }
     }
 
     /// <summary>
     /// "7 checks": how many checks the last report holds. None before the first report.
     /// </summary>
-    public string? ChecksText
+    public string ChecksText
     {
         get { return _report == null ? null : CountText(_report.Checks.Count); }
     }
@@ -187,7 +192,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     /// <summary>
     /// The time of the last report, with its duration once checking has finished.
     /// </summary>
-    public string? CheckedText
+    public string CheckedText
     {
         get
         {
@@ -254,7 +259,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             if(run == _run && IsChecking)
                 MarkProgress(rows, active);
         });
-        DoctorReport? report = null;
+        DoctorReport report = null;
         try
         {
             report = await Task.Run(() => _doctor.Check(path, progress));
@@ -284,7 +289,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         _ = CheckAsync();
     }
 
-    private void SetReport(DoctorReport? report)
+    private void SetReport(DoctorReport report)
     {
         if(_addedHookPath != null && report?.Checks.Any(check => check.HookPath == _addedHookPath) != true)
         {
@@ -376,7 +381,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         row.IsAdding = true;
         try
         {
-            var report = await Task.Run(() => _setup!.AddHookLine(path, addition));
+            var report = await Task.Run(() => _setup.AddHookLine(path, addition));
             if(run != _run)
                 return;
 

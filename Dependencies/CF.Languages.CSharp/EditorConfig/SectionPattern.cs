@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -37,7 +40,7 @@ internal sealed class SectionPattern
         return expanded;
     }
 
-    private static BraceGroup? FindGroup(string glob)
+    private static BraceGroup FindGroup(string glob)
     {
         for(var open = 0; open < glob.Length; open++)
         {
@@ -55,7 +58,7 @@ internal sealed class SectionPattern
         return null;
     }
 
-    private static BraceGroup? ReadGroup(string glob, int open)
+    private static BraceGroup ReadGroup(string glob, int open)
     {
         var commas = new List<int>();
         var depth = 0;

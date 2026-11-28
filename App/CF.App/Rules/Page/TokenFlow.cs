@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -171,7 +174,7 @@ internal sealed class TokenFlow : Panel
     /// Lays the items in lines. The add button stands after the last item when both fit a line, or when the last item gives up the
     /// room it needs (<paramref name="reflowLast"/>); otherwise it is the result's outside item.
     /// </summary>
-    private FlowResult Lay(List<Control> items, Control? add, double width, bool reflowLast)
+    private FlowResult Lay(List<Control> items, Control add, double width, bool reflowLast)
     {
         var lines = new List<FlowLine>();
         var line = new FlowLine();
@@ -179,7 +182,7 @@ internal sealed class TokenFlow : Panel
         foreach(var item in items)
         {
             var isLast = add != null && ReferenceEquals(item, items[^1]);
-            var reserved = isLast ? ItemSpacing + add!.DesiredSize.Width : 0;
+            var reserved = isLast ? ItemSpacing + add.DesiredSize.Width : 0;
             item.Measure(new Size(reflowLast && isLast ? Math.Max(0, width - reserved) : width, double.PositiveInfinity));
             var size = item.DesiredSize;
             joined = isLast && (reflowLast || size.Width + reserved <= width);
@@ -192,7 +195,7 @@ internal sealed class TokenFlow : Panel
 
             line.Add(item, size, ItemSpacing);
             if(joined)
-                line.Add(add!, add!.DesiredSize, ItemSpacing);
+                line.Add(add, add.DesiredSize, ItemSpacing);
         }
 
         if(line.Items.Count > 0)
@@ -211,12 +214,12 @@ internal sealed class TokenFlow : Panel
         return ItemOf(item) is ConditionViewModel or PathPieceViewModel;
     }
 
-    private static object? ItemOf(Control item)
+    private static object ItemOf(Control item)
     {
         return item is ContentPresenter { Content: { } content } ? content : item.DataContext;
     }
 
-    private sealed record FlowResult(List<FlowLine> Lines, Control? Outside);
+    private sealed record FlowResult(List<FlowLine> Lines, Control Outside);
 
     private sealed class FlowLine
     {

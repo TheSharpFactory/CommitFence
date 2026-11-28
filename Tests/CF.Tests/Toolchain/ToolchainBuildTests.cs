@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Adapters.Machine;
@@ -95,7 +99,7 @@ public sealed class ToolchainBuildTests
             var finding = Assert.Single(common.Findings);
             Assert.Equal("Consumer/Common.cs", finding.File);
             Assert.Equal("Consumer", finding.Project);
-            Assert.Equal(new[] { "net11.0", "net9.0" }, finding.TargetFramework!.Split(", ").Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "net11.0", "net9.0" }, finding.TargetFramework.Split(", ").Order(StringComparer.Ordinal));
             Assert.Equal(new[] { "Tool (net11.0)" }, FailedBuilds(common.Coverage));
 
             // a failure of one framework only: its downstream unit is skipped, the other framework is reviewed
@@ -168,7 +172,7 @@ public sealed class ToolchainBuildTests
     [Fact]
     public void ExternalIntermediateAssemblyIsUntouched()
     {
-        string? decoy = null;
+        string decoy = null;
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, root =>
         {
             // a sibling of the tree whose name starts with the tree's name: it is not inside the tree
@@ -184,7 +188,7 @@ public sealed class ToolchainBuildTests
             Assert.Equal(CoverageStatus.Failed, entry.Status);
             Assert.Contains("outside the private copy", entry.Reason, StringComparison.Ordinal);
             Assert.Contains("Library.dll", entry.Reason, StringComparison.Ordinal);
-            Assert.Equal("sentinel", File.ReadAllText(decoy!));
+            Assert.Equal("sentinel", File.ReadAllText(decoy));
             Assert.Empty(fixture.Dotnet.Builds);
         }
     }
@@ -224,7 +228,7 @@ public sealed class ToolchainBuildTests
             Assert.Empty(review.Findings);
             Assert.DoesNotContain(review.Coverage, entry => entry.Status == CoverageStatus.Failed);
 
-            var reader = new MeaningFactReader(Path.GetDirectoryName(Path.GetDirectoryName(fixture.FullPath("Library/Greeter.cs")))!);
+            var reader = new MeaningFactReader(Path.GetDirectoryName(Path.GetDirectoryName(fixture.FullPath("Library/Greeter.cs"))));
             var own = "D|" + fixture.FullPath("Library/Greeter.cs") + "|3|5|type|Library.Greeter|public|class";
             var packaged = "D|" + foreign + "|1|1|type|Runner.Reporters|internal|class";
 
@@ -259,8 +263,8 @@ public sealed class ToolchainBuildTests
             var found = review.Findings.OrderBy(finding => finding.Line).ToList();
             Assert.Equal(new int?[] { 8, 11, 14 }, found.Select(finding => finding.Line));
             Assert.All(found, finding => Assert.Equal("TEAM010", finding.RuleId));
-            Assert.Equal(new string?[] { "net9.0", "net11.0", null }, found.Select(finding => finding.TargetFramework));
-            Assert.Equal(new string?[] { "Library", "Library", null }, found.Select(finding => finding.Project));
+            Assert.Equal(new string[] { "net9.0", "net11.0", null }, found.Select(finding => finding.TargetFramework));
+            Assert.Equal(new string[] { "Library", "Library", null }, found.Select(finding => finding.Project));
 
             // the source parses for every reading, the inactive #error included, and the file counts as reviewed
             var file = review.Coverage.Single(entry => entry.What == "Library/Greeter.cs");

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CF.Core.Code;
 using CF.Languages.CSharp.Toolchain;
@@ -30,7 +31,7 @@ internal sealed class CompilerWarningFacts
         _answers.Add(answers, facts);
     }
 
-    public static CompilerWarningFacts? For(MeaningAnswers answers)
+    public static CompilerWarningFacts For(MeaningAnswers answers)
     {
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }

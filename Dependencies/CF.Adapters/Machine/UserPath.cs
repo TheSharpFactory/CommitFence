@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Runtime.Versioning;
 using CF.Core.Ports;
 using Microsoft.Win32;
@@ -40,7 +44,7 @@ public sealed class UserPath : IUserPath
         WriteText(changed);
     }
 
-    private static string? RedirectFile()
+    private static string RedirectFile()
     {
         var file = Environment.GetEnvironmentVariable(_redirectVariable);
         return string.IsNullOrWhiteSpace(file) ? null : Path.GetFullPath(file);

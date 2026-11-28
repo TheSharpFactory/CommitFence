@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -27,8 +30,8 @@ internal sealed partial class RulePageView : UserControl
 
     private const double _idLeast = 48;
 
-    private RulePageViewModel? _page;
-    private (object? Item, int Role)? _afterRemoval;
+    private RulePageViewModel _page;
+    private (object Item, int Role)? _afterRemoval;
 
     public RulePageView()
     {
@@ -111,7 +114,7 @@ internal sealed partial class RulePageView : UserControl
     /// <summary>
     /// The reason the rule cannot be saved was followed: the keyboard goes to the token it is about, or to the title.
     /// </summary>
-    private void FocusBlocker(object? target)
+    private void FocusBlocker(object target)
     {
         if(target is RulePageViewModel)
         {
@@ -174,13 +177,13 @@ internal sealed partial class RulePageView : UserControl
     /// A control named by what it belongs to and which of that thing's controls it is, so that it can be found again when the list is
     /// rebuilt and the control itself is gone.
     /// </summary>
-    private static (object? Item, int Role) RoleOf(IReadOnlyList<InputElement> stops, int index)
+    private static (object Item, int Role) RoleOf(IReadOnlyList<InputElement> stops, int index)
     {
         var item = stops[index].DataContext;
         return (item, stops.Take(index).Count(stop => ReferenceEquals(stop.DataContext, item)));
     }
 
-    private InputElement? FindByRole((object? Item, int Role) wanted)
+    private InputElement FindByRole((object Item, int Role) wanted)
     {
         var own = TabStops().Where(stop => ReferenceEquals(stop.DataContext, wanted.Item)).ToList();
         return wanted.Role < own.Count ? own[wanted.Role] : null;
@@ -214,7 +217,7 @@ internal sealed partial class RulePageView : UserControl
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_page != null)
         {
@@ -264,18 +267,18 @@ internal sealed partial class RulePageView : UserControl
         IdRefusedRing.IsVisible = IdBox.IsKeyboardFocusWithin && _page?.HasIdProblem == true;
     }
 
-    private void OnIdLabelPressed(object? sender, PointerPressedEventArgs e)
+    private void OnIdLabelPressed(object sender, PointerPressedEventArgs e)
     {
         if(e.GetCurrentPoint(IdBox).Properties.IsLeftButtonPressed)
             IdBox.Focus(NavigationMethod.Pointer);
     }
 
-    private void OnMoreOpened(object? sender, EventArgs e)
+    private void OnMoreOpened(object sender, EventArgs e)
     {
         RuleMenu.Focus(NavigationMethod.Directional);
     }
 
-    private void OnRuleMenuKey(object? sender, KeyEventArgs e)
+    private void OnRuleMenuKey(object sender, KeyEventArgs e)
     {
         switch(e.Key)
         {
@@ -427,7 +430,7 @@ internal sealed partial class RulePageView : UserControl
         return true;
     }
 
-    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyDownTunnel(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Tab && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0 && MoveAlongTabStops(e))
         {
@@ -460,7 +463,7 @@ internal sealed partial class RulePageView : UserControl
     /// Typing on a path token opens its picker with the character in the field; typing a number or a text on a comparison token
     /// does the same for the value.
     /// </summary>
-    private static void OnTextInputTunnel(object? sender, TextInputEventArgs e)
+    private static void OnTextInputTunnel(object sender, TextInputEventArgs e)
     {
         if(e.Source is not Button button || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
             return;
@@ -476,7 +479,7 @@ internal sealed partial class RulePageView : UserControl
             e.Handled = true;
     }
 
-    private void OnKeyUpTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyUpTunnel(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Space && e.Source is Button { DataContext: ConditionViewModel condition } button && button.Classes.Contains("comparison") && condition.Descriptor?.ValueType == Core.Code.PropertyValueType.Boolean)
             e.Handled = true;

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Changes;
@@ -83,7 +86,7 @@ public sealed class RuleConditionsTests
     [InlineData(""" "lines": { "atMost": [40] } """, "takes a whole number", "\"atMost\"")]
     [InlineData(""" "lines": { "not": 3, "atMost": 8 } """, "Give one comparison", "\"lines\"")]
     [InlineData(""" "name": {} """, "Give one comparison", "\"name\"")]
-    public void ReadsConditionFormsAndLocatesRefusals(string entry, string expected, string? invalidKey)
+    public void ReadsConditionFormsAndLocatesRefusals(string entry, string expected, string invalidKey)
     {
         const string prefix = "      ";
         var text = """
@@ -160,7 +163,7 @@ public sealed class RuleConditionsTests
     [InlineData("", "file", "name=Order.cs", "1.0.0.6")]
     [InlineData(""" "requires": "2.0", """, "file", "typesInFile<=1", "2.0")]
     [InlineData("", "method", "lines=40", null)]
-    public void WritingNewFeaturesRaisesTheVersionFloorOnlyWhenNeeded(string header, string type, string condition, string? requires)
+    public void WritingNewFeaturesRaisesTheVersionFloorOnlyWhenNeeded(string header, string type, string condition, string requires)
     {
         using var fixture = new RulesFixture("{" + header + """ "rules": [] }""");
 

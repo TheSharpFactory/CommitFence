@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -16,7 +18,7 @@ public static class ReleaseNotes
     /// Markdown marks, links and tables are left out. Cut after the block that passes <paramref name="maxLength" />
     /// characters. Null when there is no text.
     /// </summary>
-    public static string? Summarize(string? markdown, int maxLength)
+    public static string Summarize(string markdown, int maxLength)
     {
         if(string.IsNullOrWhiteSpace(markdown))
             return null;
@@ -45,7 +47,7 @@ public static class ReleaseNotes
     /// The same text as <see cref="Summarize" />, line by line, for a view to lay out: headings, list items (without
     /// their bullet) and paragraphs, cut the same way with a last "…" line.
     /// </summary>
-    public static List<ReleaseNoteLine> Lines(string? markdown, int maxLength)
+    public static List<ReleaseNoteLine> Lines(string markdown, int maxLength)
     {
         var result = new List<ReleaseNoteLine>();
         if(string.IsNullOrWhiteSpace(markdown))
@@ -81,7 +83,7 @@ public static class ReleaseNotes
     private static List<NotesBlock> ReadBlocks(string markdown)
     {
         var blocks = new List<NotesBlock>();
-        NotesBlock? current = null;
+        NotesBlock current = null;
         foreach(var rawLine in markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
         {
             var line = rawLine.Trim();

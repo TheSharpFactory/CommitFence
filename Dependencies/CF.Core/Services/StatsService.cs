@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -17,7 +20,7 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
     };
 
     /// <inheritdoc />
-    public StatsReport? Read(string folder)
+    public StatsReport Read(string folder)
     {
         if(git.FindRepository(folder) is not { } repository)
             return null;

@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Avalonia.Threading;
 using CF.App.Rules.Page;
@@ -34,27 +38,27 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private readonly RuleCatalog _catalog;
     private readonly DispatcherTimer _undoTimer;
     private readonly Dictionary<string, RulePageViewModel> _pages = new Dictionary<string, RulePageViewModel>();
-    private readonly ISettingsChangeSource? _watcher;
+    private readonly ISettingsChangeSource _watcher;
     private readonly Dictionary<string, TeamRuleRowViewModel> _rows = new Dictionary<string, TeamRuleRowViewModel>();
     private readonly GroupHeadingViewModel _customHeading;
     private readonly GroupHeadingViewModel _fileHeading;
-    private readonly ISettingsChangeSource? _fileWatcher;
+    private readonly ISettingsChangeSource _fileWatcher;
     private readonly Dictionary<string, FileRuleRowViewModel> _fileRows = new Dictionary<string, FileRuleRowViewModel>();
     private IReadOnlyList<RuleDefinition> _definitions = new List<RuleDefinition>();
-    private RulePageViewModel? _draft;
-    private DraftRuleRowViewModel? _draftRow;
-    private RuleListItemViewModel? _beforeDraft;
+    private RulePageViewModel _draft;
+    private DraftRuleRowViewModel _draftRow;
+    private RuleListItemViewModel _beforeDraft;
 
     // the page of the rule that was sent here from another screen to be narrowed, while its strip stands
-    private RulePageViewModel? _narrowed;
-    private RuleDefinition? _removed;
-    private string? _removedBefore;
+    private RulePageViewModel _narrowed;
+    private RuleDefinition _removed;
+    private string _removedBefore;
     private bool _hasLoaded;
-    private RuleListItemViewModel? HiddenOpen { get; set; }
+    private RuleListItemViewModel HiddenOpen { get; set; }
     private List<FileRule> _fileRules = new List<FileRule>();
     private IReadOnlyList<string> _fileNotes = new List<string>();
-    private string? _fileName;
-    private string? _fileProblem;
+    private string _fileName;
+    private string _fileProblem;
     private Strictness _fileStrictness = Strictness.Standard;
     private int _fileReading;
 
@@ -67,7 +71,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedRule), nameof(SelectedFileRule), nameof(CurrentPage), nameof(ShowsPage), nameof(ShowsFilePage), nameof(ShowsList), nameof(ShowsNoRuleBlock))]
-    public partial RuleListItemViewModel? SelectedItem { get; set; }
+    public partial RuleListItemViewModel SelectedItem { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentPage), nameof(ShowsPage), nameof(ShowsFilePage), nameof(ShowsList), nameof(ShowsNoRuleBlock))]
@@ -78,11 +82,11 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public partial bool IsPageOpen { get; set; }
 
     [ObservableProperty]
-    public partial string? UndoText { get; set; }
+    public partial string UndoText { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBanner))]
-    public partial string? BannerText { get; set; }
+    public partial string BannerText { get; set; }
 
     /// <summary>The banner's words when Duplicate finds a new rule begun and not saved.</summary>
     public const string UnfinishedDraftText = "Save or discard the new rule you began before duplicating another.";
@@ -100,10 +104,10 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     [ObservableProperty]
     public partial string NoMatchText { get; set; } = string.Empty;
 
-    private readonly IClock? _clock;
+    private readonly IClock _clock;
     private readonly Dictionary<string, DateTimeOffset> _savedAt = new Dictionary<string, DateTimeOffset>();
 
-    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource? watcher, ISettingsChangeSource? fileWatcher = null, ISetupService? setup = null, IClock? clock = null)
+    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource watcher, ISettingsChangeSource fileWatcher = null, ISetupService setup = null, IClock clock = null)
     {
         _rules = rules;
         _folder = folder;
@@ -140,7 +144,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// Raised when a person asks to open the settings file in the program the system uses for it.
     /// </summary>
-    public event Action<string>? OpenFileRequested;
+    public event Action<string> OpenFileRequested;
 
     /// <summary>
     /// Everything in the list, in the order it is drawn: headings, rows and the lines of words between them.
@@ -198,7 +202,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// The rule that is selected, or nothing when a heading is or nothing is.
     /// </summary>
-    public TeamRuleRowViewModel? SelectedRule
+    public TeamRuleRowViewModel SelectedRule
     {
         get
         {
@@ -209,7 +213,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// The rule of .editorconfig that is selected, or nothing.
     /// </summary>
-    public FileRuleRowViewModel? SelectedFileRule
+    public FileRuleRowViewModel SelectedFileRule
     {
         get
         {
@@ -244,7 +248,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// The page of the rule that is open: the new rule being written, or the page of the selected rule.
     /// </summary>
-    public RulePageViewModel? CurrentPage
+    public RulePageViewModel CurrentPage
     {
         get
         {
@@ -280,7 +284,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// The rule whose page is open: the row selected in the list, or a rule that a search or the filter now hides, whose page stays open.
     /// </summary>
-    private RuleListItemViewModel? OpenItem
+    private RuleListItemViewModel OpenItem
     {
         get
         {
@@ -347,7 +351,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// row, or the one before when it was the last, when the open rule is gone. A rule that a search or the filter hides stays open.
     /// The keyboard stays where it was.
     /// </summary>
-    private void KeepOrOpenRule(RuleListItemViewModel? open, int position)
+    private void KeepOrOpenRule(RuleListItemViewModel open, int position)
     {
         if(IsOnePane || IsDraftOpen || !_hasLoaded)
             return;
@@ -451,13 +455,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <inheritdoc />
-    public string? ChangeRule(string ruleId, RuleChange change)
+    public string ChangeRule(string ruleId, RuleChange change)
     {
         return Written(ruleId, () => Attempt(() => _rules.ChangeRule(_folder.SettingsPath, ruleId, change)));
     }
 
     /// <inheritdoc />
-    public string? AddRule(RuleDraft draft, string? afterRuleId)
+    public string AddRule(RuleDraft draft, string afterRuleId)
     {
         var code = _draft?.TryIt.Code ?? string.Empty;
         var message = Written(draft.Id, () => Attempt(() => AddAt(draft, afterRuleId)));
@@ -510,7 +514,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <inheritdoc />
-    public string? NewRuleIdProblem(string id)
+    public string NewRuleIdProblem(string id)
     {
         if(id.Length == 0)
             return "A rule needs an ID.";
@@ -522,12 +526,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         return taken == null ? null : $"{taken.Id} is taken by “{taken.Title}”.";
     }
 
-    public RuleDefinition? TakenRule(string id)
+    public RuleDefinition TakenRule(string id)
     {
         return id.Length > 0 && id.All(IsIdCharacter) ? RuleId.FindTaken(id, _definitions) : null;
     }
 
-    public string? SuggestedRuleId(string id)
+    public string SuggestedRuleId(string id)
     {
         if(NewRuleIdProblem(id) == null)
             return null;
@@ -587,7 +591,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <summary>
     /// What names the files of a pattern in the picker of a path. Left out, a path picker lists no file.
     /// </summary>
-    public ILanguageService? PathFiles { get; set; }
+    public ILanguageService PathFiles { get; set; }
 
     /// <inheritdoc />
     public string RepositoryName
@@ -596,7 +600,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <inheritdoc />
-    public PathMatches? FindPathFiles(string languageId, string pattern)
+    public PathMatches FindPathFiles(string languageId, string pattern)
     {
         return PathFiles?.FindFiles(_folder.FolderPath, languageId, pattern);
     }
@@ -648,7 +652,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         IsPageOpen = true;
     }
 
-    private void OnDraftPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnDraftPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(RulePageViewModel.Id))
             RefreshIdClash();
@@ -729,7 +733,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         Rebuild();
     }
 
-    partial void OnSelectedItemChanged(RuleListItemViewModel? value)
+    partial void OnSelectedItemChanged(RuleListItemViewModel value)
     {
         if(value != null)
             IsDraftOpen = value is DraftRuleRowViewModel;
@@ -744,7 +748,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         RefreshBeside();
     }
 
-    partial void OnSelectedItemChanged(RuleListItemViewModel? oldValue, RuleListItemViewModel? newValue)
+    partial void OnSelectedItemChanged(RuleListItemViewModel oldValue, RuleListItemViewModel newValue)
     {
         if(newValue is TeamRuleRowViewModel or FileRuleRowViewModel)
             HiddenOpen = null;
@@ -807,7 +811,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         return conditions.Select(condition => new ConditionDraft(condition.PropertyName, condition.ExpectedValues.Select(value => value.ToString()).ToList(), condition.Comparison, condition.IsList)).ToList();
     }
 
-    private void AddAt(RuleDraft draft, string? afterRuleId)
+    private void AddAt(RuleDraft draft, string afterRuleId)
     {
         if(afterRuleId == null)
             _rules.AddRule(_folder.SettingsPath, draft);
@@ -853,7 +857,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// person made the change; nothing is given back when it worked.
     /// </summary>
     /// <inheritdoc />
-    public string? SavedWhen(string ruleId)
+    public string SavedWhen(string ruleId)
     {
         if(_clock == null || !_savedAt.TryGetValue(ruleId, out var at))
             return null;
@@ -868,7 +872,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// Runs a write of a rule and remembers when it was made. The moment is kept before the write, because the page reads it while
     /// the write is still reloading it; a refused write forgets it again.
     /// </summary>
-    private string? Written(string ruleId, Func<string?> write)
+    private string Written(string ruleId, Func<string> write)
     {
         var before = _savedAt.TryGetValue(ruleId, out var earlier) ? earlier : (DateTimeOffset?)null;
         if(_clock != null)
@@ -886,7 +890,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         return message;
     }
 
-    private string? Attempt(Action change)
+    private string Attempt(Action change)
     {
         try
         {
@@ -921,7 +925,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
     }
 
-    public event Action<TeamRuleRowViewModel>? DraftSaved;
+    public event Action<TeamRuleRowViewModel> DraftSaved;
 
     private void OpenSaved(string ruleId)
     {
@@ -962,7 +966,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         OnPropertyChanged(nameof(HasUndo));
     }
 
-    private void OnUndoTimeUp(object? sender, EventArgs e)
+    private void OnUndoTimeUp(object sender, EventArgs e)
     {
         ClearUndo();
     }

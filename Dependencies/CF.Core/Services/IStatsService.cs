@@ -4,5 +4,5 @@ namespace CF.Core.Services;
 public interface IStatsService
 {
     /// <summary>The last 30 local days, or null outside a repository.</summary>
-    StatsReport? Read(string folder);
+    StatsReport Read(string folder);
 }

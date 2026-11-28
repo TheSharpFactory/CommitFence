@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Ports;
 
@@ -79,7 +82,7 @@ internal sealed class ChangeSetBuilder
         return files.Where(file => IsRuleFile(file.Path)).Select(file => file.Path).ToList();
     }
 
-    private string? FindLanguage(string path)
+    private string FindLanguage(string path)
     {
         return _languages.FirstOrDefault(language => language.OwnsFile(path))?.Id;
     }

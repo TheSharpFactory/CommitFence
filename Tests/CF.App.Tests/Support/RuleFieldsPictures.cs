@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -117,7 +122,7 @@ internal static class RuleFieldsPictures
         shell.Model.ShowRules();
         rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
         host.Pump();
-        var page = rules.CurrentPage!;
+        var page = rules.CurrentPage;
         shell.Clock.Now = new DateTimeOffset(2026, 11, 24, 10, 38, 0, TimeSpan.Zero);
         var message = page.Message;
         page.Message += "!";
@@ -127,7 +132,7 @@ internal static class RuleFieldsPictures
         host.Pump();
 
         host.Save(folder, "rules-idsaved-dark-1440.png");
-        var rename = host.Find<Button>(button => button.Classes.Contains("rename") && button.IsEffectivelyVisible)!;
+        var rename = host.Find<Button>(button => button.Classes.Contains("rename") && button.IsEffectivelyVisible);
         ToolTip.SetShowDelay(rename, 0);
         rename.Focus(NavigationMethod.Tab);
         host.Pump();
@@ -137,12 +142,12 @@ internal static class RuleFieldsPictures
         Assert.True(rename.IsFocused);
 
         host.Window.FocusManager?.Focus(null);
-        var more = host.Find<Button>(button => button.Name == "MoreButton" && button.IsEffectivelyVisible)!;
+        var more = host.Find<Button>(button => button.Name == "MoreButton" && button.IsEffectivelyVisible);
         Hover(host, more);
         page.OpenMoreCommand.Execute(null);
         host.Pump();
-        var duplicate = host.Find<Button>(button => button.Name == "DuplicateEntry" && button.IsEffectivelyVisible)!;
-        var removeEntry = host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible)!;
+        var duplicate = host.Find<Button>(button => button.Name == "DuplicateEntry" && button.IsEffectivelyVisible);
+        var removeEntry = host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible);
         Assert.False(duplicate.IsPointerOver);
         Assert.False(removeEntry.IsPointerOver);
         host.Save(folder, "rules-menu-dark-1440.png");
@@ -155,19 +160,19 @@ internal static class RuleFieldsPictures
         host.Press(PhysicalKey.ArrowDown);
         Assert.True(duplicate.IsFocused);
         host.Press(PhysicalKey.ArrowDown);
-        Assert.True(host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible)!.IsFocused);
+        Assert.True(host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible).IsFocused);
         host.Press(PhysicalKey.ArrowUp);
         Assert.True(duplicate.IsFocused);
         host.Press(PhysicalKey.Escape);
         Assert.True(more.IsFocused);
 
         host.Window.FocusManager?.Focus(null);
-        var list = host.Find<RuleListBox>(candidate => candidate.IsEffectivelyVisible)!;
+        var list = host.Find<RuleListBox>(candidate => candidate.IsEffectivelyVisible);
         var listScroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
         listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
         host.Pump();
         var line = host.Find<Button>(button => button.Name == "PlaceLine" && button.IsEffectivelyVisible
-            && button.DataContext is FileRowPlace { IsEverywhereElse: true, LineText: "line 14" })!;
+            && button.DataContext is FileRowPlace { IsEverywhereElse: true, LineText: "line 14" });
         ToolTip.SetShowDelay(line, 0);
         Hover(host, line);
         Assert.True(ToolTip.GetIsOpen(line));
@@ -197,7 +202,7 @@ internal static class RuleFieldsPictures
         listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
         host.Pump();
         var formattingRow = rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == formatting.Id);
-        var first = host.Find<Button>(button => button.Name == "PlaceLine" && ReferenceEquals(button.DataContext, formattingRow.VisiblePlaces[0]))!;
+        var first = host.Find<Button>(button => button.Name == "PlaceLine" && ReferenceEquals(button.DataContext, formattingRow.VisiblePlaces[0]));
         ToolTip.SetShowDelay(first, 0);
         formattingRow.MoveRight();
         formattingRow.IsRingVisible = true;
@@ -209,7 +214,7 @@ internal static class RuleFieldsPictures
 
         listScroll.Offset = default;
         rules.DuplicateRule(page.Id);
-        var draft = rules.CurrentPage!;
+        var draft = rules.CurrentPage;
         draft.Title = page.Title;
         host.Pump();
         host.Type("SEC-004");
@@ -220,7 +225,7 @@ internal static class RuleFieldsPictures
         host.Window.FocusManager?.Focus(null);
         draft.Id = "";
         host.Save(folder, "rules-idempty-dark-1440.png");
-        host.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab);
+        host.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible).Focus(NavigationMethod.Tab);
         draft.Id = "SEC 004";
         host.Save(folder, "rules-idspace-dark-1440.png");
 
@@ -239,7 +244,7 @@ internal static class RuleFieldsPictures
 
     private static void Hover(ViewHost host, Control control)
     {
-        var pointer = control.TranslatePoint(new Rect(control.Bounds.Size).Center, host.Window)!.Value;
+        var pointer = control.TranslatePoint(new Rect(control.Bounds.Size).Center, host.Window).Value;
         host.Window.MouseMove(pointer, RawInputModifiers.None);
         host.Pump();
     }
@@ -265,7 +270,7 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"rules-empty-{theme}-1440.png");
 
         rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
-        var page = rules.CurrentPage!;
+        var page = rules.CurrentPage;
         host.Pump();
         host.Save(folder, $"rules-fields-{theme}-1440.png");
 
@@ -337,9 +342,9 @@ internal static class RuleFieldsPictures
         // a list too long for its row shows its first value and "+1"; the whole list is in the tooltip of the token
         host.Window.FocusManager?.Focus(null);
         ScrollToTop(host);
-        var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]))!;
+        var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]));
         ToolTip.SetShowDelay(shortened, 0);
-        var pointer = shortened.TranslatePoint(new Rect(shortened.Bounds.Size).Center, host.Window)!.Value;
+        var pointer = shortened.TranslatePoint(new Rect(shortened.Bounds.Size).Center, host.Window).Value;
         host.Window.MouseMove(pointer, RawInputModifiers.None);
         host.Pump();
         host.Save(folder, $"rules-short-tooltip-{theme}-1440.png");
@@ -386,7 +391,7 @@ internal static class RuleFieldsPictures
 
         page.DiscardCommand.Execute(null);
         host.Pump();
-        var message = host.Find<TextBox>(box => box.Name == "MessageBox" && box.IsEffectivelyVisible)!;
+        var message = host.Find<TextBox>(box => box.Name == "MessageBox" && box.IsEffectivelyVisible);
         message.BringIntoView();
         message.Focus(NavigationMethod.Tab);
         message.CaretIndex = message.Text?.Length ?? 0;
@@ -429,7 +434,7 @@ internal static class RuleFieldsPictures
         host.Save(folder, $"rules-tryfile-{theme}-1440.png");
 
         // the same rule with an unsaved change: the command runs the saved rule, so the box asks to save first
-        var filePage = fileShell.Model.Rules.CurrentPage!;
+        var filePage = fileShell.Model.Rules.CurrentPage;
         filePage.Title += " now";
         host.Pump();
         host.Window.FocusManager?.Focus(null);
@@ -439,13 +444,13 @@ internal static class RuleFieldsPictures
 
     private static void Scroll(ViewHost host, double offset)
     {
-        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible)!.Offset = new Vector(0, offset);
+        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible).Offset = new Vector(0, offset);
         host.Pump();
     }
 
     private static void ScrollToTop(ViewHost host)
     {
-        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible)!.Offset = default;
+        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible).Offset = default;
         host.Pump();
     }
 
@@ -455,7 +460,7 @@ internal static class RuleFieldsPictures
         using var shell = new ShellHost(_rule, parentFolder: scratch.Path);
         var reviewed = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
         var path = Path.Combine(shell.RepositoryPath, "src", "Billing", "PaymentGateway.cs");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllText(path, reviewed);
         var refs = PushedRefs.FromRefs([new PushedRef("refs/heads/main", _commit + new string('0', 33), "refs/heads/main", new string('0', 40))]);
         shell.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
@@ -551,7 +556,7 @@ internal static class RuleFieldsPictures
         var pushed = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
         pushed.IsOpen = true;
         host.Pump();
-        var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.OpenSourceCommand)!;
+        var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.OpenSourceCommand);
         open.Focus(NavigationMethod.Tab);
         host.Save(folder, $"review-open-{theme}-1440.png");
         File.WriteAllText(path, "// a note\n// another\n" + reviewed);

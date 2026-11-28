@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -26,10 +28,10 @@ public static class UnifiedDiffParser
     /// <summary>
     /// Reads the diff. The function gives the identifier of the language that owns a path, or nothing.
     /// </summary>
-    public static IReadOnlyList<ChangedFile> Parse(string diff, Func<string, string?> languageOf)
+    public static IReadOnlyList<ChangedFile> Parse(string diff, Func<string, string> languageOf)
     {
         var files = new List<ChangedFile>();
-        DiffFileBuilder? current = null;
+        DiffFileBuilder current = null;
         foreach(var rawLine in diff.Split('\n'))
         {
             var line = rawLine.TrimEnd('\r');
@@ -128,7 +130,7 @@ public static class UnifiedDiffParser
             current.ChangedLines.Add(LineRange.ForLines(newStart, newStart + newCount - 1));
     }
 
-    private static void AddFinished(List<ChangedFile> files, DiffFileBuilder? current, Func<string, string?> languageOf)
+    private static void AddFinished(List<ChangedFile> files, DiffFileBuilder current, Func<string, string> languageOf)
     {
         if(current == null)
             return;
@@ -164,7 +166,7 @@ public static class UnifiedDiffParser
     /// such a header. Two equal names of n characters take 2n + 5 characters ("a/", "b/" and the space), which is
     /// always odd, so a text of even length cannot be such a header and gives nothing.
     /// </remarks>
-    private static string? ReadPathNamedTwice(string text)
+    private static string ReadPathNamedTwice(string text)
     {
         var half = text.Length / 2;
         if(text.Length % 2 == 0 || text[half] != ' ' || !text.StartsWith("a/", StringComparison.Ordinal))

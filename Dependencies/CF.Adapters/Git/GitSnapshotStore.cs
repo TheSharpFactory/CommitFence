@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Storage;
 using CF.Core.Ports;
 
@@ -78,7 +81,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     private static void WritePatchInput(string folder, string side, string file, string text)
     {
         var path = Path.Combine(folder, side, file);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllText(path, text);
     }
 
@@ -89,7 +92,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private Dictionary<string, string?> SnapshotEnvironment(RepositoryLocation repository)
+    private Dictionary<string, string> SnapshotEnvironment(RepositoryLocation repository)
     {
         var folder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
         return CreateEnvironment(Path.Combine(folder, "tree"), Path.Combine(folder, "index"));
@@ -181,7 +184,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         return treeFolder;
     }
 
-    private string ClearTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment)
+    private string ClearTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment)
     {
         // Moving through the empty tree makes Git rewrite tracked files even when their index stats still match.
         var emptyTree = _git.RunChecked(repository, ["hash-object", "-t", "tree", "--stdin"], environment, string.Empty).Trim();
@@ -191,7 +194,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         return emptyTree;
     }
 
-    private void MoveIndexAndFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment, string? previous, string tree, string treeFolder, string indexPath)
+    private void MoveIndexAndFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment, string previous, string tree, string treeFolder, string indexPath)
     {
         if(previous != null && TryMove(repository, environment, new List<string> { "read-tree", "-u", "-m", previous, tree }))
             return;
@@ -221,7 +224,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     /// Git compares the files with its index (diff-files, which only looks at the files' size and time unless they
     /// differ) and writes back exactly those; untracked files are not looked at.
     /// </remarks>
-    private void RestoreChangedTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment)
+    private void RestoreChangedTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment)
     {
         var changed = _git.RunChecked(repository, WithSettings(new List<string> { "diff-files", "--name-only", "-z" }), environment, null);
         if(changed.Length == 0)
@@ -230,9 +233,9 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         _git.RunChecked(repository, WithSettings(new List<string> { "checkout-index", "--force", "--index", "-z", "--stdin" }), environment, changed);
     }
 
-    private static Dictionary<string, string?> CreateEnvironment(string treeFolder, string indexPath)
+    private static Dictionary<string, string> CreateEnvironment(string treeFolder, string indexPath)
     {
-        return new Dictionary<string, string?>
+        return new Dictionary<string, string>
         {
             ["GIT_INDEX_FILE"] = indexPath,
             ["GIT_WORK_TREE"] = treeFolder
@@ -255,13 +258,13 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         Directory.CreateDirectory(treeFolder);
     }
 
-    private string? FindCurrentTree(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment)
+    private string FindCurrentTree(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment)
     {
         var result = _git.Run(repository, new List<string> { "write-tree" }, environment, null);
         return result.ExitCode == 0 ? result.Output.Trim() : null;
     }
 
-    private bool TryMove(RepositoryLocation repository, IReadOnlyDictionary<string, string?> environment, List<string> arguments)
+    private bool TryMove(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment, List<string> arguments)
     {
         var result = _git.Run(repository, WithSettings(arguments), environment, null);
         return result.ExitCode == 0;

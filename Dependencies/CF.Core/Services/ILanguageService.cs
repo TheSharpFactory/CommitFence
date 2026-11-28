@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Services;
 
 /// <summary>Tells which languages this build can review and what each has in a repository.</summary>
@@ -14,5 +16,5 @@ public interface ILanguageService
     /// one character), among the files the last commit holds. Nothing when that cannot be told (not a repository, no commit, git
     /// cannot be run, no such language).
     /// </summary>
-    PathMatches? FindFiles(string folder, string languageId, string pattern);
+    PathMatches FindFiles(string folder, string languageId, string pattern);
 }

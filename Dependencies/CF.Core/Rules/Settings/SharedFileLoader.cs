@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Core.Rules.Settings;
@@ -15,13 +17,13 @@ internal sealed class SharedFileLoader
     private readonly IFileSystem _fileSystem;
     private readonly SettingsReader _reader;
     private readonly string _settingsFolder;
-    private readonly string? _workFolder;
+    private readonly string _workFolder;
 
-    public SharedFileLoader(IFileSystem fileSystem, SettingsReader reader, string settingsPath, string? workFolder)
+    public SharedFileLoader(IFileSystem fileSystem, SettingsReader reader, string settingsPath, string workFolder)
     {
         _fileSystem = fileSystem;
         _reader = reader;
-        _settingsFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
+        _settingsFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
         _workFolder = workFolder;
     }
 
@@ -55,7 +57,7 @@ internal sealed class SharedFileLoader
     /// <summary>
     /// The requires key of the shared file, read leniently; nothing when the file is missing, cannot be read or says none.
     /// </summary>
-    public string? TryReadRequires(string path)
+    public string TryReadRequires(string path)
     {
         try
         {
@@ -109,7 +111,7 @@ internal sealed class SharedFileLoader
     /// The full path, or a <see cref="SettingsException" /> that names the path as the file writes it when it cannot be a
     /// path at all.
     /// </summary>
-    private static string FullPathOf(string path, string? folder)
+    private static string FullPathOf(string path, string folder)
     {
         try
         {

@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -61,7 +63,7 @@ internal sealed class CSharpCodeReader : ICodeReader
         return directives.OfType<BranchingDirectiveTriviaSyntax>().Any(directive => !directive.BranchTaken);
     }
 
-    private static IReadOnlyList<Artifact>? TryReadNonCode(CodeFile file)
+    private static IReadOnlyList<Artifact> TryReadNonCode(CodeFile file)
     {
         if(ProjectFileReader.IsProjectFile(file.Path))
             return ProjectFileReader.ReadProject(file);

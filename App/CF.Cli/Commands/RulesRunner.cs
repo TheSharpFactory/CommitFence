@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -55,11 +57,11 @@ internal sealed class RulesRunner
             case "disable":
                 return new RulesEnableCommand(_ruleService, output, settingsPath, arguments.RuleId, false).Run();
             case "severity":
-                return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Severity!.Value).Run();
+                return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Severity.Value).Run();
             case "add":
                 return new RulesAddCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Fields, arguments.Before).Run();
             case "copy":
-                return new RulesCopyCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.NewRuleId!).Run();
+                return new RulesCopyCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.NewRuleId).Run();
             case "set":
                 return new RulesSetCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Fields).Run();
             case "remove":

@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Text;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
@@ -22,10 +24,10 @@ public sealed class SetupTests
         using(var folder = new TestFolder())
         {
             var program = Path.Combine(folder.Path, "tools", "commitfence");
-            var programFolder = Path.GetDirectoryName(program)!;
+            var programFolder = Path.GetDirectoryName(program);
             var settings = new RecordingGitSettings();
             var userPath = new RecordingUserPath();
-            var service = new SetupService(settings, userPath, null!, null!, null!);
+            var service = new SetupService(settings, userPath, null, null, null);
 
             var preview = service.Install(program, new InstallOptions(true, true));
 
@@ -59,7 +61,7 @@ public sealed class SetupTests
     [InlineData("../shared-hooks", "#!/bin/sh\necho test\n", null, "", null, "outside")]
     [InlineData(".husky/_", "#!/bin/sh\nexit 0\n", null, "", null, "Husky dispatcher")]
     [InlineData(".husky/_", "#!/bin/sh\nexit 0\n", null, "", "#!/bin/sh\nexit 0\n", "Husky dispatcher")]
-    public void InitWritesOnlyRecognisedHooks(string? hooksFolder, string? script, string? prefix, string suffix, string? wrapper = null, string? reason = null)
+    public void InitWritesOnlyRecognisedHooks(string hooksFolder, string script, string prefix, string suffix, string wrapper = null, string reason = null)
     {
         using var harness = new ReviewHarness();
         var root = harness.RepositoryFolder;
@@ -71,14 +73,14 @@ public sealed class SetupTests
             target = Path.Combine(root, ".husky", "pre-push");
             if(wrapper != null)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(active)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(active));
                 File.WriteAllText(active, wrapper);
             }
         }
 
         if(script != null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
             File.WriteAllText(target, script);
         }
 
@@ -113,7 +115,7 @@ public sealed class SetupTests
                 var check = new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context);
                 Assert.Equal(DoctorOutcome.Fails, check.Outcome);
                 Assert.Null(check.Fix?.Addition);
-                Assert.Contains(reason, check.Fix!.Text.ToString(), StringComparison.Ordinal);
+                Assert.Contains(reason, check.Fix.Text.ToString(), StringComparison.Ordinal);
             }
 
             return;
@@ -136,7 +138,7 @@ public sealed class SetupTests
 
         using var harness = new ReviewHarness();
         var target = Path.Combine(harness.RepositoryFolder, ".git", "hooks", "pre-commit");
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(target));
         File.WriteAllText(target, "#!/bin/sh\necho test\n");
         const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         File.SetUnixFileMode(target, mode);
@@ -246,7 +248,7 @@ public sealed class SetupTests
         var root = harness.RepositoryFolder;
         var git = new DoctorGitStub(root);
         var target = git.FindHook(git.Repository, "pre-push");
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(target));
         const string original = "#!/bin/sh\n# Run a check\n\necho test\n";
         File.WriteAllText(target, original);
         var attributes = File.GetAttributes(target);
@@ -270,7 +272,7 @@ public sealed class SetupTests
         }
     }
 
-    private static SetupService Service(ReviewHarness harness, string? hooksFolder)
+    private static SetupService Service(ReviewHarness harness, string hooksFolder)
     {
         return new SetupService(new RecordingGitSettings(), new RecordingUserPath(), harness.Fake, new SystemFileSystem(),
             new DoctorGitStub(harness.RepositoryFolder) { HooksFolder = hooksFolder });
@@ -281,7 +283,7 @@ public sealed class SetupTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         var environment = new CommandEnvironment(harness.RepositoryFolder, "/program", "/program/commitfence", TextReader.Null, output, error, false);
-        var code = new CommandRunner(null!, null!, null!, service, null!, environment).Run(args);
+        var code = new CommandRunner(null, null, null, service, null, environment).Run(args);
         return new CommandOutcome(code, output.ToString(), error.ToString());
     }
 

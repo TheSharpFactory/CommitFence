@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.Core.Code;
@@ -14,7 +19,7 @@ internal sealed class RulesHost : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
 
-    public RulesHost(string? settings = SettingsText.Four, IReadOnlyList<FileRule>? fileRules = null, Action<RuleServiceDouble>? prepare = null)
+    public RulesHost(string settings = SettingsText.Four, IReadOnlyList<FileRule> fileRules = null, Action<RuleServiceDouble> prepare = null)
     {
         RepositoryPath = Path.Combine(_folder.Path, "invoicing");
         Directory.CreateDirectory(RepositoryPath);
@@ -109,7 +114,7 @@ internal sealed class RulesHost : IDisposable
         return new FileRule(id, "Fix formatting", ".editorconfig", "C#", main, [tests, generated, designer]);
     }
 
-    public static FileRule FileRule(string id, string? title, FileRuleState state, Severity? severity, int line, string setting = "error")
+    public static FileRule FileRule(string id, string title, FileRuleState state, Severity? severity, int line, string setting = "error")
     {
         var lines = new List<FileLine> { new FileLine(line - 1, "[*.cs]"), new FileLine(line, $"dotnet_diagnostic.{id}.severity = {setting}"), new FileLine(line + 1, "# the next rule") };
         return new FileRule(id, title, setting, state, severity, ".editorconfig", line, lines);

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CF.Core.Findings;
@@ -23,7 +26,7 @@ internal sealed class SettingsWriter
         _newline = newline;
     }
 
-    public string Write(RuleSettings settings, string? featureVersion = null)
+    public string Write(RuleSettings settings, string featureVersion = null)
     {
         var parts = new List<string>();
         if(settings.Schema != null)
@@ -71,7 +74,7 @@ internal sealed class SettingsWriter
     private string WriteEntry(RuleEntry entry)
     {
         if(!entry.IsSwitch)
-            return WriteRule(entry.Rule!);
+            return WriteRule(entry.Rule);
 
         return _indent + _indent + "{ \"id\": " + JsonText.Quote(entry.Id) + ", \"enabled\": " + (entry.SwitchedOn ? "true" : "false") + " }";
     }
@@ -154,7 +157,7 @@ internal sealed class SettingsWriter
 
     private static string WriteComparisonObject(IReadOnlyList<RuleCondition> conditions)
     {
-        var entries = conditions.Select(condition => JsonText.Quote(RuleComparisons.ObjectKey(condition.Comparison)!) + ": " + WriteOperand(condition));
+        var entries = conditions.Select(condition => JsonText.Quote(RuleComparisons.ObjectKey(condition.Comparison)) + ": " + WriteOperand(condition));
         return "{ " + string.Join(", ", entries) + " }";
     }
 

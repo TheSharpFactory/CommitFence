@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Cli.Commands;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -105,7 +109,7 @@ public sealed class WholeTargetTests
 
             Assert.Equal(expectedExit, outcome.ExitCode);
             Assert.Empty(toolchain.Requests);
-            Assert.Empty(harness.FakeSnapshotStore!.Moves);
+            Assert.Empty(harness.FakeSnapshotStore.Moves);
             if(scenario == "AmbiguousLetterCase")
             {
                 Assert.Contains("'src/Lib'", outcome.Text, StringComparison.Ordinal);
@@ -117,7 +121,7 @@ public sealed class WholeTargetTests
     [Fact]
     public void WholeArgumentsBindOneTargetAndRejectConflicts()
     {
-        var valid = new (string Arguments, string Target, string? Settings)[]
+        var valid = new (string Arguments, string Target, string Settings)[]
         {
             ("review --all", string.Empty, null),
             ("review --all src/App", "src/App", null),
@@ -131,7 +135,7 @@ public sealed class WholeTargetTests
 
             var arguments = result.Arguments;
             Assert.True(arguments != null, row.Arguments + ": " + result.Error);
-            Assert.Equal(ReviewMode.All, arguments!.Mode);
+            Assert.Equal(ReviewMode.All, arguments.Mode);
             Assert.Equal(row.Target, arguments.Target);
             Assert.Equal(row.Settings, arguments.SettingsPath);
         }
@@ -160,7 +164,7 @@ public sealed class WholeTargetTests
     [InlineData(null, false, TestDisplayName = "nothing is uncommitted")]
     [InlineData("docs/guide.md", false, TestDisplayName = "only a file outside the folder is edited")]
     [InlineData("src/App/Program.cs", true, TestDisplayName = "a file inside the folder is edited")]
-    public void DirtyWorkNoticeIsLimitedToTheSelectedFolder(string? editedPath, bool expectedNotice)
+    public void DirtyWorkNoticeIsLimitedToTheSelectedFolder(string editedPath, bool expectedNotice)
     {
         using(var harness = new ReviewHarness())
         {

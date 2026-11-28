@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using Avalonia.Styling;
 using CF.App.Architecture;
 using CF.App.Shell;
@@ -24,7 +26,7 @@ internal static class ArchitecturePictures
             RequestedThemeVariant = ThemeVariant.Dark
         };
         using var host = new ViewHost(window);
-        var view = host.Find<ArchitectureView>(candidate => candidate.IsEffectivelyVisible)!;
+        var view = host.Find<ArchitectureView>(candidate => candidate.IsEffectivelyVisible);
         host.Save(folder, $"architecture-{theme}-1440.png");
         view.Mode.SelectedIndex = 1;
         window.Height = 1000;

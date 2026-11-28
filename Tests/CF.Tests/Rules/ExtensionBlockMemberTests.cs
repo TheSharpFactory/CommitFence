@@ -82,7 +82,7 @@ public sealed class ExtensionBlockMemberTests
     private static Artifact Single(string type)
     {
         var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));
-        Artifact? found = null;
+        Artifact found = null;
         foreach(var artifact in artifacts)
         {
             if(string.CompareOrdinal(artifact.Type, type) != 0)

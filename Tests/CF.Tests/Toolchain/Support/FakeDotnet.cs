@@ -1,4 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using CF.Core.Ports;
 using CF.Tests.Wire;
 
@@ -9,7 +14,7 @@ namespace CF.Tests.Toolchain.Support;
 /// </summary>
 internal sealed class FakeUnit
 {
-    public FakeUnit(string framework, IReadOnlyList<string> compiles, IReadOnlyList<string> references, IReadOnlyList<string>? defines = null, string? intermediateAssembly = null)
+    public FakeUnit(string framework, IReadOnlyList<string> compiles, IReadOnlyList<string> references, IReadOnlyList<string> defines = null, string intermediateAssembly = null)
     {
         Framework = framework;
         Compiles = compiles;
@@ -35,7 +40,7 @@ internal sealed class FakeUnit
     /// <summary>
     /// The path of the compiler's output in obj, relative to the tree or absolute; the default is inside the tree.
     /// </summary>
-    public string? IntermediateAssembly { get; }
+    public string IntermediateAssembly { get; }
 }
 
 /// <summary>
@@ -67,7 +72,7 @@ internal sealed record BuildCall(string Project, string Framework, string LogPat
 /// <summary>
 /// What the fake build answers: an exit code, and the text of the compiler's log when it writes one.
 /// </summary>
-internal sealed record BuildAnswer(int ExitCode, string? Log, bool TimedOut = false, string Output = "");
+internal sealed record BuildAnswer(int ExitCode, string Log, bool TimedOut = false, string Output = "");
 
 /// <summary>
 /// A stand-in for the dotnet command: it answers the questions the review asks about the tree from a description of the
@@ -101,7 +106,7 @@ internal sealed class FakeDotnet : IProcessRunner
     /// <summary>
     /// What a build answers; by default, and when the script answers null, a build succeeds with a log that holds only the closing entry of the analyzer.
     /// </summary>
-    public Func<BuildCall, BuildAnswer?>? BuildAnswerFor { get; set; }
+    public Func<BuildCall, BuildAnswer> BuildAnswerFor { get; set; }
 
     /// <summary>
     /// Describes the project another way from now on: the same project file, other frameworks, sources or references.
@@ -252,7 +257,7 @@ internal sealed class FakeDotnet : IProcessRunner
         return JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire);
     }
 
-    private static string? FindValue(IReadOnlyList<string> arguments, string prefix)
+    private static string FindValue(IReadOnlyList<string> arguments, string prefix)
     {
         var argument = arguments.FirstOrDefault(candidate => candidate.StartsWith(prefix, StringComparison.Ordinal));
         return argument?.Substring(prefix.Length).Replace("%25", "%", StringComparison.Ordinal);

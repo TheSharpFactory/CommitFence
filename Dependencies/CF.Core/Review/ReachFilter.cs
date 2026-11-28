@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -43,12 +46,12 @@ internal static class ReachFilter
         return file != null && IsTouched(finding, file);
     }
 
-    public static ChangedFile? FindFile(string? path, IReadOnlyList<ChangedFile> changedFiles)
+    public static ChangedFile FindFile(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
         return FindExactly(path, changedFiles) ?? FindByTheOnlySpellingThatDiffersInCase(path, changedFiles);
     }
 
-    private static ChangedFile? FindExactly(string? path, IReadOnlyList<ChangedFile> changedFiles)
+    private static ChangedFile FindExactly(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
         return changedFiles.FirstOrDefault(candidate => string.Equals(candidate.Path, path, StringComparison.Ordinal));
     }
@@ -61,7 +64,7 @@ internal static class ReachFilter
     /// Such a finding is still matched, but only when one changed file answers to the name: two files that differ by
     /// case alone never share their changed lines.
     /// </remarks>
-    private static ChangedFile? FindByTheOnlySpellingThatDiffersInCase(string? path, IReadOnlyList<ChangedFile> changedFiles)
+    private static ChangedFile FindByTheOnlySpellingThatDiffersInCase(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
         var candidates = changedFiles.Where(candidate => string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase)).ToList();
         return candidates.Count == 1 ? candidates[0] : null;

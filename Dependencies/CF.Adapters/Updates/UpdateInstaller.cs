@@ -1,7 +1,13 @@
+using System;
+using System.Collections.Generic;
 using System.Formats.Tar;
+using System.IO;
 using System.IO.Compression;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Updates;
 
 namespace CF.Adapters.Updates;
@@ -31,14 +37,14 @@ internal sealed class UpdateInstaller
     private readonly ReleaseInfo _release;
     private readonly InstallLocation _location;
     private readonly Version _currentVersion;
-    private readonly IProgress<UpdateProgress>? _progress;
-    private readonly UpdateCancellation? _cancellation;
+    private readonly IProgress<UpdateProgress> _progress;
+    private readonly UpdateCancellation _cancellation;
     private readonly CancellationToken _cancellationToken;
 
     /// <summary>
     /// <paramref name="progress" /> and <paramref name="cancellation" /> may be null (no progress, no Cancel).
     /// </summary>
-    public UpdateInstaller(HttpClient http, ReleaseInfo release, InstallLocation location, Version currentVersion, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public UpdateInstaller(HttpClient http, ReleaseInfo release, InstallLocation location, Version currentVersion, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         _http = http;
         _release = release;
@@ -63,7 +69,7 @@ internal sealed class UpdateInstaller
     /// <summary>
     /// For tests: answers true for the name of a file whose move into place must fail. Nothing sets it in the program.
     /// </summary>
-    internal Func<string, bool>? FailsMoveOf { get; set; }
+    internal Func<string, bool> FailsMoveOf { get; set; }
 
     /// <summary>
     /// Runs every step; throws UpdateException with a message for the user when one fails.
@@ -214,7 +220,7 @@ internal sealed class UpdateInstaller
         }
     }
 
-    private async Task<byte[]> DownloadSmallFileAsync(Uri? uri, CancellationToken cancellationToken)
+    private async Task<byte[]> DownloadSmallFileAsync(Uri uri, CancellationToken cancellationToken)
     {
         if(uri == null)
             throw new UpdateException($"Version {_release.Version} has no checksum list the program can check. Nothing was changed.");
@@ -228,7 +234,7 @@ internal sealed class UpdateInstaller
         }
     }
 
-    public static string? FindHash(string? checksums, string fileName)
+    public static string FindHash(string checksums, string fileName)
     {
         if(checksums == null)
             return null;

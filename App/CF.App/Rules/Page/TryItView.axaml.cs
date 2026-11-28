@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -31,7 +33,7 @@ internal sealed partial class TryItView : UserControl
     private readonly TokenColorizer _colorizer;
     private readonly ArtifactPillGenerator _pills;
     private readonly CodeMargin _margin;
-    private TryItViewModel? _try;
+    private TryItViewModel _try;
     private bool _escaped;
     private bool _syncing;
 
@@ -109,7 +111,7 @@ internal sealed partial class TryItView : UserControl
         return new FormattedText("Xg", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, _codeSize, Brushes.Black).Height;
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_try != null)
         {
@@ -130,7 +132,7 @@ internal sealed partial class TryItView : UserControl
         OnShown();
     }
 
-    private void OnTryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnTryPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(TryItViewModel.Code))
             TakeCodeFromModel();
@@ -144,7 +146,7 @@ internal sealed partial class TryItView : UserControl
         Editor.Document.Text = _try.Code;
     }
 
-    private void OnTextChanged(object? sender, EventArgs e)
+    private void OnTextChanged(object sender, EventArgs e)
     {
         var text = Editor.Document.Text;
         _colorizer.Scan(text);
@@ -201,7 +203,7 @@ internal sealed partial class TryItView : UserControl
         MessageText.TextWrapping = fits ? TextWrapping.NoWrap : TextWrapping.Wrap;
     }
 
-    private async void OnPaste(object? sender, RoutedEventArgs e)
+    private async void OnPaste(object sender, RoutedEventArgs e)
     {
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if(clipboard == null)
@@ -213,13 +215,13 @@ internal sealed partial class TryItView : UserControl
             Editor.Document.Text = text;
     }
 
-    private void OnClear(object? sender, RoutedEventArgs e)
+    private void OnClear(object sender, RoutedEventArgs e)
     {
         Editor.Document.Text = string.Empty;
         FocusCode();
     }
 
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Escape)
         {

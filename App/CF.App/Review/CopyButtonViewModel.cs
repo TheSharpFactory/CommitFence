@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,9 +15,9 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     private static readonly TimeSpan _copiedTime = TimeSpan.FromMilliseconds(1600);
 
     private readonly Func<string> _text;
-    private readonly Func<ITextClipboard?> _clipboard;
+    private readonly Func<ITextClipboard> _clipboard;
     private string IdleSpokenName { get; }
-    private DispatcherTimer? _timer;
+    private DispatcherTimer _timer;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
@@ -25,7 +27,7 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CopyCommand))]
     public partial bool IsAvailable { get; set; } = true;
 
-    public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard?> clipboard, bool isPrimary = false, string? spokenName = null)
+    public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard> clipboard, bool isPrimary = false, string spokenName = null)
     {
         Label = label;
         IdleSpokenName = spokenName ?? label;

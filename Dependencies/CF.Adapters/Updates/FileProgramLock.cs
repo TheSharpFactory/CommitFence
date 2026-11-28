@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Updates;

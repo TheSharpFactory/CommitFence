@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
 namespace CF.App.Review;
 
 /// <summary>
@@ -23,7 +28,7 @@ internal enum SourceCopyState
 /// <param name="Disk">The lines of the copy on disk, trimmed, when the code was found on another line of it; nothing otherwise.</param>
 /// <param name="Reason">Why the copy was not compared, when it was not; nothing otherwise.</param>
 /// <param name="ChangedElsewhere">For a copy that is the same where the finding is: the file differs from the reviewed one, but not in these lines.</param>
-internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOnlyList<string>? Disk = null, string? Reason = null, bool ChangedElsewhere = false);
+internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOnlyList<string> Disk = null, string Reason = null, bool ChangedElsewhere = false);
 
 /// <summary>
 /// Compares the text a review read with the file on disk, as the fix does before it writes: when the two differ the finding's
@@ -35,7 +40,7 @@ internal static class SourceCopy
 
     public const string ReviewedCopyMissing = "The reviewed copy is not available";
 
-    public static SourceCopyAnswer Compare(string? reviewed, string path, int line)
+    public static SourceCopyAnswer Compare(string reviewed, string path, int line)
     {
         string disk;
         try

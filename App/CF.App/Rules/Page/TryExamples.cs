@@ -179,7 +179,7 @@ internal static class TryExamples
     /// The example for an artifact named in words ("if statement", "method", "class", "construct", "loop", "field",
     /// "constructor", "switch statement", "statement", "property"), or null when there is none.
     /// </summary>
-    public static string? For(string artifactWords)
+    public static string For(string artifactWords)
     {
         return artifactWords switch
         {

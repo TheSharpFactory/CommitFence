@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using CF.Core.Code;
 using CF.Core.Services;
 
@@ -13,7 +17,7 @@ internal sealed class FakeExemptionService : IExemptionService
     /// <summary>
     /// When set, a scan waits for it before it answers.
     /// </summary>
-    public ManualResetEventSlim? Gate { get; set; }
+    public ManualResetEventSlim Gate { get; set; }
 
     public int Scans { get; private set; }
 
@@ -33,7 +37,7 @@ internal static class ExemptionSamples
     private const string _copied = "Copied from Sharp Factory's updater, kept as it is there";
     private const string _internal = "Internal so the updater tests can swap the feed";
 
-    private static readonly (string File, int Line, string Rule, string? Reason)[] _lines =
+    private static readonly (string File, int Line, string Rule, string Reason)[] _lines =
     [
         ("Dependencies/CF.Adapters/Updates/ReleaseUpdater.cs", 208, "TEAM001", _copied),
         ("Dependencies/CF.Adapters/Updates/ReleaseUpdater.cs", 241, "TEAM001", _copied),
@@ -90,14 +94,14 @@ internal static class ExemptionSamples
         return ExemptionScan.Of("main", "4f2a91c".PadRight(40, '0'), []);
     }
 
-    private static ExemptionEntry Entry((string File, int Line, string Rule, string? Reason) line)
+    private static ExemptionEntry Entry((string File, int Line, string Rule, string Reason) line)
     {
         var form = line.Rule.StartsWith("TEAM", StringComparison.Ordinal) ? ExemptionForm.AllowComment : (line.Line % 2 == 0 ? ExemptionForm.Pragma : ExemptionForm.SuppressMessage);
         var finding = form == ExemptionForm.AllowComment && line.Reason == null;
         return new ExemptionEntry(line.File, line.Line, line.Rule, form, line.Reason, finding, LinesAround(line, form));
     }
 
-    private static List<FileLine> LinesAround((string File, int Line, string Rule, string? Reason) line, ExemptionForm form)
+    private static List<FileLine> LinesAround((string File, int Line, string Rule, string Reason) line, ExemptionForm form)
     {
         var text = form switch
         {

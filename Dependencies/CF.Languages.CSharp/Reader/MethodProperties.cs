@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
@@ -59,7 +61,7 @@ internal static class MethodProperties
             or FixedStatementSyntax or CheckedStatementSyntax or UnsafeStatementSyntax;
     }
 
-    private static string ContainingTypeWrittenAccess(TypeDeclarationSyntax? containingType)
+    private static string ContainingTypeWrittenAccess(TypeDeclarationSyntax containingType)
     {
         if(containingType == null)
             return CSharpNames.None;

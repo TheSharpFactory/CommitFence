@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using static CF.Core.Setup.DoctorTextPart;
 
@@ -19,7 +22,7 @@ internal static partial class LefthookAdvice
         return $"{hook}:\n  commands:\n    commitfence:\n      {RunLine(kind)}{stdin}";
     }
 
-    public static DoctorFix Fix(string hookPath, string repositoryFolder, string? configPath, int? jobIndent = null)
+    public static DoctorFix Fix(string hookPath, string repositoryFolder, string configPath, int? jobIndent = null)
     {
         var entry = jobIndent is int indent ? JobEntry(indent) : Entry(HookKind.PrePush);
         var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.CopyText, "Copy the lefthook entry", entry) };

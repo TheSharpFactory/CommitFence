@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using CF.Core.Ports;
@@ -68,13 +72,13 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         }
     }
 
-    private string? ManualReason(RepositoryLocation repository, string path)
+    private string ManualReason(RepositoryLocation repository, string path)
     {
         var root = IsInside(repository.WorkFolder, path) ? repository.WorkFolder : repository.GitDirectory;
         if(!IsInside(root, path))
             return _outsideReason;
 
-        for(var entry = path; !SamePath(entry, root); entry = Path.GetDirectoryName(entry)!)
+        for(var entry = path; !SamePath(entry, root); entry = Path.GetDirectoryName(entry))
         {
             if(files.IsLink(entry))
                 return _linkedReason;
@@ -181,7 +185,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
             throw new InvalidOperationException("There is no hook edit to write.");
 
         if(edit.Original == null)
-            files.CreateFolder(Path.GetDirectoryName(edit.Path)!);
+            files.CreateFolder(Path.GetDirectoryName(edit.Path));
 
         files.WriteHook(edit.Path, edit.Original, _utf8.GetBytes(edit.Updated));
     }
@@ -227,7 +231,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         return -1;
     }
 
-    private static string? ManagerOf(IReadOnlyList<string> lines)
+    private static string ManagerOf(IReadOnlyList<string> lines)
     {
         foreach(var line in lines)
         {
@@ -257,9 +261,9 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
 
 internal sealed record HookEdit(string GitPath, string Path, string ShownPath, HookKind Kind, bool IsHusky)
 {
-    public byte[]? Original { get; init; }
+    public byte[] Original { get; init; }
 
-    public string? Updated { get; init; }
+    public string Updated { get; init; }
 
     public int InsertionLine { get; init; }
 
@@ -267,9 +271,9 @@ internal sealed record HookEdit(string GitPath, string Path, string ShownPath, H
 
     public int ReviewIndex { get; init; } = -1;
 
-    public string? Manager { get; init; }
+    public string Manager { get; init; }
 
-    public string? ManualReason { get; init; }
+    public string ManualReason { get; init; }
 
     public bool RunsGitLfs { get; init; }
 

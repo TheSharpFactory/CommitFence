@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -29,7 +34,7 @@ public sealed class RulesKeyboardTests
         await Signals.FileRulesArrived(model);
         var settingsPath = Path.Combine(shell.RepositoryPath, "commitfence.json");
         using var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 900, Height = 900 });
-        var view = window.Find<RulesView>(_ => true)!;
+        var view = window.Find<RulesView>(_ => true);
         Assert.True(model.IsOnePane);
 
         // into the list, on a row that is named for a screen reader
@@ -49,7 +54,7 @@ public sealed class RulesKeyboardTests
         Assert.False(shell.Rules.ListRules(settingsPath).Single(rule => rule.Id == "TEAM002").Enabled);
         Assert.False(row.IsOn);
         Assert.Contains(" Off.", NameOfRow(window, row), StringComparison.Ordinal);
-        var toggle = window.Find<ToggleButton>(button => ReferenceEquals(button.DataContext, row))!;
+        var toggle = window.Find<ToggleButton>(button => ReferenceEquals(button.DataContext, row));
         Assert.Equal("TEAM002, Methods are documented", AutomationProperties.GetName(toggle));
         Assert.False(toggle.IsChecked);
         window.Press(PhysicalKey.ArrowLeft);
@@ -58,12 +63,12 @@ public sealed class RulesKeyboardTests
 
         // Enter opens the page over the list, and F2 puts the keyboard in the title
         window.Press(PhysicalKey.Enter);
-        var page = model.CurrentPage!;
+        var page = model.CurrentPage;
         Assert.True(model.ShowsPage);
         Assert.Equal("TEAM002", page.Id);
-        var title = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible)!;
+        var title = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible);
         Assert.Equal("Title of the rule", AutomationProperties.GetName(title));
-        var artifact = window.Find<Button>(button => button.Name == "ArtifactButton" && button.IsEffectivelyVisible)!;
+        var artifact = window.Find<Button>(button => button.Name == "ArtifactButton" && button.IsEffectivelyVisible);
         artifact.Focus(NavigationMethod.Tab);
         window.Pump();
         window.Press(PhysicalKey.F2);
@@ -73,7 +78,7 @@ public sealed class RulesKeyboardTests
         window.Type(" (checked)");
         Assert.True(page.IsDirty);
         Assert.Contains("(checked)", page.Title, StringComparison.Ordinal);
-        var unsaved = window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control) == "Unsaved changes")!;
+        var unsaved = window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control) == "Unsaved changes");
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(unsaved));
         window.Press(PhysicalKey.S, RawInputModifiers.Control);
         Assert.False(page.IsDirty);
@@ -81,7 +86,7 @@ public sealed class RulesKeyboardTests
         Assert.NotNull(window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control) == "Saved"));
 
         // in the box of Try it Tab is four spaces, and Escape then Tab leaves it
-        var tryIt = window.Find<TryItView>(candidate => candidate.IsEffectivelyVisible)!;
+        var tryIt = window.Find<TryItView>(candidate => candidate.IsEffectivelyVisible);
         tryIt.FocusCode();
         window.Pump();
         window.Press(PhysicalKey.Tab);
@@ -109,7 +114,7 @@ public sealed class RulesKeyboardTests
         window.Pump();
         shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single();
         window.Pump();
-        var page = shell.Model.Rules.CurrentPage!;
+        var page = shell.Model.Rules.CurrentPage;
 
         // each × says what it removes
         Assert.Equal("Remove the path src/Billing/**", page.Paths[0].RemoveSpokenName);
@@ -121,31 +126,31 @@ public sealed class RulesKeyboardTests
         where[1].SetComparison(Comparison.IsNot);
         where[1].SetValues(["public"]);
         window.Pump();
-        var refusal = window.Find<Control>(control => control is Grid && control.IsEffectivelyVisible && AutomationProperties.GetName(control)?.StartsWith("Where clause: No method can have", StringComparison.Ordinal) == true)!;
+        var refusal = window.Find<Control>(control => control is Grid && control.IsEffectivelyVisible && AutomationProperties.GetName(control)?.StartsWith("Where clause: No method can have", StringComparison.Ordinal) == true);
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(refusal));
         page.DiscardCommand.Execute(null);
         window.Pump();
         where = page.WhereFlow.OfType<ConditionViewModel>().ToList();
 
         // Escape in each picker closes it and the keyboard stands on the token that opened it
-        var path = window.Find<Button>(button => button.Name == "PathButton" && button.IsEffectivelyVisible)!;
-        path.Command!.Execute(null);
+        var path = window.Find<Button>(button => button.Name == "PathButton" && button.IsEffectivelyVisible);
+        path.Command.Execute(null);
         window.Pump();
         Assert.True(page.Paths[0].IsOpen);
         window.Press(PhysicalKey.Escape);
         Assert.False(page.Paths[0].IsOpen);
         Assert.True(path.IsFocused);
 
-        var comparison = window.Find<Button>(button => button.Name == "ComparisonButton" && button.IsEffectivelyVisible)!;
-        comparison.Command!.Execute(null);
+        var comparison = window.Find<Button>(button => button.Name == "ComparisonButton" && button.IsEffectivelyVisible);
+        comparison.Command.Execute(null);
         window.Pump();
         Assert.True(where[0].ComparisonPicker.IsOpen);
         window.Press(PhysicalKey.Escape);
         Assert.False(where[0].ComparisonPicker.IsOpen);
         Assert.True(comparison.IsFocused);
 
-        var property = window.Find<Button>(button => button.Name == "PropertyButton" && button.IsEffectivelyVisible)!;
-        property.Command!.Execute(null);
+        var property = window.Find<Button>(button => button.Name == "PropertyButton" && button.IsEffectivelyVisible);
+        property.Command.Execute(null);
         window.Pump();
         Assert.True(where[0].PropertyPicker.IsOpen);
         window.Press(PhysicalKey.Escape);
@@ -164,19 +169,19 @@ public sealed class RulesKeyboardTests
         window.Pump();
         shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single();
         window.Pump();
-        var page = shell.Model.Rules.CurrentPage!;
+        var page = shell.Model.Rules.CurrentPage;
         page.RequireFlow[1].MakeRange();
         page.RequireFlow[1].SetValues(["50", "40"]);
         window.Pump();
 
         // the add button stands in the keyword's column, left of the flow
-        var flow = window.Find<TokenFlow>(candidate => candidate.IsEffectivelyVisible && candidate.Children.Any(child => child is ContentPresenter { Content: AddRequirementItem }))!;
-        var add = window.Find<Button>(button => button.Classes.Contains("addrequirement") && button.IsEffectivelyVisible)!;
-        Assert.True(add.TranslatePoint(new Point(0, 0), flow)!.Value.X < 0);
+        var flow = window.Find<TokenFlow>(candidate => candidate.IsEffectivelyVisible && candidate.Children.Any(child => child is ContentPresenter { Content: AddRequirementItem }));
+        var add = window.Find<Button>(button => button.Classes.Contains("addrequirement") && button.IsEffectivelyVisible);
+        Assert.True(add.TranslatePoint(new Point(0, 0), flow).Value.X < 0);
 
         // Tab and Shift+Tab visit the controls row by row, and the button that stands level with the last row comes before that row's controls
         var controls = flow.GetVisualDescendants().OfType<Button>().Where(button => button.Focusable && button.IsEffectivelyVisible).ToList();
-        var addTop = add.TranslatePoint(new Point(0, 0), flow)!.Value.Y;
+        var addTop = add.TranslatePoint(new Point(0, 0), flow).Value.Y;
         var seen = controls.Where(control => !ReferenceEquals(control, add)).ToList();
         var level = seen.FindIndex(control => Middle(control, flow) >= addTop);
         Assert.True(level > 0);
@@ -186,7 +191,7 @@ public sealed class RulesKeyboardTests
         controls[0].Focus(NavigationMethod.Tab);
         for(var step = 0; step < controls.Count; step++)
         {
-            forward.Add((Control)window.Window.FocusManager!.GetFocusedElement()!);
+            forward.Add((Control)window.Window.FocusManager.GetFocusedElement());
             window.Press(PhysicalKey.Tab);
         }
 
@@ -201,7 +206,7 @@ public sealed class RulesKeyboardTests
         seen[^1].Focus(NavigationMethod.Tab);
         for(var step = 0; step < controls.Count; step++)
         {
-            backward.Add((Control)window.Window.FocusManager!.GetFocusedElement()!);
+            backward.Add((Control)window.Window.FocusManager.GetFocusedElement());
             window.Press(PhysicalKey.Tab, RawInputModifiers.Shift);
         }
 
@@ -211,7 +216,7 @@ public sealed class RulesKeyboardTests
 
     private static double Middle(Control control, Visual flow)
     {
-        return control.TranslatePoint(new Point(0, 0), flow)!.Value.Y + (control.Bounds.Height / 2);
+        return control.TranslatePoint(new Point(0, 0), flow).Value.Y + (control.Bounds.Height / 2);
     }
 
     private static string Describe(Control control)
@@ -219,7 +224,7 @@ public sealed class RulesKeyboardTests
         return $"{control.Name}:{AutomationProperties.GetName(control)}";
     }
 
-    private static string? NameOfRow(ViewHost window, TeamRuleRowViewModel row)
+    private static string NameOfRow(ViewHost window, TeamRuleRowViewModel row)
     {
         return window.Find<Grid>(grid => grid.Name == "RowRoot" && ReferenceEquals(grid.DataContext, row)) is { } root ? AutomationProperties.GetName(root) : null;
     }

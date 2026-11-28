@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -42,7 +45,7 @@ internal sealed class MiniSchemaValidator
         switch(keyword.Name)
         {
             case "$ref":
-                return Check(Resolve(argument.GetString()!), value);
+                return Check(Resolve(argument.GetString()), value);
             case "type":
                 return TypeHolds(argument, value);
             case "enum":
@@ -50,15 +53,15 @@ internal sealed class MiniSchemaValidator
             case "const":
                 return SameValue(argument, value);
             case "pattern":
-                return value.ValueKind != JsonValueKind.String || Matches(value.GetString()!, argument.GetString()!);
+                return value.ValueKind != JsonValueKind.String || Matches(value.GetString(), argument.GetString());
             case "required":
-                return value.ValueKind != JsonValueKind.Object || argument.EnumerateArray().All(name => value.TryGetProperty(name.GetString()!, out _));
+                return value.ValueKind != JsonValueKind.Object || argument.EnumerateArray().All(name => value.TryGetProperty(name.GetString(), out _));
             case "properties":
                 return value.ValueKind != JsonValueKind.Object || PropertiesHold(argument, value);
             case "additionalProperties":
                 return value.ValueKind != JsonValueKind.Object || OthersHold(argument, schema, value);
             case "propertyNames":
-                return value.ValueKind != JsonValueKind.Object || value.EnumerateObject().All(property => Matches(property.Name, argument.GetProperty("pattern").GetString()!));
+                return value.ValueKind != JsonValueKind.Object || value.EnumerateObject().All(property => Matches(property.Name, argument.GetProperty("pattern").GetString()));
             case "items":
                 return value.ValueKind != JsonValueKind.Array || value.EnumerateArray().All(item => Check(argument, item));
             case "minItems":
@@ -92,7 +95,7 @@ internal sealed class MiniSchemaValidator
 
     private static bool TypeHolds(JsonElement argument, JsonElement value)
     {
-        var names = argument.ValueKind == JsonValueKind.Array ? argument.EnumerateArray().Select(name => name.GetString()!) : [argument.GetString()!];
+        var names = argument.ValueKind == JsonValueKind.Array ? argument.EnumerateArray().Select(name => name.GetString()) : [argument.GetString()];
         return names.Any(name => IsOfType(name, value));
     }
 

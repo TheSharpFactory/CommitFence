@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Ports;
 
 namespace CF.App.Tests.Support;
@@ -7,15 +9,15 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal sealed class FakeGit : IGit
 {
-    public RepositoryLocation? Repository { get; set; } = new RepositoryLocation("/work/repo", "/work/repo/.git");
+    public RepositoryLocation Repository { get; set; } = new RepositoryLocation("/work/repo", "/work/repo/.git");
 
-    public string? Branch { get; set; } = "main";
+    public string Branch { get; set; } = "main";
 
-    public string? HeadCommit { get; set; }
+    public string HeadCommit { get; set; }
 
     public List<string> Remotes { get; } = new List<string>();
 
-    public BranchUpstream? FollowedBranch { get; set; }
+    public BranchUpstream FollowedBranch { get; set; }
 
     /// <summary>
     /// The commit the repository holds for a remote branch, by the name of its tracking ref.
@@ -24,17 +26,17 @@ internal sealed class FakeGit : IGit
 
     public Dictionary<string, string> RemoteAddresses { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    public RepositoryLocation? FindRepository(string folder)
+    public RepositoryLocation FindRepository(string folder)
     {
         return Repository;
     }
 
-    public string? CheckedOutBranch(RepositoryLocation repository)
+    public string CheckedOutBranch(RepositoryLocation repository)
     {
         return Branch;
     }
 
-    public string? ResolveCommit(RepositoryLocation repository, string revision)
+    public string ResolveCommit(RepositoryLocation repository, string revision)
     {
         if(revision == "HEAD")
             return HeadCommit;
@@ -47,22 +49,22 @@ internal sealed class FakeGit : IGit
         return Remotes;
     }
 
-    public string? RemoteUrl(RepositoryLocation repository, string remoteName)
+    public string RemoteUrl(RepositoryLocation repository, string remoteName)
     {
         return RemoteAddresses.GetValueOrDefault(remoteName);
     }
 
-    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    public string ConfiguredPushRemote(RepositoryLocation repository, string branch)
     {
         return null;
     }
 
-    public string? PushDefault(RepositoryLocation repository)
+    public string PushDefault(RepositoryLocation repository)
     {
         return null;
     }
 
-    public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
+    public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         return FollowedBranch;
     }
@@ -72,7 +74,7 @@ internal sealed class FakeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? ResolveTree(RepositoryLocation repository, string revision)
+    public string ResolveTree(RepositoryLocation repository, string revision)
     {
         throw new NotSupportedException();
     }
@@ -87,7 +89,7 @@ internal sealed class FakeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
+    public string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
     {
         throw new NotSupportedException();
     }
@@ -107,7 +109,7 @@ internal sealed class FakeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? ReadFile(RepositoryLocation repository, string tree, string path)
+    public string ReadFile(RepositoryLocation repository, string tree, string path)
     {
         throw new NotSupportedException();
     }
@@ -127,7 +129,7 @@ internal sealed class FakeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? CurrentBranch(RepositoryLocation repository)
+    public string CurrentBranch(RepositoryLocation repository)
     {
         throw new NotSupportedException();
     }

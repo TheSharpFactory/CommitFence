@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Cli.Commands;
 
 /// <summary>
@@ -60,7 +64,7 @@ internal sealed class ReviewArgumentsReader
         return decided;
     }
 
-    private string? ReadCurrent(GivenArguments given)
+    private string ReadCurrent(GivenArguments given)
     {
         var argument = _args[_position];
         if(!argument.StartsWith("--", StringComparison.Ordinal))
@@ -81,7 +85,7 @@ internal sealed class ReviewArgumentsReader
         return _optionsWithValue.Contains(argument) ? ReadValue(given, argument) : null;
     }
 
-    private string? ReadValue(GivenArguments given, string option)
+    private string ReadValue(GivenArguments given, string option)
     {
         // an option where the value should stand is a forgotten value, never the value
         var isWithoutValue = _position + 1 >= _args.Length || _args[_position + 1].StartsWith("--", StringComparison.Ordinal);
@@ -93,7 +97,7 @@ internal sealed class ReviewArgumentsReader
         return null;
     }
 
-    private string? ReadHook(GivenArguments given)
+    private string ReadHook(GivenArguments given)
     {
         if(!_allowPushHead && _position + 1 < _args.Length && _args[_position + 1] == "pre-commit")
         {
@@ -149,7 +153,7 @@ internal sealed class ReviewArgumentsReader
         }
     }
 
-    private static ReviewArgumentsResult DecideAll(GivenArguments given, string? settingsPath)
+    private static ReviewArgumentsResult DecideAll(GivenArguments given, string settingsPath)
     {
         if(given.Plain.Count > 1)
             return ReviewArgumentsResult.Wrong($"--all takes at most one folder or project file, and got '{given.Plain[0]}' and '{given.Plain[1]}'.");
@@ -157,7 +161,7 @@ internal sealed class ReviewArgumentsReader
         return ReviewArgumentsResult.Valid(ReviewArguments.ForAll(given.Plain.Count == 0 ? string.Empty : given.Plain[0], settingsPath));
     }
 
-    private static ReviewArguments CreateForm(GivenArguments given, string form, string? settingsPath)
+    private static ReviewArguments CreateForm(GivenArguments given, string form, string settingsPath)
     {
         switch(form)
         {
@@ -176,7 +180,7 @@ internal sealed class ReviewArgumentsReader
     /// <summary>
     /// A plain argument in a form that takes none is not understood.
     /// </summary>
-    private static ReviewArgumentsResult? RefusePlainArguments(GivenArguments given)
+    private static ReviewArgumentsResult RefusePlainArguments(GivenArguments given)
     {
         return given.Plain.Count == 0 ? null : ReviewArgumentsResult.Wrong($"'{given.Plain[0]}' is not understood here.");
     }
@@ -184,7 +188,7 @@ internal sealed class ReviewArgumentsReader
     /// <summary>
     /// What --all cannot be combined with: it stands alone, and a hook never runs it.
     /// </summary>
-    private static string? FindWhatStandsBesideAll(GivenArguments given)
+    private static string FindWhatStandsBesideAll(GivenArguments given)
     {
         if(!given.Options.Contains(_allOption))
             return null;

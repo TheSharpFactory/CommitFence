@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 
 namespace CF.Core.Rules;
@@ -14,7 +18,7 @@ internal sealed class FileRules
         _languages = languages;
     }
 
-    public IReadOnlyList<FileRuleListing> List(string settingsPath, Strictness? strictness = null)
+    public IReadOnlyList<FileRuleListing> List(string settingsPath, Strictness strictness = null)
     {
         var repositoryFolder = Path.GetDirectoryName(settingsPath) ?? string.Empty;
         var listings = new List<FileRuleListing>();
@@ -24,7 +28,7 @@ internal sealed class FileRules
         return listings;
     }
 
-    public FileRule? Find(string settingsPath, string ruleId, Strictness? strictness = null)
+    public FileRule Find(string settingsPath, string ruleId, Strictness strictness = null)
     {
         return List(settingsPath, strictness).SelectMany(listing => listing.Rules).FirstOrDefault(rule => string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase));
     }
@@ -33,7 +37,7 @@ internal sealed class FileRules
     /// The refusal for a change to a rule of a file, or nothing when the id is not such a rule or the file cannot be read
     /// (then the plain answer for an unknown rule stands).
     /// </summary>
-    public RuleChangeException? RefusalFor(string settingsPath, string ruleId)
+    public RuleChangeException RefusalFor(string settingsPath, string ruleId)
     {
         try
         {

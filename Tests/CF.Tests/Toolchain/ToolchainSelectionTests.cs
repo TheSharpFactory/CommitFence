@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Adapters.Machine;
 using CF.Core.Findings;
@@ -78,16 +82,16 @@ public sealed class ToolchainSelectionTests
             .Result("CA1822", "warning", "Mark members as static.", use, 9, 9, true)
             .Closing("Consumer", 1)
             .ToString();
-        var run = JsonSerializer.Deserialize(text, SarifJsonContext.Default.SarifLogDto)!.Runs![0];
+        var run = JsonSerializer.Deserialize(text, SarifJsonContext.Default.SarifLogDto).Runs[0];
 
         var findings = new SarifFindingBuilder(graph.Tree, new SystemFileSystem()).Build(run, unit);
 
         Assert.Equal(new[] { "CS0103", "IDE0044", "CA1050", "IDE0051", "IDE0060" }, findings.Select(finding => finding.RuleId));
         Assert.Equal(new[] { Severity.Block, Severity.Block, Severity.Warn, Severity.Warn, Severity.Warn }, findings.Select(finding => finding.Severity));
-        Assert.Equal(new List<string?> { null, "error", null, "suggestion", null }, findings.Select(finding => finding.FileSeverity));
+        Assert.Equal(new List<string> { null, "error", null, "suggestion", null }, findings.Select(finding => finding.FileSeverity));
         Assert.All(findings, finding => Assert.Equal("Consumer", finding.Project));
         Assert.All(findings, finding => Assert.Equal("net11.0", finding.TargetFramework));
-        Assert.Equal(new[] { 7, 3, 1, 5 }, findings.Where(finding => finding.File != null).Select(finding => finding.Line!.Value));
+        Assert.Equal(new[] { 7, 3, 1, 5 }, findings.Where(finding => finding.File != null).Select(finding => finding.Line.Value));
         Assert.All(findings.Where(finding => finding.File != null), finding => Assert.Equal("Consumer/Use.cs", finding.File));
         Assert.Null(findings[4].File);
         Assert.Null(findings[4].Line);

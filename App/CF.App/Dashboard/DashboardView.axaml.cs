@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -15,7 +17,7 @@ namespace CF.App.Dashboard;
 /// <summary>Connects the chart and rule lists to the Dashboard's actions.</summary>
 internal sealed partial class DashboardView : UserControl
 {
-    private DashboardViewModel? _model;
+    private DashboardViewModel _model;
     private readonly EmptyBlock _empty;
     private readonly TurningRing _busy = new TurningRing
     {
@@ -28,7 +30,7 @@ internal sealed partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
-        _empty = (EmptyBlock)Resources["DashboardEmpty"]!;
+        _empty = (EmptyBlock)Resources["DashboardEmpty"];
         _empty.Heading = StatsReport.EmptyHeading;
         _empty.Lead = StatsReport.EmptySentence;
         Frame.SizeChanged += (_, _) => FitToWidth();
@@ -52,13 +54,13 @@ internal sealed partial class DashboardView : UserControl
         Present();
     }
 
-    private void OnOpenDoctor(object? sender, RoutedEventArgs e)
+    private void OnOpenDoctor(object sender, RoutedEventArgs e)
     {
         if(TopLevel.GetTopLevel(this)?.DataContext is MainWindowViewModel shell)
             shell.ShowDoctor();
     }
 
-    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnModelChanged(object sender, PropertyChangedEventArgs e)
     {
         if(string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DashboardViewModel.BusyRing))
             Present();
@@ -110,7 +112,7 @@ internal sealed partial class DashboardView : UserControl
         MainColumn.MinHeight = Frame.IsOnePane || Frame.Panel == null ? 0 : SideColumn.Bounds.Height;
     }
 
-    private void OnRuleKey(object? sender, KeyEventArgs e)
+    private void OnRuleKey(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Enter || sender is not ListBox list)
             return;
@@ -119,12 +121,12 @@ internal sealed partial class DashboardView : UserControl
         e.Handled = true;
     }
 
-    private void OnRuleTap(object? sender, TappedEventArgs e)
+    private void OnRuleTap(object sender, TappedEventArgs e)
     {
         _model?.OpenRule(RowFor(e.Source));
     }
 
-    private static DashboardRuleRow? RowFor(object? source)
+    private static DashboardRuleRow RowFor(object source)
     {
         if(source is not Control control)
             return null;
@@ -133,12 +135,12 @@ internal sealed partial class DashboardView : UserControl
         return item?.Content as DashboardRuleRow ?? item?.DataContext as DashboardRuleRow;
     }
 
-    private void OnShowNever(object? sender, RoutedEventArgs e)
+    private void OnShowNever(object sender, RoutedEventArgs e)
     {
         FocusList(NeverList);
     }
 
-    private void OnShowBroken(object? sender, RoutedEventArgs e)
+    private void OnShowBroken(object sender, RoutedEventArgs e)
     {
         FocusList(BrokenList);
     }

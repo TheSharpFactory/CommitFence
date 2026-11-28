@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
@@ -22,7 +23,7 @@ internal sealed class CodeMargin : AbstractMargin
 
     private readonly VerdictLines _lines;
     private readonly Typeface _typeface;
-    private TextView? _watched;
+    private TextView _watched;
 
     public CodeMargin(VerdictLines lines, Typeface typeface)
     {
@@ -72,7 +73,7 @@ internal sealed class CodeMargin : AbstractMargin
         }
     }
 
-    private void Watch(TextView? textView)
+    private void Watch(TextView textView)
     {
         if(_watched != null)
             _watched.VisualLinesChanged -= OnVisualLinesChanged;
@@ -84,7 +85,7 @@ internal sealed class CodeMargin : AbstractMargin
         InvalidateVisual();
     }
 
-    private void OnVisualLinesChanged(object? sender, EventArgs e)
+    private void OnVisualLinesChanged(object sender, EventArgs e)
     {
         InvalidateVisual();
     }

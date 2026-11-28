@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -22,7 +25,7 @@ public static class AgentPrompt
     /// <param name="finding">The finding.</param>
     /// <param name="rule">What is known of its rule, or nothing.</param>
     /// <param name="source">The text of the finding's file as the reviewed tree held it, or nothing when it is not at hand.</param>
-    public static string Block(Finding finding, PromptRule? rule, string? source)
+    public static string Block(Finding finding, PromptRule rule, string source)
     {
         var lines = new List<string> { Heading(finding, rule) };
         if(rule?.Sentence != null)
@@ -40,7 +43,7 @@ public static class AgentPrompt
     /// <summary>
     /// The prompt for one finding.
     /// </summary>
-    public static string ForFinding(Finding finding, PromptRule? rule, string? source)
+    public static string ForFinding(Finding finding, PromptRule rule, string source)
     {
         return _opening + "this. Fix it.\n\n" + Block(finding, rule, source) + "\n\n" + _closing;
     }
@@ -59,7 +62,7 @@ public static class AgentPrompt
     }
 
     /// <summary>Writes the findings with the rule and source that each finding was judged with.</summary>
-    public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string?> sourceOf, Func<Finding, PromptRule?> ruleOf, bool isIncomplete, IReadOnlyList<Coverage>? coverage = null)
+    public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string> sourceOf, Func<Finding, PromptRule> ruleOf, bool isIncomplete, IReadOnlyList<Coverage> coverage = null)
     {
         var problems = coverage?.Where(entry => entry.Status != CoverageStatus.Reviewed).ToList() ?? [];
         if(findings.Count == 0)
@@ -95,18 +98,18 @@ public static class AgentPrompt
         return $"{_opening}{things} in {inFiles}. Fix {(findings.Count == 1 ? "it" : "them")}.";
     }
 
-    private static string Heading(Finding finding, PromptRule? rule)
+    private static string Heading(Finding finding, PromptRule rule)
     {
         return string.IsNullOrEmpty(rule?.Title) ? finding.RuleId : $"{finding.RuleId}: {rule.Title}";
     }
 
     private static string Where(Finding finding)
     {
-        var path = finding.File!.Replace('\\', '/');
+        var path = finding.File.Replace('\\', '/');
         return finding.Line == null ? $"Where: {path}" : $"Where: {path}, line {finding.Line.Value}";
     }
 
-    private static List<string> Code(Finding finding, string? source)
+    private static List<string> Code(Finding finding, string source)
     {
         if(source == null || finding.File == null || finding.Line == null)
             return new List<string>();

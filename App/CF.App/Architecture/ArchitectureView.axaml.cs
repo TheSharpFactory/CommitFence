@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -17,10 +21,10 @@ namespace CF.App.Architecture;
 /// <summary>Connects the structure editor, module picker, diagram and direction table to the screen frame.</summary>
 internal sealed partial class ArchitectureView : UserControl
 {
-    private ArchitectureViewModel? _model;
+    private ArchitectureViewModel _model;
     private readonly EmptyBlock _empty;
-    private string? _partKind;
-    private string? _partModule;
+    private string _partKind;
+    private string _partModule;
     private bool _editing;
     private bool _diagramWider;
 
@@ -99,7 +103,7 @@ internal sealed partial class ArchitectureView : UserControl
     private void WriteCount(ArchitectureViewModel model)
     {
         var text = model.Count.Split(' ');
-        CountText.Inlines!.Clear();
+        CountText.Inlines.Clear();
         for(var i = 0; i < text.Length; i++)
         {
             var run = new Run((i == 0 ? string.Empty : " ") + text[i]);
@@ -113,7 +117,7 @@ internal sealed partial class ArchitectureView : UserControl
         }
     }
 
-    private void OnModeChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnModeChanged(object sender, SelectionChangedEventArgs e)
     {
         if(_model != null)
         {
@@ -266,7 +270,7 @@ internal sealed partial class ArchitectureView : UserControl
         return block;
     }
 
-    private void OnSwitchModule(object? sender, RoutedEventArgs e)
+    private void OnSwitchModule(object sender, RoutedEventArgs e)
     {
         if(_model == null || sender is not Button button)
             return;
@@ -280,7 +284,7 @@ internal sealed partial class ArchitectureView : UserControl
         OpenPicker(button, "Modules", entries, true, _model.Choose);
     }
 
-    private void OnSwitchKey(object? sender, KeyEventArgs e)
+    private void OnSwitchKey(object sender, KeyEventArgs e)
     {
         if(_model?.Selected == null || (e.Key != Key.Up && e.Key != Key.Down))
             return;
@@ -291,7 +295,7 @@ internal sealed partial class ArchitectureView : UserControl
         e.Handled = true;
     }
 
-    private void OnAddPart(object? sender, RoutedEventArgs e)
+    private void OnAddPart(object sender, RoutedEventArgs e)
     {
         if(sender is not Button button || _model == null)
             return;
@@ -300,7 +304,7 @@ internal sealed partial class ArchitectureView : UserControl
             false, OpenPart);
     }
 
-    private void OnAllowAnother(object? sender, RoutedEventArgs e)
+    private void OnAllowAnother(object sender, RoutedEventArgs e)
     {
         if(sender is not Button button || _model is not { } model)
             return;
@@ -362,7 +366,7 @@ internal sealed partial class ArchitectureView : UserControl
         _partModule = null;
     }
 
-    private void OnPartKey(object? sender, KeyEventArgs e)
+    private void OnPartKey(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Escape && e.Key != Key.Enter)
             return;
@@ -376,7 +380,7 @@ internal sealed partial class ArchitectureView : UserControl
         e.Handled = true;
     }
 
-    private void OnScreenKey(object? sender, KeyEventArgs e)
+    private void OnScreenKey(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.F2 || _model?.CanEdit != true || !_model.HasModules)
             return;
@@ -385,7 +389,7 @@ internal sealed partial class ArchitectureView : UserControl
         e.Handled = true;
     }
 
-    private void OnNameKey(object? sender, KeyEventArgs e)
+    private void OnNameKey(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Enter)
             _model?.FinishName(NameField.Text ?? string.Empty);
@@ -397,12 +401,12 @@ internal sealed partial class ArchitectureView : UserControl
         e.Handled = true;
     }
 
-    private void OnRename(object? sender, RoutedEventArgs e)
+    private void OnRename(object sender, RoutedEventArgs e)
     {
         _model?.StartRename();
     }
 
-    private void OnDelete(object? sender, KeyEventArgs e)
+    private void OnDelete(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Delete || sender is not Button button || !button.IsEffectivelyEnabled)
             return;
@@ -411,19 +415,19 @@ internal sealed partial class ArchitectureView : UserControl
         e.Handled = true;
     }
 
-    private void OnRemovePart(object? sender, RoutedEventArgs e)
+    private void OnRemovePart(object sender, RoutedEventArgs e)
     {
         if(sender is Button { DataContext: StructurePart part })
             _model?.RemovePart(part);
     }
 
-    private void OnStopAllowing(object? sender, RoutedEventArgs e)
+    private void OnStopAllowing(object sender, RoutedEventArgs e)
     {
         if(sender is Button { DataContext: string to } && _model is { } model)
             model.SetDirection(model.SelectedName, to, false);
     }
 
-    private void OnChooseUser(object? sender, RoutedEventArgs e)
+    private void OnChooseUser(object sender, RoutedEventArgs e)
     {
         if(sender is Button { DataContext: string user })
             _model?.Choose(user);

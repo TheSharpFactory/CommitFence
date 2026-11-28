@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -48,7 +51,7 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
         return _lines.StartingAt(line.LineNumber) != null && line.EndOffset >= startOffset ? line.EndOffset : -1;
     }
 
-    public override VisualLineElement? ConstructElement(int offset)
+    public override VisualLineElement ConstructElement(int offset)
     {
         var line = CurrentContext.Document.GetLineByOffset(offset);
         var verdict = _lines.StartingAt(line.LineNumber);

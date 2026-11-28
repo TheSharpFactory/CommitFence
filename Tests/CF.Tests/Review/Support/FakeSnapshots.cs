@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using CF.Core.Ports;
 
 namespace CF.Tests.Review.Support;
@@ -22,7 +27,7 @@ internal sealed class FakeSnapshots : ISnapshotStore
     /// <summary>
     /// Told after the copy holds the tree, with the tree's id.
     /// </summary>
-    public Action<string>? Moved { get; set; }
+    public Action<string> Moved { get; set; }
 
     public IReadOnlyList<string> Moves
     {
@@ -60,7 +65,7 @@ internal sealed class FakeSnapshots : ISnapshotStore
         foreach(var file in files)
         {
             var path = Path.Combine(_folder, file.Key);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, file.Value);
         }
 

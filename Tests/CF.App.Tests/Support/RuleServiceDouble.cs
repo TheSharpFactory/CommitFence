@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Code;
@@ -34,12 +38,12 @@ internal sealed class RuleServiceDouble : IRuleService
     /// <summary>
     /// When set, the listing of .editorconfig answers with this refusal.
     /// </summary>
-    public string? FileListingRefusal { get; set; }
+    public string FileListingRefusal { get; set; }
 
     /// <summary>
     /// When set, the listing of .editorconfig waits for it on the thread that asks.
     /// </summary>
-    public ManualResetEventSlim? FileListingGate { get; set; }
+    public ManualResetEventSlim FileListingGate { get; set; }
 
     /// <summary>
     /// Set each time a listing of .editorconfig has begun.
@@ -82,7 +86,7 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.ReadSettings(settingsPath);
     }
 
-    public string? ReadRequires(string settingsPath)
+    public string ReadRequires(string settingsPath)
     {
         return _inner.ReadRequires(settingsPath);
     }
@@ -92,17 +96,17 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.ParseSettings(text);
     }
 
-    public RuleDefinition? ShowRule(string settingsPath, string ruleId)
+    public RuleDefinition ShowRule(string settingsPath, string ruleId)
     {
         return _inner.ShowRule(settingsPath, ruleId);
     }
 
-    public FileRule? ShowFileRule(string settingsPath, string ruleId)
+    public FileRule ShowFileRule(string settingsPath, string ruleId)
     {
         return FileListings.SelectMany(listing => listing.Rules).FirstOrDefault(rule => string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase));
     }
 
-    public IReadOnlyList<LanguageCatalog> ListCatalogs(string? languageId, string? artifactTypeName)
+    public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)
     {
         return _inner.ListCatalogs(languageId, artifactTypeName);
     }
@@ -147,17 +151,17 @@ internal sealed class RuleServiceDouble : IRuleService
         _inner.RemoveRule(settingsPath, ruleId);
     }
 
-    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string? fileName)
+    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string fileName)
     {
         return _inner.TryChangedRule(settingsPath, ruleId, change, sourceText, fileName);
     }
 
-    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string? fileName)
+    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)
     {
         return _inner.TryNewRule(settingsPath, draft, sourceText, fileName);
     }
 
-    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string? fileName)
+    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
     {
         return _inner.TryRule(settingsPath, ruleId, sourceText, fileName);
     }

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Input;
 using Avalonia.Styling;
 using CF.App.Dashboard;
@@ -17,7 +21,7 @@ internal static class DashboardPictures
         using var shell = new ShellHost(repositoryName: "CommitFence");
         shell.Stats.Report = Month();
         shell.Model.CurrentScreen = Screen.Dashboard;
-        await shell.Model.Dashboard.AgainCommand.ExecutionTask!;
+        await shell.Model.Dashboard.AgainCommand.ExecutionTask;
         var window = new MainWindow
         {
             DataContext = shell.Model,
@@ -30,7 +34,7 @@ internal static class DashboardPictures
         window.Height = 1200;
         host.Save(folder, $"dashboard-full-{theme}-1440.png");
         window.Height = 900;
-        var chart = host.Find<DashboardChart>(control => control.IsEffectivelyVisible)!;
+        var chart = host.Find<DashboardChart>(control => control.IsEffectivelyVisible);
         chart.Focus(NavigationMethod.Tab);
         for(var i = 0; i < 7; i++)
             host.Press(PhysicalKey.ArrowLeft);
@@ -65,7 +69,7 @@ internal static class DashboardPictures
         await shell.Model.Dashboard.AgainCommand.ExecuteAsync(null);
         shell.Model.Dashboard.ShowBrokenCommand.Execute(null);
         host.Pump();
-        var dashboard = host.Find<DashboardView>(view => view.IsEffectivelyVisible)!;
+        var dashboard = host.Find<DashboardView>(view => view.IsEffectivelyVisible);
         dashboard.BrokenList.ScrollIntoView(shell.Model.Dashboard.BrokenRows.Count - 1);
         host.Save(folder, $"dashboard-all-broken-{theme}-1440.png");
 

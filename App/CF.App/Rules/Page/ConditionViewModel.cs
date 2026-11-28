@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,7 +21,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     private readonly RulePageViewModel _page;
 
     [ObservableProperty]
-    public partial string? PropertyName { get; set; }
+    public partial string PropertyName { get; set; }
 
     public bool IsOneOf
     {
@@ -146,7 +149,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsWhereClause { get; set; }
 
-    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string? propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false, bool isRange = false)
+    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false, bool isRange = false)
     {
         _page = page;
         Clause = clause;
@@ -168,7 +171,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public ComparisonPickerViewModel ComparisonPicker { get; }
 
-    public PropertyDescriptor? Descriptor
+    public PropertyDescriptor Descriptor
     {
         get
         {
@@ -252,7 +255,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// <summary>
     /// The whole reason this condition is refused, while it is; the comparison's picker carries it.
     /// </summary>
-    public string? ConflictReason
+    public string ConflictReason
     {
         get { return _page.ReasonForCondition(this); }
     }
@@ -418,7 +421,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// Opens the picker of the comparison and the value. Typed text goes into the value field when there is one that takes it;
     /// the answer is whether it did.
     /// </summary>
-    public bool OpenComparisonPicker(bool byKeyboard, string? typed = null)
+    public bool OpenComparisonPicker(bool byKeyboard, string typed = null)
     {
         if(!CanEditComparison)
             return false;
@@ -534,7 +537,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         Changed();
     }
 
-    private static string FirstValueFor(PropertyDescriptor? property)
+    private static string FirstValueFor(PropertyDescriptor property)
     {
         if(property?.ValueType == PropertyValueType.Boolean)
             return "true";

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -74,7 +77,7 @@ internal static class MeaningSettings
 /// </summary>
 internal sealed class FixedMeaningSource : IMeaningSource
 {
-    public MeaningAnswers? Before { get; set; }
+    public MeaningAnswers Before { get; set; }
 
     public List<MeaningRequest> Requests { get; } = new List<MeaningRequest>();
 
@@ -123,14 +126,14 @@ internal sealed class FixedMeaningLanguage : ILanguage
         get { return _inner.Reader; }
     }
 
-    public IToolchain? Toolchain
+    public IToolchain Toolchain
     {
         get { return null; }
     }
 
-    public IMeaningSource? Meaning { get; }
+    public IMeaningSource Meaning { get; }
 
-    public IRepositoryRules? RepositoryRules
+    public IRepositoryRules RepositoryRules
     {
         get { return null; }
     }

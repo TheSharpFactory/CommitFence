@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
@@ -40,7 +44,7 @@ public sealed class StructureEditingTests
     [InlineData("remove-part", "web", "folder:src/Web/**", "web,core,store", "project:Web", "web -> core,core -> store")]
     [InlineData("allow", "web", "store", "web,core,store", "folder:src/Web/**,project:Web", "web -> core,core -> store,web -> store")]
     [InlineData("stop-allowing", "web", "core", "web,core,store", "folder:src/Web/**,project:Web", "core -> store")]
-    public void ChangesReadBackAndKeepUnrelatedSettings(string action, string name, string? value, string names, string parts, string directions)
+    public void ChangesReadBackAndKeepUnrelatedSettings(string action, string name, string value, string names, string parts, string directions)
     {
         using var fixture = new RulesFixture(_settings);
         var service = Service(fixture);
@@ -76,7 +80,7 @@ public sealed class StructureEditingTests
         var removed = service.RemoveModule(fixture.Folder, "logic");
         var after = service.Show(fixture.Folder);
         Assert.Equal("web,store", string.Join(",", after.Modules.Select(item => item.Name)));
-        Assert.Empty((allowed ? after.Directions.Allow : after.Directions.Forbid)!);
+        Assert.Empty((allowed ? after.Directions.Allow : after.Directions.Forbid));
         Assert.Equal(allowed, after.Directions.Allow != null);
         Assert.Equal(!allowed, after.Directions.Forbid != null);
         Assert.Equal(!allowed, after.AllowedDirections.Contains(new StructureDirection("web", "store")));
@@ -113,7 +117,7 @@ public sealed class StructureEditingTests
     [InlineData("remove-part", "web", "project:Missing", "does not have the part")]
     [InlineData("deny-write", "docs", null, "could not be written")]
     [InlineData("stale-write", "docs", null, "changed while this command was working")]
-    public void RefusalsLeaveTheFileAlone(string action, string name, string? value, string reason)
+    public void RefusalsLeaveTheFileAlone(string action, string name, string value, string reason)
     {
         const string newer = /*lang=json,strict*/ "{\"rules\":[]}";
         var files = new ObservedFileSystem(_ => { }, (path, _) =>
@@ -124,7 +128,7 @@ public sealed class StructureEditingTests
                     throw new UnauthorizedAccessException("The replacement cannot be read.");
 
                 if(action == "stale-write")
-                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, "commitfence.json"), newer);
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(path), "commitfence.json"), newer);
             }
         });
         using var fixture = new RulesFixture(_settings, fileSystem: files);
@@ -174,16 +178,16 @@ public sealed class StructureEditingTests
         Assert.Contains("not run: structure noCycles", review.Output, StringComparison.Ordinal);
     }
 
-    private static StructureChange Apply(StructureService service, string folder, string action, string name, string? value)
+    private static StructureChange Apply(StructureService service, string folder, string action, string name, string value)
     {
         return action switch
         {
             "add-module" => service.AddModule(folder, name),
-            "rename-module" => service.RenameModule(folder, name, value!),
+            "rename-module" => service.RenameModule(folder, name, value),
             "remove-module" => service.RemoveModule(folder, name),
-            "add-part" => service.AddPart(folder, name, value!),
-            "remove-part" => service.RemovePart(folder, name, value!),
-            _ => service.SetDirection(folder, name, value!, action == "allow")
+            "add-part" => service.AddPart(folder, name, value),
+            "remove-part" => service.RemovePart(folder, name, value),
+            _ => service.SetDirection(folder, name, value, action == "allow")
         };
     }
 

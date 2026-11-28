@@ -1,4 +1,7 @@
+using System;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -119,7 +122,7 @@ public sealed class UpdateNoticeTests
         _updater.Delivery = delivery;
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         var updates = Create();
-        ProcessStartInfo? started = null;
+        ProcessStartInfo started = null;
         updates.StartAndExit = info =>
         {
             started = info;
@@ -206,7 +209,7 @@ public sealed class UpdateNoticeTests
         var shown = updates.NoticeState;
         var percent = updates.DownloadPercent;
         _updater.DeliverHeld();
-        _updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 90 });
+        _updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 90 });
         _updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(shown, updates.NoticeState);
@@ -226,7 +229,7 @@ public sealed class UpdateNoticeTests
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         _updater.Problem = "This copy is not a release download, so it cannot update itself.";
         var updates = Create();
-        Uri? opened = null;
+        Uri opened = null;
         updates.OpenUri = uri =>
         {
             opened = uri;
@@ -305,7 +308,7 @@ public sealed class UpdateNoticeTests
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
         await shell.Model.Updates.CheckAsync(false);
         host.Pump();
-        var notice = host.Find<UpdateNoticeView>(_ => true)!;
+        var notice = host.Find<UpdateNoticeView>(_ => true);
         Assert.True(notice.IsVisible);
 
         // F6 reaches the notice, after the rail and the screen's regions
@@ -319,7 +322,7 @@ public sealed class UpdateNoticeTests
         Assert.True(reached);
 
         // "What's new" opens Settings and shows the notes with the keyboard on its update button.
-        var whatsNew = host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible)!;
+        var whatsNew = host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible);
         Assert.True(whatsNew.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
         Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
@@ -331,7 +334,7 @@ public sealed class UpdateNoticeTests
         host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
         Assert.Equal(Screen.Dashboard, shell.Model.CurrentScreen);
         Assert.True(notice.IsEffectivelyVisible);
-        var rail = host.Find<ListBox>(list => list.Name == "Rail")!;
+        var rail = host.Find<ListBox>(list => list.Name == "Rail");
         Assert.True(host.HasFocusWithin(rail));
 
         Assert.True(whatsNew.Focus(NavigationMethod.Tab));
@@ -343,7 +346,7 @@ public sealed class UpdateNoticeTests
         Assert.True(notice.IsEffectivelyVisible);
 
         // "Later" sends the version away: the notice leaves, and the same version does not come back by itself
-        host.Find<Button>(button => button.Name == "LaterButton" && button.IsEffectivelyVisible)!.Command!.Execute(null);
+        host.Find<Button>(button => button.Name == "LaterButton" && button.IsEffectivelyVisible).Command.Execute(null);
         host.Pump();
         Assert.False(shell.Model.Updates.IsNoticeVisible);
         Assert.False(notice.IsVisible);
@@ -366,7 +369,7 @@ public sealed class UpdateNoticeTests
             var updates = shell.Model.Updates;
             await updates.CheckAsync(false);
             host.Pump();
-            var notice = host.Find<UpdateNoticeView>(_ => true)!;
+            var notice = host.Find<UpdateNoticeView>(_ => true);
             Assert.Equal(1, notice.Arrivals);
 
             // every percent of a download raises the notice's properties: it stays as it is, with no new arrival
@@ -374,7 +377,7 @@ public sealed class UpdateNoticeTests
             await shell.Updater.InstallStarted.Task;
             foreach(var percent in new[] { 10, 40, 70 })
             {
-                shell.Updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
+                shell.Updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
                 host.Pump();
                 Assert.Equal($"{percent}%", updates.PercentText);
             }
@@ -411,7 +414,7 @@ public sealed class UpdateNoticeTests
         };
     }
 
-    private Task? _running;
+    private Task _running;
 
     /// <summary>
     /// Brings the model to a state of the notice's table through the fake updater, the way the real one would.
@@ -456,7 +459,7 @@ public sealed class UpdateNoticeTests
         }
 
         var report = state == UpdateNoticeState.Replacing ? new UpdateProgress { Stage = UpdateStage.Replacing } : new UpdateProgress { Stage = UpdateStage.Downloading, Percent = state == UpdateNoticeState.SizeNotKnown ? -1 : 64 };
-        _updater.LastProgress!.Report(report);
+        _updater.LastProgress.Report(report);
         Dispatcher.UIThread.RunJobs();
     }
 

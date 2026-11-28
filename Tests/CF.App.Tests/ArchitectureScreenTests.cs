@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -31,7 +34,7 @@ public sealed class ArchitectureScreenTests
                 foreach(var module in report.Modules)
                 {
                     var others = report.Modules.Where(other => other.Name != module.Name && !report.AllowedDirections.Contains(new StructureDirection(module.Name, other.Name))).ToList();
-                    var breaches = new List<StructureBreach?> { null };
+                    var breaches = new List<StructureBreach> { null };
                     if(others.Count > 0)
                     {
                         var target = others[random.Next(others.Count)].Name;
@@ -72,7 +75,7 @@ public sealed class ArchitectureScreenTests
         Assert.Contains("a, b and c may use each other: they share a layer.", foot, StringComparison.Ordinal);
         foreach(var chosen in new List<string> { "a", "b", "c" })
         {
-            foreach(var breach in new List<StructureBreach?> { null, new StructureBreach(chosen, "d", "A.B", "C", "src/a.cs", 1) })
+            foreach(var breach in new List<StructureBreach> { null, new StructureBreach(chosen, "d", "A.B", "C", "src/a.cs", 1) })
             {
                 var layout = new DiagramLayout(layers, chosen, edges, breach, 876);
                 Assert.Equal(string.Empty, RouteCheck.Problem(layout));
@@ -110,7 +113,7 @@ public sealed class ArchitectureScreenTests
         var rowsOf = new List<List<List<string>>>();
         foreach(var module in report.Modules)
         {
-            foreach(var drawn in new List<StructureBreach?> { null, breach })
+            foreach(var drawn in new List<StructureBreach> { null, breach })
             {
                 var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, drawn, 876);
                 Assert.All(report.AllowedDirections, edge =>
@@ -215,7 +218,7 @@ public sealed class ArchitectureScreenTests
         Assert.Equal("core-rules", model.SelectedName);
         var allow = Assert.IsType<Button>(host.Find<Button>(button => button.IsEffectivelyVisible && TextsIn(button).Contains("Allow this direction")));
         Assert.True(allow.IsEffectivelyEnabled);
-        allow.Command!.Execute(null);
+        allow.Command.Execute(null);
         host.Pump();
         Assert.Contains("allow core-rules -> core-review", shell.Structure.Calls);
         Assert.Empty(model.ActiveBreaches);
@@ -243,7 +246,7 @@ public sealed class ArchitectureScreenTests
         view.Mode.SelectedIndex = 1;
         host.Pump();
         var rows = host.FindAll<Button>(button => button.Classes.Contains("arch-row"));
-        Assert.Equal(model.Layers.Order, rows.Select(row => (string)row.Tag!));
+        Assert.Equal(model.Layers.Order, rows.Select(row => (string)row.Tag));
         Assert.Equal(Enumerable.Range(1, model.Layers.Rows.Count).Select(layer => $"Layer {layer}"),
             host.FindAll<TextBlock>(text => text.Text?.StartsWith("Layer ", StringComparison.Ordinal) == true).Select(text => text.Text));
         var chosen = Assert.Single(rows, row => row.Classes.Contains("chosen"));
@@ -251,7 +254,7 @@ public sealed class ArchitectureScreenTests
         Assert.Single(rows, row => row.IsTabStop);
         Assert.Equal(rows.Count, host.FindAll<Button>(button => button.IsEffectivelyVisible && button.GetVisualAncestors().Contains(view.Every)).Count);
 
-        var rules = rows.Single(row => (string)row.Tag! == "core-rules");
+        var rules = rows.Single(row => (string)row.Tag == "core-rules");
         Assert.Contains("which breaks a direction", AutomationProperties.GetName(rules), StringComparison.Ordinal);
         var texts = TextsIn(rules);
         Assert.Equal("core-rules", texts[0]);
@@ -308,8 +311,8 @@ public sealed class ArchitectureScreenTests
         var clock = shell.Clock;
         var changes = new ManualChanges();
         var opened = Samples.Folder(shell.RepositoryPath);
-        StructureJudgment? held = null;
-        StructureJudgment? requested = null;
+        StructureJudgment held = null;
+        StructureJudgment requested = null;
         using var model = new ArchitectureViewModel(shell.Structure, clock, opened, changes, judgment => judgment == held, judgment => requested = judgment);
         shell.Structure.Report = StructureSamples.Own();
         model.AgainCommand.Execute(null);
@@ -428,7 +431,7 @@ public sealed class ArchitectureScreenTests
 
     private static Button FindRow(ViewHost host, string name)
     {
-        return Assert.IsType<Button>(host.Find<Button>(button => button.Classes.Contains("arch-row") && (string?)button.Tag == name));
+        return Assert.IsType<Button>(host.Find<Button>(button => button.Classes.Contains("arch-row") && (string)button.Tag == name));
     }
 
     private static Button FindButton(ViewHost host, string name)

@@ -6,7 +6,7 @@ namespace CF.Core.Rules.Settings;
 /// </summary>
 public sealed class RuleEntry
 {
-    private RuleEntry(string id, RuleDefinition? rule, bool switchedOn)
+    private RuleEntry(string id, RuleDefinition rule, bool switchedOn)
     {
         Id = id;
         Rule = rule;
@@ -21,7 +21,7 @@ public sealed class RuleEntry
     /// <summary>
     /// The whole rule; nothing for an on/off entry.
     /// </summary>
-    public RuleDefinition? Rule { get; }
+    public RuleDefinition Rule { get; }
 
     /// <summary>
     /// Whether an on/off entry switches its shared rule on; false for off. Meaningless for a whole rule.

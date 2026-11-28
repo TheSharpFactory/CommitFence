@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;

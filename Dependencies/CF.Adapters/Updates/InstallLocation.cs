@@ -1,4 +1,6 @@
+using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace CF.Adapters.Updates;
 
@@ -28,12 +30,12 @@ internal sealed class InstallLocation
     /// <summary>
     /// The .app bundle on macOS (started with "open"); null elsewhere.
     /// </summary>
-    public string? Bundle { get; init; }
+    public string Bundle { get; init; }
 
     /// <summary>
     /// Why the program cannot update itself here, for the user; null when it can.
     /// </summary>
-    public string? Problem { get; init; }
+    public string Problem { get; init; }
 
     /// <summary>
     /// Which download this folder takes: the full one where the app is, the command line's where only it is.
@@ -66,7 +68,7 @@ internal sealed class InstallLocation
     /// Finds the release layout around the running program. A build run from the source (commitfence.dll next to the
     /// program) and a macOS app run from its temporary read-only copy cannot be updated in place.
     /// </summary>
-    public static InstallLocation Find(string? processPath, AppPlatform platform)
+    public static InstallLocation Find(string processPath, AppPlatform platform)
     {
         if(string.IsNullOrWhiteSpace(processPath))
             return new InstallLocation { Problem = "The program could not find where it runs from." };
@@ -129,7 +131,7 @@ internal sealed class InstallLocation
     /// Starts the program from this location: the program, or the bundle through "open" on macOS. The folder the app
     /// worked on, if any, is its argument again.
     /// </summary>
-    public ProcessStartInfo CreateStartInfo(string? argument)
+    public ProcessStartInfo CreateStartInfo(string argument)
     {
         var startInfo = Bundle != null ? new ProcessStartInfo("open") : new ProcessStartInfo(Executable);
         startInfo.UseShellExecute = false;

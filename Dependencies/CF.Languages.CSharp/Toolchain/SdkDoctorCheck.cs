@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -26,7 +30,7 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
             return WithoutGlobalJson(folder, selection);
 
         var text = files.ReadAllText(global);
-        DoctorSdkOptions? sdk;
+        DoctorSdkOptions sdk;
         try
         {
             sdk = JsonSerializer.Deserialize(text, DoctorGlobalJsonContext.Default.DoctorGlobalJson)?.Sdk;
@@ -64,7 +68,7 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
             [_download], sdkVersion: installed.LastOrDefault());
     }
 
-    private DoctorCheckResult MissingSelection(string folder, string global, string text, DoctorSdkOptions? sdk)
+    private DoctorCheckResult MissingSelection(string folder, string global, string text, DoctorSdkOptions sdk)
     {
         var installed = Installed(folder);
         var available = installed.Count switch
@@ -90,16 +94,16 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
         return FromFile(found, fix, global, text, lines.Version, installed.LastOrDefault(), lines.RollForward);
     }
 
-    private DoctorCheckResult FromFile(DoctorText found, DoctorText fix, string path, string text, int? line, string? version, int? relatedLine = null)
+    private DoctorCheckResult FromFile(DoctorText found, DoctorText fix, string path, string text, int? line, string version, int? relatedLine = null)
     {
         var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open global.json", path, line), _download };
         var excerpt = DoctorExcerpt.Around(path, DoctorExcerpt.ReadLines(text), line, relatedLine);
         return Fail(found, fix, DoctorImpact.Sdk, actions, excerpt, version);
     }
 
-    private string? FindGlobalJson(string folder)
+    private string FindGlobalJson(string folder)
     {
-        for(var parent = (string?)folder; parent != null; parent = Path.GetDirectoryName(parent))
+        for(var parent = (string)folder; parent != null; parent = Path.GetDirectoryName(parent))
         {
             var path = Path.Combine(parent, _globalJson);
             if(files.FileExists(path))

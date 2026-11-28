@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.App.Review;
 
 /// <summary>A line in the patch, including its gutter and the changed span in its code.</summary>

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -9,17 +10,17 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifResultDto
 {
     [JsonPropertyName("ruleId")]
-    public string? RuleId { get; set; }
+    public string RuleId { get; set; }
 
     [JsonPropertyName("level")]
-    public string? Level { get; set; }
+    public string Level { get; set; }
 
     [JsonPropertyName("message")]
-    public SarifMessageDto? Message { get; set; }
+    public SarifMessageDto Message { get; set; }
 
     [JsonPropertyName("locations")]
-    public List<SarifLocationDto>? Locations { get; set; }
+    public List<SarifLocationDto> Locations { get; set; }
 
     [JsonPropertyName("suppressions")]
-    public List<SarifSuppressionDto>? Suppressions { get; set; }
+    public List<SarifSuppressionDto> Suppressions { get; set; }
 }

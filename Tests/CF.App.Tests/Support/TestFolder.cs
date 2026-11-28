@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace CF.App.Tests.Support;
 
 /// <summary>

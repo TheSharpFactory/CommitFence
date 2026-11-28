@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -87,7 +90,7 @@ public sealed class StructureReview
             return false;
 
         var previousPaths = changeSet.Files.Where(file => file.PreviousPath != null)
-            .ToDictionary(file => file.Path, file => file.PreviousPath!, StringComparer.Ordinal);
+            .ToDictionary(file => file.Path, file => file.PreviousPath, StringComparer.Ordinal);
         var made = judge.Judge(after.Answers).Where(violation => !IsKnown(violation, known, previousPaths) && IsInScope(changeSet, violation.Use.File))
             .OrderBy(violation => violation.Place.Line).ThenBy(violation => violation.Place.Column);
         foreach(var violation in made)
@@ -112,7 +115,7 @@ public sealed class StructureReview
     /// then reported as not run). A change that starts from the empty tree has nothing already known, and no tree is
     /// built for it.
     /// </summary>
-    private HashSet<string>? FindKnownViolations(RepositoryLocation repository, ChangeSet changeSet, StructureJudge judge, LanguageAnswers after, ReviewRun run)
+    private HashSet<string> FindKnownViolations(RepositoryLocation repository, ChangeSet changeSet, StructureJudge judge, LanguageAnswers after, ReviewRun run)
     {
         if(StartsFromNothing(repository, changeSet))
             return new HashSet<string>(StringComparer.Ordinal);
@@ -178,7 +181,7 @@ public sealed class StructureReview
     {
         try
         {
-            return language.Meaning!.Collect(request);
+            return language.Meaning.Collect(request);
         }
         catch(Exception exception) when(!ReviewBoundary.PassesThrough(exception))
         {

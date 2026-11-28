@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Findings;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -35,7 +37,7 @@ internal sealed class BuildWalker
         }
     }
 
-    private UnitOutcome? FindReasonNotToBuild(ProjectUnit unit, HashSet<string> succeeded, IReadOnlyDictionary<string, string> restoreFailures)
+    private UnitOutcome FindReasonNotToBuild(ProjectUnit unit, HashSet<string> succeeded, IReadOnlyDictionary<string, string> restoreFailures)
     {
         if(restoreFailures.TryGetValue(unit.Project.Path, out var restoreReason))
             return UnitOutcome.NoEvidence(restoreReason);

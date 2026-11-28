@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using System.Text;
 
@@ -24,7 +25,7 @@ public sealed class ProductInfoService : IProductInfoService
     }
 
     /// <inheritdoc />
-    public VersionNotes? Notes
+    public VersionNotes Notes
     {
         get { return ReadNotes(); }
     }
@@ -39,7 +40,7 @@ public sealed class ProductInfoService : IProductInfoService
         return attribute.InformationalVersion;
     }
 
-    private VersionNotes? ReadNotes()
+    private VersionNotes ReadNotes()
     {
         using var stream = typeof(ProductInfoService).Assembly.GetManifestResourceStream(_changelogResource);
         if(stream == null)

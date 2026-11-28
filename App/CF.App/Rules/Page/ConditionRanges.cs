@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
@@ -58,7 +60,7 @@ internal static class ConditionRanges
         yield return new ConditionDraft(propertyName, [values[1]], Comparison.AtMost);
     }
 
-    private static RuleCondition? Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
+    private static RuleCondition Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
     {
         if(condition.Comparison is not (Comparison.AtLeast or Comparison.AtMost))
             return null;

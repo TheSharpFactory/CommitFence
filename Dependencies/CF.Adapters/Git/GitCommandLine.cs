@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using CF.Adapters.Storage;
 using CF.Core.Ports;
@@ -12,7 +16,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     private const string _endOfOptions = "--end-of-options";
     private const int _filesPerTextReading = 50;
 
-    private static readonly IReadOnlyDictionary<string, string?> _literalPaths = new Dictionary<string, string?> { ["GIT_LITERAL_PATHSPECS"] = "1" };
+    private static readonly IReadOnlyDictionary<string, string> _literalPaths = new Dictionary<string, string> { ["GIT_LITERAL_PATHSPECS"] = "1" };
 
     private readonly GitRunner _git;
     private readonly IDataFolder _dataFolder;
@@ -28,7 +32,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public RepositoryLocation? FindRepository(string folder)
+    public RepositoryLocation FindRepository(string folder)
     {
         var result = _git.RunOutsideRepository(folder, new List<string> { "rev-parse", "--show-toplevel", "--absolute-git-dir" });
         if(result.ExitCode == -1)
@@ -49,13 +53,13 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? ResolveCommit(RepositoryLocation repository, string revision)
+    public string ResolveCommit(RepositoryLocation repository, string revision)
     {
         return Resolve(repository, revision + "^{commit}");
     }
 
     /// <inheritdoc />
-    public string? ResolveTree(RepositoryLocation repository, string revision)
+    public string ResolveTree(RepositoryLocation repository, string revision)
     {
         return Resolve(repository, revision + "^{tree}");
     }
@@ -63,7 +67,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public string EmptyTree(RepositoryLocation repository)
     {
-        var output = _git.RunChecked(repository, new List<string> { "hash-object", "-t", "tree", "--stdin" }, new Dictionary<string, string?>(), string.Empty);
+        var output = _git.RunChecked(repository, new List<string> { "hash-object", "-t", "tree", "--stdin" }, new Dictionary<string, string>(), string.Empty);
         return output.Trim();
     }
 
@@ -75,7 +79,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
+    public string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
     {
         if(commits.Count == 1)
             return commits[0];
@@ -121,7 +125,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         {
             Directory.CreateDirectory(dataFolder);
             CopyIndex(repository, copyPath);
-            var environment = new Dictionary<string, string?> { ["GIT_INDEX_FILE"] = copyPath };
+            var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = copyPath };
             var result = _git.Run(repository, new List<string> { "write-tree" }, environment, null);
             if(result.ExitCode != 0)
                 throw new GitException("what is staged cannot be read: " + result.Error.Trim());
@@ -165,7 +169,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? ReadFile(RepositoryLocation repository, string tree, string path)
+    public string ReadFile(RepositoryLocation repository, string tree, string path)
     {
         if(!TreeHoldsFile(repository, tree, path))
             return null;
@@ -247,7 +251,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? CurrentBranch(RepositoryLocation repository)
+    public string CurrentBranch(RepositoryLocation repository)
     {
         var branch = _git.Run(repository, new List<string> { "symbolic-ref", "--short", "--quiet", "HEAD" });
         if(branch.ExitCode == 0 && branch.Output.Trim().Length > 0)
@@ -261,7 +265,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? CheckedOutBranch(RepositoryLocation repository)
+    public string CheckedOutBranch(RepositoryLocation repository)
     {
         var result = _git.Run(repository, new List<string> { "symbolic-ref", "--short", "--quiet", "HEAD" });
         return result.ExitCode == 0 && result.Output.Trim().Length > 0 ? result.Output.Trim() : null;
@@ -274,14 +278,14 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? RemoteUrl(RepositoryLocation repository, string remoteName)
+    public string RemoteUrl(RepositoryLocation repository, string remoteName)
     {
         var result = _git.Run(repository, new List<string> { "remote", "get-url", "--push", _endOfOptions, remoteName });
         return result.ExitCode == 0 && result.Output.Trim().Length > 0 ? result.Output.Trim() : null;
     }
 
     /// <inheritdoc />
-    public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
+    public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         var remote = ReadConfig(repository, $"branch.{branch}.remote");
         var merge = ReadConfig(repository, $"branch.{branch}.merge");
@@ -292,7 +296,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    public string ConfiguredPushRemote(RepositoryLocation repository, string branch)
     {
         return ReadConfig(repository, $"branch.{branch}.pushRemote")
             ?? ReadConfig(repository, "remote.pushDefault")
@@ -300,12 +304,12 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? PushDefault(RepositoryLocation repository)
+    public string PushDefault(RepositoryLocation repository)
     {
         return ReadConfig(repository, "push.default");
     }
 
-    private string? ReadConfig(RepositoryLocation repository, string key)
+    private string ReadConfig(RepositoryLocation repository, string key)
     {
         var result = _git.Run(repository, new List<string> { "config", "--get", key });
         return result.ExitCode == 0 && result.Output.Trim().Length > 0 ? result.Output.Trim() : null;
@@ -359,7 +363,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         return ":(top,literal)" + folder;
     }
 
-    private string? Resolve(RepositoryLocation repository, string expression)
+    private string Resolve(RepositoryLocation repository, string expression)
     {
         var result = _git.Run(repository, new List<string> { "rev-parse", "--verify", "--quiet", _endOfOptions, expression });
         if(result.ExitCode == 0)
@@ -372,7 +376,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? ReadVersion()
+    public string ReadVersion()
     {
         return _git.ReadVersion();
     }
@@ -385,7 +389,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public string? ReadHookSetting(RepositoryLocation repository, string key)
+    public string ReadHookSetting(RepositoryLocation repository, string key)
     {
         var arguments = new List<string> { "config", "--get", key };
         var result = _git.Run(repository, arguments);

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
 namespace CF.Core.Ports;
 
 /// <summary>
@@ -62,7 +66,7 @@ public interface IFileSystem
     }
 
     /// <summary>Writes an executable shell hook, checking the original contents and preserving its other mode bits.</summary>
-    void WriteHook(string path, byte[]? original, byte[] content)
+    void WriteHook(string path, byte[] original, byte[] content)
     {
         throw new NotSupportedException();
     }

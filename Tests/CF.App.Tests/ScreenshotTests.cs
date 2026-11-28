@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -97,11 +103,11 @@ public sealed class ScreenshotTests
         host.Pump();
         host.Save(folder, $"doctor-add-{theme}-1440.png");
 
-        var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible)!;
+        var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible);
         Assert.True(checkAgain.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Tab);
         var add = host.Find<Button>(button => button.IsEffectivelyVisible
-            && AutomationProperties.GetName(button) == "Add the line to .husky/pre-push, as line 2")!;
+            && AutomationProperties.GetName(button) == "Add the line to .husky/pre-push, as line 2");
         Assert.True(host.HasFocusWithin(add));
         host.Save(folder, $"doctor-addfocus-{theme}-1440.png");
 
@@ -117,7 +123,7 @@ public sealed class ScreenshotTests
         };
         host.Window.FocusManager?.Focus(null);
         var openScript = host.Find<Button>(button => button.IsEffectivelyVisible
-            && AutomationProperties.GetName(button) == "Open the hook script")!;
+            && AutomationProperties.GetName(button) == "Open the hook script");
         var adding = row.AddCommand.ExecuteAsync(null);
         try
         {
@@ -125,9 +131,9 @@ public sealed class ScreenshotTests
             host.Pump();
             Assert.False(checkAgain.IsEffectivelyEnabled);
             Assert.False(host.Find<Button>(button => button.IsEffectivelyVisible
-                && AutomationProperties.GetName(button) == "Copy the hook line")!.IsEffectivelyEnabled);
+                && AutomationProperties.GetName(button) == "Copy the hook line").IsEffectivelyEnabled);
             Assert.False(openScript.IsEffectivelyEnabled);
-            var status = host.Find<ItemsControl>(control => control.Name == "GroupList" && control.IsEffectivelyVisible)!;
+            var status = host.Find<ItemsControl>(control => control.Name == "GroupList" && control.IsEffectivelyVisible);
             Assert.Equal("Adding", AutomationProperties.GetName(status));
             Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(status));
             host.Save(folder, $"doctor-adding-{theme}-1440.png");
@@ -217,7 +223,7 @@ public sealed class ScreenshotTests
             using var pathsShell = new ShellHost(SettingsText.Four.Replace("\"id\": \"TEAM001\",", "\"id\": \"TEAM001\",\n            \"paths\": [\"src/**/*.cs\", \"lib/**/*.cs\"],", StringComparison.Ordinal));
             window.DataContext = pathsShell.Model;
             pathsShell.Model.Rules.SelectedItem = pathsShell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
-            var pathsTryIt = pathsShell.Model.Rules.CurrentPage!.TryIt;
+            var pathsTryIt = pathsShell.Model.Rules.CurrentPage.TryIt;
             pathsTryIt.LoadExampleCommand.Execute(null);
             await Signals.Idle(pathsTryIt);
             host.Pump();
@@ -225,7 +231,7 @@ public sealed class ScreenshotTests
 
             using var fileNameShell = new ShellHost(/*lang=json,strict*/ """{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}""");
             window.DataContext = fileNameShell.Model;
-            var fileNameTryIt = fileNameShell.Model.Rules.CurrentPage!.TryIt;
+            var fileNameTryIt = fileNameShell.Model.Rules.CurrentPage.TryIt;
             await Signals.Idle(fileNameTryIt);
             Assert.True(fileNameTryIt.ReadsFileName);
             Assert.Equal("commitfence rules try NAME <file>", fileNameTryIt.Command);
@@ -323,7 +329,7 @@ public sealed class ScreenshotTests
             shell.Model.CurrentScreen = Screen.Dashboard;
             host.Pump();
             host.Save(folder, $"frame-empty-{theme}-1440.png");
-            var frame = host.Find<ScreenFrame>(candidate => candidate.IsEffectivelyVisible)!;
+            var frame = host.Find<ScreenFrame>(candidate => candidate.IsEffectivelyVisible);
             frame.Main = new TextBlock { Text = "The main column", Height = 400 };
             frame.Panel = new TextBlock { Text = "The panel", Height = 240 };
             host.Pump();
@@ -352,7 +358,7 @@ public sealed class ScreenshotTests
             shell.Model.CurrentScreen = Screen.Dashboard;
             host.Pump();
             host.Save(folder, $"notice-available-{theme}-1440.png");
-            Assert.True(host.Find<Button>(button => button.Name == "UpdateNowButton" && button.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab));
+            Assert.True(host.Find<Button>(button => button.Name == "UpdateNowButton" && button.IsEffectivelyVisible).Focus(NavigationMethod.Tab));
             host.Save(folder, $"notice-focus-{theme}-1440.png");
             host.Window.FocusManager?.Focus(null);
             window.Width = 760;
@@ -365,7 +371,7 @@ public sealed class ScreenshotTests
             shell.Updater.HoldInstall = new TaskCompletionSource();
             var install = shell.Model.Updates.InstallAsync();
             await shell.Updater.InstallStarted.Task;
-            shell.Updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 64 });
+            shell.Updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 64 });
             host.Pump();
             Assert.Equal("64%", shell.Model.Updates.PercentText);
             host.Save(folder, $"notice-downloading-{theme}-1440.png");
@@ -374,7 +380,7 @@ public sealed class ScreenshotTests
             await install;
             host.Pump();
             host.Save(folder, $"notice-failed-{theme}-1440.png");
-            Assert.True(host.Find<Button>(button => button.Name == "TryAgainButton" && button.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab));
+            Assert.True(host.Find<Button>(button => button.Name == "TryAgainButton" && button.IsEffectivelyVisible).Focus(NavigationMethod.Tab));
             host.Save(folder, $"notice-failed-focus-{theme}-1440.png");
             host.Window.FocusManager?.Focus(null);
             window.Width = 760;
@@ -392,10 +398,10 @@ public sealed class ScreenshotTests
             await shell.Model.Doctor.CheckAsync();
             host.Pump();
             host.Save(folder, $"doctor-fail-{theme}-1440.png");
-            var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible)!;
+            var checkAgain = host.Find<Button>(button => button.Name == "CheckAgainButton" && button.IsEffectivelyVisible);
             Assert.True(checkAgain.Focus(NavigationMethod.Tab));
             host.Press(PhysicalKey.Tab);
-            var openHook = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open the hook script")!;
+            var openHook = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open the hook script");
             Assert.True(host.HasFocusWithin(openHook));
             host.Save(folder, $"doctor-focus-{theme}-1440.png");
             host.Window.FocusManager?.Focus(null);
@@ -454,8 +460,8 @@ public sealed class ScreenshotTests
             host.Window.FocusManager?.Focus(null);
             host.Pump();
             host.Save(folder, $"settings-{theme}-1440.png");
-            var strictness = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice" && list.IsEffectivelyVisible)!;
-            Assert.True(strictness.ContainerFromIndex(strictness.SelectedIndex)!.Focus(NavigationMethod.Tab));
+            var strictness = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice" && list.IsEffectivelyVisible);
+            Assert.True(strictness.ContainerFromIndex(strictness.SelectedIndex).Focus(NavigationMethod.Tab));
             host.Pump();
             host.Save(folder, $"settings-focus-{theme}-1440.png");
             host.Window.FocusManager?.Focus(null);
@@ -497,7 +503,7 @@ public sealed class ScreenshotTests
             }
 
             await Task.Delay(20);
-            shell.Updater.LastProgress!.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 64 });
+            shell.Updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 64 });
             host.Pump();
             host.Save(folder, $"settings-downloading-{theme}-1440.png");
             window.Width = 760;
@@ -511,7 +517,7 @@ public sealed class ScreenshotTests
             await settingsInstall;
             host.Pump();
             host.Save(folder, $"settings-failed-{theme}-1440.png");
-            Assert.True(host.Find<Button>(button => button.Name == "TryUpdateAgainButton" && button.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab));
+            Assert.True(host.Find<Button>(button => button.Name == "TryUpdateAgainButton" && button.IsEffectivelyVisible).Focus(NavigationMethod.Tab));
             host.Pump();
             host.Save(folder, $"settings-failed-focus-{theme}-1440.png");
             host.Window.FocusManager?.Focus(null);
@@ -548,7 +554,7 @@ public sealed class ScreenshotTests
         {
             host.Window.Width = width;
             host.Pump();
-            var warning = host.Find<EffectPickerButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "warning effect")!;
+            var warning = host.Find<EffectPickerButton>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "warning effect");
             Assert.True(warning.Focus(NavigationMethod.Tab));
             host.Press(PhysicalKey.Enter);
             host.Save(folder, $"settings-editing-{theme}-{width}.png");
@@ -604,10 +610,10 @@ public sealed class ScreenshotTests
         model.RuleRows.Single(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
         host.Pump();
         host.Save(folder, $"exemptions-rule-{theme}-1440.png");
-        model.Chosen!.ActCommand.Execute(null);
+        model.Chosen.ActCommand.Execute(null);
         host.Pump();
         host.Save(folder, $"exemptions-narrow-landing-{theme}-1440.png");
-        shell.Model.Rules.CurrentPage!.BackToOriginCommand.Execute(null);
+        shell.Model.Rules.CurrentPage.BackToOriginCommand.Execute(null);
         await model.ScanAsync();
 
         // only the exemptions with no reason, then a commit with none and a scan that failed
@@ -645,7 +651,7 @@ public sealed class ScreenshotTests
             gate.Set();
         }
 
-        await first.Preparation!;
+        await first.Preparation;
         Assert.True(first.HasFix);
         host.Save(folder, $"review-fix-ready-{theme}-1440.png");
         window.Width = 760;
@@ -676,7 +682,7 @@ public sealed class ScreenshotTests
         File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
         await shell.Model.Review.RunCommand.ExecuteAsync(null);
         var failed = Assert.Single(shell.Model.Review.FileGroups).Findings[0];
-        await failed.Preparation!;
+        await failed.Preparation;
         File.AppendAllText(fixture.PathToSource, "// Changed outside the review.");
         await failed.ApplyFixCommand.ExecuteAsync(null);
         Assert.True(failed.HasFixNotice);
@@ -734,7 +740,7 @@ public sealed class ScreenshotTests
         foreach(var (name, text) in files)
         {
             var path = Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, text);
         }
     }

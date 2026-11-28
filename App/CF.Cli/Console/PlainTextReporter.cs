@@ -1,3 +1,5 @@
+using System.IO;
+using System.Linq;
 using CF.Core.Findings;
 using CF.Core.Review;
 
@@ -50,7 +52,7 @@ internal sealed class PlainTextReporter
             _output.WriteLine(result.SummaryAfterSharedNotes);
     }
 
-    private static string? FormatCoverage(Coverage entry)
+    private static string FormatCoverage(Coverage entry)
     {
         if(entry.Kind == CoverageKind.Rule)
             return null;

@@ -8,8 +8,8 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifPhysicalLocationDto
 {
     [JsonPropertyName("artifactLocation")]
-    public SarifArtifactLocationDto? ArtifactLocation { get; set; }
+    public SarifArtifactLocationDto ArtifactLocation { get; set; }
 
     [JsonPropertyName("region")]
-    public SarifRegionDto? Region { get; set; }
+    public SarifRegionDto Region { get; set; }
 }

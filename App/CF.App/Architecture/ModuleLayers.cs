@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Services;
 
 namespace CF.App.Architecture;
@@ -10,7 +13,7 @@ internal sealed class ModuleLayers
         var names = report.Modules.Select(module => module.Name).ToList();
         var edges = report.AllowedDirections.ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);
         var reach = names.ToDictionary(name => name, name => Reach(name, edges), StringComparer.Ordinal);
-        var groups = names.ToDictionary(name => name, name => reach[name].Where(other => reach[other].Contains(name)).Min(StringComparer.Ordinal)!, StringComparer.Ordinal);
+        var groups = names.ToDictionary(name => name, name => reach[name].Where(other => reach[other].Contains(name)).Min(StringComparer.Ordinal), StringComparer.Ordinal);
         var lower = report.AllowedDirections.Select(edge => (From: groups[edge.From], To: groups[edge.To]))
             .Where(edge => edge.From != edge.To).ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);
         var levels = new Dictionary<string, int>(StringComparer.Ordinal);

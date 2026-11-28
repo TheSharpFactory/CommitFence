@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -408,7 +414,7 @@ public sealed class RulesScreenTests
         Assert.Equal("documentationPresent", Assert.Single(added.Require).PropertyName);
         Assert.False(model.IsDraftOpen);
         Assert.Equal("TEAM005", model.SelectedRule?.Id);
-        Assert.False(model.CurrentPage!.IsDirty);
+        Assert.False(model.CurrentPage.IsDirty);
     }
 
     [AvaloniaFact]
@@ -485,7 +491,7 @@ public sealed class RulesScreenTests
         page.Id = "SEC-005";
         page.SaveCommand.Execute(null);
         Assert.Contains(host.StoredRules(), rule => rule.Id == "SEC-005");
-        Assert.False(model.CurrentPage!.IsDraft);
+        Assert.False(model.CurrentPage.IsDraft);
     }
 
     [AvaloniaFact]
@@ -518,8 +524,8 @@ public sealed class RulesScreenTests
         using var window = new ViewHost(new RulesView { DataContext = model }, 1440, 900);
         model.DuplicateRule("TEAM001");
         window.Pump();
-        var page = model.CurrentPage!;
-        var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!;
+        var page = model.CurrentPage;
+        var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible);
         var fix = window.Find<Button>(button => button.Name == "IdFix" && button.IsEffectivelyVisible);
         Assert.Null(fix);
 
@@ -529,7 +535,7 @@ public sealed class RulesScreenTests
         Assert.Equal("Use TEAM005", page.IdFixLabel);
         Assert.True(field.Focus(NavigationMethod.Tab));
         window.Press(PhysicalKey.Tab);
-        fix = window.Find<Button>(button => button.Name == "IdFix" && button.IsEffectivelyVisible)!;
+        fix = window.Find<Button>(button => button.Name == "IdFix" && button.IsEffectivelyVisible);
         Assert.True(fix.IsFocused);
         window.Press(PhysicalKey.Tab, RawInputModifiers.Shift);
         Assert.True(field.IsFocused);
@@ -556,27 +562,27 @@ public sealed class RulesScreenTests
         using var window = new ViewHost(new RulesView { DataContext = model }, 1440, 900);
         model.DuplicateRule("TEAM001");
         window.Pump();
-        var page = model.CurrentPage!;
+        var page = model.CurrentPage;
         page.Id = string.Empty;
-        var title = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible)!;
+        var title = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible);
         Assert.True(title.Focus(NavigationMethod.Tab));
         model.SaveOpenRule();
-        var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible)!;
+        var field = window.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible);
         Assert.True(field.IsFocused);
-        var save = window.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Save rule")!;
+        var save = window.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Save rule");
         var peer = ControlAutomationPeer.CreatePeerForElement(save);
         Assert.True(peer.IsEnabled());
         Assert.Equal("A rule needs an ID. Press Save rule to go there.", peer.GetHelpText());
         Assert.True(save.Focus(NavigationMethod.Tab));
         window.Pump();
-        Assert.True(save.FindDescendantOfType<FocusRing>()!.IsVisible);
+        Assert.True(save.FindDescendantOfType<FocusRing>().IsVisible);
         window.Press(PhysicalKey.Space);
         Assert.True(field.IsFocused);
 
         page.Id = "SEC-004";
         model.SaveOpenRule();
         window.Pump();
-        var label = window.Find<TextBlock>(text => text.Name == "IdText" && text.IsEffectivelyVisible)!;
+        var label = window.Find<TextBlock>(text => text.Name == "IdText" && text.IsEffectivelyVisible);
         Assert.Equal("SEC-004", label.Text);
         Assert.False(label.Focusable);
         Assert.True(string.IsNullOrEmpty(AutomationProperties.GetHelpText(label)));
@@ -766,7 +772,7 @@ public sealed class RulesScreenTests
         using var host = new RulesHost();
         await host.Loaded;
         host.Model.NewRule();
-        var begun = host.Model.CurrentPage!;
+        var begun = host.Model.CurrentPage;
         begun.Title = "Half written";
 
         host.Open("TEAM001").DuplicateRuleCommand.Execute(null);

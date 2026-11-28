@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -28,7 +30,7 @@ internal sealed class RuleListBox : ListBox
     /// Raised when a person opens the selected rule: a click on the row (not on its switch or its effect control) or Enter
     /// on it. The argument says whether the keyboard did it.
     /// </summary>
-    public event Action<bool>? OpenRequested;
+    public event Action<bool> OpenRequested;
 
     public RuleListBox()
     {
@@ -61,7 +63,7 @@ internal sealed class RuleListBox : ListBox
     /// that it is held in view), or nothing when the heading is itself in view. The second value is the top, in the list, of
     /// the heading of the next group when it is drawn, or infinity: it pushes the held heading out.
     /// </summary>
-    public GroupHeadingViewModel? TopGroupHeading(out double nextHeadingTop)
+    public GroupHeadingViewModel TopGroupHeading(out double nextHeadingTop)
     {
         nextHeadingTop = double.PositiveInfinity;
         if(Scroller == null || Items.Count == 0)
@@ -91,10 +93,10 @@ internal sealed class RuleListBox : ListBox
             break;
         }
 
-        return (GroupHeadingViewModel)Items[headingIndex]!;
+        return (GroupHeadingViewModel)Items[headingIndex];
     }
 
-    private ScrollViewer? Scroller
+    private ScrollViewer Scroller
     {
         get
         {
@@ -119,9 +121,9 @@ internal sealed class RuleListBox : ListBox
         return first;
     }
 
-    private double? TopOf(Control? container)
+    private double? TopOf(Control container)
     {
-        return container?.TranslatePoint(default, Scroller!)?.Y;
+        return container?.TranslatePoint(default, Scroller)?.Y;
     }
 
     protected override Type StyleKeyOverride
@@ -132,7 +134,7 @@ internal sealed class RuleListBox : ListBox
         }
     }
 
-    private static void OnContainerPrepared(object? sender, ContainerPreparedEventArgs e)
+    private static void OnContainerPrepared(object sender, ContainerPreparedEventArgs e)
     {
         e.Container.Classes.Set("heading", e.Container.DataContext is GroupHeadingViewModel);
         e.Container.Classes.Set("note", e.Container.DataContext is GroupNoteViewModel);
@@ -141,7 +143,7 @@ internal sealed class RuleListBox : ListBox
         e.Container.Classes.Set("draft-rule", e.Container.DataContext is DraftRuleRowViewModel);
     }
 
-    private static void OnContainerClearing(object? sender, ContainerClearingEventArgs e)
+    private static void OnContainerClearing(object sender, ContainerClearingEventArgs e)
     {
         e.Container.Classes.Set("heading", false);
         e.Container.Classes.Set("note", false);
@@ -151,7 +153,7 @@ internal sealed class RuleListBox : ListBox
         e.Container.Classes.Set("draft-rule", false);
     }
 
-    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         foreach(var removed in e.RemovedItems.OfType<RuleListItemViewModel>())
             Release(removed);
@@ -159,7 +161,7 @@ internal sealed class RuleListBox : ListBox
         RefreshRing();
     }
 
-    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyDownTunnel(object sender, KeyEventArgs e)
     {
         if(e.Source is Button)
             return;
@@ -188,7 +190,7 @@ internal sealed class RuleListBox : ListBox
         }
     }
 
-    private void OnGotFocusChanged(object? sender, FocusChangedEventArgs e)
+    private void OnGotFocusChanged(object sender, FocusChangedEventArgs e)
     {
         if(e.NavigationMethod == NavigationMethod.Tab || e.NavigationMethod == NavigationMethod.Directional)
             _keyboardActive = true;
@@ -291,7 +293,7 @@ internal sealed class RuleListBox : ListBox
         Scroller.Offset = new Vector(Scroller.Offset.X, Math.Clamp(Scroller.Offset.Y + move, 0, furthest));
     }
 
-    private void OnPointerPressedTunnel(object? sender, PointerPressedEventArgs e)
+    private void OnPointerPressedTunnel(object sender, PointerPressedEventArgs e)
     {
         _keyboardActive = false;
         var container = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true);

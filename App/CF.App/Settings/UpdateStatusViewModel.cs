@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
 using CF.App.Updates;
 using CF.Core.Ports;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -353,7 +357,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     /// <summary>
     /// The check that was asked for and failed, said under the words of an update that is known; null when no such check failed.
     /// </summary>
-    private string? FailedCheckText
+    private string FailedCheckText
     {
         get { return Updates.CheckProblem == null ? null : $"Could not check for updates. {Updates.CheckProblem}".TrimEnd(); }
     }

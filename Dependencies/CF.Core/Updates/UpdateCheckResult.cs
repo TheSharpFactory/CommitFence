@@ -13,10 +13,10 @@ public sealed class UpdateCheckResult
     /// <summary>
     /// The latest release (set when the check succeeded).
     /// </summary>
-    public ReleaseInfo? Release { get; init; }
+    public ReleaseInfo Release { get; init; }
 
     /// <summary>
     /// Why the check failed, for the user.
     /// </summary>
-    public string? Problem { get; init; }
+    public string Problem { get; init; }
 }

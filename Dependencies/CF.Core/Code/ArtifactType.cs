@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -47,12 +49,12 @@ public sealed class ArtifactType
     public bool KnownOnlyFromMeaning { get; }
 
     /// <summary>The first CommitFence version that accepts rules for this artifact, when a floor is needed.</summary>
-    public string? RuleVersion { get; init; }
+    public string RuleVersion { get; init; }
 
     /// <summary>
     /// The descriptor of the property with this name, or nothing.
     /// </summary>
-    public PropertyDescriptor? FindProperty(string name)
+    public PropertyDescriptor FindProperty(string name)
     {
         foreach(var property in Properties)
         {

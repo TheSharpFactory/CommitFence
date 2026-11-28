@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.Linq;
 
 namespace CF.Core.Services;
 
@@ -11,7 +13,7 @@ public sealed record VersionNotes(string Markdown, DateOnly? Released)
     /// The section of a changelog for the version: the lines after its "## version" heading up to the next "##" heading, with the date
     /// the heading gives after its dash. Null when the changelog has no section for the version.
     /// </summary>
-    public static VersionNotes? Find(string changelog, string version)
+    public static VersionNotes Find(string changelog, string version)
     {
         var lines = changelog.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var start = Array.FindIndex(lines, line => IsHeadingOf(line, version));

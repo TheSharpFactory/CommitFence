@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Core.Changes;
@@ -71,7 +74,7 @@ internal sealed class PushChangeResolver
         return changeSet.WithNote($"The remote's commit {pushedRef.RemoteObject[..Math.Min(10, pushedRef.RemoteObject.Length)]} is not in this clone, so {label} was reviewed as a new branch: more is reviewed, never less.");
     }
 
-    private string? FindRemoteCommit(PushedRef pushedRef)
+    private string FindRemoteCommit(PushedRef pushedRef)
     {
         if(pushedRef.IsNewOnRemote)
             return null;
@@ -79,7 +82,7 @@ internal sealed class PushChangeResolver
         return _git.ResolveCommit(_repository, pushedRef.RemoteObject);
     }
 
-    private string? FindBeforeOfNewRef(string tip, IReadOnlyList<string> known)
+    private string FindBeforeOfNewRef(string tip, IReadOnlyList<string> known)
     {
         var meetingPoints = new List<string>();
         foreach(var knownTip in known)

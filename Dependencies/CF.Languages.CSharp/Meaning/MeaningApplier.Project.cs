@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
 
@@ -8,7 +9,7 @@ namespace CF.Languages.CSharp.Meaning;
 /// </summary>
 internal sealed partial class MeaningApplier
 {
-    private List<Property>? FindProjectProperties(CodeFile file)
+    private List<Property> FindProjectProperties(CodeFile file)
     {
         var project = _index.FindProject(file.Path);
         if(project == null)

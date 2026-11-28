@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace CF.Tests.Review.Support;
@@ -18,13 +21,13 @@ internal static class UnifiedDiffMaker
             if(hasBefore && hasAfter && oldText == newText)
                 continue;
 
-            AppendFile(diff, path, hasBefore ? SplitLines(oldText!) : null, hasAfter ? SplitLines(newText!) : null);
+            AppendFile(diff, path, hasBefore ? SplitLines(oldText) : null, hasAfter ? SplitLines(newText) : null);
         }
 
         return diff.ToString();
     }
 
-    private static void AppendFile(StringBuilder diff, string path, List<string>? oldLines, List<string>? newLines)
+    private static void AppendFile(StringBuilder diff, string path, List<string> oldLines, List<string> newLines)
     {
         diff.Append($"diff --git a/{path} b/{path}\n");
         if(oldLines == null)
@@ -77,7 +80,7 @@ internal static class UnifiedDiffMaker
         }
 
         var hunks = new List<Hunk>();
-        Hunk? open = null;
+        Hunk open = null;
         int oldIndex = 0, newIndex = 0;
         while(oldIndex < oldLines.Count || newIndex < newLines.Count)
         {

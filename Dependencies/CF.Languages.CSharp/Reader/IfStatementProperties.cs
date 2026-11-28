@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -27,7 +28,7 @@ internal static class IfStatementProperties
             .ToList();
     }
 
-    private static string ElseBodyOf(ElseClauseSyntax? elseClause)
+    private static string ElseBodyOf(ElseClauseSyntax elseClause)
     {
         if(elseClause == null)
             return CSharpNames.None;

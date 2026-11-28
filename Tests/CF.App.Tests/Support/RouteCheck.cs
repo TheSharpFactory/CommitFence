@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Architecture;
 
 namespace CF.App.Tests.Support;
@@ -43,7 +46,7 @@ internal static class RouteCheck
         return points.Zip(points.Skip(1)).Where(pair => pair.First != pair.Second).ToList();
     }
 
-    private static string? Between(List<(DiagramPoint From, DiagramPoint To)> first, List<(DiagramPoint From, DiagramPoint To)> second)
+    private static string Between(List<(DiagramPoint From, DiagramPoint To)> first, List<(DiagramPoint From, DiagramPoint To)> second)
     {
         foreach(var a in first)
         {

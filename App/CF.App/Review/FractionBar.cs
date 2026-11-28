@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -14,7 +15,7 @@ internal sealed class FractionBar : Control
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<FractionBar, double>(nameof(Fraction));
 
-    public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<FractionBar, IBrush?>(nameof(Fill));
+    public static readonly StyledProperty<IBrush> FillProperty = AvaloniaProperty.Register<FractionBar, IBrush>(nameof(Fill));
 
     public static readonly StyledProperty<double> ThicknessProperty = AvaloniaProperty.Register<FractionBar, double>(nameof(Thickness), 8);
 
@@ -35,7 +36,7 @@ internal sealed class FractionBar : Control
         }
     }
 
-    public IBrush? Fill
+    public IBrush Fill
     {
         get
         {

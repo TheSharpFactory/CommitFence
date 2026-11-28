@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -17,7 +18,7 @@ internal static class CallDetails
     /// What an operation calls: the method of an invocation, the constructor of an object creation (the created type when
     /// it has no constructor of its own, as a struct made with no arguments), or nothing when it is neither.
     /// </summary>
-    public static ISymbol? Called(IOperation operation)
+    public static ISymbol Called(IOperation operation)
     {
         switch(operation)
         {

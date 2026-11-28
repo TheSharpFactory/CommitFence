@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -41,7 +45,7 @@ public sealed class ChangeSetReview
         _git = git;
     }
 
-    internal void Review(RepositoryLocation repository, ChangeSet changeSet, string? settingsPath, ReviewRun run)
+    internal void Review(RepositoryLocation repository, ChangeSet changeSet, string settingsPath, ReviewRun run)
     {
         run.AddNote(changeSet.Note);
         if(changeSet.RuleFilesChanged.Count > 0)
@@ -125,7 +129,7 @@ public sealed class ChangeSetReview
         return false;
     }
 
-    private List<FileRule> ReadFileRules(TreeUnderReview tree, RuleSettings? settings)
+    private List<FileRule> ReadFileRules(TreeUnderReview tree, RuleSettings settings)
     {
         try
         {
@@ -139,7 +143,7 @@ public sealed class ChangeSetReview
         }
     }
 
-    private void CollectFindings(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings? settings, IReadOnlyList<ToolchainWork> toolchainWork, ReviewRun run)
+    private void CollectFindings(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings settings, IReadOnlyList<ToolchainWork> toolchainWork, ReviewRun run)
     {
         var needsAllAssemblyNames = settings != null && !settings.Structure.IsEmpty && settings.Structure.Modules.Any(module => module.IsNamedByFolder);
         var outcomes = _toolchains.Run(tree, toolchainWork, needsAllAssemblyNames);
@@ -158,7 +162,7 @@ public sealed class ChangeSetReview
 
     private IReadOnlyList<SourceExemption> ReadExemptions(TreeUnderReview tree, Finding finding, ReviewRun run)
     {
-        var path = ReachFilter.FindFile(finding.File, tree.ChangeSet.Files)?.Path ?? finding.File!;
+        var path = ReachFilter.FindFile(finding.File, tree.ChangeSet.Files)?.Path ?? finding.File;
         var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
         if(language == null)
             return [];
@@ -182,7 +186,7 @@ public sealed class ChangeSetReview
             run.AddNote($"{count} {tree.ChangeSet.NameOfFiles(count)} of no known language {(count == 1 ? "was" : "were")} not looked at.");
     }
 
-    private List<ReadSource> ReviewFiles(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings? settings, IReadOnlyList<FileReading> readings, ReviewRun run)
+    private List<ReadSource> ReviewFiles(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings settings, IReadOnlyList<FileReading> readings, ReviewRun run)
     {
         var sources = new List<ReadSource>();
         if(settings == null)

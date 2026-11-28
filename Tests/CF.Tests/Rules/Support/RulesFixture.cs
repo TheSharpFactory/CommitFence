@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Machine;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -23,7 +27,7 @@ internal sealed class RulesFixture : IDisposable
 
     private readonly TestFolder _folder = new TestFolder();
 
-    public RulesFixture(string settingsText, IProcessRunner? processRunner = null, ISettingsLock? settingsLock = null, IFileSystem? fileSystem = null)
+    public RulesFixture(string settingsText, IProcessRunner processRunner = null, ISettingsLock settingsLock = null, IFileSystem fileSystem = null)
     {
         Write("commitfence.json", settingsText);
         Commands = new CommandHarness(_folder.Path, processRunner, settingsLock, fileSystem);

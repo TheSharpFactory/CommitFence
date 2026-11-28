@@ -1,4 +1,7 @@
+using System;
 using System.ComponentModel;
+using System.IO;
+using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
@@ -18,8 +21,8 @@ internal sealed partial class DoctorView : UserControl
     private const double _paneGap = 40;
     private const string _addingStatus = "Adding";
 
-    private DoctorViewModel? _model;
-    private (Button Button, DoctorCheckViewModel? Check, DoctorActionViewModel? Action)? _focusBeforeCheck;
+    private DoctorViewModel _model;
+    private (Button Button, DoctorCheckViewModel Check, DoctorActionViewModel Action)? _focusBeforeCheck;
 
     public DoctorView()
     {
@@ -28,7 +31,7 @@ internal sealed partial class DoctorView : UserControl
         Frame.SizeChanged += (_, _) => Fit();
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
         {
@@ -63,7 +66,7 @@ internal sealed partial class DoctorView : UserControl
     /// <summary>
     /// The panel stands only once a report has been read; in one pane it is 40 below the checks.
     /// </summary>
-    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnModelChanged(object sender, PropertyChangedEventArgs e)
     {
         Fit();
         if(e.PropertyName != nameof(DoctorViewModel.IsAdding))
@@ -127,7 +130,7 @@ internal sealed partial class DoctorView : UserControl
         ControlAutomationPeer.CreatePeerForElement(GroupList).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
-    private static T? ContextOf<T>(Control control) where T : class
+    private static T ContextOf<T>(Control control) where T : class
     {
         return control.GetSelfAndVisualAncestors().OfType<Control>().Select(ancestor => ancestor.DataContext).OfType<T>().FirstOrDefault();
     }

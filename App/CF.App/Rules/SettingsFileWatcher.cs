@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Threading;
 using Avalonia.Threading;
 
 namespace CF.App.Rules;
@@ -10,7 +13,7 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
 {
     private static readonly TimeSpan _quietTime = TimeSpan.FromMilliseconds(150);
 
-    private readonly FileSystemWatcher? _watcher;
+    private readonly FileSystemWatcher _watcher;
     private readonly Timer _timer;
 
     public SettingsFileWatcher(string settingsPath)
@@ -34,7 +37,7 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
     /// <summary>
     /// Raised on the interface's thread, shortly after the file stopped changing.
     /// </summary>
-    public event Action? Changed;
+    public event Action Changed;
 
     public void Dispose()
     {

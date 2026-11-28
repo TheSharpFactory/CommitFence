@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Structure;
 
@@ -15,7 +18,7 @@ internal sealed class StructureReader
         _positions = positions;
     }
 
-    public StructureRules Read(StructureDto? dto, string path)
+    public StructureRules Read(StructureDto dto, string path)
     {
         if(dto == null)
             return StructureRules.None;
@@ -29,7 +32,7 @@ internal sealed class StructureReader
         return new StructureRules(modules, directions, dto.References, dto.Layout);
     }
 
-    private void RejectUnknownKeys(Dictionary<string, JsonElement>? unknownKeys, string path, string where)
+    private void RejectUnknownKeys(Dictionary<string, JsonElement> unknownKeys, string path, string where)
     {
         if(unknownKeys == null || unknownKeys.Count == 0)
             return;
@@ -38,7 +41,7 @@ internal sealed class StructureReader
         throw _positions.ErrorAt(JsonPositions.Join(path, key), $"The key '{key}' is not known in {where}.");
     }
 
-    private void CheckRuleObjects(List<JsonElement>? rules, string path)
+    private void CheckRuleObjects(List<JsonElement> rules, string path)
     {
         if(rules == null)
             return;
@@ -59,7 +62,7 @@ internal sealed class StructureReader
         return modules;
     }
 
-    private ModuleDefinition ReadModule(string name, List<string>? texts, string path)
+    private ModuleDefinition ReadModule(string name, List<string> texts, string path)
     {
         if(string.IsNullOrWhiteSpace(name))
             throw _positions.ErrorAt(path, "A module needs a name.");
@@ -74,7 +77,7 @@ internal sealed class StructureReader
         return new ModuleDefinition(name, selectors);
     }
 
-    private ModuleSelector ReadSelector(string? text, string path)
+    private ModuleSelector ReadSelector(string text, string path)
     {
         try
         {
@@ -111,7 +114,7 @@ internal sealed class StructureReader
         return new LayerDirections(allow, forbid, dto.Allow != null, dto.Forbid != null, dto.NoCycles);
     }
 
-    private List<ModulePair> ReadPairs(List<string>? texts, IReadOnlyList<ModuleDefinition> modules, string path)
+    private List<ModulePair> ReadPairs(List<string> texts, IReadOnlyList<ModuleDefinition> modules, string path)
     {
         var pairs = new List<ModulePair>();
         if(texts == null)
@@ -123,7 +126,7 @@ internal sealed class StructureReader
         return pairs;
     }
 
-    private ModulePair ReadPair(string? text, IReadOnlyList<ModuleDefinition> modules, string path)
+    private ModulePair ReadPair(string text, IReadOnlyList<ModuleDefinition> modules, string path)
     {
         var parts = (text ?? string.Empty).Split("->", StringSplitOptions.TrimEntries);
         if(parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)

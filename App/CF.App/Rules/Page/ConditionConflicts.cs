@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
@@ -27,7 +30,7 @@ internal static class ConditionConflicts
 
     private static bool CanHold(IReadOnlyList<ConditionViewModel> conditions)
     {
-        HashSet<string>? allowed = null;
+        HashSet<string> allowed = null;
         var excluded = new HashSet<string>();
         var low = long.MinValue;
         var high = long.MaxValue;

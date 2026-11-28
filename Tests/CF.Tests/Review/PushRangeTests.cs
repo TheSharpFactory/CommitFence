@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Tests.Review.Support;
@@ -103,7 +105,7 @@ public sealed class PushRangeTests
         }
     }
 
-    private static PushedRef Ref(string localCommit, string? remoteCommit)
+    private static PushedRef Ref(string localCommit, string remoteCommit)
     {
         return new PushedRef("refs/heads/topic", FakeGit.IdOf(localCommit), "refs/heads/topic", remoteCommit == null ? _zero : FakeGit.IdOf(remoteCommit));
     }
@@ -112,5 +114,5 @@ public sealed class PushRangeTests
     /// The ref git gives the hook, the commit whose tree is reviewed, the commit or tree it is compared with (nothing when
     /// there is nothing to compare), and whether the review says that the remote's commit is not in the clone.
     /// </summary>
-    private sealed record Row(PushedRef Ref, string TipName, string? ExpectedBefore, bool ExpectedNote);
+    private sealed record Row(PushedRef Ref, string TipName, string ExpectedBefore, bool ExpectedNote);
 }

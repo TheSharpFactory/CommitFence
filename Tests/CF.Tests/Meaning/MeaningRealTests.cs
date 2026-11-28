@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Review;
@@ -102,7 +106,7 @@ public sealed class MeaningRealTests
             Assert.Contains(review.Findings, finding => finding.Message.Contains("domain must not use infrastructure", StringComparison.Ordinal));
 
             // the violation that was already there is not the push's, and no rule was left unrun
-            Assert.DoesNotContain(review.Findings, finding => finding.File!.EndsWith("LegacyReport.cs", StringComparison.Ordinal));
+            Assert.DoesNotContain(review.Findings, finding => finding.File.EndsWith("LegacyReport.cs", StringComparison.Ordinal));
             Assert.Empty(review.Skipped);
             Assert.DoesNotContain(review.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
             Assert.Equal(new[] { "Shop (net11.0)", "Shop.Reports (net11.0)" }, review.Coverage.Where(entry => entry.Kind == CoverageKind.Build).Select(entry => entry.What).Order(StringComparer.Ordinal));

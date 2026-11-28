@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Code;
 
 namespace CF.Core.Services;
@@ -27,7 +28,7 @@ public static class ExemptionWords
     }
 
     /// <summary>The form of a pragma or an attribute as it is written; null for the allow comment, which the row does not name.</summary>
-    public static string? FormOf(ExemptionForm form)
+    public static string FormOf(ExemptionForm form)
     {
         return form switch
         {

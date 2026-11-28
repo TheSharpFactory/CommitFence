@@ -1,11 +1,14 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Core.Services;
 
 /// <summary>The Dashboard and stats command's shared view of a repository's push reviews.</summary>
 public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest, int UnreadableLines, StatsTiming Timing,
-    IReadOnlyList<StatsFindingCount> MostBroken, IReadOnlyList<StatsRule> NeverFired, int RulesInForce, string? ReadError = null)
+    IReadOnlyList<StatsFindingCount> MostBroken, IReadOnlyList<StatsRule> NeverFired, int RulesInForce, string ReadError = null)
 {
     /// <summary>The explanation shown when there are no reviews.</summary>
     public const string EmptySentence = "This counts push reviews on this machine from the hook, the command line, and Review.";
@@ -20,7 +23,7 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
     /// The notice for a history that could not be read: in full when some of it was read, since the numbers may then leave reviews
     /// out, plain when none of it was. The reason is a clause of the sentence.
     /// </summary>
-    public string? ReadErrorNotice
+    public string ReadErrorNotice
     {
         get
         {
@@ -50,7 +53,7 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
     }
 
     /// <summary>The explanation of the damaged lines excluded from the report.</summary>
-    public string? UnreadableNotice
+    public string UnreadableNotice
     {
         get
         {

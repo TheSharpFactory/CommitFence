@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Code;
 
@@ -15,7 +18,7 @@ internal sealed class ConditionReader
         _positions = positions;
     }
 
-    public IReadOnlyList<RuleCondition> Read(Dictionary<string, JsonElement>? entries, ArtifactType artifactType, string path)
+    public IReadOnlyList<RuleCondition> Read(Dictionary<string, JsonElement> entries, ArtifactType artifactType, string path)
     {
         var conditions = new List<RuleCondition>();
         if(entries == null)
@@ -133,7 +136,7 @@ internal sealed class ConditionReader
         return value;
     }
 
-    private static PropertyValue? ToValue(JsonElement element)
+    private static PropertyValue ToValue(JsonElement element)
     {
         switch(element.ValueKind)
         {

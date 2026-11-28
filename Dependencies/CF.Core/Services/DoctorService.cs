@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Rules.Settings;
@@ -33,7 +36,7 @@ public sealed class DoctorService : IDoctorService
     }
 
     /// <inheritdoc />
-    public DoctorReport Check(string folder, IProgress<int>? started = null)
+    public DoctorReport Check(string folder, IProgress<int> started = null)
     {
         var startTime = _clock.Now;
         var version = ProductVersion.TryParseOwn(_product.Version)?.ToString() ?? _product.Version;
@@ -53,7 +56,7 @@ public sealed class DoctorService : IDoctorService
         return new DoctorReport(checks, machine, checkedAt, checkedAt >= startTime ? checkedAt - startTime : TimeSpan.Zero, heading, Verdict(failed, checks.All(check => check.Outcome == DoctorOutcome.Passes), beforeCommit));
     }
 
-    private string? ReadDataFolder()
+    private string ReadDataFolder()
     {
         try
         {
@@ -66,10 +69,10 @@ public sealed class DoctorService : IDoctorService
         }
     }
 
-    private List<DoctorCheckResult> Run(string folder, string program, string version, IProgress<int>? started, out string? gitVersion)
+    private List<DoctorCheckResult> Run(string folder, string program, string version, IProgress<int> started, out string gitVersion)
     {
         gitVersion = null;
-        RepositoryLocation? repository;
+        RepositoryLocation repository;
         try
         {
             gitVersion = _git.ReadVersion();

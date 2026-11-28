@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace CF.App.Rules.Page;
 
 /// <summary>
@@ -23,7 +25,7 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// The whole reason of a path that the settings file holds and the picker would refuse: under the within clause.
     /// </summary>
-    public string? WithinReason
+    public string WithinReason
     {
         get { return ReasonOf("Within"); }
     }
@@ -31,7 +33,7 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// The whole reason of a refused condition: under the where clause.
     /// </summary>
-    public string? WhereReason
+    public string WhereReason
     {
         get { return ReasonOf("Where"); }
     }
@@ -39,7 +41,7 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// The whole reason of a refused requirement: under the require clause.
     /// </summary>
-    public string? RequireReason
+    public string RequireReason
     {
         get { return ReasonOf("Require"); }
     }
@@ -62,12 +64,12 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// The whole reason of a clause, in the picker instead of under the clause while an open picker shows that same reason.
     /// </summary>
-    private string? ReasonOf(string clause)
+    private string ReasonOf(string clause)
     {
         return PickerShowsReasonOf(clause) ? null : ReasonRaw(clause);
     }
 
-    private string? ReasonRaw(string clause)
+    private string ReasonRaw(string clause)
     {
         return InvalidReason != null && InvalidClauseWord == clause ? InvalidReason : null;
     }
@@ -75,7 +77,7 @@ internal sealed partial class RulePageViewModel
     /// <summary>
     /// What a refused condition says in its own picker.
     /// </summary>
-    public string? ReasonForCondition(ConditionViewModel condition)
+    public string ReasonForCondition(ConditionViewModel condition)
     {
         return condition.IsConflicted || condition.IsInvalid ? ReasonRaw(condition.IsWhereClause ? "Where" : "Require") : null;
     }

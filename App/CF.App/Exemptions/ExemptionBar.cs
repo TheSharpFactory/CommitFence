@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -19,9 +20,9 @@ internal sealed class ExemptionBar : Control
 
     public static readonly StyledProperty<double> RedFractionProperty = AvaloniaProperty.Register<ExemptionBar, double>(nameof(RedFraction));
 
-    public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush?>(nameof(Fill));
+    public static readonly StyledProperty<IBrush> FillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush>(nameof(Fill));
 
-    public static readonly StyledProperty<IBrush?> RedFillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush?>(nameof(RedFill));
+    public static readonly StyledProperty<IBrush> RedFillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush>(nameof(RedFill));
 
     public static readonly StyledProperty<double> ThicknessProperty = AvaloniaProperty.Register<ExemptionBar, double>(nameof(Thickness), 8);
 
@@ -63,7 +64,7 @@ internal sealed class ExemptionBar : Control
     /// <summary>
     /// The part with a reason.
     /// </summary>
-    public IBrush? Fill
+    public IBrush Fill
     {
         get
         {
@@ -78,7 +79,7 @@ internal sealed class ExemptionBar : Control
     /// <summary>
     /// The part with none.
     /// </summary>
-    public IBrush? RedFill
+    public IBrush RedFill
     {
         get
         {

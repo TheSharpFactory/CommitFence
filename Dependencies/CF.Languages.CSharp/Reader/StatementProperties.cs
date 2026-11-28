@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -183,7 +186,7 @@ internal sealed class StatementProperties
         return false;
     }
 
-    private static SyntaxNode? DeclarationScope(SyntaxNode? previous)
+    private static SyntaxNode DeclarationScope(SyntaxNode previous)
     {
         if(previous is LocalDeclarationStatementSyntax local)
             return local.Declaration;

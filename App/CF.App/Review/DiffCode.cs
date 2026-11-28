@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -8,8 +10,8 @@ namespace CF.App.Review;
 /// <summary>The horizontally scrolling, selectable code column of the diff.</summary>
 internal sealed class DiffCode : SelectableTextBlock
 {
-    public static readonly StyledProperty<IReadOnlyList<FixDiffLine>?> LinesProperty =
-        AvaloniaProperty.Register<DiffCode, IReadOnlyList<FixDiffLine>?>(nameof(Lines));
+    public static readonly StyledProperty<IReadOnlyList<FixDiffLine>> LinesProperty =
+        AvaloniaProperty.Register<DiffCode, IReadOnlyList<FixDiffLine>>(nameof(Lines));
 
     public static readonly StyledProperty<double> PlaceLabelWidthProperty =
         AvaloniaProperty.Register<DiffCode, double>(nameof(PlaceLabelWidth));
@@ -25,7 +27,7 @@ internal sealed class DiffCode : SelectableTextBlock
         ActualThemeVariantChanged += (_, _) => Fill();
     }
 
-    public IReadOnlyList<FixDiffLine>? Lines
+    public IReadOnlyList<FixDiffLine> Lines
     {
         get { return GetValue(LinesProperty); }
         set { SetValue(LinesProperty, value); }
@@ -84,7 +86,7 @@ internal sealed class DiffCode : SelectableTextBlock
         }
     }
 
-    private void AddRun(ReadOnlySpan<char> text, string? brush)
+    private void AddRun(ReadOnlySpan<char> text, string brush)
     {
         if(text.IsEmpty)
             return;
@@ -93,6 +95,6 @@ internal sealed class DiffCode : SelectableTextBlock
         if(brush != null)
             run.Foreground = ThemeBrushes.Find(this, brush);
 
-        Inlines!.Add(run);
+        Inlines.Add(run);
     }
 }

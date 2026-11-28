@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CF.Core.Code;
 using CF.Languages.CSharp.Toolchain;
@@ -33,7 +34,7 @@ internal sealed class ConstFieldFacts
     }
 
     /// <summary>Gets the index for this set of build answers, if it has one.</summary>
-    public static ConstFieldFacts? For(MeaningAnswers answers)
+    public static ConstFieldFacts For(MeaningAnswers answers)
     {
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }

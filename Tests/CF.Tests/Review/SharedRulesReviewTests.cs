@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Review;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -26,8 +29,8 @@ public sealed class SharedRulesReviewTests
         {
             // the private copy sits deeper than the repository, so that only the repository's own folder reaches the sibling
             harness.Snapshots = new FakeSnapshots(harness.Fake, Path.Combine(harness.Scratch, "copies", "tree"));
-            Directory.CreateDirectory(Path.GetDirectoryName(sharedFullPath)!);
-            File.WriteAllText(sharedFullPath!, _sharedRules);
+            Directory.CreateDirectory(Path.GetDirectoryName(sharedFullPath));
+            File.WriteAllText(sharedFullPath, _sharedRules);
         }
 
         AddCommits(harness, "old", settings, inTree, ReviewSources.SignOk);

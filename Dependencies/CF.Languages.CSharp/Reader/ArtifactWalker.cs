@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

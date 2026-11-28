@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Reader;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
@@ -13,7 +14,7 @@ internal static class ConstructorType
     internal const string IsStatic = "isStatic";
 
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {

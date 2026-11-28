@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -21,9 +22,9 @@ internal sealed class EffectMark : Control
 
     public static readonly StyledProperty<EffectKind> KindProperty = AvaloniaProperty.Register<EffectMark, EffectKind>(nameof(Kind));
 
-    public static readonly StyledProperty<IBrush?> ShapeProperty = AvaloniaProperty.Register<EffectMark, IBrush?>(nameof(Shape));
+    public static readonly StyledProperty<IBrush> ShapeProperty = AvaloniaProperty.Register<EffectMark, IBrush>(nameof(Shape));
 
-    public static readonly StyledProperty<IBrush?> SignProperty = AvaloniaProperty.Register<EffectMark, IBrush?>(nameof(Sign));
+    public static readonly StyledProperty<IBrush> SignProperty = AvaloniaProperty.Register<EffectMark, IBrush>(nameof(Sign));
 
     static EffectMark()
     {
@@ -42,7 +43,7 @@ internal sealed class EffectMark : Control
         }
     }
 
-    public IBrush? Shape
+    public IBrush Shape
     {
         get
         {
@@ -54,7 +55,7 @@ internal sealed class EffectMark : Control
         }
     }
 
-    public IBrush? Sign
+    public IBrush Sign
     {
         get
         {
@@ -106,7 +107,7 @@ internal sealed class EffectMark : Control
         context.DrawGeometry(null, RoundPen(Shape, 1.5), _offShape);
     }
 
-    private static Pen RoundPen(IBrush? brush, double thickness)
+    private static Pen RoundPen(IBrush brush, double thickness)
     {
         return new Pen(brush, thickness, null, PenLineCap.Round, PenLineJoin.Round);
     }

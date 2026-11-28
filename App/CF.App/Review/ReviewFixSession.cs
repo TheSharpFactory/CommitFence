@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Review;
@@ -7,12 +11,12 @@ namespace CF.App.Review;
 /// <summary>Keeps finding state and file-wide previews while the same review is displayed or filtered.</summary>
 internal sealed class ReviewFixSession
 {
-    private readonly Dictionary<(string Tree, string? File, string Rule, string? Project, string? Framework), Task<FixAnswer>> _previews = new();
+    private readonly Dictionary<(string Tree, string File, string Rule, string Project, string Framework), Task<FixAnswer>> _previews = new();
     private readonly Dictionary<string, HashSet<Finding>> _applied = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public Dictionary<Finding, FindingViewModel> Models { get; } = new Dictionary<Finding, FindingViewModel>();
 
-    public int RecordFix(Fix fix, string? tree, ReviewResult result)
+    public int RecordFix(Fix fix, string tree, ReviewResult result)
     {
         var covered = result.Findings.Where(finding => _applied.Comparer.Equals(finding.File, fix.File)
             && finding.RuleId == fix.RuleId && tree != null && result.TreeOf(finding) == tree).ToHashSet();

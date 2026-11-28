@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -26,10 +29,10 @@ internal sealed class DirectionList : UserControl
     private readonly Dictionary<string, ListRow> _rows = new Dictionary<string, ListRow>(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Border>> _tokensOf = new Dictionary<string, List<Border>>(StringComparer.Ordinal);
     private readonly List<Place> _layers = new List<Place>();
-    private ArchitectureViewModel? _model;
-    private object? _shownReport;
-    private object? _shownLayers;
-    private object? _shownBreaches;
+    private ArchitectureViewModel _model;
+    private object _shownReport;
+    private object _shownLayers;
+    private object _shownBreaches;
     private string _selected = string.Empty;
     private bool _onePane;
 
@@ -41,7 +44,7 @@ internal sealed class DirectionList : UserControl
     /// <summary>A part of the list that is made when it comes near: until then it is an empty place of its estimated height.</summary>
     private sealed class Place : Border
     {
-        private Func<Control>? _make;
+        private Func<Control> _make;
         private bool _queued;
 
         public Place(Func<Control> make, double height)
@@ -96,18 +99,18 @@ internal sealed class DirectionList : UserControl
 
         public List<string> Broken { get; }
 
-        public Place Place { get; set; } = null!;
+        public Place Place { get; set; } = null;
 
-        public Button? Button { get; set; }
+        public Button Button { get; set; }
 
         public Border Shell { get; set; } = new Border();
 
         public Border Bar { get; set; } = new Border();
 
-        public IDisposable? Shadow { get; set; }
+        public IDisposable Shadow { get; set; }
     }
 
-    public void Show(ArchitectureViewModel? model, bool onePane)
+    public void Show(ArchitectureViewModel model, bool onePane)
     {
         var same = model != null && IsVisible && _rows.Count > 0 && ReferenceEquals(_model, model) && _onePane == onePane &&
             ReferenceEquals(_shownReport, model.Report) && ReferenceEquals(_shownLayers, model.Layers) && ReferenceEquals(_shownBreaches, model.ActiveBreaches);
@@ -115,7 +118,7 @@ internal sealed class DirectionList : UserControl
         _onePane = onePane;
         if(same)
         {
-            Choose(model!.SelectedName);
+            Choose(model.SelectedName);
             return;
         }
 
@@ -294,7 +297,7 @@ internal sealed class DirectionList : UserControl
 
     private static void Decorate(ListRow row, bool chosen)
     {
-        row.Button!.IsTabStop = chosen;
+        row.Button.IsTabStop = chosen;
         row.Button.Classes.Set("chosen", chosen);
         row.Bar.IsVisible = chosen;
         row.Shadow?.Dispose();
@@ -403,7 +406,7 @@ internal sealed class DirectionList : UserControl
         return token;
     }
 
-    private void OnRowKey(object? sender, KeyEventArgs e)
+    private void OnRowKey(object sender, KeyEventArgs e)
     {
         if(_model == null)
             return;

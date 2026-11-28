@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Setup;
 
 /// <summary>
@@ -28,5 +30,5 @@ public sealed class SetupReport
     public bool SettingsCreated { get; init; }
 
     /// <summary>The root of the work tree where this operation wrote a file.</summary>
-    public string? WorktreeRoot { get; init; }
+    public string WorktreeRoot { get; init; }
 }

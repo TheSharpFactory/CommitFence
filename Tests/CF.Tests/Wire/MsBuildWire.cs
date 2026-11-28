@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Tests.Wire;
@@ -8,4 +9,4 @@ namespace CF.Tests.Wire;
 /// </summary>
 internal sealed record MsBuildWire(
     [property: JsonPropertyName("Properties")] Dictionary<string, string> Properties,
-    [property: JsonPropertyName("Items"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, List<MsBuildItemWire>>? Items = null);
+    [property: JsonPropertyName("Items"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, List<MsBuildItemWire>> Items = null);

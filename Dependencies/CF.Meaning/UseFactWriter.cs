@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -24,7 +28,7 @@ internal sealed class UseFactWriter
     private readonly SemanticModel _model;
     private readonly CancellationToken _cancellation;
     private readonly SortedDictionary<string, UsePlaces> _uses = new SortedDictionary<string, UsePlaces>(StringComparer.Ordinal);
-    private readonly Dictionary<ISymbol, UseTarget?> _targets = new Dictionary<ISymbol, UseTarget?>(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ISymbol, UseTarget> _targets = new Dictionary<ISymbol, UseTarget>(SymbolEqualityComparer.Default);
     private readonly Dictionary<ISymbol, string> _memberTexts = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
 
     public UseFactWriter(SemanticModel model, CancellationToken cancellation)
@@ -58,7 +62,7 @@ internal sealed class UseFactWriter
     /// with its type arguments, inferred ones included; a local variable counts as its type; a lambda counts as the
     /// types of its parameters and of what it returns. Inferred built-in types are left out except for DateTime and UInt32.
     /// </remarks>
-    public void AddSymbol(ISymbol? symbol, SyntaxNode scope, int position)
+    public void AddSymbol(ISymbol symbol, SyntaxNode scope, int position)
     {
         AddSymbol(symbol, scope, position, UsePlace.Reference);
     }
@@ -67,7 +71,7 @@ internal sealed class UseFactWriter
     /// A use that the compiler resolved, with what is known of the occurrence: the symbol itself is called when the place
     /// says so, the types it is made of are only referred to.
     /// </summary>
-    public void AddSymbol(ISymbol? symbol, SyntaxNode scope, int position, UsePlace place)
+    public void AddSymbol(ISymbol symbol, SyntaxNode scope, int position, UsePlace place)
     {
         switch(symbol)
         {
@@ -113,7 +117,7 @@ internal sealed class UseFactWriter
             AddType(parameter.Type, scope, position, 0);
     }
 
-    private void AddType(ITypeSymbol? type, SyntaxNode scope, int position, int depth)
+    private void AddType(ITypeSymbol type, SyntaxNode scope, int position, int depth)
     {
         if(type == null || depth > _deepestTypeArgument)
             return;
@@ -140,7 +144,7 @@ internal sealed class UseFactWriter
         AddTypeArguments(type, scope, position, depth);
     }
 
-    private void AddTypeArguments(INamedTypeSymbol? type, SyntaxNode scope, int position, int depth)
+    private void AddTypeArguments(INamedTypeSymbol type, SyntaxNode scope, int position, int depth)
     {
         if(type == null)
             return;
@@ -156,7 +160,7 @@ internal sealed class UseFactWriter
         return type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_DateTime && type.SpecialType != SpecialType.System_UInt32;
     }
 
-    private UseTarget? TargetOf(ISymbol? symbol)
+    private UseTarget TargetOf(ISymbol symbol)
     {
         if(symbol == null)
             return null;
@@ -169,7 +173,7 @@ internal sealed class UseFactWriter
         return target;
     }
 
-    private void AddTarget(UseTarget? target, SyntaxNode scope, int position, UsePlace place)
+    private void AddTarget(UseTarget target, SyntaxNode scope, int position, UsePlace place)
     {
         if(target == null)
             return;
@@ -211,7 +215,7 @@ internal sealed class UseFactWriter
     /// <remarks>
     /// A node outside any member belongs to what the compiler says encloses it.
     /// </remarks>
-    private ISymbol? FindEnclosingMember(SyntaxNode node)
+    private ISymbol FindEnclosingMember(SyntaxNode node)
     {
         var declaration = node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault();
         var symbol = declaration == null ? null : DeclaredSymbolOf(declaration, node);
@@ -219,7 +223,7 @@ internal sealed class UseFactWriter
         return symbol ?? _model.GetEnclosingSymbol(node.SpanStart, _cancellation);
     }
 
-    private ISymbol? DeclaredSymbolOf(MemberDeclarationSyntax declaration, SyntaxNode node)
+    private ISymbol DeclaredSymbolOf(MemberDeclarationSyntax declaration, SyntaxNode node)
     {
         if(declaration is BaseFieldDeclarationSyntax field)
             return _model.GetDeclaredSymbol(DeclaratorOf(field, node), _cancellation);

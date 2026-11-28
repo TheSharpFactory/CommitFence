@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </summary>
 internal sealed class ProjectEvaluation
 {
-    private ProjectEvaluation(ProjectFile project, IReadOnlyList<ProjectUnit> units, string? failure)
+    private ProjectEvaluation(ProjectFile project, IReadOnlyList<ProjectUnit> units, string failure)
     {
         Project = project;
         Units = units;
@@ -19,7 +21,7 @@ internal sealed class ProjectEvaluation
     /// <summary>
     /// Why the project could not be evaluated, or nothing when it could.
     /// </summary>
-    public string? Failure { get; }
+    public string Failure { get; }
 
     public static ProjectEvaluation Succeeded(ProjectFile project, IReadOnlyList<ProjectUnit> units)
     {

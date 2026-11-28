@@ -37,7 +37,7 @@ internal sealed class StructureCommand(IStructureService structure, IClock clock
         }
     }
 
-    private StructureChange? Edit(string folder, string[] args)
+    private StructureChange Edit(string folder, string[] args)
     {
         return args switch
         {

@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Rules;
 
 namespace CF.Core.Services;
@@ -12,5 +13,5 @@ public interface ISettingsService
     Strictness SetStrictness(string folder, StrictnessPreset preset);
 
     /// <summary>Changes strictness against the mapping on disk, optionally requiring a matching file revision.</summary>
-    StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string? expectedRevision = null);
+    StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null);
 }

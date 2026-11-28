@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -8,7 +10,7 @@ public sealed class Artifact
     /// <summary>
     /// Creates an artifact. The type is the name of an artifact type of the language's catalog.
     /// </summary>
-    public Artifact(string type, string language, string file, SourceSpan span, Artifact? parent, IReadOnlyList<Property> properties, ArtifactReach? reach = null)
+    public Artifact(string type, string language, string file, SourceSpan span, Artifact parent, IReadOnlyList<Property> properties, ArtifactReach reach = null)
     {
         Type = type;
         Language = language;
@@ -42,7 +44,7 @@ public sealed class Artifact
     /// <summary>
     /// The artifact this one is immediately declared in, if any.
     /// </summary>
-    public Artifact? Parent { get; }
+    public Artifact Parent { get; }
 
     /// <summary>
     /// Every property of the artifact.
@@ -59,18 +61,18 @@ public sealed class Artifact
     /// The identifier of a build diagnostic this artifact turns into a team rule, so reporting the rule replaces the
     /// plain diagnostic at the same place.
     /// </summary>
-    public string? CoveredRuleId { get; init; }
+    public string CoveredRuleId { get; init; }
 
     /// <summary>
     /// The message of the build diagnostic named by <see cref="CoveredRuleId" />, so only that diagnostic is replaced
     /// when two diagnostics with one identifier share a place.
     /// </summary>
-    public string? CoveredMessage { get; init; }
+    public string CoveredMessage { get; init; }
 
     /// <summary>
     /// The property with this name, or nothing when the artifact has none.
     /// </summary>
-    public Property? FindProperty(string name)
+    public Property FindProperty(string name)
     {
         foreach(var property in Properties)
         {

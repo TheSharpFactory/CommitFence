@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -8,22 +10,22 @@ namespace CF.App.Review;
 /// <summary>Draws the rounded marks behind the selectable code without intercepting selection.</summary>
 internal sealed class DiffMarks : Control
 {
-    public static readonly StyledProperty<DiffCode?> CodeProperty = AvaloniaProperty.Register<DiffMarks, DiffCode?>(nameof(Code));
-    public static readonly StyledProperty<IReadOnlyList<FixDiffLine>?> LinesProperty =
-        AvaloniaProperty.Register<DiffMarks, IReadOnlyList<FixDiffLine>?>(nameof(Lines));
+    public static readonly StyledProperty<DiffCode> CodeProperty = AvaloniaProperty.Register<DiffMarks, DiffCode>(nameof(Code));
+    public static readonly StyledProperty<IReadOnlyList<FixDiffLine>> LinesProperty =
+        AvaloniaProperty.Register<DiffMarks, IReadOnlyList<FixDiffLine>>(nameof(Lines));
 
     static DiffMarks()
     {
         AffectsRender<DiffMarks>(CodeProperty, LinesProperty);
     }
 
-    public DiffCode? Code
+    public DiffCode Code
     {
         get { return GetValue(CodeProperty); }
         set { SetValue(CodeProperty, value); }
     }
 
-    public IReadOnlyList<FixDiffLine>? Lines
+    public IReadOnlyList<FixDiffLine> Lines
     {
         get { return GetValue(LinesProperty); }
         set { SetValue(LinesProperty, value); }

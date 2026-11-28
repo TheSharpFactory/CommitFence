@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection.Metadata;
 using System.Xml;
 using System.Xml.Linq;
@@ -166,7 +169,7 @@ internal static class CSharpExemptions
             checkId = arguments[1];
         var id = StringValue(checkId) ?? ConstantId(checkId, semanticModel);
         var colon = id?.IndexOf(':', StringComparison.Ordinal) ?? -1;
-        var rule = colon < 0 ? id : NonBlank(id![..colon]);
+        var rule = colon < 0 ? id : NonBlank(id[..colon]);
         var reason = StringValue(arguments.FirstOrDefault(argument => argument.NameEquals?.Name.Identifier.ValueText == "Justification"));
         result.Add(new SourceExemption(line, column, rule ?? "(not a literal)", ExemptionForm.SuppressMessage, reason));
     }
@@ -175,7 +178,7 @@ internal static class CSharpExemptions
     /// The text of a constant string expression: a concatenation of literals, a constant or <c>nameof</c>. Only this file
     /// is known, so a constant declared in another file gives nothing: it needs the project.
     /// </summary>
-    private static string? ConstantId(AttributeArgumentSyntax? argument, Lazy<SemanticModel> semanticModel)
+    private static string ConstantId(AttributeArgumentSyntax argument, Lazy<SemanticModel> semanticModel)
     {
         if(argument == null)
             return null;
@@ -184,13 +187,13 @@ internal static class CSharpExemptions
         return constant is { HasValue: true, Value: string text } ? NonBlank(text) : null;
     }
 
-    private static string? StringValue(AttributeArgumentSyntax? argument)
+    private static string StringValue(AttributeArgumentSyntax argument)
     {
         return argument?.Expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression)
             ? NonBlank(literal.Token.ValueText) : null;
     }
 
-    private static string? NonBlank(string value)
+    private static string NonBlank(string value)
     {
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }

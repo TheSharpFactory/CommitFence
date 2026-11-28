@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class PushedRefs
 {
-    private PushedRefs(IReadOnlyList<PushedRef> refs, string? problem)
+    private PushedRefs(IReadOnlyList<PushedRef> refs, string problem)
     {
         Refs = refs;
         Problem = problem;
@@ -24,7 +26,7 @@ public sealed class PushedRefs
     /// <summary>
     /// Why the input cannot be trusted, such as a line that is cut off; nothing when it can.
     /// </summary>
-    public string? Problem { get; }
+    public string Problem { get; }
 
     /// <summary>
     /// The refs read from well-formed input.

@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Ports;
 
@@ -14,7 +17,7 @@ internal sealed class TreeUnderReview
     /// </summary>
     public const string DefaultSettingsFile = "commitfence.json";
 
-    public TreeUnderReview(RepositoryLocation repository, ChangeSet changeSet, string folder, string? givenSettingsPath)
+    public TreeUnderReview(RepositoryLocation repository, ChangeSet changeSet, string folder, string givenSettingsPath)
     {
         Repository = repository;
         ChangeSet = changeSet;
@@ -34,7 +37,7 @@ internal sealed class TreeUnderReview
     /// <summary>
     /// The settings file the review was told to use, or nothing when the tree's own is used.
     /// </summary>
-    public string? GivenSettingsPath { get; }
+    public string GivenSettingsPath { get; }
 
     /// <summary>
     /// The settings file of this review: the one given, or the file of the default name in the private copy.

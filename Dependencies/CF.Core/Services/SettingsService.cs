@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
@@ -54,7 +57,7 @@ public sealed class SettingsService : ISettingsService
     }
 
     /// <inheritdoc />
-    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string? expectedRevision = null)
+    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null)
     {
         var path = SettingsFileName.PathIn(folder);
         using var held = SettingsSaver.TakeLock(_settingsLock, path);

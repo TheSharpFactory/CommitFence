@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
 using CF.Adapters.Machine;
 using CF.Core.Ports;
 

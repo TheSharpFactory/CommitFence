@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -32,14 +36,14 @@ internal sealed partial class RulesView : UserControl
 
     private static readonly TimeSpan _settleTime = TimeSpan.FromMilliseconds(150);
 
-    private RulesViewModel? _model;
-    private FileRulePageView? _filePageView;
+    private RulesViewModel _model;
+    private FileRulePageView _filePageView;
     private bool _warmed;
-    private RulePageViewModel? _lastCurrent;
+    private RulePageViewModel _lastCurrent;
     private long _lastCurrentTime;
     private readonly List<RulePageViewModel> _recent = new List<RulePageViewModel>();
     private readonly DispatcherTimer _buildTimer = new DispatcherTimer { Interval = _settleTime };
-    private GroupHeadingViewModel? _stuck;
+    private GroupHeadingViewModel _stuck;
     private double _windowWidth = 1440;
 
     public RulesView()
@@ -85,7 +89,7 @@ internal sealed partial class RulesView : UserControl
     /// <summary>
     /// The view of the page that is drawn now, or nothing.
     /// </summary>
-    public RulePageView? ShownPage()
+    public RulePageView ShownPage()
     {
         return PageHost.Children.OfType<RulePageView>().FirstOrDefault(view => view.IsVisible);
     }
@@ -93,7 +97,7 @@ internal sealed partial class RulesView : UserControl
     /// <summary>
     /// The view of the page of a rule of .editorconfig when it is drawn, or nothing.
     /// </summary>
-    public FileRulePageView? ShownFilePage()
+    public FileRulePageView ShownFilePage()
     {
         return _filePageView is { IsVisible: true } ? _filePageView : null;
     }
@@ -101,7 +105,7 @@ internal sealed partial class RulesView : UserControl
     /// <summary>
     /// The group heading that is drawn over the top of the list because its own place has scrolled out of view, or nothing.
     /// </summary>
-    public GroupHeadingViewModel? StuckHeading
+    public GroupHeadingViewModel StuckHeading
     {
         get
         {
@@ -138,7 +142,7 @@ internal sealed partial class RulesView : UserControl
         return count;
     }
 
-    private void OnSizeChanged(object? sender, SizeChangedEventArgs e)
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
         _windowWidth = e.NewSize.Width + _railWidth;
         ApplyLayout();
@@ -227,7 +231,7 @@ internal sealed partial class RulesView : UserControl
     /// of the rules opened last are kept as views (the rule's own state, edits included, is kept in its page model and
     /// comes back with the view). The measurement of 400 team rules held 130,000 controls and 1.7 GB when every page was kept.
     /// </summary>
-    private void LetGoOfOldPages(RulePageViewModel? current)
+    private void LetGoOfOldPages(RulePageViewModel current)
     {
         if(current != null)
         {
@@ -277,7 +281,7 @@ internal sealed partial class RulesView : UserControl
             Dispatcher.UIThread.Post(view.FocusId, DispatcherPriority.Loaded);
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
         {
@@ -314,7 +318,7 @@ internal sealed partial class RulesView : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    private void OnModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnModelPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(RulesViewModel.ShowsPage) || e.PropertyName == nameof(RulesViewModel.ShowsFilePage) || e.PropertyName == nameof(RulesViewModel.CurrentPage) || e.PropertyName == nameof(RulesViewModel.IsOnePane))
             ApplyLayout();
@@ -352,7 +356,7 @@ internal sealed partial class RulesView : UserControl
             ControlAutomationPeer.CreatePeerForElement(error).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
-    private T? FindSetupMessage<T>(string message) where T : Control
+    private T FindSetupMessage<T>(string message) where T : Control
     {
         return this.GetVisualDescendants().OfType<T>()
             .FirstOrDefault(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == message);
@@ -413,7 +417,7 @@ internal sealed partial class RulesView : UserControl
     /// the heading, which is inside the list; so when Tab brings the keyboard from the filter into the list and the heading of
     /// .editorconfig is in view, the keyboard goes to that button first.
     /// </summary>
-    private void OnRowsGotFocus(object? sender, FocusChangedEventArgs e)
+    private void OnRowsGotFocus(object sender, FocusChangedEventArgs e)
     {
         if(e.NavigationMethod != NavigationMethod.Tab || e.OldFocusedElement is not Visual from || Rows.IsVisualAncestorOf(from) || !ListColumn.IsVisualAncestorOf(from) || from is not (SegmentedList or Control { Parent: SegmentedList } or ListBoxItem))
             return;
@@ -423,12 +427,12 @@ internal sealed partial class RulesView : UserControl
             Dispatcher.UIThread.Post(() => open.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
     }
 
-    private BusyButton? SetupLineButton()
+    private BusyButton SetupLineButton()
     {
         return Rows.GetVisualDescendants().OfType<BusyButton>().FirstOrDefault(button => button.IsEffectivelyVisible && IsInView(button));
     }
 
-    private Button? OpenFileButton()
+    private Button OpenFileButton()
     {
         return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open file" && IsInView(button));
     }
@@ -449,7 +453,7 @@ internal sealed partial class RulesView : UserControl
     /// <summary>
     /// Tab on "Open file" goes on to the list, Shift+Tab on it or on the list goes back to the filter.
     /// </summary>
-    private void OnListColumnKeyDown(object? sender, KeyEventArgs e)
+    private void OnListColumnKeyDown(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Tab || e.Source is not Control source || !Rows.IsVisualAncestorOf(source))
             return;
@@ -515,12 +519,12 @@ internal sealed partial class RulesView : UserControl
         }
     }
 
-    private void OnItemsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    private void OnItemsChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
         Dispatcher.UIThread.Post(UpdateStickyHeading, DispatcherPriority.Loaded);
     }
 
-    private void OnRowsScrolled(object? sender, ScrollChangedEventArgs e)
+    private void OnRowsScrolled(object sender, ScrollChangedEventArgs e)
     {
         UpdateStickyHeading();
     }
@@ -548,7 +552,7 @@ internal sealed partial class RulesView : UserControl
         StickyHeading.IsVisible = true;
     }
 
-    private void OnPageKeyDown(object? sender, KeyEventArgs e)
+    private void OnPageKeyDown(object sender, KeyEventArgs e)
     {
         var back = e.Key == Key.Escape || (e.Key == Key.Left && e.KeyModifiers.HasFlag(KeyModifiers.Alt));
         if(_model == null || e.Handled || !back || !_model.IsOnePane)
@@ -574,7 +578,7 @@ internal sealed partial class RulesView : UserControl
             NoRuleBlock.Margin = new Thickness(32, top, 32, 0);
     }
 
-    private void OnSearchKeyDown(object? sender, KeyEventArgs e)
+    private void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
         if(_model == null)
             return;

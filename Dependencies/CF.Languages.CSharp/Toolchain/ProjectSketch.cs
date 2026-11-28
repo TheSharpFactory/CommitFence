@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using CF.Core.Ports;
@@ -108,7 +112,7 @@ internal sealed class ProjectSketch
 
     private bool ReadPaths(XDocument document, string path, string folder, Stack<string> pending, HashSet<string> references)
     {
-        var sdk = (string?)document.Root?.Attribute("Sdk");
+        var sdk = (string)document.Root?.Attribute("Sdk");
         var uncertain = sdk != null && !string.Equals(sdk, "Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase);
         foreach(var element in document.Descendants())
         {
@@ -117,7 +121,7 @@ internal sealed class ProjectSketch
                 uncertain |= !AddImport(element, path, pending);
             else if(IsTrackedItem(name))
                 uncertain |= ReadItemPaths(element, folder, references);
-            else if(string.Equals(name, "Output", StringComparison.OrdinalIgnoreCase) && IsTrackedItem((string?)element.Attribute("ItemName")))
+            else if(string.Equals(name, "Output", StringComparison.OrdinalIgnoreCase) && IsTrackedItem((string)element.Attribute("ItemName")))
                 uncertain = true;
             else if(_implicitInputElements.Contains(name) || name.StartsWith("_DirectoryBuild", StringComparison.OrdinalIgnoreCase))
                 uncertain = true;
@@ -126,14 +130,14 @@ internal sealed class ProjectSketch
         return uncertain;
     }
 
-    private static bool IsTrackedItem(string? name)
+    private static bool IsTrackedItem(string name)
     {
         return string.Equals(name, "Compile", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "ProjectReference", StringComparison.OrdinalIgnoreCase);
     }
 
     private bool AddImport(XElement element, string path, Stack<string> pending)
     {
-        var import = ((string?)element.Attribute("Project"))?.Trim();
+        var import = ((string)element.Attribute("Project"))?.Trim();
         if(string.IsNullOrEmpty(import) || element.Attribute("Sdk") != null || HasExpression(import) || import.AsSpan().IndexOfAny(';', '*', '?') >= 0)
             return false;
 
@@ -215,7 +219,7 @@ internal sealed class ProjectSketch
         return path.Contains("$(", StringComparison.Ordinal) || path.Contains("@(", StringComparison.Ordinal) || path.Contains('%');
     }
 
-    private static string? Resolve(string folder, string path)
+    private static string Resolve(string folder, string path)
     {
         var localPath = path.Replace('\\', '/');
         if((Path.IsPathRooted(localPath) && !Path.IsPathFullyQualified(localPath)) || (!OperatingSystem.IsWindows() && localPath.Contains(':')))
@@ -233,5 +237,5 @@ internal sealed class ProjectSketch
 
     public sealed record Sketch(ProjectFile Project, bool Reachable, IReadOnlySet<string> References);
 
-    private sealed record ProjectText(XDocument? Document, bool Uncertain);
+    private sealed record ProjectText(XDocument Document, bool Uncertain);
 }

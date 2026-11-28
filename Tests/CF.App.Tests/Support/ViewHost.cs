@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -56,7 +60,7 @@ internal sealed class ViewHost : IDisposable
         Pump();
     }
 
-    public T? Find<T>(Func<T, bool> test)
+    public T Find<T>(Func<T, bool> test)
         where T : Visual
     {
         return Window.GetVisualDescendants().OfType<T>().FirstOrDefault(test);

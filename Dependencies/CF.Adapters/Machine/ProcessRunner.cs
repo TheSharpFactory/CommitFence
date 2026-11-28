@@ -1,6 +1,9 @@
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Machine;
@@ -70,7 +73,7 @@ public sealed class ProcessRunner : IProcessRunner
         return startInfo;
     }
 
-    private static void ApplyVariable(ProcessStartInfo startInfo, string name, string? value)
+    private static void ApplyVariable(ProcessStartInfo startInfo, string name, string value)
     {
         if(value == null)
             startInfo.Environment.Remove(name);
@@ -136,7 +139,7 @@ public sealed class ProcessRunner : IProcessRunner
         }
     }
 
-    private static void WriteInput(Process process, string? standardInput)
+    private static void WriteInput(Process process, string standardInput)
     {
         try
         {

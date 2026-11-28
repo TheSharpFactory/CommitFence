@@ -1,3 +1,4 @@
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -15,7 +16,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ComparisonPanel : UserControl
 {
-    private ComparisonPickerViewModel? _watched;
+    private ComparisonPickerViewModel _watched;
 
     public ComparisonPanel()
     {
@@ -25,7 +26,7 @@ internal sealed partial class ComparisonPanel : UserControl
         DataContextChanged += (_, _) => Watch();
     }
 
-    private ComparisonPickerViewModel? Model
+    private ComparisonPickerViewModel Model
     {
         get
         {
@@ -94,12 +95,12 @@ internal sealed partial class ComparisonPanel : UserControl
         target?.Focus(NavigationMethod.Directional);
     }
 
-    private ValueRowViewModel? FocusedRow()
+    private ValueRowViewModel FocusedRow()
     {
         return (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as TextBox)?.DataContext as ValueRowViewModel;
     }
 
-    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyDownTunnel(object sender, KeyEventArgs e)
     {
         if(Model == null)
             return;

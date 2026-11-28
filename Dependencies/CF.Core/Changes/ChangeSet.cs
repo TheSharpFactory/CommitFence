@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class ChangeSet
 {
-    private ChangeSet(string label, string beforeTree, string tree, IReadOnlyList<ChangedFile> files, IReadOnlyList<string> ruleFilesChanged, string note, string? wholeFolder, bool hasUncommittedWork = false, string commit = "")
+    private ChangeSet(string label, string beforeTree, string tree, IReadOnlyList<ChangedFile> files, IReadOnlyList<string> ruleFilesChanged, string note, string wholeFolder, bool hasUncommittedWork = false, string commit = "")
     {
         Label = label;
         BeforeTree = beforeTree;
@@ -65,7 +67,7 @@ public sealed class ChangeSet
     }
 
     /// <summary>The reviewed folder relative to the repository, empty for the root and null for a change.</summary>
-    public string? WholeFolder { get; }
+    public string WholeFolder { get; }
 
     /// <summary>
     /// The full id of the commit this change set is about, resolved once when it was taken: the commit the index is compared

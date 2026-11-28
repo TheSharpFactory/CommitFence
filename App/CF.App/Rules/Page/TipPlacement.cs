@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -52,7 +53,7 @@ internal static class TipPlacement
         token.SetValue(AvoidsHeadProperty, value);
     }
 
-    private static void FitTip(object? sender, CancelRoutedEventArgs args)
+    private static void FitTip(object sender, CancelRoutedEventArgs args)
     {
         if(sender is not Control token || TopLevel.GetTopLevel(token) is not { } window)
             return;
@@ -83,7 +84,7 @@ internal static class TipPlacement
         var token = placement.Target;
         var piece = token.FindAncestorOfType<ConditionPiece>() ?? token;
         var window = TopLevel.GetTopLevel(token);
-        Visual? viewport = token.FindAncestorOfType<ScrollViewer>();
+        Visual viewport = token.FindAncestorOfType<ScrollViewer>();
         viewport ??= window;
         // Avalonia supplies the token's anchor in window coordinates. Use the whole piece's height.
         var anchor = placement.AnchorRectangle;

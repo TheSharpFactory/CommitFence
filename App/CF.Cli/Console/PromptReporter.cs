@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Findings;
 using CF.Core.Prompts;
 using CF.Core.Review;
@@ -18,7 +20,7 @@ internal sealed class PromptReporter(TextWriter output)
         }
     }
 
-    private static PromptRule? Describe(ReviewResult result, Finding finding)
+    private static PromptRule Describe(ReviewResult result, Finding finding)
     {
         var rule = result.RuleOf(finding);
         if(rule?.Team != null)

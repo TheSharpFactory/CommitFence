@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
@@ -46,7 +49,7 @@ public sealed class SettingsSchemaTests
         var path = Path.Combine(RepositoryFolder(), "schema", "commitfence.schema.json");
         if(Environment.GetEnvironmentVariable(_writeVariable) == "1")
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, generated);
         }
 

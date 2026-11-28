@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -9,7 +10,7 @@ namespace CF.App.Rules;
 internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
 {
     private readonly Action _changed;
-    private readonly Action? _openFile;
+    private readonly Action _openFile;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
@@ -52,7 +53,7 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
 
     private string SpokenSource { get; }
 
-    public GroupHeadingViewModel(GroupSource source, string name, string note, string spokenSource, Action changed, Action? openFile = null)
+    public GroupHeadingViewModel(GroupSource source, string name, string note, string spokenSource, Action changed, Action openFile = null)
     {
         _openFile = openFile;
         Source = source;

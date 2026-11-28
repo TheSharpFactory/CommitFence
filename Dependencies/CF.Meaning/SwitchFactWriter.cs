@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -20,7 +21,7 @@ internal static class SwitchFactWriter
             (start.Character + 1).ToString(CultureInfo.InvariantCulture), KindOf(type));
     }
 
-    private static string KindOf(ITypeSymbol? type)
+    private static string KindOf(ITypeSymbol type)
     {
         if(type?.TypeKind == TypeKind.Enum)
             return "enum";

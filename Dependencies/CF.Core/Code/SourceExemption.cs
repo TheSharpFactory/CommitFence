@@ -7,7 +7,7 @@ namespace CF.Core.Code;
 /// <param name="Form">The syntax the source uses.</param>
 /// <param name="Reason">The reason as written, if any.</param>
 /// <param name="CommentOnlyLine">Whether an allow comment is the only text on its line.</param>
-public sealed record SourceExemption(int Line, int Column, string? RuleId, ExemptionForm Form, string? Reason, bool CommentOnlyLine = false)
+public sealed record SourceExemption(int Line, int Column, string RuleId, ExemptionForm Form, string Reason, bool CommentOnlyLine = false)
 {
     /// <summary>The rule or group of warnings the exemption names.</summary>
     public string Target

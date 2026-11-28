@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -12,7 +14,7 @@ public sealed class StructureRules
     /// <summary>
     /// Creates the rules.
     /// </summary>
-    public StructureRules(IReadOnlyList<ModuleDefinition> modules, LayerDirections directions, IReadOnlyList<JsonElement>? references = null, IReadOnlyList<JsonElement>? layout = null)
+    public StructureRules(IReadOnlyList<ModuleDefinition> modules, LayerDirections directions, IReadOnlyList<JsonElement> references = null, IReadOnlyList<JsonElement> layout = null)
     {
         Modules = modules;
         Directions = directions;
@@ -31,10 +33,10 @@ public sealed class StructureRules
     public LayerDirections Directions { get; }
 
     /// <summary>The reference rules as written, if present.</summary>
-    public IReadOnlyList<JsonElement>? References { get; }
+    public IReadOnlyList<JsonElement> References { get; }
 
     /// <summary>The layout rules as written, if present.</summary>
-    public IReadOnlyList<JsonElement>? Layout { get; }
+    public IReadOnlyList<JsonElement> Layout { get; }
 
     /// <summary>
     /// Rules that say nothing: a settings file without a structure part.
@@ -53,7 +55,7 @@ public sealed class StructureRules
     /// The name of the first module that holds code in this namespace, assembly and file, or nothing when no module
     /// does.
     /// </summary>
-    public string? FindModule(string namespaceName, string assembly, string file)
+    public string FindModule(string namespaceName, string assembly, string file)
     {
         return Modules.FirstOrDefault(module => module.Contains(namespaceName, assembly, file))?.Name;
     }
@@ -96,7 +98,7 @@ public sealed class StructureRules
         return description.ToString();
     }
 
-    private static void AddList(StringBuilder description, string name, IEnumerable<string>? entries)
+    private static void AddList(StringBuilder description, string name, IEnumerable<string> entries)
     {
         if(entries == null)
             return;

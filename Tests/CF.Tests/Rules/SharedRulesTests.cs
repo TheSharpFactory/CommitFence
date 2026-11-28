@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Adapters.Machine;
 using CF.Core.Code;
@@ -31,12 +35,12 @@ public sealed class SharedRulesTests
         var settings = ReadAt(fixture.SettingsPath);
 
         Assert.Equal(["TEAM010", "TEAM011", "TEAM012", "OWN1"], settings.Rules.Select(rule => rule.Id));
-        Assert.Equal(_shared, settings.FindRule("TEAM010")!.SharedFrom);
+        Assert.Equal(_shared, settings.FindRule("TEAM010").SharedFrom);
         Assert.Equal(["TEAM010", "TEAM012", "OWN1"], settings.ActiveRules.Select(rule => rule.Id));
-        Assert.False(settings.FindRule("TEAM011")!.Enabled);
-        Assert.Equal(_shared, settings.FindRule("TEAM011")!.SharedFrom);
-        Assert.Equal("Our own words about the clock", settings.FindRule("TEAM012")!.Title);
-        Assert.Null(settings.FindRule("TEAM012")!.SharedFrom);
+        Assert.False(settings.FindRule("TEAM011").Enabled);
+        Assert.Equal(_shared, settings.FindRule("TEAM011").SharedFrom);
+        Assert.Equal("Our own words about the clock", settings.FindRule("TEAM012").Title);
+        Assert.Null(settings.FindRule("TEAM012").SharedFrom);
         Assert.Equal(4, settings.Entries.Count);
         Assert.Single(settings.Notes);
         Assert.Contains("DROPPED", settings.Notes[0], StringComparison.Ordinal);
@@ -72,7 +76,7 @@ public sealed class SharedRulesTests
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "disable", "TEAM010").ExitCode);
 
         Assert.Contains(/*lang=json,strict*/ "{ \"id\": \"TEAM010\", \"enabled\": false }", fixture.SettingsText(), StringComparison.Ordinal);
-        Assert.False(ReadAt(fixture.SettingsPath).FindRule("TEAM010")!.Enabled);
+        Assert.False(ReadAt(fixture.SettingsPath).FindRule("TEAM010").Enabled);
         Assert.Equal(["TEAM011", "TEAM012"], ReadAt(fixture.SettingsPath).ActiveRules.Select(rule => rule.Id));
 
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "enable", "TEAM010").ExitCode);
@@ -91,9 +95,9 @@ public sealed class SharedRulesTests
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "copy", "TEAM010", "OWN2").ExitCode);
 
         var settings = ReadAt(fixture.SettingsPath);
-        Assert.Null(settings.FindRule("OWN2")!.SharedFrom);
-        Assert.Equal("Copy of No braces around a single-line if", settings.FindRule("OWN2")!.Title);
-        Assert.Equal(_shared, settings.FindRule("TEAM010")!.SharedFrom);
+        Assert.Null(settings.FindRule("OWN2").SharedFrom);
+        Assert.Equal("Copy of No braces around a single-line if", settings.FindRule("OWN2").Title);
+        Assert.Equal(_shared, settings.FindRule("TEAM010").SharedFrom);
     }
 
     [Fact]

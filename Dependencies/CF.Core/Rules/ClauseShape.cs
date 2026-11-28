@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Core.Rules;
 
 /// <summary>
@@ -10,7 +14,7 @@ public static class ClauseShape
     /// The sentence that refuses the clause, or nothing when the settings format can hold it. The other clause is the one
     /// a condition can be moved to.
     /// </summary>
-    public static string? Refusal(IEnumerable<ConditionDraft> clause, string otherClause)
+    public static string Refusal(IEnumerable<ConditionDraft> clause, string otherClause)
     {
         foreach(var group in clause.GroupBy(condition => condition.PropertyName, StringComparer.Ordinal))
         {

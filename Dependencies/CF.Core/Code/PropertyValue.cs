@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 
 namespace CF.Core.Code;
@@ -60,7 +61,7 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     }
 
     /// <inheritdoc />
-    public bool Equals(PropertyValue? other)
+    public bool Equals(PropertyValue other)
     {
         if(other == null)
             return false;
@@ -69,7 +70,7 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     }
 
     /// <inheritdoc />
-    public override bool Equals(object? obj)
+    public override bool Equals(object obj)
     {
         return Equals(obj as PropertyValue);
     }

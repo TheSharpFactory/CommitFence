@@ -1,6 +1,12 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.App.Shell;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -21,25 +27,25 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     private const int _mostFiles = 50;
     private static readonly TimeSpan _ringAfter = TimeSpan.FromMilliseconds(400);
 
-    private readonly IExemptionService? _exemptions;
-    private readonly IRuleService? _rules;
+    private readonly IExemptionService _exemptions;
+    private readonly IRuleService _rules;
     private readonly OpenedFolder _folder;
     private readonly Action<string> _openRule;
     private readonly Action<string, string> _narrow;
 
-    private CancellationTokenSource? _scanning;
-    private ExemptionScan? _scan;
+    private CancellationTokenSource _scanning;
+    private ExemptionScan _scan;
     private ExemptionCounts _all = new ExemptionCounts([]);
     private ExemptionCounts _narrowed = new ExemptionCounts([]);
     private ExemptionCounts _visible = new ExemptionCounts([]);
     private Dictionary<string, ExemptionRuleInfo> _ruleInfos = new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal);
     private Dictionary<string, int> _inFile = new Dictionary<string, int>(StringComparer.Ordinal);
     private ExemptionFilter _filter = ExemptionFilter.None;
-    private string? _filterRuleId;
+    private string _filterRuleId;
     private bool _showsAllFiles;
     private bool _rebuilding;
 
-    public ExemptionsViewModel(IExemptionService? exemptions, IRuleService? rules, OpenedFolder folder, Action<string> openRule, Action<string, string> narrow)
+    public ExemptionsViewModel(IExemptionService exemptions, IRuleService rules, OpenedFolder folder, Action<string> openRule, Action<string, string> narrow)
     {
         Items.Add(new ExemptionHeadViewModel(this));
         _exemptions = exemptions;
@@ -52,12 +58,12 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     /// <summary>
     /// The window opens the file at a line in the program the system uses for it: the working folder's file, not the commit's.
     /// </summary>
-    public event Action<string, int>? OpenLineRequested;
+    public event Action<string, int> OpenLineRequested;
 
     /// <summary>
     /// Ctrl+F: the keyboard goes to the search.
     /// </summary>
-    public event Action? FocusSearchRequested;
+    public event Action FocusSearchRequested;
 
     /// <summary>
     /// What a person can be told about the last scan.
@@ -74,7 +80,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     public partial bool ShowsScanning { get; private set; }
 
     [ObservableProperty]
-    public partial string? Meta { get; private set; }
+    public partial string Meta { get; private set; }
 
     [ObservableProperty]
     public partial string FailureText { get; private set; } = string.Empty;
@@ -97,7 +103,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     public partial string OpenAllText { get; private set; } = "Open all";
 
     [ObservableProperty]
-    public partial ChosenRuleViewModel? Chosen { get; private set; }
+    public partial ChosenRuleViewModel Chosen { get; private set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<ExemptionRuleRowViewModel> RuleRows { get; private set; } = [];
@@ -293,7 +299,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             // the screen moved on while the ring was still waiting: the read below ends the same way
         }
 
-        ReadResult? result;
+        ReadResult result;
         try
         {
             result = await work;
@@ -381,7 +387,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         Rebuild();
     }
 
-    private void SetFilter(ExemptionFilter filter, string? ruleId)
+    private void SetFilter(ExemptionFilter filter, string ruleId)
     {
         _filter = filter;
         _filterRuleId = ruleId;
@@ -397,7 +403,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             SetFilter(ExemptionFilter.Rule, row.RuleId);
     }
 
-    private ReadResult? Read(CancellationToken cancellationToken)
+    private ReadResult Read(CancellationToken cancellationToken)
     {
         if(_exemptions == null)
             return null;
@@ -529,7 +535,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         return GroupRows(file).Where(row => row.Any(Matches)).SelectMany(row => row);
     }
 
-    private static IEnumerable<IGrouping<(string RuleId, string? Reason, bool IsFinding), ExemptionEntry>> GroupRows(ExemptionFileGroup file)
+    private static IEnumerable<IGrouping<(string RuleId, string Reason, bool IsFinding), ExemptionEntry>> GroupRows(ExemptionFileGroup file)
     {
         return file.Exemptions.GroupBy(entry => (entry.RuleId, Reason: string.IsNullOrWhiteSpace(entry.Reason) ? null : entry.Reason.Trim(), entry.IsFinding));
     }
@@ -558,9 +564,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
                 ClearName = every;
                 break;
             case ExemptionFilter.Rule:
-                SummaryMarked = Bold(_narrowed.SummaryOfRule(_filterRuleId!));
+                SummaryMarked = Bold(_narrowed.SummaryOfRule(_filterRuleId));
                 ButtonText = string.Empty;
-                FilterText = _filterRuleId!;
+                FilterText = _filterRuleId;
                 ClearName = every;
                 break;
             default:
@@ -729,7 +735,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         OpenLineRequested?.Invoke(Path.Combine(_scan?.WorkFolder ?? _folder.FolderPath, entry.File.Replace('/', Path.DirectorySeparatorChar)), entry.Line);
     }
 
-    private sealed record ReadResult(ExemptionScan? Scan, string? Failure, Dictionary<string, ExemptionRuleInfo> Rules);
+    private sealed record ReadResult(ExemptionScan Scan, string Failure, Dictionary<string, ExemptionRuleInfo> Rules);
 }
 
 /// <summary>

@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.App.Review;
 
 /// <summary>
@@ -16,7 +18,7 @@ internal enum ReviewKind
 /// </summary>
 internal sealed class CodeOrigin
 {
-    public CodeOrigin(ReviewKind kind, string commit, string repositoryRoot, Func<string?> editorName, Action<string, int> openSource)
+    public CodeOrigin(ReviewKind kind, string commit, string repositoryRoot, Func<string> editorName, Action<string, int> openSource)
     {
         Kind = kind;
         Commit = commit;
@@ -37,7 +39,7 @@ internal sealed class CodeOrigin
     /// <summary>
     /// The name of the editor that opens a file at a line, or nothing when none was found.
     /// </summary>
-    public Func<string?> EditorName { get; }
+    public Func<string> EditorName { get; }
 
     public Action<string, int> OpenSource { get; }
 }

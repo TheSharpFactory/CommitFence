@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Core.Rules.Settings;
@@ -95,7 +97,7 @@ internal sealed class SettingsSaver
         return new SharedFileLoader(_fileSystem, _reader, settingsPath, null);
     }
 
-    private void SaveText(string settingsPath, string textRead, string text, RuleSettings settings, string? revisionRead = null)
+    private void SaveText(string settingsPath, string textRead, string text, RuleSettings settings, string revisionRead = null)
     {
         CheckReadsBack(settingsPath, text, settings);
 
@@ -121,7 +123,7 @@ internal sealed class SettingsSaver
         }
     }
 
-    private void CheckUnchanged(string settingsPath, string textRead, string? revisionRead)
+    private void CheckUnchanged(string settingsPath, string textRead, string revisionRead)
     {
         // another command or a person saved the file after it was read: this edit was made on old text, so writing it
         // would lose theirs
@@ -129,7 +131,7 @@ internal sealed class SettingsSaver
             throw new RuleChangeException($"{settingsPath} changed while this command was working. Nothing was written; run the command again.");
     }
 
-    private bool Matches(string settingsPath, string textRead, string? revisionRead)
+    private bool Matches(string settingsPath, string textRead, string revisionRead)
     {
         if(revisionRead == null)
             return _fileSystem.ReadAllText(settingsPath) == textRead;

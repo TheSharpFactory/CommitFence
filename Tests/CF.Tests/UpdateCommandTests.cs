@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using CF.Adapters.Updates;
 using CF.Cli.Commands;
 using CF.Core.Review;
@@ -226,7 +229,7 @@ public sealed class UpdateCommandTests
             const string packageName = "CommitFence-test.zip";
             var feed = new LocalFeed(Path.Combine(folder.Path, "feed"));
             var release = ReleaseFixtures.PublishPackage(feed, packageName, PackageKind.App, null);
-            string? trustedKey = null;
+            string trustedKey = null;
             switch(row)
             {
                 case "a package changed after it was signed":
@@ -283,7 +286,7 @@ public sealed class UpdateCommandTests
 
     private CommandRunner CreateRunner(Core.Ports.IUpdater updater)
     {
-        return new CommandRunner(null!, null!, null!, null!, updater, CreateEnvironment());
+        return new CommandRunner(null, null, null, null, updater, CreateEnvironment());
     }
 
     private UpdateNotice CreateNotice(bool isTerminal = true, bool inCi = false)

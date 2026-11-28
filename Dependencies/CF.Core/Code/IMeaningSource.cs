@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -31,7 +33,7 @@ public interface IMeaningSource
     /// <summary>
     /// Why the build answers do not cover this file for rules that need meaning, or nothing when they do.
     /// </summary>
-    string? FindMissingCoverage(CodeFile file, MeaningAnswers answers)
+    string FindMissingCoverage(CodeFile file, MeaningAnswers answers)
     {
         return null;
     }

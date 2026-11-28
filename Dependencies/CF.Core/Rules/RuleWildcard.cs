@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Core.Rules;
 
 /// <summary>Matches whole values, with ordinal literals, single-character wildcards and runs of any length.</summary>

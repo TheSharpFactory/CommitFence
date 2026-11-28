@@ -33,7 +33,7 @@ internal sealed class UseTarget
     /// <remarks>
     /// These are a namespace, a local, a parameter, a type parameter, a lambda, a local function, an unresolved name.
     /// </remarks>
-    public static UseTarget? From(ISymbol? symbol)
+    public static UseTarget From(ISymbol symbol)
     {
         if(symbol is IAliasSymbol alias)
             symbol = alias.Target;
@@ -50,7 +50,7 @@ internal sealed class UseTarget
         return null;
     }
 
-    private static UseTarget? FromType(INamedTypeSymbol type)
+    private static UseTarget FromType(INamedTypeSymbol type)
     {
         if(type.TypeKind == TypeKind.Error || type.IsAnonymousType)
             return null;
@@ -59,7 +59,7 @@ internal sealed class UseTarget
         return new UseTarget(SymbolText.TypeName(definition), definition);
     }
 
-    private static UseTarget? FromMethod(IMethodSymbol method)
+    private static UseTarget FromMethod(IMethodSymbol method)
     {
         if(method.MethodKind == MethodKind.LocalFunction || method.MethodKind == MethodKind.AnonymousFunction || method.ContainingType == null)
             return null;
@@ -75,7 +75,7 @@ internal sealed class UseTarget
         return FromMember(method);
     }
 
-    private static UseTarget? FromMember(ISymbol member)
+    private static UseTarget FromMember(ISymbol member)
     {
         if(member.ContainingType == null || member.ContainingType.TypeKind == TypeKind.Error || member.ContainingType.IsAnonymousType)
             return null;

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Git;
 using CF.Adapters.Storage;
 using CF.Tests.Review.Support;
@@ -20,12 +22,12 @@ public sealed class LayoutCheckoutUpgradeTests
             var repository = sandbox.CreateRepository("legacy-checkout");
             var data = new FolderOfTest(sandbox.DataFolder);
             var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
-            var folder = RepositoryDataFolder.For(data.RootFolder, location!);
+            var folder = RepositoryDataFolder.For(data.RootFolder, location);
             var copy = Path.Combine(folder, "tree");
             var sourcePath = Path.Combine(copy, "Sample.cs");
             var buildOutput = Path.Combine(copy, "obj", "kept.txt");
             var index = Path.Combine(folder, "index");
-            var environment = new Dictionary<string, string?>
+            var environment = new Dictionary<string, string>
             {
                 ["GIT_INDEX_FILE"] = index,
                 ["GIT_WORK_TREE"] = copy

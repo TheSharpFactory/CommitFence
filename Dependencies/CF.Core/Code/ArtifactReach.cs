@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -13,7 +15,7 @@ public sealed class ArtifactReach
     /// Creates a reach from the artifact's own span, the other spans its properties depend on and its documentation
     /// zone.
     /// </summary>
-    public ArtifactReach(SourceSpan own, IReadOnlyList<SourceSpan> dependsOn, SourceSpan? documentation)
+    public ArtifactReach(SourceSpan own, IReadOnlyList<SourceSpan> dependsOn, SourceSpan documentation)
     {
         Own = own;
         DependsOn = dependsOn;
@@ -41,7 +43,7 @@ public sealed class ArtifactReach
     /// When it has none, an empty span (its last line is before its first) that marks the place directly above the
     /// artifact, so that deleting the whole comment is seen. Nothing when the artifact has no documentation property.
     /// </remarks>
-    public SourceSpan? Documentation { get; }
+    public SourceSpan Documentation { get; }
 
     /// <summary>
     /// A reach that is the artifact's own span and nothing else.

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 using CF.Core.Services;
 
@@ -6,7 +9,7 @@ namespace CF.App.Tests.Support;
 /// <summary>Sample reports for the built-in graph and a larger graph with longer labels.</summary>
 internal static class StructureSamples
 {
-    public static StructureReport Own(StructureJudgment? judgment = null)
+    public static StructureReport Own(StructureJudgment judgment = null)
     {
         var modules = new List<StructureModuleReport>
         {
@@ -24,7 +27,7 @@ internal static class StructureSamples
             """), judgment);
     }
 
-    public static StructureReport Large(StructureJudgment? judgment = null)
+    public static StructureReport Large(StructureJudgment judgment = null)
     {
         var hosts = Names("billing-api admin-portal export-worker migrations");
         var apps = Names("billing-app invoicing-app payments-app customers-app reporting-app notify-app");
@@ -69,7 +72,7 @@ internal static class StructureSamples
             [new StructureBreach("core-rules", "core-review", "SettingsScanner.Scan", "ReadingRules", "Dependencies/CF.Core/Rules/Settings/SettingsScanner.cs", 58)]);
     }
 
-    public static StructureModuleReport Module(string name, string @namespace, string? project = null)
+    public static StructureModuleReport Module(string name, string @namespace, string project = null)
     {
         var parts = new List<StructurePart> { new StructurePart("namespace", @namespace) };
         if(project != null)
@@ -80,7 +83,7 @@ internal static class StructureSamples
 
     public static List<StructureDirection> Parse(string directions)
     {
-        return directions.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(pair => pair.Split('>'))
+        return directions.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Select(pair => pair.Split('>'))
             .Select(pair => new StructureDirection(pair[0], pair[1])).ToList();
     }
 

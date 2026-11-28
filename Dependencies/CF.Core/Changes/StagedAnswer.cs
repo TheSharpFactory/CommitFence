@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedAnswer
 {
-    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize>? sizes = null, IReadOnlyList<UnstagedFile>? unstagedFiles = null)
+    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize> sizes = null, IReadOnlyList<UnstagedFile> unstagedFiles = null)
     {
         Sizes = sizes ?? [];
         UnstagedFiles = unstagedFiles ?? [];
@@ -65,7 +67,7 @@ public sealed class StagedAnswer
     }
 
     /// <summary>The answer when git could say.</summary>
-    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize>? sizes = null, IReadOnlyList<UnstagedFile>? unstagedFiles = null)
+    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize> sizes = null, IReadOnlyList<UnstagedFile> unstagedFiles = null)
     {
         return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty, indexTree, baseTree, sizes, unstagedFiles);
     }

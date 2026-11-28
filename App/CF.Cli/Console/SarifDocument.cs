@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Cli.Console;
@@ -13,7 +14,7 @@ internal sealed record SarifRun(
     IReadOnlyList<SarifInvocation> Invocations,
     IReadOnlyList<SarifResult> Results,
     SarifRunProperties Properties,
-    IReadOnlyList<SarifVersionControl>? VersionControlProvenance);
+    IReadOnlyList<SarifVersionControl> VersionControlProvenance);
 
 /// <summary>The repository and the commit that was reviewed, which a code host needs to place an upload.</summary>
 internal sealed record SarifVersionControl(string RepositoryUri, string RevisionId);
@@ -31,7 +32,7 @@ internal sealed record SarifText(string Text);
 internal sealed record SarifInvocation(
     bool ExecutionSuccessful,
     int ExitCode,
-    IReadOnlyList<SarifNotification>? ToolExecutionNotifications);
+    IReadOnlyList<SarifNotification> ToolExecutionNotifications);
 
 internal sealed record SarifNotification(string Level, SarifText Message);
 
@@ -40,27 +41,27 @@ internal sealed record SarifResult(
     int RuleIndex,
     string Level,
     SarifText Message,
-    IReadOnlyList<SarifLocation>? Locations,
-    IReadOnlyList<SarifSuppression>? Suppressions);
+    IReadOnlyList<SarifLocation> Locations,
+    IReadOnlyList<SarifSuppression> Suppressions);
 
 internal sealed record SarifLocation(SarifPhysicalLocation PhysicalLocation);
 
-internal sealed record SarifPhysicalLocation(SarifArtifactLocation ArtifactLocation, SarifRegion? Region);
+internal sealed record SarifPhysicalLocation(SarifArtifactLocation ArtifactLocation, SarifRegion Region);
 
 internal sealed record SarifArtifactLocation(string Uri, string UriBaseId);
 
 internal sealed record SarifRegion(int StartLine, int? StartColumn);
 
-internal sealed record SarifSuppression(string Kind, string Status, string Justification, SarifLocation? Location);
+internal sealed record SarifSuppression(string Kind, string Status, string Justification, SarifLocation Location);
 
 /// <summary>What a review says that SARIF has no place for, namespaced so no other tool's property is taken.</summary>
 internal sealed record SarifRunProperties(
     [property: JsonPropertyName("commitfence/outcome")] string Outcome,
     [property: JsonPropertyName("commitfence/exitCode")] int ExitCode,
     [property: JsonPropertyName("commitfence/quick")] bool Quick,
-    [property: JsonPropertyName("commitfence/commit")] string? Commit,
-    [property: JsonPropertyName("commitfence/treeReviewed")] string? TreeReviewed,
-    [property: JsonPropertyName("commitfence/baseTreeReviewed")] string? BaseTreeReviewed,
+    [property: JsonPropertyName("commitfence/commit")] string Commit,
+    [property: JsonPropertyName("commitfence/treeReviewed")] string TreeReviewed,
+    [property: JsonPropertyName("commitfence/baseTreeReviewed")] string BaseTreeReviewed,
     [property: JsonPropertyName("commitfence/leavesOutUncommittedWork")] bool LeavesOutUncommittedWork,
     [property: JsonPropertyName("commitfence/summary")] string Summary,
     [property: JsonPropertyName("commitfence/notRun")] IReadOnlyList<string> NotRun,

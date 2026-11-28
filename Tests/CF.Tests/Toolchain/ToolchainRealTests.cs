@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -161,7 +165,7 @@ public sealed class ToolchainRealTests
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
 
             // the control: an ordinary restore of this fixture does reach both feeds, so that no connection below means something
-            var ordinary = runner.Run(new ProcessRequest("dotnet", new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" }, tree, new Dictionary<string, string?>(), null, TimeSpan.FromMinutes(5)));
+            var ordinary = runner.Run(new ProcessRequest("dotnet", new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" }, tree, new Dictionary<string, string>(), null, TimeSpan.FromMinutes(5)));
 
             Assert.NotEqual(0, ordinary.ExitCode);
             Assert.True(configured.Connections > 0, "the configured feed was never asked: " + ordinary.Output);

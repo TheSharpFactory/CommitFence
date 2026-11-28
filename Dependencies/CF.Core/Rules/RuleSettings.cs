@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Rules.Settings;
 using CF.Core.Structure;
 
@@ -22,12 +25,12 @@ public sealed class RuleSettings
     /// <summary>
     /// Creates the settings of a file with no shared files: every rule is the file's own.
     /// </summary>
-    public RuleSettings(string? requires, IReadOnlyList<RuleDefinition> rules, StructureRules structure, Strictness? configuredStrictness = null, string? schema = null)
+    public RuleSettings(string requires, IReadOnlyList<RuleDefinition> rules, StructureRules structure, Strictness configuredStrictness = null, string schema = null)
         : this(requires, RuleLayers.Local(rules), structure, configuredStrictness, schema)
     {
     }
 
-    internal RuleSettings(string? requires, RuleLayers layers, StructureRules structure, Strictness? configuredStrictness, string? schema)
+    internal RuleSettings(string requires, RuleLayers layers, StructureRules structure, Strictness configuredStrictness, string schema)
     {
         Requires = requires;
         _layers = layers;
@@ -45,15 +48,15 @@ public sealed class RuleSettings
     }
 
     /// <summary>The strictness explicitly written in the settings file, if any.</summary>
-    public Strictness? ConfiguredStrictness { get; }
+    public Strictness ConfiguredStrictness { get; }
 
     /// <summary>The address of the JSON schema the file names for editors, as written; nothing when the file has no $schema key.</summary>
-    public string? Schema { get; }
+    public string Schema { get; }
 
     /// <summary>
     /// The lowest version of the product the repository accepts, as written; nothing when not stated.
     /// </summary>
-    public string? Requires { get; }
+    public string Requires { get; }
 
     /// <summary>
     /// The rules in effect, in order: the shared files' rules in the order of <see cref="Extends" />, then the
@@ -108,7 +111,7 @@ public sealed class RuleSettings
     /// <summary>
     /// The rule in effect with this identifier, or nothing.
     /// </summary>
-    public RuleDefinition? FindRule(string id)
+    public RuleDefinition FindRule(string id)
     {
         foreach(var rule in Rules)
         {
@@ -138,7 +141,7 @@ public sealed class RuleSettings
     /// <summary>
     /// The same settings with another strictness written; nothing removes the key.
     /// </summary>
-    public RuleSettings WithStrictness(Strictness? strictness)
+    public RuleSettings WithStrictness(Strictness strictness)
     {
         return new RuleSettings(Requires, _layers, Structure, strictness, Schema);
     }
@@ -152,7 +155,7 @@ public sealed class RuleSettings
     {
         var parts = new List<string>();
         foreach(var entry in entries)
-            parts.Add(entry.IsSwitch ? $"switch{_separator}{entry.Id}{_separator}{entry.SwitchedOn}" : "rule" + _separator + Describe(entry.Rule!));
+            parts.Add(entry.IsSwitch ? $"switch{_separator}{entry.Id}{_separator}{entry.SwitchedOn}" : "rule" + _separator + Describe(entry.Rule));
 
         return string.Join("\n", parts);
     }

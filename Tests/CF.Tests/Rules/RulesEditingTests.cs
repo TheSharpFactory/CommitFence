@@ -1,4 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using CF.Adapters.Storage;
 using CF.Core.Findings;
 using CF.Core.Review;
@@ -157,7 +162,7 @@ public sealed class RulesEditingTests
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             var expected = new RuleSettings(before.Requires, before.Rules.Select(rule => rule.Id == "TEAM011" ? rule.WithSeverity(Severity.Warn) : rule).ToList(), before.Structure);
             Assert.Equal(new SettingsWriter("\n").Write(expected), new SettingsWriter("\n").Write(fixture.Settings()));
-            Assert.Equal("Tidy > ünïcode", fixture.Settings().FindRule("TEAM011")!.Title);
+            Assert.Equal("Tidy > ünïcode", fixture.Settings().FindRule("TEAM011").Title);
 
             // the file keeps its line ends, and nothing was left or touched beside it
             var text = fixture.SettingsText();
@@ -189,8 +194,8 @@ public sealed class RulesEditingTests
             Assert.Equal(ExitCode.Passed, (await disabling).ExitCode);
             Assert.Equal(ExitCode.Passed, (await warning).ExitCode);
             var settings = fixture.Settings();
-            Assert.False(settings.FindRule("TEAM010")!.Enabled);
-            Assert.Equal(Severity.Warn, settings.FindRule("TEAM011")!.Severity);
+            Assert.False(settings.FindRule("TEAM010").Enabled);
+            Assert.Equal(Severity.Warn, settings.FindRule("TEAM011").Severity);
         }
     }
 
@@ -226,8 +231,8 @@ public sealed class RulesEditingTests
 
             // the id with a space is still listed, the new rule sits where it was asked, the copy right after its original
             Assert.Equal(new[] { "odd id", "TEAM020", "TEAM011", "TEAM014" }, fixture.RuleIds());
-            var original = fixture.Settings().FindRule("TEAM011")!;
-            var copy = fixture.Settings().FindRule("TEAM014")!;
+            var original = fixture.Settings().FindRule("TEAM011");
+            var copy = fixture.Settings().FindRule("TEAM014");
             Assert.Equal("Copy of " + original.Title, copy.Title);
             Assert.False(copy.Enabled);
             Assert.Equal(original.ArtifactType, copy.ArtifactType);

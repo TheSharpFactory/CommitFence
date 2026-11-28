@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Cli.Commands;
 using CF.Cli.Console;
@@ -52,7 +55,7 @@ public sealed class SarifReportTests
         var result = Assert.Single(run.Results);
         Assert.Equal("TEAM010", result.RuleId);
         Assert.Equal("error", result.Level);
-        var location = Assert.Single(result.Locations!).PhysicalLocation;
+        var location = Assert.Single(result.Locations).PhysicalLocation;
         Assert.Equal("src/My%20Core.cs", location.ArtifactLocation.Uri);
         Assert.Equal("%SRCROOT%", location.ArtifactLocation.UriBaseId);
         Assert.Equal(ReviewSources.LineOf(after, "if(x > 0)"), location.Region?.StartLine);
@@ -64,13 +67,13 @@ public sealed class SarifReportTests
         Assert.False(properties.Quick);
         Assert.Contains("\"commitfence/quick\"", report.Output, StringComparison.Ordinal);
         Assert.Equal(FakeGit.IdOf("new"), properties.Commit);
-        var provenance = Assert.Single(run.VersionControlProvenance!);
+        var provenance = Assert.Single(run.VersionControlProvenance);
         Assert.Equal("https://example.invalid/origin", provenance.RepositoryUri);
         Assert.Equal(FakeGit.IdOf("new"), provenance.RevisionId);
         var hookInput = $"refs/heads/main {FakeGit.IdOf("new")} refs/heads/main {FakeGit.IdOf("old")}\n";
         var pushed = harness.RunWithInput(["review", "--hook", "pre-push", "origin", "https://example.invalid/origin", "--format", "sarif"], hookInput);
         var pushedRun = ReadLog(pushed.Output).Runs[0];
-        Assert.Equal(FakeGit.IdOf("new"), pushedRun.VersionControlProvenance![0].RevisionId);
+        Assert.Equal(FakeGit.IdOf("new"), pushedRun.VersionControlProvenance[0].RevisionId);
         var invocation = Assert.Single(run.Invocations);
         Assert.True(invocation.ExecutionSuccessful);
         Assert.Equal(1, invocation.ExitCode);
@@ -93,9 +96,9 @@ public sealed class SarifReportTests
         Assert.Equal(2, results.Count);
         var warning = Assert.Single(results, item => item.Suppressions == null);
         Assert.Equal("warning", warning.Level);
-        Assert.Equal(ReviewSources.LineOf(after, "if(x < 0)"), warning.Locations![0].PhysicalLocation.Region?.StartLine);
+        Assert.Equal(ReviewSources.LineOf(after, "if(x < 0)"), warning.Locations[0].PhysicalLocation.Region?.StartLine);
         var setAside = Assert.Single(results, item => item.Suppressions != null);
-        var suppression = Assert.Single(setAside.Suppressions!);
+        var suppression = Assert.Single(setAside.Suppressions);
         // Only the set-aside result carries the key: the warning has no suppressions key at all, not even null.
         Assert.Equal(1, report.Output.Split("\"suppressions\"").Length - 1);
         Assert.Equal("inSource", suppression.Kind);
@@ -121,7 +124,7 @@ public sealed class SarifReportTests
         Assert.False(invocation.ExecutionSuccessful);
         Assert.Contains("\"executionSuccessful\"", report.Output, StringComparison.Ordinal);
         Assert.Equal(2, invocation.ExitCode);
-        var notification = Assert.Single(invocation.ToolExecutionNotifications!);
+        var notification = Assert.Single(invocation.ToolExecutionNotifications);
         Assert.StartsWith("src/Missing.cs:", notification.Message.Text, StringComparison.Ordinal);
         var properties = run.Properties;
         Assert.Equal("incomplete", properties.Outcome);
@@ -149,7 +152,7 @@ public sealed class SarifReportTests
         Assert.False(invocation.ExecutionSuccessful);
         Assert.Contains("\"executionSuccessful\"", report.Output, StringComparison.Ordinal);
         Assert.Equal(1, invocation.ExitCode);
-        var notification = Assert.Single(invocation.ToolExecutionNotifications!);
+        var notification = Assert.Single(invocation.ToolExecutionNotifications);
         Assert.StartsWith("src/Missing.cs:", notification.Message.Text, StringComparison.Ordinal);
         Assert.Equal("error", notification.Level);
         AssertNoPathOfThisMachine(harness, report.Output);
@@ -183,7 +186,7 @@ public sealed class SarifReportTests
     [InlineData("C:/work/repo/src/A.cs", null)]
     [InlineData("\\\\server\\share\\A.cs", null)]
     [InlineData("src/../../A.cs", null)]
-    public void ALocationIsTheRepositoryRelativePathAsGitGivesItAndNeverAnotherFile(string file, string? expected)
+    public void ALocationIsTheRepositoryRelativePathAsGitGivesItAndNeverAnotherFile(string file, string expected)
     {
         Assert.Equal(expected, SarifPaths.RelativeUri(file));
     }
@@ -200,7 +203,7 @@ public sealed class SarifReportTests
         var report = output.ToString();
         var item = Assert.Single(ReadLog(report).Runs[0].Results);
         Assert.DoesNotContain("\"locations\"", report, StringComparison.Ordinal);
-        var suppression = Assert.Single(item.Suppressions!);
+        var suppression = Assert.Single(item.Suppressions);
         Assert.Equal("accepted", suppression.Status);
         Assert.Equal("generated code", suppression.Justification);
         Assert.DoesNotContain("\"location\"", report, StringComparison.Ordinal);

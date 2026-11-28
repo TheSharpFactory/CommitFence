@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 
 namespace CF.Core.Structure;
@@ -70,7 +73,7 @@ public sealed class StructureJudge
         return from != null && _rules.IsPlacementOpen(from, use.UsedNamespace, use.UsedAssembly);
     }
 
-    private StructureViolation? JudgeUse(string language, MeaningUse use)
+    private StructureViolation JudgeUse(string language, MeaningUse use)
     {
         var from = _rules.FindModule(use.MemberNamespace, use.MemberAssembly, use.File);
         var to = _rules.FindModule(use.UsedNamespace, use.UsedAssembly, use.UsedFile);

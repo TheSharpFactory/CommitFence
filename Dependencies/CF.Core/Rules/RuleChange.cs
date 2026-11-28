@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Rules;
 
 /// <summary>
@@ -11,14 +13,14 @@ public sealed class RuleChange
     /// require list.
     /// </summary>
     public RuleChange(
-        string? title,
-        string? artifactType,
-        IReadOnlyList<ConditionDraft>? where,
-        IReadOnlyList<ConditionDraft>? require,
+        string title,
+        string artifactType,
+        IReadOnlyList<ConditionDraft> where,
+        IReadOnlyList<ConditionDraft> require,
         bool? forbid,
-        IReadOnlyList<string>? paths,
-        string? message,
-        string? why)
+        IReadOnlyList<string> paths,
+        string message,
+        string why)
     {
         Title = title;
         ArtifactType = artifactType;
@@ -33,22 +35,22 @@ public sealed class RuleChange
     /// <summary>
     /// The new title, or nothing.
     /// </summary>
-    public string? Title { get; }
+    public string Title { get; }
 
     /// <summary>
     /// The new artifact type, or nothing.
     /// </summary>
-    public string? ArtifactType { get; }
+    public string ArtifactType { get; }
 
     /// <summary>
     /// The new where conditions, replacing the old ones, or nothing.
     /// </summary>
-    public IReadOnlyList<ConditionDraft>? Where { get; }
+    public IReadOnlyList<ConditionDraft> Where { get; }
 
     /// <summary>
     /// The new require conditions, replacing the old ones, or nothing.
     /// </summary>
-    public IReadOnlyList<ConditionDraft>? Require { get; }
+    public IReadOnlyList<ConditionDraft> Require { get; }
 
     /// <summary>
     /// True to forbid, false to require, nothing to keep what the rule does.
@@ -58,15 +60,15 @@ public sealed class RuleChange
     /// <summary>
     /// The new paths, replacing the old ones, or nothing.
     /// </summary>
-    public IReadOnlyList<string>? Paths { get; }
+    public IReadOnlyList<string> Paths { get; }
 
     /// <summary>
     /// The new message, an empty text to remove it, or nothing.
     /// </summary>
-    public string? Message { get; }
+    public string Message { get; }
 
     /// <summary>
     /// The new reason, an empty text to remove it, or nothing.
     /// </summary>
-    public string? Why { get; }
+    public string Why { get; }
 }

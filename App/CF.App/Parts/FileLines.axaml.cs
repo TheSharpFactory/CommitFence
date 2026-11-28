@@ -10,7 +10,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed partial class FileLines : UserControl
 {
-    public static readonly StyledProperty<IEnumerable?> ItemsSourceProperty = AvaloniaProperty.Register<FileLines, IEnumerable?>(nameof(ItemsSource));
+    public static readonly StyledProperty<IEnumerable> ItemsSourceProperty = AvaloniaProperty.Register<FileLines, IEnumerable>(nameof(ItemsSource));
 
     public static readonly StyledProperty<double> NumberWidthProperty = AvaloniaProperty.Register<FileLines, double>(nameof(NumberWidth), 52);
 
@@ -37,7 +37,7 @@ internal sealed partial class FileLines : UserControl
     /// <summary>
     /// The lines, as <see cref="FileLineViewModel"/>.
     /// </summary>
-    public IEnumerable? ItemsSource
+    public IEnumerable ItemsSource
     {
         get
         {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -12,8 +13,8 @@ namespace CF.App.Architecture;
 /// <summary>A historical use with its identifiers and source path in code type.</summary>
 internal sealed class BreachText : TextBlock
 {
-    public static readonly StyledProperty<StructureBreach?> BreachProperty =
-        AvaloniaProperty.Register<BreachText, StructureBreach?>(nameof(Breach));
+    public static readonly StyledProperty<StructureBreach> BreachProperty =
+        AvaloniaProperty.Register<BreachText, StructureBreach>(nameof(Breach));
 
     static BreachText()
     {
@@ -25,7 +26,7 @@ internal sealed class BreachText : TextBlock
         TextWrapping = TextWrapping.Wrap;
     }
 
-    public StructureBreach? Breach
+    public StructureBreach Breach
     {
         get { return GetValue(BreachProperty); }
         set { SetValue(BreachProperty, value); }
@@ -60,7 +61,7 @@ internal sealed class BreachText : TextBlock
         Inlines.Add(new Run(", line " + breach.Line.ToString(CultureInfo.CurrentCulture) + "."));
     }
 
-    public static Run Code(string text, ControlTheme? theme)
+    public static Run Code(string text, ControlTheme theme)
     {
         var run = new Run(text);
         if(theme == null)

@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Ports;
 
 /// <summary>The state read from the private checkout and its index.</summary>

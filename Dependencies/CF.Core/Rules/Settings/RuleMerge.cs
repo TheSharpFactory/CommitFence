@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Core.Rules.Settings;
 
 /// <summary>
@@ -18,7 +21,7 @@ internal static class RuleMerge
         {
             var index = rules.FindIndex(rule => rule.Id == entry.Id);
             if(!entry.IsSwitch)
-                Place(rules, index, entry.Rule!);
+                Place(rules, index, entry.Rule);
             else if(index >= 0)
                 rules[index] = rules[index].WithEnabled(entry.SwitchedOn);
             else if(sharedFilesAreRead)

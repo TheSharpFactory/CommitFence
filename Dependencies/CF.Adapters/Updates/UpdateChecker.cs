@@ -1,5 +1,9 @@
+using System;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Updates;
 
 namespace CF.Adapters.Updates;
@@ -24,9 +28,9 @@ internal sealed class UpdateChecker
     private readonly HttpClient _http;
     private readonly Uri _feed;
     private readonly Version _currentVersion;
-    private readonly string? _packageName;
+    private readonly string _packageName;
 
-    public UpdateChecker(HttpClient http, Uri feed, Version currentVersion, string? packageName)
+    public UpdateChecker(HttpClient http, Uri feed, Version currentVersion, string packageName)
     {
         _http = http;
         _feed = feed;
@@ -49,7 +53,7 @@ internal sealed class UpdateChecker
     /// executable), or
     /// null when there is none.
     /// </summary>
-    public static string? GetPackageName(string runtimeIdentifier, PackageKind kind)
+    public static string GetPackageName(string runtimeIdentifier, PackageKind kind)
     {
         switch(runtimeIdentifier)
         {
@@ -69,7 +73,7 @@ internal sealed class UpdateChecker
     /// <summary>
     /// Reads "v1.2.0.3" or "1.2.0.3" as a four-part version ("1.2" is 1.2.0.0).
     /// </summary>
-    public static bool TryParseVersion(string? text, out Version version)
+    public static bool TryParseVersion(string text, out Version version)
     {
         version = new Version(0, 0, 0, 0);
         if(string.IsNullOrWhiteSpace(text))
@@ -131,7 +135,7 @@ internal sealed class UpdateChecker
     /// <summary>
     /// Reads GitHub's release JSON: tag_name, html_url, body and the downloads (assets).
     /// </summary>
-    public static UpdateCheckResult ReadRelease(string json, Version currentVersion, string? packageName)
+    public static UpdateCheckResult ReadRelease(string json, Version currentVersion, string packageName)
     {
         try
         {
@@ -149,11 +153,11 @@ internal sealed class UpdateChecker
         }
     }
 
-    private static ReleaseInfo ReadAssets(GitHubReleaseDto answer, Version version, string? packageName)
+    private static ReleaseInfo ReadAssets(GitHubReleaseDto answer, Version version, string packageName)
     {
-        Uri? packageUri = null;
-        Uri? checksumsUri = null;
-        Uri? signatureUri = null;
+        Uri packageUri = null;
+        Uri checksumsUri = null;
+        Uri signatureUri = null;
         if(answer.Assets != null)
         {
             foreach(var asset in answer.Assets)
@@ -185,7 +189,7 @@ internal sealed class UpdateChecker
     /// <summary>
     /// An https address (http only for a local test server), or null.
     /// </summary>
-    private static Uri? GetUri(string? text)
+    private static Uri GetUri(string text)
     {
         if(text == null || !Uri.TryCreate(text, UriKind.Absolute, out var uri))
             return null;

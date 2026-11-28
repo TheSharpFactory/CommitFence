@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -10,7 +12,7 @@ namespace CF.Languages.CSharp.Reader;
 /// </summary>
 internal static class DeclarationFacts
 {
-    public static string KindOfType(SyntaxNode? type)
+    public static string KindOfType(SyntaxNode type)
     {
         switch(type?.Kind())
         {
@@ -32,7 +34,7 @@ internal static class DeclarationFacts
     /// The type a member is declared in. A member of an extension block (<c>extension(string value) { ... }</c>)
     /// belongs to the static class around the block, not to the block.
     /// </summary>
-    public static TypeDeclarationSyntax? ContainingType(SyntaxNode node)
+    public static TypeDeclarationSyntax ContainingType(SyntaxNode node)
     {
         var parent = node.Parent;
         while(parent != null && parent.IsKind(SyntaxKind.ExtensionBlockDeclaration))

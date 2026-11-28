@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.IO;
 using CF.App.Architecture;
 using CF.App.Dashboard;
 using CF.App.Doctor;
@@ -95,7 +97,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     /// <summary>
     /// The screen in view when it is one of the five that answer F5, or null for Rules and Review.
     /// </summary>
-    public IScreenModel? CurrentModel
+    public IScreenModel CurrentModel
     {
         get
         {
@@ -220,7 +222,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(RepositorySpokenName));
     }
 
-    private void OnReviewChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnReviewChanged(object sender, PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(ReviewViewModel.IsBusy) && Review.IsBusy)
             RefreshFolder();

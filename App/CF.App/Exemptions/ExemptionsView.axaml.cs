@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -16,7 +19,7 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed partial class ExemptionsView : UserControl
 {
-    private ExemptionsViewModel? _model;
+    private ExemptionsViewModel _model;
 
     public ExemptionsView()
     {
@@ -33,7 +36,7 @@ internal sealed partial class ExemptionsView : UserControl
     /// <summary>
     /// The scroll viewer of the list of rows: the first one under it (the ones in its rows come after).
     /// </summary>
-    private ScrollViewer? Scroller
+    private ScrollViewer Scroller
     {
         get
         {
@@ -56,7 +59,7 @@ internal sealed partial class ExemptionsView : UserControl
         search?.SelectAll();
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
             _model.OpenLineRequested -= OnOpenLineRequested;
@@ -77,7 +80,7 @@ internal sealed partial class ExemptionsView : UserControl
             _model.IsOnePane = !twoPanes;
     }
 
-    private void OnRowsScrolled(object? sender, ScrollChangedEventArgs e)
+    private void OnRowsScrolled(object sender, ScrollChangedEventArgs e)
     {
         if(ReferenceEquals(e.Source, Scroller))
             KeepPanelInView();
@@ -99,7 +102,7 @@ internal sealed partial class ExemptionsView : UserControl
     /// <summary>
     /// The wheel over the panel scrolls the page, as it would if the panel were a part of it.
     /// </summary>
-    private void OnPanelWheel(object? sender, PointerWheelEventArgs e)
+    private void OnPanelWheel(object sender, PointerWheelEventArgs e)
     {
         if(Scroller == null)
             return;
@@ -112,7 +115,7 @@ internal sealed partial class ExemptionsView : UserControl
     /// <summary>
     /// A file's line or an exemption: Right opens it and Left folds it (Enter and Space press the button).
     /// </summary>
-    private void OnRowKeyDown(object? sender, KeyEventArgs e)
+    private void OnRowKeyDown(object sender, KeyEventArgs e)
     {
         if(e.Source is not Button button || (e.Key != Key.Right && e.Key != Key.Left))
             return;
@@ -128,7 +131,7 @@ internal sealed partial class ExemptionsView : UserControl
         e.Handled = true;
     }
 
-    private void OnRowActionClicked(object? sender, RoutedEventArgs e)
+    private void OnRowActionClicked(object sender, RoutedEventArgs e)
     {
         if(sender is not Button { IsFocused: true, DataContext: ExemptionRowAction { IsQuiet: true } action } button)
             return;
@@ -150,7 +153,7 @@ internal sealed partial class ExemptionsView : UserControl
     /// <summary>
     /// Esc ends a text in the search first; then a chosen rule or the view of those with no reason.
     /// </summary>
-    private void OnEscape(object? sender, KeyEventArgs e)
+    private void OnEscape(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Escape || _model == null)
             return;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
@@ -21,7 +22,7 @@ internal static class PropertyType
     public static string HasInit { get; } = "hasInit";
 
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {

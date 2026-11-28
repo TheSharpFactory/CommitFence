@@ -1,4 +1,7 @@
+using System;
 using System.Diagnostics;
+using System.IO;
+using System.Threading;
 
 namespace CF.Adapters.Storage;
 
@@ -8,7 +11,7 @@ namespace CF.Adapters.Storage;
 /// </summary>
 internal static class HeldFile
 {
-    public static FileStream? TryHold(string path, TimeSpan waitLimit, TimeSpan retryInterval)
+    public static FileStream TryHold(string path, TimeSpan waitLimit, TimeSpan retryInterval)
     {
         // a stopwatch, not the time of day: the wait must not grow when the machine's clock is set back
         var waited = Stopwatch.StartNew();
@@ -25,7 +28,7 @@ internal static class HeldFile
         }
     }
 
-    private static FileStream? TryOpen(string path)
+    private static FileStream TryOpen(string path)
     {
         try
         {

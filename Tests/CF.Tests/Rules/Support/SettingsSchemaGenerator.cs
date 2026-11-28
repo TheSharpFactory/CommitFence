@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -274,7 +277,7 @@ internal static class SettingsSchemaGenerator
         };
     }
 
-    private static JsonObject TextCondition(IReadOnlyList<string>? allowed, string description = "A text to be equal to, a list of texts (one of them), or a comparison.")
+    private static JsonObject TextCondition(IReadOnlyList<string> allowed, string description = "A text to be equal to, a list of texts (one of them), or a comparison.")
     {
         return new JsonObject
         {
@@ -345,7 +348,7 @@ internal static class SettingsSchemaGenerator
         return new JsonObject { ["type"] = "integer", ["minimum"] = _smallestInteger, ["maximum"] = _largestInteger };
     }
 
-    private static JsonObject Text(IReadOnlyList<string>? allowed)
+    private static JsonObject Text(IReadOnlyList<string> allowed)
     {
         var value = new JsonObject { ["type"] = "string" };
         if(allowed != null)
@@ -444,7 +447,7 @@ internal static class SettingsSchemaGenerator
         return new JsonObject { ["type"] = "string", ["description"] = description, ["pattern"] = pattern };
     }
 
-    private static JsonObject Reference(string definition, string? description = null)
+    private static JsonObject Reference(string definition, string description = null)
     {
         var reference = new JsonObject();
         if(description != null)

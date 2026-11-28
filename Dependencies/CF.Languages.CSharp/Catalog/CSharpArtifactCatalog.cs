@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
 
@@ -11,7 +13,7 @@ internal sealed class CSharpArtifactCatalog : IArtifactCatalog
 {
     public CSharpArtifactCatalog()
     {
-        var types = new List<ArtifactType?>
+        var types = new List<ArtifactType>
         {
             IfStatementType.Create(),
             MethodType.Create(),
@@ -35,7 +37,7 @@ internal sealed class CSharpArtifactCatalog : IArtifactCatalog
 
     public IReadOnlyList<ArtifactType> ArtifactTypes { get; }
 
-    public ArtifactType? FindArtifactType(string name)
+    public ArtifactType FindArtifactType(string name)
     {
         return ArtifactTypes.FirstOrDefault(artifactType => artifactType.Name == name);
     }

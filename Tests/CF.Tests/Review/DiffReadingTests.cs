@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
@@ -105,7 +108,7 @@ public sealed class DiffReadingTests
     /// <summary>
     /// Builds the repository of the scenario and returns the findings the change reaches: the rule, the file and the line.
     /// </summary>
-    private static List<(string RuleId, string? File, int? Line)> Arrange(ReviewHarness harness, string scenario)
+    private static List<(string RuleId, string File, int? Line)> Arrange(ReviewHarness harness, string scenario)
     {
         switch(scenario)
         {
@@ -113,7 +116,7 @@ public sealed class DiffReadingTests
                 return ArrangeHeader(harness);
             case "DocumentationIsDeleted":
                 AddChange(harness, ReviewSources.Documented, ReviewSources.Class("Doc", _documentedMethod), ReviewSources.Class("Doc", _undocumentedMethod));
-                return new List<(string, string?, int?)> { ("DOC1", "src/Doc.cs", ReviewSources.LineOf(ReviewSources.Class("Doc", _undocumentedMethod), "public int Documented")) };
+                return new List<(string, string, int?)> { ("DOC1", "src/Doc.cs", ReviewSources.LineOf(ReviewSources.Class("Doc", _undocumentedMethod), "public int Documented")) };
             case "MethodBodyChangesBesideAnUntouchedSibling":
                 return ArrangeBody(harness);
             default:
@@ -121,7 +124,7 @@ public sealed class DiffReadingTests
         }
     }
 
-    private static List<(string RuleId, string? File, int? Line)> ArrangeHeader(ReviewHarness harness)
+    private static List<(string RuleId, string File, int? Line)> ArrangeHeader(ReviewHarness harness)
     {
         const string protectedMethod = """
             /// <summary>
@@ -145,19 +148,19 @@ public sealed class DiffReadingTests
         harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
         AddChange(harness, string.Join(",", ReviewSources.Team011Written, ReviewSources.Team011), before, after);
 
-        return new List<(string, string?, int?)> { ("TEAM011", "src/Doc.cs", line), ("TEAM011S", "src/Doc.cs", line) };
+        return new List<(string, string, int?)> { ("TEAM011", "src/Doc.cs", line), ("TEAM011S", "src/Doc.cs", line) };
     }
 
-    private static List<(string RuleId, string? File, int? Line)> ArrangeBody(ReviewHarness harness)
+    private static List<(string RuleId, string File, int? Line)> ArrangeBody(ReviewHarness harness)
     {
         var before = ReviewSources.Class("Wide", MethodReturning("First", 1), MethodReturning("Second", 2));
         var after = ReviewSources.Class("Wide", MethodReturning("First", 11), MethodReturning("Second", 2));
         AddChange(harness, ReviewSources.Documented, before, after);
 
-        return new List<(string, string?, int?)> { ("DOC1", "src/Doc.cs", ReviewSources.LineOf(after, "public int First")) };
+        return new List<(string, string, int?)> { ("DOC1", "src/Doc.cs", ReviewSources.LineOf(after, "public int First")) };
     }
 
-    private static List<(string RuleId, string? File, int? Line)> ArrangeInsertion(ReviewHarness harness)
+    private static List<(string RuleId, string File, int? Line)> ArrangeInsertion(ReviewHarness harness)
     {
         const string inserted = """
             /// <summary>
@@ -172,7 +175,7 @@ public sealed class DiffReadingTests
         var after = ReviewSources.Class("Wide", inserted, MethodReturning("First", 1), MethodReturning("Second", 2));
         AddChange(harness, ReviewSources.Documented, before, after);
 
-        return new List<(string, string?, int?)>();
+        return new List<(string, string, int?)>();
     }
 
     private static string MethodReturning(string name, int value)

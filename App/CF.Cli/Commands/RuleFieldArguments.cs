@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Rules;
 
@@ -9,25 +10,25 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class RuleFieldArguments
 {
-    public string? Language { get; set; }
+    public string Language { get; set; }
 
-    public string? ArtifactType { get; set; }
+    public string ArtifactType { get; set; }
 
     public Severity? Severity { get; set; }
 
-    public string? Title { get; set; }
+    public string Title { get; set; }
 
-    public List<ConditionDraft>? Where { get; set; }
+    public List<ConditionDraft> Where { get; set; }
 
-    public List<ConditionDraft>? Require { get; set; }
+    public List<ConditionDraft> Require { get; set; }
 
     public bool Forbid { get; set; }
 
-    public List<string>? Paths { get; set; }
+    public List<string> Paths { get; set; }
 
-    public string? Message { get; set; }
+    public string Message { get; set; }
 
-    public string? Why { get; set; }
+    public string Why { get; set; }
 
     public bool NoWhere { get; set; }
 

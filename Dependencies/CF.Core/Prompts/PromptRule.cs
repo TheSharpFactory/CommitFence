@@ -12,7 +12,7 @@ public sealed class PromptRule
     /// <summary>
     /// Creates what is known of a rule.
     /// </summary>
-    public PromptRule(string title, string? sentence)
+    public PromptRule(string title, string sentence)
     {
         Title = title;
         Sentence = sentence;
@@ -26,7 +26,7 @@ public sealed class PromptRule
     /// <summary>
     /// The rule as one sentence, or nothing when the rule has none.
     /// </summary>
-    public string? Sentence { get; }
+    public string Sentence { get; }
 
     /// <summary>
     /// A team rule: its title and its sentence.

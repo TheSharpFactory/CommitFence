@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -25,7 +26,7 @@ internal sealed partial class TryLabel : UserControl
 
     public static readonly StyledProperty<bool> IsZeroProperty = AvaloniaProperty.Register<TryLabel, bool>(nameof(IsZero));
 
-    private DispatcherTimer? _appearing;
+    private DispatcherTimer _appearing;
 
     public TryLabel()
     {
@@ -131,7 +132,7 @@ internal sealed partial class TryLabel : UserControl
         timer.Start();
     }
 
-    private void OnLabelPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
+    private void OnLabelPropertyChanged(object sender, AvaloniaPropertyChangedEventArgs change)
     {
         if(change.Property == KindProperty || change.Property == WordProperty || change.Property == ReasonProperty || change.Property == InCodeProperty || change.Property == IsZeroProperty)
             Refresh();

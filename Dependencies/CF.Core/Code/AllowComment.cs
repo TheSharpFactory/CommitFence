@@ -1,3 +1,4 @@
+using System;
 using System.Buffers;
 
 namespace CF.Core.Code;
@@ -12,7 +13,7 @@ public static class AllowComment
     public const string Marker = "commitfence:allow";
 
     /// <summary>Reads the rule and reason from comment text without its language delimiters.</summary>
-    public static SourceExemption? Read(string text, int line, int column, bool commentOnlyLine)
+    public static SourceExemption Read(string text, int line, int column, bool commentOnlyLine)
     {
         var content = text.AsSpan().Trim();
         if(!content.StartsWith(Marker, StringComparison.Ordinal) || content.Length <= Marker.Length || !char.IsWhiteSpace(content[Marker.Length]))

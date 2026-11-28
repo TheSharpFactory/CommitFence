@@ -5,7 +5,7 @@ namespace CF.App.Architecture;
 
 internal static class ArchitectureVisuals
 {
-    public static TextBlock Text(string text, string theme, string? brush = null)
+    public static TextBlock Text(string text, string theme, string brush = null)
     {
         var block = new TextBlock { Text = text, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         block.Bind(StyledElement.ThemeProperty, block.GetResourceObservable(theme));

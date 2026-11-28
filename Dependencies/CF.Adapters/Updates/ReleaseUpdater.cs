@@ -1,5 +1,9 @@
+using System;
 using System.Diagnostics;
+using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Ports;
 using CF.Core.Updates;
 
@@ -47,7 +51,7 @@ public sealed class ReleaseUpdater : IUpdater
     }
 
     /// <inheritdoc />
-    public string? FindProblem(ReleaseInfo release)
+    public string FindProblem(ReleaseInfo release)
     {
         if(_location.Problem != null)
             return _location.Problem;
@@ -56,7 +60,7 @@ public sealed class ReleaseUpdater : IUpdater
     }
 
     /// <inheritdoc />
-    public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         var installer = new UpdateInstaller(_http, release, _location, CurrentVersion, progress, cancellation) { TrustedKey = _trustedKey };
         return installer.RunAsync();
@@ -72,7 +76,7 @@ public sealed class ReleaseUpdater : IUpdater
     }
 
     /// <inheritdoc />
-    public ProcessStartInfo CreateStartInfo(string? argument)
+    public ProcessStartInfo CreateStartInfo(string argument)
     {
         return _location.CreateStartInfo(argument);
     }

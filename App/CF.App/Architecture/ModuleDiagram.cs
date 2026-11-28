@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Collections;
@@ -24,8 +27,8 @@ internal sealed class ModuleDiagram : UserControl
     private readonly Canvas _numbers = new Canvas { Width = _stripWidth };
     private readonly ScrollViewer _scroll;
     private readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>(StringComparer.Ordinal);
-    private ArchitectureViewModel? _model;
-    private DiagramLayout? _layout;
+    private ArchitectureViewModel _model;
+    private DiagramLayout _layout;
 
     public ModuleDiagram()
     {
@@ -48,9 +51,9 @@ internal sealed class ModuleDiagram : UserControl
         };
     }
 
-    public event Action<bool>? WidthNeeded;
+    public event Action<bool> WidthNeeded;
 
-    public void Show(ArchitectureViewModel? model)
+    public void Show(ArchitectureViewModel model)
     {
         _model = model;
         if(IsVisible)
@@ -140,7 +143,7 @@ internal sealed class ModuleDiagram : UserControl
         _canvas.Children.Add(button);
     }
 
-    private void OnModuleKey(object? sender, KeyEventArgs e)
+    private void OnModuleKey(object sender, KeyEventArgs e)
     {
         var horizontal = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0;
         var vertical = e.Key == Key.Up ? -1 : e.Key == Key.Down ? 1 : 0;

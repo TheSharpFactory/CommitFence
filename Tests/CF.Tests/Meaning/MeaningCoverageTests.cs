@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Code;
 using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Reader;
@@ -92,7 +94,7 @@ public sealed class MeaningCoverageTests
 
         var compiled = Switches(artifacts);
         Assert.Equal(5, compiled.Count);
-        Assert.Equal(2, compiled[0].FindProperty("sections")!.Value.Number);
+        Assert.Equal(2, compiled[0].FindProperty("sections").Value.Number);
         Assert.Equal("string", Text(compiled[0], "governingKind"));
         Assert.Equal("integer", Text(compiled[1], "governingKind"));
         Assert.Equal("enum", Text(compiled[2], "governingKind"));
@@ -138,7 +140,7 @@ public sealed class MeaningCoverageTests
         return switches;
     }
 
-    private static string? Text(Artifact artifact, string property)
+    private static string Text(Artifact artifact, string property)
     {
         return artifact.FindProperty(property)?.Value.Text;
     }

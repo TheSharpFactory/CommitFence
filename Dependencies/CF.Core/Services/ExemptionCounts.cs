@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace CF.Core.Services;
 
@@ -119,7 +122,7 @@ public sealed class ExemptionCounts
     /// <summary>
     /// The deepest folder that holds more than half of the exemptions, as a path with forward slashes; null when no folder does.
     /// </summary>
-    public static string? DeepestMajorityFolder(IReadOnlyList<ExemptionEntry> exemptions)
+    public static string DeepestMajorityFolder(IReadOnlyList<ExemptionEntry> exemptions)
     {
         var holding = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach(var entry in exemptions)

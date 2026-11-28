@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -64,7 +67,7 @@ internal sealed class FakeBuildFixture : IDisposable
         var logFolder = Path.Combine(Data, "toolchain-logs", _runs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Directory.CreateDirectory(logFolder);
 
-        return language.Toolchain!.Run(new ToolchainRequest("tree-after", Tree, logFolder, files, false));
+        return language.Toolchain.Run(new ToolchainRequest("tree-after", Tree, logFolder, files, false));
     }
 
     /// <summary>

@@ -1,3 +1,7 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -27,7 +31,7 @@ public sealed class SettingsScreenTests
 {
     private const string _notes = "Intro.\n\n### The app\n\n- **Rules** one.\n- Two.\n\n### Fixes\n\n- One `code`.\n\n### Downloads\n\n| a | b |";
 
-    private Task? _running;
+    private Task _running;
 
     [AvaloniaFact]
     public async Task MovingThroughPresetsDoesNotWriteUntilTheChoiceIsActivated()
@@ -46,10 +50,10 @@ public sealed class SettingsScreenTests
         Assert.Equal("Files ending in .cs: 502 in invoicing. A full review builds them with the repository's .NET SDK.", Assert.Single(model.LanguageCards).Detail);
         Assert.Equal("Each language comes as a plug-in. This version has one.", model.LanguagesNote);
 
-        var segments = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice")!;
-        Assert.True(segments.ContainerFromIndex(1)!.Focus(NavigationMethod.Tab));
+        var segments = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice");
+        Assert.True(segments.ContainerFromIndex(1).Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.ArrowRight);
-        Assert.True(host.HasFocusWithin(segments.ContainerFromIndex(2)!));
+        Assert.True(host.HasFocusWithin(segments.ContainerFromIndex(2)));
         Assert.Empty(shell.SettingsService.Saved);
         Assert.Equal("Standard", model.SelectedChoice?.Label);
 
@@ -73,7 +77,7 @@ public sealed class SettingsScreenTests
         host.Press(PhysicalKey.Enter);
         await model.ChoiceSettledAsync();
         Assert.Equal("Quiet", model.SelectedChoice?.Label);
-        Assert.True(host.HasFocusWithin(segments.ContainerFromIndex(1)!));
+        Assert.True(host.HasFocusWithin(segments.ContainerFromIndex(1)));
         Assert.Equal("The file could not be written.", model.WriteFailure);
     }
 
@@ -120,7 +124,7 @@ public sealed class SettingsScreenTests
         await ChoosePreset(model, StrictnessPreset.Custom);
         host.Pump();
         shell.SettingsService.SaveFailure = new RuleChangeException("Could not write commitfence.json: the file is read-only.");
-        var trigger = host.Find<EffectPickerButton>(button => AutomationProperties.GetName(button) == "warning effect")!;
+        var trigger = host.Find<EffectPickerButton>(button => AutomationProperties.GetName(button) == "warning effect");
         Assert.True(trigger.Focus(NavigationMethod.Tab));
         host.Press(PhysicalKey.Enter);
         Assert.False(host.HasFocusWithin(trigger));
@@ -133,15 +137,15 @@ public sealed class SettingsScreenTests
         Assert.Equal("Could not write commitfence.json: the file is read-only.", model.WriteFailure);
         Assert.Equal("Your change was not kept: warning still warns.", model.FailureDetail);
         Assert.True(host.HasFocusWithin(trigger));
-        var live = host.Find<Border>(border => border.Name == "StrictnessAnnouncement")!;
+        var live = host.Find<Border>(border => border.Name == "StrictnessAnnouncement");
         Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(live));
         Assert.Contains("Could not write commitfence.json", AutomationProperties.GetName(live), StringComparison.Ordinal);
 
         var editor = new EffectPicker { DataContext = model.EffectEditors[1], Width = 124, VerticalAlignment = VerticalAlignment.Bottom };
         using var shortHost = new ViewHost(new Panel { Children = { editor } }, 320, 200);
-        Assert.True(shortHost.Find<EffectPickerButton>(_ => true)!.Focus(NavigationMethod.Tab));
+        Assert.True(shortHost.Find<EffectPickerButton>(_ => true).Focus(NavigationMethod.Tab));
         shortHost.Press(PhysicalKey.Space);
-        var picker = shortHost.Find<Border>(border => border.Name == "PickerSurface" && border.IsEffectivelyVisible)!;
+        var picker = shortHost.Find<Border>(border => border.Name == "PickerSurface" && border.IsEffectivelyVisible);
         var top = picker.TranslatePoint(default, shortHost.Window);
         var anchor = editor.TranslatePoint(default, shortHost.Window);
         Assert.NotNull(top);
@@ -162,19 +166,19 @@ public sealed class SettingsScreenTests
         await ChoosePreset(model, StrictnessPreset.Custom);
         host.Pump();
 
-        var choice = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice")!;
+        var choice = host.Find<SegmentedList>(list => list.Name == "StrictnessChoice");
         var selection = Assert.IsType<ISelectionProvider>(ControlAutomationPeer.CreatePeerForElement(choice), exactMatch: false);
         Assert.False(selection.CanSelectMultiple);
         Assert.Equal("Your own", Assert.Single(selection.GetSelection()).GetName());
-        var chosen = choice.ContainerFromIndex(3)!;
-        var chosenOrigin = chosen.TranslatePoint(default, choice)!.Value;
+        var chosen = choice.ContainerFromIndex(3);
+        var chosenOrigin = chosen.TranslatePoint(default, choice).Value;
         Assert.InRange(chosenOrigin.X + chosen.Bounds.Width, 0, choice.Bounds.Width);
 
         shell.SettingsService.SaveFailure = new RuleChangeException("The file is read-only.");
         model.EffectEditors[1].Choose(Severity.Block);
         await model.ChoiceSettledAsync();
         host.Pump();
-        var retry = host.Find<Button>(button => AutomationProperties.GetName(button) == "Try again" && button.IsEffectivelyVisible)!;
+        var retry = host.Find<Button>(button => AutomationProperties.GetName(button) == "Try again" && button.IsEffectivelyVisible);
 
         shell.SettingsService.SaveFailure = new RuleChangeException("Another program is writing the file.");
         Assert.True(retry.Focus(NavigationMethod.Tab));
@@ -183,13 +187,13 @@ public sealed class SettingsScreenTests
         Assert.Equal("Another program is writing the file.", model.WriteFailure);
 
         shell.SettingsService.SaveFailure = null;
-        shell.SettingsService.Custom = shell.SettingsService.Custom! with { Suggestion = null };
+        shell.SettingsService.Custom = shell.SettingsService.Custom with { Suggestion = null };
         host.Press(PhysicalKey.Enter);
         await model.ChoiceSettledAsync();
         Assert.False(model.HasWriteFailure);
-        Assert.Equal(Severity.Block, shell.SettingsService.Custom!.Warning);
+        Assert.Equal(Severity.Block, shell.SettingsService.Custom.Warning);
         Assert.Null(shell.SettingsService.Custom.Suggestion);
-        var live = host.Find<Border>(border => border.Name == "StrictnessAnnouncement")!;
+        var live = host.Find<Border>(border => border.Name == "StrictnessAnnouncement");
         Assert.Equal("warning blocks a push. Saved at once.", AutomationProperties.GetName(live));
     }
 
@@ -301,12 +305,12 @@ public sealed class SettingsScreenTests
         shell.Updater.Result = FakeUpdater.Available("9.0.0.0", _notes);
         await shell.Model.Updates.CheckAsync(false);
         Assert.Equal(string.Empty, status.Meta);
-        host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible)!.Command!.Execute(null);
+        host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible).Command.Execute(null);
         await WaitUntil(host, () => shell.Model.Settings.Notes.Lines.Count > 0 && host.Find(InSettings("UpdateNowButton")) != null);
         Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
         Assert.True(shell.Model.Settings.ShowsNotes);
         Assert.True(shell.Model.Updates.IsNoticeVisible);
-        Assert.True(host.HasFocusWithin(host.Find(InSettings("UpdateNowButton"))!));
+        Assert.True(host.HasFocusWithin(host.Find(InSettings("UpdateNowButton"))));
 
         // Ctrl+U is "Update now" while it shows
         shell.Model.Updates.StartAndExit = _ => false;
@@ -366,7 +370,7 @@ public sealed class SettingsScreenTests
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 760, Height = 1000 });
         shell.Model.CurrentScreen = Screen.Settings;
         await WaitUntil(host, () => shell.Model.Settings.LanguageCards.Count > 0);
-        var view = host.Find<SettingsView>(_ => true)!;
+        var view = host.Find<SettingsView>(_ => true);
         var repository = view.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "RepositoryColumn");
         var app = view.GetVisualDescendants().OfType<Grid>().Single(grid => grid.Name == "AppColumn");
         var columns = view.GetVisualDescendants().OfType<Grid>().Single(grid => grid.Name == "Columns");
@@ -524,7 +528,7 @@ public sealed class SettingsScreenTests
         }
 
         var report = kind == UpdateStatusKind.Replacing ? new UpdateProgress { Stage = UpdateStage.Replacing } : new UpdateProgress { Stage = UpdateStage.Downloading, Percent = kind == UpdateStatusKind.SizeNotKnown ? -1 : 64 };
-        updater.LastProgress!.Report(report);
+        updater.LastProgress.Report(report);
         Dispatcher.UIThread.RunJobs();
     }
 

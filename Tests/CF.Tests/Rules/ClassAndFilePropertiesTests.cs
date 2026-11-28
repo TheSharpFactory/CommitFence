@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Code;
@@ -114,7 +116,7 @@ public sealed class ClassAndFilePropertiesTests
     private static Artifact ReadSingle(string artifactType, string path, string source)
     {
         var artifacts = new CSharpCodeReader().Read(new CodeFile(path, "csharp", source));
-        var match = (Artifact?)null;
+        var match = (Artifact)null;
         for(var i = 0; i < artifacts.Count; i++)
         {
             if(string.Equals(artifacts[i].Type, artifactType, StringComparison.Ordinal))

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Findings;
 using CF.Core.Ports;
 
@@ -76,7 +79,7 @@ public sealed class ReviewResult
     public string RemoteAddress { get; init; } = string.Empty;
 
     /// <summary>The repository of the reviewed trees, when the review used git.</summary>
-    public RepositoryLocation? Repository { get; internal init; }
+    public RepositoryLocation Repository { get; internal init; }
 
     internal IReadOnlyDictionary<Finding, IReadOnlyList<string>> FindingTrees { get; init; } = new Dictionary<Finding, IReadOnlyList<string>>();
 
@@ -87,7 +90,7 @@ public sealed class ReviewResult
     }
 
     /// <summary>The tree a finding was produced from, when the review reported it in just one tree.</summary>
-    public string? TreeOf(Finding finding)
+    public string TreeOf(Finding finding)
     {
         var trees = TreesOf(finding);
         return trees.Count == 1 ? trees[0] : null;
@@ -95,18 +98,18 @@ public sealed class ReviewResult
 
     internal IReadOnlyDictionary<Finding, ReviewedRule> ReviewedRules { get; set; } = new Dictionary<Finding, ReviewedRule>();
 
-    internal IReadOnlyDictionary<Finding, string?> ReportedTrees { get; init; } = new Dictionary<Finding, string?>();
+    internal IReadOnlyDictionary<Finding, string> ReportedTrees { get; init; } = new Dictionary<Finding, string>();
 
-    internal IReadOnlyDictionary<(string? Tree, string Path), string> ReviewedSources { get; init; } = new Dictionary<(string? Tree, string Path), string>();
+    internal IReadOnlyDictionary<(string Tree, string Path), string> ReviewedSources { get; init; } = new Dictionary<(string Tree, string Path), string>();
 
     /// <summary>Gets the definition used for this finding, when one was available.</summary>
-    public ReviewedRule? RuleOf(Finding finding)
+    public ReviewedRule RuleOf(Finding finding)
     {
         return ReviewedRules.GetValueOrDefault(finding);
     }
 
     /// <summary>Gets the source from the tree that supplied this finding.</summary>
-    public string? SourceOf(Finding finding)
+    public string SourceOf(Finding finding)
     {
         if(finding.File == null)
             return null;
@@ -120,7 +123,7 @@ public sealed class ReviewResult
     public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = [];
 
     /// <summary>The completed judgment of layer directions, when the review judged them.</summary>
-    public StructureJudgment? StructureJudgment { get; internal init; }
+    public StructureJudgment StructureJudgment { get; internal init; }
 
     /// <summary>
     /// What was covered.
@@ -150,7 +153,7 @@ public sealed class ReviewResult
     /// The summary without <see cref="SharedRuleNotes" />, for a report that has already said them; nothing when the result
     /// was not made by a review run, and then the summary is the whole account.
     /// </summary>
-    public string? SummaryAfterSharedNotes { get; init; }
+    public string SummaryAfterSharedNotes { get; init; }
 
     /// <summary>
     /// How long the review took.

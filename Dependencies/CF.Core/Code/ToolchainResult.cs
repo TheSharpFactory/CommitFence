@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 
 namespace CF.Core.Code;

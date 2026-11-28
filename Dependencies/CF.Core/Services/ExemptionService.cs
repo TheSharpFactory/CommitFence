@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Code;
 using CF.Core.Ports;
 
@@ -51,7 +56,7 @@ public sealed class ExemptionService : IExemptionService
         return owned.AsParallel()
             .AsOrdered()
             .WithCancellation(cancellationToken)
-            .SelectMany(file => ReadFile(repository, tree, file.Path, file.Language!, withLines))
+            .SelectMany(file => ReadFile(repository, tree, file.Path, file.Language, withLines))
             .OrderBy(entry => entry.File, StringComparer.Ordinal)
             .ThenBy(entry => entry.Line)
             .ToList();
@@ -78,7 +83,7 @@ public sealed class ExemptionService : IExemptionService
         return exemptions.Select(exemption => Entry(path, text, starts, exemption)).ToList();
     }
 
-    private static ExemptionEntry Entry(string path, string text, IReadOnlyList<int>? starts, SourceExemption exemption)
+    private static ExemptionEntry Entry(string path, string text, IReadOnlyList<int> starts, SourceExemption exemption)
     {
         var lines = starts == null
             ? new List<FileLine>()

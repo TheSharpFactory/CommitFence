@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security;
 using CF.Core.Ports;
 using CF.Core.Setup;
@@ -158,7 +162,7 @@ public sealed class SetupService : ISetupService
     /// <inheritdoc />
     public SetupReport StartSettings(string folder)
     {
-        string? repositoryFolder = null;
+        string repositoryFolder = null;
         try
         {
             var repository = _git.FindRepository(folder);

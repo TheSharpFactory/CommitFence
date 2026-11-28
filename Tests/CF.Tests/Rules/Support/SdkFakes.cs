@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Ports;
 using CF.Tests.Toolchain.Support;
 
@@ -10,9 +14,9 @@ internal sealed class SdkFolderRunner : IProcessRunner
 {
     public const string Version = "11.0.100";
 
-    private readonly string? _sdkRoot;
+    private readonly string _sdkRoot;
 
-    public SdkFolderRunner(string? sdkRoot)
+    public SdkFolderRunner(string sdkRoot)
     {
         _sdkRoot = sdkRoot;
     }

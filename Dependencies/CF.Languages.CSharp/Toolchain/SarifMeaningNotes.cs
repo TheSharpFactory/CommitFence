@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
@@ -25,7 +28,7 @@ internal sealed class SarifMeaningNotes
     /// <summary>
     /// Whether this rule identifier is one of the analyzer's: such a result is never a finding.
     /// </summary>
-    public static bool IsMeaningRule(string? ruleId)
+    public static bool IsMeaningRule(string ruleId)
     {
         return ruleId == _factRuleId || ruleId == _closingRuleId;
     }

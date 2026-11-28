@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Findings;
 using CF.Languages.CSharp.Meaning;
 
@@ -12,7 +14,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class UnitOutcome
 {
-    public UnitOutcome(bool succeeded, CoverageStatus status, string reason, IReadOnlyList<Finding> findings, UnitFacts? facts)
+    public UnitOutcome(bool succeeded, CoverageStatus status, string reason, IReadOnlyList<Finding> findings, UnitFacts facts)
     {
         Succeeded = succeeded;
         Status = status;
@@ -29,7 +31,7 @@ internal sealed class UnitOutcome
 
     public IReadOnlyList<Finding> Findings { get; }
 
-    public UnitFacts? Facts { get; }
+    public UnitFacts Facts { get; }
 
     /// <summary>
     /// The same outcome with more findings, which come first.
@@ -47,7 +49,7 @@ internal sealed class UnitOutcome
         return new UnitOutcome(Succeeded, Status, reason, Findings, Facts);
     }
 
-    public static UnitOutcome Fine(IReadOnlyList<Finding> findings, UnitFacts? facts)
+    public static UnitOutcome Fine(IReadOnlyList<Finding> findings, UnitFacts facts)
     {
         return new UnitOutcome(true, CoverageStatus.Reviewed, string.Empty, findings, facts);
     }

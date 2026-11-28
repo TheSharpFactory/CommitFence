@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -16,15 +19,15 @@ internal sealed partial class ScreenFrame : UserControl
 {
     public static readonly StyledProperty<string> TitleProperty = AvaloniaProperty.Register<ScreenFrame, string>(nameof(Title), string.Empty);
 
-    public static readonly StyledProperty<string?> MetaProperty = AvaloniaProperty.Register<ScreenFrame, string?>(nameof(Meta));
+    public static readonly StyledProperty<string> MetaProperty = AvaloniaProperty.Register<ScreenFrame, string>(nameof(Meta));
 
-    public static readonly StyledProperty<object?> ActionsProperty = AvaloniaProperty.Register<ScreenFrame, object?>(nameof(Actions));
+    public static readonly StyledProperty<object> ActionsProperty = AvaloniaProperty.Register<ScreenFrame, object>(nameof(Actions));
 
-    public static readonly StyledProperty<object?> MainProperty = AvaloniaProperty.Register<ScreenFrame, object?>(nameof(Main));
+    public static readonly StyledProperty<object> MainProperty = AvaloniaProperty.Register<ScreenFrame, object>(nameof(Main));
 
-    public static readonly StyledProperty<object?> PanelProperty = AvaloniaProperty.Register<ScreenFrame, object?>(nameof(Panel));
+    public static readonly StyledProperty<object> PanelProperty = AvaloniaProperty.Register<ScreenFrame, object>(nameof(Panel));
 
-    public static readonly StyledProperty<object?> EmptyProperty = AvaloniaProperty.Register<ScreenFrame, object?>(nameof(Empty));
+    public static readonly StyledProperty<object> EmptyProperty = AvaloniaProperty.Register<ScreenFrame, object>(nameof(Empty));
 
     private readonly Border _surface = new Border { Classes = { "panelsurface" } };
     private readonly ContentPresenter _panelContent = new ContentPresenter();
@@ -68,7 +71,7 @@ internal sealed partial class ScreenFrame : UserControl
     /// <summary>
     /// One line of what the screen shows, in the head.
     /// </summary>
-    public string? Meta
+    public string Meta
     {
         get
         {
@@ -83,7 +86,7 @@ internal sealed partial class ScreenFrame : UserControl
     /// <summary>
     /// The screen's actions, at the right end of the head.
     /// </summary>
-    public object? Actions
+    public object Actions
     {
         get
         {
@@ -98,7 +101,7 @@ internal sealed partial class ScreenFrame : UserControl
     /// <summary>
     /// The main column of the sheet.
     /// </summary>
-    public object? Main
+    public object Main
     {
         get
         {
@@ -114,7 +117,7 @@ internal sealed partial class ScreenFrame : UserControl
     /// The panel: beside the main column from 1304 wide, in one pane where the main column holds a <see cref="PanelPlace"/> (or at
     /// its end). None for a screen that has no panel.
     /// </summary>
-    public object? Panel
+    public object Panel
     {
         get
         {
@@ -130,7 +133,7 @@ internal sealed partial class ScreenFrame : UserControl
     /// The block of a screen with nothing to show (an <see cref="EmptyBlock"/>): while it is set it takes the room of the sheet, and
     /// the sheet and the panel are not shown. The head stays.
     /// </summary>
-    public object? Empty
+    public object Empty
     {
         get
         {
@@ -223,7 +226,7 @@ internal sealed partial class ScreenFrame : UserControl
         (FindPlace() ?? EndPlace).Child = _surface;
     }
 
-    private PanelPlace? FindPlace()
+    private PanelPlace FindPlace()
     {
         if(Main is not ILogical main)
             return null;
@@ -253,7 +256,7 @@ internal sealed partial class ScreenFrame : UserControl
     /// <summary>
     /// The wheel over the panel scrolls the sheet, as it would if the panel were a part of it.
     /// </summary>
-    private void OnPanelWheel(object? sender, PointerWheelEventArgs e)
+    private void OnPanelWheel(object sender, PointerWheelEventArgs e)
     {
         var furthest = Math.Max(0, Sheet.Extent.Height - Sheet.Viewport.Height);
         Sheet.Offset = new Vector(Sheet.Offset.X, Math.Clamp(Sheet.Offset.Y - (e.Delta.Y * PageLayout.WheelStep), 0, furthest));

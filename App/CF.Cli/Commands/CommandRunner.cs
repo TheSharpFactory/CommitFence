@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Ports;
 using CF.Core.Review;
@@ -30,14 +33,14 @@ internal sealed class CommandRunner
     private readonly IReviewService _reviewService;
     private readonly ISetupService _setupService;
     private readonly IUpdater _updater;
-    private readonly IDoctorService? _doctor;
-    private readonly ISettingsService? _settings;
-    private readonly IStructureService? _structure;
-    private readonly IClock? _clock;
-    private readonly IExemptionService? _exemptions;
-    private readonly IStatsService? _stats;
-    private readonly IFixService? _fixes;
-    private readonly IFolderService? _folders;
+    private readonly IDoctorService _doctor;
+    private readonly ISettingsService _settings;
+    private readonly IStructureService _structure;
+    private readonly IClock _clock;
+    private readonly IExemptionService _exemptions;
+    private readonly IStatsService _stats;
+    private readonly IFixService _fixes;
+    private readonly IFolderService _folders;
     private readonly CommandEnvironment _environment;
     private readonly string _programPath;
     private readonly string _currentFolder;
@@ -45,7 +48,7 @@ internal sealed class CommandRunner
     private readonly TextWriter _error;
     private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
 
-    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, IClock? clock = null, IExemptionService? exemptions = null, IStatsService? stats = null, IFixService? fixes = null, IFolderService? folders = null)
+    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService doctor = null, ISettingsService settings = null, IStructureService structure = null, IClock clock = null, IExemptionService exemptions = null, IStatsService stats = null, IFixService fixes = null, IFolderService folders = null)
     {
         _productInfo = productInfo;
         _ruleService = ruleService;
@@ -95,9 +98,9 @@ internal sealed class CommandRunner
             ["catalog"] = RunCatalog,
             ["rules"] = args => new RulesRunner(_ruleService, _environment, DefaultSettingsPath).Run(args),
             ["settings"] = args => new SettingsCommand(_settings ?? throw new InvalidOperationException("Settings is not configured."), SettingsEnvironment()).Run(args),
-            ["structure"] = args => new StructureCommand(_structure ?? throw new InvalidOperationException("Structure is not configured."), _clock!, SettingsEnvironment()).Run(args),
+            ["structure"] = args => new StructureCommand(_structure ?? throw new InvalidOperationException("Structure is not configured."), _clock, SettingsEnvironment()).Run(args),
             ["exemptions"] = args => new ExemptionsCommand(_exemptions ?? throw new InvalidOperationException("Exemptions is not configured."), _environment).Run(args),
-            ["fix"] = args => new FixCommand(_reviewService, _fixes!, _environment).Run(args),
+            ["fix"] = args => new FixCommand(_reviewService, _fixes, _environment).Run(args),
             [ReviewCommandName] = RunReview
         };
     }
@@ -109,7 +112,7 @@ internal sealed class CommandRunner
 
     private CommandEnvironment SettingsEnvironment()
     {
-        return _environment with { CurrentFolder = Path.GetDirectoryName(DefaultSettingsPath())! };
+        return _environment with { CurrentFolder = Path.GetDirectoryName(DefaultSettingsPath()) };
     }
 
     /// <summary>

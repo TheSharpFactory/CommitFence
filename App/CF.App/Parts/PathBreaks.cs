@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Data.Converters;
 
 namespace CF.App.Parts;

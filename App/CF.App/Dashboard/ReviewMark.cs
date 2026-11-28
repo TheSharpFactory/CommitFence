@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -88,4 +89,4 @@ internal sealed class ReviewMark : Control
 }
 
 /// <summary>The fill and the contrasting sign of one chart mark.</summary>
-internal sealed record ReviewMarkInk(IBrush Fill, IBrush? Sign);
+internal sealed record ReviewMarkInk(IBrush Fill, IBrush Sign);

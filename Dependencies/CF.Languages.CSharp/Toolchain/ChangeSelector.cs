@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -148,7 +152,7 @@ internal static class ChangeSelector
     /// </summary>
     private static ChangedFile AsDeletedAtItsOldPlace(ChangedFile renamed)
     {
-        return new ChangedFile(renamed.PreviousPath!, renamed.Language, ChangeStatus.Deleted, new List<LineRange>());
+        return new ChangedFile(renamed.PreviousPath, renamed.Language, ChangeStatus.Deleted, new List<LineRange>());
     }
 
     private static void AddProjectFile(UnitGraph graph, ChangedFile file, string fullPath, Dictionary<string, ProjectUnit> seeds)

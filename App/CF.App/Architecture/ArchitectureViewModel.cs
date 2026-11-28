@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Avalonia.Threading;
 using CF.App.Rules;
 using CF.App.Shell;
@@ -20,9 +24,9 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     private readonly Func<StructureJudgment, bool> _holdsReview;
     private readonly Action<StructureJudgment> _openReview;
     private readonly DispatcherTimer _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-    private StructureChange? _created;
-    private StructureChange? _removed;
-    private string? _removedName;
+    private StructureChange _created;
+    private StructureChange _removed;
+    private string _removedName;
 
     public ArchitectureViewModel(IStructureService service, IClock clock, OpenedFolder folder, ISettingsChangeSource changes,
         Func<StructureJudgment, bool> holdsReview, Action<StructureJudgment> openReview)
@@ -37,12 +41,12 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         _undoTimer.Tick += (_, _) => ClearUndo();
     }
 
-    public event Action? Changed;
-    public event Action<string>? OpenFileRequested;
+    public event Action Changed;
+    public event Action<string> OpenFileRequested;
 
     public StructureReport Report { get; private set; } = new StructureReport([], new StructureDirectionLists(null, null), [], null);
     public ModuleLayers Layers { get; private set; } = new ModuleLayers(new StructureReport([], new StructureDirectionLists(null, null), [], null));
-    public StructureModuleReport? Selected { get; private set; }
+    public StructureModuleReport Selected { get; private set; }
     public string SelectedName
     {
         get { return Selected?.Name ?? string.Empty; }
@@ -63,12 +67,12 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         get { return Selected != null; }
     }
-    public string? Banner { get; private set; }
+    public string Banner { get; private set; }
     public bool HasBanner
     {
         get { return Banner != null; }
     }
-    public string? Notice { get; private set; }
+    public string Notice { get; private set; }
     public bool HasNotice
     {
         get { return Notice != null; }
@@ -87,7 +91,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         get { return _removed != null; }
     }
-    public string? UndoText
+    public string UndoText
     {
         get { return _removedName == null ? null : $"'{_removedName}' removed."; }
     }
@@ -116,11 +120,11 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         get { return ListsAreAbsent ? [] : Report.AllowedDirections; }
     }
     public IReadOnlyList<StructureBreach> ActiveBreaches { get; private set; } = [];
-    public StructureBreach? DrawnBreach
+    public StructureBreach DrawnBreach
     {
         get { return ActiveBreaches.Count == 0 ? null : ActiveBreaches[0]; }
     }
-    public StructureBreach? SelectedBreach
+    public StructureBreach SelectedBreach
     {
         get { return ActiveBreaches.FirstOrDefault(breach => breach.FromModule == SelectedName); }
     }
@@ -144,7 +148,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         }
     }
 
-    public string? MoreBreaches
+    public string MoreBreaches
     {
         get
         {
@@ -178,7 +182,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         Publish();
     }
 
-    public string? DirectionRefusal(string from, string to)
+    public string DirectionRefusal(string from, string to)
     {
         if(from == to)
             return "A module may always use itself.";
@@ -337,11 +341,11 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         ClearUndo();
     }
 
-    private void Restore(StructureChange change, string? select)
+    private void Restore(StructureChange change, string select)
     {
         try
         {
-            _service.Undo(Path.GetDirectoryName(_folder.SettingsPath)!, change);
+            _service.Undo(Path.GetDirectoryName(_folder.SettingsPath), change);
             Reload(select);
         }
         catch(Exception exception) when(exception is RuleChangeException or SettingsException)
@@ -350,14 +354,14 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         }
     }
 
-    private StructureChange? Apply(Func<string, StructureChange> edit, string? select = null, bool whileRenaming = false)
+    private StructureChange Apply(Func<string, StructureChange> edit, string select = null, bool whileRenaming = false)
     {
         if(!IsWritable || (EditingName && !whileRenaming))
             return null;
 
         try
         {
-            var change = edit(Path.GetDirectoryName(_folder.SettingsPath)!);
+            var change = edit(Path.GetDirectoryName(_folder.SettingsPath));
             ClearUndo();
             Notice = change.Message.Contains("Every other use", StringComparison.Ordinal) ? change.Message : null;
             Reload(select);
@@ -389,12 +393,12 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         Reload();
     }
 
-    private void Reload(string? select = null)
+    private void Reload(string select = null)
     {
         var current = select ?? Selected?.Name;
         try
         {
-            Report = _service.Show(Path.GetDirectoryName(_folder.SettingsPath)!);
+            Report = _service.Show(Path.GetDirectoryName(_folder.SettingsPath));
             Layers = new ModuleLayers(Report with { AllowedDirections = Directions });
             ActiveBreaches = Report.ActiveBreaches;
             if(EditingName && FindModule(current) == null)
@@ -422,7 +426,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         Publish();
     }
 
-    private StructureModuleReport? FindModule(string? name)
+    private StructureModuleReport FindModule(string name)
     {
         return Report.Modules.FirstOrDefault(module => module.Name == name);
     }

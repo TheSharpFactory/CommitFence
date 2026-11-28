@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Core.Setup;
 
 /// <summary>The readiness verdict, its evidence, and when the diagnosis ran.</summary>

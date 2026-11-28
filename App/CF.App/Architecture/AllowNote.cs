@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -15,8 +16,8 @@ internal sealed class AllowNote : TextBlock
 {
     private const string _wordJoiner = "⁠";
 
-    public static readonly StyledProperty<StructureBreach?> BreachProperty =
-        AvaloniaProperty.Register<AllowNote, StructureBreach?>(nameof(Breach));
+    public static readonly StyledProperty<StructureBreach> BreachProperty =
+        AvaloniaProperty.Register<AllowNote, StructureBreach>(nameof(Breach));
 
     static AllowNote()
     {
@@ -30,7 +31,7 @@ internal sealed class AllowNote : TextBlock
         Bind(ForegroundProperty, this.GetResourceObservable("ink-2"));
     }
 
-    public StructureBreach? Breach
+    public StructureBreach Breach
     {
         get { return GetValue(BreachProperty); }
         set { SetValue(BreachProperty, value); }
@@ -61,7 +62,7 @@ internal sealed class AllowNote : TextBlock
         Inlines.Add(new Run(" to commitfence.json."));
     }
 
-    private static Run ModuleName(string module, ControlTheme? theme)
+    private static Run ModuleName(string module, ControlTheme theme)
     {
         var run = BreachText.Code(module.Replace("-", "-" + _wordJoiner, StringComparison.Ordinal), theme);
         run.Bind(TextElement.ForegroundProperty, run.GetResourceObservable("ink"));

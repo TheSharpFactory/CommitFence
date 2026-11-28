@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;

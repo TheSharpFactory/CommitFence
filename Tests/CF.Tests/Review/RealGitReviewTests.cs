@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Git;
 using CF.Core.Changes;
 using CF.Core.Ports;
@@ -50,7 +54,7 @@ public sealed class RealGitReviewTests
             var remoteBefore = repository.RemoteRefs();
             var stateBefore = repository.CaptureDeveloperState();
 
-            var push = sandbox.RunGitWith(repository.Folder, new Dictionary<string, string?> { ["GIT_INDEX_FILE"] = Path.Combine(sandbox.Root, "no-such-index") }, "push", "origin", "main", "clean-topic");
+            var push = sandbox.RunGitWith(repository.Folder, new Dictionary<string, string> { ["GIT_INDEX_FILE"] = Path.Combine(sandbox.Root, "no-such-index") }, "push", "origin", "main", "clean-topic");
 
             var text = push.Output + push.Error;
             Assert.NotEqual(0, push.ExitCode);
@@ -88,7 +92,7 @@ public sealed class RealGitReviewTests
         var after = repository.Commit("change without hunks");
         var arguments = new List<string> { "review", "--hook", "pre-push", "origin", repository.Remote };
         var input = $"refs/heads/main {after} refs/heads/main {before}\n";
-        var review = sandbox.Execute(new ProcessRequest(GitSandbox.ProgramPath, arguments, repository.Folder, new Dictionary<string, string?>(), input, TimeSpan.FromMinutes(10)));
+        var review = sandbox.Execute(new ProcessRequest(GitSandbox.ProgramPath, arguments, repository.Folder, new Dictionary<string, string>(), input, TimeSpan.FromMinutes(10)));
 
         Assert.True(review.ExitCode == 1, $"Expected {expectedRule} to block {changedPath}, but the review exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
         Assert.Contains(changedPath + "(1,", review.Output, StringComparison.Ordinal);
@@ -202,25 +206,25 @@ public sealed class RealGitReviewTests
         var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder)));
 
         var fork = finder.Find(repository.Folder);
-        Assert.Equal("fork", fork.Scope!.RemoteName);
+        Assert.Equal("fork", fork.Scope.RemoteName);
         var forkRef = Assert.Single(fork.Scope.PushedRefs.Refs);
         Assert.Equal("refs/heads/main", forkRef.RemoteRef);
         Assert.Equal(published, forkRef.RemoteObject);
 
         repository.Git("config", "--unset", "branch.main.pushRemote");
-        Assert.Equal("backup", finder.Find(repository.Folder).Scope!.RemoteName);
+        Assert.Equal("backup", finder.Find(repository.Folder).Scope.RemoteName);
 
         repository.Git("config", "--unset", "remote.pushDefault");
         repository.Git("config", "push.default", "upstream");
         var upstream = finder.Find(repository.Folder);
-        Assert.Equal("origin", upstream.Scope!.RemoteName);
+        Assert.Equal("origin", upstream.Scope.RemoteName);
         Assert.Equal("refs/heads/integration", Assert.Single(upstream.Scope.PushedRefs.Refs).RemoteRef);
 
         repository.Git("config", "--unset", "push.default");
         repository.Git("branch", "topic", published);
         repository.Git("config", "branch.topic.pushRemote", "fork");
         var topic = finder.Find(repository.Folder, "refs/heads/topic");
-        Assert.Equal("fork", topic.Scope!.RemoteName);
+        Assert.Equal("fork", topic.Scope.RemoteName);
         var topicRef = Assert.Single(topic.Scope.PushedRefs.Refs);
         Assert.Equal("refs/heads/topic", topicRef.LocalRef);
         Assert.Equal(published, topicRef.LocalObject);
@@ -235,7 +239,7 @@ public sealed class RealGitReviewTests
     [InlineData("current", true, "published")]
     [InlineData("upstream", true, "tip")]
     [InlineData("tracking", true, "tip")]
-    public void PushScopeFollowsPushDefaultForABranchThatFollowsAnotherName(string? pushDefault, bool pushes, string remoteObjectIs)
+    public void PushScopeFollowsPushDefaultForABranchThatFollowsAnotherName(string pushDefault, bool pushes, string remoteObjectIs)
     {
         using var sandbox = new GitSandbox();
         var repository = sandbox.CreateRepository("push-default");
@@ -260,7 +264,7 @@ public sealed class RealGitReviewTests
             return;
         }
 
-        var pushed = Assert.Single(answer.Scope!.PushedRefs.Refs);
+        var pushed = Assert.Single(answer.Scope.PushedRefs.Refs);
         Assert.Equal(pushDefault is "current" ? "refs/heads/main" : "refs/heads/integration", pushed.RemoteRef);
         Assert.Equal(remoteObjectIs == "tip" ? tip : published, pushed.RemoteObject);
     }
@@ -316,13 +320,13 @@ public sealed class RealGitReviewTests
             var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
             var store = new GitSnapshotStore(sandbox.Runner, data);
 
-            var folder = store.MoveTo(location!, tree);
+            var folder = store.MoveTo(location, tree);
 
             Assert.Equal("committed a\n", File.ReadAllText(Path.Combine(folder, "a.txt")));
             File.WriteAllText(Path.Combine(folder, "a.txt"), "edited and longer than it was\n");
             File.Delete(Path.Combine(folder, "b.txt"));
 
-            var again = store.MoveTo(location!, tree);
+            var again = store.MoveTo(location, tree);
 
             Assert.Equal(folder, again);
             Assert.Equal("committed a\n", File.ReadAllText(Path.Combine(again, "a.txt")));

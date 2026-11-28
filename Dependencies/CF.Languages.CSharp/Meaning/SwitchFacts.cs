@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CF.Core.Code;
 using CF.Languages.CSharp.Toolchain;
@@ -30,7 +32,7 @@ internal sealed class SwitchFacts
     }
 
     /// <summary>Gets the switch index for this set of build answers, if it has one.</summary>
-    public static SwitchFacts? For(MeaningAnswers answers)
+    public static SwitchFacts For(MeaningAnswers answers)
     {
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }

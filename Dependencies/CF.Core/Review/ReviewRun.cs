@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -35,10 +38,10 @@ internal sealed class ReviewRun
 
     public bool RanBuild { get; set; }
 
-    public string? Tree { get; set; }
+    public string Tree { get; set; }
 
-    private readonly Dictionary<(string? Tree, string Path), string> _sources = new();
-    private readonly Dictionary<Finding, string?> _reportedTrees = new();
+    private readonly Dictionary<(string Tree, string Path), string> _sources = new();
+    private readonly Dictionary<Finding, string> _reportedTrees = new();
     private readonly Dictionary<Finding, ReviewedRule> _rules = new();
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
     private readonly Dictionary<JudgedKey, int> _findingPositions = new Dictionary<JudgedKey, int>();
@@ -50,13 +53,13 @@ internal sealed class ReviewRun
     /// <summary>
     /// What makes two findings of one tree the same finding.
     /// </summary>
-    private readonly record struct FindingKey(string RuleId, string? File, int? Line, int? Column, string Message);
+    private readonly record struct FindingKey(string RuleId, string File, int? Line, int? Column, string Message);
 
     /// <summary>
     /// What makes two findings the same finding across trees: the same place and message, the same quoted source line
     /// and the same definition of the rule.
     /// </summary>
-    private readonly record struct JudgedKey(FindingKey Place, string? QuotedLine, string Definition);
+    private readonly record struct JudgedKey(FindingKey Place, string QuotedLine, string Definition);
 
     /// <summary>
     /// What makes two coverage entries the same entry.
@@ -97,7 +100,7 @@ internal sealed class ReviewRun
         _missedStructure = true;
     }
 
-    public StructureJudgment? StructureJudgedAt(DateTimeOffset endedAt, string? folder)
+    public StructureJudgment StructureJudgedAt(DateTimeOffset endedAt, string folder)
     {
         if(!_judgedStructure || _missedStructure)
             return null;
@@ -107,8 +110,8 @@ internal sealed class ReviewRun
         return new StructureJudgment(endedAt, folder, breaches);
     }
 
-    public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>>? readSource = null,
-        IReadOnlyList<RuleDefinition>? activeRules = null, Func<IReadOnlyList<FileRule>>? readFileRules = null)
+    public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>> readSource = null,
+        IReadOnlyList<RuleDefinition> activeRules = null, Func<IReadOnlyList<FileRule>> readFileRules = null)
     {
         var kept = new List<Finding>();
         var coveredDiagnostics = new HashSet<DiagnosticPlace>();
@@ -126,7 +129,7 @@ internal sealed class ReviewRun
                 coveredDiagnostics.Add(new DiagnosticPlace(finding.CoveredRuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.CoveredMessage ?? string.Empty));
         }
 
-        IReadOnlyList<FileRule>? fileRules = null;
+        IReadOnlyList<FileRule> fileRules = null;
         foreach(var finding in kept)
         {
             if(IsCoveredDiagnostic(finding, coveredDiagnostics))
@@ -178,7 +181,7 @@ internal sealed class ReviewRun
         return column.HasValue ? Math.Max(column.Value, 1) : 0;
     }
 
-    private Finding? AddUnderStrictness(Finding finding, Strictness strictness, ReviewedRule? rule)
+    private Finding AddUnderStrictness(Finding finding, Strictness strictness, ReviewedRule rule)
     {
         var effect = StrictnessEffect(finding, strictness);
         if(effect == null)
@@ -231,7 +234,7 @@ internal sealed class ReviewRun
     /// <summary>
     /// The text of the line the finding points at, in the tree under review; nothing when that source was not read.
     /// </summary>
-    private string? QuotedLine(Finding finding)
+    private string QuotedLine(Finding finding)
     {
         if(finding.File == null || finding.Line is not { } line || !_sources.TryGetValue((Tree, finding.File), out var text))
             return null;
@@ -261,7 +264,7 @@ internal sealed class ReviewRun
         _uncommittedWork = true;
     }
 
-    public void RememberSource(ILanguage language, CodeFile file, IReadOnlyList<LineRange>? changedLines)
+    public void RememberSource(ILanguage language, CodeFile file, IReadOnlyList<LineRange> changedLines)
     {
         _sources[(Tree, file.Path)] = file.Content;
         AddFindings(_exemptions.Remember(language, file, changedLines));
@@ -309,11 +312,11 @@ internal sealed class ReviewRun
         _advice.Add(sentence);
     }
 
-    public ReviewResult ToResult(TimeSpan duration, StructureJudgment? judgment = null, RepositoryLocation? repository = null, ChangeSet? onlyChange = null, string remoteAddress = "")
+    public ReviewResult ToResult(TimeSpan duration, StructureJudgment judgment = null, RepositoryLocation repository = null, ChangeSet onlyChange = null, string remoteAddress = "")
     {
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
-        var sources = new Dictionary<(string? Tree, string Path), string>();
+        var sources = new Dictionary<(string Tree, string Path), string>();
         foreach(var finding in _findings)
         {
             if(finding.File != null && _sources.TryGetValue((_reportedTrees[finding], finding.File), out var text))

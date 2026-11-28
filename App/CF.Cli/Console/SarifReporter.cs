@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Findings;
 using CF.Core.Review;
@@ -32,7 +36,7 @@ internal sealed class SarifReporter
         _namesRevision = namesRevision;
     }
 
-    private sealed record Entry(Finding Finding, ExemptedFinding? Exempted);
+    private sealed record Entry(Finding Finding, ExemptedFinding Exempted);
 
     public void Write(ReviewResult result)
     {
@@ -71,7 +75,7 @@ internal sealed class SarifReporter
         };
     }
 
-    private SarifResult CreateResult(Finding finding, ExemptedFinding? exempted, int ruleIndex)
+    private SarifResult CreateResult(Finding finding, ExemptedFinding exempted, int ruleIndex)
     {
         var level = finding.Severity == Severity.Block ? "error" : "warning";
         var location = CreateLocation(finding.File, finding.Line, finding.Column);
@@ -93,7 +97,7 @@ internal sealed class SarifReporter
         return [new SarifSuppression("inSource", "accepted", _paths.CleanAuthored(exempted.Reason), comment)];
     }
 
-    private static SarifLocation? CreateLocation(string? file, int? line, int? column)
+    private static SarifLocation CreateLocation(string file, int? line, int? column)
     {
         var uri = file == null ? null : SarifPaths.RelativeUri(file);
         if(uri == null)
@@ -117,7 +121,7 @@ internal sealed class SarifReporter
         return new SarifNotification(level, new SarifText(_paths.Clean($"{entry.What}: {entry.Reason}")));
     }
 
-    private IReadOnlyList<SarifVersionControl>? CreateProvenance(ReviewResult result)
+    private IReadOnlyList<SarifVersionControl> CreateProvenance(ReviewResult result)
     {
         if(!_namesRevision || result.CommitReviewed.Length == 0 || result.RemoteAddress.Length == 0)
             return null;
@@ -148,7 +152,7 @@ internal sealed class SarifReporter
         return new SarifCoverageEntry(_paths.Clean(entry.What), entry.Kind.ToString().ToLowerInvariant(), entry.Status.ToString().ToLowerInvariant(), _paths.Clean(entry.Reason));
     }
 
-    private static string? NullWhenEmpty(string value)
+    private static string NullWhenEmpty(string value)
     {
         return value.Length == 0 ? null : value;
     }

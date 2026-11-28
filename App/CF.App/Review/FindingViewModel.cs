@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -13,24 +16,24 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class FindingViewModel : ReviewListItemViewModel
 {
-    private readonly FileRulePlace? _place;
-    private readonly Action<int>? _openLine;
+    private readonly FileRulePlace _place;
+    private readonly Action<int> _openLine;
     private readonly Finding _finding;
     private readonly IEnumerable<Finding> _fileFindings;
     private readonly RuleInfo _rule;
-    private readonly string? _content;
+    private readonly string _content;
     private readonly Action<string> _openRule;
-    private readonly Func<Task<FixAnswer>>? _prepare;
-    private readonly ReviewFixQueue? _fixes;
+    private readonly Func<Task<FixAnswer>> _prepare;
+    private readonly ReviewFixQueue _fixes;
 
-    public event Action<FindingViewModel, Fix>? FixFinished;
+    public event Action<FindingViewModel, Fix> FixFinished;
 
-    public Task? Preparation { get; private set; }
+    public Task Preparation { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix), nameof(ReachText), nameof(ByteChangesText))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
-    public partial Fix? Preview { get; private set; }
+    public partial Fix Preview { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoFix), nameof(ShowsFixButton), nameof(FixButtonText))]
@@ -42,12 +45,12 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPreparationProblem), nameof(ShowsNoFix))]
-    public partial string? PreparationProblem { get; private set; }
+    public partial string PreparationProblem { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
-    public partial FixApplied? ApplyFailure { get; private set; }
+    public partial FixApplied ApplyFailure { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(ShowsFixButton), nameof(HasPreparationProblem), nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale))]
@@ -141,7 +144,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     [NotifyPropertyChangedFor(nameof(HasCode))]
     public partial IReadOnlyList<CodeLineViewModel> Lines { get; set; } = new List<CodeLineViewModel>();
 
-    public FindingViewModel(Finding finding, IEnumerable<Finding> fileFindings, RuleInfo rule, string? content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard?> clipboard, Action<int>? openLine = null, ReviewFixQueue? fixes = null, Func<Task<FixAnswer>>? prepare = null)
+    public FindingViewModel(Finding finding, IEnumerable<Finding> fileFindings, RuleInfo rule, string content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard> clipboard, Action<int> openLine = null, ReviewFixQueue fixes = null, Func<Task<FixAnswer>> prepare = null)
     {
         Copy = new CopyButtonViewModel("Copy as a prompt", () => AgentPrompt.ForFinding(finding, rule.Prompt, content), clipboard);
         IsFolderReview = isFolderReview;

@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Services;
 
 /// <summary>The last commit cannot be scanned: the folder is not in a repository, or git cannot be asked.</summary>

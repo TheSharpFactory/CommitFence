@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -19,13 +23,13 @@ public sealed class TreeReview
     private readonly IProgramLock _programLock;
     private readonly ChangeResolver _changeResolver;
     private readonly ChangeSetReview _changeSetReview;
-    private readonly IStructureJudgments? _structureJudgments;
-    private readonly IReviewHistory? _history;
+    private readonly IStructureJudgments _structureJudgments;
+    private readonly IReviewHistory _history;
 
     /// <summary>
     /// Creates the review.
     /// </summary>
-    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, IProgramLock programLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview, IStructureJudgments? structureJudgments = null, IReviewHistory? history = null)
+    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, IProgramLock programLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview, IStructureJudgments structureJudgments = null, IReviewHistory history = null)
     {
         _clock = clock;
         _git = git;
@@ -42,7 +46,7 @@ public sealed class TreeReview
     /// unless a path is given.
     /// </summary>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
-    public ReviewResult Review(string folder, ReviewScope scope, string? settingsPath)
+    public ReviewResult Review(string folder, ReviewScope scope, string settingsPath)
     {
         var started = _clock.Now;
         try
@@ -66,7 +70,7 @@ public sealed class TreeReview
         }
     }
 
-    private ReviewResult FinishLocked(RepositoryLocation repository, ReviewScope scope, string? settingsPath, DateTimeOffset started)
+    private ReviewResult FinishLocked(RepositoryLocation repository, ReviewScope scope, string settingsPath, DateTimeOffset started)
     {
         var run = new ReviewRun(scope.Quick);
         ReviewResult result;
@@ -102,7 +106,7 @@ public sealed class TreeReview
                 ReviewOutcome.Incomplete => RecordedReviewOutcome.Incomplete,
                 _ => throw new ArgumentOutOfRangeException(nameof(result))
             };
-            _history!.Append(repository, new ReviewRecord(ReviewRecord.CurrentFormat, ended.ToUniversalTime(), source, outcome,
+            _history.Append(repository, new ReviewRecord(ReviewRecord.CurrentFormat, ended.ToUniversalTime(), source, outcome,
                 Math.Max(0, (long)result.Duration.TotalMilliseconds), full, files, counts));
         }
         catch(Exception)
@@ -111,9 +115,9 @@ public sealed class TreeReview
         }
     }
 
-    private ReviewResult ReviewLocked(RepositoryLocation repository, ReviewScope scope, string? settingsPath, DateTimeOffset started, ReviewRun run, out DateTimeOffset ended)
+    private ReviewResult ReviewLocked(RepositoryLocation repository, ReviewScope scope, string settingsPath, DateTimeOffset started, ReviewRun run, out DateTimeOffset ended)
     {
-        string? wholeFolder = null;
+        string wholeFolder = null;
         var changeSets = _changeResolver.Resolve(repository, scope);
         foreach(var changeSet in changeSets)
         {

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -101,12 +104,12 @@ internal sealed class EmptyTreeGit : IGit
         return EmptyTreeName;
     }
 
-    public string? ReadFile(RepositoryLocation repository, string tree, string path)
+    public string ReadFile(RepositoryLocation repository, string tree, string path)
     {
         return Files.TryGetValue(tree + ":" + path, out var text) ? text : null;
     }
 
-    public RepositoryLocation? FindRepository(string folder)
+    public RepositoryLocation FindRepository(string folder)
     {
         throw new NotSupportedException();
     }
@@ -116,12 +119,12 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? ResolveCommit(RepositoryLocation repository, string revision)
+    public string ResolveCommit(RepositoryLocation repository, string revision)
     {
         throw new NotSupportedException();
     }
 
-    public string? ResolveTree(RepositoryLocation repository, string revision)
+    public string ResolveTree(RepositoryLocation repository, string revision)
     {
         throw new NotSupportedException();
     }
@@ -131,7 +134,7 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
+    public string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
     {
         throw new NotSupportedException();
     }
@@ -166,7 +169,7 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? CurrentBranch(RepositoryLocation repository)
+    public string CurrentBranch(RepositoryLocation repository)
     {
         throw new NotSupportedException();
     }
@@ -176,7 +179,7 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? CheckedOutBranch(RepositoryLocation repository)
+    public string CheckedOutBranch(RepositoryLocation repository)
     {
         throw new NotSupportedException();
     }
@@ -186,22 +189,22 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
-    public string? RemoteUrl(RepositoryLocation repository, string remoteName)
+    public string RemoteUrl(RepositoryLocation repository, string remoteName)
     {
         throw new NotSupportedException();
     }
 
-    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    public string ConfiguredPushRemote(RepositoryLocation repository, string branch)
     {
         return null;
     }
 
-    public string? PushDefault(RepositoryLocation repository)
+    public string PushDefault(RepositoryLocation repository)
     {
         return null;
     }
 
-    public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
+    public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         throw new NotSupportedException();
     }
@@ -279,14 +282,14 @@ internal sealed class ThrowingLanguage : ILanguage
         get { return _inner.Reader; }
     }
 
-    public IToolchain? Toolchain { get; } = new ThrowingToolchain();
+    public IToolchain Toolchain { get; } = new ThrowingToolchain();
 
-    public IMeaningSource? Meaning
+    public IMeaningSource Meaning
     {
         get { return null; }
     }
 
-    public IRepositoryRules? RepositoryRules
+    public IRepositoryRules RepositoryRules
     {
         get { return null; }
     }

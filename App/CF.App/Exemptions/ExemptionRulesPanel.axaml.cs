@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -16,7 +18,7 @@ internal sealed partial class ExemptionRulesPanel : UserControl
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
     }
 
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private void OnKeyDown(object sender, KeyEventArgs e)
     {
         var step = e.Key == Key.Down ? 1 : e.Key == Key.Up ? -1 : 0;
         if(step == 0 || e.Handled)

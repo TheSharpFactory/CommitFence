@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using CF.Languages.CSharp.Toolchain;
 
@@ -24,7 +28,7 @@ internal sealed partial class SdkFolder
     /// The folder of the SDK for the repository, or nothing when dotnet cannot be started, says it has no fitting SDK or
     /// does not list it.
     /// </summary>
-    public string? Find(string repositoryFolder)
+    public string Find(string repositoryFolder)
     {
         var check = new SdkCheck(_dotnet).Check(repositoryFolder);
         if(check.Problem != null)

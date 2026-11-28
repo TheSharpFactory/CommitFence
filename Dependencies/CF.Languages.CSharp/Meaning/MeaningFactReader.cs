@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
@@ -269,7 +273,7 @@ internal sealed class MeaningFactReader
     /// <summary>
     /// The file's path from the top of the tree; nothing for a file that is not inside the tree.
     /// </summary>
-    private string? RelativeFile(string path)
+    private string RelativeFile(string path)
     {
         if(path.Length == 0)
             return string.Empty;

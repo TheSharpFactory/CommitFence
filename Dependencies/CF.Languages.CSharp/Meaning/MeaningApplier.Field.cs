@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
 
@@ -12,7 +13,7 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal sealed partial class MeaningApplier
 {
-    private List<Property>? FindFieldProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindFieldProperties(CodeFile file, Artifact artifact)
     {
         var isConst = artifact.FindProperty(FieldType.IsConst);
         if(isConst == null || !isConst.Value.Flag)

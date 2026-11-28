@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -15,7 +16,7 @@ namespace CF.Meaning;
 /// </remarks>
 internal static class DeclarationFactWriter
 {
-    public static string? Write(SemanticModel model, SyntaxNode node, CancellationToken cancellation)
+    public static string Write(SemanticModel model, SyntaxNode node, CancellationToken cancellation)
     {
         var kind = KindOf(node);
         if(kind == null)
@@ -45,7 +46,7 @@ internal static class DeclarationFactWriter
         return SymbolText.Access(symbol.ContainingType.DeclaredAccessibility);
     }
 
-    private static string? KindOf(SyntaxNode node)
+    private static string KindOf(SyntaxNode node)
     {
         switch(node.Kind())
         {

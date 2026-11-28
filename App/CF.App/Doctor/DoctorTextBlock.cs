@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -15,9 +17,9 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed class DoctorTextBlock : TextBlock
 {
-    public static readonly StyledProperty<IReadOnlyList<DoctorTextPart>?> PartsProperty = AvaloniaProperty.Register<DoctorTextBlock, IReadOnlyList<DoctorTextPart>?>(nameof(Parts));
+    public static readonly StyledProperty<IReadOnlyList<DoctorTextPart>> PartsProperty = AvaloniaProperty.Register<DoctorTextBlock, IReadOnlyList<DoctorTextPart>>(nameof(Parts));
 
-    public static readonly StyledProperty<string?> FailureDetailProperty = AvaloniaProperty.Register<DoctorTextBlock, string?>(nameof(FailureDetail));
+    public static readonly StyledProperty<string> FailureDetailProperty = AvaloniaProperty.Register<DoctorTextBlock, string>(nameof(FailureDetail));
 
     static DoctorTextBlock()
     {
@@ -31,7 +33,7 @@ internal sealed class DoctorTextBlock : TextBlock
         ActualThemeVariantChanged += (_, _) => Rebuild();
     }
 
-    public IReadOnlyList<DoctorTextPart>? Parts
+    public IReadOnlyList<DoctorTextPart> Parts
     {
         get
         {
@@ -43,7 +45,7 @@ internal sealed class DoctorTextBlock : TextBlock
         }
     }
 
-    public string? FailureDetail
+    public string FailureDetail
     {
         get { return GetValue(FailureDetailProperty); }
         set { SetValue(FailureDetailProperty, value); }
@@ -90,12 +92,12 @@ internal sealed class DoctorTextBlock : TextBlock
     /// <summary>
     /// The family and the size of the design's <c>code</c> style, read from where the style is defined.
     /// </summary>
-    private (FontFamily? Family, double? Size) CodeStyle()
+    private (FontFamily Family, double? Size) CodeStyle()
     {
         if(!this.TryFindResource("code", out var found) || found is not ControlTheme theme)
             return (null, null);
 
-        FontFamily? family = null;
+        FontFamily family = null;
         double? size = null;
         foreach(var setter in theme.Setters.OfType<Setter>())
         {

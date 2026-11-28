@@ -20,7 +20,7 @@ internal sealed partial class PickerPanel : UserControl
         AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
     }
 
-    private PickerViewModel? Model
+    private PickerViewModel Model
     {
         get
         {
@@ -42,7 +42,7 @@ internal sealed partial class PickerPanel : UserControl
         target?.Focus(NavigationMethod.Directional);
     }
 
-    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyDownTunnel(object sender, KeyEventArgs e)
     {
         if(Model == null)
             return;

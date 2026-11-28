@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -17,7 +18,7 @@ namespace CF.Meaning;
 internal static class ConstructFactWriter
 {
     /// <summary>The fact of a comparison with null, or nothing when the expression is not one.</summary>
-    public static string? WriteNullComparison(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
+    public static string WriteNullComparison(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.IsKind(SyntaxKind.EqualsExpression) && !node.IsKind(SyntaxKind.NotEqualsExpression))
             return null;
@@ -33,7 +34,7 @@ internal static class ConstructFactWriter
     }
 
     /// <summary>The fact of a member access written with this, or nothing when the access is not one.</summary>
-    public static string? WriteThisAccess(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
+    public static string WriteThisAccess(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.Expression.IsKind(SyntaxKind.ThisExpression))
             return null;
@@ -55,7 +56,7 @@ internal static class ConstructFactWriter
             word);
     }
 
-    private static string OperandKind(ITypeSymbol? type)
+    private static string OperandKind(ITypeSymbol type)
     {
         if(type == null)
             return "other";
@@ -69,7 +70,7 @@ internal static class ConstructFactWriter
         return type.IsReferenceType ? "reference" : "other";
     }
 
-    private static string MemberKind(ISymbol? symbol)
+    private static string MemberKind(ISymbol symbol)
     {
         // a reduced extension method is a method too: it is told apart first
         if(symbol is IMethodSymbol method)

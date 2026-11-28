@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using CF.App.Rules.Page;
 using CF.Core.Changes;
 using CF.Core.Findings;
@@ -41,21 +46,21 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private bool _itemsPaused;
 
     private readonly IReviewService _review;
-    private readonly ReviewFixQueue? _fixes;
+    private readonly ReviewFixQueue _fixes;
     private readonly ConditionalWeakTable<ReviewResult, ReviewFixSession> _fixSessions = new();
     private readonly IClock _clock;
     private readonly OpenedFolder _folder;
     private readonly Action<string> _showRule;
     private readonly List<string> _recent = new List<string>();
-    private ReviewState? _changesState;
-    private ReviewState? _folderState;
-    private ReviewState? _stagedState;
+    private ReviewState _changesState;
+    private ReviewState _folderState;
+    private ReviewState _stagedState;
     private string _stagedTreeAtRun = string.Empty;
     private string _stagedBaseAtRun = string.Empty;
     private string _stagedCommit = string.Empty;
     private string _folderCommit = string.Empty;
     private string _pushCommit = string.Empty;
-    private ReviewResult? _result;
+    private ReviewResult _result;
     private Dictionary<Finding, RuleInfo> _ruleInfos = new Dictionary<Finding, RuleInfo>();
     private string _resultTarget = string.Empty;
     private string _resultLabel = string.Empty;
@@ -111,7 +116,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBanner), nameof(ShowsEmptyBlock), nameof(ShowsResultEmpty), nameof(ShowsHeroEmpty), nameof(ShowsRulesLine), nameof(ShowsBarRun))]
-    public partial string? BannerText { get; set; }
+    public partial string BannerText { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<ReasonViewModel> Reasons { get; set; } = new List<ReasonViewModel>();
@@ -135,7 +140,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRulesLine), nameof(ShowsRulesLine), nameof(RulesBlockText), nameof(RulesWarnText), nameof(HasRulesBlock), nameof(HasRulesWarn), nameof(HasNoRuleOn), nameof(ShowsReadyRules), nameof(ReadyRulesText))]
-    public partial RulesOn? RulesCounts { get; set; }
+    public partial RulesOn RulesCounts { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFiles))]
@@ -150,7 +155,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPanel))]
-    public partial CleanFilesViewModel? PanelClean { get; set; }
+    public partial CleanFilesViewModel PanelClean { get; set; }
 
     [ObservableProperty]
     public partial string FilesLine { get; set; } = string.Empty;
@@ -183,7 +188,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChosenRule), nameof(CanCopyAll))]
-    public partial string? ChosenRule { get; set; }
+    public partial string ChosenRule { get; set; }
 
     [ObservableProperty]
     public partial string ShowAllText { get; set; } = string.Empty;
@@ -197,7 +202,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<FolderPickerEntryViewModel> PickerEntries { get; set; } = new List<FolderPickerEntryViewModel>();
 
-    public ReviewViewModel(IReviewService review, IClock clock, OpenedFolder folder, Action<string> showRule, IFixService? fixes = null)
+    public ReviewViewModel(IReviewService review, IClock clock, OpenedFolder folder, Action<string> showRule, IFixService fixes = null)
     {
         _review = review;
         _fixes = fixes == null ? null : new ReviewFixQueue(fixes);
@@ -228,21 +233,21 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// <summary>
     /// Raised when a file of the panel asks to be brought to the top of the sheet.
     /// </summary>
-    public event Action<FileGroupViewModel>? FileRevealRequested;
+    public event Action<FileGroupViewModel> FileRevealRequested;
 
-    public event Action<FindingViewModel>? FindingFocusRequested;
+    public event Action<FindingViewModel> FindingFocusRequested;
 
     /// <summary>
     /// Raised when the banner asks to open the settings file in the program the system uses for it.
     /// </summary>
-    public event Action<string>? OpenFileRequested;
+    public event Action<string> OpenFileRequested;
 
     /// <summary>
     /// "Open Doctor" on a reason that says the machine is not ready: the window shows the Doctor screen.
     /// </summary>
-    public event Action? OpenDoctorRequested;
+    public event Action OpenDoctorRequested;
 
-    public event Action<string, int>? OpenLineRequested;
+    public event Action<string, int> OpenLineRequested;
 
     private void OpenConfigLine(int line)
     {
@@ -254,12 +259,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// Raised when the picker asks for the system's own dialog: true for a folder, false for a project file. The view answers with
     /// <see cref="UseTarget" />.
     /// </summary>
-    public event Action<bool>? ChooseRequested;
+    public event Action<bool> ChooseRequested;
 
     /// <summary>
     /// Where the copy buttons put their text: the window gives the system's clipboard.
     /// </summary>
-    public ITextClipboard? Clipboard { get; set; }
+    public ITextClipboard Clipboard { get; set; }
 
     /// <summary>
     /// The button of the verdict's first line: the prompt for the review as shown.
@@ -299,7 +304,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// <summary>
     /// The editor that opens a file at a line, when the window found one: the words of the button on a finding's code.
     /// </summary>
-    public string? EditorName { get; set; }
+    public string EditorName { get; set; }
 
     public bool ShowsStagedChanged
     {
@@ -778,7 +783,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// Raised when "Check again" has read the index again: the action that now leads has the keyboard, since the button that was
     /// pressed may be gone.
     /// </summary>
-    public event Action<VerdictKind>? CheckedAgain;
+    public event Action<VerdictKind> CheckedAgain;
 
     /// <summary>
     /// Looks at the index again, from the button of the block that says nothing is staged (or "Try again" when it could not be read),
@@ -845,7 +850,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return true;
     }
 
-    private static bool MatchesJudgment(ReviewResult? result, StructureJudgment judgment)
+    private static bool MatchesJudgment(ReviewResult result, StructureJudgment judgment)
     {
         return result?.StructureJudgment is { } held && held.EndedAt == judgment.EndedAt &&
             held.Folder == judgment.Folder && held.Breaches.SequenceEqual(judgment.Breaches);
@@ -865,7 +870,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     partial void OnSelectedChoiceChanged(ReviewChoiceViewModel oldValue, ReviewChoiceViewModel newValue)
     {
-        if((object?)oldValue == null)
+        if((object)oldValue == null)
             return;
 
         var saved = Capture();
@@ -1091,7 +1096,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         };
     }
 
-    private void Restore(ReviewState? state, ReviewKind kind)
+    private void Restore(ReviewState state, ReviewKind kind)
     {
         BannerText = null;
         if(state == null)
@@ -1166,7 +1171,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// <summary>
     /// Sets what the block before a review says about the rules: nothing while they are not read.
     /// </summary>
-    public void ShowRulesLine(RulesOn? counts)
+    public void ShowRulesLine(RulesOn counts)
     {
         RulesCounts = counts;
     }
@@ -1310,7 +1315,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         UpdateOpenAllText();
     }
 
-    private void ShowStagedResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, StagedAnswer? staged)
+    private void ShowStagedResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, StagedAnswer staged)
     {
         _result = result;
         _ruleInfos = rules;
@@ -1392,7 +1397,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         UpdateOpenAllText();
     }
 
-    private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string? onlyRule, ReviewKind kind)
+    private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string onlyRule, ReviewKind kind)
     {
         var groups = new List<FileGroupViewModel>();
         foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? _noFileGroup, StringComparer.Ordinal))
@@ -1412,7 +1417,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(session.Models.TryGetValue(finding, out var model))
             return model;
 
-        Func<Task<FixAnswer>>? prepare = null;
+        Func<Task<FixAnswer>> prepare = null;
         var tree = result.TreeOf(finding);
         if(_fixes != null && result.Repository != null && tree != null && finding.Source == FindingSource.EditorConfig)
         {
@@ -1501,7 +1506,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private static List<string> FilePaths(ReviewResult result)
     {
         return result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What)
-            .Concat(result.Findings.Where(finding => finding.File != null).Select(finding => finding.File!))
+            .Concat(result.Findings.Where(finding => finding.File != null).Select(finding => finding.File))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
 
@@ -1724,7 +1729,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// The verdict of a review of the staged changes: it counts what the next commit would meet and refuses nothing. The line under
     /// the facts says when a staged file also has changes that are not staged.
     /// </summary>
-    private VerdictViewModel DescribeStaged(ReviewResult result, int filesShown, StagedAnswer? staged)
+    private VerdictViewModel DescribeStaged(ReviewResult result, int filesShown, StagedAnswer staged)
     {
         var findings = result.Findings;
         var block = findings.Count(finding => finding.Severity == Severity.Block);
@@ -1835,9 +1840,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return seconds < _secondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
     }
 
-    private sealed record Ran(PushScopeAnswer? Scope, ReviewResult? Result, string? Problem, Dictionary<Finding, RuleInfo> Rules)
+    private sealed record Ran(PushScopeAnswer Scope, ReviewResult Result, string Problem, Dictionary<Finding, RuleInfo> Rules)
     {
         /// <summary>What the index held just before a review of the staged changes ran.</summary>
-        public StagedAnswer? Staged { get; init; }
+        public StagedAnswer Staged { get; init; }
     }
 }

@@ -1,3 +1,6 @@
+using System;
+using System.Threading;
+
 namespace CF.Core.Services;
 
 /// <summary>Finds the lines that set a rule aside in the last commit of a repository.</summary>

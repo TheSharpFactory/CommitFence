@@ -5,7 +5,7 @@ namespace CF.App.Rules;
 /// </summary>
 internal sealed class GroupNoteViewModel : RuleListItemViewModel
 {
-    public GroupNoteViewModel(string text, bool followsFilter, RulesViewModel? setup = null)
+    public GroupNoteViewModel(string text, bool followsFilter, RulesViewModel setup = null)
     {
         Text = text;
         FollowsFilter = followsFilter;
@@ -14,7 +14,7 @@ internal sealed class GroupNoteViewModel : RuleListItemViewModel
 
     public string Text { get; }
 
-    public RulesViewModel? Setup { get; }
+    public RulesViewModel Setup { get; }
 
     public bool OffersSetup { get { return Setup != null; } }
 

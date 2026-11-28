@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using CF.App.Review;
 
 namespace CF.App.Tests.Support;
@@ -7,7 +8,7 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal sealed class FakeClipboard : ITextClipboard
 {
-    public string? Text { get; private set; }
+    public string Text { get; private set; }
 
     public Task SetTextAsync(string text)
     {

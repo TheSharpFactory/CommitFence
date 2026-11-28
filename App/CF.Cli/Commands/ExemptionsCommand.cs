@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Threading;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -25,13 +29,13 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
     }
 
     /// <summary>The rule after --rule, or nothing; understood is false for anything but "exemptions list" with or without --rule.</summary>
-    private static string? ReadRule(string[] args, out bool understood)
+    private static string ReadRule(string[] args, out bool understood)
     {
         understood = args is [_, "list"] or [_, "list", "--rule", _];
         return args is [_, "list", "--rule", var id] ? id : null;
     }
 
-    private void Show(ExemptionScan scan, string? rule)
+    private void Show(ExemptionScan scan, string rule)
     {
         var output = environment.Output;
         if(scan.HasNoCommit)
@@ -61,7 +65,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
         }
     }
 
-    private void ShowNone(string? rule)
+    private void ShowNone(string rule)
     {
         var output = environment.Output;
         output.WriteLine();

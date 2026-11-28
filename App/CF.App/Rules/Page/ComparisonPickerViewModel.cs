@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -73,12 +76,12 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Raised after the comparison changed, so that the keyboard goes to the value.
     /// </summary>
-    public event Action? ValueFocusRequested;
+    public event Action ValueFocusRequested;
 
     /// <summary>
     /// Raised to put the keyboard in the field of one row of the value list.
     /// </summary>
-    public event Action<ValueRowViewModel>? RowFocusRequested;
+    public event Action<ValueRowViewModel> RowFocusRequested;
 
     public ObservableCollection<PickerEntryViewModel> Comparisons { get; } = new ObservableCollection<PickerEntryViewModel>();
 
@@ -102,7 +105,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Why the token this picker belongs to is refused: the comparison cannot hold with another, or no code can meet it.
     /// </summary>
-    public string? ConflictReason
+    public string ConflictReason
     {
         get { return _condition.ConflictReason; }
     }
@@ -115,7 +118,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// What a screen reader says with each box of a range: why the ends typed were refused, or why the token is refused.
     /// </summary>
-    public string? RangeHelp
+    public string RangeHelp
     {
         get { return FieldIsRefused ? RefusalText : ConflictReason; }
     }
@@ -143,7 +146,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         }
     }
 
-    public bool Open(bool byKeyboard, string? typed = null)
+    public bool Open(bool byKeyboard, string typed = null)
     {
         _discard = false;
         _comparisonWhenOpened = _condition.Comparison;
@@ -153,7 +156,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         Fill();
         var taken = typed != null && ShowsField && (!FieldIsNumber || typed.All(char.IsAsciiDigit));
         if(taken)
-            FieldText = typed!;
+            FieldText = typed;
 
         if(byKeyboard)
         {
@@ -260,7 +263,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         if(refused != null)
         {
             refused.IsRefused = true;
-            Refuse(Refusal(refused.Text.Trim())!);
+            Refuse(Refusal(refused.Text.Trim()));
             return false;
         }
 
@@ -474,7 +477,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Why the ends typed cannot be kept, while the picker holds an edit of a range; nothing when it holds none or the edit is good.
     /// </summary>
-    public string? PendingProblem
+    public string PendingProblem
     {
         get { return HasPendingChange ? RangeRefusal(RangeLowText.Trim(), RangeHighText.Trim()) : null; }
     }
@@ -561,7 +564,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Why this text cannot be the value now, or nothing when it can.
     /// </summary>
-    private string? Refusal(string text)
+    private string Refusal(string text)
     {
         if(_condition.Comparison == Comparison.Matches)
             return text.Length == 0 ? "Type a pattern, like *Async." : null;
@@ -575,7 +578,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Why these two ends cannot be a range, or nothing when they can: each is a number, and the lower is not above the upper.
     /// </summary>
-    private string? RangeRefusal(string low, string high)
+    private string RangeRefusal(string low, string high)
     {
         var refusal = Refusal(low) ?? Refusal(high);
         if(refusal != null)
@@ -665,7 +668,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         RefreshRowNames();
     }
 
-    private static IEnumerable<string> ValuesToOffer(PropertyDescriptor? property)
+    private static IEnumerable<string> ValuesToOffer(PropertyDescriptor property)
     {
         if(property?.ValueType == PropertyValueType.Boolean)
             return new[] { "true", "false" };
@@ -673,7 +676,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         return property?.AllowedValues ?? new List<string>();
     }
 
-    private string NoteFor(Comparison comparison, PropertyDescriptor? property)
+    private string NoteFor(Comparison comparison, PropertyDescriptor property)
     {
         if(property?.ValueType == PropertyValueType.Boolean)
             return string.Empty;

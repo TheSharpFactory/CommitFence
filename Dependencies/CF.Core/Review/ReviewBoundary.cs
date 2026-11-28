@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Ports;
 using CF.Core.Rules.Settings;

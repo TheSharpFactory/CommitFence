@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Core.Ports;
 using CF.Core.Rules.Settings;
 
@@ -33,7 +34,7 @@ public sealed class FolderService : IFolderService
         return new OpenedFolder(folderPath, settingsPath, settingsExist, NameOf(repository.WorkFolder), _git.CurrentBranch(repository), true);
     }
 
-    private RepositoryLocation? FindRepository(string folderPath)
+    private RepositoryLocation FindRepository(string folderPath)
     {
         try
         {

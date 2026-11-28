@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Adapters.Storage;
 using CF.Core.Changes;
 using CF.Core.Review;
@@ -23,7 +28,7 @@ public sealed class ConcurrentReviewTests
         var secondIsWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var letFirstGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var sourceReads = 0;
-        Thread? secondThread = null;
+        Thread secondThread = null;
 
         void Record(string text)
         {
@@ -73,7 +78,7 @@ public sealed class ConcurrentReviewTests
             // The second review has asked for the lock. It is held back when its thread sleeps in the lock's wait; a lock
             // that lets it through lets it run to its end. Either way the first review is released only after that, so a
             // lock that does not exclude cannot pass by being slow.
-            while(!second.IsCompleted && !secondThread!.ThreadState.HasFlag(ThreadState.WaitSleepJoin))
+            while(!second.IsCompleted && !secondThread.ThreadState.HasFlag(ThreadState.WaitSleepJoin))
                 Thread.Yield();
 
             letFirstGo.SetResult();

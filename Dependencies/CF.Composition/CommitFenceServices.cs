@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Services;
@@ -12,7 +13,7 @@ public sealed class CommitFenceServices
     /// <summary>
     /// Creates the set of services.
     /// </summary>
-    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks, IDoctorService? doctor = null, ISettingsService? settings = null, IStructureService? structure = null, ILanguageService? languageReports = null, IMachineSettings? machine = null, IExemptionService? exemptions = null, IStatsService? stats = null, IFixService? fixes = null)
+    public CommitFenceServices(IProductInfoService productInfo, IClock clock, IReadOnlyList<ILanguage> languages, IRuleService rules, IReviewService review, ISetupService setup, IFolderService folders, IUpdater updater, IUpdateCheckRecord updateChecks, IDoctorService doctor = null, ISettingsService settings = null, IStructureService structure = null, ILanguageService languageReports = null, IMachineSettings machine = null, IExemptionService exemptions = null, IStatsService stats = null, IFixService fixes = null)
     {
         ProductInfo = productInfo;
         Clock = clock;
@@ -23,14 +24,14 @@ public sealed class CommitFenceServices
         Folders = folders;
         Updater = updater;
         UpdateChecks = updateChecks;
-        Doctor = doctor!;
-        Settings = settings!;
-        Structure = structure!;
-        LanguageReports = languageReports!;
-        Machine = machine!;
-        Exemptions = exemptions!;
-        Stats = stats!;
-        Fixes = fixes!;
+        Doctor = doctor;
+        Settings = settings;
+        Structure = structure;
+        LanguageReports = languageReports;
+        Machine = machine;
+        Exemptions = exemptions;
+        Stats = stats;
+        Fixes = fixes;
     }
 
     /// <summary>

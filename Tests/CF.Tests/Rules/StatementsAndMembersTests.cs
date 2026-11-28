@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Languages.CSharp.Reader;
@@ -329,7 +331,7 @@ public sealed class StatementsAndMembersTests
         return new CSharpCodeReader().Read(new CodeFile("src/Sample.cs", "csharp", source));
     }
 
-    private static string? Text(Artifact artifact, string property)
+    private static string Text(Artifact artifact, string property)
     {
         return artifact.FindProperty(property)?.Value.Text;
     }

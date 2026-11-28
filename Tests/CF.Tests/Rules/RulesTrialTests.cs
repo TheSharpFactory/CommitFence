@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Structure;

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Languages.CSharp.Meaning;
 
 /// <summary>
@@ -55,7 +58,7 @@ internal sealed class ProjectFactBuilder
     }
 
     /// <summary>Records one PackageReference item and whether its version or central PackageVersion is pinned to an exact range.</summary>
-    public void AddPackage(string name, string? version, string? versionOverride, bool centrallyPinned = false)
+    public void AddPackage(string name, string version, string versionOverride, bool centrallyPinned = false)
     {
         var trimmed = name.Trim();
         if(trimmed.Length > 0)
@@ -117,7 +120,7 @@ internal sealed class ProjectFactBuilder
     }
 
     /// <summary>Whether an MSBuild version range is an exact pin such as [1.2.3].</summary>
-    public static bool IsExactPin(string? version)
+    public static bool IsExactPin(string version)
     {
         if(string.IsNullOrWhiteSpace(version))
             return false;

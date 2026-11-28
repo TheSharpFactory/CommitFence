@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -19,11 +22,11 @@ internal sealed class HangingText : TextBlock
 
     public static readonly StyledProperty<string> LineProperty = AvaloniaProperty.Register<HangingText, string>(nameof(Line), string.Empty);
 
-    public static readonly StyledProperty<IReadOnlyList<CodeSegment>?> SegmentsProperty = AvaloniaProperty.Register<HangingText, IReadOnlyList<CodeSegment>?>(nameof(Segments));
+    public static readonly StyledProperty<IReadOnlyList<CodeSegment>> SegmentsProperty = AvaloniaProperty.Register<HangingText, IReadOnlyList<CodeSegment>>(nameof(Segments));
 
     public static readonly StyledProperty<int> ContinuationIndentProperty = AvaloniaProperty.Register<HangingText, int>(nameof(ContinuationIndent), 4);
 
-    private string? _builtFor;
+    private string _builtFor;
 
     static HangingText()
     {
@@ -53,7 +56,7 @@ internal sealed class HangingText : TextBlock
         }
     }
 
-    public IReadOnlyList<CodeSegment>? Segments
+    public IReadOnlyList<CodeSegment> Segments
     {
         get
         {
@@ -138,7 +141,7 @@ internal sealed class HangingText : TextBlock
         }
     }
 
-    private void AddRun(string text, string? brushName)
+    private void AddRun(string text, string brushName)
     {
         if(text.Length == 0)
             return;
@@ -147,7 +150,7 @@ internal sealed class HangingText : TextBlock
         if(brushName != null)
             run.Foreground = ThemeBrushes.Find(this, brushName);
 
-        Inlines!.Add(run);
+        Inlines.Add(run);
     }
 
     /// <summary>

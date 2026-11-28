@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Cli.Commands;
@@ -28,7 +31,7 @@ internal sealed class CommandHarness
     private readonly IProcessRunner _processRunner;
     private readonly IFileSystem _fileSystem;
 
-    public CommandHarness(string folder, IProcessRunner? processRunner = null, ISettingsLock? settingsLock = null, IFileSystem? fileSystem = null)
+    public CommandHarness(string folder, IProcessRunner processRunner = null, ISettingsLock settingsLock = null, IFileSystem fileSystem = null)
     {
         _folder = folder;
         _fileSystem = fileSystem ?? new SystemFileSystem();
@@ -51,7 +54,7 @@ internal sealed class CommandHarness
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment(_folder, _folder, Path.Combine(_folder, "commitfence"), new StringReader(input), output, error, false);
-        var runner = new CommandRunner(null!, new RuleService(_fileSystem, _settingsLock, languages), new ReviewService(namedFiles, null!, null!), null!, null!, environment,
+        var runner = new CommandRunner(null, new RuleService(_fileSystem, _settingsLock, languages), new ReviewService(namedFiles, null, null), null, null, environment,
             settings: new SettingsService(_fileSystem, _settingsLock, languages),
             structure: new StructureService(_fileSystem, _settingsLock, languages, new FakeGit(_folder), new FileStructureJudgments(DataFolder, _fileSystem)),
             clock: new FixedClock(DateTimeOffset.UnixEpoch));

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -12,7 +15,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class DotnetTool
 {
-    private static readonly IReadOnlyDictionary<string, string?> _environment = new Dictionary<string, string?>
+    private static readonly IReadOnlyDictionary<string, string> _environment = new Dictionary<string, string>
     {
         ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
 

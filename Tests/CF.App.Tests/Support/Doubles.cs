@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.App.Rules;
 using CF.Core.Ports;
 using CF.Core.Updates;
@@ -75,7 +79,7 @@ internal sealed class NoProcessRunner : IProcessRunner
 /// </summary>
 internal sealed class ManualChanges : ISettingsChangeSource
 {
-    public event Action? Changed;
+    public event Action Changed;
 
     public void Raise()
     {
@@ -96,16 +100,16 @@ internal sealed class FakeUpdater : IUpdater
 
     public UpdateCheckResult Result { get; set; } = UpToDate();
 
-    public string? Problem { get; set; }
+    public string Problem { get; set; }
 
-    public Exception? InstallFailure { get; set; }
+    public Exception InstallFailure { get; set; }
 
     public int Checks { get; private set; }
 
     /// <summary>
     /// The progress the last install was given: a test reports through it after the install has ended, as a late report would.
     /// </summary>
-    public IProgress<UpdateProgress>? LastProgress { get; private set; }
+    public IProgress<UpdateProgress> LastProgress { get; private set; }
 
     /// <summary>
     /// When the reports of an install are delivered.
@@ -135,12 +139,12 @@ internal sealed class FakeUpdater : IUpdater
 
     public int Installs { get; private set; }
 
-    public string? StartArgument { get; private set; }
+    public string StartArgument { get; private set; }
 
     /// <summary>
     /// When set, an install waits for it (or for the cancellation) before it ends.
     /// </summary>
-    public TaskCompletionSource? HoldInstall { get; set; }
+    public TaskCompletionSource HoldInstall { get; set; }
 
     /// <summary>
     /// Set when an install has begun and reported its first progress.
@@ -150,7 +154,7 @@ internal sealed class FakeUpdater : IUpdater
     /// <summary>
     /// When set, a check waits for it before it answers.
     /// </summary>
-    public TaskCompletionSource? HoldCheck { get; set; }
+    public TaskCompletionSource HoldCheck { get; set; }
 
     public async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
@@ -161,12 +165,12 @@ internal sealed class FakeUpdater : IUpdater
         return Result;
     }
 
-    public string? FindProblem(ReleaseInfo release)
+    public string FindProblem(ReleaseInfo release)
     {
         return Problem;
     }
 
-    public async Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public async Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         Installs++;
         LastProgress = progress;
@@ -189,7 +193,7 @@ internal sealed class FakeUpdater : IUpdater
         return Task.CompletedTask;
     }
 
-    public ProcessStartInfo CreateStartInfo(string? argument)
+    public ProcessStartInfo CreateStartInfo(string argument)
     {
         StartArgument = argument;
         var startInfo = new ProcessStartInfo("commitfenceapp");
@@ -204,7 +208,7 @@ internal sealed class FakeUpdater : IUpdater
         return new UpdateCheckResult { Status = UpdateCheckStatus.UpToDate, Release = new ReleaseInfo { Version = Version.Parse(Samples.InstalledVersion) } };
     }
 
-    public static UpdateCheckResult Available(string version, string? notes = null, bool withPage = true)
+    public static UpdateCheckResult Available(string version, string notes = null, bool withPage = true)
     {
         var release = new ReleaseInfo
         {

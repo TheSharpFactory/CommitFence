@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Ports;
 
 /// <summary>
@@ -12,7 +14,7 @@ public interface IGit
     /// <summary>
     /// The repository the folder belongs to, or nothing when it is not inside one.
     /// </summary>
-    RepositoryLocation? FindRepository(string folder);
+    RepositoryLocation FindRepository(string folder);
 
     /// <summary>
     /// Whether the history is cut short (a shallow clone), so that common ancestors cannot be trusted.
@@ -23,12 +25,12 @@ public interface IGit
     /// The commit the revision names, a tag being followed to its commit; nothing when it names no commit the
     /// repository has.
     /// </summary>
-    string? ResolveCommit(RepositoryLocation repository, string revision);
+    string ResolveCommit(RepositoryLocation repository, string revision);
 
     /// <summary>
     /// The tree the revision names, a commit or tag being followed to its tree; nothing when it names none.
     /// </summary>
-    string? ResolveTree(RepositoryLocation repository, string revision);
+    string ResolveTree(RepositoryLocation repository, string revision);
 
     /// <summary>
     /// The tree that has no files.
@@ -43,7 +45,7 @@ public interface IGit
     /// <summary>
     /// The best common ancestor of all the given commits, or nothing when they have none.
     /// </summary>
-    string? CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits);
+    string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits);
 
     /// <summary>
     /// Whether the tip reaches a commit that none of the excluded commits reach.
@@ -64,7 +66,7 @@ public interface IGit
     /// The text of the file at this path, written with forward slashes, in the tree; nothing when the tree has no such
     /// file.
     /// </summary>
-    string? ReadFile(RepositoryLocation repository, string tree, string path);
+    string ReadFile(RepositoryLocation repository, string tree, string path);
 
     /// <summary>
     /// The unified diff, with no context lines and with renames detected, from one tree or commit to another.
@@ -89,7 +91,7 @@ public interface IGit
     /// The name of the branch the working folder is on, or the short id of the commit when HEAD is detached; nothing when
     /// the repository cannot say.
     /// </summary>
-    string? CurrentBranch(RepositoryLocation repository);
+    string CurrentBranch(RepositoryLocation repository);
 
     /// <summary>
     /// Whether the working folder holds anything not committed under the folder (changed, staged or untracked; empty
@@ -100,7 +102,7 @@ public interface IGit
     /// <summary>
     /// The branch that is checked out, or <c>null</c> when HEAD is detached or the repository has no branch.
     /// </summary>
-    string? CheckedOutBranch(RepositoryLocation repository);
+    string CheckedOutBranch(RepositoryLocation repository);
 
     /// <summary>
     /// The names of the repository's remotes, in the order git lists them.
@@ -110,16 +112,16 @@ public interface IGit
     /// <summary>
     /// The address a push to the remote goes to, or <c>null</c> when the remote has none.
     /// </summary>
-    string? RemoteUrl(RepositoryLocation repository, string remoteName);
+    string RemoteUrl(RepositoryLocation repository, string remoteName);
 
     /// <summary>
     /// The remote branch the local branch follows, or <c>null</c> when it follows none.
     /// </summary>
-    BranchUpstream? Upstream(RepositoryLocation repository, string branch);
+    BranchUpstream Upstream(RepositoryLocation repository, string branch);
 
     /// <summary>The remote configured for pushing this branch, before Git's fallback to a default remote.</summary>
-    string? ConfiguredPushRemote(RepositoryLocation repository, string branch);
+    string ConfiguredPushRemote(RepositoryLocation repository, string branch);
 
     /// <summary>The value of git's <c>push.default</c> setting, or <c>null</c> when it is not set.</summary>
-    string? PushDefault(RepositoryLocation repository);
+    string PushDefault(RepositoryLocation repository);
 }

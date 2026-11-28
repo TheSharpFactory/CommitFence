@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;

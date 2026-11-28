@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -60,7 +62,7 @@ internal static class ArtifactReaches
     /// From the first modifier (or the keyword) to the name of the type: everything the properties about the containing
     /// type are read from. Nothing when the artifact is not declared in a type.
     /// </summary>
-    private static SourceSpan? HeaderOf(TypeDeclarationSyntax? type, SourceLines lines)
+    private static SourceSpan HeaderOf(TypeDeclarationSyntax type, SourceLines lines)
     {
         if(type == null)
             return null;

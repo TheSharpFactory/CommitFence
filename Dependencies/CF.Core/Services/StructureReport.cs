@@ -1,11 +1,14 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Core.Services;
 
 /// <summary>The structure settings and the last completed judgment of layer directions.</summary>
 public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Modules, StructureDirectionLists Directions,
-    IReadOnlyList<StructureDirection> AllowedDirections, StructureJudgment? LastJudgment)
+    IReadOnlyList<StructureDirection> AllowedDirections, StructureJudgment LastJudgment)
 {
     /// <summary>The number of modules and allowed directions.</summary>
     public string CountSentence
@@ -75,7 +78,7 @@ public sealed record StructurePart(string Kind, string Pattern)
 }
 
 /// <summary>The lists written in settings. An absent list is null and a present list can be empty.</summary>
-public sealed record StructureDirectionLists(IReadOnlyList<StructureDirection>? Allow, IReadOnlyList<StructureDirection>? Forbid);
+public sealed record StructureDirectionLists(IReadOnlyList<StructureDirection> Allow, IReadOnlyList<StructureDirection> Forbid);
 
 /// <summary>A direction from one module to another.</summary>
 public sealed record StructureDirection(string From, string To)

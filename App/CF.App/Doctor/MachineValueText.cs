@@ -37,7 +37,7 @@ internal sealed class MachineValueText : SelectableTextBlock
         }
     }
 
-    private async void OnCopying(object? sender, RoutedEventArgs e)
+    private async void OnCopying(object sender, RoutedEventArgs e)
     {
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if(clipboard == null)

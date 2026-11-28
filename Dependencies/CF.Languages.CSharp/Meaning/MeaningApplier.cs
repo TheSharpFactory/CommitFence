@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -70,7 +72,7 @@ internal sealed partial class MeaningApplier
         return answers;
     }
 
-    private List<Property>? FindMeaningProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindMeaningProperties(CodeFile file, Artifact artifact)
     {
         if(artifact.Type == CSharpNames.Class)
             return FindClassProperties(file, artifact);
@@ -87,7 +89,7 @@ internal sealed partial class MeaningApplier
         return new List<Property>();
     }
 
-    private List<Property>? FindClassProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindClassProperties(CodeFile file, Artifact artifact)
     {
         var declaration = _index.FindDeclaration(file.Path, artifact.Span, "class");
         if(declaration == null)
@@ -96,7 +98,7 @@ internal sealed partial class MeaningApplier
         return new List<Property> { Text(CSharpNames.DeclaredAccess, declaration.Access) };
     }
 
-    private List<Property>? FindMethodProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindMethodProperties(CodeFile file, Artifact artifact)
     {
         var declaration = _index.FindDeclaration(file.Path, artifact.Span, "method");
         if(declaration == null)

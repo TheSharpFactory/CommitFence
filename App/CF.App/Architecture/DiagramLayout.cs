@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 using CF.Core.Services;
 
@@ -74,8 +77,8 @@ internal sealed class DiagramLayout
     private readonly List<DiagramLine> _lines = new List<DiagramLine>();
     private readonly Dictionary<string, ModuleBox> _boxes = new Dictionary<string, ModuleBox>(StringComparer.Ordinal);
     private readonly string _chosen;
-    private readonly StructureBreach? _marked;
-    private readonly StructureBreach? _breach;
+    private readonly StructureBreach _marked;
+    private readonly StructureBreach _breach;
     private readonly RowGrid _grid;
     private readonly List<SameRowUse> _sameRow = new List<SameRowUse>();
     private BreachForm _form;
@@ -104,7 +107,7 @@ internal sealed class DiagramLayout
     /// <param name="directions">Every allowed direction.</param>
     /// <param name="breach">The use that breaks a direction; its line is drawn when the chosen module is one of its ends.</param>
     /// <param name="viewport">The width of the panel the diagram stands in.</param>
-    public DiagramLayout(ModuleLayers layers, string chosen, IReadOnlyList<StructureDirection> directions, StructureBreach? breach, double viewport)
+    public DiagramLayout(ModuleLayers layers, string chosen, IReadOnlyList<StructureDirection> directions, StructureBreach breach, double viewport)
     {
         _chosen = chosen;
         _marked = breach;
@@ -148,7 +151,7 @@ internal sealed class DiagramLayout
         }
     }
 
-    public string? Nearest(string selected, int horizontal, int vertical)
+    public string Nearest(string selected, int horizontal, int vertical)
     {
         var origin = _boxes[selected];
         return _boxes.Values.Where(box => horizontal != 0
@@ -167,7 +170,7 @@ internal sealed class DiagramLayout
 
     private string Far
     {
-        get { return _breach!.FromModule == _chosen ? _breach.ToModule : _breach.FromModule; }
+        get { return _breach.FromModule == _chosen ? _breach.ToModule : _breach.FromModule; }
     }
 
     // The red line takes the first form that fits. The loop: its two modules are in different rows and each ends its row.
@@ -200,7 +203,7 @@ internal sealed class DiagramLayout
         }
 
         if(_form == BreachForm.SameRow)
-            found.Add(UseOf(new StructureDirection(_breach!.FromModule, _breach.ToModule), DiagramLineKind.Breach, Far, row));
+            found.Add(UseOf(new StructureDirection(_breach.FromModule, _breach.ToModule), DiagramLineKind.Breach, Far, row));
 
         return found.OrderBy(use => use.Distance).ThenBy(use => (int)use.Kind).ThenBy(use => use.Partner, StringComparer.Ordinal).ToList();
     }
@@ -292,7 +295,7 @@ internal sealed class DiagramLayout
     // its way: in the rows between, right of the lane less 24; in the row of each end, right of that module.
     private void MakeLane()
     {
-        var first = Math.Min(_grid.RowOf[_breach!.FromModule], _grid.RowOf[_breach.ToModule]);
+        var first = Math.Min(_grid.RowOf[_breach.FromModule], _grid.RowOf[_breach.ToModule]);
         var last = Math.Max(_grid.RowOf[_breach.FromModule], _grid.RowOf[_breach.ToModule]);
         _lane = Enumerable.Range(first, last - first + 1).Max(row => _grid.Last(row).Right) + 48;
         _canvasWidth = Math.Max(_canvasWidth, _lane + 24);
@@ -403,7 +406,7 @@ internal sealed class DiagramLayout
     // the chosen one when that is the module used.
     private void AddBreachInOrder(Route route, int side)
     {
-        var atFar = _breach!.ToModule == route.Far;
+        var atFar = _breach.ToModule == route.Far;
         var arrowAtStart = side < 0 ? atFar : !atFar;
         var way = SideRouter.Way(_grid, route, arrowAtStart ? 10 : 0);
         var direction = new StructureDirection(_breach.FromModule, _breach.ToModule);

@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -36,7 +38,7 @@ internal static class PickerRoom
 
     static PickerRoom()
     {
-        LeastProperty.Changed.AddClassHandler<Border>((surface, args) => surface.MinWidth = (double)args.NewValue!);
+        LeastProperty.Changed.AddClassHandler<Border>((surface, args) => surface.MinWidth = (double)args.NewValue);
 
         FitsProperty.Changed.AddClassHandler<Popup>((popup, args) =>
         {
@@ -67,7 +69,7 @@ internal static class PickerRoom
         popup.SetValue(FitsProperty, value);
     }
 
-    private static void OnOpened(object? sender, EventArgs e)
+    private static void OnOpened(object sender, EventArgs e)
     {
         if(sender is not Popup { PlacementTarget: Control target } popup || TopLevel.GetTopLevel(target) is not { } window)
             return;
@@ -78,13 +80,13 @@ internal static class PickerRoom
 
     private static void FitAgainOnResize(Popup popup, TopLevel window)
     {
-        void OnWindowChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        void OnWindowChanged(object sender, AvaloniaPropertyChangedEventArgs args)
         {
             if(args.Property == Visual.BoundsProperty)
                 Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
         }
 
-        void OnClosed(object? sender, EventArgs args)
+        void OnClosed(object sender, EventArgs args)
         {
             if(popup.PlacementTarget?.FindAncestorOfType<ScrollViewer>() is { } scroller)
                 ReleaseRoom(scroller);

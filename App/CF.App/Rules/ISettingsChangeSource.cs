@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.App.Rules;
 
 /// <summary>
@@ -8,5 +10,5 @@ internal interface ISettingsChangeSource : IDisposable
     /// <summary>
     /// Raised on the interface's thread, shortly after the file stopped changing.
     /// </summary>
-    event Action? Changed;
+    event Action Changed;
 }

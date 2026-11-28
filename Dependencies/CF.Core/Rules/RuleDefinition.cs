@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 
 namespace CF.Core.Rules;
@@ -21,10 +22,10 @@ public sealed class RuleDefinition
         IReadOnlyList<RuleCondition> require,
         bool forbid,
         IReadOnlyList<string> paths,
-        string? message,
-        string? why,
+        string message,
+        string why,
         bool enabled,
-        string? sharedFrom = null)
+        string sharedFrom = null)
     {
         Id = id;
         Language = language;
@@ -89,12 +90,12 @@ public sealed class RuleDefinition
     /// <summary>
     /// The message of a finding, when the team wants other words than the title.
     /// </summary>
-    public string? Message { get; }
+    public string Message { get; }
 
     /// <summary>
     /// Why the team has the rule.
     /// </summary>
-    public string? Why { get; }
+    public string Why { get; }
 
     /// <summary>
     /// Whether the rule is evaluated in a review. A rule that is off stays in the settings file and is shown, but is
@@ -106,7 +107,7 @@ public sealed class RuleDefinition
     /// The shared rule file this rule comes from, as the repository's <c>extends</c> names it; nothing for a rule the
     /// repository file holds itself. A shared rule is changed in its own file, never from the repository.
     /// </summary>
-    public string? SharedFrom { get; }
+    public string SharedFrom { get; }
 
     /// <summary>
     /// The same rule with another severity.

@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -19,15 +21,15 @@ internal sealed class ProgressTrack : Control
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<ProgressTrack, double>(nameof(Fraction));
 
-    public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<ProgressTrack, IBrush?>(nameof(Fill));
+    public static readonly StyledProperty<IBrush> FillProperty = AvaloniaProperty.Register<ProgressTrack, IBrush>(nameof(Fill));
 
-    public static readonly StyledProperty<IBrush?> TrackProperty = AvaloniaProperty.Register<ProgressTrack, IBrush?>(nameof(Track));
+    public static readonly StyledProperty<IBrush> TrackProperty = AvaloniaProperty.Register<ProgressTrack, IBrush>(nameof(Track));
 
     private static readonly StyledProperty<double> _shownProperty = AvaloniaProperty.Register<ProgressTrack, double>("Shown");
 
     private static readonly StyledProperty<double> _phaseProperty = AvaloniaProperty.Register<ProgressTrack, double>("Phase");
 
-    private CancellationTokenSource? _moving;
+    private CancellationTokenSource _moving;
 
     static ProgressTrack()
     {
@@ -55,7 +57,7 @@ internal sealed class ProgressTrack : Control
         }
     }
 
-    public IBrush? Fill
+    public IBrush Fill
     {
         get
         {
@@ -70,7 +72,7 @@ internal sealed class ProgressTrack : Control
     /// <summary>
     /// The empty part.
     /// </summary>
-    public IBrush? Track
+    public IBrush Track
     {
         get
         {

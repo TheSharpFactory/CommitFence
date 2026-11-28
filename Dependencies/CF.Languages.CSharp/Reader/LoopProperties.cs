@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -53,7 +54,7 @@ internal static class LoopProperties
         return ((DoStatementSyntax)node).Statement;
     }
 
-    private static VariableDeclaratorSyntax? FirstDeclaredVariable(ForStatementSyntax? node)
+    private static VariableDeclaratorSyntax FirstDeclaredVariable(ForStatementSyntax node)
     {
         if(node?.Declaration == null || node.Declaration.Variables.Count == 0)
             return null;
@@ -61,7 +62,7 @@ internal static class LoopProperties
         return node.Declaration.Variables[0];
     }
 
-    private static bool IsZeroLiteral(VariableDeclaratorSyntax? variable)
+    private static bool IsZeroLiteral(VariableDeclaratorSyntax variable)
     {
         if(variable?.Initializer?.Value is not LiteralExpressionSyntax literal)
             return false;

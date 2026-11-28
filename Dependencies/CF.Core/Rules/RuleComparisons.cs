@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 
 namespace CF.Core.Rules;
@@ -21,7 +23,7 @@ public static class RuleComparisons
         };
     }
 
-    internal static string? ObjectKey(Comparison comparison)
+    internal static string ObjectKey(Comparison comparison)
     {
         return comparison switch
         {

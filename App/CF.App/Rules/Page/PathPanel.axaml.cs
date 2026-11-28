@@ -20,7 +20,7 @@ internal sealed partial class PathPanel : UserControl
         AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
     }
 
-    private PathPieceViewModel? Model
+    private PathPieceViewModel Model
     {
         get
         {
@@ -40,7 +40,7 @@ internal sealed partial class PathPanel : UserControl
         target?.Focus(NavigationMethod.Directional);
     }
 
-    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyDownTunnel(object sender, KeyEventArgs e)
     {
         if(Model == null)
             return;

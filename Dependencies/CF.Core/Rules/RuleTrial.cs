@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Structure;
 
@@ -9,7 +10,7 @@ namespace CF.Core.Rules;
 /// </summary>
 internal static class RuleTrial
 {
-    public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string? fileName)
+    public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string fileName)
     {
         var verdicts = new List<ArtifactVerdict>();
         foreach(var artifact in artifacts)
@@ -21,7 +22,7 @@ internal static class RuleTrial
         return verdicts;
     }
 
-    private static ArtifactVerdict JudgeArtifact(RuleDefinition rule, Artifact artifact, string? fileName)
+    private static ArtifactVerdict JudgeArtifact(RuleDefinition rule, Artifact artifact, string fileName)
     {
         if(fileName != null && !PathFilter.Matches(rule.Paths, fileName))
             return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, "the file is outside the paths of the rule");
@@ -40,7 +41,7 @@ internal static class RuleTrial
         return new ArtifactVerdict(TryOutcome.FollowsIt, artifact.Span, "every required condition holds");
     }
 
-    private static string? FindFailure(IReadOnlyList<RuleCondition> conditions, Artifact artifact, string verb)
+    private static string FindFailure(IReadOnlyList<RuleCondition> conditions, Artifact artifact, string verb)
     {
         foreach(var condition in conditions)
         {

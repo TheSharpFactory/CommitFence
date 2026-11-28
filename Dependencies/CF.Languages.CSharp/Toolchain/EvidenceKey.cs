@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Ports;
@@ -43,7 +47,7 @@ internal sealed class EvidenceKey
     /// <summary>
     /// The key for the unit from the manifest its build wrote, or nothing when it cannot be made.
     /// </summary>
-    public string? Create(ProjectUnit unit, string manifestPath)
+    public string Create(ProjectUnit unit, string manifestPath)
     {
         try
         {

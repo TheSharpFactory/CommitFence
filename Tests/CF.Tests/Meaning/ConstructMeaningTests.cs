@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Review;
 using CF.Tests.Meaning.Support;
 using CF.Tests.Rules.Support;

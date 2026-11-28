@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Rules.Page.Code;
 using CF.Core.Code;
 
@@ -17,7 +20,7 @@ internal static class CodeAround
     /// <param name="diskNumber">The number each line has on the copy on disk, or nothing for a line that is no longer there; given
     /// only when the code was found on another line there and the box shows two number columns.</param>
     /// <param name="numberHead">The word over the first number column, which a screen reader says before the number.</param>
-    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?>? diskNumber = null, string numberHead = "")
+    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?> diskNumber = null, string numberHead = "")
     {
         var cut = Excerpt.Around(content, line, _linesAround);
         if(cut.Count == 0)

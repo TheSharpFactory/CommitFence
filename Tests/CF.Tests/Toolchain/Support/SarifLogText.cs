@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -44,7 +46,7 @@ internal sealed class SarifLogText
     /// <summary>
     /// A result of a rule at a place in a file, given by its full path, or without a place.
     /// </summary>
-    public SarifLogText Result(string ruleId, string level, string message, string? fullPath, int line, int column, bool suppressed = false)
+    public SarifLogText Result(string ruleId, string level, string message, string fullPath, int line, int column, bool suppressed = false)
     {
         var locations = fullPath == null ? null : new[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(fullPath).AbsoluteUri }, region = new { startLine = line, startColumn = column, endLine = line, endColumn = column + 1 } } } };
         var suppressions = suppressed ? new[] { new { kind = "inSource" } } : null;

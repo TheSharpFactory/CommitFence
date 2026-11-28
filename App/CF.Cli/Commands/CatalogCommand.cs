@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules;
@@ -13,10 +16,10 @@ internal sealed class CatalogCommand
 {
     private readonly IRuleService _ruleService;
     private readonly TextWriter _output;
-    private readonly string? _languageId;
-    private readonly string? _artifactTypeName;
+    private readonly string _languageId;
+    private readonly string _artifactTypeName;
 
-    public CatalogCommand(IRuleService ruleService, TextWriter output, string? languageId, string? artifactTypeName)
+    public CatalogCommand(IRuleService ruleService, TextWriter output, string languageId, string artifactTypeName)
     {
         _ruleService = ruleService;
         _output = output;

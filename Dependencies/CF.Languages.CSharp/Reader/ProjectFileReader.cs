@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Xml;
 using System.Xml.Linq;
 using CF.Core.Code;
@@ -64,7 +67,7 @@ internal static class ProjectFileReader
     public static IReadOnlyList<Artifact> ReadSolution(CodeFile file)
     {
         var isSlnx = IsSlnxFile(file.Path);
-        XElement? root = null;
+        XElement root = null;
         if(isSlnx)
             root = ParseXml(file.Content).Root;
 
@@ -91,7 +94,7 @@ internal static class ProjectFileReader
         }
     }
 
-    private static SourceSpan WholeFileSpan(string content, XElement? root)
+    private static SourceSpan WholeFileSpan(string content, XElement root)
     {
         var startLine = 1;
         var startColumn = 1;

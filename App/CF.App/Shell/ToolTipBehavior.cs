@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -16,7 +18,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
 {
     public static readonly AttachedProperty<bool> RowFocusProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, bool>("RowFocus");
     public static readonly AttachedProperty<bool> LineLinkProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, bool>("LineLink");
-    public static readonly AttachedProperty<Control?> LineWordsProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, Control?>("LineWords");
+    public static readonly AttachedProperty<Control> LineWordsProperty = AvaloniaProperty.RegisterAttached<ToolTipBehavior, Control, Control>("LineWords");
 
     private static readonly ConditionalWeakTable<TopLevel, TipState> _windows = new ConditionalWeakTable<TopLevel, TipState>();
 
@@ -78,8 +80,8 @@ internal sealed class ToolTipBehavior : AvaloniaObject
     public static void SetRowFocus(Control control, bool value) { control.SetValue(RowFocusProperty, value); }
     public static bool GetLineLink(Control control) { return control.GetValue(LineLinkProperty); }
     public static void SetLineLink(Control control, bool value) { control.SetValue(LineLinkProperty, value); }
-    public static Control? GetLineWords(Control control) { return control.GetValue(LineWordsProperty); }
-    public static void SetLineWords(Control control, Control? value) { control.SetValue(LineWordsProperty, value); }
+    public static Control GetLineWords(Control control) { return control.GetValue(LineWordsProperty); }
+    public static void SetLineWords(Control control, Control value) { control.SetValue(LineWordsProperty, value); }
 
     private static void StartFocus(Control control)
     {
@@ -126,7 +128,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.SlideX | PopupPositionerConstraintAdjustment.SlideY;
     }
 
-    private static void FitLineTip(object? sender, CancelRoutedEventArgs args)
+    private static void FitLineTip(object sender, CancelRoutedEventArgs args)
     {
         if(sender is not Control target || ToolTip.GetTip(target) is not ToolTip tip)
             return;
@@ -151,11 +153,11 @@ internal sealed class ToolTipBehavior : AvaloniaObject
             return default;
 
         // Keep the entire link column clear, including links wider than the one being hovered.
-        var row = target.FindAncestorOfType<Grid>()!;
+        var row = target.FindAncestorOfType<Grid>();
         var linkColumn = row.ColumnDefinitions[Grid.GetColumn(target)].ActualWidth;
         var columnLeft = origin.X + target.Bounds.Width + target.Margin.Right - linkColumn;
         var right = Math.Min(origin.X - gap, columnLeft);
-        var rules = target.FindAncestorOfType<RulesView>()!;
+        var rules = target.FindAncestorOfType<RulesView>();
         var (top, bottom) = rules.LineTipVerticalBounds(viewport, origin.Y, viewport.Bounds.Height);
         return new Rect(8 - origin.X, top - origin.Y, Math.Max(0, right - 8), Math.Max(0, bottom - top));
     }
@@ -185,10 +187,10 @@ internal sealed class ToolTipBehavior : AvaloniaObject
 
     private sealed class TipState
     {
-        private IDisposable? _wait;
-        private Control? _focused;
+        private IDisposable _wait;
+        private Control _focused;
 
-        public Control? Open { get; set; }
+        public Control Open { get; set; }
 
         public void Focus(Control control)
         {

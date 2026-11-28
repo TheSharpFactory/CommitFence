@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.App.Review;
 using CF.Core.Code;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -23,7 +24,7 @@ internal sealed partial class FileLineViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsColored))]
-    public partial IReadOnlyList<CodeSegment>? Segments { get; set; }
+    public partial IReadOnlyList<CodeSegment> Segments { get; set; }
 
     public bool IsColored
     {
@@ -96,7 +97,7 @@ internal sealed partial class FileLineViewModel : ObservableObject
     /// <summary>
     /// Takes this line of the file, or leaves the place empty.
     /// </summary>
-    public void Take(FileLine? line, bool isCurrent)
+    public void Take(FileLine line, bool isCurrent)
     {
         IsPresent = line != null;
         Number = line?.Number ?? 0;

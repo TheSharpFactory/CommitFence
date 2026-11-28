@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Review;
 using CF.Core.Setup;
@@ -21,10 +25,10 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 {
     private readonly DoctorCheckResult _result;
 
-    private readonly Func<DoctorCheckViewModel, HookAddition, Task>? _addHookLine;
+    private readonly Func<DoctorCheckViewModel, HookAddition, Task> _addHookLine;
 
-    public DoctorCheckViewModel(DoctorCheckResult result, Action<DoctorAction> open, Func<ITextClipboard?> clipboard,
-        Func<DoctorCheckViewModel, HookAddition, Task>? addHookLine = null, string? hookAddedAt = null, SetupNextStep? commitHook = null)
+    public DoctorCheckViewModel(DoctorCheckResult result, Action<DoctorAction> open, Func<ITextClipboard> clipboard,
+        Func<DoctorCheckViewModel, HookAddition, Task> addHookLine = null, string hookAddedAt = null, SetupNextStep commitHook = null)
     {
         _result = result;
         _addHookLine = addHookLine;
@@ -34,7 +38,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         AfterMoveLines = LinesOf(Addition?.After ?? fix?.AfterMove, true, Addition != null);
         EntryHeading = fix?.EntryHeading?.Parts;
         EntryHint = fix?.EntryHint?.Parts;
-        EntryLines = EntryHeading == null ? [] : LinesOfEntry(fix!.Actions[0].Value);
+        EntryLines = EntryHeading == null ? [] : LinesOfEntry(fix.Actions[0].Value);
         var actions = fix?.Actions ?? [];
         if(Addition != null)
             actions = actions.OrderBy(action => action.Kind != DoctorActionKind.CopyText).ToList();
@@ -53,7 +57,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         CommitHook = justAdded ? commitHook : null;
     }
 
-    private HookAddition? Addition { get; }
+    private HookAddition Addition { get; }
 
     public bool CanAdd { get { return Addition != null && _addHookLine != null; } }
 
@@ -74,12 +78,12 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AddLabel), nameof(AddName), nameof(ShowsAddIcon), nameof(ShowsRetryIcon), nameof(AddErrorParts))]
-    public partial string? AddError { get; set; }
+    public partial string AddError { get; set; }
 
     [ObservableProperty]
-    public partial string? AddErrorDetail { get; set; }
+    public partial string AddErrorDetail { get; set; }
 
-    public IReadOnlyList<DoctorTextPart>? AddErrorParts
+    public IReadOnlyList<DoctorTextPart> AddErrorParts
     {
         get { return AddError == null || Addition == null ? null : SetupMessage.WithFileName(AddError, Addition.ShownPath); }
     }
@@ -90,7 +94,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool ShowsRetryIcon { get { return !IsAdding && AddError != null; } }
 
-    public string? AddName
+    public string AddName
     {
         get
         {
@@ -113,9 +117,9 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public string PreviewHeading { get { return Addition == null ? DoctorFix.AfterMoveHeading : DoctorFix.AfterAddingHeading; } }
 
-    public IReadOnlyList<DoctorTextPart>? EntryHeading { get; }
+    public IReadOnlyList<DoctorTextPart> EntryHeading { get; }
 
-    public IReadOnlyList<DoctorTextPart>? EntryHint { get; }
+    public IReadOnlyList<DoctorTextPart> EntryHint { get; }
 
     public IReadOnlyList<DoctorTextPart> EntryLineNote { get; } = ["The ", DoctorTextPart.CodeText("run:"),
         " line is one line in the file, shown broken at ", DoctorTextPart.CodeText(";"), " and ", DoctorTextPart.CodeText("||"),
@@ -125,7 +129,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool HasEntry { get { return EntryHeading != null; } }
 
-    public IReadOnlyList<DoctorTextPart>? HookLineNote
+    public IReadOnlyList<DoctorTextPart> HookLineNote
     {
         get
         {
@@ -134,7 +138,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         }
     }
 
-    public SetupNextStep? CommitHook { get; }
+    public SetupNextStep CommitHook { get; }
 
     public bool ShowsCommitHook { get { return ShowsPass && CommitHook != null; } }
 
@@ -150,7 +154,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     private async Task AddAsync()
     {
         if(CanAdd && !IsBusy && !IsAdding)
-            await _addHookLine!(this, Addition!);
+            await _addHookLine(this, Addition);
     }
 
     /// <summary>
@@ -278,7 +282,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         }
     }
 
-    private static List<FileLineViewModel> LinesOf(DoctorExcerpt? excerpt, bool preview, bool adding = false)
+    private static List<FileLineViewModel> LinesOf(DoctorExcerpt excerpt, bool preview, bool adding = false)
     {
         var lines = new List<FileLineViewModel>();
         if(excerpt == null)

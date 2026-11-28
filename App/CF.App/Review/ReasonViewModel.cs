@@ -1,3 +1,4 @@
+using System;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -18,9 +19,9 @@ internal sealed partial class ReasonViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SpokenName))]
     public partial bool IsOpen { get; set; }
 
-    private readonly Action? _openDoctor;
+    private readonly Action _openDoctor;
 
-    public ReasonViewModel(string about, string failed, string? message, bool startsOpen, Action? openDoctor = null)
+    public ReasonViewModel(string about, string failed, string message, bool startsOpen, Action openDoctor = null)
     {
         _openDoctor = openDoctor;
         About = about;
@@ -72,7 +73,7 @@ internal sealed partial class ReasonViewModel : ObservableObject
     /// Cuts the body's string into its three parts. What it is about is the part before the first colon and space; of the rest,
     /// the part up to its first colon and space is what failed (its first letter raised) and the part after is the message.
     /// </summary>
-    public static ReasonViewModel Parse(string about, string reason, bool startsOpen, Action? openDoctor = null)
+    public static ReasonViewModel Parse(string about, string reason, bool startsOpen, Action openDoctor = null)
     {
         var split = reason.IndexOf(": ", StringComparison.Ordinal);
         var failed = split < 0 ? reason : reason.Substring(0, split);

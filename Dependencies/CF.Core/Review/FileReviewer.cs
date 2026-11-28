@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -35,7 +39,7 @@ public sealed class FileReviewer
     /// The readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
     /// changed source for the rules that need meaning when the review has a change and the file was read.
     /// </remarks>
-    internal ReadSource? Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, ChangedFile? change, IReadOnlyList<FileReading> readings)
+    internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, ChangedFile change, IReadOnlyList<FileReading> readings)
     {
         var path = file.ReportedPath.Replace('\\', '/');
         var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
@@ -83,7 +87,7 @@ public sealed class FileReviewer
     /// <summary>
     /// The file read with no symbol defined, for a review that has no build to say how the file is compiled.
     /// </summary>
-    private static IReadOnlyList<ReadWay>? ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
+    private static IReadOnlyList<ReadWay> ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
         var artifacts = TryReadArtifacts(language, codeFile, run);
         if(artifacts == null)
@@ -92,7 +96,7 @@ public sealed class FileReviewer
         return new List<ReadWay> { new ReadWay(new List<FileReading>(), artifacts) };
     }
 
-    private string? TryReadText(string readPath, string path, ReviewRun run)
+    private string TryReadText(string readPath, string path, ReviewRun run)
     {
         try
         {
@@ -110,7 +114,7 @@ public sealed class FileReviewer
         return null;
     }
 
-    private static IReadOnlyList<Artifact>? TryReadArtifacts(ILanguage language, CodeFile file, ReviewRun run)
+    private static IReadOnlyList<Artifact> TryReadArtifacts(ILanguage language, CodeFile file, ReviewRun run)
     {
         try
         {

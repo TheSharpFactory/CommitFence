@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
 using CF.Core.Changes;
@@ -28,7 +31,7 @@ internal sealed record CommandOutcome(ExitCode ExitCode, string Output, string E
 internal sealed class ReviewHarness : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
-    private ReviewService? _service;
+    private ReviewService _service;
 
     public ReviewHarness()
     {
@@ -63,9 +66,9 @@ internal sealed class ReviewHarness : IDisposable
 
     public IReadOnlyList<ILanguage> Languages { get; set; }
 
-    public IStructureJudgments? StructureJudgments { get; set; }
+    public IStructureJudgments StructureJudgments { get; set; }
 
-    public IReviewHistory? History { get; set; }
+    public IReviewHistory History { get; set; }
 
     public FixedClock Clock { get; } = new FixedClock(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
 
@@ -78,7 +81,7 @@ internal sealed class ReviewHarness : IDisposable
         return _service;
     }
 
-    public FakeSnapshots? FakeSnapshotStore
+    public FakeSnapshots FakeSnapshotStore
     {
         get { return Snapshots as FakeSnapshots; }
     }
@@ -92,12 +95,12 @@ internal sealed class ReviewHarness : IDisposable
         return RunWithInput(args, string.Empty);
     }
 
-    public CommandOutcome RunWithInput(string[] args, string input, string? currentFolder = null)
+    public CommandOutcome RunWithInput(string[] args, string input, string currentFolder = null)
     {
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment(currentFolder ?? RepositoryFolder, "/program", "/program/commitfence", new StringReader(input), output, error, false);
-        var runner = new CommandRunner(new FixedProduct(), null!, Service(), null!, null!, environment);
+        var runner = new CommandRunner(new FixedProduct(), null, Service(), null, null, environment);
         var exitCode = runner.Run(args);
 
         return new CommandOutcome(exitCode, output.ToString(), error.ToString());

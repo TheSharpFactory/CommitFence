@@ -1,4 +1,8 @@
+using System;
 using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace CF.Adapters.Updates;
 
@@ -26,7 +30,7 @@ internal static class ProgramLockFile
     /// <paramref name="waitLimit" />. A folder that cannot be written to has no lock file and nothing can update it
     /// from here, so there it is given at once, as a lock that holds nothing.
     /// </summary>
-    public static IDisposable? TryHoldShared(string folder, TimeSpan waitLimit)
+    public static IDisposable TryHoldShared(string folder, TimeSpan waitLimit)
     {
         // a stopwatch, not the time of day: the wait must not grow when the machine's clock is set back
         var waited = Stopwatch.StartNew();
@@ -56,7 +60,7 @@ internal static class ProgramLockFile
     /// Takes the lock alone, as an update does, once every running review has ended; null when one still ran after
     /// <paramref name="waitLimit" />. Cancel ends the wait with an <see cref="OperationCanceledException" />.
     /// </summary>
-    public static async Task<FileStream?> TryHoldAloneAsync(string folder, TimeSpan waitLimit, CancellationToken cancellationToken)
+    public static async Task<FileStream> TryHoldAloneAsync(string folder, TimeSpan waitLimit, CancellationToken cancellationToken)
     {
         var waited = Stopwatch.StartNew();
         while(true)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
@@ -27,7 +28,7 @@ public interface IReviewService
     /// </remarks>
     /// <exception cref="SettingsException">The settings file is missing or wrong.</exception>
     /// <exception cref="ReviewTargetException">The folder or project file of a whole review cannot be used.</exception>
-    ReviewResult ReviewChanges(string folder, ReviewScope scope, string? settingsPath);
+    ReviewResult ReviewChanges(string folder, ReviewScope scope, string settingsPath);
 
     /// <summary>
     /// Finds what a push of the folder's current branch would send, or the plain reason there is none.

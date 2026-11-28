@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -78,9 +82,9 @@ internal static class ReviewFilesPictures
         host.Window.FocusManager?.Focus(null);
         host.Pump();
         host.Save(folder, $"review-filesopen-{theme}-1440.png");
-        var filter = host.Find<TextBox>(control => control.Name == "Filter" && control.IsEffectivelyVisible)!;
+        var filter = host.Find<TextBox>(control => control.Name == "Filter" && control.IsEffectivelyVisible);
         filter.Focus(NavigationMethod.Tab);
-        model.PanelClean!.FilterText = "Refunds";
+        model.PanelClean.FilterText = "Refunds";
         host.Pump();
         host.Save(folder, $"review-fileskeys-{theme}-1440.png");
 
@@ -89,14 +93,14 @@ internal static class ReviewFilesPictures
         host.Window.Width = 900;
         host.Pump();
         model.PanelShown = true;
-        var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible)!.FindControl<ItemsControl>("Rows")!;
+        var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible).FindControl<ItemsControl>("Rows");
         var tail = model.Items.ToList().FindIndex(row => row is ReviewTailViewModel);
         rows.ScrollIntoView(tail);
         host.Pump();
-        var panel = ((Control)rows.ContainerFromIndex(tail)!).GetVisualDescendants().OfType<FilesPanel>()
+        var panel = ((Control)rows.ContainerFromIndex(tail)).GetVisualDescendants().OfType<FilesPanel>()
             .Single(control => control.Classes.Contains("inline-result"));
-        var page = panel.FindAncestorOfType<ScrollViewer>()!;
-        var position = panel.TranslatePoint(default, page)!.Value.Y;
+        var page = panel.FindAncestorOfType<ScrollViewer>();
+        var position = panel.TranslatePoint(default, page).Value.Y;
         page.Offset = new Vector(0, Math.Max(0, page.Offset.Y + position - 24));
         host.Save(folder, $"review-filesopen-{theme}-900.png");
     }
@@ -107,7 +111,7 @@ internal static class ReviewFilesPictures
         shell.Review.Result = _ => Samples.Result(ReviewOutcome.Clean, coverage: clean);
         await model.RunCommand.ExecuteAsync(null);
         host.Pump();
-        var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible)!.FindControl<ItemsControl>("Rows")!;
+        var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible).FindControl<ItemsControl>("Rows");
         var page = rows.GetVisualDescendants().OfType<ScrollViewer>().First();
         page.ScrollToHome();
         host.Save(folder, $"review-cleanclosed-{theme}-1440.png");
@@ -119,13 +123,13 @@ internal static class ReviewFilesPictures
 
         host.Press(PhysicalKey.Enter);
         host.Pump();
-        host.Find<ScrollViewer>(control => control.Name == "CleanScroller" && control.IsEffectivelyVisible)!.Focus(NavigationMethod.Tab);
+        host.Find<ScrollViewer>(control => control.Name == "CleanScroller" && control.IsEffectivelyVisible).Focus(NavigationMethod.Tab);
         host.Save(folder, $"review-cleanopen-{theme}-1440.png");
 
         host.Window.Width = 900;
         host.Pump();
         var panel = rows.GetVisualDescendants().OfType<FilesPanel>().First(control => control.Classes.Contains("inline-result") && control.IsEffectivelyVisible);
-        var position = panel.TranslatePoint(default, page)!.Value.Y;
+        var position = panel.TranslatePoint(default, page).Value.Y;
         page.Offset = new Vector(0, Math.Max(0, page.Offset.Y + position - 24));
         host.Pump();
         host.Save(folder, $"review-cleanopen-{theme}-900.png");
@@ -133,6 +137,6 @@ internal static class ReviewFilesPictures
 
     private static ToggleButton FindButton(ViewHost host)
     {
-        return host.Find<ToggleButton>(control => control.Classes.Contains("disclosure") && control.IsEffectivelyVisible)!;
+        return host.Find<ToggleButton>(control => control.Classes.Contains("disclosure") && control.IsEffectivelyVisible);
     }
 }

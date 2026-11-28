@@ -1,4 +1,6 @@
+using System;
 using System.Net;
+using System.Threading.Tasks;
 using CF.Adapters.Updates;
 using CF.Core.Updates;
 using Xunit;
@@ -72,7 +74,7 @@ public sealed class UpdateReadingTests
     [InlineData("osx-x64", false, "commitfence-cli-osx-x64.tar.gz")]
     [InlineData("linux-x64", false, "commitfence-cli-linux-x64.tar.gz")]
     [InlineData("linux-arm64", false, null)]
-    public void PlatformSelectsPublishedArchive(string runtime, bool app, string? expected)
+    public void PlatformSelectsPublishedArchive(string runtime, bool app, string expected)
     {
         Assert.Equal(expected, UpdateChecker.GetPackageName(runtime, app ? PackageKind.App : PackageKind.CommandLine));
     }
@@ -81,7 +83,7 @@ public sealed class UpdateReadingTests
     [InlineData("an error answer", HttpStatusCode.Forbidden, false, false, "403")]
     [InlineData("no network", HttpStatusCode.OK, true, false, "could not be reached")]
     [InlineData("the connection dropped while reading", HttpStatusCode.OK, false, true, null)]
-    public async Task FeedFailureReturnsUnavailable(string why, HttpStatusCode status, bool noNetwork, bool dropped, string? problem)
+    public async Task FeedFailureReturnsUnavailable(string why, HttpStatusCode status, bool noNetwork, bool dropped, string problem)
     {
         using(var folder = new TestFolder())
         {

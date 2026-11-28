@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Ports;
 
@@ -43,7 +47,7 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
     public void Append(RepositoryLocation repository, ReviewRecord record)
     {
         var path = PathOf(repository);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
         using var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         var needsLineEnd = false;
         if(file.Length > 0)
@@ -63,7 +67,7 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
         file.Write(line);
     }
 
-    private static ReviewRecord? ReadLine(string line)
+    private static ReviewRecord ReadLine(string line)
     {
         try
         {

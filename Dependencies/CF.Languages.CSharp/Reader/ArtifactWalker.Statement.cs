@@ -23,7 +23,7 @@ internal sealed partial class ArtifactWalker
         base.VisitSwitchSection(node);
     }
 
-    private void AddStatements(SyntaxList<StatementSyntax> statements, SyntaxToken anchor, MethodDeclarationSyntax? method)
+    private void AddStatements(SyntaxList<StatementSyntax> statements, SyntaxToken anchor, MethodDeclarationSyntax method)
     {
         var previous = (SyntaxNodeOrToken)anchor;
         var openingDeclarations = true;

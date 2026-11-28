@@ -1,4 +1,6 @@
+using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace CF.Languages.CSharp.EditorConfig;
@@ -24,8 +26,8 @@ internal static partial class EditorConfigParser
     public static IReadOnlyList<EditorConfigSetting> Parse(string text)
     {
         var settings = new List<EditorConfigSetting>();
-        string? section = null;
-        string? commentAbove = null;
+        string section = null;
+        string commentAbove = null;
         var lineNumber = 0;
         var headerLine = 0;
         foreach(var raw in text.Split('\n'))
@@ -55,7 +57,7 @@ internal static partial class EditorConfigParser
         return trimmed.StartsWith('#') || trimmed.StartsWith(';');
     }
 
-    private static EditorConfigSetting? ReadSetting(string? section, string line, string? commentAbove, int lineNumber, int headerLine)
+    private static EditorConfigSetting ReadSetting(string section, string line, string commentAbove, int lineNumber, int headerLine)
     {
         if(section == null || IsComment(line))
             return null;

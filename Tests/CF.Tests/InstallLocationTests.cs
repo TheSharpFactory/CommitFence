@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Adapters.Updates;
 using Xunit;
 

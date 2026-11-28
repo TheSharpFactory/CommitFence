@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
@@ -58,9 +63,9 @@ public sealed class ExemptionTests
 
         // asked from a subfolder, the scan says where the top of the working tree is (git names the folder behind a link): the paths below are relative to it
         var realFiles = new SystemFileSystem();
-        Assert.Equal(realFiles.ResolveRealPath(repository.Folder), realFiles.ResolveRealPath(scan.WorkFolder!));
+        Assert.Equal(realFiles.ResolveRealPath(repository.Folder), realFiles.ResolveRealPath(scan.WorkFolder));
         Assert.StartsWith("In the last commit of main, ", scan.HeadLine, StringComparison.Ordinal);
-        Assert.Equal(7, scan.Commit!.Length);
+        Assert.Equal(7, scan.Commit.Length);
         Assert.Equal(
             [
                 (5, "TEAM010", ExemptionForm.AllowComment, "generated code keeps its braces", false),
@@ -202,7 +207,7 @@ public sealed class ExemptionTests
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment(folder, folder, Path.Combine(folder, "commitfence"), new StringReader(string.Empty), output, error, false);
-        var exitCode = new CommandRunner(null!, null!, null!, null!, null!, environment, exemptions: service).Run(arguments);
+        var exitCode = new CommandRunner(null, null, null, null, null, environment, exemptions: service).Run(arguments);
         return new CommandOutcome(exitCode, output.ToString(), error.ToString());
     }
 }

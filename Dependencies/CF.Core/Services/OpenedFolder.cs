@@ -8,7 +8,7 @@ public sealed class OpenedFolder
     /// <summary>
     /// Creates the description of a folder.
     /// </summary>
-    public OpenedFolder(string folderPath, string settingsPath, bool settingsExist, string name, string? branch, bool insideRepository)
+    public OpenedFolder(string folderPath, string settingsPath, bool settingsExist, string name, string branch, bool insideRepository)
     {
         FolderPath = folderPath;
         SettingsPath = settingsPath;
@@ -42,7 +42,7 @@ public sealed class OpenedFolder
     /// The branch the repository is on, or the short id of a commit when HEAD is detached; nothing outside a
     /// repository or when git cannot say.
     /// </summary>
-    public string? Branch { get; }
+    public string Branch { get; }
 
     /// <summary>
     /// Whether the folder is inside a git repository.

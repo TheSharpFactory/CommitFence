@@ -4,7 +4,7 @@ namespace CF.Core.Ports;
 public interface IStructureJudgments
 {
     /// <summary>Reads the last judgment, if it can be read.</summary>
-    StructureJudgment? Read(RepositoryLocation repository);
+    StructureJudgment Read(RepositoryLocation repository);
 
     /// <summary>Replaces the last judgment if it can be saved. Storage failures do not fail a review.</summary>
     void Save(RepositoryLocation repository, StructureJudgment judgment);

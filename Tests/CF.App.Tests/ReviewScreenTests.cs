@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -410,7 +416,7 @@ public sealed class ReviewScreenTests
         Assert.Equal("TEAM001", model.ChosenRule);
         var group = Assert.Single(model.FileGroups);
         Assert.Equal("a.cs", group.Path);
-        Assert.Equal(new[] { 3, 5 }, group.Findings.Select(finding => finding.Line!.Value));
+        Assert.Equal(new[] { 3, 5 }, group.Findings.Select(finding => finding.Line.Value));
         Assert.Contains(model.Verdict.Counts, piece => piece.IsFilter);
 
         model.ClearRuleCommand.Execute(null);
@@ -455,7 +461,7 @@ public sealed class ReviewScreenTests
 
         Assert.Equal("Review again", model.RunText);
         Assert.Equal(model.RunText, model.RunName);
-        var changes = new List<string?>();
+        var changes = new List<string>();
         model.PropertyChanged += (_, change) => changes.Add(change.PropertyName);
         model.UseTarget(Path.Combine(host.RepositoryPath, "other"));
         Assert.Equal("Review now", model.RunText);
@@ -487,7 +493,7 @@ public sealed class ReviewScreenTests
         using var window = new ViewHost(view, 1500, 900);
 
         view.FocusRunButton();
-        var run = window.Find<Button>(button => button.IsEffectivelyVisible && button.Name is "RunButton" or "BlockRunButton")!;
+        var run = window.Find<Button>(button => button.IsEffectivelyVisible && button.Name is "RunButton" or "BlockRunButton");
         var width = run.Bounds.Width;
         try
         {
@@ -514,7 +520,7 @@ public sealed class ReviewScreenTests
         window.Press(PhysicalKey.ArrowUp);
         Assert.True(ReferenceEquals(window.Window.FocusManager?.GetFocusedElement(), panelFiles[0]));
 
-        var foldAll = window.Find<Button>(button => button.Name == "OpenAllButton")!;
+        var foldAll = window.Find<Button>(button => button.Name == "OpenAllButton");
         Assert.Equal("Fold all", AutomationProperties.GetName(foldAll));
         foldAll.Focus(NavigationMethod.Tab);
         window.Press(PhysicalKey.Enter);
@@ -563,7 +569,7 @@ public sealed class ReviewScreenTests
         Assert.False(model.PanelIsListed);
         Assert.Empty(window.FindAll<Button>(button => button.Classes.Contains("panelfile") && button.IsEffectivelyVisible));
 
-        view.FindControl<ItemsControl>("Rows")!.ScrollIntoView(model.Items.Count - 1);
+        view.FindControl<ItemsControl>("Rows").ScrollIntoView(model.Items.Count - 1);
         window.Pump();
         var toggle = window.Find<Button>(button => AutomationProperties.GetName(button) == "Show the files of this push" && button.IsEffectivelyVisible);
         Assert.NotNull(toggle);
@@ -592,7 +598,7 @@ public sealed class ReviewScreenTests
         Assert.Empty(model.PanelFiles);
         Assert.Equal("21 files, all clean", model.PanelClean?.Name);
         Assert.Equal("No findings in the reviewed changes. Every file is in the Files panel.", model.CleanPushLine);
-        Assert.Equal("All 21 clean files are listed.", model.PanelClean!.ClosingText);
+        Assert.Equal("All 21 clean files are listed.", model.PanelClean.ClosingText);
 
         model.PanelClean.FilterText = "billing/file1";
         var matching = paths.Where(path => path.Contains("Billing/File1", StringComparison.Ordinal)).ToList();
@@ -645,7 +651,7 @@ public sealed class ReviewScreenTests
 
         var listed = model.FileGroups.Select(group => group.Path)
             .Concat(model.PanelFiles.Select(row => row.Path))
-            .Concat(model.PanelClean!.Rows.Select(row => row.Path)).Order(StringComparer.Ordinal).ToList();
+            .Concat(model.PanelClean.Rows.Select(row => row.Path)).Order(StringComparer.Ordinal).ToList();
         Assert.Equal(coverage.Select(entry => entry.What).Order(StringComparer.Ordinal), listed);
         var other = Assert.Single(model.PanelFiles);
         Assert.Equal("src/b.cs", other.Path);
@@ -717,7 +723,7 @@ public sealed class ReviewScreenTests
         button.Focus(NavigationMethod.Tab);
         window.Press(PhysicalKey.Space);
         Assert.True(button.IsFocused);
-        Assert.True(model.PanelClean!.IsExpanded);
+        Assert.True(model.PanelClean.IsExpanded);
         Assert.Equal(ExpandCollapseState.Expanded, automation.ExpandCollapseState);
 
         window.Pump();
@@ -745,7 +751,7 @@ public sealed class ReviewScreenTests
         model.ToggleAllCommand.Execute(null);
         window.Pump();
 
-        var rows = view.FindControl<ItemsControl>("Rows")!;
+        var rows = view.FindControl<ItemsControl>("Rows");
         var panel = rows.GetVisualDescendants().OfType<VirtualizingStackPanel>().First();
         Assert.Equal(_bigFindings + _bigFiles + 2, model.Items.Count);
         Assert.InRange(panel.Children.Count, 1, 119);
@@ -822,10 +828,10 @@ public sealed class ReviewScreenTests
     /// <summary>
     /// The files' lines and findings that exist as controls, from the top of the window down.
     /// </summary>
-    private static List<object?> RowsInOrder(ViewHost window)
+    private static List<object> RowsInOrder(ViewHost window)
     {
         return window.FindAll<Button>(button => (button.Classes.Contains("fileline") || button.Classes.Contains("findinghead")) && button.IsEffectivelyVisible)
-            .OrderBy(button => button.TranslatePoint(default, window.Window)!.Value.Y)
+            .OrderBy(button => button.TranslatePoint(default, window.Window).Value.Y)
             .Select(button => button.DataContext)
             .ToList();
     }
@@ -842,7 +848,7 @@ public sealed class ReviewScreenTests
         var workFolder = Path.Combine(Path.GetTempPath(), "cf-app-tests-work");
         var programFolder = Path.Combine(Path.GetTempPath(), "cf-app-tests-program");
         var environment = new CommandEnvironment(workFolder, programFolder, Path.Combine(programFolder, "commitfence"), new StringReader(input), output, new StringWriter(), false);
-        var exitCode = new CommandRunner(new ProductInfoService(), null!, review, null!, null!, environment).Run(arguments);
+        var exitCode = new CommandRunner(new ProductInfoService(), null, review, null, null, environment).Run(arguments);
         return (exitCode, output.ToString());
     }
 }

@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Meaning;
@@ -178,7 +181,7 @@ internal sealed class ProjectEvaluator
         return centralPins;
     }
 
-    private static string? ReadJsonString(JsonElement element, string propertyName)
+    private static string ReadJsonString(JsonElement element, string propertyName)
     {
         if(element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String)
             return value.GetString();

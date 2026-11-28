@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -30,7 +34,7 @@ internal sealed partial class MainWindow : Window
         [Key.NumPad7] = Screen.Doctor
     };
 
-    private MainWindowViewModel? _model;
+    private MainWindowViewModel _model;
 
     public MainWindow()
     {
@@ -44,7 +48,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>
     /// The window is up: the updates learn how to restart the app and open a page, then look for a newer version.
     /// </summary>
-    private void OnOpened(object? sender, EventArgs e)
+    private void OnOpened(object sender, EventArgs e)
     {
         if(Model == null)
             return;
@@ -54,12 +58,12 @@ internal sealed partial class MainWindow : Window
         Model.Updates.Start();
     }
 
-    private void OnActivated(object? sender, EventArgs e)
+    private void OnActivated(object sender, EventArgs e)
     {
         Model?.RefreshFolder();
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
             _model.PropertyChanging -= OnModelChanging;
@@ -69,7 +73,7 @@ internal sealed partial class MainWindow : Window
             _model.PropertyChanging += OnModelChanging;
     }
 
-    private void OnModelChanging(object? sender, PropertyChangingEventArgs e)
+    private void OnModelChanging(object sender, PropertyChangingEventArgs e)
     {
         if(e.PropertyName != nameof(MainWindowViewModel.CurrentScreen) || FocusManager?.GetFocusedElement() is not Control focused)
             return;
@@ -106,7 +110,7 @@ internal sealed partial class MainWindow : Window
         await Launcher.LaunchUriAsync(uri);
     }
 
-    private MainWindowViewModel? Model
+    private MainWindowViewModel Model
     {
         get
         {
@@ -118,7 +122,7 @@ internal sealed partial class MainWindow : Window
     /// Ctrl+1 to Ctrl+7 open the screens in the rail's order, F5 does the "again" of a screen that has one, F6 moves between the
     /// regions of the window.
     /// </summary>
-    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
         if(Model == null)
             return;
@@ -257,13 +261,13 @@ internal sealed partial class MainWindow : Window
         var focused = FocusManager?.GetFocusedElement() as Visual;
         var at = targets.FindIndex(pair => focused != null && (ReferenceEquals(focused, pair.Region) || focused.GetVisualAncestors().Contains(pair.Region)));
         var next = at < 0 ? (step > 0 ? 0 : targets.Count - 1) : (at + step + targets.Count) % targets.Count;
-        targets[next].Target!.Focus(NavigationMethod.Tab);
+        targets[next].Target.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>
     /// The first thing in a region that takes the keyboard: the chosen item of the rail, or the first stop inside.
     /// </summary>
-    private Control? FirstStop(Control region)
+    private Control FirstStop(Control region)
     {
         if(ReferenceEquals(region, Rail))
             return Rail.ContainerFromIndex(Rail.SelectedIndex) as Control ?? Rail;

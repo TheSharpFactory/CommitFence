@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Machine;
 using CF.Core.Code;
 using CF.Core.Review;

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Core.Services;
 
 /// <summary>Groups reviews by elapsed time and describes the median and the slow tail.</summary>
@@ -44,7 +48,7 @@ internal static class StatsTimings
         return detail.Length == 0 ? note : detail + ". " + note;
     }
 
-    private static string Middle(IEnumerable<StatsReviewTime> times, StatsReviewTime? slowest)
+    private static string Middle(IEnumerable<StatsReviewTime> times, StatsReviewTime slowest)
     {
         var ordered = times.OrderBy(time => time.Milliseconds).ToList();
         var seconds = ordered.Count > 3 ? [] : ordered.Where(time => !ReferenceEquals(time, slowest))
@@ -59,14 +63,14 @@ internal static class StatsTimings
         return WithSlowest(names, ordered, slowest);
     }
 
-    private static string Slow(IEnumerable<StatsReviewTime> times, StatsReviewTime? slowest)
+    private static string Slow(IEnumerable<StatsReviewTime> times, StatsReviewTime slowest)
     {
         var slow = times.OrderBy(time => time.Milliseconds).ThenBy(time => time.EndedAt).ToList();
         var names = string.Join(", ", slow.Where(time => !ReferenceEquals(time, slowest)).Select(time => StatsTiming.Seconds(time.Milliseconds)));
         return WithSlowest(names, slow, slowest);
     }
 
-    private static string WithSlowest(string names, IEnumerable<StatsReviewTime> band, StatsReviewTime? slowest)
+    private static string WithSlowest(string names, IEnumerable<StatsReviewTime> band, StatsReviewTime slowest)
     {
         if(slowest == null || !band.Any(time => ReferenceEquals(time, slowest)))
             return names;

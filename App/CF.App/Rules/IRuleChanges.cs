@@ -24,18 +24,18 @@ internal interface IRuleChanges
     /// Writes the title and the sentence of a rule in one change. Nothing when it was written; otherwise the message of
     /// the refusal, and the file is as it was.
     /// </summary>
-    string? ChangeRule(string ruleId, RuleChange change);
+    string ChangeRule(string ruleId, RuleChange change);
 
     /// <summary>
     /// Adds a new rule at the end of the rules, or right after the rule named. Nothing when it was added; otherwise the message of the refusal.
     /// </summary>
-    string? AddRule(RuleDraft draft, string? afterRuleId);
+    string AddRule(RuleDraft draft, string afterRuleId);
 
-    string? NewRuleIdProblem(string id);
+    string NewRuleIdProblem(string id);
 
-    string? SuggestedRuleId(string id);
+    string SuggestedRuleId(string id);
 
-    RuleDefinition? TakenRule(string id);
+    RuleDefinition TakenRule(string id);
 
     /// <summary>
     /// Opens the page of a new rule that is a copy of this one, not saved yet. Saving it puts it right after the rule.
@@ -66,7 +66,7 @@ internal interface IRuleChanges
     /// When this app last wrote the rule, in the words the page says it ("today at 10:38"), or nothing when it did not write it
     /// since it started.
     /// </summary>
-    string? SavedWhen(string ruleId);
+    string SavedWhen(string ruleId);
 
     /// <summary>
     /// The name of the repository the rules are for, as the words of the path picker use it.
@@ -76,5 +76,5 @@ internal interface IRuleChanges
     /// <summary>
     /// The files of a language that a path pattern names, or nothing when that cannot be told.
     /// </summary>
-    PathMatches? FindPathFiles(string languageId, string pattern);
+    PathMatches FindPathFiles(string languageId, string pattern);
 }

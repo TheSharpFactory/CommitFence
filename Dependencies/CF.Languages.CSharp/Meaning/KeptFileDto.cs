@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Meaning;
@@ -9,8 +10,8 @@ namespace CF.Languages.CSharp.Meaning;
 internal sealed class KeptFileDto
 {
     [JsonPropertyName("treeFolder")]
-    public string? TreeFolder { get; set; }
+    public string TreeFolder { get; set; }
 
     [JsonPropertyName("parts")]
-    public List<KeptPartDto>? Parts { get; set; }
+    public List<KeptPartDto> Parts { get; set; }
 }

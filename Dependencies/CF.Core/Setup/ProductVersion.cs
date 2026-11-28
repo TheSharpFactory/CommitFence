@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 
 namespace CF.Core.Setup;
 
@@ -24,7 +25,7 @@ public sealed class ProductVersion
     /// <remarks>
     /// This is how a repository's value is read. Returns nothing when the text is not a version.
     /// </remarks>
-    public static ProductVersion? TryParse(string text)
+    public static ProductVersion TryParse(string text)
     {
         return ReadNumbers(text);
     }
@@ -36,12 +37,12 @@ public sealed class ProductVersion
     /// <remarks>
     /// Returns nothing when the text is not a version.
     /// </remarks>
-    public static ProductVersion? TryParseOwn(string text)
+    public static ProductVersion TryParseOwn(string text)
     {
         return ReadNumbers(DropLabel(text.Trim()));
     }
 
-    private static ProductVersion? ReadNumbers(string text)
+    private static ProductVersion ReadNumbers(string text)
     {
         var numbers = text.Split('.');
         if(numbers.Length > _partCount)

@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Findings;
 using CommunityToolkit.Mvvm.ComponentModel;
 

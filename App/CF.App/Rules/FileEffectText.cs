@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -29,7 +32,7 @@ internal sealed class FileEffectText : TextBlock
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        Inlines!.Clear();
+        Inlines.Clear();
         var family = this.TryFindResource("code-font", out var resource) && resource is FontFamily code ? code : FontFamily;
         var body = new Typeface(FontFamily);
         var mono = new Typeface(family);

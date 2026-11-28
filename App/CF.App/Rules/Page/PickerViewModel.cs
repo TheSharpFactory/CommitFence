@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -34,12 +37,12 @@ internal sealed partial class PickerViewModel : ObservableObject
     /// <summary>
     /// Raised when an entry is chosen, after the picker closed.
     /// </summary>
-    public event Action<PickerEntryViewModel>? Chosen;
+    public event Action<PickerEntryViewModel> Chosen;
 
     /// <summary>
     /// Raised when the picker is closed with Esc: nothing was chosen.
     /// </summary>
-    public event Action? Dismissed;
+    public event Action Dismissed;
 
     public ObservableCollection<PickerItemViewModel> Items { get; } = new ObservableCollection<PickerItemViewModel>();
 

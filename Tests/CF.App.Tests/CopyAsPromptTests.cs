@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using CF.App.Tests.Support;
 using CF.Core.Findings;
@@ -62,6 +66,6 @@ public sealed class CopyAsPromptTests
 
     private static PromptRule RuleOf(ReviewHost host, string id)
     {
-        return PromptRule.Of(host.Rules.ShowRule(Path.Combine(host.RepositoryPath, "commitfence.json"), id)!);
+        return PromptRule.Of(host.Rules.ShowRule(Path.Combine(host.RepositoryPath, "commitfence.json"), id));
     }
 }

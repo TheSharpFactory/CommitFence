@@ -7,15 +7,15 @@ namespace CF.App.Rules;
 /// </summary>
 internal sealed class TryAnswer
 {
-    private TryAnswer(RuleTryResult? result, string? refusal)
+    private TryAnswer(RuleTryResult result, string refusal)
     {
         Result = result;
         Refusal = refusal;
     }
 
-    public RuleTryResult? Result { get; }
+    public RuleTryResult Result { get; }
 
-    public string? Refusal { get; }
+    public string Refusal { get; }
 
     public static TryAnswer Of(RuleTryResult result)
     {

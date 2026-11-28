@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Threading;
 using CF.Core.Findings;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -20,14 +24,14 @@ internal sealed class FakeSettingsService : ISettingsService
     /// <summary>
     /// The mapping the file holds when it is not a preset: the three words and what each does.
     /// </summary>
-    public Strictness? Custom { get; set; }
+    public Strictness Custom { get; set; }
 
-    public Exception? SaveFailure { get; set; }
+    public Exception SaveFailure { get; set; }
 
     /// <summary>
     /// When set, a save waits for it to be opened before it writes: the test chooses again while a save is in flight.
     /// </summary>
-    public ManualResetEventSlim? SaveGate { get; set; }
+    public ManualResetEventSlim SaveGate { get; set; }
 
     public List<StrictnessPreset> Saved { get; } = new List<StrictnessPreset>();
 
@@ -54,7 +58,7 @@ internal sealed class FakeSettingsService : ISettingsService
         return ChangeStrictness(folder, _ => Strictness.For(preset)).After;
     }
 
-    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string? expectedRevision = null)
+    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null)
     {
         SaveGate?.Wait();
         if(SaveFailure != null)
@@ -87,7 +91,7 @@ internal sealed class FakeLanguageService : ILanguageService
 
     public IReadOnlyList<string> Tracked { get; set; } = [];
 
-    public PathMatches? FindFiles(string folder, string languageId, string pattern)
+    public PathMatches FindFiles(string folder, string languageId, string pattern)
     {
         var start = pattern.Replace("**", "");
         return new PathMatches(Tracked.Where(path => path.StartsWith(start.TrimEnd('*'), StringComparison.Ordinal)).ToList());

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using CF.Core.Ports;
 
@@ -20,7 +24,7 @@ internal sealed partial class DiagnosticTitles
     /// <summary>
     /// The titles of an SDK folder; none when the folder is missing or lacks the files.
     /// </summary>
-    public static DiagnosticTitles Load(IFileSystem fileSystem, string? sdkFolder)
+    public static DiagnosticTitles Load(IFileSystem fileSystem, string sdkFolder)
     {
         var titles = new DiagnosticTitles();
         if(sdkFolder == null)
@@ -36,12 +40,12 @@ internal sealed partial class DiagnosticTitles
     /// <summary>
     /// The title of the rule, or nothing when the SDK does not give one.
     /// </summary>
-    public string? Find(string id)
+    public string Find(string id)
     {
         return _titles.TryGetValue(id, out var title) ? title : null;
     }
 
-    private static string? NewestAnalysisLevelFile(IFileSystem fileSystem, string configFolder)
+    private static string NewestAnalysisLevelFile(IFileSystem fileSystem, string configFolder)
     {
         try
         {
@@ -58,7 +62,7 @@ internal sealed partial class DiagnosticTitles
         }
     }
 
-    private static string? ReadText(IFileSystem fileSystem, string? path)
+    private static string ReadText(IFileSystem fileSystem, string path)
     {
         if(path == null)
             return null;
@@ -73,7 +77,7 @@ internal sealed partial class DiagnosticTitles
         }
     }
 
-    private void AddFrom(string? text)
+    private void AddFrom(string text)
     {
         if(text == null)
             return;

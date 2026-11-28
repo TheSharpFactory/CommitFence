@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -192,7 +196,7 @@ public sealed class WholeFindingsTests
         return harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForWholeFolder(path), null);
     }
 
-    private static List<(string? File, int? Line, string RuleId, Severity Severity)> Tuples(ReviewResult result)
+    private static List<(string File, int? Line, string RuleId, Severity Severity)> Tuples(ReviewResult result)
     {
         return result.Findings.Select(finding => (finding.File, finding.Line, finding.RuleId, finding.Severity)).OrderBy(tuple => tuple.File, StringComparer.Ordinal).ThenBy(tuple => tuple.Line).ThenBy(tuple => tuple.RuleId, StringComparer.Ordinal).ToList();
     }
@@ -201,9 +205,9 @@ public sealed class WholeFindingsTests
     /// What the review has for one file: the syntax rule at its line, the warning of the build at line 3, and the layer
     /// direction at line 8.
     /// </summary>
-    private static List<(string? File, int? Line, string RuleId, Severity Severity)> Expected(string file, string source)
+    private static List<(string File, int? Line, string RuleId, Severity Severity)> Expected(string file, string source)
     {
-        return new List<(string? File, int? Line, string RuleId, Severity Severity)>
+        return new List<(string File, int? Line, string RuleId, Severity Severity)>
         {
             (file, 3, "IDE0044", Severity.Warn),
             (file, 8, "ARCH001", Severity.Block),

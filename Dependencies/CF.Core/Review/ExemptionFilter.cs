@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -10,7 +13,7 @@ internal sealed class ExemptionFilter
     private const string _missingReasonRule = "ALLOW001";
     private readonly Dictionary<string, IReadOnlyList<SourceExemption>> _byPath = new Dictionary<string, IReadOnlyList<SourceExemption>>(StringComparer.Ordinal);
 
-    public IEnumerable<Finding> Remember(ILanguage language, CodeFile file, IReadOnlyList<LineRange>? changedLines)
+    public IEnumerable<Finding> Remember(ILanguage language, CodeFile file, IReadOnlyList<LineRange> changedLines)
     {
         var comments = Read(language, file);
         _byPath[file.Path] = comments;
@@ -19,7 +22,7 @@ internal sealed class ExemptionFilter
                 null, null, file.Path, comment.Line, comment.Column, "An exemption needs a reason", null, null));
     }
 
-    public ExemptedFinding? Match(Finding finding, Func<Finding, IReadOnlyList<SourceExemption>>? readSource)
+    public ExemptedFinding Match(Finding finding, Func<Finding, IReadOnlyList<SourceExemption>> readSource)
     {
         var path = finding.File;
         if(finding.IsCompileError || finding.Source == FindingSource.Exemption || path == null || finding.Line is not { } line)
@@ -33,7 +36,7 @@ internal sealed class ExemptionFilter
 
         var comment = comments.LastOrDefault(comment => comment.Reason != null && comment.RuleId == finding.RuleId
             && (comment.Line == line || (comment.CommentOnlyLine && comment.Line + 1 == line)));
-        return comment == null ? null : new ExemptedFinding(finding, comment.Line, comment.Reason!);
+        return comment == null ? null : new ExemptedFinding(finding, comment.Line, comment.Reason);
     }
 
     public void Clear()

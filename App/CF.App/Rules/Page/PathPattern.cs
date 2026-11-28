@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+
 namespace CF.App.Rules.Page;
 
 /// <summary>
@@ -11,7 +14,7 @@ internal static class PathPattern
     /// <summary>
     /// Why the pattern is refused, or nothing when it can be kept. The repository's name is used in the words.
     /// </summary>
-    public static string? Problem(string pattern, string repositoryName)
+    public static string Problem(string pattern, string repositoryName)
     {
         if(pattern.Split('/', _backslash).Contains(".."))
             return $"A path stays inside {repositoryName}, so .. cannot be part of it.";

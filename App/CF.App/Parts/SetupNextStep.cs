@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Review;
 
 namespace CF.App.Parts;
@@ -5,7 +8,7 @@ namespace CF.App.Parts;
 /// <summary>The command a developer can copy after writing a file that belongs in the repository.</summary>
 internal sealed class SetupNextStep
 {
-    public SetupNextStep(string worktreeRoot, string path, string detail, string message, Func<ITextClipboard?> clipboard)
+    public SetupNextStep(string worktreeRoot, string path, string detail, string message, Func<ITextClipboard> clipboard)
     {
         Lead = $"Commit and share {path}";
         Detail = " " + detail;

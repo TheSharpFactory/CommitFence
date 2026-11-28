@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -9,9 +10,9 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class PanelFileViewModel : ObservableObject
 {
-    private readonly Action<FileGroupViewModel>? _show;
+    private readonly Action<FileGroupViewModel> _show;
 
-    public PanelFileViewModel(string path, FileGroupViewModel? group, Action<FileGroupViewModel>? show, string? notReviewedReason, bool hasOtherRulesFindings = false)
+    public PanelFileViewModel(string path, FileGroupViewModel group, Action<FileGroupViewModel> show, string notReviewedReason, bool hasOtherRulesFindings = false)
     {
         Path = path;
         Group = group;
@@ -34,14 +35,14 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         }
     }
 
-    public FileGroupViewModel? Group { get; }
+    public FileGroupViewModel Group { get; }
 
     public string Path { get; }
 
     /// <summary>
     /// Why the file was not reviewed, null for a file that was.
     /// </summary>
-    public string? NotReviewedReason { get; }
+    public string NotReviewedReason { get; }
 
     /// <summary>
     /// Whether the file has findings that the rule chosen in a folder review leaves out of the list.

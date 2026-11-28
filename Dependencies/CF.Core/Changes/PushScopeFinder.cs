@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Core.Changes;
@@ -30,7 +33,7 @@ public sealed class PushScopeFinder
     }
 
     /// <summary>Answers for the named branch, or for the current branch when no name is given.</summary>
-    public PushScopeAnswer Find(string folder, string? branch)
+    public PushScopeAnswer Find(string folder, string branch)
     {
         try
         {
@@ -42,7 +45,7 @@ public sealed class PushScopeFinder
         }
     }
 
-    private PushScopeAnswer FindInRepository(string folder, string? wantedBranch)
+    private PushScopeAnswer FindInRepository(string folder, string wantedBranch)
     {
         var repository = _git.FindRepository(folder);
         if(repository == null)
@@ -87,7 +90,7 @@ public sealed class PushScopeFinder
     /// The branch on the remote that git would push to: the remote is chosen first, then <c>push.default</c> decides
     /// the branch. Nothing, with the reason, when git itself would refuse the push.
     /// </summary>
-    private BranchUpstream? ChooseTarget(RepositoryLocation repository, string branch, IReadOnlyList<string> remotes, string? configuredRemote, out string problem)
+    private BranchUpstream ChooseTarget(RepositoryLocation repository, string branch, IReadOnlyList<string> remotes, string configuredRemote, out string problem)
     {
         problem = string.Empty;
         var upstream = _git.Upstream(repository, branch);

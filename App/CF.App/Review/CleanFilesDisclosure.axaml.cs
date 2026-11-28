@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -32,7 +34,7 @@ internal sealed partial class CleanFilesDisclosure : UserControl
     /// <summary>
     /// The face of the query: the code face once something is typed, the interface's own while the field shows its hint.
     /// </summary>
-    public static readonly FuncValueConverter<string?, FontFamily> QueryFont = new(
+    public static readonly FuncValueConverter<string, FontFamily> QueryFont = new(
         text => string.IsNullOrEmpty(text) ? _interface : (Application.Current?.FindResource("code-font") as FontFamily ?? _interface));
 
     public CleanFilesDisclosure()
@@ -52,12 +54,12 @@ internal sealed partial class CleanFilesDisclosure : UserControl
         set { SetValue(CapRowsProperty, value); }
     }
 
-    private ToggleButton? Header
+    private ToggleButton Header
     {
         get { return Disclosure.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(); }
     }
 
-    private void OnTemplateApplied(object? sender, TemplateAppliedEventArgs e)
+    private void OnTemplateApplied(object sender, TemplateAppliedEventArgs e)
     {
         if(e.NameScope.Find<ToggleButton>("PART_Header") is not { } header)
             return;
@@ -95,14 +97,14 @@ internal sealed partial class CleanFilesDisclosure : UserControl
             model.ListIsLong = isLong;
     }
 
-    private void OnCollapsing(object? sender, RoutedEventArgs e)
+    private void OnCollapsing(object sender, RoutedEventArgs e)
     {
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
         if(focused != null && OpenBody.IsVisualAncestorOf(focused))
             Header?.Focus(NavigationMethod.Tab);
     }
 
-    private void OnFilterKey(object? sender, KeyEventArgs e)
+    private void OnFilterKey(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Escape || DataContext is not CleanFilesViewModel { FilterText.Length: > 0 } model)
             return;
@@ -111,7 +113,7 @@ internal sealed partial class CleanFilesDisclosure : UserControl
         e.Handled = true;
     }
 
-    private void OnListKey(object? sender, KeyEventArgs e)
+    private void OnListKey(object sender, KeyEventArgs e)
     {
         if(e.Source is not ScrollViewer scroller)
             return;

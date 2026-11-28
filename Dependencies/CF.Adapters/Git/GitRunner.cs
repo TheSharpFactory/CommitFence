@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Git;
@@ -10,7 +13,7 @@ internal sealed class GitRunner
 {
     private const string _gitProgram = "git";
 
-    private static readonly IReadOnlyDictionary<string, string?> _baseEnvironment = new Dictionary<string, string?>
+    private static readonly IReadOnlyDictionary<string, string> _baseEnvironment = new Dictionary<string, string>
     {
         ["GIT_DIR"] = null,
         ["GIT_WORK_TREE"] = null,
@@ -31,7 +34,7 @@ internal sealed class GitRunner
         _processRunner = processRunner;
     }
 
-    public string? ReadVersion()
+    public string ReadVersion()
     {
         var arguments = new List<string> { "--version" };
         var result = _processRunner.Run(new ProcessRequest(_gitProgram, arguments, null, _baseEnvironment, null, GitTimeLimits.Query));
@@ -47,10 +50,10 @@ internal sealed class GitRunner
 
     public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments)
     {
-        return Run(repository, arguments, new Dictionary<string, string?>(), null);
+        return Run(repository, arguments, new Dictionary<string, string>(), null);
     }
 
-    public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, string? standardInput)
+    public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, string standardInput)
     {
         var fullArguments = new List<string> { "--git-dir=" + repository.GitDirectory };
         fullArguments.AddRange(arguments);
@@ -72,10 +75,10 @@ internal sealed class GitRunner
 
     public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments)
     {
-        return RunChecked(repository, arguments, new Dictionary<string, string?>(), null);
+        return RunChecked(repository, arguments, new Dictionary<string, string>(), null);
     }
 
-    public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, string? standardInput)
+    public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, string standardInput)
     {
         var result = Run(repository, arguments, environment, standardInput);
         if(result.ExitCode != 0)
@@ -104,9 +107,9 @@ internal sealed class GitRunner
         return $"git {command} failed: {reason}";
     }
 
-    private static IReadOnlyDictionary<string, string?> MergeEnvironment(IReadOnlyDictionary<string, string?> environment)
+    private static IReadOnlyDictionary<string, string> MergeEnvironment(IReadOnlyDictionary<string, string> environment)
     {
-        var merged = new Dictionary<string, string?>(_baseEnvironment);
+        var merged = new Dictionary<string, string>(_baseEnvironment);
         foreach(var variable in environment)
             merged[variable.Key] = variable.Value;
 

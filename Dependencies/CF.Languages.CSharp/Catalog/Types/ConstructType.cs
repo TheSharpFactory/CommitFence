@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using CF.Core.Code;
 using CF.Languages.CSharp.Reader;

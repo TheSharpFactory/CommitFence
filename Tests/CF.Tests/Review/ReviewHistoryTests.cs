@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Cli.Commands;
@@ -86,7 +90,7 @@ public sealed class ReviewHistoryTests
         var data = new FixedDataFolder(Path.Combine(harness.Scratch, "data"));
         var rules = new RuleService(harness.FileSystem, new FileSettingsLock(data), harness.Languages);
         var stats = new StatsService(harness.Git, harness.Clock, history, rules);
-        var runner = new CommandRunner(null!, null!, review, null!, null!, environment, stats: stats);
+        var runner = new CommandRunner(null, null, review, null, null, environment, stats: stats);
 
         Assert.Equal(ExitCode.Blocked, runner.Run(apply ? ["fix", "UNKNOWN", _file, "--apply"] : ["fix", "UNKNOWN", _file]));
         Assert.DoesNotContain("there is nothing to push", error.ToString(), StringComparison.Ordinal);
@@ -205,13 +209,13 @@ public sealed class ReviewHistoryTests
     [InlineData(true, false, null)]
     [InlineData(false, false, "Read interrupted.")]
     [InlineData(true, false, "Access denied")]
-    public void StatsPrintsTheSharedFactsAndTheEmptyState(bool empty, bool showAll, string? readError)
+    public void StatsPrintsTheSharedFactsAndTheEmptyState(bool empty, bool showAll, string readError)
     {
         using var temp = new TestFolder();
         using var output = new StringWriter();
         using var error = new StringWriter();
         var environment = new CommandEnvironment(temp.Path, "/program", "/program/commitfence", TextReader.Null, output, error, false);
-        var runner = new CommandRunner(null!, null!, null!, null!, null!, environment, stats: Service(temp.Path, empty, readError));
+        var runner = new CommandRunner(null, null, null, null, null, environment, stats: Service(temp.Path, empty, readError));
         var code = runner.Run(showAll ? ["stats", "--all"] : ["stats"]);
 
         Assert.Equal(ExitCode.Passed, code);
@@ -256,7 +260,7 @@ public sealed class ReviewHistoryTests
         Assert.Contains("Over 20 s: 1 - The slowest: 48 s, Tue 24 Nov, 00:30, 4 files", text, StringComparison.Ordinal);
     }
 
-    private static StatsService Service(string folder, bool empty, string? readError = null)
+    private static StatsService Service(string folder, bool empty, string readError = null)
     {
         File.WriteAllText(Path.Combine(folder, _settings), ReviewSources.Settings(ReviewSources.Team010, RulesFixture.MethodRule));
         File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n\n[*.cs]\n" +
@@ -312,7 +316,7 @@ public sealed class ReviewHistoryTests
     private sealed class MemoryHistory : IReviewHistory
     {
         public bool Fail { get; init; }
-        public string? ReadError { get; init; }
+        public string ReadError { get; init; }
         public List<ReviewRecord> Records { get; } = new List<ReviewRecord>();
         public int Unreadable { get; set; }
         public int Appends { get; private set; }

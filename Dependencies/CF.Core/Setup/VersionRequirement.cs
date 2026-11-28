@@ -21,7 +21,7 @@ public static class VersionRequirement
     /// <remarks>
     /// A program whose own version cannot be read is taken as older, since nothing can be shown about it.
     /// </remarks>
-    public static string? Refusal(string? requires, string currentVersion)
+    public static string Refusal(string requires, string currentVersion)
     {
         if(requires == null)
             return null;

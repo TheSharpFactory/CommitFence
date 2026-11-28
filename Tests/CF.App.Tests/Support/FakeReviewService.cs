@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Review;
@@ -20,7 +25,7 @@ internal sealed class FakeReviewService : IReviewService
 
     public Func<ReviewScope, ReviewResult> Result { get; set; } = _ => Samples.Result(ReviewOutcome.Clean);
 
-    private Action<ReviewResult>? _addRules;
+    private Action<ReviewResult> _addRules;
 
     public void UseRules(IRuleService rules, string repository)
     {
@@ -38,12 +43,12 @@ internal sealed class FakeReviewService : IReviewService
         };
     }
 
-    public Exception? Failure { get; set; }
+    public Exception Failure { get; set; }
 
     /// <summary>
     /// When set, a review waits for it before it answers.
     /// </summary>
-    public ManualResetEventSlim? Gate { get; set; }
+    public ManualResetEventSlim Gate { get; set; }
 
     /// <summary>
     /// Set when a review has begun.
@@ -68,7 +73,7 @@ internal sealed class FakeReviewService : IReviewService
         throw new NotSupportedException();
     }
 
-    public ReviewResult ReviewChanges(string folder, ReviewScope scope, string? settingsPath)
+    public ReviewResult ReviewChanges(string folder, ReviewScope scope, string settingsPath)
     {
         lock(_syncRoot)
         {

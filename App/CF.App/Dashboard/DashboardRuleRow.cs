@@ -4,7 +4,7 @@ using CF.Core.Services;
 namespace CF.App.Dashboard;
 
 /// <summary>A rule's description, link and effect for either Dashboard list.</summary>
-internal sealed record DashboardRuleRow(string Id, StatsRule? Rule, long Count, long Maximum)
+internal sealed record DashboardRuleRow(string Id, StatsRule Rule, long Count, long Maximum)
 {
     public string Title { get { return Rule?.Title ?? Id; } }
     public bool CanOpen { get { return Rule != null; } }

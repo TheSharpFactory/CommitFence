@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
@@ -36,7 +40,7 @@ public sealed class DoctorTests
     [InlineData("#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\" || true\n", DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
     [InlineData(null, DoctorOutcome.Fails, "The repository has no pre-push hook.", null)]
     [InlineData("#!/bin/sh\n# hook comment\n\n  # another comment\n" + HookLine.PrePush, DoctorOutcome.Passes, "Line 5 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
-    public void ChecksTheHookLineAndExplainsWhereItIs(string? script, DoctorOutcome outcome, string found, int? line)
+    public void ChecksTheHookLineAndExplainsWhereItIs(string script, DoctorOutcome outcome, string found, int? line)
     {
         using var folder = new TestFolder();
         var git = new DoctorGitStub(folder.Path);
@@ -53,7 +57,7 @@ public sealed class DoctorTests
             Assert.Contains(result.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == HookLine.PrePush);
         if(script == _firstCommand)
         {
-            Assert.StartsWith("Move the CommitFence line above line 1,", result.Fix!.Text.ToString(), StringComparison.Ordinal);
+            Assert.StartsWith("Move the CommitFence line above line 1,", result.Fix.Text.ToString(), StringComparison.Ordinal);
             Assert.Null(result.Fix.AfterMove);
         }
     }
@@ -100,9 +104,9 @@ public sealed class DoctorTests
         Assert.Equal(beforePush, entry);
         Assert.DoesNotContain('+', entry);
         Assert.All(entry, character => Assert.True(char.IsAscii(character)));
-        Assert.Equal("Entry to merge into lefthook.yml", fix.EntryHeading!.ToString());
+        Assert.Equal("Entry to merge into lefthook.yml", fix.EntryHeading.ToString());
         Assert.StartsWith("If lefthook.yml already has pre-push: and commands:, paste only the commitfence: lines under commands:.",
-            fix.EntryHint!.ToString(), StringComparison.Ordinal);
+            fix.EntryHint.ToString(), StringComparison.Ordinal);
         var open = Assert.Single(fix.Actions, action => action.Kind != DoctorActionKind.CopyText);
         Assert.Equal(preCommit ? DoctorActionKind.OpenFile : DoctorActionKind.OpenFolder, open.Kind);
         Assert.Equal(preCommit ? "Open lefthook.yml" : "Open the repository folder", open.Label);
@@ -147,7 +151,7 @@ public sealed class DoctorTests
         var jobs = form == "jobs";
         Assert.Equal(jobs ? entry : $"pre-push:\n  commands:\n{entry}", copy.Value);
         Assert.Contains(jobs ? "Add this entry to the existing jobs: list of pre-push:"
-            : "paste only the commitfence: lines under commands:", fix.EntryHint!.ToString(), StringComparison.Ordinal);
+            : "paste only the commitfence: lines under commands:", fix.EntryHint.ToString(), StringComparison.Ordinal);
 
         File.AppendAllText(config, jobs ? copy.Value : copy.Value["pre-push:\n  commands:\n".Length..]);
         result = check.Run(Context(git.Repository));
@@ -198,7 +202,7 @@ public sealed class DoctorTests
         else
         {
             Assert.Null(result.Fix?.AfterMove);
-            Assert.Contains("reads the same input", result.Fix!.Text.ToString(), StringComparison.Ordinal);
+            Assert.Contains("reads the same input", result.Fix.Text.ToString(), StringComparison.Ordinal);
         }
 
         Assert.Equal(script, File.ReadAllText(path));
@@ -229,7 +233,7 @@ public sealed class DoctorTests
     [InlineData(_global, false, "global.json asks for 10.0.100 and does not roll forward; this machine has 11.0.100 only.")]
     [InlineData(null, true, "No global.json, so the newest: 11.0.100, which builds net11.0.")]
     [InlineData(_global, true, "global.json asks for 10.0.100 and dotnet selects 10.0.100.")]
-    public void ExplainsTheSdkSelectionMadeByDotnet(string? globalJson, bool selected, string found)
+    public void ExplainsTheSdkSelectionMadeByDotnet(string globalJson, bool selected, string found)
     {
         using var folder = new TestFolder();
         var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
@@ -348,7 +352,7 @@ public sealed class DoctorTests
         var data = new FolderOfTest(sandbox.DataFolder);
         var git = new GitCommandLine(sandbox.Runner, data);
         var store = new GitSnapshotStore(sandbox.Runner, data);
-        var repository = git.FindRepository(repo.Folder)!;
+        var repository = git.FindRepository(repo.Folder);
 
         var absent = store.Inspect(repository);
         Assert.Equal(PrivateCopyState.Absent, absent.State);
@@ -356,7 +360,7 @@ public sealed class DoctorTests
 
         repo.Write("tracked.txt", "tracked\n");
         repo.Commit("Add tracked file");
-        var copy = store.MoveTo(repository, git.ResolveTree(repository, "HEAD")!);
+        var copy = store.MoveTo(repository, git.ResolveTree(repository, "HEAD"));
         var tracked = Path.Combine(copy, "tracked.txt");
         Write(Path.Combine(copy, "untracked.txt"), "untracked");
         Assert.Equal(PrivateCopyState.InOrder, store.Inspect(repository).State);
@@ -367,7 +371,7 @@ public sealed class DoctorTests
         var locked = check.Run(Context(repository));
         Assert.Equal(DoctorOutcome.Fails, locked.Outcome);
         Assert.Equal("The private copy's index is locked by a review that stopped.", locked.Found.ToString());
-        Assert.Contains(lockPath, locked.Fix!.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains(lockPath, locked.Fix.Text.ToString(), StringComparison.Ordinal);
         Assert.Contains(locked.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == lockPath);
         File.Delete(lockPath);
 
@@ -389,7 +393,7 @@ public sealed class DoctorTests
         if(hookExists)
             Write(hooked, "");
 
-        var installation = Path.GetDirectoryName(hookExists ? hooked : program)!;
+        var installation = Path.GetDirectoryName(hookExists ? hooked : program);
         Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
         var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = componentVersion };
         var context = new DoctorContext(git.Repository, program, FixedProduct.ProgramVersion, machine, git);
@@ -425,14 +429,14 @@ public sealed class DoctorTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         var environment = new CommandEnvironment(folder, folder, Path.Combine(folder, "commitfence"), TextReader.Null, output, error, false);
-        var runner = new CommandRunner(null!, null!, null!, null!, null!, environment, service);
+        var runner = new CommandRunner(null, null, null, null, null, environment, service);
 
         return (runner.Run(arguments), output.ToString(), error.ToString());
     }
 
     private static void Write(string path, string text)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllText(path, text);
     }
 }

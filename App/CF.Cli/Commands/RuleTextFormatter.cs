@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using CF.Core.Findings;
 using CF.Core.Rules;

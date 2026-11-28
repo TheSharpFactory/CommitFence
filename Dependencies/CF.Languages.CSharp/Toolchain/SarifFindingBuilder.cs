@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -20,9 +24,9 @@ internal sealed class SarifFindingBuilder
     private const string _languageId = "csharp";
 
     private readonly string _treeFolder;
-    private readonly EditorConfigSeverity? _fileSettings;
+    private readonly EditorConfigSeverity _fileSettings;
 
-    public SarifFindingBuilder(string treeFolder, IFileSystem? files = null)
+    public SarifFindingBuilder(string treeFolder, IFileSystem files = null)
     {
         _treeFolder = treeFolder;
         _fileSettings = files == null ? null : new EditorConfigSeverity(treeFolder, files);
@@ -30,7 +34,7 @@ internal sealed class SarifFindingBuilder
 
     public IReadOnlyList<Finding> Build(SarifRunDto run, ProjectUnit unit)
     {
-        var rules = (run.Tool?.Driver?.Rules ?? new List<SarifRuleDto>()).Where(rule => rule.Id != null).GroupBy(rule => rule.Id!).ToDictionary(group => group.Key, group => group.First());
+        var rules = (run.Tool?.Driver?.Rules ?? new List<SarifRuleDto>()).Where(rule => rule.Id != null).GroupBy(rule => rule.Id).ToDictionary(group => group.Key, group => group.First());
         var findings = new List<Finding>();
         foreach(var result in run.Results ?? new List<SarifResultDto>())
         {
@@ -61,7 +65,7 @@ internal sealed class SarifFindingBuilder
         return warnings;
     }
 
-    private CompilerWarningFact? ToCompilerWarning(SarifResultDto result)
+    private CompilerWarningFact ToCompilerWarning(SarifResultDto result)
     {
         if(result.Suppressions != null && result.Suppressions.Count > 0)
             return null;
@@ -89,7 +93,7 @@ internal sealed class SarifFindingBuilder
         return new CompilerWarningFact(file, new SourceSpan(startLine, startColumn, endLine, endColumn), result.RuleId, message);
     }
 
-    private static SarifRegionDto? FirstRegion(SarifResultDto result)
+    private static SarifRegionDto FirstRegion(SarifResultDto result)
     {
         if(result.Locations == null || result.Locations.Count == 0)
             return null;
@@ -118,13 +122,13 @@ internal sealed class SarifFindingBuilder
         var severity = result.Level == "error" ? Severity.Block : Severity.Warn;
         var configured = isCompileError ? null : _fileSettings?.Read(file, ruleId);
         var source = isCompilerRule && configured == null ? FindingSource.Compiler : FindingSource.EditorConfig;
-        var reach = place && !isCompileError ? ArtifactReach.OfSpan(new SourceSpan(region!.StartLine, region.StartColumn, Math.Max(region.EndLine, region.StartLine), region.EndColumn)) : null;
+        var reach = place && !isCompileError ? ArtifactReach.OfSpan(new SourceSpan(region.StartLine, region.StartColumn, Math.Max(region.EndLine, region.StartLine), region.EndColumn)) : null;
 
-        return new Finding(ruleId, source, severity, _languageId, unit.Project.DisplayName, unit.Framework, file, place ? region!.StartLine : null, place ? region!.StartColumn : null, result.Message?.Text ?? string.Empty, null, reach)
+        return new Finding(ruleId, source, severity, _languageId, unit.Project.DisplayName, unit.Framework, file, place ? region.StartLine : null, place ? region.StartColumn : null, result.Message?.Text ?? string.Empty, null, reach)
         {
             ProjectFile = ToolchainPaths.RelativeTo(_treeFolder, unit.Project.Path),
             BuildFramework = unit.Framework,
-            FileSeverity = configured == null ? null : FileWord(result.Level!)
+            FileSeverity = configured == null ? null : FileWord(result.Level)
         };
     }
 
@@ -133,7 +137,7 @@ internal sealed class SarifFindingBuilder
         return level == "note" ? "suggestion" : level;
     }
 
-    private string? FindFile(SarifResultDto result)
+    private string FindFile(SarifResultDto result)
     {
         var uri = result.Locations?.FirstOrDefault()?.PhysicalLocation?.ArtifactLocation?.Uri;
         if(string.IsNullOrEmpty(uri) || !Uri.TryCreate(uri, UriKind.Absolute, out var parsed) || !parsed.IsFile)

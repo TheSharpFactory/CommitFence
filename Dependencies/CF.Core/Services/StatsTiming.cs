@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace CF.Core.Services;
@@ -16,7 +18,7 @@ public sealed record StatsReviewTime(DateTimeOffset EndedAt, long Milliseconds, 
 public sealed record StatsTimeBand(string Label, int Count, string Note);
 
 /// <summary>The median full review, the longest review and four bands for the whole period.</summary>
-public sealed record StatsTiming(double? TypicalMilliseconds, StatsReviewTime? Slowest, IReadOnlyList<StatsTimeBand> Bands)
+public sealed record StatsTiming(double? TypicalMilliseconds, StatsReviewTime Slowest, IReadOnlyList<StatsTimeBand> Bands)
 {
     /// <summary>Formats a duration consistently on the Dashboard and the command line.</summary>
     public static string Seconds(double milliseconds)

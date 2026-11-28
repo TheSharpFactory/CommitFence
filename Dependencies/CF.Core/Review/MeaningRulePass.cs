@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -78,10 +80,10 @@ internal static class MeaningRulePass
         }
 
         foreach(var source in languageSources)
-            ApplyRules(language, applicableRules, source, found!, run);
+            ApplyRules(language, applicableRules, source, found, run);
     }
 
-    private static MeaningAnswers? FindAnswers(IReadOnlyList<LanguageAnswers> answers, ILanguage language)
+    private static MeaningAnswers FindAnswers(IReadOnlyList<LanguageAnswers> answers, ILanguage language)
     {
         foreach(var candidate in answers)
         {
@@ -108,7 +110,7 @@ internal static class MeaningRulePass
         return language.CanHoldArtifact(path, rule.ArtifactType) && PathFilter.Matches(rule.Paths, path);
     }
 
-    private static string? FindProblem(ILanguage language, MeaningAnswers? answers)
+    private static string FindProblem(ILanguage language, MeaningAnswers answers)
     {
         if(language.Meaning == null)
             return $"the {language.Name} plug-in has no source of meaning";
@@ -134,7 +136,7 @@ internal static class MeaningRulePass
         if(rulesForFile.Count == 0)
             return;
 
-        var missingCoverage = language.Meaning!.FindMissingCoverage(source.File, answers);
+        var missingCoverage = language.Meaning.FindMissingCoverage(source.File, answers);
         if(missingCoverage != null)
         {
             foreach(var rule in rulesForFile)

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Parts;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -15,14 +18,14 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     private const string _fileName = ".editorconfig";
 
     private readonly Action<int> _openFile;
-    private FileRulePlace? _displayed;
+    private FileRulePlace _displayed;
 
     public IReadOnlyList<FileEffectScope> OtherEffects { get; private set; } = [];
     public bool IsScopedOnly { get { return OtherEffects.Count > 0; } }
     public bool HasDetails { get { return IsScopedOnly || HasPlaces; } }
     public bool Varies { get; private set; }
     public bool HasPlaces { get { return _places.Count > 1; } }
-    public string? ElsewhereText { get { return HasPlaces && !Varies && Rule.Main == null ? "not set elsewhere" : null; } }
+    public string ElsewhereText { get { return HasPlaces && !Varies && Rule.Main == null ? "not set elsewhere" : null; } }
     public IReadOnlyList<FileRowPlace> VisiblePlaces { get; private set; } = [];
     private List<FileRowPlace> _places = [];
     private int _placeFocus = -1;
@@ -33,7 +36,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public string MorePlacesName { get { return $"{MorePlacesText} of {Id}, open the rule"; } }
     public bool RingOnMorePlaces { get { return IsRingVisible && _placeFocus == VisiblePlaces.Count; } }
 
-    public event Action? OpenPageRequested;
+    public event Action OpenPageRequested;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RingOnRow), nameof(RingOnLine), nameof(RingOnMorePlaces))]
     public partial RowPart Part { get; set; }
@@ -422,4 +425,4 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         return (id.Substring(0, letters), id.Substring(letters));
     }
 }
-internal sealed record FileEffectScope(EffectKind Kind, string Text, string? Pattern, string Spoken, string Suffix = "");
+internal sealed record FileEffectScope(EffectKind Kind, string Text, string Pattern, string Spoken, string Suffix = "");

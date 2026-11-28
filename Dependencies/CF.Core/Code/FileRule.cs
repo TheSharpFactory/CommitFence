@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Findings;
 
 namespace CF.Core.Code;
@@ -14,13 +16,13 @@ public sealed class FileRule
     /// <summary>
     /// Creates a rule of a file.
     /// </summary>
-    public FileRule(string id, string? title, string setting, FileRuleState state, Severity? severity, string file, int line, IReadOnlyList<FileLine>? lines = null)
+    public FileRule(string id, string title, string setting, FileRuleState state, Severity? severity, string file, int line, IReadOnlyList<FileLine> lines = null)
         : this(id, title, file, "C#", new FileRulePlace("*.cs", setting, state, severity, line, lines ?? [], _ => true), [])
     {
     }
 
     /// <summary>Creates a scoped rule from the places that set it.</summary>
-    public FileRule(string id, string? title, string file, string language, FileRulePlace? main, IReadOnlyList<FileRulePlace> exceptions)
+    public FileRule(string id, string title, string file, string language, FileRulePlace main, IReadOnlyList<FileRulePlace> exceptions)
     {
         Id = id;
         Title = title;
@@ -41,19 +43,19 @@ public sealed class FileRule
     /// <summary>
     /// What to say besides the effect when <see cref="IsUndescribed" />, otherwise nothing.
     /// </summary>
-    public string? Note
+    public string Note
     {
         get { return IsUndescribed ? UndescribedIdNote : null; }
     }
 
     /// <summary>The last setting for the language as a whole.</summary>
-    public FileRulePlace? Main { get; }
+    public FileRulePlace Main { get; }
 
     /// <summary>The narrower settings in file order.</summary>
     public IReadOnlyList<FileRulePlace> Exceptions { get; }
 
     /// <summary>The main place or, when there is no main setting, the first exception.</summary>
-    public FileRulePlace? ListedPlace
+    public FileRulePlace ListedPlace
     {
         get { return Main ?? (Exceptions.Count > 0 ? Exceptions[0] : null); }
     }
@@ -68,7 +70,7 @@ public sealed class FileRule
     }
 
     /// <summary>Finds the setting for a repository-relative path.</summary>
-    public FileRulePlace? ForPath(string path)
+    public FileRulePlace ForPath(string path)
     {
         var relative = path.Replace('\\', '/');
         return Exceptions.LastOrDefault(place => place.Matches(relative)) ?? (Main?.Matches(relative) == true ? Main : null);
@@ -119,7 +121,7 @@ public sealed class FileRule
     /// <summary>
     /// What the rule is about, or nothing when neither the language's tools nor the file say.
     /// </summary>
-    public string? Title { get; }
+    public string Title { get; }
 
     /// <summary>
     /// The setting as the file writes it, without a comment.

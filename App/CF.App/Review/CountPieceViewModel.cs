@@ -16,7 +16,7 @@ internal sealed class CountPieceViewModel
     /// <summary>
     /// The filter piece's clear button: what it does and what it is called ("Show all 184 findings").
     /// </summary>
-    public System.Windows.Input.ICommand? Clear { get; init; }
+    public System.Windows.Input.ICommand Clear { get; init; }
 
     public string ClearName { get; init; } = string.Empty;
 

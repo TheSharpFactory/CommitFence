@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CF.Core.Code;
 using CF.Languages.CSharp.Toolchain;
@@ -12,10 +14,10 @@ internal sealed class ProjectFacts
     private static readonly ConditionalWeakTable<MeaningAnswers, ProjectFacts> _answers = new ConditionalWeakTable<MeaningAnswers, ProjectFacts>();
 
     [ThreadStatic]
-    private static string? _lastTreeFolder;
+    private static string _lastTreeFolder;
 
     [ThreadStatic]
-    private static Dictionary<string, ProjectFact>? _lastEvaluated;
+    private static Dictionary<string, ProjectFact> _lastEvaluated;
 
     private readonly Dictionary<string, ProjectFact> _files = new Dictionary<string, ProjectFact>(ToolchainPaths.Comparer);
 
@@ -41,7 +43,7 @@ internal sealed class ProjectFacts
     }
 
     /// <summary>Captures the evaluated project facts matching the compiled units on this thread, if any.</summary>
-    public static ProjectFacts? CaptureFor(IReadOnlyList<UnitFacts> units)
+    public static ProjectFacts CaptureFor(IReadOnlyList<UnitFacts> units)
     {
         if(_lastEvaluated == null || _lastEvaluated.Count == 0)
             return null;
@@ -72,13 +74,13 @@ internal sealed class ProjectFacts
     }
 
     /// <summary>Gets the project index for this set of build answers, if it has one.</summary>
-    public static ProjectFacts? For(MeaningAnswers answers)
+    public static ProjectFacts For(MeaningAnswers answers)
     {
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }
 
     /// <summary>Finds the evaluated project fact for the relative project path, or null when absent.</summary>
-    public ProjectFact? Find(string file)
+    public ProjectFact Find(string file)
     {
         return _files.TryGetValue(file, out var fact) ? fact : null;
     }

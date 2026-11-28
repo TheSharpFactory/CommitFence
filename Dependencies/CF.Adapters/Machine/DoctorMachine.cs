@@ -1,4 +1,6 @@
+using System;
 using System.Diagnostics;
+using System.IO;
 using CF.Adapters.Updates;
 using CF.Core.Ports;
 using CF.Core.Setup;
@@ -12,7 +14,7 @@ public sealed class DoctorMachine(IFileSystem files, string ownVersion) : IDocto
     public string ProgramPath { get; } = Path.Combine(AppContext.BaseDirectory, InstallLocation.CommandLineName + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
 
     /// <inheritdoc />
-    public string? FindOnPath(string name)
+    public string FindOnPath(string name)
     {
         var extensions = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD" : string.Empty;
         var suffixes = extensions.Split(';', StringSplitOptions.TrimEntries);
@@ -42,7 +44,7 @@ public sealed class DoctorMachine(IFileSystem files, string ownVersion) : IDocto
     }
 
     /// <inheritdoc />
-    public string? ReadVersion(string path)
+    public string ReadVersion(string path)
     {
         var running = Environment.ProcessPath;
         if(running != null && SamePath(path, running) && SamePath(running, ProgramPath))

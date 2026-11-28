@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Services;
 using CF.Core.Setup;
 
@@ -6,11 +8,11 @@ namespace CF.App.Tests.Support;
 /// <summary>Setup responses for the Rules and Doctor view models.</summary>
 internal sealed class FakeSetupService : ISetupService
 {
-    public Func<string, SetupReport>? Start { get; set; }
+    public Func<string, SetupReport> Start { get; set; }
 
-    public string? WorktreeRoot { get; init; }
+    public string WorktreeRoot { get; init; }
 
-    public Func<string, HookAddition, SetupReport>? Add { get; set; }
+    public Func<string, HookAddition, SetupReport> Add { get; set; }
 
     public SetupReport Install(string programPath, InstallOptions options)
     {
@@ -38,6 +40,6 @@ internal sealed class FakeSetupService : ISetupService
 
     public SetupReport AddHookLine(string folder, HookAddition addition)
     {
-        return Add!(folder, addition);
+        return Add(folder, addition);
     }
 }

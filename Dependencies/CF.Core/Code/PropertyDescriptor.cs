@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -46,5 +48,5 @@ public sealed class PropertyDescriptor
     public bool ReadsFileName { get; init; }
 
     /// <summary>The first CommitFence version that accepts this property in a rule, when a floor is needed.</summary>
-    public string? RuleVersion { get; init; }
+    public string RuleVersion { get; init; }
 }

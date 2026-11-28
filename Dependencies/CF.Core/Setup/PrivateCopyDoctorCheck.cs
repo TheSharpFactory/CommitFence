@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.IO;
 using CF.Core.Ports;
 using static CF.Core.Setup.DoctorTextPart;
 

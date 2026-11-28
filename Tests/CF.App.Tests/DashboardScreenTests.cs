@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -160,7 +164,7 @@ public sealed class DashboardScreenTests
         using var shell = new ShellHost();
         shell.Stats.Report = DashboardPictures.Month() with { Oldest = null };
         shell.Model.CurrentScreen = Screen.Dashboard;
-        await shell.Model.Dashboard.AgainCommand.ExecutionTask!;
+        await shell.Model.Dashboard.AgainCommand.ExecutionTask;
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 760, Height = 1000 });
         var doctor = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open Doctor");
         Assert.NotNull(doctor);
@@ -176,7 +180,7 @@ public sealed class DashboardScreenTests
         shell.Stats.Report = DashboardPictures.Month();
         shell.Model.CurrentScreen = Screen.Dashboard;
         var model = shell.Model.Dashboard;
-        await model.AgainCommand.ExecutionTask!;
+        await model.AgainCommand.ExecutionTask;
         var view = new DashboardView { DataContext = model };
         using var host = new ViewHost(view, 1352, 1100);
 
@@ -207,7 +211,7 @@ public sealed class DashboardScreenTests
         shell.Stats.Report = report;
         shell.Model.CurrentScreen = Screen.Dashboard;
         var model = shell.Model.Dashboard;
-        await model.AgainCommand.ExecutionTask!;
+        await model.AgainCommand.ExecutionTask;
         var view = new DashboardView { DataContext = model };
         using var host = new ViewHost(view, 1352, 900);
         Assert.Equal("Reviews of pushes on this machine, 26 Oct to 24 Nov", model.Period);
@@ -259,12 +263,12 @@ public sealed class DashboardScreenTests
         };
         shell.Model.CurrentScreen = Screen.Dashboard;
         var model = shell.Model.Dashboard;
-        await model.AgainCommand.ExecutionTask!;
+        await model.AgainCommand.ExecutionTask;
         var view = new DashboardView { DataContext = model };
         using var host = new ViewHost(view, 1352, 900);
         Assert.Contains(chartLabel, AutomationProperties.GetName(view.Chart), StringComparison.Ordinal);
         Assert.All(model.BrokenRows, row => Assert.True(row.Blocks));
-        Assert.Equal(new List<string> { architecture.Title!, exemption.Title! }, model.BrokenRows.Select(row => row.Title));
+        Assert.Equal(new List<string> { architecture.Title, exemption.Title }, model.BrokenRows.Select(row => row.Title));
 
         var row = Assert.IsType<ListBoxItem>(view.BrokenList.ContainerFromIndex(0));
         Assert.True(row.Focus(NavigationMethod.Tab));
@@ -282,14 +286,14 @@ public sealed class DashboardScreenTests
     [InlineData(true, 3, null)]
     [InlineData(false, 0, "Access denied")]
     [InlineData(true, 3, "Read interrupted.")]
-    public async Task AnEmptyHistoryCanRunTheChangesAndReadProblemsHaveABanner(bool hasReviews, int unreadable, string? readError)
+    public async Task AnEmptyHistoryCanRunTheChangesAndReadProblemsHaveABanner(bool hasReviews, int unreadable, string readError)
     {
         using var shell = new ShellHost();
         var report = DashboardPictures.Month();
         shell.Stats.Report = report with { Oldest = hasReviews ? report.Oldest : null, UnreadableLines = unreadable, ReadError = readError };
         shell.Model.CurrentScreen = Screen.Dashboard;
         var model = shell.Model.Dashboard;
-        await model.AgainCommand.ExecutionTask!;
+        await model.AgainCommand.ExecutionTask;
         using var host = new ViewHost(new DashboardView { DataContext = model }, 760, 1000);
         Assert.Equal(!hasReviews && readError == null, model.IsEmpty);
         Assert.Equal(hasReviews, model.HasReviews);
@@ -307,14 +311,14 @@ public sealed class DashboardScreenTests
                 "The history of reviews could not be read in full (read interrupted), so the numbers below may leave reviews out." :
                 "The history of reviews could not be read (access denied).";
             Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text?.StartsWith(banner, StringComparison.Ordinal) == true));
-            Assert.Equal(hasReviews, model.Notice!.Contains("so the numbers below may leave reviews out", StringComparison.Ordinal));
+            Assert.Equal(hasReviews, model.Notice.Contains("so the numbers below may leave reviews out", StringComparison.Ordinal));
             Assert.Null(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));
 
             shell.Stats.Report = report;
             Assert.NotNull(readAgain);
             Assert.True(readAgain.Focus(NavigationMethod.Tab));
             host.Press(PhysicalKey.Enter);
-            await model.AgainCommand.ExecutionTask!;
+            await model.AgainCommand.ExecutionTask;
             host.Pump();
             Assert.Same(report, model.Report);
             Assert.False(model.HasNotice);
@@ -330,7 +334,7 @@ public sealed class DashboardScreenTests
         Assert.NotNull(host.Find<TextBlock>(text => text.IsEffectivelyVisible && text.Text == StatsReport.EmptyHeading));
         shell.Model.Review.SelectedChoice = shell.Model.Review.Choices[2];
         model.ReviewNowCommand.Execute(null);
-        await shell.Model.Review.RunCommand.ExecutionTask!;
+        await shell.Model.Review.RunCommand.ExecutionTask;
         Assert.Equal(Screen.Review, shell.Model.CurrentScreen);
         var scope = Assert.Single(shell.Review.Scopes);
         Assert.Equal(ScopeKind.Push, scope.Kind);

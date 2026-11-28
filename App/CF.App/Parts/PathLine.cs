@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -16,9 +17,9 @@ internal sealed class PathLine : Control
 
     public static readonly StyledProperty<string> PathProperty = AvaloniaProperty.Register<PathLine, string>(nameof(Path), string.Empty);
 
-    public static readonly StyledProperty<IBrush?> FolderBrushProperty = AvaloniaProperty.Register<PathLine, IBrush?>(nameof(FolderBrush));
+    public static readonly StyledProperty<IBrush> FolderBrushProperty = AvaloniaProperty.Register<PathLine, IBrush>(nameof(FolderBrush));
 
-    public static readonly StyledProperty<IBrush?> NameBrushProperty = AvaloniaProperty.Register<PathLine, IBrush?>(nameof(NameBrush));
+    public static readonly StyledProperty<IBrush> NameBrushProperty = AvaloniaProperty.Register<PathLine, IBrush>(nameof(NameBrush));
 
     public static readonly StyledProperty<FontFamily> FontFamilyProperty = TextElement.FontFamilyProperty.AddOwner<PathLine>();
 
@@ -36,13 +37,13 @@ internal sealed class PathLine : Control
         set { SetValue(PathProperty, value); }
     }
 
-    public IBrush? FolderBrush
+    public IBrush FolderBrush
     {
         get { return GetValue(FolderBrushProperty); }
         set { SetValue(FolderBrushProperty, value); }
     }
 
-    public IBrush? NameBrush
+    public IBrush NameBrush
     {
         get { return GetValue(NameBrushProperty); }
         set { SetValue(NameBrushProperty, value); }
@@ -81,7 +82,7 @@ internal sealed class PathLine : Control
         return text.Length == 0 ? 0 : Text(text, bold, Brushes.Black).WidthIncludingTrailingWhitespace;
     }
 
-    private FormattedText Text(string text, bool bold, IBrush? brush)
+    private FormattedText Text(string text, bool bold, IBrush brush)
     {
         var typeface = new Typeface(FontFamily, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal);
         return new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);

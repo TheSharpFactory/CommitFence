@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -79,7 +82,7 @@ internal sealed class FakeStructureService : IStructureService
         return change;
     }
 
-    public static StructureReport Build(IEnumerable<StructureModuleReport> modules, IEnumerable<StructureDirection> directions, StructureJudgment? judgment = null)
+    public static StructureReport Build(IEnumerable<StructureModuleReport> modules, IEnumerable<StructureDirection> directions, StructureJudgment judgment = null)
     {
         var pairs = directions.Distinct().ToList();
         var outgoing = pairs.ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);

@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -95,7 +98,7 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
         return ExitCode.Passed;
     }
 
-    private static ReviewScope? SelectHead(ReviewScope scope, string head)
+    private static ReviewScope SelectHead(ReviewScope scope, string head)
     {
         var refs = scope.PushedRefs.Refs.Where(pushed => !pushed.IsDeletion
             && (pushed.LocalRef == head || pushed.LocalRef == "refs/heads/" + head || pushed.LocalObject == head)).ToList();
@@ -103,7 +106,7 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
             : ReviewScope.ForPush(scope.RemoteName, scope.RemoteUrl, PushedRefs.FromRefs(refs)).WithSource(scope.Source);
     }
 
-    private ReviewScope? ScopeOf(ReviewArguments arguments, PushScopeAnswer? push)
+    private ReviewScope ScopeOf(ReviewArguments arguments, PushScopeAnswer push)
     {
         return arguments.Mode switch
         {
@@ -116,13 +119,13 @@ internal sealed class FixCommand(IReviewService review, IFixService fixes, Comma
         };
     }
 
-    private ExitCode NoFix(string? reason = null)
+    private ExitCode NoFix(string reason = null)
     {
         environment.Error.WriteLine(new FixAnswer(Reason: reason).NoFixText);
         return ExitCode.Blocked;
     }
 
-    private ExitCode BadUsage(string? reason)
+    private ExitCode BadUsage(string reason)
     {
         environment.Error.WriteLine(reason);
         environment.Error.WriteLine(UsageText.Text);

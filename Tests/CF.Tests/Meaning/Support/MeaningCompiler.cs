@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Meaning;
 using CF.Meaning;
@@ -109,7 +113,7 @@ internal static class MeaningCompiler
 
     private static List<MetadataReference> FindRuntimeReferences()
     {
-        var platform = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
+        var platform = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
         return platform.Split(Path.PathSeparator).Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(path) == "mscorlib.dll" || Path.GetFileName(path) == "netstandard.dll").Select(path => (MetadataReference)MetadataReference.CreateFromFile(path)).ToList();
     }
 }

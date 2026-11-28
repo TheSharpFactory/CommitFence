@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using CF.Core.Code;
 using CF.Core.Services;
 using CF.Core.Setup;
@@ -28,7 +33,7 @@ internal sealed class FakeDoctorService : IDoctorService
         }
     }
 
-    public DoctorReport Check(string folder, IProgress<int>? started = null)
+    public DoctorReport Check(string folder, IProgress<int> started = null)
     {
         lock(_syncRoot)
         {
@@ -51,7 +56,7 @@ internal sealed class FakeDoctorService : IDoctorService
     /// The checks of the plan's first group and the C# group; the first one fails (the hook line is not first) when
     /// <paramref name="hookFails"/> is set.
     /// </summary>
-    public static DoctorReport Report(bool hookFails = false, string? heading = null)
+    public static DoctorReport Report(bool hookFails = false, string heading = null)
     {
         var program = Samples.InstallFolder + @"\commitfence.exe";
         var checks = new List<DoctorCheckResult>
@@ -85,7 +90,7 @@ internal sealed class FakeDoctorService : IDoctorService
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
     }
 
-    public static DoctorReport HookSetupReport(string folder, bool added = false, bool managed = false, string? script = null, bool hasLefthookConfig = false)
+    public static DoctorReport HookSetupReport(string folder, bool added = false, bool managed = false, string script = null, bool hasLefthookConfig = false)
     {
         var report = Report();
         const string group = "Git and the hook";

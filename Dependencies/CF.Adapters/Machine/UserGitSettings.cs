@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Adapters.Git;
 using CF.Core.Ports;
 
@@ -15,7 +16,7 @@ public sealed class UserGitSettings : IUserGitSettings
     private const string _gitProgram = "git";
     private const int _notSetExitCode = 1;
 
-    private static readonly IReadOnlyDictionary<string, string?> _environment = new Dictionary<string, string?>
+    private static readonly IReadOnlyDictionary<string, string> _environment = new Dictionary<string, string>
     {
         ["GIT_TERMINAL_PROMPT"] = "0"
     };
@@ -31,7 +32,7 @@ public sealed class UserGitSettings : IUserGitSettings
     }
 
     /// <inheritdoc />
-    public string? Read(string key)
+    public string Read(string key)
     {
         var result = Run(new List<string> { "config", "--global", "--get", key });
         if(result.ExitCode == _notSetExitCode)

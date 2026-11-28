@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Rules;
 
@@ -11,7 +13,7 @@ internal static class RuleFingerprint
 {
     private const char _separator = '\u001f';
 
-    public static string Of(ReviewedRule? rule)
+    public static string Of(ReviewedRule rule)
     {
         if(rule == null)
             return string.Empty;
@@ -19,7 +21,7 @@ internal static class RuleFingerprint
         return Of(rule.Team) + _separator + Of(rule.File);
     }
 
-    private static string Of(RuleDefinition? rule)
+    private static string Of(RuleDefinition rule)
     {
         if(rule == null)
             return string.Empty;
@@ -39,7 +41,7 @@ internal static class RuleFingerprint
             $"{condition.PropertyName} {condition.Comparison} {string.Join(",", condition.ExpectedValues.Select(value => value.ToString()))}"));
     }
 
-    private static string Of(FileRule? rule)
+    private static string Of(FileRule rule)
     {
         if(rule == null)
             return string.Empty;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page.Code;
@@ -31,7 +32,7 @@ internal sealed class VerdictLines
         return _breaking.Contains(line);
     }
 
-    public ArtifactVerdict? StartingAt(int line)
+    public ArtifactVerdict StartingAt(int line)
     {
         return _starts.GetValueOrDefault(line);
     }

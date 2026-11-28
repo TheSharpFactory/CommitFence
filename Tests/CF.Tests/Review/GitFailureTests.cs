@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Adapters.Git;
 using CF.Core.Changes;
 using CF.Core.Findings;
@@ -72,7 +76,7 @@ public sealed class GitFailureTests
     private static ProcessResult CheckoutForPush(FakeGit git, ProcessRequest request)
     {
         var lockPath = request.Environment["GIT_INDEX_FILE"] + ".lock";
-        var folder = request.Environment["GIT_WORK_TREE"]!;
+        var folder = request.Environment["GIT_WORK_TREE"];
         var partialPath = Path.Combine(folder, "partially-checked-out.txt");
         var tree = request.Arguments[^1];
         if(tree == FakeGit.TreeIdOf("slow"))

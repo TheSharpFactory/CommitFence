@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -28,7 +32,7 @@ internal sealed class KeptAnswers
     /// The kept facts of every part asked for, or nothing when the key has no file, the file cannot be trusted, or some
     /// part is not in it.
     /// </summary>
-    public IReadOnlyList<UnitFacts>? Find(string key, IReadOnlyList<string> parts)
+    public IReadOnlyList<UnitFacts> Find(string key, IReadOnlyList<string> parts)
     {
         var file = ReadFile(key);
         if(file?.Parts == null || file.TreeFolder == null)
@@ -83,7 +87,7 @@ internal sealed class KeptAnswers
         return new KeptPartDto { Part = unit.PartKey, Facts = unit.FactLines.ToList(), Closing = unit.ClosingLine, Warnings = warnings };
     }
 
-    private static UnitFacts? TryRead(MeaningFactReader reader, KeptPartDto kept)
+    private static UnitFacts TryRead(MeaningFactReader reader, KeptPartDto kept)
     {
         if(kept.Part == null || kept.Facts == null || kept.Closing == null || kept.Warnings == null)
             return null;
@@ -104,7 +108,7 @@ internal sealed class KeptAnswers
         }
     }
 
-    private static List<CompilerWarningFact>? ReadWarnings(List<KeptWarningDto> dtos)
+    private static List<CompilerWarningFact> ReadWarnings(List<KeptWarningDto> dtos)
     {
         var warnings = new List<CompilerWarningFact>(dtos.Count);
         foreach(var dto in dtos)
@@ -122,7 +126,7 @@ internal sealed class KeptAnswers
         return warnings;
     }
 
-    private KeptFileDto? ReadFile(string key)
+    private KeptFileDto ReadFile(string key)
     {
         var path = PathOf(key);
         if(!_fileSystem.FileExists(path))

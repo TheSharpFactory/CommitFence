@@ -8,5 +8,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifMessageDto
 {
     [JsonPropertyName("text")]
-    public string? Text { get; set; }
+    public string Text { get; set; }
 }

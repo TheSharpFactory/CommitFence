@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace CF.App.Rules;
 
 internal sealed partial class RulesViewModel

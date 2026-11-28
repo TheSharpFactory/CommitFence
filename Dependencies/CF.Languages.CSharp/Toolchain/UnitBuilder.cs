@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -100,7 +104,7 @@ internal sealed class UnitBuilder
         return attempt.Result != null && !attempt.Result.TimedOut && attempt.Result.ExitCode == 0 && !_fileSystem.FileExists(attempt.LogPath);
     }
 
-    private string? KeyOf(ProjectUnit unit, BuildAttempt attempt)
+    private string KeyOf(ProjectUnit unit, BuildAttempt attempt)
     {
         return _evidenceKey.Create(unit, ManifestPathOf(attempt.LogPath));
     }
@@ -173,7 +177,7 @@ internal sealed class UnitBuilder
     /// anything else, so that a kept log always belongs to the newest compile. One that cannot be removed could be
     /// mistaken for this compile by a later review, so the unit then has no evidence.
     /// </summary>
-    private BuildAttempt? ForgetKeptWhenCompiled(ProjectUnit unit, string logPath)
+    private BuildAttempt ForgetKeptWhenCompiled(ProjectUnit unit, string logPath)
     {
         if(!_fileSystem.FileExists(logPath))
             return null;
@@ -191,7 +195,7 @@ internal sealed class UnitBuilder
 
     private UnitOutcome Judge(ProjectUnit unit, bool underReview, BuildAttempt attempt)
     {
-        var result = attempt.Result!;
+        var result = attempt.Result;
         return underReview ? JudgeReviewed(unit, result, attempt.LogPath) : JudgeSupport(result);
     }
 

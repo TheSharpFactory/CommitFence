@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Updates;

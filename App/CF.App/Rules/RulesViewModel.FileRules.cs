@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using CF.Core.Code;
 using CF.Core.Rules;
@@ -12,7 +17,7 @@ namespace CF.App.Rules;
 /// </summary>
 internal sealed partial class RulesViewModel
 {
-    private sealed record FileAnswer(IReadOnlyList<FileRuleListing>? Listings, string? Problem);
+    private sealed record FileAnswer(IReadOnlyList<FileRuleListing> Listings, string Problem);
 
     /// <summary>
     /// Whether the group of .editorconfig has been read (or has said why it could not be): it is still being read before that.
@@ -22,7 +27,7 @@ internal sealed partial class RulesViewModel
     /// <summary>
     /// Raised on the interface's thread each time the rules of .editorconfig have been listed and are in the list.
     /// </summary>
-    public event Action? FileRulesArrived;
+    public event Action FileRulesArrived;
 
     /// <summary>
     /// Asks for the rules of .editorconfig again, off the interface's thread, and shows them when they arrive. The rows
@@ -114,7 +119,7 @@ internal sealed partial class RulesViewModel
         OpenLineRequested?.Invoke(Path.Combine(folder, _fileName ?? _fileGroupName), line);
     }
 
-    public event Action<string, int>? OpenLineRequested;
+    public event Action<string, int> OpenLineRequested;
 
     private void OpenEditorConfig()
     {

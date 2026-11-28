@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using CF.Cli.Commands;
@@ -45,7 +49,7 @@ internal sealed partial class SarifPaths
     /// when the file is not given relative to the repository. The review's paths come as git gives them, so a backslash is
     /// a character of a name and is never read as a separator, and no path is compared with the folder of this machine.
     /// </summary>
-    public static string? RelativeUri(string file)
+    public static string RelativeUri(string file)
     {
         if(IsAbsolute(file))
             return null;

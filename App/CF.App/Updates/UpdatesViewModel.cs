@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using CF.Core.Ports;
 using CF.Core.Updates;
@@ -30,13 +34,13 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     private readonly IUpdateCheckRecord _record;
     private readonly IClock _clock;
     private readonly string _folderPath;
-    private DispatcherTimer? _timer;
+    private DispatcherTimer _timer;
 
     // set while an update downloads: Cancel stops it
-    private UpdateCancellation? _installCancellation;
+    private UpdateCancellation _installCancellation;
 
     // the version the user sent away with Later: an automatic check does not bring it back
-    private Version? _dismissedVersion;
+    private Version _dismissedVersion;
 
     public UpdatesViewModel(IUpdater updater, IUpdateCheckRecord record, IClock clock, string folderPath)
     {
@@ -60,7 +64,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Why a check the user asked for could not finish, in the sentence the body gave; null while that check has not failed.
     /// </summary>
-    public string? CheckProblem { get; private set; }
+    public string CheckProblem { get; private set; }
 
     /// <summary>
     /// Where an update that was started has got to.
@@ -80,7 +84,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Asked for by "What's new": the window opens Settings, where the notes of the version are shown.
     /// </summary>
-    public event Action? WhatsNewRequested;
+    public event Action WhatsNewRequested;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
@@ -103,10 +107,10 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatus))]
-    public partial string? StatusText { get; set; }
+    public partial string StatusText { get; set; }
 
     [ObservableProperty]
-    public partial ReleaseInfo? AvailableRelease { get; set; }
+    public partial ReleaseInfo AvailableRelease { get; set; }
 
     /// <summary>
     /// 0 to 100 while downloading; -1 when the size is not known.
@@ -124,12 +128,12 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Starts the app again from where it is and ends this run: false when it could not start. The window gives it.
     /// </summary>
-    public Func<ProcessStartInfo, bool>? StartAndExit { get; set; }
+    public Func<ProcessStartInfo, bool> StartAndExit { get; set; }
 
     /// <summary>
     /// Opens an address in the browser. The window gives it.
     /// </summary>
-    public Func<Uri, Task>? OpenUri { get; set; }
+    public Func<Uri, Task> OpenUri { get; set; }
 
     public Version CurrentVersion
     {
@@ -370,7 +374,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Why the app cannot install the release here, or null when it can.
     /// </summary>
-    public string? ProblemText
+    public string ProblemText
     {
         get { return AvailableRelease == null ? null : _updater.FindProblem(AvailableRelease); }
     }
@@ -446,7 +450,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         _ = CheckIfDueAsync();
     }
 
-    private void OnTimerTick(object? sender, EventArgs e)
+    private void OnTimerTick(object sender, EventArgs e)
     {
         _ = CheckIfDueAsync();
     }
@@ -655,7 +659,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         RaiseNotice();
     }
 
-    partial void OnAvailableReleaseChanged(ReleaseInfo? oldValue, ReleaseInfo? newValue)
+    partial void OnAvailableReleaseChanged(ReleaseInfo oldValue, ReleaseInfo newValue)
     {
         // the end of an update describes that release only: when another is found, the notice offers it instead
         if(!IsInstalling && !Equals(oldValue?.Version, newValue?.Version))

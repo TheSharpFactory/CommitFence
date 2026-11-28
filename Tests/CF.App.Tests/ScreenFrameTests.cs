@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -23,7 +27,7 @@ public sealed class ScreenFrameTests
     {
         using var shell = new ShellHost();
         using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
-        var rail = host.Find<ListBox>(list => list.Name == "Rail")!;
+        var rail = host.Find<ListBox>(list => list.Name == "Rail");
 
         // seven items, none drawn disabled
         Assert.Equal(7, rail.ItemCount);
@@ -55,10 +59,10 @@ public sealed class ScreenFrameTests
         using var shell = new ShellHost();
         shell.Stats.Report = DashboardPictures.Month();
         shell.Model.CurrentScreen = Screen.Dashboard;
-        await shell.Model.Dashboard.AgainCommand.ExecutionTask!;
+        await shell.Model.Dashboard.AgainCommand.ExecutionTask;
         var window = new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 };
         using var host = new ViewHost(window);
-        var frame = host.Find<ScreenFrame>(candidate => candidate.IsEffectivelyVisible)!;
+        var frame = host.Find<ScreenFrame>(candidate => candidate.IsEffectivelyVisible);
         frame.Main = new Border { Height = 200 };
         frame.Panel = new TextBlock { Text = "A panel", Height = 100 };
         host.Pump();
@@ -69,15 +73,15 @@ public sealed class ScreenFrameTests
         Assert.False(frame.IsOnePane);
         Assert.Equal(916, main.Bounds.Width, 1);
         Assert.Equal(340, panel.Bounds.Width, 1);
-        Assert.True(panel.TranslatePoint(new Point(0, 0), frame)!.Value.X >= main.TranslatePoint(new Point(main.Bounds.Width, 0), frame)!.Value.X);
+        Assert.True(panel.TranslatePoint(new Point(0, 0), frame).Value.X >= main.TranslatePoint(new Point(main.Bounds.Width, 0), frame).Value.X);
 
         // one column of 624 at 760, the panel under the main column's content, as wide as it
         window.Width = 760;
         host.Pump();
         Assert.True(frame.IsOnePane);
         Assert.Equal(624, panel.Bounds.Width, 1);
-        Assert.Equal(main.TranslatePoint(new Point(0, 0), frame)!.Value.X, panel.TranslatePoint(new Point(0, 0), frame)!.Value.X, 1);
-        Assert.True(panel.TranslatePoint(new Point(0, 0), frame)!.Value.Y >= main.TranslatePoint(new Point(0, 200), frame)!.Value.Y);
+        Assert.Equal(main.TranslatePoint(new Point(0, 0), frame).Value.X, panel.TranslatePoint(new Point(0, 0), frame).Value.X, 1);
+        Assert.True(panel.TranslatePoint(new Point(0, 0), frame).Value.Y >= main.TranslatePoint(new Point(0, 200), frame).Value.Y);
 
         // at the window's smallest (760 by 560) with a failed update, the notice takes its own row and every button of it is in view
         // and reached by Tab
@@ -88,13 +92,13 @@ public sealed class ScreenFrameTests
         await shell.Model.Updates.InstallAsync();
         host.Pump();
         var names = new[] { "CloseButton", "ReleasePageButton", "TryAgainButton" };
-        var buttons = names.Select(name => host.Find<Button>(button => button.Name == name && button.IsEffectivelyVisible)!).ToList();
+        var buttons = names.Select(name => host.Find<Button>(button => button.Name == name && button.IsEffectivelyVisible)).ToList();
         Assert.All(buttons, button =>
         {
-            var top = button.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            var top = button.TranslatePoint(new Point(0, 0), window).Value.Y;
             Assert.True(top >= 0 && top + button.Bounds.Height <= window.Bounds.Height, $"{button.Name} is out of view");
         });
-        var reached = new HashSet<string?>();
+        var reached = new HashSet<string>();
         for(var tab = 0; tab < 40; tab++)
         {
             host.Press(PhysicalKey.Tab);

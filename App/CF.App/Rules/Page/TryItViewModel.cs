@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using CF.App.Review;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,7 +20,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     private const string _unfinished = "Finish the rule to try it.";
     private const string _noArtifactYet = "the artifact";
 
-    private TryPlan? _plan;
+    private TryPlan _plan;
     private IReadOnlyList<string> _propertyNames = new List<string>();
     private string _artifactWords = _noArtifactYet;
     private int _wanted;
@@ -71,7 +75,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// <summary>
     /// Raised on the window's thread each time what Try it shows has changed.
     /// </summary>
-    public event Action? Shown;
+    public event Action Shown;
 
     /// <summary>
     /// Whether the rule reads what pasted code does not have, the name of the file: it is tried on a file, from a terminal, and the
@@ -117,7 +121,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// <summary>
     /// Where the Copy button puts the command; the window gives it.
     /// </summary>
-    public ITextClipboard? Clipboard { get; set; }
+    public ITextClipboard Clipboard { get; set; }
 
     /// <summary>
     /// The id of the rule, which the command names.
@@ -190,7 +194,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
     }
 
-    public string? Example
+    public string Example
     {
         get
         {
@@ -231,7 +235,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// <summary>
     /// Raised when "Load an example" has put the example in the box: the view moves the keyboard to the box, caret at the start.
     /// </summary>
-    public event Action? ExampleLoaded;
+    public event Action ExampleLoaded;
 
     [RelayCommand]
     private void LoadExample()
@@ -344,7 +348,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// The sentence changed: what the rule is for, and the rule ready to run, or nothing when the sentence is not complete.
     /// A sentence that has not changed since the last call starts nothing.
     /// </summary>
-    public void SentenceChanged(string artifactWords, IReadOnlyList<string> propertyNames, TryPlan? plan)
+    public void SentenceChanged(string artifactWords, IReadOnlyList<string> propertyNames, TryPlan plan)
     {
         _propertyNames = propertyNames;
         if(artifactWords != _artifactWords)
@@ -445,7 +449,7 @@ internal sealed partial class TryItViewModel : ObservableObject
                 var wanted = _wanted;
                 var plan = _plan;
                 var code = Code;
-                TryAnswer? answer = null;
+                TryAnswer answer = null;
                 if(plan != null && !string.IsNullOrWhiteSpace(code))
                     answer = await Task.Run(() => plan.Run(code));
 
@@ -463,7 +467,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
     }
 
-    private void Show(TryPlan? plan, string code, TryAnswer? answer)
+    private void Show(TryPlan plan, string code, TryAnswer answer)
     {
         Verdicts = new List<ArtifactVerdict>();
         Breaks = 0;
@@ -475,7 +479,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         Shown?.Invoke();
     }
 
-    private void Describe(TryPlan? plan, string code, TryAnswer? answer)
+    private void Describe(TryPlan plan, string code, TryAnswer answer)
     {
         if(ReadsFileName)
         {

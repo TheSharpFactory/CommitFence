@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Core.Ports;
 using CF.Core.Setup;
 using static CF.Core.Setup.DoctorTextPart;
@@ -12,7 +13,7 @@ internal sealed class MeaningDoctorCheck(string language, IFileSystem files)
     {
         var configured = context.Git.ReadHookSetting(context.Repository, HookLine.PathSetting);
         var useConfigured = !string.IsNullOrWhiteSpace(configured) && files.FileExists(configured);
-        var programPath = useConfigured ? configured! : context.ProgramPath;
+        var programPath = useConfigured ? configured : context.ProgramPath;
         var programVersion = useConfigured ? context.Machine.ReadVersion(programPath) : context.ProgramVersion;
         var path = MeaningAnalyzerFile.PathBeside(Path.GetDirectoryName(programPath) ?? string.Empty);
         var name = CodeText(Path.GetFileName(path));
@@ -27,8 +28,8 @@ internal sealed class MeaningDoctorCheck(string language, IFileSystem files)
             return Fail(new DoctorText("The version match between ", name, " and the program could not be verified."), fix);
 
         if(component.CompareTo(program) != 0)
-            return Fail(new DoctorText(name, " beside the program is ", CodeText(version!), ", the program ", CodeText(programVersion!), "."), fix);
+            return Fail(new DoctorText(name, " beside the program is ", CodeText(version), ", the program ", CodeText(programVersion), "."), fix);
 
-        return Pass(new DoctorText(name, " beside the program is ", CodeText(version!), "."));
+        return Pass(new DoctorText(name, " beside the program is ", CodeText(version), "."));
     }
 }

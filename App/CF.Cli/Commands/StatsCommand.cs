@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Review;
@@ -104,7 +108,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
             output.WriteLine($"  and {report.NeverFired.Count - shown} more: commitfence stats --all");
     }
 
-    private static string Describe(string id, StatsRule? rule)
+    private static string Describe(string id, StatsRule rule)
     {
         var title = rule?.Title is { Length: > 0 } name ? id + " " + name : id;
         return rule?.Effect switch

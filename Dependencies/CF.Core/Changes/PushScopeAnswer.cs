@@ -5,7 +5,7 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class PushScopeAnswer
 {
-    private PushScopeAnswer(ReviewScope? scope, string branch, string remoteName, string reason)
+    private PushScopeAnswer(ReviewScope scope, string branch, string remoteName, string reason)
     {
         Scope = scope;
         Branch = branch;
@@ -16,7 +16,7 @@ public sealed class PushScopeAnswer
     /// <summary>
     /// The scope the hook would be given, or <c>null</c> when there is no push to review.
     /// </summary>
-    public ReviewScope? Scope { get; }
+    public ReviewScope Scope { get; }
 
     /// <summary>
     /// The branch that would be pushed, empty when there is none.

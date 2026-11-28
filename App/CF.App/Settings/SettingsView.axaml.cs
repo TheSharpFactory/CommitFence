@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.IO;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -22,7 +24,7 @@ internal sealed partial class SettingsView : UserControl
     private const double _statusLeadGap = 28;
     private const double _sectionGap = 24;
 
-    private SettingsViewModel? _model;
+    private SettingsViewModel _model;
     private string _arranged = string.Empty;
 
     public SettingsView()
@@ -33,7 +35,7 @@ internal sealed partial class SettingsView : UserControl
         Arrange();
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
         {
@@ -63,7 +65,7 @@ internal sealed partial class SettingsView : UserControl
             .RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
-    private void OnStatusChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnStatusChanged(object sender, PropertyChangedEventArgs e)
     {
         Arrange();
     }

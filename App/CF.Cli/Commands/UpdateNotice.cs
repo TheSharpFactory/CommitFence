@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using System.Threading;
 using CF.Core.Ports;
 using CF.Core.Updates;
 
@@ -55,7 +58,7 @@ internal sealed class UpdateNotice
             _environment.Error.WriteLine($"CommitFence {result.Release.Version} is available: run commitfence update");
     }
 
-    private UpdateCheckResult? Check()
+    private UpdateCheckResult Check()
     {
         using(var timeLimit = new CancellationTokenSource(_checkTimeLimit))
         {

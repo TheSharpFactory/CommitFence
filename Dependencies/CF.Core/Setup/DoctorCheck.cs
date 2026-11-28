@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Security;
 using CF.Core.Ports;
 
@@ -40,14 +43,14 @@ public abstract class DoctorCheck : IDoctorCheck
     protected abstract DoctorCheckResult Check(DoctorContext context);
 
     /// <summary>Builds a passing result.</summary>
-    protected DoctorCheckResult Pass(DoctorText found, string? sdkVersion = null)
+    protected DoctorCheckResult Pass(DoctorText found, string sdkVersion = null)
     {
         return new DoctorCheckResult(Group, Title, DoctorOutcome.Passes, found, SdkVersion: sdkVersion);
     }
 
     /// <summary>Builds a failing result with its fix.</summary>
     protected DoctorCheckResult Fail(DoctorText found, DoctorText fix, DoctorImpact impact = DoctorImpact.Review,
-        IReadOnlyList<DoctorAction>? actions = null, DoctorExcerpt? excerpt = null, string? sdkVersion = null, DoctorExcerpt? afterMove = null)
+        IReadOnlyList<DoctorAction> actions = null, DoctorExcerpt excerpt = null, string sdkVersion = null, DoctorExcerpt afterMove = null)
     {
         return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found, new DoctorFix(fix, actions ?? [], excerpt, afterMove), impact, sdkVersion);
     }

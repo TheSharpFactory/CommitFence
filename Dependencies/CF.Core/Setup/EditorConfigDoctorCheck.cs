@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using CF.Core.Ports;
 using static CF.Core.Setup.DoctorTextPart;

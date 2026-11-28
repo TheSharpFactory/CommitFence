@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Tests.Meaning.Support;

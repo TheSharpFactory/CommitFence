@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using Avalonia.Threading;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -30,9 +33,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private bool _loading;
     private bool _justSaved;
     private bool _syncingEffect;
-    private RuleSignature? _baselineSignature;
-    private RuleDefinition? _baseline;
-    private string? _copyOf;
+    private RuleSignature _baselineSignature;
+    private RuleDefinition _baseline;
+    private string _copyOf;
 
     [ObservableProperty]
     public partial string Title { get; set; } = string.Empty;
@@ -50,10 +53,10 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public partial Severity Severity { get; set; }
 
     [ObservableProperty]
-    public partial EffectMenuEntry? SelectedEffect { get; set; }
+    public partial EffectMenuEntry SelectedEffect { get; set; }
 
     [ObservableProperty]
-    public partial string? ArtifactName { get; set; }
+    public partial string ArtifactName { get; set; }
 
     [ObservableProperty]
     public partial string LanguageId { get; set; } = string.Empty;
@@ -70,7 +73,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public partial bool IsSetupWriting { get; set; }
 
     [ObservableProperty]
-    public partial string? ErrorText { get; set; }
+    public partial string ErrorText { get; set; }
 
     [ObservableProperty]
     public partial bool IsMoreOpen { get; set; }
@@ -80,7 +83,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOrigin), nameof(OriginText))]
-    public partial NarrowOrigin? Origin { get; set; }
+    public partial NarrowOrigin Origin { get; set; }
 
     public bool HasOrigin
     {
@@ -92,7 +95,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         get { return Origin?.Text ?? string.Empty; }
     }
 
-    public RulePageViewModel(RuleCatalog catalog, IRuleChanges changes, string id, RuleDefinition? rule)
+    public RulePageViewModel(RuleCatalog catalog, IRuleChanges changes, string id, RuleDefinition rule)
     {
         _catalog = catalog;
         _changes = changes;
@@ -117,12 +120,12 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// <summary>
     /// Raised when the page gains or loses unsaved edits, so that the row in the list can say so.
     /// </summary>
-    public event Action? DirtyChanged;
+    public event Action DirtyChanged;
 
     /// <summary>
     /// Raised when the person asks to rename the rule (F2 or the Rename button): the view puts the keyboard in the title.
     /// </summary>
-    public event Action? RenameRequested;
+    public event Action RenameRequested;
 
     private string _id;
 
@@ -221,7 +224,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         get { return Paths.Where(path => !path.IsNew).Select(path => path.Pattern).ToList(); }
     }
 
-    public PathMatches? FindPathFiles(string pattern)
+    public PathMatches FindPathFiles(string pattern)
     {
         return _changes.FindPathFiles(LanguageId, pattern);
     }
@@ -349,7 +352,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// refuse, a property the artifact type does not have, or conditions on one property that no code can meet together. Nothing
     /// when the sentence is sound.
     /// </summary>
-    public string? InvalidReason
+    public string InvalidReason
     {
         get
         {
@@ -433,7 +436,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// <summary>
     /// What Save's tip says while it is off: what to do. The reason itself is the line under the title and Save's description.
     /// </summary>
-    public string? SaveTip
+    public string SaveTip
     {
         get
         {
@@ -455,7 +458,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         return _catalog.FindArtifact(LanguageId, ArtifactName)?.Properties ?? new List<PropertyDescriptor>();
     }
 
-    public PropertyDescriptor? FindProperty(string? propertyName)
+    public PropertyDescriptor FindProperty(string propertyName)
     {
         return _catalog.FindProperty(LanguageId, ArtifactName, propertyName);
     }
@@ -555,9 +558,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// Raised just before a condition or a path is removed by its × (or the Delete key), and after: the view keeps the control the
     /// keyboard goes to, which is the next one of the sentence, or the previous when the one removed was the last.
     /// </summary>
-    public event Action<object>? RemovalStarting;
+    public event Action<object> RemovalStarting;
 
-    public event Action? RemovalDone;
+    public event Action RemovalDone;
 
     /// <summary>
     /// Removes a condition or a path the person took away with its ×.
@@ -577,7 +580,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// Raised when the keyboard has to move to the add button of the require clause: the one remove button there was went with the
     /// requirement that was removed.
     /// </summary>
-    public event Action? RequireAddFocusRequested;
+    public event Action RequireAddFocusRequested;
 
     /// <summary>
     /// Adds an empty requirement to the require clause, its property picker open.
@@ -682,7 +685,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(KindSpokenName));
     }
 
-    partial void OnArtifactNameChanged(string? value)
+    partial void OnArtifactNameChanged(string value)
     {
         OnPropertyChanged(nameof(ArtifactWords));
         OnPropertyChanged(nameof(ArtifactIsEmpty));
@@ -696,7 +699,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         OnPropertyChanged(nameof(LanguageSpokenName));
     }
 
-    partial void OnSelectedEffectChanged(EffectMenuEntry? value)
+    partial void OnSelectedEffectChanged(EffectMenuEntry value)
     {
         if(_syncingEffect || value == null || value.Severity == Severity)
             return;
@@ -1060,7 +1063,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// The reason under the clauses for conditions on one property that no code can meet: for a requirement, every artifact would
     /// break the rule; for a where condition, the rule would check none.
     /// </summary>
-    private string? ConflictText()
+    private string ConflictText()
     {
         var where = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
         if(where.Count > 0)
@@ -1076,7 +1079,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// <summary>
     /// The reason under the clauses when a clause holds conditions on one property that the settings file cannot hold together.
     /// </summary>
-    private string? ShapeText()
+    private string ShapeText()
     {
         return ClauseShape.Refusal(CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require")
             ?? ClauseShape.Refusal(CompleteDrafts(IsForbid ? new List<ConditionViewModel>() : RequireFlow), "where");
@@ -1123,7 +1126,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private RuleChange ToChange()
     {
         var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
-        IReadOnlyList<ConditionDraft>? require = IsForbid ? null : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
+        IReadOnlyList<ConditionDraft> require = IsForbid ? null : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
 
         return new RuleChange(Title, ArtifactName, where, require, IsForbid ? true : null, PathPatterns, MessageToSave(), WhyToSave());
     }

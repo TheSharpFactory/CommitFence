@@ -15,14 +15,14 @@ public sealed class Finding
         FindingSource source,
         Severity severity,
         string language,
-        string? project,
-        string? targetFramework,
-        string? file,
+        string project,
+        string targetFramework,
+        string file,
         int? line,
         int? column,
         string message,
-        string? why,
-        ArtifactReach? reach)
+        string why,
+        ArtifactReach reach)
     {
         RuleId = ruleId;
         Source = source;
@@ -54,7 +54,7 @@ public sealed class Finding
     public Severity Severity { get; }
 
     /// <summary>The build's severity word when the file sets the rule, before strictness is applied.</summary>
-    public string? FileSeverity { get; init; }
+    public string FileSeverity { get; init; }
 
     /// <summary>Whether the finding reports a compiler error that prevents the code from compiling.</summary>
     public bool IsCompileError
@@ -70,29 +70,29 @@ public sealed class Finding
     /// <summary>
     /// The project the file was compiled in, when known.
     /// </summary>
-    public string? Project { get; }
+    public string Project { get; }
 
     /// <summary>
     /// The target framework of that project, when known.
     /// </summary>
-    public string? TargetFramework { get; }
+    public string TargetFramework { get; }
 
     /// <summary>The project file relative to the tree, from the build that produced the finding.</summary>
-    public string? ProjectFile { get; init; }
+    public string ProjectFile { get; init; }
 
     /// <summary>The framework of that build, even if the finding was merged with other builds for display.</summary>
-    public string? BuildFramework { get; init; }
+    public string BuildFramework { get; init; }
 
     /// <summary>The identifier of a build diagnostic this finding replaces when reported.</summary>
-    internal string? CoveredRuleId { get; init; }
+    internal string CoveredRuleId { get; init; }
 
     /// <summary>The message of the build diagnostic this finding replaces when reported.</summary>
-    internal string? CoveredMessage { get; init; }
+    internal string CoveredMessage { get; init; }
 
     /// <summary>
     /// The file, when the finding has a place.
     /// </summary>
-    public string? File { get; }
+    public string File { get; }
 
     /// <summary>
     /// The line, counted from 1, when the finding has a place.
@@ -112,18 +112,18 @@ public sealed class Finding
     /// <summary>
     /// Why the team has the rule, when the rule says.
     /// </summary>
-    public string? Why { get; }
+    public string Why { get; }
 
     /// <summary>
     /// The lines whose change makes the finding count, when they are not just the place: the artifact's own span and
     /// what its properties were read from.
     /// </summary>
-    public ArtifactReach? Reach { get; }
+    public ArtifactReach Reach { get; }
 
     /// <summary>
     /// The same finding, said to hold for these projects and target frameworks only.
     /// </summary>
-    public Finding HoldingFor(string? project, string? targetFramework)
+    public Finding HoldingFor(string project, string targetFramework)
     {
         return new Finding(RuleId, Source, Severity, Language, project, targetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework, CoveredRuleId = CoveredRuleId, CoveredMessage = CoveredMessage };
     }

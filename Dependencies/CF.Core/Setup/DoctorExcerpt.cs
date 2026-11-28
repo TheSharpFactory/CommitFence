@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 
 namespace CF.Core.Setup;
@@ -31,7 +34,7 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     }
 
     /// <summary>Shows the opening of a hook as it is and with its review command moved.</summary>
-    internal static (DoctorExcerpt Now, DoctorExcerpt? AfterMove) HookMove(string path, IReadOnlyList<string> lines, int cause, int hook)
+    internal static (DoctorExcerpt Now, DoctorExcerpt AfterMove) HookMove(string path, IReadOnlyList<string> lines, int cause, int hook)
     {
         var last = Math.Min(lines.Count, hook + 3);
         var current = new DoctorExcerpt(path, hook, NumberedLines(lines, 1, last), cause);
@@ -48,7 +51,7 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
 
     internal static HookAddition HookInsert(HookEdit edit)
     {
-        var updated = ReadLines(edit.Updated!);
+        var updated = ReadLines(edit.Updated);
         return new HookAddition(edit.Kind, edit.ShownPath, new DoctorExcerpt(edit.Path, null, NumberedLines(edit.Lines, 1, edit.Lines.Count)),
             new DoctorExcerpt(edit.Path, edit.InsertionLine, NumberedLines(updated, 1, updated.Count)));
     }

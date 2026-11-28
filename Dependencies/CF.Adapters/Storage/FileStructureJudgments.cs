@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CF.Core.Ports;
 
@@ -9,7 +12,7 @@ public sealed class FileStructureJudgments(IDataFolder dataFolder, IFileSystem f
     private const string _fileName = "structure-judgment.json";
 
     /// <inheritdoc />
-    public StructureJudgment? Read(RepositoryLocation repository)
+    public StructureJudgment Read(RepositoryLocation repository)
     {
         try
         {
@@ -29,7 +32,7 @@ public sealed class FileStructureJudgments(IDataFolder dataFolder, IFileSystem f
     /// <inheritdoc />
     public void Save(RepositoryLocation repository, StructureJudgment judgment)
     {
-        string? temporary = null;
+        string temporary = null;
         try
         {
             var folder = FolderOf(repository);
@@ -47,7 +50,7 @@ public sealed class FileStructureJudgments(IDataFolder dataFolder, IFileSystem f
         }
     }
 
-    private static bool IsValid(StructureJudgment? judgment)
+    private static bool IsValid(StructureJudgment judgment)
     {
         return judgment != null && judgment.EndedAt != default && judgment.Breaches != null
             && judgment.Breaches.All(breach => breach != null && breach.FromModule != null && breach.ToModule != null

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Tests.Review.Support;
@@ -11,7 +14,7 @@ internal sealed class RecordingGitSettings : IUserGitSettings
 
     public List<(string Key, string Value)> Writes { get; } = new List<(string Key, string Value)>();
 
-    public string? Read(string key)
+    public string Read(string key)
     {
         return _values.TryGetValue(key, out var value) ? value : null;
     }

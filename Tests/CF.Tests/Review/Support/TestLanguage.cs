@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
@@ -12,7 +16,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal sealed class TestLanguage : ILanguage
 {
-    public TestLanguage(FakeToolchain? toolchain = null, IMeaningSource? meaning = null)
+    public TestLanguage(FakeToolchain toolchain = null, IMeaningSource meaning = null)
     {
         Toolchain = toolchain;
         Meaning = meaning;
@@ -32,11 +36,11 @@ internal sealed class TestLanguage : ILanguage
 
     public ICodeReader Reader { get; } = new CSharpCodeReader();
 
-    public IToolchain? Toolchain { get; }
+    public IToolchain Toolchain { get; }
 
-    public IMeaningSource? Meaning { get; }
+    public IMeaningSource Meaning { get; }
 
-    public IRepositoryRules? RepositoryRules
+    public IRepositoryRules RepositoryRules
     {
         get { return null; }
     }
@@ -65,7 +69,7 @@ internal sealed class FakeToolchain : IToolchain
     /// <summary>
     /// The answer of a build; with nothing set, a build that found nothing and covered nothing.
     /// </summary>
-    public Func<ToolchainRequest, ToolchainResult>? Answer { get; set; }
+    public Func<ToolchainRequest, ToolchainResult> Answer { get; set; }
 
     public IReadOnlyList<ToolchainRequest> Requests
     {

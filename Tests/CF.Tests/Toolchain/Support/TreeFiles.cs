@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using System.Xml.Linq;
 
@@ -32,7 +35,7 @@ internal static class TreeFiles
     public static void Write(string folder, string relativePath, string text)
     {
         var path = Path.Combine(folder, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllText(path, text, new UTF8Encoding(false));
     }
 
@@ -57,7 +60,7 @@ internal static class TreeFiles
 
     private static void WriteProject(string folder, FakeProject project)
     {
-        var projectFolder = Path.GetDirectoryName(Path.Combine(folder, project.Path))!;
+        var projectFolder = Path.GetDirectoryName(Path.Combine(folder, project.Path));
         var items = new XElement("ItemGroup");
         foreach(var reference in project.Units.SelectMany(unit => unit.References).Distinct())
             items.Add(new XElement("ProjectReference", new XAttribute("Include", Path.GetRelativePath(projectFolder, Path.Combine(folder, reference)))));

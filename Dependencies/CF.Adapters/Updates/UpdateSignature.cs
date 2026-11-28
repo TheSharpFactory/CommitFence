@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 
@@ -39,7 +41,7 @@ internal static class UpdateSignature
     /// True when <paramref name="signature" /> is a signature of <paramref name="data" /> by the private key of
     /// <paramref name="publicKeyPem" />. A signature that cannot be read is not valid.
     /// </summary>
-    public static bool IsValid(byte[]? data, byte[]? signature, string? publicKeyPem)
+    public static bool IsValid(byte[] data, byte[] signature, string publicKeyPem)
     {
         if(data == null || signature == null || string.IsNullOrWhiteSpace(publicKeyPem))
             return false;

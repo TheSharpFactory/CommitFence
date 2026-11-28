@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -20,7 +23,7 @@ internal static class ReadingRules
     /// <remarks>
     /// The file is never read with no symbol here: a branch no build compiles is not code of the team's.
     /// </remarks>
-    public static IReadOnlyList<ReadWay>? Read(ILanguage language, CodeFile file, IReadOnlyList<FileReading> readings, ReviewRun run)
+    public static IReadOnlyList<ReadWay> Read(ILanguage language, CodeFile file, IReadOnlyList<FileReading> readings, ReviewRun run)
     {
         var builds = readings.GroupBy(reading => (reading.Project, reading.TargetFramework)).Select(group => group.First()).ToList();
         var ways = new List<ReadWay>();
@@ -54,7 +57,7 @@ internal static class ReadingRules
         return string.Join(";", reading.Symbols.OrderBy(symbol => symbol, StringComparer.Ordinal));
     }
 
-    private static IReadOnlyList<Artifact>? ReadWithSymbols(ILanguage language, CodeFile file, FileReading reading, ReviewRun run)
+    private static IReadOnlyList<Artifact> ReadWithSymbols(ILanguage language, CodeFile file, FileReading reading, ReviewRun run)
     {
         try
         {

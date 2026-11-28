@@ -6,4 +6,4 @@ namespace CF.Core.Setup;
 /// <param name="GitVersion">The Git version, when found.</param>
 /// <param name="SdkVersion">The selected SDK version, or the newest installed version found.</param>
 /// <param name="DataFolder">Where the product keeps its local data, when available.</param>
-public sealed record DoctorMachineFacts(string ProgramPath, string ProgramVersion, string? GitVersion, string? SdkVersion, string? DataFolder);
+public sealed record DoctorMachineFacts(string ProgramPath, string ProgramVersion, string GitVersion, string SdkVersion, string DataFolder);

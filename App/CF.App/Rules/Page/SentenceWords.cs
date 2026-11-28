@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.App.Rules.Page;
 
 /// <summary>
@@ -6,12 +8,12 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class SentenceWords
 {
-    public static string Artifact(string? artifactName)
+    public static string Artifact(string artifactName)
     {
         return artifactName == null ? "the artifact" : RuleCatalog.Words(artifactName);
     }
 
-    public static string Property(string? propertyName)
+    public static string Property(string propertyName)
     {
         return propertyName == null ? "choose a property" : RuleCatalog.Words(propertyName);
     }

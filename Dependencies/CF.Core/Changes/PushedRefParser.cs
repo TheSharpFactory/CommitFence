@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -35,7 +39,7 @@ public static class PushedRefParser
         return PushedRefs.FromRefs(refs);
     }
 
-    private static PushedRef? ParseLine(string line)
+    private static PushedRef ParseLine(string line)
     {
         var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if(fields.Length != _fieldCount)

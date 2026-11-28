@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -106,7 +111,7 @@ public sealed class RulesHeadAndTokensTests
         await rules.Loaded;
         var model = Assert.Single(rules.Open("R").RequireFlow);
         var condition = new ConditionPiece { DataContext = model, Margin = new Thickness(16, top, 16, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
-        var button = condition.FindControl<Button>("ComparisonButton")!;
+        var button = condition.FindControl<Button>("ComparisonButton");
         // Give the comparison a second row while keeping the real token and hover behavior.
         button.Margin = new Thickness(0, 80, 0, 0);
         var tip = new ToolTip { Content = new Border { Width = 180, Height = tipHeight } };

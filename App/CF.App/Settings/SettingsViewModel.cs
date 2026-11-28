@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Updates;
@@ -33,9 +38,9 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     private Task _choosing = Task.CompletedTask;
 
-    private StrictnessChange? _undo;
-    private StrictnessReport? _report;
-    private StrictnessWrite? _refusedWrite;
+    private StrictnessChange _undo;
+    private StrictnessReport _report;
+    private StrictnessWrite _refusedWrite;
 
     public SettingsViewModel(CommitFenceServices services, OpenedFolder folder, UpdatesViewModel updates, string installFolder, bool? followsSystemMotion = null)
     {
@@ -43,7 +48,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         _languageReports = services.LanguageReports;
         _machine = services.Machine;
         RepositoryName = folder.Name;
-        _folderPath = Path.GetDirectoryName(folder.SettingsPath)!;
+        _folderPath = Path.GetDirectoryName(folder.SettingsPath);
         _settingsPath = folder.SettingsPath;
         _followsSystemMotion = followsSystemMotion ?? OperatingSystem.IsWindows();
         VersionTitle = services.ProductInfo.Name + " " + services.ProductInfo.Version;
@@ -65,12 +70,12 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     /// Asked for when "What's new" in the update notice opens this screen: the screen scrolls to the version row and puts the
     /// keyboard on "Update now".
     /// </summary>
-    public event Action? VersionRevealRequested;
+    public event Action VersionRevealRequested;
 
     /// <summary>
     /// The window opens the settings file, from the banner.
     /// </summary>
-    public event Action<string>? OpenFileRequested;
+    public event Action<string> OpenFileRequested;
 
     public UpdatesViewModel Updates { get; }
 
@@ -103,24 +108,24 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWriteFailure))]
     [NotifyPropertyChangedFor(nameof(ShowsUndo))]
-    public partial string? WriteFailure { get; private set; }
+    public partial string WriteFailure { get; private set; }
 
     [ObservableProperty]
-    public partial string? FailureDetail { get; private set; }
+    public partial string FailureDetail { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUndo))]
     [NotifyPropertyChangedFor(nameof(ShowsUndo))]
-    public partial string? UndoText { get; private set; }
+    public partial string UndoText { get; private set; }
 
     public bool HasWriteFailure { get { return WriteFailure != null; } }
     public bool HasUndo { get { return UndoText != null; } }
     public bool ShowsUndo { get { return HasUndo && !HasWriteFailure; } }
 
-    public event Action<string>? StrictnessAnnounced;
+    public event Action<string> StrictnessAnnounced;
 
     [ObservableProperty]
-    public partial StrictnessChoiceViewModel? SelectedChoice { get; set; }
+    public partial StrictnessChoiceViewModel SelectedChoice { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = [];
@@ -133,7 +138,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBanner))]
-    public partial string? BannerText { get; private set; }
+    public partial string BannerText { get; private set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<LanguageCardViewModel> LanguageCards { get; private set; } = [];
@@ -239,7 +244,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         OpenFileRequested?.Invoke(_settingsPath);
     }
 
-    partial void OnSelectedChoiceChanged(StrictnessChoiceViewModel? value)
+    partial void OnSelectedChoiceChanged(StrictnessChoiceViewModel value)
     {
         if(_showingChoice || value == null)
             return;
@@ -270,7 +275,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         _choosing = WriteAfterAsync(_choosing, write);
     }
 
-    private void QueueWrite(Func<Strictness, Strictness> change, string? word = null)
+    private void QueueWrite(Func<Strictness, Strictness> change, string word = null)
     {
         _choosing = WriteAfterAsync(_choosing, new StrictnessWrite(change, word));
     }
@@ -285,7 +290,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     private async Task WriteAfterAsync(Task previous, StrictnessWrite write)
     {
         await previous;
-        string? failure = null;
+        string failure = null;
         try
         {
             var saved = await Task.Run(() => _settings.ChangeStrictness(_folderPath, write.Change, write.UndoRevision));
@@ -326,7 +331,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         StrictnessAnnounced?.Invoke(UndoText ?? announcement);
     }
 
-    private sealed record StrictnessWrite(Func<Strictness, Strictness> Change, string? Word, string? UndoRevision = null);
+    private sealed record StrictnessWrite(Func<Strictness, Strictness> Change, string Word, string UndoRevision = null);
 
     private void RememberUndo(StrictnessChange saved, bool restored)
     {
@@ -352,7 +357,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         };
     }
 
-    private static string DescribeRefusal(Strictness? current, string? word)
+    private static string DescribeRefusal(Strictness current, string word)
     {
         if(current == null)
             return "Your change was not kept.";
@@ -390,17 +395,17 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     /// What the file says about strictness, read off the interface's thread. A file that cannot be read shows as the banner and the
     /// table is left empty.
     /// </summary>
-    private async Task<StrictnessReport?> ReadReportAsync()
+    private async Task<StrictnessReport> ReadReportAsync()
     {
         var (report, error) = await Task.Run(() =>
         {
             try
             {
-                return (_settings.Show(_folderPath), (string?)null);
+                return (_settings.Show(_folderPath), (string)null);
             }
             catch(SettingsException exception)
             {
-                return ((StrictnessReport?)null, SettingsFileName.FormatError(_settingsPath, exception));
+                return ((StrictnessReport)null, SettingsFileName.FormatError(_settingsPath, exception));
             }
         });
         if(error != null)
@@ -409,7 +414,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         return report;
     }
 
-    private void ShowReport(StrictnessReport? report)
+    private void ShowReport(StrictnessReport report)
     {
         _report = report;
         _showingChoice = true;
@@ -426,7 +431,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         OnPropertyChanged(nameof(IsCustom));
     }
 
-    private void ShowTable(StrictnessReport? report)
+    private void ShowTable(StrictnessReport report)
     {
         SelectedChoice = report == null ? null : Choices.Single(choice => choice.Preset == report.Current.Preset);
         foreach(var choice in Choices)
@@ -485,7 +490,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         _machine.SaveReduceMotion(reduce);
     }
 
-    private void OnNotesChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnNotesChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(ReleaseNotesViewModel.IsShown) || string.IsNullOrEmpty(e.PropertyName))
             OnPropertyChanged(nameof(ShowsNotes));

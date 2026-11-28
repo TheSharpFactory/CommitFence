@@ -1,10 +1,16 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Formats.Tar;
+using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Adapters.Updates;
 using CF.Core.Ports;
 using CF.Core.Updates;
@@ -84,12 +90,12 @@ internal sealed class LocalFeed : HttpMessageHandler
     /// <summary>
     /// The answer to this address starts, then the connection drops while it is read.
     /// </summary>
-    public string? DropWhileReading { get; set; }
+    public string DropWhileReading { get; set; }
 
     /// <summary>
     /// The answer to this address never comes; only the request's cancellation ends the wait.
     /// </summary>
-    public string? HangOn { get; set; }
+    public string HangOn { get; set; }
 
     public void Write(string name, string text)
     {
@@ -113,7 +119,7 @@ internal sealed class LocalFeed : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var uri = request.RequestUri!.ToString();
+        var uri = request.RequestUri.ToString();
         lock(_syncRoot)
         {
             Requests.Add(uri);
@@ -145,7 +151,7 @@ internal sealed class LocalFeed : HttpMessageHandler
 /// </summary>
 internal sealed class DroppedContent : HttpContent
 {
-    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext context)
     {
         await stream.WriteAsync(Encoding.UTF8.GetBytes("{\"tag_"));
         throw new IOException("The response ended prematurely.");
@@ -219,7 +225,7 @@ internal sealed class FeedUpdater : IUpdater
     private readonly InstallLocation _location;
     private readonly string _trustedKey;
 
-    public FeedUpdater(LocalFeed feed, string packageName, InstallLocation location, string? trustedKey = null)
+    public FeedUpdater(LocalFeed feed, string packageName, InstallLocation location, string trustedKey = null)
     {
         _http = feed.CreateClient();
         _packageName = packageName;
@@ -234,12 +240,12 @@ internal sealed class FeedUpdater : IUpdater
         return new UpdateChecker(_http, LocalFeed.FeedUri, CurrentVersion, _packageName).CheckAsync(cancellationToken);
     }
 
-    public string? FindProblem(ReleaseInfo release)
+    public string FindProblem(ReleaseInfo release)
     {
         return release.CanInstall ? null : "No download the program can install by itself.";
     }
 
-    public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         return new UpdateInstaller(_http, release, _location, CurrentVersion, progress, cancellation) { TrustedKey = _trustedKey }.RunAsync();
     }
@@ -249,7 +255,7 @@ internal sealed class FeedUpdater : IUpdater
         return UpdateInstaller.CleanUpAsync(_location.Folder, attempts);
     }
 
-    public ProcessStartInfo CreateStartInfo(string? argument)
+    public ProcessStartInfo CreateStartInfo(string argument)
     {
         return _location.CreateStartInfo(argument);
     }
@@ -290,9 +296,9 @@ internal sealed class FakeUpdater : IUpdater
 
     public UpdateCheckResult Result { get; set; } = new UpdateCheckResult { Status = UpdateCheckStatus.UpToDate, Release = new ReleaseInfo { Version = new Version(1, 0, 0, 0) } };
 
-    public string? Problem { get; set; }
+    public string Problem { get; set; }
 
-    public Exception? InstallFailure { get; set; }
+    public Exception InstallFailure { get; set; }
 
     public int Checks { get; private set; }
 
@@ -300,12 +306,12 @@ internal sealed class FakeUpdater : IUpdater
 
     public int CleanUps { get; private set; }
 
-    public string? StartArgument { get; private set; }
+    public string StartArgument { get; private set; }
 
     /// <summary>
     /// When set, an install waits for it (or for the cancellation) before it ends.
     /// </summary>
-    public TaskCompletionSource? HoldInstall { get; set; }
+    public TaskCompletionSource HoldInstall { get; set; }
 
     public Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
@@ -313,12 +319,12 @@ internal sealed class FakeUpdater : IUpdater
         return Task.FromResult(Result);
     }
 
-    public string? FindProblem(ReleaseInfo release)
+    public string FindProblem(ReleaseInfo release)
     {
         return Problem;
     }
 
-    public async Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public async Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         Installs++;
         progress?.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
@@ -340,7 +346,7 @@ internal sealed class FakeUpdater : IUpdater
         return Task.CompletedTask;
     }
 
-    public ProcessStartInfo CreateStartInfo(string? argument)
+    public ProcessStartInfo CreateStartInfo(string argument)
     {
         StartArgument = argument;
         var startInfo = new ProcessStartInfo("commitfenceapp");
@@ -350,7 +356,7 @@ internal sealed class FakeUpdater : IUpdater
         return startInfo;
     }
 
-    public static UpdateCheckResult Available(string version, string? notes = null, bool withPage = true)
+    public static UpdateCheckResult Available(string version, string notes = null, bool withPage = true)
     {
         var release = new ReleaseInfo
         {
@@ -423,7 +429,7 @@ internal static class ReleaseFixtures
     /// signature (by the test key) in the feed; a wrong hash makes a damaged download. The release GitHub would describe
     /// is written as latest.json, and what the program reads from it is returned.
     /// </summary>
-    public static ReleaseInfo PublishPackage(LocalFeed feed, string packageName, PackageKind kind, string? wrongHash)
+    public static ReleaseInfo PublishPackage(LocalFeed feed, string packageName, PackageKind kind, string wrongHash)
     {
         var source = Path.Combine(feed.Folder, "package-source-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(source, "licenses"));
@@ -477,7 +483,7 @@ internal static class ReleaseFixtures
         }
     }
 
-    public static UpdateInstaller CreateInstaller(HttpMessageHandler handler, ReleaseInfo release, InstallLocation install, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public static UpdateInstaller CreateInstaller(HttpMessageHandler handler, ReleaseInfo release, InstallLocation install, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         return new UpdateInstaller(new HttpClient(handler), release, install, new Version(1, 0), progress, cancellation) { TrustedKey = TestSigning.PublicKey };
     }

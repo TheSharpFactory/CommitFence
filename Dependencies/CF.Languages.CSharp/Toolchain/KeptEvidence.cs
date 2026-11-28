@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -38,7 +42,7 @@ internal sealed class KeptEvidence
     /// <summary>
     /// The path of the kept log of the part, when its key is exactly this one and the log is the very one that was kept.
     /// </summary>
-    public string? Find(string partKey, string key)
+    public string Find(string partKey, string key)
     {
         var keyPath = PathOf(partKey, _keyExtension);
         var logPath = PathOf(partKey, _logExtension);

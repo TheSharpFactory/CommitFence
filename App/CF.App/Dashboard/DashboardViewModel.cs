@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.App.Shell;
 using CF.Core.Ports;
 using CF.Core.Services;
@@ -7,7 +12,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Dashboard;
 
 /// <summary>The local push history and the day and rules being shown.</summary>
-internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFolder folder, Action<string> openRule, Action reviewNow)
+internal sealed partial class DashboardViewModel(IStatsService stats, OpenedFolder folder, Action<string> openRule, Action reviewNow)
     : ObservableObject, IScreenModel
 {
     private const int _firstNever = 3;
@@ -31,13 +36,13 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     [NotifyPropertyChangedFor(nameof(HasMoreBroken), nameof(BrokenRows))]
     public partial bool AllBroken { get; private set; }
 
-    public StatsReport? Report { get; private set; }
+    public StatsReport Report { get; private set; }
     public bool IsLoading { get; private set; } = true;
     public bool HasReviews { get { return !IsLoading && Report?.Oldest != null; } }
     public bool IsEmpty { get { return !IsLoading && Report?.Oldest == null && Report?.ReadError == null; } }
     public bool HasNotice { get { return !IsLoading && Notice != null; } }
     public bool CanReadAgain { get { return Report?.ReadError != null; } }
-    public string? Notice
+    public string Notice
     {
         get
         {
@@ -49,13 +54,13 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
             return unreadable == null ? warning : warning + "\n" + unreadable;
         }
     }
-    public string? Period
+    public string Period
     {
         get { return HasReviews ? Report?.Period : null; }
     }
     public IReadOnlyList<StatsDay> Days { get { return Report?.Days ?? []; } }
-    public StatsDay? Day { get { return Days.Count == 0 ? null : Days[DayIndex]; } }
-    public string? DayLabel { get { return Day?.Label(DayIndex == Days.Count - 1); } }
+    public StatsDay Day { get { return Days.Count == 0 ? null : Days[DayIndex]; } }
+    public string DayLabel { get { return Day?.Label(DayIndex == Days.Count - 1); } }
     public string DayDescription
     {
         get
@@ -81,7 +86,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
     public bool HasMoreNever { get { return !AllNever && _never.Count > _firstNever; } }
     public bool HasMoreBroken { get { return !AllBroken && _broken.Count > _firstBroken; } }
     public bool HasBroken { get { return _broken.Count != 0; } }
-    public string? BrokenNote { get; private set; }
+    public string BrokenNote { get; private set; }
     public string NeverButton { get { return $"Show all {_never.Count}"; } }
     public string BrokenButton { get { return $"Show all {_broken.Count}"; } }
     public IReadOnlyList<DashboardRuleRow> NeverRows { get { return AllNever ? _never : _never.Take(_firstNever).ToList(); } }
@@ -106,7 +111,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
             DayIndex = Math.Clamp(day, 0, Days.Count - 1);
     }
 
-    public void OpenRule(DashboardRuleRow? row)
+    public void OpenRule(DashboardRuleRow row)
     {
         if(row?.CanOpen == true)
             openRule(row.Id);
@@ -159,7 +164,7 @@ internal sealed partial class DashboardViewModel(IStatsService? stats, OpenedFol
         AllBroken = true;
     }
 
-    private void Use(StatsReport? report)
+    private void Use(StatsReport report)
     {
         Report = report;
         ChooseDay(Days.Count - 1);

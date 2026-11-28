@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Rules;
 
@@ -56,12 +58,12 @@ internal sealed class RuleCatalog
         return FindLanguage(languageId)?.Name ?? languageId;
     }
 
-    public LanguageCatalog? FindLanguage(string languageId)
+    public LanguageCatalog FindLanguage(string languageId)
     {
         return Languages.FirstOrDefault(language => language.Id == languageId);
     }
 
-    public ArtifactType? FindArtifact(string languageId, string? artifactName)
+    public ArtifactType FindArtifact(string languageId, string artifactName)
     {
         if(artifactName == null)
             return null;
@@ -69,7 +71,7 @@ internal sealed class RuleCatalog
         return FindLanguage(languageId)?.ArtifactTypes.FirstOrDefault(type => type.Name == artifactName);
     }
 
-    public PropertyDescriptor? FindProperty(string languageId, string? artifactName, string? propertyName)
+    public PropertyDescriptor FindProperty(string languageId, string artifactName, string propertyName)
     {
         if(propertyName == null)
             return null;

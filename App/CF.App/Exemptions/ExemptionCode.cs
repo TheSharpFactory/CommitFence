@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Parts;
 using CF.App.Review;
 using CF.App.Rules.Page.Code;
@@ -60,7 +63,7 @@ internal static class ExemptionCode
         return segments;
     }
 
-    private static CodeSegment Piece(string content, int from, int to, string? brush)
+    private static CodeSegment Piece(string content, int from, int to, string brush)
     {
         return new CodeSegment(content[from..to].Replace("\t", _tab, StringComparison.Ordinal), brush);
     }

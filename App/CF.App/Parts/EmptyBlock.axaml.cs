@@ -1,3 +1,4 @@
+using System;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
@@ -13,23 +14,23 @@ internal sealed partial class EmptyBlock : UserControl
 {
     public static readonly StyledProperty<string> HeadingProperty = AvaloniaProperty.Register<EmptyBlock, string>(nameof(Heading), string.Empty);
 
-    public static readonly StyledProperty<string?> LeadProperty = AvaloniaProperty.Register<EmptyBlock, string?>(nameof(Lead));
+    public static readonly StyledProperty<string> LeadProperty = AvaloniaProperty.Register<EmptyBlock, string>(nameof(Lead));
 
     public static readonly StyledProperty<bool> ShowsEmblemProperty = AvaloniaProperty.Register<EmptyBlock, bool>(nameof(ShowsEmblem), true);
 
-    public static readonly StyledProperty<object?> EmblemProperty = AvaloniaProperty.Register<EmptyBlock, object?>(nameof(Emblem));
+    public static readonly StyledProperty<object> EmblemProperty = AvaloniaProperty.Register<EmptyBlock, object>(nameof(Emblem));
 
-    public static readonly StyledProperty<object?> ExtraProperty = AvaloniaProperty.Register<EmptyBlock, object?>(nameof(Extra));
+    public static readonly StyledProperty<object> ExtraProperty = AvaloniaProperty.Register<EmptyBlock, object>(nameof(Extra));
 
-    public static readonly StyledProperty<string?> ButtonTextProperty = AvaloniaProperty.Register<EmptyBlock, string?>(nameof(ButtonText));
+    public static readonly StyledProperty<string> ButtonTextProperty = AvaloniaProperty.Register<EmptyBlock, string>(nameof(ButtonText));
 
-    public static readonly StyledProperty<Geometry?> ButtonIconProperty = AvaloniaProperty.Register<EmptyBlock, Geometry?>(nameof(ButtonIcon));
+    public static readonly StyledProperty<Geometry> ButtonIconProperty = AvaloniaProperty.Register<EmptyBlock, Geometry>(nameof(ButtonIcon));
 
-    public static readonly StyledProperty<ICommand?> ButtonCommandProperty = AvaloniaProperty.Register<EmptyBlock, ICommand?>(nameof(ButtonCommand));
+    public static readonly StyledProperty<ICommand> ButtonCommandProperty = AvaloniaProperty.Register<EmptyBlock, ICommand>(nameof(ButtonCommand));
 
-    public static readonly StyledProperty<string?> DetailProperty = AvaloniaProperty.Register<EmptyBlock, string?>(nameof(Detail));
-    public static readonly StyledProperty<Control?> SecondaryActionProperty =
-        AvaloniaProperty.Register<EmptyBlock, Control?>(nameof(SecondaryAction));
+    public static readonly StyledProperty<string> DetailProperty = AvaloniaProperty.Register<EmptyBlock, string>(nameof(Detail));
+    public static readonly StyledProperty<Control> SecondaryActionProperty =
+        AvaloniaProperty.Register<EmptyBlock, Control>(nameof(SecondaryAction));
 
     static EmptyBlock()
     {
@@ -65,7 +66,7 @@ internal sealed partial class EmptyBlock : UserControl
         }
     }
 
-    public string? Lead
+    public string Lead
     {
         get
         {
@@ -93,7 +94,7 @@ internal sealed partial class EmptyBlock : UserControl
     }
 
     /// <summary>The screen's specimen in place of the logo.</summary>
-    public object? Emblem
+    public object Emblem
     {
         get
         {
@@ -108,7 +109,7 @@ internal sealed partial class EmptyBlock : UserControl
     /// <summary>
     /// What stands between the lead and the button: a line of facts, a box of lines.
     /// </summary>
-    public object? Extra
+    public object Extra
     {
         get
         {
@@ -123,7 +124,7 @@ internal sealed partial class EmptyBlock : UserControl
     /// <summary>
     /// The words of the main button; none when the block has no button.
     /// </summary>
-    public string? ButtonText
+    public string ButtonText
     {
         get
         {
@@ -135,7 +136,7 @@ internal sealed partial class EmptyBlock : UserControl
         }
     }
 
-    public Geometry? ButtonIcon
+    public Geometry ButtonIcon
     {
         get
         {
@@ -147,7 +148,7 @@ internal sealed partial class EmptyBlock : UserControl
         }
     }
 
-    public ICommand? ButtonCommand
+    public ICommand ButtonCommand
     {
         get
         {
@@ -170,13 +171,13 @@ internal sealed partial class EmptyBlock : UserControl
         }
     }
 
-    public string? Detail
+    public string Detail
     {
         get { return GetValue(DetailProperty); }
         set { SetValue(DetailProperty, value); }
     }
 
-    public Control? SecondaryAction
+    public Control SecondaryAction
     {
         get { return GetValue(SecondaryActionProperty); }
         set { SetValue(SecondaryActionProperty, value); }

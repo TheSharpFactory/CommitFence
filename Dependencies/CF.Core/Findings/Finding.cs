@@ -83,6 +83,9 @@ public sealed class Finding
     /// <summary>The framework of that build, even if the finding was merged with other builds for display.</summary>
     public string? BuildFramework { get; init; }
 
+    /// <summary>The identifier of a build diagnostic this finding replaces when reported.</summary>
+    internal string? CoveredRuleId { get; init; }
+
     /// <summary>
     /// The file, when the finding has a place.
     /// </summary>
@@ -119,11 +122,11 @@ public sealed class Finding
     /// </summary>
     public Finding HoldingFor(string? project, string? targetFramework)
     {
-        return new Finding(RuleId, Source, Severity, Language, project, targetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework };
+        return new Finding(RuleId, Source, Severity, Language, project, targetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework, CoveredRuleId = CoveredRuleId };
     }
 
     internal Finding WithSeverity(Severity severity)
     {
-        return new Finding(RuleId, Source, severity, Language, Project, TargetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework };
+        return new Finding(RuleId, Source, severity, Language, Project, TargetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework, CoveredRuleId = CoveredRuleId };
     }
 }

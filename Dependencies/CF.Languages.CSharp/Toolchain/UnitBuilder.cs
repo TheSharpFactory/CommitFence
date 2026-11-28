@@ -285,6 +285,7 @@ internal sealed class UnitBuilder
         try
         {
             var facts = new MeaningFactReader(_treeFolder).Read(notes.Facts, notes.Closings, unit.PartKeyIn(_treeFolder), unit.CompileFiles.Count);
+            facts.CompilerWarnings = _findingBuilder.ReadCompilerWarnings(run);
             return UnitOutcome.Fine(findings, facts);
         }
         catch(MeaningLogException exception)

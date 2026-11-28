@@ -34,6 +34,7 @@ internal static class MeaningAnswerBuilder
         var parts = units.Select(unit => unit.PartKey).Distinct(StringComparer.Ordinal).ToList();
         var answers = new MeaningAnswers(_languageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
         SwitchFacts.Keep(answers, new SwitchFacts(units));
+        CompilerWarningFacts.Keep(answers, new CompilerWarningFacts(units));
         var projectFacts = ProjectFacts.CaptureFor(units);
         if(projectFacts != null)
             ProjectFacts.Keep(answers, projectFacts);

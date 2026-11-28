@@ -15,11 +15,13 @@ internal sealed class MeaningIndex
     private readonly Dictionary<string, List<MeaningUse>> _uses = new Dictionary<string, List<MeaningUse>>(ToolchainPaths.Comparer);
     private readonly SwitchFacts? _switches;
     private readonly ProjectFacts? _projects;
+    private readonly CompilerWarningFacts? _compilerWarnings;
 
     public MeaningIndex(MeaningAnswers answers)
     {
         _switches = SwitchFacts.For(answers);
         _projects = ProjectFacts.For(answers);
+        _compilerWarnings = CompilerWarningFacts.For(answers);
 
         foreach(var declaration in answers.Declarations)
             AddDeclaration(declaration);
@@ -55,6 +57,12 @@ internal sealed class MeaningIndex
     public ProjectFact? FindProject(string file)
     {
         return _projects?.Find(file);
+    }
+
+    /// <summary>The warnings the compiler gave on a file, or none when no build answered for it.</summary>
+    public IReadOnlyList<CompilerWarningFact> FindCompilerWarnings(string file)
+    {
+        return _compilerWarnings == null ? Array.Empty<CompilerWarningFact>() : _compilerWarnings.Find(file);
     }
 
     private void AddDeclaration(MeaningDeclaration declaration)

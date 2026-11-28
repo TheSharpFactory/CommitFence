@@ -24,7 +24,10 @@ internal sealed class CSharpArtifactCatalog : IArtifactCatalog
             ConstructorType.Create(),
             SwitchStatementType.Create(),
             ProjectType.Create(),
-            SolutionType.Create()
+            SolutionType.Create(),
+            StatementType.Create(),
+            PropertyType.Create(),
+            CompilerWarningType.Create()
         };
 
         ArtifactTypes = types.OfType<ArtifactType>().ToList();

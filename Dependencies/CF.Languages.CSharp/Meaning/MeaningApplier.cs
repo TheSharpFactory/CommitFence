@@ -12,7 +12,7 @@ namespace CF.Languages.CSharp.Meaning;
 /// A class or a method that no part of the build compiled (code switched off by a symbol of another framework, or a
 /// file that no project compiles) is left out: nothing true can be said of it.
 /// </remarks>
-internal sealed class MeaningApplier
+internal sealed partial class MeaningApplier
 {
     private readonly MeaningIndex _index;
 
@@ -36,6 +36,7 @@ internal sealed class MeaningApplier
         }
 
         result.AddRange(CreateUsages(file));
+        result.AddRange(CreateCompilerWarnings(file));
         return result;
     }
 
@@ -62,6 +63,12 @@ internal sealed class MeaningApplier
 
         if(artifact.Type == ProjectType.Name)
             return FindProjectProperties(file);
+
+        if(artifact.Type == ConstructType.Name)
+            return FindConstructProperties(file, artifact);
+
+        if(artifact.Type == FieldType.Field)
+            return FindFieldProperties(file, artifact);
 
         return new List<Property>();
     }
@@ -107,30 +114,6 @@ internal sealed class MeaningApplier
             return null;
 
         return new List<Property> { Text(SwitchStatementType.GoverningKind, kind) };
-    }
-
-    private List<Property>? FindProjectProperties(CodeFile file)
-    {
-        var project = _index.FindProject(file.Path);
-        if(project == null)
-            return null;
-
-        return new List<Property>
-        {
-            Text(ProjectType.TargetFramework, project.TargetFramework),
-            Text(ProjectType.Nullable, project.Nullable),
-            Text(ProjectType.ImplicitUsings, project.ImplicitUsings),
-            Text(ProjectType.GenerateDocumentationFile, project.GenerateDocumentationFile),
-            Text(ProjectType.EnforceCodeStyleInBuild, project.EnforceCodeStyleInBuild),
-            Text(ProjectType.RootNamespace, project.RootNamespace),
-            Text(ProjectType.SatelliteResourceLanguages, project.SatelliteResourceLanguages),
-            Text(ProjectType.ResourceLanguages, project.ResourceLanguages),
-            Text(ProjectType.OutputType, project.OutputType),
-            Text(ProjectType.IsTestProject, project.IsTestProject),
-            Text(ProjectType.RestorePackagesWithLockFile, project.RestorePackagesWithLockFile),
-            Text(ProjectType.Packages, project.Packages),
-            Flag(ProjectType.PinnedVersions, project.PinnedVersions)
-        };
     }
 
     private static Artifact CreateUsage(CodeFile file, MeaningUse use, SourcePoint place)

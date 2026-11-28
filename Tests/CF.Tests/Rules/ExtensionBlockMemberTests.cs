@@ -67,6 +67,18 @@ public sealed class ExtensionBlockMemberTests
         Assert.True(header);
     }
 
+    [Fact]
+    public void AnExtensionBlockIsNotAPrimaryConstructor()
+    {
+        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));
+
+        foreach(var artifact in artifacts)
+        {
+            if(string.CompareOrdinal(artifact.Type, "construct") == 0)
+                Assert.NotEqual("primary-constructor", Text(artifact, "kind"));
+        }
+    }
+
     private static Artifact Single(string type)
     {
         var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));

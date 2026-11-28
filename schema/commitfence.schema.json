@@ -3151,7 +3151,7 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "follows": {
-          "description": "What precedes the statement in its block or switch section. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "What precedes the statement in its block or switch section: none when it is the first, early-exit after an if without else whose body is only a return, continue, break or throw, opening-declaration after a local declaration with only local declarations before it, declaration after any other local declaration, or other. Needs CommitFence 1.0.0.8 or newer.",
           "anyOf": [
             {
               "type": "string",

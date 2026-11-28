@@ -208,7 +208,7 @@ internal sealed partial class ArtifactWalker
     /// <inheritdoc/>
     public override void VisitParameterList(ParameterListSyntax node)
     {
-        if(node.Parent is TypeDeclarationSyntax)
+        if(node.Parent is TypeDeclarationSyntax && !node.Parent.IsKind(SyntaxKind.ExtensionBlockDeclaration))
             AddConstruct(node, ConstructKinds.PrimaryConstructor);
 
         base.VisitParameterList(node);

@@ -82,7 +82,8 @@ public static class RuleEvaluator
             rule.Why,
             artifact.Reach)
         {
-            CoveredRuleId = artifact.CoveredRuleId
+            CoveredRuleId = artifact.CoveredRuleId,
+            CoveredMessage = artifact.CoveredMessage
         };
     }
 }

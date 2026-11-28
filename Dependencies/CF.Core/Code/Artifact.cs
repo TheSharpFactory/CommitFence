@@ -62,6 +62,12 @@ public sealed class Artifact
     public string? CoveredRuleId { get; init; }
 
     /// <summary>
+    /// The message of the build diagnostic named by <see cref="CoveredRuleId" />, so only that diagnostic is replaced
+    /// when two diagnostics with one identifier share a place.
+    /// </summary>
+    public string? CoveredMessage { get; init; }
+
+    /// <summary>
     /// The property with this name, or nothing when the artifact has none.
     /// </summary>
     public Property? FindProperty(string name)

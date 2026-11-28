@@ -66,7 +66,7 @@ internal sealed class ReviewRun
     /// <summary>
     /// Identifies a build diagnostic at one source place so a matching code-rule finding replaces it.
     /// </summary>
-    private readonly record struct DiagnosticPlace(string RuleId, string File, int Line, int Column);
+    private readonly record struct DiagnosticPlace(string RuleId, string File, int Line, int Column, string Message);
 
     public void AddFindings(IEnumerable<Finding> findings)
     {
@@ -123,7 +123,7 @@ internal sealed class ReviewRun
 
             kept.Add(finding);
             if(finding.CoveredRuleId != null && finding.File != null && finding.Line.HasValue)
-                coveredDiagnostics.Add(new DiagnosticPlace(finding.CoveredRuleId, finding.File, finding.Line.Value, NormalizedColumn(finding.Column)));
+                coveredDiagnostics.Add(new DiagnosticPlace(finding.CoveredRuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.CoveredMessage ?? string.Empty));
         }
 
         IReadOnlyList<FileRule>? fileRules = null;
@@ -160,7 +160,17 @@ internal sealed class ReviewRun
         if(finding.File == null || !finding.Line.HasValue)
             return false;
 
-        return coveredDiagnostics.Contains(new DiagnosticPlace(finding.RuleId, finding.File, finding.Line.Value, NormalizedColumn(finding.Column)));
+        return coveredDiagnostics.Contains(new DiagnosticPlace(finding.RuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.Message));
+    }
+
+    /// <summary>
+    /// A file path as a key for matching diagnostics: letter case does not tell two files apart where the file system
+    /// ignores it, so the compiler's path and the repository's path of one file match.
+    /// </summary>
+    private static string PlaceFile(string file)
+    {
+        var path = file.Replace('\\', '/');
+        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? path.ToUpperInvariant() : path;
     }
 
     private static int NormalizedColumn(int? column)

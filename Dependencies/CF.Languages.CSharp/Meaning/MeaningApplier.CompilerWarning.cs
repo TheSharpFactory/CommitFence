@@ -21,7 +21,8 @@ internal sealed partial class MeaningApplier
             };
             artifacts.Add(new Artifact(CompilerWarningType.Name, file.Language, file.Path, warning.Span, null, properties)
             {
-                CoveredRuleId = warning.Id
+                CoveredRuleId = warning.Id,
+                CoveredMessage = warning.Message
             });
         }
 

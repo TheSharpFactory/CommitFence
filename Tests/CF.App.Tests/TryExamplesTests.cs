@@ -20,6 +20,8 @@ public sealed class TryExamplesTests
     [InlineData("field", "\"require\":{\"isStatic\":false}")]
     [InlineData("constructor", "\"require\":{\"isStatic\":false}")]
     [InlineData("switch-statement", "\"require\":{\"sections\":{\"atLeast\":1}}")]
+    [InlineData("statement", "\"require\":{\"blankLineBefore\":true}")]
+    [InlineData("property", "\"require\":{\"setterAccess\":\"none\"}")]
     public void SyntaxArtifactExampleParsesAndYieldsMultipleVerdicts(string artifactType, string conditionJson)
     {
         var words = SentenceWords.Artifact(artifactType);
@@ -39,6 +41,7 @@ public sealed class TryExamplesTests
     [InlineData("usage")]
     [InlineData("project")]
     [InlineData("solution")]
+    [InlineData("compiler-warning")]
     public void BuildAndProjectArtifactsHaveNoPastedCodeExample(string artifactType)
     {
         var words = SentenceWords.Artifact(artifactType);

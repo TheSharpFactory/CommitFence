@@ -171,9 +171,11 @@ is incomplete and asks to be updated.
 
 A rule can be about if statements, methods, classes, files, and usages resolved by the build. It can also be about
 constructs (forbidden C# syntax, one kind each: `?.`, `??`, patterns, lambdas, local functions, `new()`, `[1, 2]`,
-primary constructors, `using var`, tuples, `#nullable`, `!`, `this.`, attributes on the same line, and more), loops,
-fields, constructors, switch statements, projects and solutions. Run `commitfence catalog csharp` for the full list of
-what a rule can be about and every property it can look at.
+primary constructors, `using var`, tuples, `#nullable`, `!`, `this.`, attributes on the same line, `== null` on a
+nullable value, and more), statements (blank lines between steps: after an early return, before a guard, before the
+first action, before a test's assertions), loops, fields, properties, constructors, switch statements, compiler
+warnings from the build (so a team can make `CS0162` or `CS0219` block), projects and solutions. Run
+`commitfence catalog csharp` for the full list of what a rule can be about and every property it can look at.
 
 A rule can forbid something altogether, apply only to some paths, and carry a message and a reason. Here are two rules
 you can copy into `commitfence.json`:

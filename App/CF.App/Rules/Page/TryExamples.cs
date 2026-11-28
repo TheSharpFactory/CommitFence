@@ -98,6 +98,34 @@ internal static class TryExamples
         }
         """;
 
+    private const string _statement = """
+        public static class InvoiceTotals
+        {
+            public static int Sum(int[] amounts)
+            {
+                var total = 0;
+                if(amounts.Length == 0)
+                    return 0;
+                foreach(var amount in amounts)
+                {
+                    total = total + amount;
+                }
+
+                return total;
+            }
+        }
+        """;
+
+    private const string _property = """
+        internal class InvoiceBatch
+        {
+            /// <summary>The batch's number.</summary>
+            public int Number { get; private set; }
+            internal string Customer { get; set; }
+            public bool IsClosed { get; init; }
+        }
+        """;
+
     private const string _constructor = """
         public class InvoiceBatch
         {
@@ -149,7 +177,7 @@ internal static class TryExamples
 
     /// <summary>
     /// The example for an artifact named in words ("if statement", "method", "class", "construct", "loop", "field",
-    /// "constructor", "switch statement"), or null when there is none.
+    /// "constructor", "switch statement", "statement", "property"), or null when there is none.
     /// </summary>
     public static string? For(string artifactWords)
     {
@@ -163,6 +191,8 @@ internal static class TryExamples
             "field" => _field,
             "constructor" => _constructor,
             "switch statement" => _switchStatement,
+            "statement" => _statement,
+            "property" => _property,
             _ => null
         };
     }

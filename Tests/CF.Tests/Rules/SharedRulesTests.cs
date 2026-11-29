@@ -8,6 +8,7 @@ using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Languages.CSharp;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -225,7 +226,7 @@ public sealed class SharedRulesTests
             var review = fixture.Commands.Run("review", "--files", "src/Visible.cs");
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
-            var lines = SplitNonEmptyLines(review.Output);
+            var lines = TextLines.NonEmpty(review.Output);
 
             Assert.Contains("Shared rules read from " + Path.Combine(fixture.Folder, Shared), lines[0], StringComparison.Ordinal);
             Assert.Contains("DROPPED", lines[1], StringComparison.Ordinal);
@@ -344,29 +345,6 @@ public sealed class SharedRulesTests
         }
 
         return values;
-    }
-
-    private static List<string> SplitNonEmptyLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(remaining.Length > 0)
-        {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-            var trimmed = line.TrimEnd('\r');
-
-            if(trimmed.Length > 0)
-                lines.Add(trimmed.ToString());
-
-            if(end < 0)
-                return lines;
-
-            remaining = remaining.Slice(end + 1);
-        }
-
-        return lines;
     }
 
     private static int CountOccurrences(string text, string value)

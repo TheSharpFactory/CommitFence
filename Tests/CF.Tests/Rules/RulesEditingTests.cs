@@ -8,6 +8,7 @@ using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
@@ -84,28 +85,6 @@ public sealed class RulesEditingTests
         return NamedCases.Names(_invalidEditCases);
     }
 
-    private static int LineOf(string text, string marker)
-    {
-        var remaining = text.AsSpan();
-        var markerSpan = marker.AsSpan();
-        var line = 1;
-
-        while(true)
-        {
-            var end = remaining.IndexOf('\n');
-            var current = end < 0 ? remaining : remaining.Slice(0, end);
-
-            if(current.Contains(markerSpan, StringComparison.Ordinal))
-                return line;
-
-            if(end < 0)
-                return 0;
-
-            remaining = remaining.Slice(end + 1);
-            line++;
-        }
-    }
-
     private static CommandResult Review(RulesFixture fixture, params string[] files)
     {
         var arguments = new List<string>(files.Length + 4);
@@ -142,14 +121,14 @@ public sealed class RulesEditingTests
             fixture.Write("Three.cs", Three);
             fixture.Write("Methods.cs", Methods);
             var commands = fixture.Commands;
-            var helper = LineOf(Methods, "Helper");
-            var keyDown = LineOf(Methods, "OnKeyDown");
+            var helper = ReviewSources.LineOf(Methods, "Helper");
+            var keyDown = ReviewSources.LineOf(Methods, "OnKeyDown");
 
             var original = Review(fixture, "Three.cs");
 
             Assert.Equal(ExitCode.Blocked, original.ExitCode);
-            Assert.Contains($"Three.cs({LineOf(Three, "value > 0")},9): error TEAM010", original.Output, StringComparison.Ordinal);
-            Assert.DoesNotContain($"Three.cs({LineOf(Three, "value < 0")},", original.Output, StringComparison.Ordinal);
+            Assert.Contains($"Three.cs({ReviewSources.LineOf(Three, "value > 0")},9): error TEAM010", original.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain($"Three.cs({ReviewSources.LineOf(Three, "value < 0")},", original.Output, StringComparison.Ordinal);
 
             // a new rule: its filter and requirement are shown back, and the next review applies it to the method that breaks it
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "add", "TEAM016", "--for", "method", "--title", "Public methods only", "--where", "isOverride=false", "--require", "writtenAccess=public", "--why", "Keep the surface small").ExitCode);
@@ -299,7 +278,7 @@ public sealed class RulesEditingTests
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.MethodRule))
         {
             var before = fixture.SettingsBytes();
-            var result = fixture.Commands.Run(SplitBy(testCase.Command, '|').ToArray());
+            var result = fixture.Commands.Run(TextPieces.PiecesOf(testCase.Command, '|').ToArray());
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
             Assert.Equal(string.Empty, result.Output);
@@ -342,42 +321,12 @@ public sealed class RulesEditingTests
 
     private static bool HasLineWithBoth(string text, string first, string second)
     {
-        var remaining = text.AsSpan();
-        var firstSpan = first.AsSpan();
-        var secondSpan = second.AsSpan();
-
-        while(true)
+        foreach(var line in TextPieces.PiecesOf(text, '\n'))
         {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-
-            if(line.Contains(firstSpan, StringComparison.Ordinal) && line.Contains(secondSpan, StringComparison.Ordinal))
+            if(line.Contains(first, StringComparison.Ordinal) && line.Contains(second, StringComparison.Ordinal))
                 return true;
-
-            if(end < 0)
-                return false;
-
-            remaining = remaining.Slice(end + 1);
         }
-    }
 
-    private static List<string> SplitBy(string text, char separator)
-    {
-        var parts = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var index = remaining.IndexOf(separator);
-
-            if(index < 0)
-            {
-                parts.Add(remaining.ToString());
-                return parts;
-            }
-
-            parts.Add(remaining.Slice(0, index).ToString());
-            remaining = remaining.Slice(index + 1);
-        }
+        return false;
     }
 }

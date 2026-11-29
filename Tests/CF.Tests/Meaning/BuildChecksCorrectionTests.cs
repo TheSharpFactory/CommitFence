@@ -4,6 +4,7 @@ using System.Text;
 using CF.Core.Code;
 using CF.Tests.Meaning.Support;
 using Xunit;
+using ReviewSources = CF.Tests.Review.Support.ReviewSources;
 
 namespace CF.Tests.Meaning;
 
@@ -186,7 +187,7 @@ public sealed class BuildChecksCorrectionTests
 
     private static string Passed(IReadOnlyList<Artifact> artifacts, string lineMarker, string targetPart)
     {
-        var line = MeaningSourceLines.FirstContaining(Calls, lineMarker);
+        var line = ReviewSources.LineOf(Calls, lineMarker);
 
         if(line == 0)
             throw new InvalidOperationException("No line holds " + lineMarker);

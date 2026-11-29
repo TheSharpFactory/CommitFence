@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +8,7 @@ using CF.Cli.Commands;
 using CF.Composition;
 using CF.Core.Review;
 using CF.Core.Updates;
+using CF.Tests.Review.Support;
 using Xunit;
 
 namespace CF.Tests;
@@ -118,11 +118,11 @@ public sealed class UpdateCommandTests
         // the same day nothing more is said and nothing more is asked; the next day it is asked again
         notice.ShowIfDue(_catalogArgs);
         Assert.Equal(1, _updater.Checks);
-        Assert.Single(SplitNonEmptyLines(_error.ToString()));
+        Assert.Single(TextLines.NonEmpty(_error.ToString()));
         _clock.Now = _now.AddHours(25);
         notice.ShowIfDue(_versionArgs);
         Assert.Equal(2, _updater.Checks);
-        Assert.Equal(2, SplitNonEmptyLines(_error.ToString()).Count);
+        Assert.Equal(2, TextLines.NonEmpty(_error.ToString()).Count);
 
         // a check that fails is silent, and still counts as the day's check: offline, it is not asked again at every command
         var quiet = new StringWriter();
@@ -377,33 +377,6 @@ public sealed class UpdateCommandTests
             return _checkArgs;
 
         return _catalogArgs;
-    }
-
-    private static List<string> SplitNonEmptyLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-        var newline = Environment.NewLine.AsSpan();
-
-        while(remaining.Length > 0)
-        {
-            var index = remaining.IndexOf(newline);
-
-            if(index < 0)
-            {
-                if(remaining.Length > 0)
-                    lines.Add(remaining.ToString());
-
-                return lines;
-            }
-
-            if(index > 0)
-                lines.Add(remaining.Slice(0, index).ToString());
-
-            remaining = remaining.Slice(index + newline.Length);
-        }
-
-        return lines;
     }
 
     private CommandEnvironment CreateEnvironment(bool isTerminal = true, bool inCi = false)

@@ -217,7 +217,7 @@ public sealed class StructureEditingTests
             Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
             Assert.Equal(confirmation + Environment.NewLine, allow.Output);
             Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
-            "Not judged yet: no review has run" }, SplitNonEmptyLines(show.Output));
+            "Not judged yet: no review has run" }, TextLines.NonEmpty(show.Output));
             Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());
         }
     }
@@ -342,33 +342,6 @@ public sealed class StructureEditingTests
 
         Assert.NotNull(match);
         return match;
-    }
-
-    private static List<string> SplitNonEmptyLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-        var newline = Environment.NewLine.AsSpan();
-
-        while(remaining.Length > 0)
-        {
-            var index = remaining.IndexOf(newline);
-
-            if(index < 0)
-            {
-                if(remaining.Length > 0)
-                    lines.Add(remaining.ToString());
-
-                return lines;
-            }
-
-            if(index > 0)
-                lines.Add(remaining.Slice(0, index).ToString());
-
-            remaining = remaining.Slice(index + newline.Length);
-        }
-
-        return lines;
     }
 
     private static StructureService Service(RulesFixture fixture)

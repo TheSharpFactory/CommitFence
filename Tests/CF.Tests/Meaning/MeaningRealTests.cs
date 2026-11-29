@@ -8,6 +8,7 @@ using CF.Core.Review;
 using CF.Tests.Meaning.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
+using ReviewSources = CF.Tests.Review.Support.ReviewSources;
 
 namespace CF.Tests.Meaning;
 
@@ -110,11 +111,11 @@ public sealed class MeaningRealTests
             var found = MeaningFindingLocations.OrderedLines(review.Findings);
             var expected = new List<string>
             {
-                "src/Shop/Domain/OrderService.cs:" + MeaningSourceLines.FirstContaining(Orders, "private readonly PriceCalculator"),
-                "src/Shop/Domain/OrderService.cs:" + MeaningSourceLines.FirstContaining(Orders, "_calculator.Total"),
-                "src/Shop/Domain/OrderService.cs:" + MeaningSourceLines.FirstContaining(Orders, "var calculator = PriceFactory"),
-                "src/Shop/Domain/PriceFactory.cs:" + MeaningSourceLines.FirstContaining(Factory, "public static PriceCalculator"),
-                "src/Shop.Reports/MonthlyReport.cs:" + MeaningSourceLines.FirstContaining(Monthly, "var calculator")
+                "src/Shop/Domain/OrderService.cs:" + ReviewSources.LineOf(Orders, "private readonly PriceCalculator"),
+                "src/Shop/Domain/OrderService.cs:" + ReviewSources.LineOf(Orders, "_calculator.Total"),
+                "src/Shop/Domain/OrderService.cs:" + ReviewSources.LineOf(Orders, "var calculator = PriceFactory"),
+                "src/Shop/Domain/PriceFactory.cs:" + ReviewSources.LineOf(Factory, "public static PriceCalculator"),
+                "src/Shop.Reports/MonthlyReport.cs:" + ReviewSources.LineOf(Monthly, "var calculator")
             };
 
             StableSort.Sort(expected, string.CompareOrdinal);

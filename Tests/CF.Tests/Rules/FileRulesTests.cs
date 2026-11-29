@@ -7,6 +7,7 @@ using CF.Adapters.Machine;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules;
+using CF.Core.Texts;
 using CF.Languages.CSharp.EditorConfig;
 using CF.Languages.CSharp.Toolchain;
 using CF.Tests.Review.Support;
@@ -98,29 +99,21 @@ public sealed class FileRulesTests
 
     private static int LineOf(string marker, int occurrence = 1)
     {
-        var remaining = EditorConfig.AsSpan();
-        var markerSpan = marker.AsSpan();
-        var lineNumber = 1;
+        var lines = TextPieces.LinesOf(EditorConfig);
         var seen = 0;
 
-        while(true)
+        for(var i = 0; i < lines.Count; i++)
         {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
+            if(!lines[i].Contains(marker, StringComparison.Ordinal))
+                continue;
 
-            if(line.Contains(markerSpan, StringComparison.Ordinal))
-            {
-                seen++;
-                if(seen == occurrence)
-                    return lineNumber;
-            }
+            seen++;
 
-            if(end < 0)
-                throw new InvalidOperationException("Marker not found in EditorConfig: " + marker);
-
-            remaining = remaining.Slice(end + 1);
-            lineNumber++;
+            if(seen == occurrence)
+                return i + 1;
         }
+
+        throw new InvalidOperationException("Marker not found in EditorConfig: " + marker);
     }
 
     private static string ListLine(string output, string id)
@@ -128,7 +121,7 @@ public sealed class FileRulesTests
         var matches = new List<string>();
         var prefix = id + " ";
 
-        foreach(var line in SplitTrimmedLines(output))
+        foreach(var line in TextPieces.LinesOf(output))
         {
             if(line.StartsWith(prefix, StringComparison.Ordinal))
                 matches.Add(line);
@@ -199,7 +192,7 @@ public sealed class FileRulesTests
                 ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
                 var list = fixture.Commands.Run("rules", "list");
                 var detail = fixture.Commands.Run("rules", "show", "ZZ1000");
-                var listLines = SplitNonEmptyLines(list.Output);
+                var listLines = TextLines.NonEmpty(list.Output);
 
                 Assert.Equal(ExitCode.Passed, list.ExitCode);
                 Assert.Equal(ExitCode.Passed, detail.ExitCode);
@@ -218,7 +211,7 @@ public sealed class FileRulesTests
                     "            blocks for all C# files, line 2 ('error')",
                     "            warns for tests/*.cs, line 4 ('warning')",
                     "            off for *.g.cs, line 6 ('none')"
-                }, SplitNonEmptyLines(detail.Output));
+                }, TextLines.NonEmpty(detail.Output));
             }
         }
     }
@@ -294,7 +287,7 @@ public sealed class FileRulesTests
                 Assert.Equal(ExitCode.Passed, result.ExitCode);
 
                 // the team's rule first, then the file's rules, in the order of their ids as plain character codes
-                var lines = SplitTrimmedLines(result.Output);
+                var lines = TextPieces.LinesOf(result.Output);
                 var ids = ExtractRuleIds(lines);
 
                 Assert.StartsWith("TEAM010", lines[0], StringComparison.Ordinal);
@@ -484,48 +477,5 @@ public sealed class FileRulesTests
         }
 
         return ids;
-    }
-
-    private static List<string> SplitTrimmedLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var end = remaining.IndexOf('\n');
-
-            if(end < 0)
-            {
-                lines.Add(remaining.TrimEnd('\r').ToString());
-                return lines;
-            }
-
-            lines.Add(remaining.Slice(0, end).TrimEnd('\r').ToString());
-            remaining = remaining.Slice(end + 1);
-        }
-    }
-
-    private static List<string> SplitNonEmptyLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(remaining.Length > 0)
-        {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-            var trimmed = line.TrimEnd('\r');
-
-            if(trimmed.Length > 0)
-                lines.Add(trimmed.ToString());
-
-            if(end < 0)
-                return lines;
-
-            remaining = remaining.Slice(end + 1);
-        }
-
-        return lines;
     }
 }

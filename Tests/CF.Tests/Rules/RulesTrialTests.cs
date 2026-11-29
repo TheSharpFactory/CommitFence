@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Structure;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using Xunit;
@@ -121,7 +122,7 @@ public sealed class RulesTrialTests
             var result = fixture.Commands.Run("catalog", "csharp", "method");
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
-            var lines = SplitTrimmedLines(result.Output);
+            var lines = TextPieces.LinesOf(result.Output);
             var isOverride = SingleLineStartingWith(lines, "isOverride");
 
             Assert.Contains("true or false", isOverride, StringComparison.Ordinal);
@@ -153,7 +154,7 @@ public sealed class RulesTrialTests
             var result = testCase.FromFile ? fixture.Commands.Run("rules", "try", "TEAM010", "Snippet.cs") : fixture.Commands.RunWithInput(testCase.Code, "rules", "try", "TEAM010");
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
-            foreach(var part in SplitBy(testCase.Expected, '|'))
+            foreach(var part in TextPieces.PiecesOf(testCase.Expected, '|'))
             {
                 Assert.Contains(part, result.Output, StringComparison.Ordinal);
             }
@@ -183,7 +184,7 @@ public sealed class RulesTrialTests
             var result = fixture.Commands.RunWithInput(testCase.Code, "rules", "try", testCase.RuleId);
 
             Assert.Equal(ExitCode.Incomplete, result.ExitCode);
-            foreach(var part in SplitBy(testCase.Expected, '|'))
+            foreach(var part in TextPieces.PiecesOf(testCase.Expected, '|'))
             {
                 Assert.Contains(part, result.Output, StringComparison.Ordinal);
             }
@@ -264,26 +265,6 @@ public sealed class RulesTrialTests
         }
     }
 
-    private static List<string> SplitTrimmedLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var end = remaining.IndexOf('\n');
-
-            if(end < 0)
-            {
-                lines.Add(remaining.TrimEnd('\r').ToString());
-                return lines;
-            }
-
-            lines.Add(remaining.Slice(0, end).TrimEnd('\r').ToString());
-            remaining = remaining.Slice(end + 1);
-        }
-    }
-
     private static string SingleLineStartingWith(IReadOnlyList<string> lines, string prefix)
     {
         var matches = new List<string>();
@@ -295,26 +276,6 @@ public sealed class RulesTrialTests
         }
 
         return Assert.Single(matches);
-    }
-
-    private static List<string> SplitBy(string text, char separator)
-    {
-        var parts = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var index = remaining.IndexOf(separator);
-
-            if(index < 0)
-            {
-                parts.Add(remaining.ToString());
-                return parts;
-            }
-
-            parts.Add(remaining.Slice(0, index).ToString());
-            remaining = remaining.Slice(index + 1);
-        }
     }
 
     private static List<string> FilterMatchingFiles(string[] files, string[] patterns)

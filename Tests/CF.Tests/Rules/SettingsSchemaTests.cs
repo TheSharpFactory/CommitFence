@@ -5,6 +5,7 @@ using System.Text.Json;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
+using CF.Core.Texts;
 using CF.Languages.CSharp.Catalog;
 using CF.Tests.Rules.Support;
 using Xunit;
@@ -191,7 +192,7 @@ public sealed class SettingsSchemaTests
                     Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "add", "R", "--for", "method", "--title", "Rule", "--require", "lines=40").ExitCode);
                 }
 
-                var lines = SplitLines(named.SettingsText());
+                var lines = TextPieces.PiecesOf(named.SettingsText(), '\n');
 
                 Assert.Equal($"    \"$schema\": \"{Address}\",", lines[1]);
                 Assert.Equal("1.0.0.7", named.Settings().Requires);
@@ -219,13 +220,13 @@ public sealed class SettingsSchemaTests
                             Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
                         }
 
-                        var structuredLines = SplitLines(structured.SettingsText());
+                        var structuredLines = TextPieces.PiecesOf(structured.SettingsText(), '\n');
 
                         Assert.Equal($"    \"$schema\": \"{Address}\",", structuredLines[1]);
                         Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
                         Assert.Equal("    \"rules\": [],", structuredLines[3]);
 
-                        var rangedLines = SplitLines(ranged.SettingsText());
+                        var rangedLines = TextPieces.PiecesOf(ranged.SettingsText(), '\n');
 
                         Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
                         Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
@@ -262,26 +263,6 @@ public sealed class SettingsSchemaTests
         var text = SettingsSchemaGenerator.Generate("csharp", new CSharpArtifactCatalog());
 
         return new MiniSchemaValidator(JsonElement.Parse(text));
-    }
-
-    private static List<string> SplitLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var index = remaining.IndexOf('\n');
-
-            if(index < 0)
-            {
-                lines.Add(remaining.ToString());
-                return lines;
-            }
-
-            lines.Add(remaining.Slice(0, index).ToString());
-            remaining = remaining.Slice(index + 1);
-        }
     }
 
     private static string RepositoryFolder()

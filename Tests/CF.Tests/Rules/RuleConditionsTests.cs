@@ -9,6 +9,7 @@ using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
+using CF.Core.Texts;
 using CF.Languages.CSharp;
 using CF.Languages.CSharp.Reader;
 using CF.Tests.Review.Support;
@@ -139,7 +140,7 @@ public sealed class RuleConditionsTests
         {
             var rule = Assert.Single(RulesFixture.Parse(text).Rules);
 
-            Assert.Equal(SplitText(expected, '|'), ConditionSentences(rule.Require));
+            Assert.Equal(TextPieces.PiecesOf(expected, '|'), ConditionSentences(rule.Require));
         }
         else
         {
@@ -295,41 +296,13 @@ public sealed class RuleConditionsTests
     private static List<PropertyValue> SplitValues(Comparison comparison, string operands)
     {
         var values = new List<PropertyValue>();
-        var remaining = operands.AsSpan();
 
-        while(true)
+        foreach(var operand in TextPieces.PiecesOf(operands, ','))
         {
-            var comma = remaining.IndexOf(',');
-
-            if(comma < 0)
-            {
-                values.Add(Value(comparison, remaining.ToString()));
-                return values;
-            }
-
-            values.Add(Value(comparison, remaining.Slice(0, comma).ToString()));
-            remaining = remaining.Slice(comma + 1);
+            values.Add(Value(comparison, operand));
         }
-    }
 
-    private static List<string> SplitText(string text, char separator)
-    {
-        var parts = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var index = remaining.IndexOf(separator);
-
-            if(index < 0)
-            {
-                parts.Add(remaining.ToString());
-                return parts;
-            }
-
-            parts.Add(remaining.Slice(0, index).ToString());
-            remaining = remaining.Slice(index + 1);
-        }
+        return values;
     }
 
     private static List<string> ConditionSentences(IReadOnlyList<RuleCondition> conditions)

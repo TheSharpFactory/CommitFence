@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -824,7 +823,7 @@ public sealed class ExemptionsScreenTests
         return ids;
     }
 
-    private static FrozenDictionary<string, ExemptionBar> BarsByRuleId(IReadOnlyList<ExemptionBar> bars)
+    private static Dictionary<string, ExemptionBar> BarsByRuleId(IReadOnlyList<ExemptionBar> bars)
     {
         var byRuleId = new Dictionary<string, ExemptionBar>(StringComparer.Ordinal);
 
@@ -833,7 +832,7 @@ public sealed class ExemptionsScreenTests
             byRuleId.Add(RuleIdOf(bar), bar);
         }
 
-        return byRuleId.ToFrozenDictionary(StringComparer.Ordinal);
+        return byRuleId;
     }
 
     private static ExemptionRuleRowViewModel RuleRowWithId(IReadOnlyList<ExemptionRuleRowViewModel> rows, string ruleId)

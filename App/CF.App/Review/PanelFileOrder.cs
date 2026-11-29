@@ -1,13 +1,13 @@
-using System.Collections.Frozen;
+using System.Collections.Generic;
 
 namespace CF.App.Review;
 
 /// <summary>Orders panel rows by position in the findings list, leaving ungrouped files in path order.</summary>
 internal sealed class PanelFileOrder
 {
-    private readonly FrozenDictionary<string, int> _rank;
+    private readonly Dictionary<string, int> _rank;
 
-    public PanelFileOrder(FrozenDictionary<string, int> rank)
+    public PanelFileOrder(Dictionary<string, int> rank)
     {
         _rank = rank;
     }

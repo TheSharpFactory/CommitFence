@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using CF.Core.Ports;
@@ -43,7 +42,7 @@ public sealed class FilePrivateCopies : IPrivateCopies
         var rootFolder = _dataFolder.RootFolder;
 
         if(string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
-            return FrozenDictionary<string, RepositoryLocation>.Empty;
+            return new Dictionary<string, RepositoryLocation>(StringComparer.Ordinal);
 
         var mountedFolders = _mountedFolders;
 
@@ -51,7 +50,7 @@ public sealed class FilePrivateCopies : IPrivateCopies
             mountedFolders = MountedFolders.TryRead();
 
         if(mountedFolders == null)
-            return FrozenDictionary<string, RepositoryLocation>.Empty;
+            return new Dictionary<string, RepositoryLocation>(StringComparer.Ordinal);
 
         var normalizedRoot = NormalizeFolder(rootFolder);
         var candidates = ReadDirectFolders(normalizedRoot);
@@ -66,7 +65,7 @@ public sealed class FilePrivateCopies : IPrivateCopies
                 TryRemoveCandidate(normalizedFolder, mountedFolders, removed);
         }
 
-        return removed.ToFrozenDictionary(StringComparer.Ordinal);
+        return removed;
     }
 
     private static List<string> ReadDirectFolders(string rootFolder)

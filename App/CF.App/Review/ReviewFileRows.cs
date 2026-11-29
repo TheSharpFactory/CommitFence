@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Core.Collections;
 using CF.Core.Findings;
@@ -43,7 +42,7 @@ internal static class ReviewFileRows
     public static List<PanelFileViewModel> PanelRows(ReviewResult result, List<string> paths, IReadOnlyList<FileGroupViewModel> groups, Action<FileGroupViewModel> showFile)
     {
         var rank = GroupRanks(groups);
-        var withFindings = FindingPaths(result).ToFrozenSet(StringComparer.Ordinal);
+        var withFindings = FindingPaths(result);
         var failures = FailureReasons(result);
         var rows = new List<PanelFileViewModel>(paths.Count);
 
@@ -68,7 +67,7 @@ internal static class ReviewFileRows
         return rows;
     }
 
-    private static FrozenDictionary<string, int> GroupRanks(IReadOnlyList<FileGroupViewModel> groups)
+    private static Dictionary<string, int> GroupRanks(IReadOnlyList<FileGroupViewModel> groups)
     {
         var rank = new Dictionary<string, int>(StringComparer.Ordinal);
 
@@ -80,7 +79,7 @@ internal static class ReviewFileRows
                 rank.Add(path, i);
         }
 
-        return rank.ToFrozenDictionary(StringComparer.Ordinal);
+        return rank;
     }
 
     private static HashSet<string> FindingPaths(ReviewResult result)
@@ -96,7 +95,7 @@ internal static class ReviewFileRows
         return paths;
     }
 
-    private static FrozenDictionary<string, string> FailureReasons(ReviewResult result)
+    private static Dictionary<string, string> FailureReasons(ReviewResult result)
     {
         var failures = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -106,7 +105,7 @@ internal static class ReviewFileRows
                 failures.TryAdd(entry.What, entry.Reason);
         }
 
-        return failures.ToFrozenDictionary(StringComparer.Ordinal);
+        return failures;
     }
 
     public static int FilesOf(IReadOnlyList<FileGroupViewModel> groups)

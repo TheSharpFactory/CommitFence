@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 
 namespace CF.Core.Rules;
@@ -94,7 +93,7 @@ internal static class RuleWildcard
         return -1;
     }
 
-    private static FrozenDictionary<WildcardLiteralKey, ulong> BuildLiteralMasks(ReadOnlySpan<char> segment, ulong[] any)
+    private static Dictionary<WildcardLiteralKey, ulong> BuildLiteralMasks(ReadOnlySpan<char> segment, ulong[] any)
     {
         var literals = new Dictionary<WildcardLiteralKey, ulong>();
 
@@ -115,6 +114,6 @@ internal static class RuleWildcard
             literals[key] = literals.GetValueOrDefault(key) | bit;
         }
 
-        return literals.ToFrozenDictionary();
+        return literals;
     }
 }

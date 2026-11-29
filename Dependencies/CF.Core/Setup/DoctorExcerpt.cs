@@ -6,27 +6,62 @@ using CF.Core.Code;
 namespace CF.Core.Setup;
 
 /// <summary>The part of a file that helps explain a check.</summary>
-/// <param name="Path">The full file path.</param>
-/// <param name="Line">The 1-based line in question, when known.</param>
-/// <param name="Lines">The numbered lines to show.</param>
-/// <param name="RelatedLine">A second line in question, when the finding names two.</param>
-public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLine> Lines, int? RelatedLine = null)
+public sealed record DoctorExcerpt
 {
+    /// <summary>
+    /// Creates the excerpt.
+    /// </summary>
+    /// <param name="path">The full file path.</param>
+    /// <param name="line">The 1-based line in question, when known.</param>
+    /// <param name="lines">The numbered lines to show.</param>
+    /// <param name="relatedLine">A second line in question, when the finding names two.</param>
+    public DoctorExcerpt(string path, int? line, IReadOnlyList<FileLine> lines, int? relatedLine = null)
+    {
+        Path = path;
+        Line = line;
+        Lines = lines;
+        RelatedLine = relatedLine;
+    }
+
+    /// <summary>The full file path.</summary>
+    public string Path { get; }
+
+    /// <summary>The 1-based line in question, when known.</summary>
+    public int? Line { get; }
+
+    /// <summary>The numbered lines to show.</summary>
+    public IReadOnlyList<FileLine> Lines { get; }
+
+    /// <summary>A second line in question, when the finding names two.</summary>
+    public int? RelatedLine { get; init; }
+
     /// <summary>Whether the finding points to this line.</summary>
+    /// <param name="number">The 1-based number of the line.</param>
+    /// <returns>True when the line is one of the lines in question.</returns>
     public bool Marks(int number)
     {
         return number == Line || number == RelatedLine;
     }
 
     /// <summary>Shows the marked lines with three lines of context, or the start of the file.</summary>
+    /// <param name="path">The full file path.</param>
+    /// <param name="lines">The lines of the file.</param>
+    /// <param name="line">The 1-based line in question, when known.</param>
+    /// <param name="relatedLine">A second line in question, when the finding names two.</param>
+    /// <returns>The excerpt around the lines in question.</returns>
     public static DoctorExcerpt Around(string path, IReadOnlyList<string> lines, int? line, int? relatedLine = null)
     {
         var first = 1;
         var last = 5;
+        var anchorLine = line;
 
-        if((line ?? relatedLine) is int anchor)
+        if(!anchorLine.HasValue)
+            anchorLine = relatedLine;
+
+        if(anchorLine.HasValue)
         {
-            var other = relatedLine ?? anchor;
+            var anchor = anchorLine.Value;
+            var other = relatedLine.HasValue ? relatedLine.Value : anchor;
 
             first = Math.Max(1, Math.Min(anchor, other) - 3);
             last = Math.Max(anchor, other) + 3;
@@ -74,10 +109,22 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     }
 
     /// <summary>Splits text into file lines.</summary>
+    /// <param name="text">The text of a file, with any line endings.</param>
+    /// <returns>The lines of the text, without the empty piece after a last line ending.</returns>
     public static IReadOnlyList<string> ReadLines(string text)
     {
-        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var lines = new List<string>();
+        var remaining = text.ReplaceLineEndings("\n").AsSpan();
 
-        return lines[^1].Length == 0 ? lines[..^1] : lines;
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            lines.Add(line.ToString());
+        }
+
+        return lines;
     }
 }

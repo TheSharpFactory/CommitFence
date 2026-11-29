@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -36,9 +35,12 @@ internal sealed class RulesListCommand
             _output.WriteLine("note: " + note);
         }
 
-        foreach(var line in fileListings.SelectMany(FileRuleTextFormatter.FormatListing))
+        foreach(var listing in fileListings)
         {
-            _output.WriteLine(line);
+            foreach(var line in FileRuleTextFormatter.FormatListing(listing))
+            {
+                _output.WriteLine(line);
+            }
         }
 
         return ExitCode.Passed;
@@ -49,7 +51,12 @@ internal sealed class RulesListCommand
         if(rules.Count == 0)
             _output.WriteLine("The settings file has no rules.");
 
-        var idWidth = rules.Count == 0 ? 0 : rules.Max(rule => rule.Id.Length);
+        var idWidth = 0;
+
+        foreach(var rule in rules)
+        {
+            idWidth = Math.Max(idWidth, rule.Id.Length);
+        }
 
         foreach(var rule in rules)
         {

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -14,6 +13,10 @@ public sealed class StructureRules
     /// <summary>
     /// Creates the rules.
     /// </summary>
+    /// <param name="modules">The modules, in the order of the file.</param>
+    /// <param name="directions">Which module may use which.</param>
+    /// <param name="references">The reference rules as written, or nothing when the file has none.</param>
+    /// <param name="layout">The layout rules as written, or nothing when the file has none.</param>
     public StructureRules(IReadOnlyList<ModuleDefinition> modules, LayerDirections directions, IReadOnlyList<JsonElement> references = null, IReadOnlyList<JsonElement> layout = null)
     {
         Modules = modules;
@@ -55,9 +58,19 @@ public sealed class StructureRules
     /// The name of the first module that holds code in this namespace, assembly and file, or nothing when no module
     /// does.
     /// </summary>
+    /// <param name="namespaceName">The namespace of the code.</param>
+    /// <param name="assembly">The name of the assembly the code is in.</param>
+    /// <param name="file">The path of the file that holds the code.</param>
+    /// <returns>The name of the first module that holds the code, or nothing when no module does.</returns>
     public string FindModule(string namespaceName, string assembly, string file)
     {
-        return Modules.FirstOrDefault(module => module.Contains(namespaceName, assembly, file))?.Name;
+        foreach(var module in Modules)
+        {
+            if(module.Contains(namespaceName, assembly, file))
+                return module.Name;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -65,18 +78,31 @@ public sealed class StructureRules
     /// folder, listed before the module the namespace and assembly alone give (or before all of them, when they give
     /// none), could hold the type, and code of the using module may not use that module.
     /// </summary>
+    /// <param name="fromModule">The name of the module whose code uses the type.</param>
+    /// <param name="usedNamespace">The namespace of the used type.</param>
+    /// <param name="usedAssembly">The name of the assembly of the used type.</param>
+    /// <returns>True when a module named by folder could hold the type and the using module may not use it.</returns>
     public bool IsPlacementOpen(string fromModule, string usedNamespace, string usedAssembly)
     {
-        var decided = Modules.ToList().FindIndex(module => module.Contains(usedNamespace, usedAssembly, string.Empty));
-        var candidates = decided < 0 ? Modules : Modules.Take(decided);
+        var decided = IndexOfModuleHolding(usedNamespace, usedAssembly);
+        var candidates = decided < 0 ? Modules.Count : decided;
 
-        return candidates.Any(module => module.IsNamedByFolder && !Directions.Permits(fromModule, module.Name));
+        for(var i = 0; i < candidates; i++)
+        {
+            var module = Modules[i];
+
+            if(module.IsNamedByFolder && !Directions.Permits(fromModule, module.Name))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
     /// The rules written out in one text, the same for the same rules: two settings files with the same structure rules
     /// have the same text.
     /// </summary>
+    /// <returns>The text of the rules; empty for rules that say nothing.</returns>
     public string Describe()
     {
         if(this == None)
@@ -88,27 +114,85 @@ public sealed class StructureRules
         {
             AddField(description, "module");
             AddField(description, module.Name);
-            AddList(description, "parts", module.Selectors.Select(selector => selector.ToString()));
+            AddList(description, "parts", TextsOf(module.Selectors));
         }
 
-        AddList(description, "allow", Directions.HasAllowList ? Directions.Allow.Select(pair => pair.ToString()) : null);
-        AddList(description, "forbid", Directions.HasForbidList ? Directions.Forbid.Select(pair => pair.ToString()) : null);
-        AddField(description, Directions.NoCycles?.ToString() ?? string.Empty);
-        AddList(description, "references", References?.Select(rule => rule.GetRawText()));
-        AddList(description, "layout", Layout?.Select(rule => rule.GetRawText()));
+        AddList(description, "allow", Directions.HasAllowList ? TextsOf(Directions.Allow) : null);
+        AddList(description, "forbid", Directions.HasForbidList ? TextsOf(Directions.Forbid) : null);
+        AddField(description, NoCyclesText());
+        AddList(description, "references", RawTextsOf(References));
+        AddList(description, "layout", RawTextsOf(Layout));
+
         return description.ToString();
     }
 
-    private static void AddList(StringBuilder description, string name, IEnumerable<string> entries)
+    private int IndexOfModuleHolding(string usedNamespace, string usedAssembly)
+    {
+        for(var i = 0; i < Modules.Count; i++)
+        {
+            if(Modules[i].Contains(usedNamespace, usedAssembly, string.Empty))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private string NoCyclesText()
+    {
+        if(!Directions.NoCycles.HasValue)
+            return string.Empty;
+
+        return Directions.NoCycles.Value.ToString();
+    }
+
+    private static List<string> TextsOf(IReadOnlyList<ModuleSelector> selectors)
+    {
+        var texts = new List<string>();
+
+        foreach(var selector in selectors)
+        {
+            texts.Add(selector.ToString());
+        }
+
+        return texts;
+    }
+
+    private static List<string> TextsOf(IReadOnlyList<ModulePair> pairs)
+    {
+        var texts = new List<string>();
+
+        foreach(var pair in pairs)
+        {
+            texts.Add(pair.ToString());
+        }
+
+        return texts;
+    }
+
+    private static List<string> RawTextsOf(IReadOnlyList<JsonElement> rules)
+    {
+        if(rules == null)
+            return null;
+
+        var texts = new List<string>();
+
+        foreach(var rule in rules)
+        {
+            texts.Add(rule.GetRawText());
+        }
+
+        return texts;
+    }
+
+    private static void AddList(StringBuilder description, string name, List<string> entries)
     {
         if(entries == null)
             return;
 
         AddField(description, name);
-        var list = entries.ToList();
+        AddField(description, entries.Count.ToString(CultureInfo.InvariantCulture));
 
-        AddField(description, list.Count.ToString(CultureInfo.InvariantCulture));
-        foreach(var entry in list)
+        foreach(var entry in entries)
         {
             AddField(description, entry);
         }

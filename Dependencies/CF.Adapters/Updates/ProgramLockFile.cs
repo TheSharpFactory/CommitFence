@@ -83,14 +83,4 @@ internal static class ProgramLockFile
             await Task.Delay(_retryInterval, cancellationToken);
         }
     }
-
-    /// <summary>
-    /// A lock that holds nothing, for a folder that has no lock file.
-    /// </summary>
-    public sealed class NothingHeld : IDisposable
-    {
-        public void Dispose()
-        {
-        }
-    }
 }

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using CF.Cli.Commands;
+using CF.Core.Collections;
 using CF.Core.Review;
 
 namespace CF.Cli.Console;
@@ -36,13 +36,48 @@ internal sealed partial class SarifPaths
     /// <summary>The paths of this review: the repository's work folder when git was used, otherwise the given folder.</summary>
     public static SarifPaths Of(ReviewResult result, string fallbackRepositoryFolder, CommandEnvironment environment)
     {
-        var root = result.Repository?.WorkFolder ?? fallbackRepositoryFolder;
-        var others = new List<string> { environment.CurrentFolder, environment.ProgramFolder, Path.GetDirectoryName(environment.ProgramPath) ?? string.Empty, Path.GetTempPath() };
+        var root = fallbackRepositoryFolder;
+
+        if(result.Repository != null && result.Repository.WorkFolder != null)
+            root = result.Repository.WorkFolder;
+
+        var programParent = Path.GetDirectoryName(environment.ProgramPath);
+
+        if(programParent == null)
+            programParent = string.Empty;
+
+        var others = new List<string> { environment.CurrentFolder, environment.ProgramFolder, programParent, Path.GetTempPath() };
 
         if(result.Repository != null)
             others.Add(result.Repository.GitDirectory);
 
-        return new SarifPaths(Normalize(root), others.Select(Normalize).Where(folder => folder.Length > 1).OrderByDescending(folder => folder.Length).ToList());
+        return new SarifPaths(Normalize(root), LongestFirst(others));
+    }
+
+    /// <summary>
+    /// The folders as a path is compared with them: each normalized, the lone separators left out, the longest first so
+    /// that a folder inside another is taken out whole.
+    /// </summary>
+    private static List<string> LongestFirst(List<string> folders)
+    {
+        var normalized = new List<string>();
+
+        foreach(var folder in folders)
+        {
+            var form = Normalize(folder);
+
+            if(form.Length > 1)
+                normalized.Add(form);
+        }
+
+        StableSort.Sort(normalized, CompareLongerFirst);
+
+        return normalized;
+    }
+
+    private static int CompareLongerFirst(string left, string right)
+    {
+        return right.Length.CompareTo(left.Length);
     }
 
     /// <summary>
@@ -55,9 +90,31 @@ internal sealed partial class SarifPaths
         if(IsAbsolute(file))
             return null;
 
-        var parts = file.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(part => part != ".").ToList();
+        var parts = new List<string>();
+        var remaining = file.AsSpan();
 
-        return parts.Count == 0 || parts.Contains("..") ? null : string.Join('/', parts.Select(Uri.EscapeDataString));
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('/');
+            var part = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            if(part.Length > 0 && !part.SequenceEqual("."))
+                parts.Add(part.ToString());
+        }
+
+        if(parts.Count == 0 || parts.Contains(".."))
+            return null;
+
+        var escaped = new List<string>();
+
+        foreach(var part in parts)
+        {
+            escaped.Add(Uri.EscapeDataString(part));
+        }
+
+        return string.Join('/', escaped);
     }
 
     /// <summary>
@@ -103,7 +160,7 @@ internal sealed partial class SarifPaths
     {
         var result = text;
 
-        foreach(var form in new[] { folder, folder.Replace('/', Backslash) })
+        foreach(var form in new string[] { folder, folder.Replace('/', Backslash) })
         {
             result = result.Replace(form + "/", whenFollowed, _comparison)
                 .Replace(form + Backslash, whenFollowed, _comparison)
@@ -117,7 +174,7 @@ internal sealed partial class SarifPaths
     {
         var builder = new StringBuilder(folder.Replace(Backslash, '/'));
 
-        while(builder.Length > 1 && builder[^1] == '/')
+        while(builder.Length > 1 && builder[builder.Length - 1] == '/')
             builder.Length--;
 
         return builder.ToString();

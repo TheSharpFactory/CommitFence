@@ -5,8 +5,17 @@ using CF.Core.Setup;
 namespace CF.Cli.Commands;
 
 /// <summary>Sets up a repository's settings and hook.</summary>
-internal sealed class InitCommand(ISetupService setup, CommandEnvironment environment)
+internal sealed class InitCommand
 {
+    private readonly ISetupService _setup;
+    private readonly CommandEnvironment _environment;
+
+    public InitCommand(ISetupService setup, CommandEnvironment environment)
+    {
+        _setup = setup;
+        _environment = environment;
+    }
+
     public ExitCode Run(string[] args)
     {
         HookKind? hook = null;
@@ -23,24 +32,33 @@ internal sealed class InitCommand(ISetupService setup, CommandEnvironment enviro
             if(args[index] != "--hook" || hook.HasValue || index + 1 == args.Length)
                 return WrongUsage();
 
-            hook = args[++index] switch
-            {
-                "pre-push" => HookKind.PrePush,
-                "pre-commit" => HookKind.PreCommit,
-                _ => null
-            };
+            index++;
+            hook = ReadHookKind(args[index]);
 
             if(!hook.HasValue)
                 return WrongUsage();
         }
 
-        return new SetupCommand(environment.Output, environment.Error)
-            .Show(setup.Init(environment.CurrentFolder, hook ?? HookKind.PrePush, print));
+        var kind = hook.HasValue ? hook.Value : HookKind.PrePush;
+
+        return new SetupCommand(_environment.Output, _environment.Error)
+            .Show(_setup.Init(_environment.CurrentFolder, kind, print));
+    }
+
+    private static HookKind? ReadHookKind(string word)
+    {
+        if(word == "pre-push")
+            return HookKind.PrePush;
+
+        if(word == "pre-commit")
+            return HookKind.PreCommit;
+
+        return null;
     }
 
     private ExitCode WrongUsage()
     {
-        environment.Error.WriteLine("Usage: commitfence init [--hook pre-push|pre-commit] [--print]");
+        _environment.Error.WriteLine("Usage: commitfence init [--hook pre-push|pre-commit] [--print]");
         return ExitCode.BadSettingsOrUsage;
     }
 }

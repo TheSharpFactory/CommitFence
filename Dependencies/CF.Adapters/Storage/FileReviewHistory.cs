@@ -1,15 +1,25 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Storage;
 
 /// <summary>The append-only history in the local data folder for a repository.</summary>
-public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
+public sealed class FileReviewHistory : IReviewHistory
 {
+    private readonly IDataFolder _dataFolder;
+
+    /// <summary>
+    /// Creates the history.
+    /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the history lives.</param>
+    public FileReviewHistory(IDataFolder dataFolder)
+    {
+        _dataFolder = dataFolder;
+    }
+
     private static string FileName { get; } = "history.jsonl";
 
     /// <inheritdoc />
@@ -26,9 +36,13 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
                 opened = true;
                 using(var reader = new StreamReader(file))
                 {
-                    while(reader.ReadLine() is { } line)
+                    var line = reader.ReadLine();
+
+                    while(line != null)
                     {
-                        if(ReadLine(line) is { } record)
+                        var record = ReadLine(line);
+
+                        if(record != null)
                         {
                             records.Add(record);
                         }
@@ -36,15 +50,17 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
                         {
                             unreadable++;
                         }
+
+                        line = reader.ReadLine();
                     }
                 }
             }
         }
-        catch(Exception exception) when(!opened && exception is (FileNotFoundException or DirectoryNotFoundException))
+        catch(Exception exception) when(!opened && (exception is FileNotFoundException || exception is DirectoryNotFoundException))
         {
             // A repository can have no history yet.
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             return new ReviewHistoryRead(records, unreadable, exception.Message);
         }
@@ -76,7 +92,7 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
                 line[0] = (byte)'\n';
 
             json.CopyTo(line, offset);
-            line[^1] = (byte)'\n';
+            line[line.Length - 1] = (byte)'\n';
             file.Write(line);
         }
     }
@@ -87,11 +103,10 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
         {
             var record = JsonSerializer.Deserialize(line, ReviewHistoryJsonContext.Default.ReviewRecord);
 
-            return record != null && record.Format == ReviewRecord.CurrentFormat && record.DurationMilliseconds >= 0 && record.FilesReviewed >= 0 &&
-                record.EndedAt != default && record.EndedAt.Offset == TimeSpan.Zero && Enum.IsDefined(record.Source) &&
-                Enum.IsDefined(record.Outcome) && record.Findings != null &&
-                record.Findings.All(finding => finding != null && !string.IsNullOrWhiteSpace(finding.RuleId) && finding.Count > 0)
-                ? record : null;
+            if(IsValid(record))
+                return record;
+
+            return null;
         }
         catch(JsonException)
         {
@@ -99,8 +114,36 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
         }
     }
 
+    private static bool IsValid(ReviewRecord record)
+    {
+        if(record == null || record.Format != ReviewRecord.CurrentFormat)
+            return false;
+
+        if(record.DurationMilliseconds < 0 || record.FilesReviewed < 0)
+            return false;
+
+        if(record.EndedAt == default || record.EndedAt.Offset != TimeSpan.Zero)
+            return false;
+
+        if(!Enum.IsDefined(record.Source) || !Enum.IsDefined(record.Outcome))
+            return false;
+
+        return record.Findings != null && HasValidFindings(record.Findings);
+    }
+
+    private static bool HasValidFindings(IReadOnlyList<RecordedRuleCount> findings)
+    {
+        foreach(var finding in findings)
+        {
+            if(finding == null || string.IsNullOrWhiteSpace(finding.RuleId) || finding.Count <= 0)
+                return false;
+        }
+
+        return true;
+    }
+
     private string PathOf(RepositoryLocation repository)
     {
-        return Path.Combine(RepositoryDataFolder.For(dataFolder.RootFolder, repository), FileName);
+        return Path.Combine(RepositoryDataFolder.For(_dataFolder.RootFolder, repository), FileName);
     }
 }

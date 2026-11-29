@@ -11,6 +11,7 @@ public sealed class ScopeException : Exception
     /// <summary>
     /// Creates the exception with the reason.
     /// </summary>
+    /// <param name="message">Why the scope could not be established.</param>
     public ScopeException(string message)
         : base(message)
     {

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.Versioning;
+using CF.Adapters.Texts;
 using CF.Core.Ports;
 using Microsoft.Win32;
 
@@ -34,7 +34,14 @@ public sealed class UserPath : IUserPath
     {
         var wanted = Normalize(folder);
 
-        return ReadEntries().Any(entry => string.Equals(Normalize(entry), wanted, StringComparison.OrdinalIgnoreCase));
+        // Windows names a folder in any letter case, so the case is ignored here
+        foreach(var entry in ReadEntries())
+        {
+            if(string.Equals(Normalize(entry), wanted, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -58,9 +65,20 @@ public sealed class UserPath : IUserPath
         return folder.Trim().Replace('\\', '/').TrimEnd('/');
     }
 
-    private static IEnumerable<string> ReadEntries()
+    private static List<string> ReadEntries()
     {
-        return ReadText().Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var entries = new List<string>();
+        var remaining = ReadText().AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var entry = TextPieces.TakeNext(ref remaining, Path.PathSeparator).Trim();
+
+            if(entry.Length > 0)
+                entries.Add(entry.ToString());
+        }
+
+        return entries;
     }
 
     private static string ReadText()
@@ -94,7 +112,15 @@ public sealed class UserPath : IUserPath
 
         using(var key = Registry.CurrentUser.OpenSubKey(EnvironmentKey))
         {
-            return key?.GetValue(PathValue, string.Empty, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? string.Empty;
+            if(key == null)
+                return string.Empty;
+
+            var value = key.GetValue(PathValue, string.Empty, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+
+            if(value == null)
+                return string.Empty;
+
+            return value;
         }
     }
 

@@ -18,6 +18,6 @@ internal static class PathHash
         var normalized = Path.GetFullPath(path).TrimEnd('/', '\\').ToLowerInvariant();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized))).ToLowerInvariant();
 
-        return hash.Substring(0, HashLength);
+        return hash.AsSpan(0, HashLength).ToString();
     }
 }

@@ -69,7 +69,7 @@ internal sealed class UpdateInstaller
     /// <summary>
     /// For tests: answers true for the name of a file whose move into place must fail. Nothing sets it in the program.
     /// </summary>
-    internal Func<string, bool> FailsMoveOf { get; set; }
+    public Func<string, bool> FailsMoveOf { get; set; }
 
     /// <summary>
     /// Runs every step; throws UpdateException with a message for the user when one fails.
@@ -83,7 +83,7 @@ internal sealed class UpdateInstaller
 
         try
         {
-            var package = Path.Combine(staging, _release.PackageName ?? string.Empty);
+            var package = Path.Combine(staging, PackageNameOrEmpty());
 
             await DownloadAsync(package);
             var unpacked = Path.Combine(staging, "package");
@@ -99,7 +99,7 @@ internal sealed class UpdateInstaller
                 if(_cancellation != null && !_cancellation.TryBeginReplacing())
                     throw new OperationCanceledException(_cancellationToken);
 
-                _progress?.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
+                ReportProgress(new UpdateProgress { Stage = UpdateStage.Replacing });
                 Swap(unpacked);
             }
         }
@@ -108,6 +108,20 @@ internal sealed class UpdateInstaller
             stagingLock.Dispose();
             DeleteQuietly(staging);
         }
+    }
+
+    private string PackageNameOrEmpty()
+    {
+        if(_release.PackageName == null)
+            return string.Empty;
+
+        return _release.PackageName;
+    }
+
+    private void ReportProgress(UpdateProgress progress)
+    {
+        if(_progress != null)
+            _progress.Report(progress);
     }
 
     /// <summary>
@@ -219,7 +233,7 @@ internal sealed class UpdateInstaller
             if(!UpdateSignature.IsValid(checksums, signature, TrustedKey))
                 throw new UpdateException($"The download of version {_release.Version} is not signed by CommitFence, so it was not installed. Nothing was changed.");
 
-            var hash = FindHash(Encoding.UTF8.GetString(checksums), _release.PackageName ?? string.Empty);
+            var hash = FindHash(Encoding.UTF8.GetString(checksums), PackageNameOrEmpty());
 
             if(hash == null)
                 throw new UpdateException($"The release has no checksum for {_release.PackageName}. Nothing was changed.");
@@ -247,18 +261,31 @@ internal sealed class UpdateInstaller
         if(checksums == null)
             return null;
 
-        foreach(var line in checksums.Split('\n'))
-        {
-            var parts = line.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var remaining = checksums.AsSpan();
 
-            if(parts.Length != 2)
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = (end < 0 ? remaining : remaining.Slice(0, end)).Trim();
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var space = line.IndexOf(' ');
+
+            if(space < 0)
+                continue;
+
+            var hash = line.Slice(0, space).TrimEnd();
+            var rest = line.Slice(space + 1).Trim();
+
+            if(rest.Length == 0)
                 continue;
 
             // "*name" is sha256sum's binary mode
-            var name = parts[1].TrimStart('*');
+            var name = rest.TrimStart('*');
 
-            if(string.Equals(name, fileName, StringComparison.Ordinal) && parts[0].Length == 64)
-                return parts[0];
+            if(name.SequenceEqual(fileName) && hash.Length == 64)
+                return hash.ToString();
         }
 
         return null;
@@ -272,7 +299,13 @@ internal sealed class UpdateInstaller
         using(var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken))
         {
             timeout.CancelAfter(_downloadTimeout);
-            using(var request = UpdateChecker.CreateRequest(_release.PackageUri ?? throw new UpdateException($"Version {_release.Version} has no download for this system. Nothing was changed."), _currentVersion))
+
+            var packageUri = _release.PackageUri;
+
+            if(packageUri == null)
+                throw new UpdateException($"Version {_release.Version} has no download for this system. Nothing was changed.");
+
+            using(var request = UpdateChecker.CreateRequest(packageUri, _currentVersion))
             {
                 using(var response = await SendAsync(request, timeout.Token))
                 {
@@ -290,7 +323,7 @@ internal sealed class UpdateInstaller
         }
     }
 
-    private async Task<string> SaveAsync(Stream source, Stream target, long? length, CancellationToken cancellationToken)
+    private async Task<string> SaveAsync(Stream source, FileStream target, long? length, CancellationToken cancellationToken)
     {
         using(var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
         {
@@ -310,7 +343,7 @@ internal sealed class UpdateInstaller
                 if(percent != lastPercent)
                 {
                     lastPercent = percent;
-                    _progress?.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
+                    ReportProgress(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
                 }
             }
 
@@ -377,9 +410,15 @@ internal sealed class UpdateInstaller
             return;
 
         MakeExecutable(program);
-        foreach(var folder in new[] { Path.GetDirectoryName(program) ?? unpacked, unpacked })
+
+        var programFolder = Path.GetDirectoryName(program);
+
+        if(programFolder == null)
+            programFolder = unpacked;
+
+        foreach(var folder in new string[] { programFolder, unpacked })
         {
-            foreach(var name in new[] { InstallLocation.CommandLineName, InstallLocation.AppName })
+            foreach(var name in new string[] { InstallLocation.CommandLineName, InstallLocation.AppName })
             {
                 var other = Path.Combine(folder, name);
 
@@ -565,28 +604,5 @@ internal sealed class UpdateInstaller
         {
             // what is left is deleted by the next start
         }
-    }
-
-    /// <summary>
-    /// One file or folder of the package: where it is, what it replaces, and how far the swap got.
-    /// </summary>
-    private sealed class SwapStep
-    {
-        public SwapStep(string newPath, string targetPath)
-        {
-            NewPath = newPath;
-            TargetPath = targetPath;
-            OldPath = targetPath + OldSuffix;
-        }
-
-        public string NewPath { get; }
-
-        public string TargetPath { get; }
-
-        public string OldPath { get; }
-
-        public bool MovedTarget { get; set; }
-
-        public bool MovedNew { get; set; }
     }
 }

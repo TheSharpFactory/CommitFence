@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Findings;
 using CF.Core.Review;
 
@@ -50,7 +50,7 @@ internal sealed class PlainTextReporter
         }
 
         if(_countByRule && result.Findings.Count > 0)
-            _output.WriteLine("By rule: " + string.Join(", ", result.CountByRule().Select(count => $"{count.RuleId} {count.Count}")));
+            _output.WriteLine("By rule: " + string.Join(", ", RuleCountWords(result)));
 
         // the shared-file notes were said first; a summary that was only those notes has nothing left to say
         if(result.SummaryAfterSharedNotes == null)
@@ -61,6 +61,18 @@ internal sealed class PlainTextReporter
         {
             _output.WriteLine(result.SummaryAfterSharedNotes);
         }
+    }
+
+    private static List<string> RuleCountWords(ReviewResult result)
+    {
+        var words = new List<string>();
+
+        foreach(var count in result.CountByRule())
+        {
+            words.Add($"{count.RuleId} {count.Count}");
+        }
+
+        return words;
     }
 
     private static string FormatCoverage(Coverage entry)
@@ -90,7 +102,7 @@ internal sealed class PlainTextReporter
 
     private static string FormatLocation(Finding finding)
     {
-        var file = finding.File ?? "(no file)";
+        var file = finding.File == null ? "(no file)" : finding.File;
 
         if(!finding.Line.HasValue)
             return file;

@@ -36,6 +36,7 @@ public sealed class UpdateCancellation : IDisposable
     /// <summary>
     /// Stops the update; false when the files are already being replaced (too late).
     /// </summary>
+    /// <returns>True when the update is cancelled, false when the files are already being replaced.</returns>
     public bool TryCancel()
     {
         if(Interlocked.CompareExchange(ref _state, Cancelled, Running) != Running)
@@ -48,6 +49,7 @@ public sealed class UpdateCancellation : IDisposable
     /// <summary>
     /// The installer's point of no return: false when the update was cancelled first.
     /// </summary>
+    /// <returns>True when the files may be replaced now, false when the update was cancelled first.</returns>
     public bool TryBeginReplacing()
     {
         return Interlocked.CompareExchange(ref _state, Replacing, Running) == Running;

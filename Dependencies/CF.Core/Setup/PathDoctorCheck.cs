@@ -5,9 +5,16 @@ using static CF.Core.Setup.DoctorTextPart;
 namespace CF.Core.Setup;
 
 /// <summary>Compares the terminal's first PATH entry with the program configured for the hook.</summary>
-internal sealed class PathDoctorCheck(IDoctorGit git)
-    : DoctorCheck("Git and the hook", "No other copy on the PATH", "compare the terminal's program with the hook's")
+internal sealed class PathDoctorCheck : DoctorCheck
 {
+    private readonly IDoctorGit _git;
+
+    public PathDoctorCheck(IDoctorGit git)
+        : base("Git and the hook", "No other copy on the PATH", "compare the terminal's program with the hook's")
+    {
+        _git = git;
+    }
+
     protected override DoctorCheckResult Check(DoctorContext context)
     {
         var terminal = context.Machine.FindOnPath("commitfence");
@@ -15,7 +22,7 @@ internal sealed class PathDoctorCheck(IDoctorGit git)
         if(terminal == null)
             return Pass(new DoctorText("A terminal finds no ", CodeText("commitfence"), " on the ", CodeText("PATH"), "."));
 
-        var configured = git.ReadHookSetting(context.Repository, HookLine.PathSetting);
+        var configured = _git.ReadHookSetting(context.Repository, HookLine.PathSetting);
 
         if(string.IsNullOrWhiteSpace(configured) || !Path.IsPathFullyQualified(configured))
         {

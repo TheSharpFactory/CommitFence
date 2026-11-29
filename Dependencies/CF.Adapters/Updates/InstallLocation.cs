@@ -73,7 +73,11 @@ internal sealed class InstallLocation
         if(string.IsNullOrWhiteSpace(processPath))
             return new InstallLocation { Problem = "The program could not find where it runs from." };
 
-        var folder = Path.GetDirectoryName(processPath) ?? string.Empty;
+        var folder = Path.GetDirectoryName(processPath);
+
+        if(folder == null)
+            folder = string.Empty;
+
         var fileName = Path.GetFileName(processPath);
 
         // on macOS both programs are inside the bundle; a command line of its own (the tar.gz) is a plain file
@@ -127,7 +131,12 @@ internal sealed class InstallLocation
             };
         }
 
-        return new InstallLocation { Folder = Path.GetDirectoryName(bundle) ?? string.Empty, Executable = processPath, Bundle = bundle, Kind = PackageKind.App };
+        var bundleFolder = Path.GetDirectoryName(bundle);
+
+        if(bundleFolder == null)
+            bundleFolder = string.Empty;
+
+        return new InstallLocation { Folder = bundleFolder, Executable = processPath, Bundle = bundle, Kind = PackageKind.App };
     }
 
     /// <summary>

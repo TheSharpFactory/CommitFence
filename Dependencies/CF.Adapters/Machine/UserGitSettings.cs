@@ -26,6 +26,7 @@ public sealed class UserGitSettings : IUserGitSettings
     /// <summary>
     /// Creates the adapter.
     /// </summary>
+    /// <param name="processRunner">Runs the git command and gives back what it printed.</param>
     public UserGitSettings(IProcessRunner processRunner)
     {
         _processRunner = processRunner;

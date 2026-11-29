@@ -20,6 +20,7 @@ public sealed class FileReviewLock : IReviewLock
     /// <summary>
     /// Creates the lock.
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the lock file lives.</param>
     public FileReviewLock(IDataFolder dataFolder)
     {
         _dataFolder = dataFolder;
@@ -33,6 +34,11 @@ public sealed class FileReviewLock : IReviewLock
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, "lock");
 
-        return HeldFile.TryHold(path, _waitLimit, _retryInterval) ?? throw new TimeoutException($"another review of this repository has held the lock for more than {_waitLimit.TotalMinutes:0} minutes ({path})");
+        var held = HeldFile.TryHold(path, _waitLimit, _retryInterval);
+
+        if(held == null)
+            throw new TimeoutException($"another review of this repository has held the lock for more than {_waitLimit.TotalMinutes:0} minutes ({path})");
+
+        return held;
     }
 }

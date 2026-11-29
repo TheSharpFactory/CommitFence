@@ -38,10 +38,13 @@ public sealed class Fix
     public string ByteChanges { get; init; } = string.Empty;
 
     /// <summary>Explains the size and reach of the fix in a push or folder review.</summary>
+    /// <param name="folderReview">Whether the review is of a whole folder, not of a push.</param>
+    /// <returns>A sentence that says how many places the fix changes and whether it reaches lines the push did not change.</returns>
     public string DescribeReach(bool folderReview)
     {
-        var (places, added, removed) = CountPatch();
-        var size = string.Create(CultureInfo.InvariantCulture, $"{places} {(places == 1 ? "place" : "places")} (+{added} −{removed})");
+        var count = CountPatch();
+        var places = count.Places;
+        var size = string.Create(CultureInfo.InvariantCulture, $"{places} {(places == 1 ? "place" : "places")} (+{count.Added} −{count.Removed})");
         var reach = RuleId == "IDE0055"
             ? $"The fix formats the whitespace of this whole file: {size}"
             : $"The fix changes {size}, every {RuleId} in this file";
@@ -50,16 +53,22 @@ public sealed class Fix
     }
 
     // a place is a run of changed lines: git joins changes a few lines apart into one hunk, but a reader sees two
-    private (int Places, int Added, int Removed) CountPatch()
+    private PatchCount CountPatch()
     {
         var places = 0;
         var added = 0;
         var removed = 0;
         var inHunk = false;
         var inRun = false;
+        var remaining = Patch.AsSpan();
 
-        foreach(var line in Patch.Split('\n'))
+        while(remaining.Length > 0)
         {
+            var end = remaining.IndexOf('\n');
+            var line = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
             if(line.StartsWith('\\'))
                 continue;
 
@@ -87,6 +96,6 @@ public sealed class Fix
             inRun = isChange;
         }
 
-        return (places, added, removed);
+        return new PatchCount(places, added, removed);
     }
 }

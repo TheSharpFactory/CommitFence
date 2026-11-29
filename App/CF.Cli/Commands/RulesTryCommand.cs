@@ -38,7 +38,7 @@ internal sealed class RulesTryCommand
         var name = _file == null ? null : ReportedPath(_file);
         var result = _ruleService.TryRule(_settingsPath, _ruleId, source, name);
 
-        Print(result, name ?? StandardInputName);
+        Print(result, name == null ? StandardInputName : name);
 
         return result.Status == TryStatus.Tried ? ExitCode.Passed : ExitCode.Incomplete;
     }
@@ -60,7 +60,10 @@ internal sealed class RulesTryCommand
 
     private string ReportedPath(string file)
     {
-        var repositoryFolder = Path.GetDirectoryName(_settingsPath) ?? _currentFolder;
+        var repositoryFolder = Path.GetDirectoryName(_settingsPath);
+
+        if(repositoryFolder == null)
+            repositoryFolder = _currentFolder;
 
         return Path.GetRelativePath(repositoryFolder, Path.GetFullPath(file, _currentFolder)).Replace('\\', '/');
     }

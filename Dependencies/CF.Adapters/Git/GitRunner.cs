@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Git;
@@ -11,21 +11,7 @@ namespace CF.Adapters.Git;
 /// </summary>
 internal sealed class GitRunner
 {
-    private static string GitProgram { get; } = "git";
-
-    private static readonly IReadOnlyDictionary<string, string> _baseEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["GIT_DIR"] = null,
-        ["GIT_WORK_TREE"] = null,
-        ["GIT_TERMINAL_PROMPT"] = "0",
-        ["GIT_OPTIONAL_LOCKS"] = "0",
-        ["GIT_LFS_SKIP_SMUDGE"] = "1",
-
-        // In a partial clone git fetches a missing object from the remote by itself (a lazy fetch). Git 2.44 (February
-        // 2024) introduced this variable to stop that: the command fails with the missing object instead. Older git
-        // does not know the variable and ignores it, so there a partial clone can still reach the network.
-        ["GIT_NO_LAZY_FETCH"] = "1"
-    };
+    private static readonly FrozenDictionary<string, string> _baseEnvironment = CreateBaseEnvironment();
 
     private readonly IProcessRunner _processRunner;
 
@@ -33,6 +19,10 @@ internal sealed class GitRunner
     {
         _processRunner = processRunner;
     }
+
+    private static string GitProgram { get; } = "git";
+
+    private static string VersionPrefix { get; } = "git version ";
 
     public string ReadVersion()
     {
@@ -48,10 +38,8 @@ internal sealed class GitRunner
         if(result.ExitCode == -1)
             return null;
 
-        const string prefix = "git version ";
-
-        if(result.ExitCode == 0 && result.Output.StartsWith(prefix, StringComparison.Ordinal))
-            return result.Output.Substring(prefix.Length).Trim();
+        if(result.ExitCode == 0 && result.Output.StartsWith(VersionPrefix, StringComparison.Ordinal))
+            return result.Output.AsSpan(VersionPrefix.Length).Trim().ToString();
 
         throw new GitException(Describe(arguments, result));
     }
@@ -112,6 +100,14 @@ internal sealed class GitRunner
         return result.Output;
     }
 
+    public static string Describe(IReadOnlyList<string> arguments, ProcessResult result)
+    {
+        var command = FindCommandName(arguments);
+        var reason = string.IsNullOrWhiteSpace(result.Error) ? $"exit code {result.ExitCode}" : result.Error.Trim();
+
+        return $"git {command} failed: {reason}";
+    }
+
     /// <summary>
     /// A git command that ran out of time says nothing about the repository: it is never read as "no" or as "nothing
     /// found", so it ends the review as incomplete.
@@ -124,12 +120,36 @@ internal sealed class GitRunner
         return result;
     }
 
-    public static string Describe(IReadOnlyList<string> arguments, ProcessResult result)
+    /// <summary>
+    /// The first argument that is neither an option nor a setting: the name of the git command. Empty when there is none.
+    /// </summary>
+    private static string FindCommandName(IReadOnlyList<string> arguments)
     {
-        var command = string.Join(" ", arguments.Where(argument => !argument.StartsWith('-') && !argument.Contains('=')).Take(1));
-        var reason = string.IsNullOrWhiteSpace(result.Error) ? $"exit code {result.ExitCode}" : result.Error.Trim();
+        foreach(var argument in arguments)
+        {
+            if(!argument.StartsWith('-') && !argument.Contains('='))
+                return argument;
+        }
 
-        return $"git {command} failed: {reason}";
+        return string.Empty;
+    }
+
+    private static FrozenDictionary<string, string> CreateBaseEnvironment()
+    {
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        environment["GIT_DIR"] = null;
+        environment["GIT_WORK_TREE"] = null;
+        environment["GIT_TERMINAL_PROMPT"] = "0";
+        environment["GIT_OPTIONAL_LOCKS"] = "0";
+        environment["GIT_LFS_SKIP_SMUDGE"] = "1";
+
+        // In a partial clone git fetches a missing object from the remote by itself (a lazy fetch). Git 2.44 (February
+        // 2024) introduced this variable to stop that: the command fails with the missing object instead. Older git
+        // does not know the variable and ignores it, so there a partial clone can still reach the network.
+        environment["GIT_NO_LAZY_FETCH"] = "1";
+
+        return environment.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     private static Dictionary<string, string> MergeEnvironment(IReadOnlyDictionary<string, string> environment)

@@ -35,8 +35,13 @@ public sealed class FileProgramLock : IProgramLock
     public IDisposable HoldForReview()
     {
         if(_location.Problem != null)
-            return new ProgramLockFile.NothingHeld();
+            return new NothingHeld();
 
-        return ProgramLockFile.TryHoldShared(_location.Folder, _waitLimit) ?? throw new TimeoutException($"an update of the program has held the lock for more than {_waitLimit.TotalSeconds:0} seconds ({ProgramLockFile.PathIn(_location.Folder)})");
+        var held = ProgramLockFile.TryHoldShared(_location.Folder, _waitLimit);
+
+        if(held == null)
+            throw new TimeoutException($"an update of the program has held the lock for more than {_waitLimit.TotalSeconds:0} seconds ({ProgramLockFile.PathIn(_location.Folder)})");
+
+        return held;
     }
 }

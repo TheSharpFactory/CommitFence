@@ -95,7 +95,8 @@ public sealed class ProcessRunner : IProcessRunner
         var clock = Stopwatch.StartNew();
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        var input = Task.Run(() => WriteInput(process, request.StandardInput));
+        var inputWork = new StandardInputWork(process, request.StandardInput);
+        var input = Task.Run(inputWork.Run);
         var tasks = new Task[] { output, error, input };
 
         var ended = process.WaitForExit(limit);
@@ -103,7 +104,17 @@ public sealed class ProcessRunner : IProcessRunner
         if(ended && Task.WaitAll(tasks, Remaining(limit, clock)))
             return new ProcessResult(process.ExitCode, output.Result, error.Result);
 
-        return StopAndDescribe(process, request, limit, ended, output, error, tasks);
+        var running = new RunningProgram
+        {
+            Process = process,
+            Request = request,
+            Limit = limit,
+            Output = output,
+            Error = error,
+            Tasks = tasks
+        };
+
+        return StopAndDescribe(running, ended);
     }
 
     private static TimeSpan CapLimit(TimeSpan limit)
@@ -123,15 +134,16 @@ public sealed class ProcessRunner : IProcessRunner
         return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
     }
 
-    private static ProcessResult StopAndDescribe(Process process, ProcessRequest request, TimeSpan limit, bool ended, Task<string> output, Task<string> error, Task[] tasks)
+    private static ProcessResult StopAndDescribe(RunningProgram running, bool ended)
     {
-        StopWithEverythingItStarted(process);
-        Task.WaitAll(tasks, _graceAfterStop);
+        StopWithEverythingItStarted(running.Process);
+        Task.WaitAll(running.Tasks, _graceAfterStop);
 
-        var seconds = (int)Math.Ceiling(limit.TotalSeconds);
-        var message = ended ? $"{request.FileName} ended, but something it started kept its output open for more than {seconds} seconds; its output is not complete." : $"{request.FileName} did not finish within {seconds} seconds and was stopped.";
-        var written = output.IsCompletedSuccessfully ? output.Result : string.Empty;
-        var errorText = error.IsCompletedSuccessfully ? error.Result : string.Empty;
+        var fileName = running.Request.FileName;
+        var seconds = (int)Math.Ceiling(running.Limit.TotalSeconds);
+        var message = ended ? $"{fileName} ended, but something it started kept its output open for more than {seconds} seconds; its output is not complete." : $"{fileName} did not finish within {seconds} seconds and was stopped.";
+        var written = running.Output.IsCompletedSuccessfully ? running.Output.Result : string.Empty;
+        var errorText = running.Error.IsCompletedSuccessfully ? running.Error.Result : string.Empty;
 
         return new ProcessResult(-2, written, (message + " " + errorText).TrimEnd(), true);
     }
@@ -147,25 +159,6 @@ public sealed class ProcessRunner : IProcessRunner
         {
             // the program ended by itself in the meantime, or the machine refuses to stop it; the caller is told that
             // it timed out either way
-        }
-    }
-
-    private static void WriteInput(Process process, string standardInput)
-    {
-        try
-        {
-            if(!string.IsNullOrEmpty(standardInput))
-                process.StandardInput.Write(standardInput);
-
-            process.StandardInput.Close();
-        }
-        catch(IOException)
-        {
-            // the program ended without reading its input; its exit code says what happened
-        }
-        catch(InvalidOperationException)
-        {
-            // the program was stopped while its input was being written
         }
     }
 }

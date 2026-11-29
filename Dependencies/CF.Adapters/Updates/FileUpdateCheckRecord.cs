@@ -17,6 +17,8 @@ public sealed class FileUpdateCheckRecord : IUpdateCheckRecord
     /// <summary>
     /// Creates the record of the program with this name (commitfence or commitfenceapp).
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the record lives.</param>
+    /// <param name="programName">The name of the program: commitfence or commitfenceapp.</param>
     public FileUpdateCheckRecord(IDataFolder dataFolder, string programName)
     {
         _dataFolder = dataFolder;

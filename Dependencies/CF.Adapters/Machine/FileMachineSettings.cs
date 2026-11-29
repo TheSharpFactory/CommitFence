@@ -17,6 +17,7 @@ public sealed class FileMachineSettings : IMachineSettings
     /// <summary>
     /// Creates the settings that live in this data folder.
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the settings file lives.</param>
     public FileMachineSettings(IDataFolder dataFolder)
     {
         _dataFolder = dataFolder;
@@ -52,7 +53,12 @@ public sealed class FileMachineSettings : IMachineSettings
     {
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(PathOfFile()), MachineSettingsJsonContext.Default.MachineSettingsDto)?.ReduceMotion ?? false;
+            var settings = JsonSerializer.Deserialize(File.ReadAllText(PathOfFile()), MachineSettingsJsonContext.Default.MachineSettingsDto);
+
+            if(settings == null)
+                return false;
+
+            return settings.ReduceMotion;
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException || exception is JsonException)
         {

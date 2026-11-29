@@ -49,16 +49,32 @@ internal sealed class RuleFieldArguments
         {
             Id = ruleId,
             Language = Language,
-            ArtifactType = ArtifactType ?? string.Empty,
-            Severity = Severity ?? Core.Findings.Severity.Block,
-            Title = Title ?? string.Empty,
-            Where = Where ?? new List<ConditionDraft>(),
-            Require = Require ?? new List<ConditionDraft>(),
+            ArtifactType = TextOrEmpty(ArtifactType),
+            Severity = Severity.HasValue ? Severity.Value : Core.Findings.Severity.Block,
+            Title = TextOrEmpty(Title),
+            Where = ConditionsOrNone(Where),
+            Require = ConditionsOrNone(Require),
             Forbid = Forbid,
-            Paths = Paths ?? new List<string>(),
+            Paths = Paths == null ? new List<string>() : Paths,
             Message = Message,
             Why = Why
         };
+    }
+
+    private static string TextOrEmpty(string text)
+    {
+        if(text == null)
+            return string.Empty;
+
+        return text;
+    }
+
+    private static List<ConditionDraft> ConditionsOrNone(List<ConditionDraft> conditions)
+    {
+        if(conditions == null)
+            return new List<ConditionDraft>();
+
+        return conditions;
     }
 
     public RuleChange ToChange()

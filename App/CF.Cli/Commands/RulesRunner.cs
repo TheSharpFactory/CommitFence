@@ -50,32 +50,39 @@ internal sealed class RulesRunner
     private ExitCode RunSubcommand(RulesArguments arguments, string settingsPath)
     {
         var output = _environment.Output;
+        var subcommand = arguments.Subcommand;
 
-        switch(arguments.Subcommand)
-        {
-            case "list":
-                return new RulesListCommand(_ruleService, output, settingsPath).Run();
-            case "enable":
-                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(true);
-            case "disable":
-                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(false);
-            case "severity":
-                return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments).Run();
-            case "add":
-                return new RulesAddCommand(_ruleService, output, settingsPath, arguments).Run();
-            case "copy":
-                return new RulesCopyCommand(_ruleService, output, settingsPath, arguments).Run();
-            case "set":
-                return new RulesSetCommand(_ruleService, output, settingsPath, arguments).Run();
-            case "remove":
-                return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
-            case "try":
-                return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments).Run();
-            case "show":
-                return new RulesShowCommand(_ruleService, _environment, settingsPath, arguments).Run();
-            default:
-                return Fail($"rules {arguments.Subcommand} is not a command." + Environment.NewLine + UsageText.Text);
-        }
+        if(subcommand == "list")
+            return new RulesListCommand(_ruleService, output, settingsPath).Run();
+
+        if(subcommand == "enable")
+            return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(true);
+
+        if(subcommand == "disable")
+            return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(false);
+
+        if(subcommand == "severity")
+            return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "add")
+            return new RulesAddCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "copy")
+            return new RulesCopyCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "set")
+            return new RulesSetCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "remove")
+            return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
+
+        if(subcommand == "try")
+            return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments).Run();
+
+        if(subcommand == "show")
+            return new RulesShowCommand(_ruleService, _environment, settingsPath, arguments).Run();
+
+        return Fail($"rules {subcommand} is not a command." + Environment.NewLine + UsageText.Text);
     }
 
     private ExitCode Fail(string message)

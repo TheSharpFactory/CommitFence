@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Adapters.Storage;
+using CF.Adapters.Texts;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Git;
@@ -16,12 +17,15 @@ namespace CF.Adapters.Git;
 public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
 {
     private static string AutoCrlfSetting { get; } = "core.autocrlf=false";
+
     private readonly GitRunner _git;
     private readonly IDataFolder _dataFolder;
 
     /// <summary>
     /// Creates the store.
     /// </summary>
+    /// <param name="processRunner">Runs the git command and gives back what it printed.</param>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the private copy lives.</param>
     public GitSnapshotStore(IProcessRunner processRunner, IDataFolder dataFolder)
     {
         _git = new GitRunner(processRunner);
@@ -50,7 +54,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     {
         var files = _git.RunChecked(repository, WithSettings(new List<string> { "diff-files", "--no-ext-diff", "--name-only", "-z" }), SnapshotEnvironment(repository), null);
 
-        return files.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return TextPieces.NonEmptyPiecesOf(files, '\0');
     }
 
     /// <inheritdoc />
@@ -94,7 +98,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     {
         var listed = _git.RunChecked(repository, WithSettings(new List<string> { "ls-files", "--others", "-z" }), SnapshotEnvironment(repository), null);
 
-        return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return TextPieces.NonEmptyPiecesOf(listed, '\0');
     }
 
     private Dictionary<string, string> SnapshotEnvironment(RepositoryLocation repository)
@@ -180,7 +184,17 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
             if(refresh && previous != null)
                 previous = ClearTrackedFiles(repository, environment);
             if(previous != tree)
-                MoveIndexAndFiles(repository, environment, previous, tree, treeFolder, indexPath);
+            {
+                MoveIndexAndFiles(new IndexMoveRequest
+                {
+                    Repository = repository,
+                    Environment = environment,
+                    Previous = previous,
+                    Tree = tree,
+                    TreeFolder = treeFolder,
+                    IndexPath = indexPath
+                });
+            }
         }
         catch(GitException exception) when(exception.TimedOut && !lockWasPresent)
         {
@@ -198,20 +212,20 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     private string ClearTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment)
     {
         // Moving through the empty tree makes Git rewrite tracked files even when their index stats still match.
-        var emptyTree = _git.RunChecked(repository, ["hash-object", "-t", "tree", "--stdin"], environment, string.Empty).Trim();
+        var emptyTree = _git.RunChecked(repository, new List<string> { "hash-object", "-t", "tree", "--stdin" }, environment, string.Empty).Trim();
 
         _git.RunChecked(repository, WithSettings(new List<string> { "read-tree", "-u", "--reset", emptyTree }), environment, null);
 
         return emptyTree;
     }
 
-    private void MoveIndexAndFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment, string previous, string tree, string treeFolder, string indexPath)
+    private void MoveIndexAndFiles(IndexMoveRequest request)
     {
-        if(previous != null && TryMove(repository, environment, new List<string> { "read-tree", "-u", "-m", previous, tree }))
+        if(request.Previous != null && TryMove(request.Repository, request.Environment, new List<string> { "read-tree", "-u", "-m", request.Previous, request.Tree }))
             return;
 
-        StartOver(treeFolder, indexPath);
-        _git.RunChecked(repository, WithSettings(new List<string> { "read-tree", "-u", "--reset", tree }), environment, null);
+        StartOver(request.TreeFolder, request.IndexPath);
+        _git.RunChecked(request.Repository, WithSettings(new List<string> { "read-tree", "-u", "--reset", request.Tree }), request.Environment, null);
     }
 
     private static void DiscardInterruptedCheckout(string treeFolder, string indexPath, string lockPath)

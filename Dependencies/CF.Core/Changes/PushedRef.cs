@@ -1,5 +1,3 @@
-using System.Linq;
-
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -13,6 +11,10 @@ public sealed class PushedRef
     /// <summary>
     /// Creates a pushed ref.
     /// </summary>
+    /// <param name="localRef">The local ref, or (delete) when the remote ref is being deleted.</param>
+    /// <param name="localObject">The object being pushed, all zeros for a deletion.</param>
+    /// <param name="remoteRef">The ref on the remote.</param>
+    /// <param name="remoteObject">The object the remote has at that ref, all zeros when the ref is new.</param>
     public PushedRef(string localRef, string localObject, string remoteRef, string remoteObject)
     {
         LocalRef = localRef;
@@ -59,6 +61,12 @@ public sealed class PushedRef
 
     private static bool IsZero(string objectId)
     {
-        return objectId.All(digit => digit == ZeroDigit);
+        foreach(var digit in objectId)
+        {
+            if(digit != ZeroDigit)
+                return false;
+        }
+
+        return true;
     }
 }

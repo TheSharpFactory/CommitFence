@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using CF.Adapters.Storage;
+using CF.Adapters.Texts;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Git;
@@ -16,7 +18,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     private static string EndOfOptions { get; } = "--end-of-options";
     private static int FilesPerTextReading { get; } = 50;
 
-    private static readonly IReadOnlyDictionary<string, string> _literalPaths = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_LITERAL_PATHSPECS"] = "1" };
+    private static readonly FrozenDictionary<string, string> _literalPaths = CreateLiteralPaths();
 
     private readonly GitRunner _git;
     private readonly IDataFolder _dataFolder;
@@ -25,6 +27,8 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// Creates the adapter. The data folder is where its temporary copy of the index lives while git reads what is
     /// staged.
     /// </summary>
+    /// <param name="processRunner">Runs the git command and gives back what it printed.</param>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the temporary copy of the index is made.</param>
     public GitCommandLine(IProcessRunner processRunner, IDataFolder dataFolder)
     {
         _git = new GitRunner(processRunner);
@@ -39,9 +43,9 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         if(result.ExitCode == -1)
             throw new GitException(string.IsNullOrWhiteSpace(result.Error) ? GitRunner.Describe(new List<string> { "rev-parse" }, result) : result.Error);
 
-        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var lines = SplitLines(result.Output);
 
-        if(result.ExitCode != 0 || lines.Length != 2)
+        if(result.ExitCode != 0 || lines.Count != 2)
             return null;
 
         return new RepositoryLocation(lines[0], lines[1]);
@@ -195,12 +199,13 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         // here throws, so a failure is never read as "no such file"
         var listing = _git.RunChecked(repository, new List<string> { "ls-tree", "--full-tree", "-z", tree, "--", path }, _literalPaths, null);
 
-        foreach(var entry in listing.Split('\0', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var tab = entry.IndexOf('\t');
-            var isFile = entry.AsSpan(0, Math.Max(tab, 0)).Contains(" blob ", StringComparison.Ordinal);
+        var remaining = listing.AsSpan();
 
-            if(isFile && entry.Substring(tab + 1) == path)
+        while(remaining.Length > 0)
+        {
+            var entry = TextPieces.TakeNext(ref remaining, '\0');
+
+            if(IsBlobEntry(entry) && PathOfEntry(entry).SequenceEqual(path))
                 return true;
         }
 
@@ -224,11 +229,19 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         {
             var arguments = DiffArguments(before, after, true);
 
-            arguments.AddRange(batch.SelectMany(names => names));
+            AddNamesOfEachFile(arguments, batch);
             diff.Append(_git.RunChecked(repository, arguments, _literalPaths, null));
         }
 
         return diff.ToString();
+    }
+
+    private static void AddNamesOfEachFile(List<string> arguments, IReadOnlyList<IReadOnlyList<string>> namesOfEachFile)
+    {
+        foreach(var names in namesOfEachFile)
+        {
+            arguments.AddRange(names);
+        }
     }
 
     private static List<string> DiffArguments(string before, string after, bool asText)
@@ -238,7 +251,8 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         if(asText)
             arguments.Add("--text");
 
-        arguments.AddRange(new[] { "--src-prefix=a/", "--dst-prefix=b/", before, after, "--" });
+        arguments.AddRange(new string[] { "--src-prefix=a/", "--dst-prefix=b/", before, after, "--" });
+
         return arguments;
     }
 
@@ -255,19 +269,30 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
 
         var listing = _git.RunChecked(repository, arguments, _literalPaths, null);
 
-        return listing.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(IsBlobEntry).Select(PathOfEntry).ToList();
+        var files = new List<string>();
+        var remaining = listing.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var entry = TextPieces.TakeNext(ref remaining, '\0');
+
+            if(IsBlobEntry(entry))
+                files.Add(PathOfEntry(entry).ToString());
+        }
+
+        return files;
     }
 
-    private static bool IsBlobEntry(string entry)
+    private static bool IsBlobEntry(ReadOnlySpan<char> entry)
     {
         var tab = entry.IndexOf('\t');
 
-        return tab > 0 && entry.AsSpan(0, tab).Contains(" blob ", StringComparison.Ordinal);
+        return tab > 0 && entry.Slice(0, tab).Contains(" blob ", StringComparison.Ordinal);
     }
 
-    private static string PathOfEntry(string entry)
+    private static ReadOnlySpan<char> PathOfEntry(ReadOnlySpan<char> entry)
     {
-        return entry.Substring(entry.IndexOf('\t') + 1);
+        return entry.Slice(entry.IndexOf('\t') + 1);
     }
 
     /// <inheritdoc />
@@ -323,9 +348,17 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public string ConfiguredPushRemote(RepositoryLocation repository, string branch)
     {
-        return ReadConfig(repository, $"branch.{branch}.pushRemote")
-            ?? ReadConfig(repository, "remote.pushDefault")
-            ?? ReadConfig(repository, $"branch.{branch}.remote");
+        var pushRemote = ReadConfig(repository, $"branch.{branch}.pushRemote");
+
+        if(pushRemote != null)
+            return pushRemote;
+
+        var pushDefault = ReadConfig(repository, "remote.pushDefault");
+
+        if(pushDefault != null)
+            return pushDefault;
+
+        return ReadConfig(repository, $"branch.{branch}.remote");
     }
 
     /// <inheritdoc />
@@ -358,31 +391,55 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     {
         // every untracked file on its own line: a new folder is not one file
         var arguments = new List<string> { "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=all" };
-        var fields = _git.RunChecked(repository, arguments).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var output = _git.RunChecked(repository, arguments);
         var staged = new List<string>();
         var unstaged = new List<string>();
+        var remaining = output.AsSpan();
+        var followsRename = false;
 
-        for(var i = 0; i < fields.Length; i++)
+        while(remaining.Length > 0)
         {
-            var entry = fields[i];
+            var entry = TextPieces.TakeNext(ref remaining, '\0');
 
-            if(entry.Length < 4)
+            if(entry.Length == 0)
                 continue;
 
-            var path = entry[3..];
-
-            if(entry[0] != ' ' && entry[0] != '?')
-                staged.Add(path);
-
-            if(entry[1] != ' ')
-                unstaged.Add(path);
-
             // a rename or a copy is followed by the name it came from
-            if(entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
-                i++;
+            if(followsRename)
+            {
+                followsRename = false;
+                continue;
+            }
+
+            followsRename = AddEntry(entry, staged, unstaged);
         }
 
         return new WorkingStatus(staged, unstaged);
+    }
+
+    /// <summary>
+    /// Sorts one entry of the status into the staged and the unstaged paths. Says whether the entry is a rename or a
+    /// copy, which the status follows with the name the file came from.
+    /// </summary>
+    private static bool AddEntry(ReadOnlySpan<char> entry, List<string> staged, List<string> unstaged)
+    {
+        if(entry.Length < 4)
+            return false;
+
+        var path = entry.Slice(3).ToString();
+
+        if(entry[0] != ' ' && entry[0] != '?')
+            staged.Add(path);
+
+        if(entry[1] != ' ')
+            unstaged.Add(path);
+
+        return IsRenameOrCopy(entry[0]) || IsRenameOrCopy(entry[1]);
+    }
+
+    private static bool IsRenameOrCopy(char status)
+    {
+        return status == 'R' || status == 'C';
     }
 
     /// <summary>
@@ -426,16 +483,37 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         var arguments = new List<string> { "config", "--get", key };
         var result = _git.Run(repository, arguments);
 
-        return result.ExitCode switch
-        {
-            0 => result.Output.TrimEnd('\r', '\n'),
-            1 => null,
-            _ => throw new GitException(GitRunner.Describe(arguments, result))
-        };
+        if(result.ExitCode == 0)
+            return result.Output.TrimEnd('\r', '\n');
+
+        if(result.ExitCode == 1)
+            return null;
+
+        throw new GitException(GitRunner.Describe(arguments, result));
     }
 
-    private static IReadOnlyList<string> SplitLines(string output)
+    private static FrozenDictionary<string, string> CreateLiteralPaths()
     {
-        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        paths["GIT_LITERAL_PATHSPECS"] = "1";
+
+        return paths.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    private static List<string> SplitLines(string output)
+    {
+        var lines = new List<string>();
+        var remaining = output.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var line = TextPieces.TakeNext(ref remaining, '\n').Trim();
+
+            if(line.Length > 0)
+                lines.Add(line.ToString());
+        }
+
+        return lines;
     }
 }

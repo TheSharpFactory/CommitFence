@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -22,7 +21,7 @@ internal static class FileRuleTextFormatter
         if(listing.File != null)
             lines.Add(FormatHeading(listing));
 
-        var idWidth = listing.Rules.Count == 0 ? 0 : listing.Rules.Max(rule => rule.Id.Length);
+        var idWidth = WidestId(listing);
 
         foreach(var rule in listing.Rules)
         {
@@ -30,12 +29,27 @@ internal static class FileRuleTextFormatter
             if(rule.Note != null)
                 lines.Add(new string(' ', idWidth + 2) + rule.Note);
 
-            lines.AddRange(rule.ExceptionLines().Select(line => new string(' ', idWidth + 2) + char.ToLowerInvariant(line[0]) + line.Substring(1)));
+            foreach(var line in rule.ExceptionLines())
+            {
+                lines.Add(new string(' ', idWidth + 2) + char.ToLowerInvariant(line[0]) + line.AsSpan(1).ToString());
+            }
         }
 
         lines.AddRange(listing.Notes);
 
         return lines;
+    }
+
+    private static int WidestId(FileRuleListing listing)
+    {
+        var widest = 0;
+
+        foreach(var rule in listing.Rules)
+        {
+            widest = Math.Max(widest, rule.Id.Length);
+        }
+
+        return widest;
     }
 
     public static string FormatDetail(FileRule rule)
@@ -56,12 +70,13 @@ internal static class FileRuleTextFormatter
 
         if(rule.Exceptions.Count > 0)
         {
-            var count = rule.Places.Count();
+            var places = new List<FileRulePlace>(rule.Places);
+            var count = places.Count;
             var scope = rule.Main == null ? ", for some files only" : string.Empty;
             var order = count > 1 ? "; a later line overrides an earlier one" : string.Empty;
 
             AppendLine(builder, "lines", $"{count} {(count == 1 ? "line sets" : "lines set")} this rule{scope}{order}");
-            foreach(var place in rule.Places)
+            foreach(var place in places)
             {
                 builder.AppendLine($"            {place.Effect.ToLowerInvariant()} for {rule.Scope(place)}, line {place.Line} ('{place.Setting}')");
             }
@@ -105,7 +120,10 @@ internal static class FileRuleTextFormatter
 
     private static string FormatEffect(FileRule rule)
     {
-        return !rule.Severity.HasValue ? string.Empty : rule.Severity == Severity.Block ? "blocks" : "warns";
+        if(!rule.Severity.HasValue)
+            return string.Empty;
+
+        return rule.Severity == Severity.Block ? "blocks" : "warns";
     }
 
     private static string FormatSeverity(Severity severity)
@@ -117,7 +135,7 @@ internal static class FileRuleTextFormatter
     {
         if(rule.Exceptions.Count > 0)
         {
-            var effect = rule.Main?.Effect.ToLowerInvariant() ?? "not set";
+            var effect = rule.Main == null ? "not set" : rule.Main.Effect.ToLowerInvariant();
             var applied = BuildStatus(rule);
 
             return $"{effect} for all {rule.Language} files, {rule.ExceptionCount}, {applied}";
@@ -128,7 +146,7 @@ internal static class FileRuleTextFormatter
             case FileRuleState.On:
                 return "on, applied by the build";
             case FileRuleState.Off:
-                return rule.Main?.IsOffByStrictness == true ? "off under the current strictness" : "off, not applied by the build";
+                return rule.Main != null && rule.Main.IsOffByStrictness ? "off under the current strictness" : "off, not applied by the build";
             case FileRuleState.OwnDefault:
                 return "the rule's own default applies; what it does to a push is not known here";
             default:

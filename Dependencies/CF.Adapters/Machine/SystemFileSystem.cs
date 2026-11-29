@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CF.Adapters.Texts;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Machine;
@@ -163,7 +164,13 @@ public sealed class SystemFileSystem : IFileSystem
 
     private static void Collect(string folder, string extension, IReadOnlyList<string> skippedFolderNames, List<string> found)
     {
-        found.AddRange(Directory.EnumerateFiles(folder).Where(file => file.EndsWith(extension, StringComparison.OrdinalIgnoreCase)));
+        // a file system may spell an ending or a folder name in any letter case, so the case is ignored here
+        foreach(var file in Directory.EnumerateFiles(folder))
+        {
+            if(file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                found.Add(file);
+        }
+
         foreach(var child in Directory.EnumerateDirectories(folder))
         {
             var name = Path.GetFileName(child);
@@ -185,10 +192,14 @@ public sealed class SystemFileSystem : IFileSystem
         if(OperatingSystem.IsWindows() || depth > MaxLinkDepth)
             return fullPath;
 
-        var current = Path.GetPathRoot(fullPath) ?? string.Empty;
-        var parts = fullPath.Substring(current.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        var current = Path.GetPathRoot(fullPath);
 
-        for(var i = 0; i < parts.Length; i++)
+        if(current == null)
+            current = string.Empty;
+
+        var parts = TextPieces.NonEmptyPiecesOf(fullPath.AsSpan(current.Length), Path.DirectorySeparatorChar);
+
+        for(var i = 0; i < parts.Count; i++)
         {
             var next = Path.Combine(current, parts[i]);
             var target = FindLinkTarget(next);
@@ -199,7 +210,7 @@ public sealed class SystemFileSystem : IFileSystem
                 continue;
             }
 
-            var rest = string.Join(Path.DirectorySeparatorChar, parts.Skip(i + 1));
+            var rest = string.Join(Path.DirectorySeparatorChar, parts.GetRange(i + 1, parts.Count - i - 1));
 
             return ResolveRealPath(Path.GetFullPath(Path.Combine(target, rest)), depth + 1);
         }
@@ -213,7 +224,15 @@ public sealed class SystemFileSystem : IFileSystem
         {
             FileSystemInfo entry = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
 
-            return entry.LinkTarget == null ? null : entry.ResolveLinkTarget(true)?.FullName;
+            if(entry.LinkTarget == null)
+                return null;
+
+            var target = entry.ResolveLinkTarget(true);
+
+            if(target == null)
+                return null;
+
+            return target.FullName;
         }
         catch(IOException)
         {

@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules;
@@ -46,14 +46,38 @@ internal sealed class CatalogCommand
         var note = artifactType.KnownOnlyFromMeaning ? " (needs the build)" : string.Empty;
 
         _output.WriteLine($"  {artifactType.Name}{note}: {artifactType.Description}");
-        var width = artifactType.Properties.Max(property => property.Name.Length);
+        var width = WidestName(artifactType);
 
         foreach(var property in artifactType.Properties)
         {
-            var comparisons = RuleComparisons.For(property.ValueType).Select(comparison => RuleSentence.ComparisonWords(comparison));
+            var comparisons = ComparisonWordsOf(property);
 
             _output.WriteLine($"    {property.Name.PadRight(width)}  {FormatValueType(property),-13}  {FormatKind(property),-14}  {property.Description} Comparisons: {string.Join(", ", comparisons)}.");
         }
+    }
+
+    private static int WidestName(ArtifactType artifactType)
+    {
+        var widest = 0;
+
+        foreach(var property in artifactType.Properties)
+        {
+            widest = Math.Max(widest, property.Name.Length);
+        }
+
+        return widest;
+    }
+
+    private static List<string> ComparisonWordsOf(PropertyDescriptor property)
+    {
+        var words = new List<string>();
+
+        foreach(var comparison in RuleComparisons.For(property.ValueType))
+        {
+            words.Add(RuleSentence.ComparisonWords(comparison));
+        }
+
+        return words;
     }
 
     private static string FormatValueType(PropertyDescriptor property)

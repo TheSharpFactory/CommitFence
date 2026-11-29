@@ -61,7 +61,9 @@ internal sealed class ReviewReportWriter
     // the head commit of a push or a range is the revision that an upload of the report must be associated with
     private bool NamesRevision()
     {
-        return _arguments.Mode is ReviewMode.Hook or ReviewMode.Push or ReviewMode.Range;
+        var mode = _arguments.Mode;
+
+        return mode == ReviewMode.Hook || mode == ReviewMode.Push || mode == ReviewMode.Range;
     }
 
     private bool WriteFile(ReviewResult result, string outputPath)
@@ -80,7 +82,7 @@ internal sealed class ReviewReportWriter
             File.WriteAllText(fullPath, report.ToString());
             return true;
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException || exception is NotSupportedException)
         {
             _environment.Error.WriteLine($"The report could not be written to {outputPath}: {exception.Message}");
             return false;

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Core.Changes;
@@ -36,10 +35,17 @@ internal sealed class PushChangeResolver
         if(pushedRefs.Refs.Count == 0)
             return ResolveEmptyInput();
 
-        return pushedRefs.Refs.Select(ResolveRef).ToList();
+        var changeSets = new List<ChangeSet>();
+
+        foreach(var pushedRef in pushedRefs.Refs)
+        {
+            changeSets.Add(ResolveRef(pushedRef));
+        }
+
+        return changeSets;
     }
 
-    private IReadOnlyList<ChangeSet> ResolveEmptyInput()
+    private List<ChangeSet> ResolveEmptyInput()
     {
         if(_git.HasUnpublishedLocalCommits(_repository, _remoteName))
             throw new ScopeException($"git gave the hook no ref lines, but a local branch or tag holds commits that remote '{_remoteName}' is not known to have, so what is being pushed is unknown; if the push is real, an earlier command in the hook script may have used up the input");
@@ -56,26 +62,52 @@ internal sealed class PushChangeResolver
         if(pushedRef.IsDeletion)
             return ChangeSet.Nothing(label, "deleted on the remote, so there is nothing to review");
 
-        var tip = _git.ResolveCommit(_repository, pushedRef.LocalObject)
-            ?? throw new ScopeException($"{pushedRef.LocalRef} names {pushedRef.LocalObject}, which is not a commit this repository has");
+        var tip = _git.ResolveCommit(_repository, pushedRef.LocalObject);
+
+        if(tip == null)
+            throw new ScopeException($"{pushedRef.LocalRef} names {pushedRef.LocalObject}, which is not a commit this repository has");
 
         var known = _git.RemoteTrackingTips(_repository, _remoteName);
         var remoteCommit = FindRemoteCommit(pushedRef);
-        var excluded = remoteCommit == null ? known : known.Append(remoteCommit).ToList();
+        var excluded = new List<string>(known);
+
+        if(remoteCommit != null)
+            excluded.Add(remoteCommit);
 
         if(!_git.HasCommitsOutside(_repository, tip, excluded))
             return ChangeSet.Nothing(label, "holds no commit that the remote is not known to have, so there is nothing to review");
 
-        var before = remoteCommit ?? FindBeforeOfNewRef(tip, known) ?? _git.EmptyTree(_repository);
-        var tree = _git.ResolveTree(_repository, tip)
-            ?? throw new ScopeException($"{pushedRef.LocalRef} has no tree");
+        var before = FindBefore(remoteCommit, tip, known);
+        var tree = _git.ResolveTree(_repository, tip);
+
+        if(tree == null)
+            throw new ScopeException($"{pushedRef.LocalRef} has no tree");
 
         var changeSet = _builder.Build(label, before, tree).WithCommit(tip);
 
         if(remoteCommit != null || pushedRef.IsNewOnRemote)
             return changeSet;
 
-        return changeSet.WithNote($"The remote's commit {pushedRef.RemoteObject[..Math.Min(10, pushedRef.RemoteObject.Length)]} is not in this clone, so {label} was reviewed as a new branch: more is reviewed, never less.");
+        var shortRemoteObject = pushedRef.RemoteObject.AsSpan(0, Math.Min(10, pushedRef.RemoteObject.Length)).ToString();
+
+        return changeSet.WithNote($"The remote's commit {shortRemoteObject} is not in this clone, so {label} was reviewed as a new branch: more is reviewed, never less.");
+    }
+
+    /// <summary>
+    /// The tree before a ref: the remote's own commit when it has the ref, else where the ref left the branches the
+    /// remote is known to have, else the empty tree.
+    /// </summary>
+    private string FindBefore(string remoteCommit, string tip, IReadOnlyList<string> known)
+    {
+        if(remoteCommit != null)
+            return remoteCommit;
+
+        var beforeOfNewRef = FindBeforeOfNewRef(tip, known);
+
+        if(beforeOfNewRef != null)
+            return beforeOfNewRef;
+
+        return _git.EmptyTree(_repository);
     }
 
     private string FindRemoteCommit(PushedRef pushedRef)

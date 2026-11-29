@@ -10,33 +10,38 @@ using CF.Core.Services;
 namespace CF.Cli.Commands;
 
 /// <summary>Prints the same local push review history as Dashboard.</summary>
-internal sealed class StatsCommand(IStatsService stats, CommandEnvironment environment)
+internal sealed class StatsCommand
 {
+    private readonly IStatsService _stats;
+    private readonly CommandEnvironment _environment;
+
+    public StatsCommand(IStatsService stats, CommandEnvironment environment)
+    {
+        _stats = stats;
+        _environment = environment;
+    }
+
     public ExitCode Run(string[] args)
     {
-        var showAll = args is [_, "--all"];
+        var showAll = args.Length == 2 && string.CompareOrdinal(args[1], "--all") == 0;
 
         if(args.Length != 1 && !showAll)
         {
-            environment.Error.WriteLine(UsageText.Text);
+            _environment.Error.WriteLine(UsageText.Text);
             return ExitCode.BadSettingsOrUsage;
         }
 
-        var report = stats.Read(environment.CurrentFolder);
+        var report = _stats.Read(_environment.CurrentFolder);
 
         if(report == null)
         {
-            environment.Error.WriteLine("The current folder is not inside a git repository.");
+            _environment.Error.WriteLine("The current folder is not inside a git repository.");
             return ExitCode.BadSettingsOrUsage;
         }
 
-        var output = environment.Output;
+        var output = _environment.Output;
 
-        if(report.ReadErrorNotice is { } readError)
-            output.WriteLine(readError);
-
-        if(report.UnreadableNotice is { } notice)
-            output.WriteLine(notice);
+        WriteNotices(output, report);
 
         if(!report.Oldest.HasValue)
         {
@@ -51,51 +56,105 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
 
         WriteReviews(output, report);
         WriteRules(output, report, showAll);
+        WriteTimeBands(output, report);
+
+        return ExitCode.Passed;
+    }
+
+    private static void WriteNotices(TextWriter output, StatsReport report)
+    {
+        var readError = report.ReadErrorNotice;
+
+        if(readError != null)
+            output.WriteLine(readError);
+
+        var notice = report.UnreadableNotice;
+
+        if(notice != null)
+            output.WriteLine(notice);
+    }
+
+    private static void WriteTimeBands(TextWriter output, StatsReport report)
+    {
         output.WriteLine("Time per review");
+
         foreach(var band in report.Timing.Bands)
         {
             output.WriteLine($"  {band.Label}: {band.Count}{(band.Note.Length == 0 ? string.Empty : " - " + band.Note)}");
         }
-
-        return ExitCode.Passed;
     }
 
     private static void WriteReviews(TextWriter output, StatsReport report)
     {
         output.WriteLine(report.Period);
         output.WriteLine($"{report.Totals.ReviewsText} in 30 days");
+
         if(report.Sources.Count > 0)
-            output.WriteLine(string.Join(" ", report.Sources.Select(DescribeSource)));
+            output.WriteLine(string.Join(" ", DescribeSources(report.Sources)));
 
         if(report.Totals.Total > 0)
             output.WriteLine(report.Totals.CountsText());
 
-        var times = new List<string>();
-
-        if(report.Timing.TypicalMilliseconds is { } typical)
-            times.Add(StatsTiming.Seconds(typical) + " typical");
-
-        if(report.Timing.Slowest is { } slowest)
-            times.Add(StatsTiming.Seconds(slowest.Milliseconds) + " slowest");
+        var times = DescribeTimes(report.Timing);
 
         if(times.Count > 0)
             output.WriteLine(string.Join(", ", times));
 
-        foreach(var day in report.Days.Where(day => day.Total > 0))
+        foreach(var day in report.Days)
         {
-            output.WriteLine($"  {day.Label(day.Date == report.Days[^1].Date)}: {day.ReviewsText}, {day.CountsText()}");
+            if(day.Total > 0)
+                output.WriteLine(DescribeDay(report, day));
         }
+    }
+
+    private static List<string> DescribeSources(IReadOnlyList<StatsSourceCount> sources)
+    {
+        var descriptions = new List<string>();
+
+        foreach(var source in sources)
+        {
+            descriptions.Add(DescribeSource(source));
+        }
+
+        return descriptions;
+    }
+
+    private static List<string> DescribeTimes(StatsTiming timing)
+    {
+        var times = new List<string>();
+        var typical = timing.TypicalMilliseconds;
+
+        if(typical.HasValue)
+            times.Add(StatsTiming.Seconds(typical.Value) + " typical");
+
+        var slowest = timing.Slowest;
+
+        if(slowest != null)
+            times.Add(StatsTiming.Seconds(slowest.Milliseconds) + " slowest");
+
+        return times;
+    }
+
+    private static string DescribeDay(StatsReport report, StatsDay day)
+    {
+        var isToday = day.Date == report.Days[report.Days.Count - 1].Date;
+
+        return $"  {day.Label(isToday)}: {day.ReviewsText}, {day.CountsText()}";
     }
 
     private static string DescribeSource(StatsSourceCount count)
     {
-        return count.Source switch
+        switch(count.Source)
         {
-            ReviewSource.Hook => $"From the hook: {count.Total} {(count.Total == 1 ? "review" : "reviews")}, {count.Blocked} blocked.",
-            ReviewSource.CommandLine => $"From the command line: {count.Total}.",
-            ReviewSource.App => $"From Review: {count.Total}.",
-            _ => throw new ArgumentOutOfRangeException(nameof(count))
-        };
+            case ReviewSource.Hook:
+                return $"From the hook: {count.Total} {(count.Total == 1 ? "review" : "reviews")}, {count.Blocked} blocked.";
+            case ReviewSource.CommandLine:
+                return $"From the command line: {count.Total}.";
+            case ReviewSource.App:
+                return $"From Review: {count.Total}.";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(count));
+        }
     }
 
     private static void WriteRules(TextWriter output, StatsReport report, bool showAll)
@@ -103,6 +162,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
         output.WriteLine("Most broken");
         output.WriteLine(report.MostBroken.Count == 0 ? "No findings in 30 days." :
             $"{report.MostBroken.Count} {(report.MostBroken.Count == 1 ? "rule had" : "rules had")} findings");
+
         foreach(var row in report.MostBroken)
         {
             output.WriteLine($"  {Describe(row.Id, row.Rule)}: {row.Count}");
@@ -110,6 +170,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
 
         output.WriteLine("Rules that never fired");
         output.WriteLine(report.NeverFiredSentence);
+
         var shown = showAll ? report.NeverFired.Count : 3;
 
         foreach(var rule in report.NeverFired.Take(shown))
@@ -123,13 +184,27 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
 
     private static string Describe(string id, StatsRule rule)
     {
-        var title = rule?.Title is { Length: > 0 } name ? id + " " + name : id;
+        var title = TitleOf(id, rule);
 
-        return rule?.Effect switch
+        if(rule == null || !rule.Effect.HasValue)
+            return title;
+
+        switch(rule.Effect.Value)
         {
-            Severity.Block => title + " (Blocks)",
-            Severity.Warn => title + " (Warns)",
-            _ => title
-        };
+            case Severity.Block:
+                return title + " (Blocks)";
+            case Severity.Warn:
+                return title + " (Warns)";
+            default:
+                return title;
+        }
+    }
+
+    private static string TitleOf(string id, StatsRule rule)
+    {
+        if(rule == null || rule.Title == null || rule.Title.Length == 0)
+            return id;
+
+        return id + " " + rule.Title;
     }
 }

@@ -9,7 +9,7 @@ namespace CF.Core.Changes;
 /// Reads the unified diff git writes (with no context lines and with rename detection) into the files it changes and
 /// the lines of each that changed.
 /// </summary>
-public static class UnifiedDiffParser
+public static partial class UnifiedDiffParser
 {
     private static string FilePrefix { get; } = "diff --git ";
     private static string HunkPrefix { get; } = "@@ ";
@@ -23,19 +23,29 @@ public static class UnifiedDiffParser
     private static string BinaryPrefix { get; } = "Binary files ";
     private static char Backslash { get; } = '\\';
 
-    private static readonly Regex _hunkPattern = new Regex(@"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", RegexOptions.CultureInvariant)]
+    private static partial Regex HunkPattern();
 
     /// <summary>
     /// Reads the diff. The function gives the identifier of the language that owns a path, or nothing.
     /// </summary>
+    /// <param name="diff">The text git wrote for the diff, with its lines ended by a line feed or by a carriage return and a line feed.</param>
+    /// <param name="languageOf">Gives the identifier of the language that owns a path, or nothing when no language does.</param>
+    /// <returns>One entry for each file the diff names, in the order the diff names them, with the lines that changed in it.</returns>
     public static IReadOnlyList<ChangedFile> Parse(string diff, Func<string, string> languageOf)
     {
         var files = new List<ChangedFile>();
-        DiffFileBuilder current = null;
+        var current = (DiffFileBuilder)null;
+        var remaining = diff.AsSpan();
 
-        foreach(var rawLine in diff.Split('\n'))
+        // The empty piece after the last line feed is not a line, so the loop ends when nothing is left.
+        while(remaining.Length > 0)
         {
+            var end = remaining.IndexOf('\n');
+            var rawLine = end < 0 ? remaining : remaining.Slice(0, end);
             var line = rawLine.TrimEnd('\r');
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
 
             if(line.StartsWith(FilePrefix, StringComparison.Ordinal))
             {
@@ -49,10 +59,11 @@ public static class UnifiedDiffParser
         }
 
         AddFinished(files, current, languageOf);
+
         return files;
     }
 
-    private static void ReadLine(DiffFileBuilder current, string line)
+    private static void ReadLine(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
         if(current.InHunk)
         {
@@ -70,7 +81,7 @@ public static class UnifiedDiffParser
         }
         else if(line.StartsWith(RenameFromPrefix, StringComparison.Ordinal))
         {
-            current.RenamedFrom = UnquotePath(line.Substring(RenameFromPrefix.Length));
+            current.RenamedFrom = UnquotePath(line.Slice(RenameFromPrefix.Length));
         }
         else if(line.StartsWith(RenameToPrefix, StringComparison.Ordinal))
         {
@@ -94,7 +105,7 @@ public static class UnifiedDiffParser
         }
     }
 
-    private static void CountHunkLine(DiffFileBuilder current, string line)
+    private static void CountHunkLine(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
         if(line.StartsWith('\\'))
             return;
@@ -106,46 +117,51 @@ public static class UnifiedDiffParser
             current.NewLinesLeft--;
     }
 
-    private static void ReadRename(DiffFileBuilder current, string line)
+    private static void ReadRename(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
         current.Status = ChangeStatus.Renamed;
-        current.Path = UnquotePath(line.Substring(RenameToPrefix.Length));
+        current.Path = UnquotePath(line.Slice(RenameToPrefix.Length));
     }
 
-    private static void ReadOldFile(DiffFileBuilder current, string line)
+    private static void ReadOldFile(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
-        var text = ReadPathText(line.Substring(OldFilePrefix.Length));
+        var text = ReadPathText(line.Slice(OldFilePrefix.Length));
 
-        if(text != NoFile)
+        if(!text.SequenceEqual(NoFile))
             current.OldPath = StripPrefix(UnquotePath(text));
     }
 
-    private static void ReadNewFile(DiffFileBuilder current, string line)
+    private static void ReadNewFile(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
-        var text = ReadPathText(line.Substring(NewFilePrefix.Length));
+        var text = ReadPathText(line.Slice(NewFilePrefix.Length));
 
-        if(text == NoFile)
+        if(text.SequenceEqual(NoFile))
         {
             current.Status = ChangeStatus.Deleted;
-            current.Path = current.OldPath ?? current.Path;
+
+            if(current.OldPath != null)
+                current.Path = current.OldPath;
+
             return;
         }
 
         current.Path = StripPrefix(UnquotePath(text));
     }
 
-    private static void ReadHunk(DiffFileBuilder current, string line)
+    private static void ReadHunk(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
-        var match = _hunkPattern.Match(line);
+        var match = HunkPattern().Match(line.ToString());
 
         if(!match.Success)
             return;
 
         current.OldLinesLeft = match.Groups[2].Success ? int.Parse(match.Groups[2].Value) : 1;
+
         var newStart = int.Parse(match.Groups[3].Value);
         var newCount = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 1;
 
         current.NewLinesLeft = newCount;
+
         if(newCount == 0)
         {
             current.ChangedLines.Add(LineRange.ForRemovalAfter(newStart));
@@ -176,15 +192,20 @@ public static class UnifiedDiffParser
         });
     }
 
-    private static string ReadPathOfHeader(string line)
+    private static string ReadPathOfHeader(ReadOnlySpan<char> line)
     {
-        var text = line.Substring(FilePrefix.Length);
+        var text = line.Slice(FilePrefix.Length);
         var separator = text.LastIndexOf(" b/", StringComparison.Ordinal);
 
         if(text.StartsWith('"') || separator < 0)
-            return text;
+            return text.ToString();
 
-        return ReadPathNamedTwice(text) ?? text.Substring(separator + 1).Substring(2);
+        var namedTwice = ReadPathNamedTwice(text);
+
+        if(namedTwice != null)
+            return namedTwice;
+
+        return text.Slice(separator + 3).ToString();
     }
 
     /// <summary>
@@ -201,37 +222,47 @@ public static class UnifiedDiffParser
     /// such a header. Two equal names of n characters take 2n + 5 characters ("a/", "b/" and the space), which is
     /// always odd, so a text of even length cannot be such a header and gives nothing.
     /// </remarks>
-    private static string ReadPathNamedTwice(string text)
+    private static string ReadPathNamedTwice(ReadOnlySpan<char> text)
     {
         var half = text.Length / 2;
 
         if(text.Length % 2 == 0 || text[half] != ' ' || !text.StartsWith("a/", StringComparison.Ordinal))
             return null;
 
-        var first = text.Substring(2, half - 2);
+        var first = text.Slice(2, half - 2);
+        var second = text.Slice(half + 1);
 
-        return text.Substring(half + 1) == "b/" + first ? first : null;
+        if(second.StartsWith("b/", StringComparison.Ordinal) && second.Slice(2).SequenceEqual(first))
+            return first.ToString();
+
+        return null;
     }
 
-    private static string ReadPathText(string text)
+    private static ReadOnlySpan<char> ReadPathText(ReadOnlySpan<char> text)
     {
         var tab = text.IndexOf('\t');
 
-        return tab < 0 ? text : text.Substring(0, tab);
+        if(tab < 0)
+            return text;
+
+        return text.Slice(0, tab);
     }
 
     private static string StripPrefix(string path)
     {
-        return path.Length > 2 && path[1] == '/' ? path.Substring(2) : path;
+        if(path.Length > 2 && path[1] == '/')
+            return path.AsSpan(2).ToString();
+
+        return path;
     }
 
-    private static string UnquotePath(string text)
+    private static string UnquotePath(ReadOnlySpan<char> text)
     {
         if(text.Length < 2 || !text.StartsWith('"') || !text.EndsWith('"'))
-            return text;
+            return text.ToString();
 
         var bytes = new List<byte>();
-        var inner = text.Substring(1, text.Length - 2);
+        var inner = text.Slice(1, text.Length - 2);
         var index = 0;
 
         while(index < inner.Length)
@@ -240,14 +271,14 @@ public static class UnifiedDiffParser
         return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
-    private static int AppendUnquoted(List<byte> bytes, string inner, int index)
+    private static int AppendUnquoted(List<byte> bytes, ReadOnlySpan<char> inner, int index)
     {
         if(inner[index] != Backslash || index + 1 >= inner.Length)
         {
-            var runEnd = inner.IndexOf(Backslash, index + 1);
-            var length = (runEnd < 0 ? inner.Length : runEnd) - index;
+            var length = LengthOfPlainRun(inner, index);
 
-            bytes.AddRange(Encoding.UTF8.GetBytes(inner.Substring(index, length)));
+            bytes.AddRange(Encoding.UTF8.GetBytes(inner.Slice(index, length).ToString()));
+
             return index + length;
         }
 
@@ -255,24 +286,35 @@ public static class UnifiedDiffParser
 
         if(char.IsAsciiDigit(escaped) && index + 3 < inner.Length)
         {
-            bytes.Add(Convert.ToByte(inner.Substring(index + 1, 3), 8));
+            bytes.Add(Convert.ToByte(inner.Slice(index + 1, 3).ToString(), 8));
+
             return index + 4;
         }
 
         bytes.Add(UnescapeCharacter(escaped));
+
         return index + 2;
+    }
+
+    private static int LengthOfPlainRun(ReadOnlySpan<char> inner, int index)
+    {
+        var rest = inner.Slice(index + 1);
+        var backslash = rest.IndexOf(Backslash);
+
+        if(backslash < 0)
+            return inner.Length - index;
+
+        return backslash + 1;
     }
 
     private static byte UnescapeCharacter(char escaped)
     {
-        switch(escaped)
-        {
-            case 't':
-                return (byte)'\t';
-            case 'n':
-                return (byte)'\n';
-            default:
-                return (byte)escaped;
-        }
+        if(escaped == 't')
+            return (byte)'\t';
+
+        if(escaped == 'n')
+            return (byte)'\n';
+
+        return (byte)escaped;
     }
 }

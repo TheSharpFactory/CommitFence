@@ -56,19 +56,16 @@ internal sealed class UpdateChecker
     /// </summary>
     public static string GetPackageName(string runtimeIdentifier, PackageKind kind)
     {
-        switch(runtimeIdentifier)
-        {
-            case "win-x64":
-            case "win-arm64":
-                return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.zip";
-            case "osx-x64":
-            case "osx-arm64":
-                return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.tar.gz";
-            case "linux-x64":
-                return kind == PackageKind.App ? "CommitFence-linux-x64.tar.gz" : "commitfence-cli-linux-x64.tar.gz";
-            default:
-                return null;
-        }
+        if(runtimeIdentifier == "win-x64" || runtimeIdentifier == "win-arm64")
+            return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.zip";
+
+        if(runtimeIdentifier == "osx-x64" || runtimeIdentifier == "osx-arm64")
+            return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.tar.gz";
+
+        if(runtimeIdentifier == "linux-x64")
+            return kind == PackageKind.App ? "CommitFence-linux-x64.tar.gz" : "commitfence-cli-linux-x64.tar.gz";
+
+        return null;
     }
 
     /// <summary>
@@ -83,7 +80,7 @@ internal sealed class UpdateChecker
         var trimmed = text.Trim();
 
         if(trimmed.StartsWith('v') || trimmed.StartsWith('V'))
-            trimmed = trimmed.Substring(1);
+            trimmed = trimmed.AsSpan(1).ToString();
 
         if(!Version.TryParse(trimmed, out var parsed))
             return false;

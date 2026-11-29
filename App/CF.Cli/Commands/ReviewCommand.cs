@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Cli.Console;
 using CF.Core.Review;
 using CF.Core.Services;
@@ -39,15 +38,27 @@ internal sealed class ReviewCommand
 
     public ExitCode Run()
     {
-        var result = _reviewService.ReviewFiles(_settingsPath, _files.Select(ToFileToReview).ToList(), _quick);
+        var result = _reviewService.ReviewFiles(_settingsPath, FilesToReview(), _quick);
 
         return _reportWriter.Write(result);
+    }
+
+    private List<FileToReview> FilesToReview()
+    {
+        var files = new List<FileToReview>();
+
+        foreach(var path in _files)
+        {
+            files.Add(ToFileToReview(path));
+        }
+
+        return files;
     }
 
     private FileToReview ToFileToReview(string path)
     {
         var fullPath = Path.GetFullPath(path, _currentFolder);
-        var repositoryFolder = Path.GetDirectoryName(_settingsPath) ?? _currentFolder;
+        var repositoryFolder = RepositoryFolderOf(_settingsPath, _currentFolder);
         var reportedPath = Path.GetRelativePath(repositoryFolder, fullPath).Replace('\\', '/');
 
         return new FileToReview(reportedPath, fullPath);

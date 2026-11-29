@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
@@ -10,21 +9,32 @@ using CF.Core.Services;
 namespace CF.Cli.Commands;
 
 /// <summary>Shows the settings or saves a named strictness preset.</summary>
-internal sealed class SettingsCommand(ISettingsService settings, CommandEnvironment environment)
+internal sealed class SettingsCommand
 {
+    private readonly ISettingsService _settings;
+    private readonly CommandEnvironment _environment;
+
+    public SettingsCommand(ISettingsService settings, CommandEnvironment environment)
+    {
+        _settings = settings;
+        _environment = environment;
+    }
+
     public ExitCode Run(string[] args)
     {
-        var folder = environment.CurrentFolder;
+        var folder = _environment.CurrentFolder;
 
         try
         {
-            if(args is [_, "show"])
+            if(args.Length == 2 && args[1] == "show")
             {
-                Show(settings.Show(folder));
+                Show(_settings.Show(folder));
             }
-            else if(args is [_, "set", "strictness", var word] && Strictness.ReadPreset(word) is { } preset)
+            else if(NamesStrictness(args) && Strictness.ReadPreset(args[3]).HasValue)
             {
-                environment.Output.WriteLine($"Strictness set to {settings.SetStrictness(folder, preset).Preset}.");
+                var preset = Strictness.ReadPreset(args[3]).Value;
+
+                _environment.Output.WriteLine($"Strictness set to {_settings.SetStrictness(folder, preset).Preset}.");
             }
             else
             {
@@ -43,34 +53,70 @@ internal sealed class SettingsCommand(ISettingsService settings, CommandEnvironm
         return ExitCode.Passed;
     }
 
+    private static bool NamesStrictness(string[] args)
+    {
+        return args.Length == 4 && args[1] == "set" && args[2] == "strictness";
+    }
+
     private void Show(StrictnessReport report)
     {
-        var headings = report.Columns.Select(preset => preset == report.Current.Preset ? $"{preset} (in force)" : preset.ToString()).Prepend("The file says").ToList();
-        var widths = headings.Select(heading => Math.Max(heading.Length, "silent, none".Length)).ToList();
+        var headings = new List<string> { "The file says" };
 
-        environment.Output.WriteLine($"Strictness: {report.Current.Preset}");
+        foreach(var preset in report.Columns)
+        {
+            headings.Add(preset == report.Current.Preset ? $"{preset} (in force)" : preset.ToString());
+        }
+
+        var widths = new List<int>();
+
+        foreach(var heading in headings)
+        {
+            widths.Add(Math.Max(heading.Length, "silent, none".Length));
+        }
+
+        _environment.Output.WriteLine($"Strictness: {report.Current.Preset}");
         WriteRow(headings, widths);
         foreach(var row in report.Rows)
         {
-            WriteRow(row.Effects.Select(EffectWord).Prepend(row.Word), widths);
+            var cells = new List<string> { row.Word };
+
+            foreach(var effect in row.Effects)
+            {
+                cells.Add(EffectWord(effect));
+            }
+
+            WriteRow(cells, widths);
         }
 
-        environment.Output.WriteLine(report.CountSentence);
+        _environment.Output.WriteLine(report.CountSentence);
     }
 
-    private void WriteRow(IEnumerable<string> cells, List<int> widths)
+    private void WriteRow(List<string> cells, List<int> widths)
     {
-        environment.Output.WriteLine(string.Join("  ", cells.Select((cell, index) => cell.PadRight(widths[index]))).TrimEnd());
+        var padded = new List<string>();
+
+        for(var i = 0; i < cells.Count; i++)
+        {
+            padded.Add(cells[i].PadRight(widths[i]));
+        }
+
+        _environment.Output.WriteLine(string.Join("  ", padded).TrimEnd());
     }
 
     private static string EffectWord(Severity? severity)
     {
-        return severity switch { Severity.Block => "Blocks", Severity.Warn => "Warns", _ => "Off" };
+        if(severity == Severity.Block)
+            return "Blocks";
+
+        if(severity == Severity.Warn)
+            return "Warns";
+
+        return "Off";
     }
 
     private ExitCode Fail(string message)
     {
-        environment.Error.WriteLine(message);
+        _environment.Error.WriteLine(message);
         return ExitCode.BadSettingsOrUsage;
     }
 }

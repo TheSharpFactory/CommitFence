@@ -15,6 +15,9 @@ public static class UpdateSchedule
     /// <summary>
     /// A check is due once a day: never checked, checked a day ago or more, or the clock went back since.
     /// </summary>
+    /// <param name="lastCheckUtc">When the last check was made, or nothing when there was none.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>True when a check is due.</returns>
     public static bool IsCheckDue(DateTime? lastCheckUtc, DateTime nowUtc)
     {
         if(!lastCheckUtc.HasValue)

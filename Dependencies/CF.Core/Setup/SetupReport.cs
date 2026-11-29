@@ -10,6 +10,8 @@ public sealed class SetupReport
     /// <summary>
     /// Creates the report.
     /// </summary>
+    /// <param name="lines">The lines to show, in order.</param>
+    /// <param name="failed">True when a step could not be done.</param>
     public SetupReport(IReadOnlyList<string> lines, bool failed)
     {
         Lines = lines;

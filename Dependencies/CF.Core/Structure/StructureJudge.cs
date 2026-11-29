@@ -19,6 +19,7 @@ public sealed class StructureJudge
     /// <summary>
     /// Creates a judge for these rules.
     /// </summary>
+    /// <param name="rules">The modules and the layer directions to judge against.</param>
     public StructureJudge(StructureRules rules)
     {
         _rules = rules;
@@ -27,6 +28,8 @@ public sealed class StructureJudge
     /// <summary>
     /// The violations in the answers, one for each identity, found at the first place of the use.
     /// </summary>
+    /// <param name="answers">What the compiler resolved for the tree.</param>
+    /// <returns>The violations, one for each identity.</returns>
     public IReadOnlyList<StructureViolation> Judge(MeaningAnswers answers)
     {
         var found = new Dictionary<string, StructureViolation>(StringComparer.Ordinal);
@@ -50,9 +53,23 @@ public sealed class StructureJudge
     /// One for each identity of a violation. Judged as if it were not there, such a use would be a pass that was not
     /// earned.
     /// </remarks>
+    /// <param name="answers">What the compiler resolved for the tree.</param>
+    /// <returns>The uses that cannot be judged, one for each identity of a violation.</returns>
     public IReadOnlyList<MeaningUse> FindUnplaced(MeaningAnswers answers)
     {
-        return answers.Uses.Where(use => IsUnplaced(answers, use)).DistinctBy(use => (use.File, use.Member, use.UsedType, use.UsedAssembly)).ToList();
+        var unplaced = new List<MeaningUse>();
+        var seen = new HashSet<UnplacedUseKey>();
+
+        foreach(var use in answers.Uses)
+        {
+            if(!IsUnplaced(answers, use))
+                continue;
+
+            if(seen.Add(new UnplacedUseKey(use.File, use.Member, use.UsedType, use.UsedAssembly)))
+                unplaced.Add(use);
+        }
+
+        return unplaced;
     }
 
     private static void Keep(Dictionary<string, StructureViolation> found, StructureViolation violation)

@@ -21,6 +21,8 @@ public sealed class StagedScopeFinder
     /// <summary>
     /// Creates the finder.
     /// </summary>
+    /// <param name="git">Answers the questions about the repository.</param>
+    /// <param name="status">Tells which files are staged and which have changes that are not staged.</param>
     public StagedScopeFinder(IGit git, IWorkingStatus status)
     {
         _git = git;
@@ -44,7 +46,11 @@ public sealed class StagedScopeFinder
             var status = _status.Read(repository);
             var head = _git.ResolveCommit(repository, "HEAD");
             var indexTree = _git.WriteStagedTree(repository);
-            var baseTree = _git.ResolveTree(repository, "HEAD") ?? _git.EmptyTree(repository);
+            var baseTree = _git.ResolveTree(repository, "HEAD");
+
+            if(baseTree == null)
+                baseTree = _git.EmptyTree(repository);
+
             var sizes = SizesOf(repository, indexTree, status.Staged);
             var unstaged = UnstagedOf(repository, baseTree, status);
 
@@ -53,7 +59,7 @@ public sealed class StagedScopeFinder
                 Staged = status.Staged,
                 UnstagedCount = status.Unstaged.Count,
                 StagedFileHasUnstagedChanges = status.StagedFileHasUnstagedChanges,
-                HeadCommit = head == null ? string.Empty : head[..ShortCommit],
+                HeadCommit = head == null ? string.Empty : head.AsSpan(0, ShortCommit).ToString(),
                 IndexTree = indexTree,
                 BaseTree = baseTree,
                 Sizes = sizes,
@@ -92,12 +98,25 @@ public sealed class StagedScopeFinder
     /// </summary>
     private List<UnstagedFile> UnstagedOf(RepositoryLocation repository, string baseTree, WorkingStatus status)
     {
-        return status.Unstaged.Take(MostUnstagedListed).Select(path => new UnstagedFile(path, _git.ReadFile(repository, baseTree, path) == null)).ToList();
+        var unstaged = new List<UnstagedFile>();
+
+        foreach(var path in status.Unstaged.Take(MostUnstagedListed))
+        {
+            unstaged.Add(new UnstagedFile(path, _git.ReadFile(repository, baseTree, path) == null));
+        }
+
+        return unstaged;
     }
 
     private static int CountLines(string text)
     {
-        var lines = text.Count(character => character == '\n');
+        var lines = 0;
+
+        foreach(var character in text)
+        {
+            if(character == '\n')
+                lines++;
+        }
 
         return text.Length > 0 && !text.EndsWith('\n') ? lines + 1 : lines;
     }

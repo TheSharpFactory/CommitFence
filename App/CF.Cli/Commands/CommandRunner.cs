@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using CF.Composition;
@@ -47,7 +48,7 @@ internal sealed class CommandRunner
     private readonly string _currentFolder;
     private readonly TextWriter _output;
     private readonly TextWriter _error;
-    private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
+    private readonly FrozenDictionary<string, Func<string[], ExitCode>> _commands;
 
     /// <summary>
     /// Creates the runner of the commands.
@@ -89,31 +90,40 @@ internal sealed class CommandRunner
         return Fail(UsageText.Text);
     }
 
-    private Dictionary<string, Func<string[], ExitCode>> CreateCommands()
+    private FrozenDictionary<string, Func<string[], ExitCode>> CreateCommands()
     {
-        return new Dictionary<string, Func<string[], ExitCode>>(StringComparer.Ordinal)
-        {
-            ["--help"] = Alone(ShowUsage),
-            ["-h"] = Alone(ShowUsage),
-            ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
-            ["init"] = args => new InitCommand(_setupService, _environment).Run(args),
-            [DoctorCommandName] = Alone(RunDoctor),
-            ["stats"] = args => new StatsCommand(_stats, _environment).Run(args),
-            ["install"] = RunInstall,
-            [UpdateCommandName] = RunUpdate,
-            ["catalog"] = RunCatalog,
-            ["rules"] = args => new RulesRunner(_ruleService, _environment, DefaultSettingsPath).Run(args),
-            ["settings"] = args => new SettingsCommand(_settings, SettingsEnvironment()).Run(args),
-            ["structure"] = args => new StructureCommand(_structure, _clock, SettingsEnvironment()).Run(args),
-            ["exemptions"] = args => new ExemptionsCommand(_exemptions, _environment).Run(args),
-            ["fix"] = args => new FixCommand(_reviewService, _fixes, _environment).Run(args),
-            [ReviewCommandName] = RunReview
-        };
+        var commands = new Dictionary<string, Func<string[], ExitCode>>(StringComparer.Ordinal);
+
+        commands["--help"] = RunHelp;
+        commands["-h"] = RunHelp;
+        commands["--version"] = RunVersion;
+        commands["init"] = RunInit;
+        commands[DoctorCommandName] = RunDoctor;
+        commands["stats"] = RunStats;
+        commands["install"] = RunInstall;
+        commands[UpdateCommandName] = RunUpdate;
+        commands["catalog"] = RunCatalog;
+        commands["rules"] = RunRules;
+        commands["settings"] = RunSettings;
+        commands["structure"] = RunStructure;
+        commands["exemptions"] = RunExemptions;
+        commands["fix"] = RunFix;
+        commands[ReviewCommandName] = RunReview;
+
+        return commands.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     private string DefaultSettingsPath()
     {
-        return _folders?.Open(_currentFolder).SettingsPath ?? SettingsFileName.PathIn(_currentFolder);
+        if(_folders == null)
+            return SettingsFileName.PathIn(_currentFolder);
+
+        var path = _folders.Open(_currentFolder).SettingsPath;
+
+        if(path == null)
+            return SettingsFileName.PathIn(_currentFolder);
+
+        return path;
     }
 
     private CommandEnvironment SettingsEnvironment()
@@ -121,18 +131,58 @@ internal sealed class CommandRunner
         return _environment with { CurrentFolder = Path.GetDirectoryName(DefaultSettingsPath()) };
     }
 
-    /// <summary>
-    /// A command that takes no arguments: given any, it is wrong use.
-    /// </summary>
-    private Func<string[], ExitCode> Alone(Func<ExitCode> command)
-    {
-        return args => args.Length == 1 ? command() : Fail(UsageText.Text);
-    }
+    // --help, -h, --version and doctor take no arguments: given any, it is wrong use
 
-    private ExitCode ShowUsage()
+    private ExitCode RunHelp(string[] args)
     {
+        if(args.Length != 1)
+            return Fail(UsageText.Text);
+
         _output.WriteLine(UsageText.Text);
         return ExitCode.Passed;
+    }
+
+    private ExitCode RunVersion(string[] args)
+    {
+        if(args.Length != 1)
+            return Fail(UsageText.Text);
+
+        return new VersionCommand(_productInfo, _output).Run();
+    }
+
+    private ExitCode RunInit(string[] args)
+    {
+        return new InitCommand(_setupService, _environment).Run(args);
+    }
+
+    private ExitCode RunStats(string[] args)
+    {
+        return new StatsCommand(_stats, _environment).Run(args);
+    }
+
+    private ExitCode RunRules(string[] args)
+    {
+        return new RulesRunner(_ruleService, _environment, DefaultSettingsPath).Run(args);
+    }
+
+    private ExitCode RunSettings(string[] args)
+    {
+        return new SettingsCommand(_settings, SettingsEnvironment()).Run(args);
+    }
+
+    private ExitCode RunStructure(string[] args)
+    {
+        return new StructureCommand(_structure, _clock, SettingsEnvironment()).Run(args);
+    }
+
+    private ExitCode RunExemptions(string[] args)
+    {
+        return new ExemptionsCommand(_exemptions, _environment).Run(args);
+    }
+
+    private ExitCode RunFix(string[] args)
+    {
+        return new FixCommand(_reviewService, _fixes, _environment).Run(args);
     }
 
     private ExitCode RunReview(string[] args)
@@ -143,7 +193,7 @@ internal sealed class CommandRunner
         if(arguments == null)
             return Fail(parsed.Error + Environment.NewLine + UsageText.Text);
 
-        var settingsPath = Path.GetFullPath(arguments.SettingsPath ?? SettingsFileName.Default, _currentFolder);
+        var settingsPath = Path.GetFullPath(arguments.SettingsPath == null ? SettingsFileName.Default : arguments.SettingsPath, _currentFolder);
 
         try
         {
@@ -206,8 +256,11 @@ internal sealed class CommandRunner
         return new UpdateCommand(_updater, _output, _error, checkOnly).Run();
     }
 
-    private ExitCode RunDoctor()
+    private ExitCode RunDoctor(string[] args)
     {
+        if(args.Length != 1)
+            return Fail(UsageText.Text);
+
         return new DoctorCommand(_doctor, _output).Run(_currentFolder);
     }
 

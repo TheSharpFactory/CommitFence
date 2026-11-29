@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 using static CF.Core.Setup.DoctorTextPart;
 
@@ -15,6 +14,8 @@ internal static partial class LefthookAdvice
 
     private static string JobName { get; } = "- name: commitfence";
 
+    private static string HookName { get; } = "pre-push:";
+
     public static string Entry(HookKind kind)
     {
         var hook = kind == HookKind.PrePush ? "pre-push" : "pre-commit";
@@ -25,7 +26,7 @@ internal static partial class LefthookAdvice
 
     public static DoctorFix Fix(string hookPath, string repositoryFolder, string configPath, int? jobIndent = null)
     {
-        var entry = jobIndent is int indent ? JobEntry(indent) : Entry(HookKind.PrePush);
+        var entry = jobIndent.HasValue ? JobEntry(jobIndent.Value) : Entry(HookKind.PrePush);
         var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.CopyText, "Copy the lefthook entry", entry) };
 
         actions.Add(configPath == null
@@ -68,15 +69,13 @@ internal static partial class LefthookAdvice
     // configuration and never runs a repository hook. Leave more elaborate configurations to lefthook to interpret.
     public static LefthookInspection Inspect(string config)
     {
-        const string hookName = "pre-push:";
-        var lines = DoctorExcerpt.ReadLines(config).Select(line => line.TrimEnd())
-            .Where(line => line.Length > 0 && !line.TrimStart().StartsWith('#')).ToList();
-        var hookIndex = lines.IndexOf(hookName);
+        var lines = ReadSignificantLines(config);
+        var hookIndex = lines.IndexOf(HookName);
 
-        if(hookIndex < 0 || hookIndex != lines.LastIndexOf(hookName))
+        if(hookIndex < 0 || hookIndex != lines.LastIndexOf(HookName))
             return new LefthookInspection(false, null);
 
-        var hook = lines.Skip(hookIndex + 1).TakeWhile(line => line.StartsWith(' ')).ToList();
+        var hook = LinesIndentedUnder(lines, hookIndex);
 
         var jobs = InspectJobs(hook);
 
@@ -86,19 +85,133 @@ internal static partial class LefthookAdvice
         return new LefthookInspection(HasCommand(hook), null);
     }
 
+    /// <summary>
+    /// The lines of the configuration that say something: no blank line and no comment, each without its trailing
+    /// blanks.
+    /// </summary>
+    private static List<string> ReadSignificantLines(string config)
+    {
+        var lines = new List<string>();
+
+        foreach(var fileLine in DoctorExcerpt.ReadLines(config))
+        {
+            var line = fileLine.TrimEnd();
+
+            if(line.Length == 0 || line.TrimStart().StartsWith('#'))
+                continue;
+
+            lines.Add(line);
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The lines after the one at the index that start with a blank, up to the first that does not.
+    /// </summary>
+    private static List<string> LinesIndentedUnder(List<string> lines, int index)
+    {
+        var indented = new List<string>();
+
+        for(var i = index + 1; i < lines.Count; i++)
+        {
+            if(!lines[i].StartsWith(' '))
+                break;
+
+            indented.Add(lines[i]);
+        }
+
+        return indented;
+    }
+
+    /// <summary>
+    /// The lines from the start that begin with the prefix, up to the first that does not.
+    /// </summary>
+    private static List<string> LinesStartingWith(List<string> lines, int start, string prefix)
+    {
+        var found = new List<string>();
+
+        for(var i = start; i < lines.Count; i++)
+        {
+            if(!lines[i].StartsWith(prefix, StringComparison.Ordinal))
+                break;
+
+            found.Add(lines[i]);
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The lines from the start that are indented deeper than the indent, up to the first that is not.
+    /// </summary>
+    private static List<string> LinesDeeperThan(List<string> lines, int start, int indent)
+    {
+        var found = new List<string>();
+
+        for(var i = start; i < lines.Count; i++)
+        {
+            if(IndentOf(lines[i]) <= indent)
+                break;
+
+            found.Add(lines[i]);
+        }
+
+        return found;
+    }
+
+    private static int CountEqual(List<string> lines, string wanted)
+    {
+        var count = 0;
+
+        foreach(var line in lines)
+        {
+            if(line == wanted)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool AllStartWith(List<string> lines, int start, string prefix)
+    {
+        for(var i = start; i < lines.Count; i++)
+        {
+            if(!lines[i].StartsWith(prefix, StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the lines are the expected lines from the start, one for one.
+    /// </summary>
+    private static bool IsSameFrom(List<string> found, IReadOnlyList<string> expected, int start)
+    {
+        if(found.Count != expected.Count - start)
+            return false;
+
+        for(var i = 0; i < found.Count; i++)
+        {
+            if(found[i] != expected[start + i])
+                return false;
+        }
+
+        return true;
+    }
+
     private static bool HasCommand(List<string> hook)
     {
         var entry = DoctorExcerpt.ReadLines(Entry(HookKind.PrePush));
-        var hasCommands = hook.Count > 0 && hook[0] == entry[1] && hook.Count(line => line == entry[1]) == 1
-            && hook.Skip(1).All(line => line.StartsWith("    ", StringComparison.Ordinal));
+        var hasCommands = hook.Count > 0 && hook[0] == entry[1] && CountEqual(hook, entry[1]) == 1 && AllStartWith(hook, 1, "    ");
 
         if(!hasCommands)
             return false;
 
         var job = hook.IndexOf(entry[2]);
 
-        return job >= 0 && job == hook.LastIndexOf(entry[2])
-            && hook.Skip(job + 1).TakeWhile(line => line.StartsWith("      ", StringComparison.Ordinal)).SequenceEqual(entry.Skip(3));
+        return job >= 0 && job == hook.LastIndexOf(entry[2]) && IsSameFrom(LinesStartingWith(hook, job + 1, "      "), entry, 3);
     }
 
     private static LefthookInspection InspectJobs(List<string> hook)
@@ -113,7 +226,7 @@ internal static partial class LefthookAdvice
         if(index < 0 || index != hook.LastIndexOf(key))
             return new LefthookInspection(false, null);
 
-        var jobs = hook.Skip(index + 1).TakeWhile(line => IndentOf(line) > keyIndent || IsJobItem(line, keyIndent)).ToList();
+        var jobs = LinesOfJobs(hook, index + 1, keyIndent);
 
         if(jobs.Count == 0)
             return new LefthookInspection(false, keyIndent + 2);
@@ -123,11 +236,46 @@ internal static partial class LefthookAdvice
         if(!IsJobItem(jobs[0], itemIndent))
             return new LefthookInspection(false, null);
 
-        var siblings = hook.Take(index).Concat(hook.Skip(index + 1 + jobs.Count));
-        var parallel = new string(' ', keyIndent) + "parallel:";
-        var hasEntry = siblings.All(line => line == parallel + " true" || line == parallel + " false") && HasJob(jobs, itemIndent);
+        var hasEntry = HasOnlyParallelSetting(hook, index, jobs.Count, keyIndent) && HasJob(jobs, itemIndent);
 
         return new LefthookInspection(hasEntry, itemIndent);
+    }
+
+    /// <summary>
+    /// The lines from the start that are deeper than the key or are one of its items, up to the first that is neither.
+    /// </summary>
+    private static List<string> LinesOfJobs(List<string> hook, int start, int keyIndent)
+    {
+        var jobs = new List<string>();
+
+        for(var i = start; i < hook.Count; i++)
+        {
+            if(IndentOf(hook[i]) <= keyIndent && !IsJobItem(hook[i], keyIndent))
+                break;
+
+            jobs.Add(hook[i]);
+        }
+
+        return jobs;
+    }
+
+    /// <summary>
+    /// Whether every line outside the jobs key and its lines is a parallel setting.
+    /// </summary>
+    private static bool HasOnlyParallelSetting(List<string> hook, int jobsIndex, int jobCount, int keyIndent)
+    {
+        var parallel = new string(' ', keyIndent) + "parallel:";
+
+        for(var i = 0; i < hook.Count; i++)
+        {
+            if(i >= jobsIndex && i <= jobsIndex + jobCount)
+                continue;
+
+            if(hook[i] != parallel + " true" && hook[i] != parallel + " false")
+                return false;
+        }
+
+        return true;
     }
 
     private static bool HasJob(List<string> jobs, int indent)
@@ -135,8 +283,7 @@ internal static partial class LefthookAdvice
         var entry = DoctorExcerpt.ReadLines(JobEntry(indent));
         var index = jobs.IndexOf(entry[0]);
 
-        return index >= 0 && index == jobs.LastIndexOf(entry[0])
-            && jobs.Skip(index + 1).TakeWhile(line => IndentOf(line) > indent).SequenceEqual(entry.Skip(1));
+        return index >= 0 && index == jobs.LastIndexOf(entry[0]) && IsSameFrom(LinesDeeperThan(jobs, index + 1, indent), entry, 1);
     }
 
     private static int IndentOf(string line)
@@ -156,7 +303,15 @@ internal static partial class LefthookAdvice
 
     public static bool HasOtherStdin(string config, bool hasEntry)
     {
-        return Stdin().Matches(config).Count(match => match.Groups["key"].Success) > (hasEntry ? 1 : 0);
+        var keys = 0;
+
+        foreach(Match match in Stdin().Matches(config))
+        {
+            if(match.Groups["key"].Success)
+                keys++;
+        }
+
+        return keys > (hasEntry ? 1 : 0);
     }
 
     [GeneratedRegex("^(?:extends|remotes):", RegexOptions.Multiline)]

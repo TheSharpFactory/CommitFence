@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.Core.Structure;
 
@@ -20,8 +19,8 @@ public sealed class LayerDirections
     {
         Allow = allow;
         Forbid = forbid;
-        HasAllowList = hasAllowList ?? (allow.Count > 0);
-        HasForbidList = hasForbidList ?? (forbid.Count > 0);
+        HasAllowList = hasAllowList.HasValue ? hasAllowList.Value : allow.Count > 0;
+        HasForbidList = hasForbidList.HasValue ? hasForbidList.Value : forbid.Count > 0;
     }
 
     /// <summary>
@@ -54,16 +53,30 @@ public sealed class LayerDirections
     /// <summary>
     /// Whether code of the first module may use code of the second.
     /// </summary>
+    /// <param name="from">The module whose code uses.</param>
+    /// <param name="to">The module whose code is used.</param>
+    /// <returns>True when the use is permitted.</returns>
     public bool Permits(string from, string to)
     {
         if(from == to)
             return true;
 
-        if(Forbid.Any(pair => pair.Is(from, to)))
+        if(Lists(Forbid, from, to))
             return false;
 
         var needsPermission = HasAllowList && (!HasForbidList || Allow.Count > 0);
 
-        return !needsPermission || Allow.Any(pair => pair.Is(from, to));
+        return !needsPermission || Lists(Allow, from, to);
+    }
+
+    private static bool Lists(IReadOnlyList<ModulePair> pairs, string from, string to)
+    {
+        foreach(var pair in pairs)
+        {
+            if(pair.Is(from, to))
+                return true;
+        }
+
+        return false;
     }
 }

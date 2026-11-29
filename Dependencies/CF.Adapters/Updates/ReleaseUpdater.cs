@@ -26,18 +26,26 @@ public sealed class ReleaseUpdater : IUpdater
     /// Creates the updater of the running program, which is in the version the text names. The feed is GitHub's, or the
     /// address the variable COMMITFENCE_UPDATE_FEED gives.
     /// </summary>
+    /// <param name="productVersion">The version of the running program, as the build wrote it.</param>
     public ReleaseUpdater(string productVersion)
-        : this(_sharedHttp, UpdateChecker.GetFeedUri(), ParseVersion(productVersion), InstallLocation.Find(Environment.ProcessPath, InstallLocation.CurrentPlatform), UpdateSignature.ReleaseKey)
+        : this(new ReleaseUpdaterParts
+        {
+            Http = _sharedHttp,
+            Feed = UpdateChecker.GetFeedUri(),
+            CurrentVersion = ParseVersion(productVersion),
+            Location = InstallLocation.Find(Environment.ProcessPath, InstallLocation.CurrentPlatform),
+            TrustedKey = UpdateSignature.ReleaseKey
+        })
     {
     }
 
-    internal ReleaseUpdater(HttpClient http, Uri feed, Version currentVersion, InstallLocation location, string trustedKey)
+    internal ReleaseUpdater(ReleaseUpdaterParts parts)
     {
-        _http = http;
-        _feed = feed;
-        CurrentVersion = currentVersion;
-        _location = location;
-        _trustedKey = trustedKey;
+        _http = parts.Http;
+        _feed = parts.Feed;
+        CurrentVersion = parts.CurrentVersion;
+        _location = parts.Location;
+        _trustedKey = parts.TrustedKey;
     }
 
     /// <inheritdoc />

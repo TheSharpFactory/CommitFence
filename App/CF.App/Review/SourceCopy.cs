@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
+using CF.Core.Texts;
 
 namespace CF.App.Review;
 
@@ -69,12 +69,11 @@ internal static class SourceCopy
 
     private static string[] Lines(string text)
     {
-        var lines = new List<string>();
-        var content = text.AsSpan();
+        var lines = TextPieces.PiecesOf(text, '\n');
 
-        foreach(var range in content.Split('\n'))
+        for(var i = 0; i < lines.Count; i++)
         {
-            lines.Add(content.Slice(range.Start.Value, range.End.Value - range.Start.Value).Trim().ToString());
+            lines[i] = lines[i].Trim();
         }
 
         return lines.ToArray();

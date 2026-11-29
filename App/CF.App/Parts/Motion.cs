@@ -9,7 +9,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal static partial class Motion
 {
-    private static uint GetClientAreaAnimation { get; } = 0x1042;
+    private static int GetClientAreaAnimation { get; } = 0x1042;
 
     /// <summary>
     /// Where the answer comes from. The tests give their own.
@@ -41,5 +41,5 @@ internal static partial class Motion
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SystemParametersInfo(uint action, uint parameter, ref int value, uint flags);
+    private static partial bool SystemParametersInfo(int action, int parameter, ref int value, int flags);
 }

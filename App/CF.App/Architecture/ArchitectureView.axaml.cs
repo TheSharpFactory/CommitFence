@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using CF.App.Parts;
 using CF.App.Rules.Page;
 using CF.Core.Services;
+using CF.Core.Texts;
 
 namespace CF.App.Architecture;
 
@@ -135,13 +136,12 @@ internal sealed partial class ArchitectureView : UserControl
 
     private void WriteCount(ArchitectureViewModel model)
     {
-        var text = model.Count.AsSpan();
         var index = 0;
 
         CountText.Inlines.Clear();
-        foreach(var word in text.Split(' '))
+        foreach(var word in TextPieces.PiecesOf(model.Count, ' '))
         {
-            var run = new Run((index == 0 ? string.Empty : " ") + text.Slice(word.Start.Value, word.End.Value - word.Start.Value).ToString());
+            var run = new Run((index == 0 ? string.Empty : " ") + word);
 
             if(index == 0 || index == 2)
             {

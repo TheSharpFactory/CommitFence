@@ -39,6 +39,8 @@ public sealed class RuleEntry
     /// <summary>
     /// An entry that holds a whole rule.
     /// </summary>
+    /// <param name="rule">The complete rule to store.</param>
+    /// <returns>An entry holding that rule.</returns>
     public static RuleEntry ForRule(RuleDefinition rule)
     {
         return new RuleEntry(rule.Id, rule, rule.Enabled);
@@ -47,6 +49,9 @@ public sealed class RuleEntry
     /// <summary>
     /// An on/off entry for the shared rule with this id.
     /// </summary>
+    /// <param name="id">The shared rule identifier.</param>
+    /// <param name="switchedOn">Whether to enable the rule.</param>
+    /// <returns>An entry holding only the switch for that rule.</returns>
     public static RuleEntry ForSwitch(string id, bool switchedOn)
     {
         return new RuleEntry(id, null, switchedOn);

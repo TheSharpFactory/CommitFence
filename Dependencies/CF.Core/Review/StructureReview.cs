@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -26,6 +27,8 @@ namespace CF.Core.Review;
 /// </remarks>
 public sealed class StructureReview
 {
+    private static string UnsupportedReason { get; } = "this version does not judge it yet";
+
     private readonly IGit _git;
     private readonly ISnapshotStore _snapshots;
     private readonly IReviewLogs _reviewLogs;
@@ -34,6 +37,10 @@ public sealed class StructureReview
     /// <summary>
     /// Creates the review.
     /// </summary>
+    /// <param name="git">The git reader for the reviewed repository.</param>
+    /// <param name="snapshots">The private copies of reviewed trees.</param>
+    /// <param name="reviewLogs">The log folder provider for builds.</param>
+    /// <param name="settingsFile">The reader for structure rules in the settings file.</param>
     public StructureReview(IGit git, ISnapshotStore snapshots, IReviewLogs reviewLogs, SettingsFile settingsFile)
     {
         _git = git;
@@ -49,9 +56,12 @@ public sealed class StructureReview
             return;
 
         NoteChangedRules(tree, settings, run);
-        foreach(var after in afterAnswers.Where(candidate => candidate.Language.Meaning != null))
+        foreach(var after in afterAnswers)
         {
-            if(RunLanguage(tree.Repository, tree.ChangeSet, settings.Structure, after, run))
+            if(after.Language.Meaning == null)
+                continue;
+
+            if(RunLanguage(tree, settings.Structure, after, run))
             {
                 run.MarkStructureJudged();
             }
@@ -64,16 +74,14 @@ public sealed class StructureReview
 
     internal static void ReportUnsupported(StructureRules rules, ReviewRun run)
     {
-        const string reason = "this version does not judge it yet";
+        if(rules.References != null && rules.References.Count > 0)
+            run.AddNotRun("structure references", UnsupportedReason);
 
-        if(rules.References is { Count: > 0 })
-            run.AddNotRun("structure references", reason);
-
-        if(rules.Layout is { Count: > 0 })
-            run.AddNotRun("structure layout", reason);
+        if(rules.Layout != null && rules.Layout.Count > 0)
+            run.AddNotRun("structure layout", UnsupportedReason);
 
         if(rules.Directions.NoCycles == true)
-            run.AddNotRun("structure noCycles", reason);
+            run.AddNotRun("structure noCycles", UnsupportedReason);
     }
 
     /// <summary>
@@ -81,8 +89,10 @@ public sealed class StructureReview
     /// when the change starts from nothing) and which violations are in scope (all of a change; in a whole review those
     /// of the files of the change set).
     /// </summary>
-    private bool RunLanguage(RepositoryLocation repository, ChangeSet changeSet, StructureRules rules, LanguageAnswers after, ReviewRun run)
+    private bool RunLanguage(TreeUnderReview tree, StructureRules rules, LanguageAnswers after, ReviewRun run)
     {
+        var changeSet = tree.ChangeSet;
+
         if(!after.Answers.IsComplete)
         {
             run.AddNotRun(StructureRuleInfo.LayerDirectionId, $"the build did not answer completely for {changeSet.NameOfTreeAfter()}: " + after.Answers.Gaps[0]);
@@ -90,22 +100,34 @@ public sealed class StructureReview
         }
 
         var judge = new StructureJudge(rules);
-        var known = FindKnownViolations(repository, changeSet, judge, after, run);
+        var known = FindKnownViolations(tree, judge, after, run);
 
         if(known == null)
             return false;
 
-        var previousPaths = changeSet.Files.Where(file => file.PreviousPath != null)
-            .ToDictionary(file => file.Path, file => file.PreviousPath, StringComparer.Ordinal);
-        var made = judge.Judge(after.Answers).Where(violation => !IsKnown(violation, known, previousPaths) && IsInScope(changeSet, violation.Use.File))
-            .OrderBy(violation => violation.Place.Line).ThenBy(violation => violation.Place.Column);
+        var previousPaths = PreviousPaths(changeSet);
+        var made = new List<StructureViolation>();
+
+        foreach(var violation in judge.Judge(after.Answers))
+        {
+            if(!IsKnown(violation, known, previousPaths) && IsInScope(changeSet, violation.Use.File))
+                made.Add(violation);
+        }
+
+        StableSort.Sort(made, ComparePlaces);
 
         foreach(var violation in made)
         {
             run.AddStructureFinding(violation);
         }
 
-        var unplaced = judge.FindUnplaced(after.Answers).Where(candidate => IsInScope(changeSet, candidate.File)).ToList();
+        var unplaced = new List<MeaningUse>();
+
+        foreach(var use in judge.FindUnplaced(after.Answers))
+        {
+            if(IsInScope(changeSet, use.File))
+                unplaced.Add(use);
+        }
 
         foreach(var use in unplaced)
         {
@@ -115,7 +137,30 @@ public sealed class StructureReview
         return unplaced.Count == 0;
     }
 
-    private static bool IsKnown(StructureViolation violation, HashSet<string> known, Dictionary<string, string> previousPaths)
+    private static FrozenDictionary<string, string> PreviousPaths(ChangeSet changeSet)
+    {
+        var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach(var file in changeSet.Files)
+        {
+            if(file.PreviousPath != null)
+                paths.Add(file.Path, file.PreviousPath);
+        }
+
+        return paths.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    private static int ComparePlaces(StructureViolation left, StructureViolation right)
+    {
+        var byLine = left.Place.Line.CompareTo(right.Place.Line);
+
+        if(byLine != 0)
+            return byLine;
+
+        return left.Place.Column.CompareTo(right.Place.Column);
+    }
+
+    private static bool IsKnown(StructureViolation violation, FrozenSet<string> known, FrozenDictionary<string, string> previousPaths)
     {
         return previousPaths.TryGetValue(violation.Use.File, out var previous)
             ? known.Contains(violation.IdentityInFile(previous))
@@ -127,12 +172,12 @@ public sealed class StructureReview
     /// then reported as not run). A change that starts from the empty tree has nothing already known, and no tree is
     /// built for it.
     /// </summary>
-    private HashSet<string> FindKnownViolations(RepositoryLocation repository, ChangeSet changeSet, StructureJudge judge, LanguageAnswers after, ReviewRun run)
+    private FrozenSet<string> FindKnownViolations(TreeUnderReview tree, StructureJudge judge, LanguageAnswers after, ReviewRun run)
     {
-        if(StartsFromNothing(repository, changeSet))
-            return new HashSet<string>(StringComparer.Ordinal);
+        if(StartsFromNothing(tree.Repository, tree.ChangeSet))
+            return FrozenSet<string>.Empty;
 
-        var before = CollectBefore(repository, changeSet, after, run);
+        var before = CollectBefore(tree.Repository, tree.ChangeSet, after, run);
 
         if(!before.IsComplete)
         {
@@ -140,7 +185,14 @@ public sealed class StructureReview
             return null;
         }
 
-        return judge.Judge(before).Select(violation => violation.Identity).ToHashSet(StringComparer.Ordinal);
+        var known = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var violation in judge.Judge(before))
+        {
+            known.Add(violation.Identity);
+        }
+
+        return known.ToFrozenSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -223,12 +275,12 @@ public sealed class StructureReview
     /// </summary>
     private bool StartsFromNothing(RepositoryLocation repository, ChangeSet changeSet)
     {
-        return changeSet.BeforeTree == _git.EmptyTree(repository);
+        return string.CompareOrdinal(changeSet.BeforeTree, _git.EmptyTree(repository)) == 0;
     }
 
     private void NoteChangedRules(TreeUnderReview tree, RuleSettings settings, ReviewRun run)
     {
-        if(tree.GivenSettingsPath != null || !tree.ChangeSet.RuleFilesChanged.Contains(TreeUnderReview.DefaultSettingsFile, StringComparer.OrdinalIgnoreCase))
+        if(tree.GivenSettingsPath != null || !ChangesSettingsFile(tree.ChangeSet))
             return;
 
         if(StartsFromNothing(tree.Repository, tree.ChangeSet))
@@ -236,6 +288,18 @@ public sealed class StructureReview
 
         if(!AreSameRules(tree.Repository, tree.ChangeSet, settings.Structure))
             run.AddNote("The structure rules changed in this push, so the tree before and the tree after were both judged by the new rules.");
+    }
+
+    private static bool ChangesSettingsFile(ChangeSet changeSet)
+    {
+        foreach(var path in changeSet.RuleFilesChanged)
+        {
+            // The file system can ignore case when opening the settings file.
+            if(string.Equals(path, TreeUnderReview.DefaultSettingsFile, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private bool AreSameRules(RepositoryLocation repository, ChangeSet changeSet, StructureRules after)
@@ -247,7 +311,7 @@ public sealed class StructureReview
 
         try
         {
-            return _settingsFile.Parse(text).Structure.Describe() == after.Describe();
+            return string.CompareOrdinal(_settingsFile.Parse(text).Structure.Describe(), after.Describe()) == 0;
         }
         catch(SettingsException)
         {

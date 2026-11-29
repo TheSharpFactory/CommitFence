@@ -40,7 +40,7 @@ internal sealed class SharedFileLoader
         {
             text = ReadText(fullPath);
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             throw new SettingsException($"The shared rule file {fullPath} cannot be read: {exception.Message}");
         }
@@ -66,7 +66,7 @@ internal sealed class SharedFileLoader
 
             return _fileSystem.FileExists(fullPath) ? SettingsReader.ReadRequires(_fileSystem.ReadAllText(fullPath)) : null;
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or SettingsException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException || exception is SettingsException)
         {
             return null;
         }
@@ -84,7 +84,7 @@ internal sealed class SharedFileLoader
         {
             ReadText(fullPath);
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             throw new SettingsException($"The shared rule file {fullPath} cannot be read: {exception.Message}");
         }
@@ -121,7 +121,7 @@ internal sealed class SharedFileLoader
         {
             return folder == null ? Path.GetFullPath(path) : Path.GetFullPath(path, folder);
         }
-        catch(Exception exception) when(exception is ArgumentException or NotSupportedException or PathTooLongException)
+        catch(Exception exception) when(exception is ArgumentException || exception is NotSupportedException || exception is PathTooLongException)
         {
             throw new SettingsException($"The shared rule file {path.Replace("\0", "\\0", StringComparison.Ordinal)} cannot be read: it is not a valid path ({exception.Message}).");
         }
@@ -131,7 +131,7 @@ internal sealed class SharedFileLoader
     {
         var relative = Path.GetRelativePath(_settingsFolder, fullPath);
 
-        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+        return !Path.IsPathRooted(relative) && string.CompareOrdinal(relative, "..") != 0 && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
     }
 }

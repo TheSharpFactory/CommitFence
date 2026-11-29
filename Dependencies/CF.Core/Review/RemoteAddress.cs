@@ -16,9 +16,11 @@ public static partial class RemoteAddress
     /// The address without credentials, query or fragment, in the form scheme://host/path; the form user@host:path becomes
     /// ssh://host/path. Empty when the address is a path of a machine, which says nothing to anyone else, or cannot be read.
     /// </summary>
+    /// <param name="address">The remote address as supplied by git.</param>
+    /// <returns>The address safe to display, or an empty string for a local or unreadable address.</returns>
     public static string PublicOf(string address)
     {
-        var text = address?.Trim() ?? string.Empty;
+        var text = address == null ? string.Empty : address.Trim();
 
         if(text.Length == 0)
             return string.Empty;

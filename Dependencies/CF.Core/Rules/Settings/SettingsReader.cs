@@ -19,11 +19,14 @@ public sealed class SettingsReader
     // the first version that accepts a shared rule file named by extends, and an on/off entry for a shared rule
     private static string SharedFileVersion { get; } = "1.0.0.8";
 
+    private static string ComparisonObjectVersion { get; } = "1.0.0.6";
+
     private readonly IReadOnlyList<ILanguage> _languages;
 
     /// <summary>
     /// Creates a reader that checks rules against the catalogs of these languages.
     /// </summary>
+    /// <param name="languages">The languages whose catalogs define valid rules.</param>
     public SettingsReader(IReadOnlyList<ILanguage> languages)
     {
         _languages = languages;
@@ -32,6 +35,8 @@ public sealed class SettingsReader
     /// <summary>
     /// The settings the text holds. Throws a <see cref="SettingsException" /> when the text is wrong.
     /// </summary>
+    /// <param name="text">The complete settings JSON.</param>
+    /// <returns>The file's settings and its own rules in effect.</returns>
     public RuleSettings Read(string text)
     {
         return Read(text, null);
@@ -87,6 +92,8 @@ public sealed class SettingsReader
     /// The paths in the extends key, read leniently like <see cref="ReadRequires" />. Nothing is returned when the text is
     /// broken or the key is not a list of texts.
     /// </summary>
+    /// <param name="text">The settings JSON to read.</param>
+    /// <returns>The shared file paths in order, or an empty list when unavailable.</returns>
     public static IReadOnlyList<string> ReadExtends(string text)
     {
         try
@@ -122,6 +129,8 @@ public sealed class SettingsReader
     /// Returns nothing when the text is broken, has no such key, or the value is not a version; the strict read says
     /// what is wrong.
     /// </remarks>
+    /// <param name="text">The settings JSON to read.</param>
+    /// <returns>The required version as written, or null when unavailable.</returns>
     public static string ReadRequires(string text)
     {
         try
@@ -144,7 +153,7 @@ public sealed class SettingsReader
     internal string HigherFeatureVersion(RuleSettings settings)
     {
         var minimum = settings.Requires == null ? null : ProductVersion.TryParse(settings.Requires);
-        string raised = null;
+        var raised = (string)null;
 
         foreach(var required in FeatureVersions(settings))
         {
@@ -165,12 +174,15 @@ public sealed class SettingsReader
         if(settings.Schema != null)
             yield return SchemaKeyVersion;
 
-        if(settings.Extends.Count > 0 || settings.Entries.Any(entry => entry.IsSwitch))
+        if(settings.Extends.Count > 0 || ContainsSwitch(settings.Entries))
             yield return SharedFileVersion;
 
         // the shared files' rules are the shared files' own business: each says what it requires
-        foreach(var entry in settings.Entries.Where(entry => !entry.IsSwitch))
+        foreach(var entry in settings.Entries)
         {
+            if(entry.IsSwitch)
+                continue;
+
             foreach(var version in FeatureVersions(entry.Rule))
             {
                 yield return version;
@@ -178,20 +190,34 @@ public sealed class SettingsReader
         }
     }
 
+    private static bool ContainsSwitch(IReadOnlyList<RuleEntry> entries)
+    {
+        foreach(var entry in entries)
+        {
+            if(entry.IsSwitch)
+                return true;
+        }
+
+        return false;
+    }
+
     private IEnumerable<string> FeatureVersions(RuleDefinition rule)
     {
-        var artifact = _languages.FirstOrDefault(language => language.Id == rule.Language)?.Catalog.FindArtifactType(rule.ArtifactType);
+        var language = RuleLanguages.Find(_languages, rule.Language);
+        var artifact = language == null ? null : language.Catalog.FindArtifactType(rule.ArtifactType);
 
-        if(artifact?.RuleVersion is { } artifactVersion)
-            yield return artifactVersion;
+        if(artifact != null && artifact.RuleVersion != null)
+            yield return artifact.RuleVersion;
 
         foreach(var condition in rule.Where.Concat(rule.Require))
         {
             if(RuleComparisons.ObjectKey(condition.Comparison) != null)
-                yield return "1.0.0.6";
+                yield return ComparisonObjectVersion;
 
-            if(artifact?.FindProperty(condition.PropertyName)?.RuleVersion is { } propertyVersion)
-                yield return propertyVersion;
+            var property = artifact == null ? null : artifact.FindProperty(condition.PropertyName);
+
+            if(property != null && property.RuleVersion != null)
+                yield return property.RuleVersion;
         }
     }
 
@@ -214,7 +240,8 @@ public sealed class SettingsReader
 
     private static SettingsException WrongType(JsonException exception, JsonPositions positions)
     {
-        var path = (exception.Path ?? "$").TrimStart('$').TrimStart('.');
+        var errorPath = exception.Path;
+        var path = (errorPath == null ? "$" : errorPath).TrimStart('$').TrimStart('.');
 
         if(path.Length == 0)
             return positions.ErrorAt(path, "The file must hold one JSON object.");
@@ -225,17 +252,21 @@ public sealed class SettingsReader
         if(error.Line.HasValue)
             return error;
 
-        return positions.ErrorAtLine(exception.LineNumber ?? 0, exception.BytePositionInLine ?? 0, message);
+        var line = exception.LineNumber;
+        var column = exception.BytePositionInLine;
+
+        return positions.ErrorAtLine(line.HasValue ? line.Value : 0, column.HasValue ? column.Value : 0, message);
     }
 
     private static void RejectUnknownKeys(SettingsFileDto file, JsonPositions positions)
     {
-        if(file.UnknownKeys == null || file.UnknownKeys.Count == 0)
+        if(file.UnknownKeys == null)
             return;
 
-        var key = file.UnknownKeys.Keys.First();
-
-        throw positions.ErrorAt(JsonPositions.Join(string.Empty, key), $"The key '{key}' is not known in the settings file.");
+        foreach(var key in file.UnknownKeys.Keys)
+        {
+            throw positions.ErrorAt(JsonPositions.Join(string.Empty, key), $"The key '{key}' is not known in the settings file.");
+        }
     }
 
     private static void RejectKeysOfRepositoryFiles(SettingsFileDto file, JsonPositions positions)
@@ -286,7 +317,8 @@ public sealed class SettingsReader
 
     private static List<string> ReadExtendsKey(SettingsFileDto file, JsonPositions positions)
     {
-        var extends = file.Extends ?? new List<string>();
+        var extends = file.Extends == null ? new List<string>() : file.Extends;
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
         for(var i = 0; i < extends.Count; i++)
         {
@@ -295,7 +327,7 @@ public sealed class SettingsReader
             if(string.IsNullOrWhiteSpace(extends[i]))
                 throw positions.ErrorAt(path, "An 'extends' entry must be the path of a shared rule file.");
 
-            if(extends.IndexOf(extends[i]) != i)
+            if(!seen.Add(extends[i]))
                 throw positions.ErrorAt(path, $"The shared rule file '{extends[i]}' is named twice.");
         }
 
@@ -328,7 +360,7 @@ public sealed class SettingsReader
     {
         var builder = new RuleBuilder(_languages, positions);
         var entries = new List<RuleEntry>();
-        var dtos = file.Rules ?? new List<RuleDto>();
+        var dtos = file.Rules == null ? new List<RuleDto>() : file.Rules;
 
         for(var i = 0; i < dtos.Count; i++)
         {
@@ -360,7 +392,10 @@ public sealed class SettingsReader
 
     private static void RejectDuplicateId(List<RuleEntry> earlier, string id, string path, JsonPositions positions)
     {
-        if(earlier.Any(candidate => candidate.Id == id))
-            throw positions.ErrorAt(path + ".id", $"The rule id '{id}' is already used by an earlier rule.");
+        foreach(var candidate in earlier)
+        {
+            if(string.CompareOrdinal(candidate.Id, id) == 0)
+                throw positions.ErrorAt(path + ".id", $"The rule id '{id}' is already used by an earlier rule.");
+        }
     }
 }

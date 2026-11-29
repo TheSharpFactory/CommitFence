@@ -35,13 +35,26 @@ public sealed class RuleSettings
     {
         _layers = layers;
         Rules = layers.Rules;
-        ActiveRules = layers.Rules.Where(rule => rule.Enabled).ToList();
+        ActiveRules = EnabledRules(layers.Rules);
+    }
+
+    private static List<RuleDefinition> EnabledRules(IReadOnlyList<RuleDefinition> rules)
+    {
+        var enabled = new List<RuleDefinition>();
+
+        foreach(var rule in rules)
+        {
+            if(rule.Enabled)
+                enabled.Add(rule);
+        }
+
+        return enabled;
     }
 
     /// <summary>The strictness in force, including the default when no key was written.</summary>
     public Strictness Strictness
     {
-        get { return ConfiguredStrictness ?? Strictness.Standard; }
+        get { return ConfiguredStrictness == null ? Strictness.Standard : ConfiguredStrictness; }
     }
 
     /// <summary>The strictness explicitly written in the settings file, if any.</summary>
@@ -108,11 +121,13 @@ public sealed class RuleSettings
     /// <summary>
     /// The rule in effect with this identifier, or nothing.
     /// </summary>
+    /// <param name="id">The identifier of the rule.</param>
+    /// <returns>The effective rule, or null if the identifier is absent.</returns>
     public RuleDefinition FindRule(string id)
     {
         foreach(var rule in Rules)
         {
-            if(rule.Id == id)
+            if(string.CompareOrdinal(rule.Id, id) == 0)
                 return rule;
         }
 
@@ -169,7 +184,9 @@ public sealed class RuleSettings
 
     internal bool HasSameRulesAs(RuleSettings other)
     {
-        return Extends.SequenceEqual(other.Extends) && Describe(Entries) == Describe(other.Entries) && Describe(Rules) == Describe(other.Rules);
+        return Extends.SequenceEqual(other.Extends, StringComparer.Ordinal)
+            && string.CompareOrdinal(Describe(Entries), Describe(other.Entries)) == 0
+            && string.CompareOrdinal(Describe(Rules), Describe(other.Rules)) == 0;
     }
 
     private static string Describe(IReadOnlyList<RuleEntry> entries)
@@ -201,7 +218,7 @@ public sealed class RuleSettings
         var fields = new List<string>
         {
             rule.Id, rule.Language, rule.ArtifactType, rule.Severity.ToString(), rule.Title, rule.Forbid.ToString(), rule.Enabled.ToString(),
-            rule.Message ?? "(no message)", rule.Why ?? "(no why)", rule.SharedFrom ?? "(own)", "where", Describe(rule.Where), "require", Describe(rule.Require), "paths"
+            rule.Message == null ? "(no message)" : rule.Message, rule.Why == null ? "(no why)" : rule.Why, rule.SharedFrom == null ? "(own)" : rule.SharedFrom, "where", Describe(rule.Where), "require", Describe(rule.Require), "paths"
         };
 
         fields.AddRange(rule.Paths);

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using CF.Core.Code;
@@ -13,6 +12,10 @@ public sealed class RuleCondition
     /// <summary>
     /// Creates a condition.
     /// </summary>
+    /// <param name="propertyName">The catalogued name of the property.</param>
+    /// <param name="comparison">The comparison to apply.</param>
+    /// <param name="expectedValues">The values the rule expects.</param>
+    /// <param name="isList">Whether to write the values as a list.</param>
     public RuleCondition(string propertyName, Comparison comparison, IReadOnlyList<PropertyValue> expectedValues, bool isList = false)
     {
         PropertyName = propertyName;
@@ -42,16 +45,25 @@ public sealed class RuleCondition
     /// <summary>
     /// Whether the value of a property satisfies the condition.
     /// </summary>
+    /// <param name="actual">The artifact's value for the property.</param>
+    /// <returns>True if the value satisfies the comparison.</returns>
     public bool IsMetBy(PropertyValue actual)
     {
-        return Comparison switch
+        switch(Comparison)
         {
-            Comparison.Is or Comparison.IsOneOf => ExpectedValues.Contains(actual),
-            Comparison.IsNot => !ExpectedValues.Contains(actual),
-            Comparison.AtMost => actual.Type == PropertyValueType.Number && actual.Number <= ExpectedValues[0].Number,
-            Comparison.AtLeast => actual.Type == PropertyValueType.Number && actual.Number >= ExpectedValues[0].Number,
-            Comparison.Matches => actual.Type == PropertyValueType.Text && RuleWildcard.Matches(actual.Text, ExpectedValues[0].Text),
-            _ => false
-        };
+            case Comparison.Is:
+            case Comparison.IsOneOf:
+                return ExpectedValues.Contains(actual);
+            case Comparison.IsNot:
+                return !ExpectedValues.Contains(actual);
+            case Comparison.AtMost:
+                return actual.Type == PropertyValueType.Number && actual.Number <= ExpectedValues[0].Number;
+            case Comparison.AtLeast:
+                return actual.Type == PropertyValueType.Number && actual.Number >= ExpectedValues[0].Number;
+            case Comparison.Matches:
+                return actual.Type == PropertyValueType.Text && RuleWildcard.Matches(actual.Text, ExpectedValues[0].Text);
+            default:
+                return false;
+        }
     }
 }

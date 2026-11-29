@@ -12,6 +12,9 @@ public sealed class LanguageCatalog
     /// <summary>
     /// Creates the catalog of one language.
     /// </summary>
+    /// <param name="id">The language identifier used by rules.</param>
+    /// <param name="name">The language name to show.</param>
+    /// <param name="artifactTypes">The artifact types and properties the language provides.</param>
     public LanguageCatalog(string id, string name, IReadOnlyList<ArtifactType> artifactTypes)
     {
         Id = id;

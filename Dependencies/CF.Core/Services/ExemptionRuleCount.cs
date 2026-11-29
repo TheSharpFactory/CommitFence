@@ -1,7 +1,25 @@
 namespace CF.Core.Services;
 
 /// <summary>How many exemptions name one rule, and how many of them have no reason.</summary>
-/// <param name="RuleId">The rule the exemptions name.</param>
-/// <param name="Count">All of them.</param>
-/// <param name="WithoutReason">The ones that are findings: an allow comment with no reason.</param>
-public sealed record ExemptionRuleCount(string RuleId, int Count, int WithoutReason);
+public sealed record ExemptionRuleCount
+{
+    /// <summary>Creates a exemption rule count.</summary>
+    /// <param name="ruleId">The identifier of the exempted rule.</param>
+    /// <param name="count">The number of exemptions for the rule.</param>
+    /// <param name="withoutReason">The number of exemptions with no reason.</param>
+    public ExemptionRuleCount(string ruleId, int count, int withoutReason)
+    {
+        RuleId = ruleId;
+        Count = count;
+        WithoutReason = withoutReason;
+    }
+
+    /// <summary>The identifier of the exempted rule.</summary>
+    public string RuleId { get; init; }
+
+    /// <summary>The number of exemptions for the rule.</summary>
+    public int Count { get; init; }
+
+    /// <summary>The number of exemptions with no reason.</summary>
+    public int WithoutReason { get; init; }
+}

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -35,7 +34,7 @@ internal sealed class RuleBuilder
         var where = _conditionReader.Read(dto.Where, artifactType, path + ".where");
         var require = _conditionReader.Read(dto.Require, artifactType, path + ".require");
         var forbid = ReadForbid(dto.Forbid, require, path);
-        var paths = dto.Paths ?? new List<string>();
+        var paths = dto.Paths;
 
         return new RuleDefinition
         {
@@ -47,21 +46,22 @@ internal sealed class RuleBuilder
             Where = where,
             Require = require,
             Forbid = forbid,
-            Paths = paths,
+            Paths = paths == null ? new List<string>() : paths,
             Message = dto.Message,
             Why = dto.Why,
-            Enabled = dto.Enabled ?? true
+            Enabled = !dto.Enabled.HasValue || dto.Enabled.Value
         };
     }
 
     private void RejectUnknownKeys(Dictionary<string, JsonElement> unknownKeys, string path)
     {
-        if(unknownKeys == null || unknownKeys.Count == 0)
+        if(unknownKeys == null)
             return;
 
-        var key = unknownKeys.Keys.First();
-
-        throw _positions.ErrorAt(JsonPositions.Join(path, key), $"The key '{key}' is not known in a rule.");
+        foreach(var key in unknownKeys.Keys)
+        {
+            throw _positions.ErrorAt(JsonPositions.Join(path, key), $"The key '{key}' is not known in a rule.");
+        }
     }
 
     private string RequireText(string value, string key, string path)
@@ -79,10 +79,10 @@ internal sealed class RuleBuilder
     {
         var value = RequireText(text, "severity", path);
 
-        if(value == "block")
+        if(string.CompareOrdinal(value, "block") == 0)
             return Severity.Block;
 
-        if(value == "warn")
+        if(string.CompareOrdinal(value, "warn") == 0)
             return Severity.Warn;
 
         throw _positions.ErrorAt(JsonPositions.Join(path, "severity"), $"'{value}' is not a severity. Use block or warn.");
@@ -90,15 +90,24 @@ internal sealed class RuleBuilder
 
     private ArtifactType FindArtifactType(string languageId, string typeName, string path)
     {
-        var language = _languages.FirstOrDefault(candidate => candidate.Id == languageId);
+        var language = RuleLanguages.Find(_languages, languageId);
 
         if(language == null)
-            throw _positions.ErrorAt(JsonPositions.Join(path, "language"), $"'{languageId}' is not a language the product has. Known languages: {string.Join(", ", _languages.Select(candidate => candidate.Id))}.");
+            throw _positions.ErrorAt(JsonPositions.Join(path, "language"), $"'{languageId}' is not a language the product has. Known languages: {RuleLanguages.Describe(_languages)}.");
 
         var artifactType = language.Catalog.FindArtifactType(typeName);
 
         if(artifactType == null)
-            throw _positions.ErrorAt(JsonPositions.Join(path, "for"), $"'{typeName}' is not an artifact type of {languageId}. Known types: {string.Join(", ", language.Catalog.ArtifactTypes.Select(candidate => candidate.Name))}.");
+        {
+            var names = new List<string>();
+
+            foreach(var type in language.Catalog.ArtifactTypes)
+            {
+                names.Add(type.Name);
+            }
+
+            throw _positions.ErrorAt(JsonPositions.Join(path, "for"), $"'{typeName}' is not an artifact type of {languageId}. Known types: {string.Join(", ", names)}.");
+        }
 
         return artifactType;
     }

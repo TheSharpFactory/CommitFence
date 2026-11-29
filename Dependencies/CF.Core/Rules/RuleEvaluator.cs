@@ -16,6 +16,9 @@ public static class RuleEvaluator
     /// A finding for each artifact the rule looks at that breaks it. An artifact lacking a property the rule asks about
     /// is a bug of its reader and throws.
     /// </summary>
+    /// <param name="rule">The rule to evaluate.</param>
+    /// <param name="artifacts">The artifacts to check in source order.</param>
+    /// <returns>The findings in artifact order.</returns>
     public static IReadOnlyList<Finding> Evaluate(RuleDefinition rule, IReadOnlyList<Artifact> artifacts)
     {
         var findings = new List<Finding>();
@@ -31,7 +34,7 @@ public static class RuleEvaluator
 
     private static bool IsLookedAt(RuleDefinition rule, Artifact artifact)
     {
-        if(artifact.Language != rule.Language || artifact.Type != rule.ArtifactType)
+        if(string.CompareOrdinal(artifact.Language, rule.Language) != 0 || string.CompareOrdinal(artifact.Type, rule.ArtifactType) != 0)
             return false;
 
         if(!PathFilter.Matches(rule.Paths, artifact.File))
@@ -71,7 +74,7 @@ public static class RuleEvaluator
 
     private static Finding CreateFinding(RuleDefinition rule, Artifact artifact)
     {
-        var message = rule.Message ?? rule.Title;
+        var message = rule.Message == null ? rule.Title : rule.Message;
 
         return new Finding
         {

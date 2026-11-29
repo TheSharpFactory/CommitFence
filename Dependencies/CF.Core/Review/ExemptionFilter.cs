@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -18,8 +17,17 @@ internal sealed class ExemptionFilter
         var comments = Read(language, file);
 
         _byPath[file.Path] = comments;
-        return comments.Where(comment => comment.Reason == null && (changedLines == null || changedLines.Any(range => range.Touches(comment.Line, comment.Line))))
-            .Select(comment => new Finding
+        return MissingReasons(language, file, changedLines, comments);
+    }
+
+    private static IEnumerable<Finding> MissingReasons(ILanguage language, CodeFile file, IReadOnlyList<LineRange> changedLines, IReadOnlyList<SourceExemption> comments)
+    {
+        foreach(var comment in comments)
+        {
+            if(comment.Reason != null || (changedLines != null && !TouchesComment(changedLines, comment.Line)))
+                continue;
+
+            yield return new Finding
             {
                 RuleId = MissingReasonRule,
                 Source = FindingSource.Exemption,
@@ -29,26 +37,55 @@ internal sealed class ExemptionFilter
                 Line = comment.Line,
                 Column = comment.Column,
                 Message = "An exemption needs a reason"
-            });
+            };
+        }
+    }
+
+    private static bool TouchesComment(IReadOnlyList<LineRange> changedLines, int line)
+    {
+        foreach(var range in changedLines)
+        {
+            if(range.Touches(line, line))
+                return true;
+        }
+
+        return false;
     }
 
     public ExemptedFinding Match(Finding finding, Func<Finding, IReadOnlyList<SourceExemption>> readSource)
     {
         var path = finding.File;
 
-        if(finding.IsCompileError || finding.Source == FindingSource.Exemption || path == null || finding.Line is not { } line)
+        if(finding.IsCompileError || finding.Source == FindingSource.Exemption || path == null || !finding.Line.HasValue)
             return null;
 
         if(!_byPath.TryGetValue(path, out var comments))
         {
-            comments = readSource?.Invoke(finding) ?? Array.Empty<SourceExemption>();
+            comments = readSource == null ? null : readSource(finding);
+
+            if(comments == null)
+                comments = Array.Empty<SourceExemption>();
+
             _byPath.Add(path, comments);
         }
 
-        var comment = comments.LastOrDefault(comment => comment.Reason != null && comment.RuleId == finding.RuleId
-            && (comment.Line == line || (comment.CommentOnlyLine && comment.Line + 1 == line)));
+        var line = finding.Line.Value;
 
-        return comment == null ? null : new ExemptedFinding(finding, comment.Line, comment.Reason);
+        for(var i = comments.Count - 1; i >= 0; i--)
+        {
+            var comment = comments[i];
+
+            if(Covers(comment, finding.RuleId, line))
+                return new ExemptedFinding(finding, comment.Line, comment.Reason);
+        }
+
+        return null;
+    }
+
+    private static bool Covers(SourceExemption comment, string ruleId, int line)
+    {
+        return comment.Reason != null && string.CompareOrdinal(comment.RuleId, ruleId) == 0
+            && (comment.Line == line || (comment.CommentOnlyLine && comment.Line + 1 == line));
     }
 
     public void Clear()
@@ -58,8 +95,17 @@ internal sealed class ExemptionFilter
 
     public static IReadOnlyList<SourceExemption> Read(ILanguage language, CodeFile file)
     {
-        return file.Content.Contains(AllowComment.Marker, StringComparison.Ordinal)
-            ? language.ReadExemptions(file).Where(exemption => exemption.Form == ExemptionForm.AllowComment).ToList()
-            : new List<SourceExemption>();
+        var comments = new List<SourceExemption>();
+
+        if(!file.Content.Contains(AllowComment.Marker, StringComparison.Ordinal))
+            return comments;
+
+        foreach(var exemption in language.ReadExemptions(file))
+        {
+            if(exemption.Form == ExemptionForm.AllowComment)
+                comments.Add(exemption);
+        }
+
+        return comments;
     }
 }

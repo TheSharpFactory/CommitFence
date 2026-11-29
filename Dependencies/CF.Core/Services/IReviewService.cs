@@ -14,6 +14,10 @@ public interface IReviewService
     /// Reviews the given files against the rules of the settings file. A file that cannot be read or does not parse
     /// makes the result incomplete.
     /// </summary>
+    /// <param name="settingsPath">The settings file to use.</param>
+    /// <param name="files">The files to review.</param>
+    /// <param name="quick">Whether to omit checks that need a build.</param>
+    /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="SettingsException">The settings file is missing or wrong.</exception>
     ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false);
 
@@ -26,6 +30,10 @@ public interface IReviewService
     /// on what the change touched are kept. When the scope cannot be established the result is incomplete, never a
     /// pass. The settings file is read from that tree unless a path is given.
     /// </remarks>
+    /// <param name="folder">A folder used to locate the repository.</param>
+    /// <param name="scope">The changes or committed files to review.</param>
+    /// <param name="settingsPath">The settings file to use, or null to read it from the tree.</param>
+    /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="SettingsException">The settings file is missing or wrong.</exception>
     /// <exception cref="ReviewTargetException">The folder or project file of a whole review cannot be used.</exception>
     ReviewResult ReviewChanges(string folder, ReviewScope scope, string settingsPath);
@@ -33,14 +41,21 @@ public interface IReviewService
     /// <summary>
     /// Finds what a push of the folder's current branch would send, or the plain reason there is none.
     /// </summary>
+    /// <param name="folder">A folder used to locate the current branch.</param>
+    /// <returns>The outgoing changes or the reason they cannot be determined.</returns>
     PushScopeAnswer FindPushScope(string folder);
 
     /// <summary>
     /// Tells what the index holds now: which files are staged, how many have changes that are not staged. A review of the staged
     /// changes is <see cref="ReviewChanges" /> with <see cref="ReviewScope.ForStaged" />.
     /// </summary>
+    /// <param name="folder">A folder used to locate the repository.</param>
+    /// <returns>The current staged files and any limits on reading them.</returns>
     StagedAnswer FindStaged(string folder);
 
     /// <summary>Finds what a push of the named local branch would send, without checking it out.</summary>
+    /// <param name="folder">A folder used to locate the repository.</param>
+    /// <param name="branch">The name of the local branch to check.</param>
+    /// <returns>The outgoing changes for that branch or the reason they cannot be determined.</returns>
     PushScopeAnswer FindPushScope(string folder, string branch);
 }

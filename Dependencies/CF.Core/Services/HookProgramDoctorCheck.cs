@@ -9,13 +9,24 @@ using static CF.Core.Setup.DoctorTextPart;
 namespace CF.Core.Services;
 
 /// <summary>Checks the program selected by the repository's effective Git configuration.</summary>
-internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, SettingsFile settings)
-    : DoctorCheck("Git and the hook", "Git finds the program", "find the program")
+internal sealed class HookProgramDoctorCheck : DoctorCheck
 {
+    private readonly IDoctorGit _git;
+    private readonly IFileSystem _files;
+    private readonly SettingsFile _settings;
+
+    public HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, SettingsFile settings)
+        : base("Git and the hook", "Git finds the program", "find the program")
+    {
+        _git = git;
+        _files = files;
+        _settings = settings;
+    }
+
     protected override DoctorCheckResult Check(DoctorContext context)
     {
         var key = CodeText(HookLine.PathSetting);
-        var path = git.ReadHookSetting(context.Repository, HookLine.PathSetting);
+        var path = _git.ReadHookSetting(context.Repository, HookLine.PathSetting);
 
         if(string.IsNullOrWhiteSpace(path))
             return Install(new DoctorText(key, " is not set."));
@@ -23,7 +34,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
         if(!Path.IsPathFullyQualified(path))
             return Install(new DoctorText(key, " points at ", CodeText(path), ", which is not a full path."));
 
-        if(!files.FileExists(path))
+        if(!_files.FileExists(path))
             return Install(new DoctorText(key, " points at ", CodeText(path), ", which is not there."));
 
         if(!context.Machine.IsExecutable(path))
@@ -43,7 +54,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
 
         try
         {
-            var text = files.FileExists(path) ? settings.ReadText(path) : null;
+            var text = _files.FileExists(path) ? _settings.ReadText(path) : null;
             var requires = text == null ? null : SettingsReader.ReadRequires(text);
             var found = new DoctorText(CodeText(HookLine.PathSetting), " is ", CodeText(programPath), ", version ", CodeText(version),
                 requires == null ? ". The repository accepts any version." : ". The repository asks for ",
@@ -55,7 +66,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
             if(text == null)
                 return Pass(found);
 
-            var higher = settings.HigherFeatureVersion(settings.Parse(text));
+            var higher = _settings.HigherFeatureVersion(_settings.Parse(text));
 
             if(higher == null)
                 return Pass(found);
@@ -81,7 +92,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
     {
         try
         {
-            return DoctorExcerpt.Around(path, DoctorExcerpt.ReadLines(files.ReadAllText(path)), line);
+            return DoctorExcerpt.Around(path, DoctorExcerpt.ReadLines(_files.ReadAllText(path)), line);
         }
         catch(Exception exception) when(IsMachineFailure(exception))
         {

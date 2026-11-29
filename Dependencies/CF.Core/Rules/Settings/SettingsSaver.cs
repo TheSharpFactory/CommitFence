@@ -52,7 +52,7 @@ internal sealed class SettingsSaver
 
     public void Save(string settingsPath, string textRead, RuleSettings settings)
     {
-        SaveText(settingsPath, textRead, WriterFor(textRead).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
+        SaveText(settingsPath, new SettingsVersion(textRead, null), WriterFor(textRead).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
     }
 
     public string SaveStructure(string settingsPath, string textRead, RuleSettings settings)
@@ -64,7 +64,7 @@ internal sealed class SettingsSaver
         if(featureVersion != null)
             text = writer.SetRequires(text, featureVersion);
 
-        SaveText(settingsPath, textRead, text, settings);
+        SaveText(settingsPath, new SettingsVersion(textRead, null), text, settings);
         return text;
     }
 
@@ -80,13 +80,13 @@ internal sealed class SettingsSaver
         if(featureVersion != null)
             text = writer.SetRequires(text, featureVersion);
 
-        SaveText(settingsPath, textRead, text, settings, revisionRead);
+        SaveText(settingsPath, new SettingsVersion(textRead, revisionRead), text, settings);
         return text;
     }
 
     public void Restore(string settingsPath, string textRead, string original)
     {
-        SaveText(settingsPath, textRead, original, _reader.Read(original, LoaderFor(settingsPath)));
+        SaveText(settingsPath, new SettingsVersion(textRead, null), original, _reader.Read(original, LoaderFor(settingsPath)));
     }
 
     private static SettingsWriter WriterFor(string textRead)
@@ -99,7 +99,7 @@ internal sealed class SettingsSaver
         return new SharedFileLoader(_fileSystem, _reader, settingsPath, null);
     }
 
-    private void SaveText(string settingsPath, string textRead, string text, RuleSettings settings, string revisionRead = null)
+    private void SaveText(string settingsPath, SettingsVersion expected, string text, RuleSettings settings)
     {
         CheckReadsBack(settingsPath, text, settings);
 
@@ -111,7 +111,7 @@ internal sealed class SettingsSaver
             _fileSystem.WriteNewFile(temporaryPath, text);
             created = true;
             CheckReadsBack(settingsPath, _fileSystem.ReadAllText(temporaryPath), settings);
-            CheckUnchanged(settingsPath, textRead, revisionRead);
+            CheckUnchanged(settingsPath, expected.Text, expected.Revision);
             _fileSystem.ReplaceFile(temporaryPath, settingsPath);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
@@ -137,11 +137,11 @@ internal sealed class SettingsSaver
     private bool Matches(string settingsPath, string textRead, string revisionRead)
     {
         if(revisionRead == null)
-            return _fileSystem.ReadAllText(settingsPath) == textRead;
+            return string.CompareOrdinal(_fileSystem.ReadAllText(settingsPath), textRead) == 0;
 
         using(var file = _fileSystem.OpenRead(settingsPath))
         {
-            return SettingsFile.RevisionOf(file) == revisionRead;
+            return string.CompareOrdinal(SettingsFile.RevisionOf(file), revisionRead) == 0;
         }
     }
 
@@ -164,7 +164,7 @@ internal sealed class SettingsSaver
             throw new RuleChangeException(exception.Message);
         }
 
-        var sameStructure = readBack.Structure.Describe() == expected.Structure.Describe();
+        var sameStructure = string.CompareOrdinal(readBack.Structure.Describe(), expected.Structure.Describe()) == 0;
 
         if(!sameStructure || !readBack.HasSameRulesAs(expected) || readBack.ConfiguredStrictness != expected.ConfiguredStrictness)
             throw new RuleChangeException("The settings would not read back the same, so nothing was written.");

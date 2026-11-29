@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Ports;
 
@@ -44,7 +43,7 @@ internal sealed class TreeUnderReview
     /// </summary>
     public string SettingsPath()
     {
-        return GivenSettingsPath ?? Path.Combine(Folder, DefaultSettingsFile);
+        return GivenSettingsPath == null ? Path.Combine(Folder, DefaultSettingsFile) : GivenSettingsPath;
     }
 
     /// <summary>
@@ -56,6 +55,13 @@ internal sealed class TreeUnderReview
         if(GivenSettingsPath != null)
             return false;
 
-        return ChangeSet.Files.Any(file => file.Status != ChangeStatus.Deleted && string.Equals(file.Path, DefaultSettingsFile, StringComparison.OrdinalIgnoreCase));
+        foreach(var file in ChangeSet.Files)
+        {
+            // The settings file may be opened through a case-insensitive file system.
+            if(file.Status != ChangeStatus.Deleted && string.Equals(file.Path, DefaultSettingsFile, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 }

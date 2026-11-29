@@ -26,6 +26,10 @@ public sealed class NamedFilesReview
     /// <summary>
     /// Creates the review.
     /// </summary>
+    /// <param name="clock">The clock used to measure the review.</param>
+    /// <param name="languages">The languages available to the review.</param>
+    /// <param name="settings">The reader for the review settings.</param>
+    /// <param name="fileReviewer">The reviewer for each named file.</param>
     public NamedFilesReview(IClock clock, IReadOnlyList<ILanguage> languages, SettingsInTree settings, FileReviewer fileReviewer)
     {
         _clock = clock;
@@ -37,6 +41,10 @@ public sealed class NamedFilesReview
     /// <summary>
     /// Reviews the files. A file that cannot be read, or does not parse, makes the result incomplete.
     /// </summary>
+    /// <param name="settingsPath">The path of the settings file.</param>
+    /// <param name="files">The named files to review.</param>
+    /// <param name="quick">Whether to omit the checks that require a build.</param>
+    /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
     public ReviewResult Review(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
     {

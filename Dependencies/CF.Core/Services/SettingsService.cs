@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
@@ -22,6 +21,9 @@ public sealed class SettingsService : ISettingsService
     private readonly FileRules _fileRules;
 
     /// <summary>Creates a settings service for the installed languages.</summary>
+    /// <param name="fileSystem">The file system used to read and save settings.</param>
+    /// <param name="settingsLock">The lock that serializes settings changes.</param>
+    /// <param name="languages">The languages whose rules are listed.</param>
     public SettingsService(IFileSystem fileSystem, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages)
     {
         _settingsLock = settingsLock;
@@ -45,8 +47,8 @@ public sealed class SettingsService : ISettingsService
         if(strictness.Preset == StrictnessPreset.Custom)
             mappings.Add(strictness);
 
-        var places = _fileRules.List(path, strictness).SelectMany(listing => listing.Rules).Select(rule => rule.ListedPlace).OfType<FileRulePlace>().ToList();
-        var rows = _words.Select(word => new StrictnessRow(word, mappings.Select(mapping => mapping.EffectOf(word)).ToList())).ToList();
+        var places = ListedPlaces(path, strictness);
+        var rows = Rows(mappings);
 
         return new StrictnessReport
         {
@@ -62,11 +64,16 @@ public sealed class SettingsService : ISettingsService
     /// <inheritdoc />
     public Strictness SetStrictness(string folder, StrictnessPreset preset)
     {
-        return ChangeStrictness(folder, _ => Strictness.For(preset)).After;
+        return ChangeStrictness(folder, null, null, preset).After;
     }
 
     /// <inheritdoc />
     public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null)
+    {
+        return ChangeStrictness(folder, change, expectedRevision, null);
+    }
+
+    private StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision, StrictnessPreset? preset)
     {
         var path = SettingsFileName.PathIn(folder);
 
@@ -76,12 +83,12 @@ public sealed class SettingsService : ISettingsService
             var text = version.Text;
             var previousRevision = version.Revision;
 
-            if(expectedRevision != null && expectedRevision != previousRevision)
+            if(expectedRevision != null && string.CompareOrdinal(expectedRevision, previousRevision) != 0)
                 throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
 
             var settings = _file.ParseAt(path, text);
             var before = settings.Strictness;
-            var after = change(before);
+            var after = preset.HasValue ? Strictness.For(preset.Value) : change(before);
 
             if(after == settings.ConfiguredStrictness)
                 return new StrictnessChange(before, after, previousRevision, previousRevision);
@@ -92,6 +99,43 @@ public sealed class SettingsService : ISettingsService
 
             return new StrictnessChange(before, after, previousRevision, revision);
         }
+    }
+
+    private List<FileRulePlace> ListedPlaces(string path, Strictness strictness)
+    {
+        var places = new List<FileRulePlace>();
+
+        foreach(var listing in _fileRules.List(path, strictness))
+        {
+            foreach(var rule in listing.Rules)
+            {
+                var place = rule.ListedPlace;
+
+                if(place != null)
+                    places.Add(place);
+            }
+        }
+
+        return places;
+    }
+
+    private static List<StrictnessRow> Rows(List<Strictness> mappings)
+    {
+        var rows = new List<StrictnessRow>();
+
+        foreach(var word in _words)
+        {
+            var effects = new List<Severity?>();
+
+            foreach(var mapping in mappings)
+            {
+                effects.Add(mapping.EffectOf(word));
+            }
+
+            rows.Add(new StrictnessRow(word, effects));
+        }
+
+        return rows;
     }
 
     private static List<StrictnessPreset> PresetsOf(List<Strictness> mappings)

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.Core.Rules.Settings;
 
@@ -44,8 +43,11 @@ internal sealed class JsonPositions
     /// </summary>
     public void RejectNulls()
     {
-        foreach(var item in _nulls.Where(candidate => candidate.Path.Length > 0))
+        foreach(var item in _nulls)
         {
+            if(item.Path.Length == 0)
+                continue;
+
             throw new SettingsException($"The value at '{item.Path}' is null. Give it a value, or leave it out.", item.Position.Line, item.Position.Column);
         }
     }

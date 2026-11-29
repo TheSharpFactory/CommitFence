@@ -1,4 +1,4 @@
-using System.Linq;
+using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -20,6 +20,9 @@ public sealed class SettingsInTree
     /// <summary>
     /// Creates the helper.
     /// </summary>
+    /// <param name="fileSystem">The file system used to locate the settings file.</param>
+    /// <param name="settingsFile">The reader for local and shared settings.</param>
+    /// <param name="programVersion">The running program's version.</param>
     public SettingsInTree(IFileSystem fileSystem, SettingsFile settingsFile, string programVersion)
     {
         _fileSystem = fileSystem;
@@ -74,7 +77,16 @@ public sealed class SettingsInTree
             return;
 
         if(settings.SharedFiles.Count > 0)
-            run.AddSharedNote("Shared rules read from " + string.Join(", ", settings.SharedFiles.Select(file => file.FullPath)) + ".");
+        {
+            var paths = new List<string>(settings.SharedFiles.Count);
+
+            foreach(var file in settings.SharedFiles)
+            {
+                paths.Add(file.FullPath);
+            }
+
+            run.AddSharedNote("Shared rules read from " + string.Join(", ", paths) + ".");
+        }
 
         foreach(var note in settings.Notes)
         {

@@ -10,6 +10,10 @@ public sealed class SharedRuleFile
     /// <summary>
     /// Creates the shared file.
     /// </summary>
+    /// <param name="path">The path as written in the repository settings.</param>
+    /// <param name="fullPath">The absolute path of the shared file.</param>
+    /// <param name="requires">The minimum version the file requires, or null.</param>
+    /// <param name="rules">The rules in file order.</param>
     public SharedRuleFile(string path, string fullPath, string requires, IReadOnlyList<RuleDefinition> rules)
     {
         Path = path;

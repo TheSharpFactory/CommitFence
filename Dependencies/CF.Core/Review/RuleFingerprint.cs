@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Rules;
 
@@ -29,7 +28,7 @@ internal static class RuleFingerprint
         var parts = new List<string>
         {
             rule.Id, rule.Language, rule.ArtifactType, rule.Severity.ToString(), rule.Title, rule.Forbid.ToString(), rule.Enabled.ToString(),
-            rule.Message ?? string.Empty, rule.Why ?? string.Empty, string.Join(",", rule.Paths),
+            rule.Message == null ? string.Empty : rule.Message, rule.Why == null ? string.Empty : rule.Why, string.Join(",", rule.Paths),
             Of(rule.Where), Of(rule.Require)
         };
 
@@ -38,8 +37,21 @@ internal static class RuleFingerprint
 
     private static string Of(IReadOnlyList<RuleCondition> conditions)
     {
-        return string.Join(";", conditions.Select(condition =>
-            $"{condition.PropertyName} {condition.Comparison} {string.Join(",", condition.ExpectedValues.Select(value => value.ToString()))}"));
+        var descriptions = new List<string>();
+
+        foreach(var condition in conditions)
+        {
+            var values = new List<string>();
+
+            foreach(var value in condition.ExpectedValues)
+            {
+                values.Add(value.ToString());
+            }
+
+            descriptions.Add($"{condition.PropertyName} {condition.Comparison} {string.Join(",", values)}");
+        }
+
+        return string.Join(";", descriptions);
     }
 
     private static string Of(FileRule rule)
@@ -47,7 +59,12 @@ internal static class RuleFingerprint
         if(rule == null)
             return string.Empty;
 
-        var places = rule.Places.Select(place => $"{place.Pattern}={place.Setting}");
+        var places = new List<string>();
+
+        foreach(var place in rule.Places)
+        {
+            places.Add($"{place.Pattern}={place.Setting}");
+        }
 
         return rule.Id + Separator + rule.Title + Separator + string.Join(";", places);
     }

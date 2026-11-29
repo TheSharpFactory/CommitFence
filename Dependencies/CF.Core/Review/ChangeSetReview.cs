@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
-using CF.Core.Rules.Settings;
 
 namespace CF.Core.Review;
 
@@ -96,7 +94,7 @@ public sealed class ChangeSetReview
             return;
         }
 
-        var toReview = tree.ChangeSet.Files.Where(file => file.Language != null && file.Status != ChangeStatus.Deleted).ToList();
+        var toReview = FilesToReview(tree.ChangeSet);
 
         if(toReview.Count == 0 && toolchainWork.Count == 0 && !tree.ChangesTheSettingsOfTheTree())
             return;
@@ -104,23 +102,41 @@ public sealed class ChangeSetReview
         // a settings file that is there is always read strictly, also when it is the only thing the push changes
         var settings = _settings.Load(tree.SettingsPath(), NeedsSettings(toReview), workFolder);
 
+        var files = new ChangeSetFiles(tree, toReview, settings);
+
         SettingsInTree.NoteSharedRules(settings, run);
         try
         {
             if(run.Quick)
             {
-                ReviewFiles(tree, toReview, settings, Array.Empty<FileReading>(), run);
+                ReviewFiles(files, Array.Empty<FileReading>(), run);
             }
             else
             {
-                CollectFindings(tree, toReview, settings, toolchainWork, run);
+                CollectFindings(files, toolchainWork, run);
             }
         }
         finally
         {
-            run.ApplyPolicies(settings?.Strictness ?? Strictness.Standard, finding => ReadExemptions(tree, finding, run),
-                settings?.ActiveRules, () => ReadFileRules(tree, settings));
+            var policies = new ChangeSetPolicies(_git, _languages, files, run);
+            var strictness = settings == null ? null : settings.Strictness;
+            var rules = settings == null ? null : settings.ActiveRules;
+
+            run.ApplyPolicies(strictness == null ? Strictness.Standard : strictness, policies.ReadExemptions, rules, policies.ReadFileRules);
         }
+    }
+
+    private static List<ChangedFile> FilesToReview(ChangeSet changeSet)
+    {
+        var files = new List<ChangedFile>();
+
+        foreach(var file in changeSet.Files)
+        {
+            if(file.Language != null && file.Status != ChangeStatus.Deleted)
+                files.Add(file);
+        }
+
+        return files;
     }
 
     /// <summary>
@@ -131,7 +147,7 @@ public sealed class ChangeSetReview
     {
         foreach(var file in files)
         {
-            var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(file.Path));
+            var language = ReviewLanguages.OwnerOf(_languages, file.Path);
 
             if(language == null || !language.ReadsOnlyWithApplicableRules(file.Path))
                 return true;
@@ -140,27 +156,15 @@ public sealed class ChangeSetReview
         return false;
     }
 
-    private List<FileRule> ReadFileRules(TreeUnderReview tree, RuleSettings settings)
+    private void CollectFindings(ChangeSetFiles files, IReadOnlyList<ToolchainWork> toolchainWork, ReviewRun run)
     {
-        try
-        {
-            return new FileRules(_languages).List(SettingsFileName.PathIn(tree.Folder), settings?.Strictness)
-                .SelectMany(listing => listing.Rules).ToList();
-        }
-        catch(RuleChangeException)
-        {
-            // The build diagnostic can be reported without its rule's display metadata.
-            return new List<FileRule>();
-        }
-    }
+        var settings = files.Settings;
+        var tree = files.Tree;
+        var outcomes = _toolchains.Run(tree, toolchainWork, NeedsAllAssemblyNames(settings));
 
-    private void CollectFindings(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings settings, IReadOnlyList<ToolchainWork> toolchainWork, ReviewRun run)
-    {
-        var needsAllAssemblyNames = settings != null && !settings.Structure.IsEmpty && settings.Structure.Modules.Any(module => module.IsNamedByFolder);
-        var outcomes = _toolchains.Run(tree, toolchainWork, needsAllAssemblyNames);
+        run.RanBuild |= RanBuild(outcomes);
 
-        run.RanBuild |= outcomes.Exists(outcome => outcome.Result.RanBuild);
-        var sources = ReviewFiles(tree, toReview, settings, ToolchainStage.ReadingsOf(outcomes), run);
+        var sources = ReviewFiles(files, ToolchainStage.ReadingsOf(outcomes), run);
         var answers = ToolchainStage.Record(outcomes, tree.ChangeSet, run);
 
         if(settings == null)
@@ -173,25 +177,29 @@ public sealed class ChangeSetReview
         _structureReview.Run(tree, settings, answers, run);
     }
 
-    private IReadOnlyList<SourceExemption> ReadExemptions(TreeUnderReview tree, Finding finding, ReviewRun run)
+    private static bool NeedsAllAssemblyNames(RuleSettings settings)
     {
-        var path = ReachFilter.FindFile(finding.File, tree.ChangeSet.Files)?.Path ?? finding.File;
-        var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
+        if(settings == null || settings.Structure.IsEmpty)
+            return false;
 
-        if(language == null)
-            return Array.Empty<SourceExemption>();
-
-        try
+        foreach(var module in settings.Structure.Modules)
         {
-            var text = _git.ReadFile(tree.Repository, tree.ChangeSet.Tree, path);
+            if(module.IsNamedByFolder)
+                return true;
+        }
 
-            return text == null ? Array.Empty<SourceExemption>() : ExemptionFilter.Read(language, new CodeFile(path, language.Id, text));
-        }
-        catch(GitException exception)
+        return false;
+    }
+
+    private static bool RanBuild(List<ToolchainOutcome> outcomes)
+    {
+        foreach(var outcome in outcomes)
         {
-            run.AddCoverage(path, CoverageStatus.Failed, "allow comments could not be checked: " + exception.Message);
-            return Array.Empty<SourceExemption>();
+            if(outcome.Result.RanBuild)
+                return true;
         }
+
+        return false;
     }
 
     private static void NoteFilesNotLookedAt(TreeUnderReview tree, IReadOnlyList<ToolchainWork> toolchainWork, ReviewRun run)
@@ -202,17 +210,25 @@ public sealed class ChangeSetReview
             run.AddNote($"{count} {tree.ChangeSet.NameOfFiles(count)} of no known language {(count == 1 ? "was" : "were")} not looked at.");
     }
 
-    private List<ReadSource> ReviewFiles(TreeUnderReview tree, IReadOnlyList<ChangedFile> toReview, RuleSettings settings, IReadOnlyList<FileReading> readings, ReviewRun run)
+    private List<ReadSource> ReviewFiles(ChangeSetFiles files, IReadOnlyList<FileReading> readings, ReviewRun run)
     {
         var sources = new List<ReadSource>();
+        var settings = files.Settings;
 
         if(settings == null)
             return sources;
 
-        foreach(var file in toReview)
+        foreach(var file in files.Files)
         {
-            var readingsOfFile = readings.Where(reading => string.Equals(reading.Path, file.Path, StringComparison.Ordinal)).ToList();
-            var fileToReview = new FileToReview(file.Path, Path.Combine(tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile };
+            var readingsOfFile = new List<FileReading>();
+
+            foreach(var reading in readings)
+            {
+                if(string.CompareOrdinal(reading.Path, file.Path) == 0)
+                    readingsOfFile.Add(reading);
+            }
+
+            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile };
             var source = _fileReviewer.Review(fileToReview, settings.ActiveRules, run);
 
             if(source != null)

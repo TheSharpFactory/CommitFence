@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -25,6 +24,8 @@ public sealed class FileReviewer
     /// <summary>
     /// Creates the reviewer.
     /// </summary>
+    /// <param name="fileSystem">The source file reader.</param>
+    /// <param name="languages">The supported languages in ownership priority order.</param>
     public FileReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages)
     {
         _fileSystem = fileSystem;
@@ -43,7 +44,7 @@ public sealed class FileReviewer
         var change = file.Change;
         var readings = file.Readings;
         var path = file.ReportedPath.Replace('\\', '/');
-        var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
+        var language = ReviewLanguages.OwnerOf(_languages, path);
 
         if(language == null)
         {
@@ -64,7 +65,7 @@ public sealed class FileReviewer
 
         var codeFile = new CodeFile(path, language.Id, content);
 
-        run.RememberSource(language, codeFile, change?.ChangedLines);
+        run.RememberSource(language, codeFile, change == null ? null : change.ChangedLines);
         var ways = readings.Count > 0 ? ReadingRules.Read(language, codeFile, readings, run) : ReadAsWritten(language, codeFile, run);
 
         if(ways == null)

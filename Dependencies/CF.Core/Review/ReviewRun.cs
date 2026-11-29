@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -40,7 +40,7 @@ internal sealed class ReviewRun
 
     public string Tree { get; set; }
 
-    private readonly Dictionary<(string Tree, string Path), string> _sources = new();
+    private readonly Dictionary<SourceKey, string> _sources = new Dictionary<SourceKey, string>();
     private readonly Dictionary<Finding, string> _reportedTrees = new Dictionary<Finding, string>();
     private readonly Dictionary<Finding, ReviewedRule> _rules = new Dictionary<Finding, ReviewedRule>();
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
@@ -50,36 +50,32 @@ internal sealed class ReviewRun
     private bool _judgedStructure;
     private bool _missedStructure;
 
-    /// <summary>
-    /// What makes two findings of one tree the same finding.
-    /// </summary>
-    private readonly record struct FindingKey(string RuleId, string File, int? Line, int? Column, string Message);
-
-    /// <summary>
-    /// What makes two findings the same finding across trees: the same place and message, the same quoted source line
-    /// and the same definition of the rule.
-    /// </summary>
-    private readonly record struct JudgedKey(FindingKey Place, string QuotedLine, string Definition);
-
-    /// <summary>
-    /// What makes two coverage entries the same entry.
-    /// </summary>
-    private readonly record struct CoverageKey(string What, CoverageStatus Status, string Reason, CoverageKind Kind);
-
-    /// <summary>
-    /// Identifies a build diagnostic at one source place so a matching code-rule finding replaces it.
-    /// </summary>
-    private readonly record struct DiagnosticPlace(string RuleId, string File, int Line, int Column, string Message);
-
     public void AddFindings(IEnumerable<Finding> findings)
     {
-        var ordered = findings.OrderBy(finding => finding.Line).ThenBy(finding => finding.Column).ThenBy(finding => finding.RuleId, StringComparer.Ordinal);
+        var ordered = new List<Finding>(findings);
+
+        StableSort.Sort(ordered, CompareFindings);
 
         foreach(var finding in ordered)
         {
             if(_pendingKeys.Add(KeyOf(finding)))
                 _pending.Add(finding);
         }
+    }
+
+    private static int CompareFindings(Finding left, Finding right)
+    {
+        var byLine = Nullable.Compare(left.Line, right.Line);
+
+        if(byLine != 0)
+            return byLine;
+
+        var byColumn = Nullable.Compare(left.Column, right.Column);
+
+        if(byColumn != 0)
+            return byColumn;
+
+        return string.CompareOrdinal(left.RuleId, right.RuleId);
     }
 
     public void AddStructureFinding(StructureViolation violation)
@@ -116,8 +112,13 @@ internal sealed class ReviewRun
         if(!_judgedStructure || _missedStructure)
             return null;
 
-        var breaches = _findings.Where(finding => finding.Source == FindingSource.StructureRule)
-            .Select(finding => _structureBreaches.GetValueOrDefault(KeyOf(finding))).OfType<StructureBreach>().ToList();
+        var breaches = new List<StructureBreach>();
+
+        foreach(var finding in _findings)
+        {
+            if(finding.Source == FindingSource.StructureRule && _structureBreaches.TryGetValue(KeyOf(finding), out var breach))
+                breaches.Add(breach);
+        }
 
         return new StructureJudgment(endedAt, folder, breaches);
     }
@@ -140,33 +141,74 @@ internal sealed class ReviewRun
 
             kept.Add(finding);
             if(finding.CoveredRuleId != null && finding.File != null && finding.Line.HasValue)
-                coveredDiagnostics.Add(new DiagnosticPlace(finding.CoveredRuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.CoveredMessage ?? string.Empty));
+            {
+                var message = finding.CoveredMessage;
+
+                coveredDiagnostics.Add(new DiagnosticPlace
+                {
+                    RuleId = finding.CoveredRuleId,
+                    File = PlaceFile(finding.File),
+                    Line = finding.Line.Value,
+                    Column = NormalizedColumn(finding.Column),
+                    Message = message == null ? string.Empty : message
+                });
+            }
         }
 
-        IReadOnlyList<FileRule> fileRules = null;
+        var fileRules = (IReadOnlyList<FileRule>)null;
 
         foreach(var finding in kept)
         {
             if(IsCoveredDiagnostic(finding, coveredDiagnostics))
                 continue;
 
-            var teamRule = finding.Source == FindingSource.CodeRule
-                ? activeRules?.FirstOrDefault(rule => rule.Id == finding.RuleId) : null;
+            var teamRule = finding.Source == FindingSource.CodeRule ? FindTeamRule(activeRules, finding.RuleId) : null;
 
             if(finding.Source == FindingSource.EditorConfig && fileRules == null)
-                fileRules = readFileRules?.Invoke() ?? Array.Empty<FileRule>();
+            {
+                fileRules = readFileRules == null ? null : readFileRules();
 
-            var fileRule = finding.Source == FindingSource.EditorConfig
-                ? fileRules?.FirstOrDefault(rule => string.Equals(rule.Id, finding.RuleId, StringComparison.OrdinalIgnoreCase)) : null;
+                if(fileRules == null)
+                    fileRules = Array.Empty<FileRule>();
+            }
+
+            var fileRule = finding.Source == FindingSource.EditorConfig ? FindFileRule(fileRules, finding.RuleId) : null;
             var reviewedRule = teamRule != null || fileRule != null ? new ReviewedRule(teamRule, fileRule) : null;
+            var judged = AddUnderStrictness(finding, strictness, reviewedRule);
 
-            if(AddUnderStrictness(finding, strictness, reviewedRule) is { } judged && reviewedRule != null)
+            if(judged != null && reviewedRule != null)
                 _rules[judged] = reviewedRule;
         }
 
         _pending.Clear();
         _pendingKeys.Clear();
         _exemptions.Clear();
+    }
+
+    private static RuleDefinition FindTeamRule(IReadOnlyList<RuleDefinition> rules, string ruleId)
+    {
+        if(rules == null)
+            return null;
+
+        foreach(var rule in rules)
+        {
+            if(string.CompareOrdinal(rule.Id, ruleId) == 0)
+                return rule;
+        }
+
+        return null;
+    }
+
+    private static FileRule FindFileRule(IReadOnlyList<FileRule> rules, string ruleId)
+    {
+        foreach(var rule in rules)
+        {
+            // EditorConfig rule IDs are case-insensitive.
+            if(string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase))
+                return rule;
+        }
+
+        return null;
     }
 
     private static bool IsCoveredDiagnostic(Finding finding, HashSet<DiagnosticPlace> coveredDiagnostics)
@@ -180,7 +222,14 @@ internal sealed class ReviewRun
         if(finding.File == null || !finding.Line.HasValue)
             return false;
 
-        return coveredDiagnostics.Contains(new DiagnosticPlace(finding.RuleId, PlaceFile(finding.File), finding.Line.Value, NormalizedColumn(finding.Column), finding.Message));
+        return coveredDiagnostics.Contains(new DiagnosticPlace
+        {
+            RuleId = finding.RuleId,
+            File = PlaceFile(finding.File),
+            Line = finding.Line.Value,
+            Column = NormalizedColumn(finding.Column),
+            Message = finding.Message
+        });
     }
 
     /// <summary>
@@ -240,7 +289,7 @@ internal sealed class ReviewRun
             _findingTrees.Add(key, trees);
         }
 
-        if(!trees.Contains(tree, StringComparer.Ordinal))
+        if(!trees.Contains(tree))
             trees.Add(tree);
     }
 
@@ -257,17 +306,36 @@ internal sealed class ReviewRun
     /// </summary>
     private string QuotedLine(Finding finding)
     {
-        if(finding.File == null || finding.Line is not { } line || !_sources.TryGetValue((Tree, finding.File), out var text))
+        if(finding.File == null || !finding.Line.HasValue || !_sources.TryGetValue(new SourceKey(Tree, finding.File), out var text))
             return null;
 
-        var lines = text.Split('\n');
+        var remaining = text.AsSpan();
+        var line = finding.Line.Value;
 
-        return line >= 1 && line <= lines.Length ? lines[line - 1].TrimEnd('\r') : null;
+        if(line < 1)
+            return null;
+
+        for(var i = 1; i < line; i++)
+        {
+            var newline = remaining.IndexOf('\n');
+
+            if(newline < 0)
+                return null;
+
+            remaining = remaining.Slice(newline + 1);
+        }
+
+        var end = remaining.IndexOf('\n');
+
+        if(end >= 0)
+            remaining = remaining.Slice(0, end);
+
+        return remaining.TrimEnd('\r').ToString();
     }
 
     private static FindingKey KeyOf(Finding finding)
     {
-        return new FindingKey(finding.RuleId, finding.File, finding.Line, finding.Column, finding.Message);
+        return new FindingKey(finding);
     }
 
     public void AddCoverage(string what, CoverageStatus status, string reason)
@@ -288,7 +356,7 @@ internal sealed class ReviewRun
 
     public void RememberSource(ILanguage language, CodeFile file, IReadOnlyList<LineRange> changedLines)
     {
-        _sources[(Tree, file.Path)] = file.Content;
+        _sources[new SourceKey(Tree, file.Path)] = file.Content;
         AddFindings(_exemptions.Remember(language, file, changedLines));
     }
 
@@ -359,8 +427,13 @@ internal sealed class ReviewRun
 
         foreach(var finding in _findings)
         {
-            if(finding.File != null && _sources.TryGetValue((_reportedTrees[finding], finding.File), out var text))
-                sources[new SourceKey(_reportedTrees[finding], finding.File)] = text;
+            if(finding.File == null)
+                continue;
+
+            var key = new SourceKey(_reportedTrees[finding], finding.File);
+
+            if(_sources.TryGetValue(key, out var text))
+                sources[key] = text;
         }
 
         return new ReviewResult
@@ -371,7 +444,7 @@ internal sealed class ReviewRun
             Skipped = _skipped,
             Summary = Summarize(true),
             Duration = duration,
-            SharedRuleNotes = _sharedNotes.ToList(),
+            SharedRuleNotes = _sharedNotes.GetRange(0, _sharedNotes.Count),
             SummaryAfterSharedNotes = Summarize(false),
             ReviewedRules = _rules,
             IsQuick = Quick,
@@ -381,18 +454,33 @@ internal sealed class ReviewRun
             LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted,
             Repository = repository,
-            TreeReviewed = onlyChange?.Tree ?? string.Empty,
-            BaseTreeReviewed = onlyChange?.BeforeTree ?? string.Empty,
-            CommitReviewed = onlyChange?.Commit ?? string.Empty,
+            TreeReviewed = onlyChange == null || onlyChange.Tree == null ? string.Empty : onlyChange.Tree,
+            BaseTreeReviewed = onlyChange == null || onlyChange.BeforeTree == null ? string.Empty : onlyChange.BeforeTree,
+            CommitReviewed = onlyChange == null || onlyChange.Commit == null ? string.Empty : onlyChange.Commit,
             RemoteAddress = remoteAddress,
-            FindingTrees = _findingTrees.ToDictionary(entry => _findings[_findingPositions[entry.Key]], entry => (IReadOnlyList<string>)entry.Value)
+            FindingTrees = CollectFindingTrees()
         };
+    }
+
+    private Dictionary<Finding, IReadOnlyList<string>> CollectFindingTrees()
+    {
+        var findingTrees = new Dictionary<Finding, IReadOnlyList<string>>();
+
+        foreach(var entry in _findingTrees)
+        {
+            findingTrees.Add(_findings[_findingPositions[entry.Key]], entry.Value);
+        }
+
+        return findingTrees;
     }
 
     private ReviewOutcome DecideOutcome()
     {
-        if(_findings.Any(finding => finding.Severity == Severity.Block))
-            return ReviewOutcome.Blocked;
+        foreach(var finding in _findings)
+        {
+            if(finding.Severity == Severity.Block)
+                return ReviewOutcome.Blocked;
+        }
 
         if(CountNotReviewed() > 0)
             return ReviewOutcome.Incomplete;
@@ -402,17 +490,23 @@ internal sealed class ReviewRun
 
     private int CountNotReviewed()
     {
-        return _coverage.Count(entry => entry.Status != CoverageStatus.Reviewed);
+        return _coverage.Count - CountReviewed(_coverage);
     }
 
     private string Summarize(bool withSharedNotes)
     {
-        var notes = withSharedNotes ? _notes : _notes.Where(note => !_sharedNotes.Contains(note)).ToList();
+        var notes = new List<string>();
+
+        foreach(var note in _notes)
+        {
+            if(withSharedNotes || !_sharedNotes.Contains(note))
+                notes.Add(note);
+        }
 
         if(_coverage.Count == 0 && _notes.Count > 0 && _exempted.Count == 0)
             return string.Join(" ", notes);
 
-        var blocking = _findings.Count(finding => finding.Severity == Severity.Block);
+        var blocking = CountBlocking();
         var warnings = _findings.Count - blocking;
         var notReviewed = CountNotReviewed();
         var summary = $"{DescribeCoverage()}: {blocking} blocking, {warnings} warning.";
@@ -423,14 +517,39 @@ internal sealed class ReviewRun
         if(notReviewed > 0)
             summary += $" {notReviewed} could not be reviewed, so the review is incomplete.";
 
-        return string.Join(" ", notes.Append(summary).Concat(_advice));
+        notes.Add(summary);
+        notes.AddRange(_advice);
+
+        return string.Join(" ", notes);
+    }
+
+    private int CountBlocking()
+    {
+        var count = 0;
+
+        foreach(var finding in _findings)
+        {
+            if(finding.Severity == Severity.Block)
+                count++;
+        }
+
+        return count;
     }
 
     private string DescribeCoverage()
     {
-        var files = _coverage.Where(entry => entry.Kind == CoverageKind.File).ToList();
-        var builds = _coverage.Where(entry => entry.Kind == CoverageKind.Build).ToList();
+        var files = new List<Coverage>();
+        var builds = new List<Coverage>();
         var parts = new List<string>();
+
+        foreach(var entry in _coverage)
+        {
+            if(entry.Kind == CoverageKind.File)
+                files.Add(entry);
+
+            if(entry.Kind == CoverageKind.Build)
+                builds.Add(entry);
+        }
 
         if(files.Count > 0 || builds.Count == 0)
             parts.Add($"{CountReviewed(files)} of {files.Count} files reviewed");
@@ -443,6 +562,14 @@ internal sealed class ReviewRun
 
     private static int CountReviewed(IReadOnlyList<Coverage> entries)
     {
-        return entries.Count(entry => entry.Status == CoverageStatus.Reviewed);
+        var count = 0;
+
+        foreach(var entry in entries)
+        {
+            if(entry.Status == CoverageStatus.Reviewed)
+                count++;
+        }
+
+        return count;
     }
 }

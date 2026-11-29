@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -18,16 +17,12 @@ internal static class MeaningRulePass
 {
     public static void Run(MeaningRulePassRequest request, ReviewRun run)
     {
-        var rules = request.Rules;
-        var sources = request.Sources;
-        var answers = request.Answers;
-
         foreach(var language in request.Languages)
         {
-            var languageRules = FindRules(rules, language);
+            var languageRules = FindRules(request.Rules, language);
 
             if(languageRules.Count > 0)
-                RunLanguage(language, languageRules, sources, answers, run);
+                RunLanguage(language, languageRules, request, run);
         }
     }
 
@@ -55,11 +50,11 @@ internal static class MeaningRulePass
         return found;
     }
 
-    private static void RunLanguage(ILanguage language, List<RuleDefinition> rules, IReadOnlyList<ReadSource> sources, IReadOnlyList<LanguageAnswers> answers, ReviewRun run)
+    private static void RunLanguage(ILanguage language, List<RuleDefinition> rules, MeaningRulePassRequest request, ReviewRun run)
     {
         var languageSources = new List<ReadSource>();
 
-        foreach(var candidate in sources)
+        foreach(var candidate in request.Sources)
         {
             if(candidate.Language == language)
                 languageSources.Add(candidate);
@@ -79,7 +74,7 @@ internal static class MeaningRulePass
         if(applicableRules.Count == 0)
             return;
 
-        var found = FindAnswers(answers, language);
+        var found = FindAnswers(request.Answers, language);
         var problem = FindProblem(language, found);
 
         if(problem != null)
@@ -94,7 +89,7 @@ internal static class MeaningRulePass
 
         foreach(var source in languageSources)
         {
-            ApplyRules(language, applicableRules, source, found, run);
+            ApplyRules(applicableRules, source, found, run);
         }
     }
 
@@ -139,8 +134,9 @@ internal static class MeaningRulePass
         return null;
     }
 
-    private static void ApplyRules(ILanguage language, List<RuleDefinition> rules, ReadSource source, MeaningAnswers answers, ReviewRun run)
+    private static void ApplyRules(List<RuleDefinition> rules, ReadSource source, MeaningAnswers answers, ReviewRun run)
     {
+        var language = source.Language;
         var rulesForFile = new List<RuleDefinition>();
 
         foreach(var rule in rules)
@@ -185,6 +181,17 @@ internal static class MeaningRulePass
     /// </summary>
     private static List<Finding> ReportOnce(List<Finding> findings)
     {
-        return findings.GroupBy(finding => (finding.RuleId, finding.Line, finding.Column, finding.Message)).Select(group => group.First()).ToList();
+        var seen = new HashSet<ReadingFindingKey>();
+        var reported = new List<Finding>();
+
+        foreach(var finding in findings)
+        {
+            var key = new ReadingFindingKey(finding.RuleId, finding.Line, finding.Column, finding.Message);
+
+            if(seen.Add(key))
+                reported.Add(finding);
+        }
+
+        return reported;
     }
 }

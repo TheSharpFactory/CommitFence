@@ -16,7 +16,7 @@ internal static class RuleTrial
 
         foreach(var artifact in artifacts)
         {
-            if(artifact.Type == rule.ArtifactType)
+            if(string.CompareOrdinal(artifact.Type, rule.ArtifactType) == 0)
                 verdicts.Add(JudgeArtifact(rule, artifact, fileName));
         }
 
@@ -61,12 +61,17 @@ internal static class RuleTrial
     {
         var values = string.Join(", ", condition.ExpectedValues);
 
-        return condition.Comparison switch
+        switch(condition.Comparison)
         {
-            Comparison.Is => values,
-            Comparison.IsOneOf => "one of " + values,
-            Comparison.IsNot or Comparison.AtMost or Comparison.AtLeast or Comparison.Matches => "that " + RuleSentence.Condition(condition),
-            _ => values
-        };
+            case Comparison.IsOneOf:
+                return "one of " + values;
+            case Comparison.IsNot:
+            case Comparison.AtMost:
+            case Comparison.AtLeast:
+            case Comparison.Matches:
+                return "that " + RuleSentence.Condition(condition);
+            default:
+                return values;
+        }
     }
 }

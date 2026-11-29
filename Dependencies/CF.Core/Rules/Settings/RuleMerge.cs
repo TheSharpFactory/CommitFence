@@ -20,7 +20,7 @@ internal static class RuleMerge
 
         foreach(var entry in entries)
         {
-            var index = rules.FindIndex(rule => rule.Id == entry.Id);
+            var index = IndexOfRule(rules, entry.Id);
 
             if(!entry.IsSwitch)
             {
@@ -64,6 +64,17 @@ internal static class RuleMerge
         }
 
         return rules;
+    }
+
+    private static int IndexOfRule(List<RuleDefinition> rules, string id)
+    {
+        for(var i = 0; i < rules.Count; i++)
+        {
+            if(string.CompareOrdinal(rules[i].Id, id) == 0)
+                return i;
+        }
+
+        return -1;
     }
 
     private static void Place(List<RuleDefinition> rules, int index, RuleDefinition rule)

@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.Core.Rules;
 
@@ -14,12 +12,46 @@ public static class ClauseShape
     /// The sentence that refuses the clause, or nothing when the settings format can hold it. The other clause is the one
     /// a condition can be moved to.
     /// </summary>
+    /// <param name="clause">The conditions in the clause.</param>
+    /// <param name="otherClause">The name of the other clause.</param>
+    /// <returns>The refusal message, or null when the clause can be written.</returns>
     public static string Refusal(IEnumerable<ConditionDraft> clause, string otherClause)
     {
-        foreach(var group in clause.GroupBy(condition => condition.PropertyName, StringComparer.Ordinal))
+        foreach(var group in GroupByProperty(clause))
         {
-            if(!CanBeWritten(group.Select(condition => condition.Comparison).ToList()))
-                return $"A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on {group.Key} into one, or move one to {otherClause}.";
+            if(!CanBeWritten(group.Comparisons))
+                return $"A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on {group.PropertyName} into one, or move one to {otherClause}.";
+        }
+
+        return null;
+    }
+
+    private static List<PropertyComparisons> GroupByProperty(IEnumerable<ConditionDraft> clause)
+    {
+        var ordered = new List<PropertyComparisons>();
+
+        foreach(var condition in clause)
+        {
+            var group = FindGroup(ordered, condition.PropertyName);
+
+            if(group == null)
+            {
+                group = new PropertyComparisons(condition.PropertyName);
+                ordered.Add(group);
+            }
+
+            group.Comparisons.Add(condition.Comparison);
+        }
+
+        return ordered;
+    }
+
+    private static PropertyComparisons FindGroup(List<PropertyComparisons> groups, string propertyName)
+    {
+        foreach(var group in groups)
+        {
+            if(string.CompareOrdinal(group.PropertyName, propertyName) == 0)
+                return group;
         }
 
         return null;

@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security;
+using CF.Core.Code;
 using CF.Core.Ports;
+using CF.Core.Rules.Settings;
 using CF.Core.Setup;
 
 namespace CF.Core.Services;
@@ -14,7 +15,8 @@ namespace CF.Core.Services;
 /// </summary>
 public sealed class SetupService : ISetupService
 {
-    private const string _settingsFile = "commitfence.json";
+    private static int WriteProtectedHResult { get; } = -2147024877;
+
     /// <summary>The exact settings content written by setup.</summary>
     public static string StarterSettings { get; } = /*lang=json,strict*/ "{\n    \"rules\": []\n}\n";
 
@@ -45,7 +47,9 @@ public sealed class SetupService : ISetupService
         try
         {
             InstallGitSetting(programPath, options, lines);
-            InstallPathEntry(Path.GetDirectoryName(programPath) ?? string.Empty, options, lines);
+            var folder = Path.GetDirectoryName(programPath);
+
+            InstallPathEntry(folder == null ? string.Empty : folder, options, lines);
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
@@ -130,7 +134,7 @@ public sealed class SetupService : ISetupService
         if(!OperatingSystem.IsWindows())
             lines.Add($"Made {path} executable.");
 
-        if(edit.GitPath != edit.Path)
+        if(string.CompareOrdinal(edit.GitPath, edit.Path) != 0)
             DescribeInactiveHook(edit.GitPath, lines);
     }
 
@@ -144,7 +148,7 @@ public sealed class SetupService : ISetupService
     {
         var path = DisplayPath(edit.Path);
 
-        if(edit.ManualReason == null && edit.Manager == "lefthook")
+        if(edit.ManualReason == null && string.CompareOrdinal(edit.Manager, "lefthook") == 0)
         {
             var advice = new List<string> { $"lefthook generated {path}.", LefthookAdvice.For(edit.ShownPath).ToString(), LefthookAdvice.Entry(edit.Kind) };
 
@@ -175,7 +179,7 @@ public sealed class SetupService : ISetupService
     /// <inheritdoc />
     public SetupReport StartSettings(string folder)
     {
-        string repositoryFolder = null;
+        var repositoryFolder = (string)null;
 
         try
         {
@@ -185,13 +189,18 @@ public sealed class SetupService : ISetupService
                 return SettingsWriteFailure("the folder is not in a Git repository", "Open a Git repository, then try again.");
 
             repositoryFolder = repository.WorkFolder;
-            var (message, created) = WriteStarterSettings(repositoryFolder);
-            return new SetupReport(new string[] { message }, false) { SettingsCreated = created, WorktreeRoot = created ? repository.WorkFolder : null };
+            var written = WriteStarterSettings(repositoryFolder);
+
+            return new SetupReport(new string[] { written.Message }, false)
+            {
+                SettingsCreated = written.Created,
+                WorktreeRoot = written.Created ? repository.WorkFolder : null
+            };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
-            if(repositoryFolder != null && _fileSystem.FolderExists(Path.Combine(repositoryFolder, _settingsFile)))
-                return SettingsWriteFailure($"a folder named {_settingsFile} already exists there", $"Move or rename the {_settingsFile} folder, then try again.");
+            if(repositoryFolder != null && _fileSystem.FolderExists(Path.Combine(repositoryFolder, SettingsFileName.Default)))
+                return SettingsWriteFailure($"a folder named {SettingsFileName.Default} already exists there", $"Move or rename the {SettingsFileName.Default} folder, then try again.");
 
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
             var remedy = repositoryFolder != null && IsFolderAccessFailure(exception) ? "Make the folder writable and try again" : "Try again";
@@ -202,16 +211,16 @@ public sealed class SetupService : ISetupService
 
     private static bool IsFolderAccessFailure(Exception exception)
     {
-        if(exception is UnauthorizedAccessException or SecurityException)
+        if(exception is UnauthorizedAccessException || exception is SecurityException)
             return true;
 
         // Windows ERROR_WRITE_PROTECT and Unix EROFS surface as IOExceptions.
-        return exception is IOException && exception.HResult == (OperatingSystem.IsWindows() ? unchecked((int)0x80070013) : 30);
+        return exception is IOException && exception.HResult == (OperatingSystem.IsWindows() ? WriteProtectedHResult : 30);
     }
 
     private static SetupReport SettingsWriteFailure(string reason, string remedy)
     {
-        return new SetupReport(new string[] { $"Could not write {_settingsFile}: {reason}.", $"Nothing was written. {remedy}" }, true);
+        return new SetupReport(new string[] { $"Could not write {SettingsFileName.Default}: {reason}.", $"Nothing was written. {remedy}" }, true);
     }
 
     /// <inheritdoc />
@@ -232,8 +241,8 @@ public sealed class SetupService : ISetupService
             if(edit.ManualReason != null)
                 return new SetupReport(new string[] { $"Could not write {shown}: the hook can no longer be edited here.", $"Nothing was changed. {edit.ManualReason} Check again." }, true);
 
-            var matches = edit.Path == addition.Before.Path && edit.Updated != null && edit.Original != null
-                && edit.InsertionLine == addition.After.Line && DoctorExcerpt.ReadLines(edit.Updated).SequenceEqual(addition.After.Lines.Select(line => line.Text));
+            var matches = string.CompareOrdinal(edit.Path, addition.Before.Path) == 0 && edit.Updated != null && edit.Original != null
+                && edit.InsertionLine == addition.After.Line && MatchesLines(edit.Updated, addition.After.Lines);
 
             if(!matches)
                 return new SetupReport(new string[] { $"Could not write {shown}: the hook changed since it was checked.", "Nothing was changed. Check again for the current script." }, true);
@@ -252,6 +261,22 @@ public sealed class SetupService : ISetupService
         }
     }
 
+    private static bool MatchesLines(string updated, IReadOnlyList<FileLine> expected)
+    {
+        var actual = DoctorExcerpt.ReadLines(updated);
+
+        if(actual.Count != expected.Count)
+            return false;
+
+        for(var i = 0; i < actual.Count; i++)
+        {
+            if(string.CompareOrdinal(actual[i], expected[i].Text) != 0)
+                return false;
+        }
+
+        return true;
+    }
+
     private static string Failure(string name, Exception exception)
     {
         return $"Could not write {name}: {DoctorCheck.Message(exception).TrimEnd('.')}. Nothing was changed.";
@@ -262,15 +287,15 @@ public sealed class SetupService : ISetupService
         return path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
     }
 
-    private (string Message, bool Created) WriteStarterSettings(string repositoryFolder, bool print = false)
+    private StarterSettingsWrite WriteStarterSettings(string repositoryFolder, bool print = false)
     {
-        var settingsPath = Path.GetFullPath(Path.Combine(repositoryFolder, _settingsFile));
+        var settingsPath = Path.GetFullPath(Path.Combine(repositoryFolder, SettingsFileName.Default));
 
         if(_fileSystem.FileExists(settingsPath))
-            return ($"{settingsPath} already exists and was left as it is.", false);
+            return new StarterSettingsWrite($"{settingsPath} already exists and was left as it is.", false);
 
         if(print)
-            return ($"Would write {settingsPath}, with no rules yet.", false);
+            return new StarterSettingsWrite($"Would write {settingsPath}, with no rules yet.", false);
 
         try
         {
@@ -278,10 +303,10 @@ public sealed class SetupService : ISetupService
         }
         catch(IOException) when(_fileSystem.FileExists(settingsPath))
         {
-            return ($"{settingsPath} already exists and was left as it is.", false);
+            return new StarterSettingsWrite($"{settingsPath} already exists and was left as it is.", false);
         }
 
-        return ($"Wrote {settingsPath}, with no rules yet. Add rules with commitfence rules add.", true);
+        return new StarterSettingsWrite($"Wrote {settingsPath}, with no rules yet. Add rules with commitfence rules add.", true);
     }
 
     /// <summary>
@@ -290,7 +315,7 @@ public sealed class SetupService : ISetupService
     /// </summary>
     private static string QuoteForShell(string text)
     {
-        return "'" + text.Replace("'", "'\\''") + "'";
+        return "'" + text.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
     }
 
     private static bool IsSetupFailure(Exception exception)
@@ -300,7 +325,7 @@ public sealed class SetupService : ISetupService
 
     private void InstallGitSetting(string programPath, InstallOptions options, List<string> lines)
     {
-        if(_gitSettings.Read(HookLine.PathSetting) == programPath)
+        if(string.CompareOrdinal(_gitSettings.Read(HookLine.PathSetting), programPath) == 0)
         {
             lines.Add($"The git setting {HookLine.PathSetting} already holds {programPath}.");
             return;

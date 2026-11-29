@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.Core.Rules;
 
@@ -38,8 +36,18 @@ public sealed class RuleTryResult
     /// <summary>
     /// How many artifacts have this outcome.
     /// </summary>
+    /// <param name="outcome">The verdict outcome to count.</param>
+    /// <returns>The number of artifacts with that outcome.</returns>
     public int Count(TryOutcome outcome)
     {
-        return Verdicts.Count(verdict => verdict.Outcome == outcome);
+        var count = 0;
+
+        foreach(var verdict in Verdicts)
+        {
+            if(verdict.Outcome == outcome)
+                count++;
+        }
+
+        return count;
     }
 }

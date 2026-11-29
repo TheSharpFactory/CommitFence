@@ -10,6 +10,8 @@ public static class RuleWords
     /// <summary>
     /// The name as words: a capital letter or a hyphen starts a new lower-case word.
     /// </summary>
+    /// <param name="name">The identifier to display as words.</param>
+    /// <returns>The lower-case words that make up the name.</returns>
     public static string Of(string name)
     {
         var words = new StringBuilder();

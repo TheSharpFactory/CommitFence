@@ -35,7 +35,10 @@ internal sealed class SettingsScanner
         }
         catch(JsonException exception)
         {
-            throw positions.ErrorAtLine(exception.LineNumber ?? 0, exception.BytePositionInLine ?? 0, "The file is not valid JSON: " + FirstSentence(exception.Message));
+            var line = exception.LineNumber;
+            var column = exception.BytePositionInLine;
+
+            throw positions.ErrorAtLine(line.HasValue ? line.Value : 0, column.HasValue ? column.Value : 0, "The file is not valid JSON: " + FirstSentence(exception.Message));
         }
 
         return positions;
@@ -43,12 +46,13 @@ internal sealed class SettingsScanner
 
     private static string FirstSentence(string message)
     {
-        var end = message.IndexOf(". ", StringComparison.Ordinal);
+        var text = message.AsSpan();
+        var end = text.IndexOf(". ", StringComparison.Ordinal);
 
         if(end < 0)
             return message;
 
-        return message.Substring(0, end + 1);
+        return text.Slice(0, end + 1).ToString();
     }
 
     private void ReadAllTokens()
@@ -87,9 +91,12 @@ internal sealed class SettingsScanner
 
     private void HandlePropertyName(ref Utf8JsonReader reader)
     {
-        var name = reader.GetString() ?? string.Empty;
+        var name = reader.GetString();
         var frame = _frames.Peek();
         var position = _lines.PositionOfOffset(reader.TokenStartIndex);
+
+        if(name == null)
+            name = string.Empty;
 
         if(!frame.Keys.Add(name))
             throw new SettingsException($"The key '{name}' is given twice in the same object.", position.Line, position.Column);

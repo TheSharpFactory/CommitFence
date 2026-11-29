@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CF.Core.Services;
@@ -45,18 +46,25 @@ public sealed class ExemptionScan
     /// <summary>"Exemptions are read from the last commit, and main has none."</summary>
     public string NoCommitSentence
     {
-        get { return $"Exemptions are read from the last commit, and {Branch ?? "this repository"} has none."; }
+        get { return $"Exemptions are read from the last commit, and {(Branch == null ? "this repository" : Branch)} has none."; }
     }
 
     /// <summary>A scan of a commit.</summary>
+    /// <param name="branch">The checked out branch, or null for a detached HEAD.</param>
+    /// <param name="commitId">The full Git commit identifier.</param>
+    /// <param name="exemptions">The exemptions from that commit.</param>
+    /// <param name="workFolder">The repository working tree, or null if unavailable.</param>
+    /// <returns>A scan with the shortened commit identifier.</returns>
     public static ExemptionScan Of(string branch, string commitId, IReadOnlyList<ExemptionEntry> exemptions, string workFolder = null)
     {
-        return new ExemptionScan(branch, commitId.Length > ShortIdLength ? commitId[..ShortIdLength] : commitId, workFolder, exemptions);
+        return new ExemptionScan(branch, commitId.Length > ShortIdLength ? commitId.AsSpan(0, ShortIdLength).ToString() : commitId, workFolder, exemptions);
     }
 
     /// <summary>A repository with no commit.</summary>
+    /// <param name="branch">The checked out branch, or null for a detached HEAD.</param>
+    /// <returns>An empty scan that records the absence of a commit.</returns>
     public static ExemptionScan NoCommit(string branch)
     {
-        return new ExemptionScan(branch, null, null, System.Array.Empty<ExemptionEntry>());
+        return new ExemptionScan(branch, null, null, Array.Empty<ExemptionEntry>());
     }
 }

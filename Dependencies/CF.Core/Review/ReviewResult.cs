@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Ports;
 
@@ -49,12 +49,18 @@ public sealed class ReviewResult
     internal IReadOnlyDictionary<Finding, IReadOnlyList<string>> FindingTrees { get; init; } = new Dictionary<Finding, IReadOnlyList<string>>();
 
     /// <summary>All distinct trees where the review reported this finding.</summary>
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The trees that reported the finding, or an empty list when no tree was recorded.</returns>
     public IReadOnlyList<string> TreesOf(Finding finding)
     {
-        return FindingTrees.GetValueOrDefault(finding) ?? Array.Empty<string>();
+        var trees = FindingTrees.GetValueOrDefault(finding);
+
+        return trees == null ? Array.Empty<string>() : trees;
     }
 
     /// <summary>The tree a finding was produced from, when the review reported it in just one tree.</summary>
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The tree identifier, or null when the finding was not reported in exactly one tree.</returns>
     public string TreeOf(Finding finding)
     {
         var trees = TreesOf(finding);
@@ -69,6 +75,8 @@ public sealed class ReviewResult
     internal IReadOnlyDictionary<SourceKey, string> ReviewedSources { get; init; } = new Dictionary<SourceKey, string>();
 
     /// <summary>Gets the definition used for this finding, when one was available.</summary>
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The rule definition used for the finding, or null when unavailable.</returns>
     public ReviewedRule RuleOf(Finding finding)
     {
         return ReviewedRules.GetValueOrDefault(finding);
@@ -142,13 +150,52 @@ public sealed class ReviewResult
     /// <summary>
     /// How many findings each rule has, the rule with the most first and rules with as many by identifier.
     /// </summary>
+    /// <returns>The count per rule, highest first, with ties ordered by rule identifier.</returns>
     public IReadOnlyList<RuleCount> CountByRule()
     {
-        return Findings.GroupBy(finding => finding.RuleId, StringComparer.Ordinal)
-            .Select(group => new RuleCount(group.Key, group.Count()))
-            .OrderByDescending(count => count.Count)
-            .ThenBy(count => count.RuleId, StringComparer.Ordinal)
-            .ToList();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var ruleIds = new List<string>();
+        var missingIdCount = 0;
+
+        foreach(var finding in Findings)
+        {
+            var ruleId = finding.RuleId;
+
+            if(ruleId == null)
+            {
+                missingIdCount++;
+                continue;
+            }
+
+            if(!counts.TryGetValue(ruleId, out var count))
+                ruleIds.Add(ruleId);
+
+            counts[ruleId] = count + 1;
+        }
+
+        var result = new List<RuleCount>();
+
+        foreach(var ruleId in ruleIds)
+        {
+            result.Add(new RuleCount(ruleId, counts[ruleId]));
+        }
+
+        if(missingIdCount > 0)
+            result.Add(new RuleCount(null, missingIdCount));
+
+        StableSort.Sort(result, CompareRuleCounts);
+
+        return result;
+    }
+
+    private static int CompareRuleCounts(RuleCount left, RuleCount right)
+    {
+        var byCount = right.Count.CompareTo(left.Count);
+
+        if(byCount != 0)
+            return byCount;
+
+        return string.CompareOrdinal(left.RuleId, right.RuleId);
     }
 
     /// <summary>

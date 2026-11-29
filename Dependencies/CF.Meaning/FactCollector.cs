@@ -17,6 +17,7 @@ internal static class FactCollector
         var uses = new UseFactWriter(model, cancellation);
         var resolved = new ResolvedUses(model, uses, cancellation);
         var constants = new ConstFactWriter(model, cancellation);
+
         foreach(var node in model.SyntaxTree.GetRoot(cancellation).DescendantNodes())
         {
             var declaration = DeclarationFactWriter.Write(model, node, cancellation);
@@ -31,6 +32,9 @@ internal static class FactCollector
 
             if(node is PredefinedTypeSyntax type)
                 uses.Add(type);
+
+            if(node is TupleTypeSyntax tuple)
+                uses.Add(tuple);
 
             if(node is SwitchStatementSyntax statement)
                 facts.Add(SwitchFactWriter.Write(model, statement, cancellation));

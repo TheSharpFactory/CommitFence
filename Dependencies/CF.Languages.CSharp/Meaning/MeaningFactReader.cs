@@ -21,7 +21,7 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal sealed class MeaningFactReader
 {
-    private const string _formatVersion = "3";
+    private static string FormatVersion { get; } = "4";
     private const string _closingLabel = "END";
     private const int _closingFields = 6;
     private const int _declarationFields = 8;
@@ -79,8 +79,8 @@ internal sealed class MeaningFactReader
         if(fields.Length != _closingFields || fields[0] != _closingLabel)
             throw new MeaningLogException("the closing entry of the meaning analyzer is not written as expected");
 
-        if(fields[1] != _formatVersion)
-            throw new MeaningLogException($"the meaning analyzer wrote format {fields[1]}, and this version of CommitFence reads format {_formatVersion}");
+        if(string.CompareOrdinal(fields[1], FormatVersion) != 0)
+            throw new MeaningLogException($"the meaning analyzer wrote format {fields[1]}, and this version of CommitFence reads format {FormatVersion}");
 
         return fields;
     }

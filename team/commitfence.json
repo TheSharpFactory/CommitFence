@@ -537,12 +537,12 @@
             "severity": "block",
             "title": "Rule 17: no tuples; use a small named class",
             "where": {
-                "targetType": {
-                    "matches": "(*"
+                "target": {
+                    "matches": "(*)"
                 }
             },
             "forbid": true,
-            "why": "CommitFence names a value tuple type the way C# writes it, such as (T1, T2)."
+            "why": "CommitFence names a value tuple type the way C# writes it, such as (T1, T2). The rule asks for the tuple type itself and not for its members, so a line that also reads a field of the tuple is found once."
         },
         {
             "id": "CR17-3",

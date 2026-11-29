@@ -19,7 +19,9 @@ namespace CF.Meaning;
 /// leaving out its trailing empty entries: the written names, a 1 for each place that is a call (an invocation or an
 /// object creation), the type arguments of the constructed type or generic method of each call, and the parameter types
 /// that receive an argument at each call. The same use in the same member is one fact with all its places. A name in a using
-/// directive is not a use. A use in a field's initializer belongs to the variable it initializes.
+/// directive is not a use. A use in a field's initializer belongs to the variable it initializes. A tuple type has one
+/// place on a line however many names and calls on that line carry it: where the tuple is written when it is written
+/// there, and the first of them otherwise.
 /// </remarks>
 internal sealed class UseFactWriter
 {
@@ -52,6 +54,17 @@ internal sealed class UseFactWriter
     {
         if(type.Keyword.IsKind(SyntaxKind.UIntKeyword))
             AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32)), type, type.SpanStart, UsePlace.Reference);
+    }
+
+    /// <summary>Records a written tuple type, including declarations with no operation.</summary>
+    public void Add(TupleTypeSyntax tuple)
+    {
+        if(tuple.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null)
+            return;
+
+        var type = _model.GetTypeInfo(tuple, _cancellation).Type;
+
+        AddTarget(TargetOf(type), tuple, tuple.SpanStart, UsePlace.Reference);
     }
 
     /// <summary>
@@ -195,7 +208,21 @@ internal sealed class UseFactWriter
             _uses[key] = places;
         }
 
-        places.Add(position, place);
+        if(target.IsTuple)
+        {
+            places.AddTuple(position, place, StartsTuple(scope, position));
+        }
+        else
+        {
+            places.Add(position, place);
+        }
+    }
+
+    private static bool StartsTuple(SyntaxNode scope, int position)
+    {
+        var isTupleSyntax = scope is TupleTypeSyntax || scope is TupleExpressionSyntax;
+
+        return isTupleSyntax && scope.SpanStart == position;
     }
 
     private string MemberText(ISymbol member)

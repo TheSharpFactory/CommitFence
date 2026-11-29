@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.App.Parts;
 using CF.App.Review;
 using CF.App.Rules.Page.Code;
@@ -18,7 +17,7 @@ internal static class ExemptionCode
 
     public static IReadOnlyList<FileLineViewModel> Lines(ExemptionEntry entry)
     {
-        var text = string.Join('\n', entry.Lines.Select(line => line.Text));
+        var text = JoinLines(entry);
         var tokens = CSharpTokens.Scan(text);
         var lines = new List<FileLineViewModel>();
         var start = 0;
@@ -39,6 +38,18 @@ internal static class ExemptionCode
         }
 
         return lines;
+    }
+
+    private static string JoinLines(ExemptionEntry entry)
+    {
+        var texts = new string[entry.Lines.Count];
+
+        for(var i = 0; i < entry.Lines.Count; i++)
+        {
+            texts[i] = entry.Lines[i].Text;
+        }
+
+        return string.Join('\n', texts);
     }
 
     private static List<CodeSegment> Segments(string content, int start, int end, IReadOnlyList<CodeToken> tokens)
@@ -69,6 +80,6 @@ internal static class ExemptionCode
 
     private static CodeSegment Piece(string content, int from, int to, string brush)
     {
-        return new CodeSegment(content[from..to].Replace("\t", Tab, StringComparison.Ordinal), brush);
+        return new CodeSegment(content.AsSpan().Slice(from, to - from).ToString().Replace("\t", Tab, StringComparison.Ordinal), brush);
     }
 }

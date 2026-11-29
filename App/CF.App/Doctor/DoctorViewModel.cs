@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Review;
@@ -120,14 +119,15 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             if(_report.Ready)
                 return DoctorVerdictKind.Ready;
 
-            var failed = _report.Checks.Where(check => check.Outcome == DoctorOutcome.Fails).ToList();
+            var failed = FailedChecks(_report.Checks);
 
-            return failed.Count switch
-            {
-                0 => DoctorVerdictKind.Unfinished,
-                1 when failed[0].Fix?.EntryHeading != null => DoctorVerdictKind.LeftToYou,
-                _ => DoctorVerdictKind.Fails
-            };
+            if(failed.Count == 0)
+                return DoctorVerdictKind.Unfinished;
+
+            if(failed.Count == 1 && failed[0].Fix != null && failed[0].Fix.EntryHeading != null)
+                return DoctorVerdictKind.LeftToYou;
+
+            return DoctorVerdictKind.Fails;
         }
     }
 
@@ -254,22 +254,22 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         var run = ++_run;
         var path = _folder.FolderPath;
 
-        ChecksStarting?.Invoke();
+        if(ChecksStarting != null)
+            ChecksStarting();
+
         IsChecking = true;
-        var rows = Groups.SelectMany(group => group.Checks).ToList();
+        var rows = FlattenChecks(Groups);
 
         MarkRows(rows, true);
         RaiseVerdict();
-        var progress = new Progress<int>(active =>
-        {
-            if(run == _run && IsChecking)
-                MarkProgress(rows, active);
-        });
-        DoctorReport report = null;
+        var relay = new DoctorCheckProgressRelay(this, run, rows);
+        var progress = new Progress<int>(relay.Report);
+        var work = new DoctorCheckWork(_doctor, path, progress);
+        var report = (DoctorReport)null;
 
         try
         {
-            report = await Task.Run(() => _doctor.Check(path, progress));
+            report = await Task.Run(work.Run);
             if(run == _run)
                 SetReport(report);
         }
@@ -282,9 +282,16 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
                     MarkRows(rows, false);
 
                 RaiseVerdict();
-                ChecksFinished?.Invoke();
+                if(ChecksFinished != null)
+                    ChecksFinished();
             }
         }
+    }
+
+    public void ReportProgress(int run, List<DoctorCheckViewModel> rows, int active)
+    {
+        if(run == _run && IsChecking)
+            MarkProgress(rows, active);
     }
 
     /// <summary>
@@ -298,7 +305,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private void SetReport(DoctorReport report)
     {
-        if(_addedHookPath != null && report?.Checks.Any(check => check.HookPath == _addedHookPath) != true)
+        if(_addedHookPath != null && !ReportHasHookPath(report, _addedHookPath))
         {
             _addedHookPath = null;
             _hookAddedAt = null;
@@ -343,20 +350,30 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
         foreach(var run in RunsOf(report.Checks))
         {
-            var rows = run.Select(check => new DoctorCheckViewModel(new DoctorCheckParts
+            var rows = new List<DoctorCheckViewModel>(run.Count);
+
+            foreach(var check in run)
             {
-                Result = check,
-                Open = OpenAction,
-                Clipboard = () => Clipboard,
-                AddHookLine = _setup == null ? null : AddHookLineAsync,
-                HookAddedAt = check.HookPath == _addedHookPath ? _hookAddedAt : null,
-                CommitHook = _commitHook
-            })).ToList();
+                rows.Add(new DoctorCheckViewModel(new DoctorCheckParts
+                {
+                    Result = check,
+                    Open = OpenAction,
+                    Clipboard = CurrentClipboard,
+                    AddHookLine = _setup == null ? null : AddHookLineAsync,
+                    HookAddedAt = check.HookPath == _addedHookPath ? _hookAddedAt : null,
+                    CommitHook = _commitHook
+                }));
+            }
 
             groups.Add(new DoctorGroupViewModel(run[0].Group, rows));
         }
 
         return groups;
+    }
+
+    private ITextClipboard CurrentClipboard()
+    {
+        return Clipboard;
     }
 
     /// <summary>
@@ -368,10 +385,10 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
         foreach(var check in checks)
         {
-            if(runs.Count == 0 || runs[^1][0].Group != check.Group)
+            if(runs.Count == 0 || runs[runs.Count - 1][0].Group != check.Group)
                 runs.Add(new List<DoctorCheckResult>());
 
-            runs[^1].Add(check);
+            runs[runs.Count - 1].Add(check);
         }
 
         return runs;
@@ -391,7 +408,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private async Task AddHookLineAsync(DoctorCheckViewModel row, HookAddition addition)
     {
-        if(!IsIdle || !Groups.SelectMany(group => group.Checks).Contains(row))
+        if(!IsIdle || !ContainsCheck(Groups, row))
             return;
 
         var run = _run;
@@ -401,7 +418,8 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         row.IsAdding = true;
         try
         {
-            var report = await Task.Run(() => _setup.AddHookLine(path, addition));
+            var work = new HookLineAddWork(_setup, path, addition);
+            var report = await Task.Run(work.Run);
 
             if(run != _run)
                 return;
@@ -410,9 +428,11 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             {
                 var error = string.Join(Environment.NewLine, report.Lines);
 
-                row.AddErrorDetail = report.Lines.Count > 1 ? string.Join(" ", report.Lines.Skip(1)) : null;
+                row.AddErrorDetail = report.Lines.Count > 1 ? JoinTailLines(report.Lines) : null;
                 row.AddError = report.Lines[0];
-                HookWriteFinished?.Invoke(error);
+                if(HookWriteFinished != null)
+                    HookWriteFinished(error);
+
                 return;
             }
 
@@ -420,21 +440,23 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
             var script = addition.ShownPath;
 
-            _commitHook = report.WorktreeRoot is { } root && IsWorktreePath(script)
+            _commitHook = report.WorktreeRoot != null && IsWorktreePath(script)
                 ? new SetupNextStep(new SetupNextStepParts
                 {
-                    WorktreeRoot = root,
+                    WorktreeRoot = report.WorktreeRoot,
                     Path = script,
                     Detail = "so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
                     Message = "Run CommitFence before each push",
-                    Clipboard = () => Clipboard
+                    Clipboard = CurrentClipboard
                 })
                 : null;
-            HookWriteFinished?.Invoke($"CommitFence added the hook line to {addition.ShownPath} at {_hookAddedAt}.");
+            if(HookWriteFinished != null)
+                HookWriteFinished($"CommitFence added the hook line to {addition.ShownPath} at {_hookAddedAt}.");
+
             IsAdding = false;
             await CheckAsync();
-            if(_run == run + 1)
-                HookAdded?.Invoke();
+            if(_run == run + 1 && HookAdded != null)
+                HookAdded();
         }
         finally
         {
@@ -454,15 +476,18 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     {
         if(action.Kind == DoctorActionKind.OpenFile)
         {
-            OpenFileRequested?.Invoke(action.Value, action.Line);
+            if(OpenFileRequested != null)
+                OpenFileRequested(action.Value, action.Line);
         }
         else if(action.Kind == DoctorActionKind.OpenFolder)
         {
-            OpenFolderRequested?.Invoke(action.Value);
+            if(OpenFolderRequested != null)
+                OpenFolderRequested(action.Value);
         }
         else if(action.Kind == DoctorActionKind.OpenWeb)
         {
-            OpenWebRequested?.Invoke(action.Value);
+            if(OpenWebRequested != null)
+                OpenWebRequested(action.Value);
         }
     }
 
@@ -471,9 +496,81 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         if(_report == null || Groups.Count == 0)
             return "Checking whether this machine is ready for pushes.";
 
-        var groups = string.Join(", ", Groups.Select(group => group.Name).Distinct(StringComparer.Ordinal));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var names = new List<string>();
 
-        return $"{CountText(_report.Checks.Count)}: {groups}.";
+        foreach(var group in Groups)
+        {
+            if(seen.Add(group.Name))
+                names.Add(group.Name);
+        }
+
+        return $"{CountText(_report.Checks.Count)}: {string.Join(", ", names)}.";
+    }
+
+    private static List<DoctorCheckResult> FailedChecks(IReadOnlyList<DoctorCheckResult> checks)
+    {
+        var failed = new List<DoctorCheckResult>();
+
+        foreach(var check in checks)
+        {
+            if(check.Outcome == DoctorOutcome.Fails)
+                failed.Add(check);
+        }
+
+        return failed;
+    }
+
+    private static List<DoctorCheckViewModel> FlattenChecks(IReadOnlyList<DoctorGroupViewModel> groups)
+    {
+        var rows = new List<DoctorCheckViewModel>();
+
+        foreach(var group in groups)
+        {
+            rows.AddRange(group.Checks);
+        }
+
+        return rows;
+    }
+
+    private static bool ReportHasHookPath(DoctorReport report, string hookPath)
+    {
+        if(report == null)
+            return false;
+
+        foreach(var check in report.Checks)
+        {
+            if(string.CompareOrdinal(check.HookPath, hookPath) == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsCheck(IReadOnlyList<DoctorGroupViewModel> groups, DoctorCheckViewModel row)
+    {
+        foreach(var group in groups)
+        {
+            foreach(var check in group.Checks)
+            {
+                if(ReferenceEquals(check, row))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string JoinTailLines(IReadOnlyList<string> lines)
+    {
+        var tail = new string[lines.Count - 1];
+
+        for(var i = 0; i < tail.Length; i++)
+        {
+            tail[i] = lines[i + 1];
+        }
+
+        return string.Join(" ", tail);
     }
 
     private static string CountText(int count)

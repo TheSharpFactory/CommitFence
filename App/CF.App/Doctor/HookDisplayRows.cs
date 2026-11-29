@@ -20,24 +20,24 @@ internal static partial class HookDisplayRows
 
             var end = match.Value.StartsWith(';') ? match.Index + 1 : match.Index;
 
-            yield return Row(line, prefix, start, end, first);
+            yield return first
+                ? new FileLine(line.Number, line.Text.AsSpan().Slice(0, end).ToString())
+                : ContinuationRow(line.Text.AsSpan().Slice(start, end - start), prefix.Length);
             start = match.Index + match.Length;
             first = false;
         }
 
-        yield return Row(line, prefix, start, line.Text.Length, first);
+        yield return first
+            ? new FileLine(line.Number, line.Text)
+            : ContinuationRow(line.Text.AsSpan().Slice(start), prefix.Length);
     }
 
-    private static FileLine Row(FileLine line, string prefix, int start, int end, bool first)
+    private static FileLine ContinuationRow(ReadOnlySpan<char> body, int prefixLength)
     {
-        if(first)
-            return new FileLine(line.Number, line.Text[..end]);
-
-        var body = line.Text[start..end];
         var indent = body.StartsWith("||", StringComparison.Ordinal) ? 2
             : body.StartsWith("exit 1; };", StringComparison.Ordinal) ? 7 : 0;
 
-        return new FileLine(0, new string(' ', prefix.Length + indent) + body);
+        return new FileLine(0, new string(' ', prefixLength + indent) + body.ToString());
     }
 
     // Skip quoted strings and keep the exit and closing brace together on the same display row.

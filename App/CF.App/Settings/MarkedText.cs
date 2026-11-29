@@ -1,4 +1,4 @@
-using System.Linq;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -22,13 +22,13 @@ internal sealed class MarkedText : TextBlock
 
     static MarkedText()
     {
-        MarkedProperty.Changed.AddClassHandler<MarkedText>((text, _) => text.Rebuild());
+        MarkedProperty.Changed.AddClassHandler<MarkedText>(OnMarkedChanged);
     }
 
     public MarkedText()
     {
         TextWrapping = TextWrapping.Wrap;
-        ActualThemeVariantChanged += (_, _) => Rebuild();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
     }
 
     public string Marked
@@ -49,27 +49,39 @@ internal sealed class MarkedText : TextBlock
         Rebuild();
     }
 
+    private static void OnMarkedChanged(MarkedText text, AvaloniaPropertyChangedEventArgs e)
+    {
+        text.Rebuild();
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        Rebuild();
+    }
+
     private void Rebuild()
     {
-        Inlines?.Clear();
+        if(Inlines != null)
+            Inlines.Clear();
+
         if(Inlines == null)
             return;
 
-        var code = CodeStyle();
-        var ink = ThemeBrushes.Find(this, "ink");
+        var style = CodeStyle();
         var bold = false;
         var isCode = false;
         var text = Marked;
+        var span = text.AsSpan();
         var start = 0;
 
-        for(var i = 0; i < text.Length; i++)
+        for(var i = 0; i < span.Length; i++)
         {
             var boldMark = string.CompareOrdinal(text, i, BoldMark, 0, BoldMark.Length) == 0;
 
-            if(!boldMark && text[i] != CodeMark)
+            if(!boldMark && span[i] != CodeMark)
                 continue;
 
-            AddRun(text.Substring(start, i - start), bold, isCode, code, ink);
+            AddRun(span.Slice(start, i - start), bold, isCode, style);
             if(boldMark)
             {
                 bold = !bold;
@@ -83,29 +95,30 @@ internal sealed class MarkedText : TextBlock
             start = i + 1;
         }
 
-        AddRun(text.Substring(start), bold, isCode, code, ink);
+        AddRun(span.Slice(start), bold, isCode, style);
     }
 
-    private void AddRun(string text, bool bold, bool isCode, (FontFamily Family, double? Size) code, IBrush ink)
+    private void AddRun(ReadOnlySpan<char> text, bool bold, bool isCode, MarkedRunStyle style)
     {
         if(text.Length == 0 || Inlines == null)
             return;
 
-        var run = new Run(isCode ? Parts.PathBreaks.After(text) : text);
+        var value = text.ToString();
+        var run = new Run(isCode ? Parts.PathBreaks.After(value) : value);
 
         if(bold || isCode)
         {
             run.FontWeight = FontWeight.SemiBold;
-            run.Foreground = ink;
+            run.Foreground = style.Ink;
         }
 
         if(isCode)
         {
-            if(code.Family != null)
-                run.FontFamily = code.Family;
+            if(style.Family != null)
+                run.FontFamily = style.Family;
 
-            if(code.Size.HasValue)
-                run.FontSize = code.Size.Value;
+            if(style.Size.HasValue)
+                run.FontSize = style.Size.Value;
         }
 
         Inlines.Add(run);
@@ -114,16 +127,26 @@ internal sealed class MarkedText : TextBlock
     /// <summary>
     /// The family and the size of the design's <c>code-strong</c> style, read from where the style is defined.
     /// </summary>
-    private (FontFamily Family, double? Size) CodeStyle()
+    private MarkedRunStyle CodeStyle()
     {
-        if(!this.TryFindResource("code-strong", out var found) || found is not ControlTheme theme)
-            return (null, null);
+        var ink = ThemeBrushes.Find(this, "ink");
 
-        FontFamily family = null;
-        double? size = null;
+        if(!ResourceNodeExtensions.TryFindResource(this, "code-strong", out var found))
+            return new MarkedRunStyle(null, null, ink);
 
-        foreach(var setter in theme.Setters.OfType<Setter>())
+        var theme = found as ControlTheme;
+
+        if(theme == null)
+            return new MarkedRunStyle(null, null, ink);
+
+        var family = (FontFamily)null;
+        var size = (double?)null;
+
+        foreach(var item in theme.Setters)
         {
+            if(!(item is Setter setter))
+                continue;
+
             if(setter.Property == FontFamilyProperty && setter.Value is FontFamily setFamily)
             {
                 family = setFamily;
@@ -134,6 +157,6 @@ internal sealed class MarkedText : TextBlock
             }
         }
 
-        return (family, size);
+        return new MarkedRunStyle(family, size, ink);
     }
 }

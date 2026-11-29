@@ -20,10 +20,25 @@ internal sealed partial class ScreenHead : UserControl
 
     static ScreenHead()
     {
-        TitleProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.ShowWords());
-        MetaProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.ShowWords());
-        ActionsProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.ActionsHost.Content = head.Actions);
-        IsOnePaneProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.Fit());
+        TitleProperty.Changed.AddClassHandler<ScreenHead>(OnWordsChanged);
+        MetaProperty.Changed.AddClassHandler<ScreenHead>(OnWordsChanged);
+        ActionsProperty.Changed.AddClassHandler<ScreenHead>(OnActionsChanged);
+        IsOnePaneProperty.Changed.AddClassHandler<ScreenHead>(OnIsOnePaneChanged);
+    }
+
+    private static void OnWordsChanged(ScreenHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ShowWords();
+    }
+
+    private static void OnActionsChanged(ScreenHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ActionsHost.Content = head.Actions;
+    }
+
+    private static void OnIsOnePaneChanged(ScreenHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.Fit();
     }
 
     public ScreenHead()

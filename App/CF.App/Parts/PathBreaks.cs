@@ -12,7 +12,12 @@ internal static class PathBreaks
     private static string Break { get; } = "\u200B";
     private static string Join { get; } = "\u2060";
 
-    public static readonly FuncValueConverter<string, string> Display = new FuncValueConverter<string, string>(text => After(text ?? string.Empty));
+    public static readonly FuncValueConverter<string, string> Display = new FuncValueConverter<string, string>(FormatDisplay);
+
+    private static string FormatDisplay(string text)
+    {
+        return After(text != null ? text : string.Empty);
+    }
 
     public static string After(string text)
     {

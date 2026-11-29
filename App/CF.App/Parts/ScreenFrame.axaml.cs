@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -34,23 +33,68 @@ internal sealed partial class ScreenFrame : UserControl
 
     static ScreenFrame()
     {
-        TitleProperty.Changed.AddClassHandler<ScreenFrame>((frame, _) => frame.Head.Title = frame.Title);
-        MetaProperty.Changed.AddClassHandler<ScreenFrame>((frame, _) => frame.Head.Meta = frame.Meta);
-        ActionsProperty.Changed.AddClassHandler<ScreenFrame>((frame, _) => frame.Head.Actions = frame.Actions);
-        MainProperty.Changed.AddClassHandler<ScreenFrame>((frame, _) => frame.TakeMain());
-        PanelProperty.Changed.AddClassHandler<ScreenFrame>((frame, _) => frame.TakePanel());
-        EmptyProperty.Changed.AddClassHandler<ScreenFrame>((frame, _) => frame.TakeEmpty());
+        TitleProperty.Changed.AddClassHandler<ScreenFrame>(OnTitleChanged);
+        MetaProperty.Changed.AddClassHandler<ScreenFrame>(OnMetaChanged);
+        ActionsProperty.Changed.AddClassHandler<ScreenFrame>(OnActionsChanged);
+        MainProperty.Changed.AddClassHandler<ScreenFrame>(OnMainChanged);
+        PanelProperty.Changed.AddClassHandler<ScreenFrame>(OnPanelChanged);
+        EmptyProperty.Changed.AddClassHandler<ScreenFrame>(OnEmptyChanged);
     }
 
     public ScreenFrame()
     {
         InitializeComponent();
         _surface.Child = _panelContent;
-        SizeChanged += (_, _) => ApplyLayout();
-        Sheet.ScrollChanged += (_, _) => KeepPanelInView();
-        _surface.SizeChanged += (_, _) => KeepPanelInView();
+        SizeChanged += OnFrameSizeChanged;
+        Sheet.ScrollChanged += OnSheetScrollChanged;
+        _surface.SizeChanged += OnSurfaceSizeChanged;
         _surface.PointerWheelChanged += OnPanelWheel;
         ApplyLayout();
+    }
+
+    private static void OnTitleChanged(ScreenFrame frame, AvaloniaPropertyChangedEventArgs e)
+    {
+        frame.Head.Title = frame.Title;
+    }
+
+    private static void OnMetaChanged(ScreenFrame frame, AvaloniaPropertyChangedEventArgs e)
+    {
+        frame.Head.Meta = frame.Meta;
+    }
+
+    private static void OnActionsChanged(ScreenFrame frame, AvaloniaPropertyChangedEventArgs e)
+    {
+        frame.Head.Actions = frame.Actions;
+    }
+
+    private static void OnMainChanged(ScreenFrame frame, AvaloniaPropertyChangedEventArgs e)
+    {
+        frame.TakeMain();
+    }
+
+    private static void OnPanelChanged(ScreenFrame frame, AvaloniaPropertyChangedEventArgs e)
+    {
+        frame.TakePanel();
+    }
+
+    private static void OnEmptyChanged(ScreenFrame frame, AvaloniaPropertyChangedEventArgs e)
+    {
+        frame.TakeEmpty();
+    }
+
+    private void OnFrameSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyLayout();
+    }
+
+    private void OnSheetScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        KeepPanelInView();
+    }
+
+    private void OnSurfaceSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        KeepPanelInView();
     }
 
     /// <summary>
@@ -229,15 +273,25 @@ internal sealed partial class ScreenFrame : UserControl
         }
 
         _surface.RenderTransform = null;
-        (FindPlace() ?? EndPlace).Child = _surface;
+        var place = FindPlace();
+
+        (place != null ? place : EndPlace).Child = _surface;
     }
 
     private PanelPlace FindPlace()
     {
-        if(Main is not ILogical main)
+        var main = Main as ILogical;
+
+        if(main == null)
             return null;
 
-        return main.GetSelfAndLogicalDescendants().OfType<PanelPlace>().FirstOrDefault();
+        foreach(var item in main.GetSelfAndLogicalDescendants())
+        {
+            if(item is PanelPlace place)
+                return place;
+        }
+
+        return null;
     }
 
     private static void Detach(Control surface)

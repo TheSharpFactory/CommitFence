@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.App.Settings;
 
@@ -20,6 +19,16 @@ internal sealed class StrictnessRowViewModel
 
     public string SpokenName
     {
-        get { return $"{Word}: " + string.Join(", ", Cells.Select(cell => cell.Word)); }
+        get
+        {
+            var words = new string[Cells.Count];
+
+            for(var i = 0; i < Cells.Count; i++)
+            {
+                words[i] = Cells[i].Word;
+            }
+
+            return $"{Word}: " + string.Join(", ", words);
+        }
     }
 }

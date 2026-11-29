@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Styling;
@@ -38,8 +38,8 @@ internal sealed class DashboardChart : Control
     {
         Focusable = true;
         FocusAdorner = null;
-        LostFocus += (_, _) => SetKeyboardFocus(false);
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        LostFocus += OnChartLostFocus;
+        ActualThemeVariantChanged += OnThemeVariantChanged;
     }
 
     private FontFamily _labelFamily = FontFamily.Default;
@@ -53,11 +53,19 @@ internal sealed class DashboardChart : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if(!this.TryFindResource("type-meta", out var resource) || resource is not ControlTheme theme)
+        if(!ResourceNodeExtensions.TryFindResource(this, "type-meta", out var resource))
             return;
 
-        foreach(var setter in theme.Setters.OfType<Setter>())
+        var theme = resource as ControlTheme;
+
+        if(theme == null)
+            return;
+
+        foreach(var item in theme.Setters)
         {
+            if(!(item is Setter setter))
+                continue;
+
             if(setter.Property == TextBlock.FontFamilyProperty && setter.Value is FontFamily family)
             {
                 _labelFamily = family;
@@ -67,6 +75,16 @@ internal sealed class DashboardChart : Control
                 _labelSize = size;
             }
         }
+    }
+
+    private void OnChartLostFocus(object sender, RoutedEventArgs e)
+    {
+        SetKeyboardFocus(false);
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        InvalidateVisual();
     }
 
     public IReadOnlyList<StatsDay> Days
@@ -105,12 +123,19 @@ internal sealed class DashboardChart : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if(Days.Count == 0 || e.Key is not (Key.Left or Key.Right or Key.Home or Key.End))
+        if(Days.Count == 0 || !IsNavigationKey(e.Key))
             return;
 
         SetKeyboardFocus(true);
-        DayChosen?.Invoke(Math.Clamp(DayForKey(e.Key), 0, Days.Count - 1));
+        if(DayChosen != null)
+            DayChosen(Math.Clamp(DayForKey(e.Key), 0, Days.Count - 1));
+
         e.Handled = true;
+    }
+
+    private static bool IsNavigationKey(Key key)
+    {
+        return key == Key.Left || key == Key.Right || key == Key.Home || key == Key.End;
     }
 
     /// <summary>The day a key moves to: Left and Right one day, Home the first, End the last.</summary>
@@ -137,7 +162,9 @@ internal sealed class DashboardChart : Control
         SetKeyboardFocus(false);
         var day = (int)((x - Gutter) * Days.Count / (Bounds.Width - Gutter));
 
-        DayChosen?.Invoke(Math.Min(day, Days.Count - 1));
+        if(DayChosen != null)
+            DayChosen(Math.Min(day, Days.Count - 1));
+
         e.Handled = true;
     }
 
@@ -158,6 +185,7 @@ internal sealed class DashboardChart : Control
         var step = ScaleHeight / top;
         var frame = new ChartFrame(Bounds.Width, Days.Count);
         var selected = Math.Clamp(SelectedDay, 0, Days.Count - 1);
+        var plot = new ChartPlot(context, frame, baseline, top);
 
         foreach(var tick in DashboardChartLayout.AxisLines(top))
         {
@@ -165,10 +193,10 @@ internal sealed class DashboardChart : Control
         }
 
         DrawCaption(context, top);
-        DrawSelection(context, frame.BoxLeft(selected), frame.Box, baseline, DashboardChartLayout.ColumnHeight(Days[selected], top, ScaleHeight));
+        DrawSelection(plot, selected);
         for(var i = 0; i < Days.Count; i++)
         {
-            DrawDay(context, Days[i], frame.BoxLeft(i), baseline, frame.Box, top);
+            DrawDay(plot, i);
         }
 
         foreach(var total in DashboardChartLayout.TotalLabels(Days, top, frame, StrongWidth))
@@ -176,12 +204,12 @@ internal sealed class DashboardChart : Control
             var topLine = baseline - ScaleHeight;
 
             Label(context, total, topLine - 10);
-            if(total.Anchor is { } anchor)
+            if(total.Anchor.HasValue)
             {
                 var labelCentre = total.Left + (StrongWidth(total.Text) / 2);
                 var pen = new Pen(ThemeBrushes.Find(this, "ink-3"), 1);
 
-                context.DrawLine(pen, new Point(labelCentre, topLine - 6), new Point(anchor, topLine + 4));
+                context.DrawLine(pen, new Point(labelCentre, topLine - 6), new Point(total.Anchor.Value, topLine + 4));
             }
         }
 
@@ -195,7 +223,18 @@ internal sealed class DashboardChart : Control
 
     private double PlotTop(long top)
     {
-        return DashboardChartLayout.SpaceAbove(Days.Any(day => day.Total > top), _captionLines);
+        return DashboardChartLayout.SpaceAbove(HasDayAbove(top), _captionLines);
+    }
+
+    private bool HasDayAbove(long top)
+    {
+        foreach(var day in Days)
+        {
+            if(day.Total > top)
+                return true;
+        }
+
+        return false;
     }
 
     private int CaptionLines(double width)
@@ -241,28 +280,34 @@ internal sealed class DashboardChart : Control
         }
     }
 
-    private void DrawSelection(DrawingContext context, double x, double width, double baseline, double columnHeight)
+    private void DrawSelection(ChartPlot plot, int selected)
     {
+        var x = plot.Frame.BoxLeft(selected);
+        var width = plot.Frame.Box;
+        var columnHeight = DashboardChartLayout.ColumnHeight(Days[selected], plot.Top, ScaleHeight);
         var thickness = KeyboardFocus ? 2.0 : 1.0;
         var inset = thickness / 2;
         var height = Math.Max(4, columnHeight + 3);
         var pen = new Pen(ThemeBrushes.Find(this, KeyboardFocus ? "focus" : "ink-3"), thickness);
 
-        context.DrawRectangle(ThemeBrushes.Find(this, "hover"), pen,
-            new Rect(x - 3 + inset, baseline - height + inset, width + 6 - thickness, height - thickness), 7 - inset, 7 - inset);
+        plot.Context.DrawRectangle(ThemeBrushes.Find(this, "hover"), pen,
+            new Rect(x - 3 + inset, plot.Baseline - height + inset, width + 6 - thickness, height - thickness), 7 - inset, 7 - inset);
     }
 
-    private void DrawDay(DrawingContext context, StatsDay day, double x, double baseline, double width, long top)
+    private void DrawDay(ChartPlot plot, int index)
     {
-        var bottom = baseline;
+        var day = Days[index];
+        var x = plot.Frame.BoxLeft(index);
+        var width = plot.Frame.Box;
+        var bottom = plot.Baseline;
 
-        if(DashboardChartLayout.UsesBlocks(top))
+        if(DashboardChartLayout.UsesBlocks(plot.Top))
         {
-            foreach(var block in DashboardChartLayout.BlocksOf(day, top, ScaleHeight))
+            foreach(var block in DashboardChartLayout.BlocksOf(day, plot.Top, ScaleHeight))
             {
                 ReviewMark.Draw(new ReviewMarkRequest
                 {
-                    Context = context,
+                    Context = plot.Context,
                     Box = new Rect(x, bottom - block.Height, width, block.Height),
                     Kind = block.Kind,
                     Ink = ReviewMark.InkOf(this, block.Kind)
@@ -273,9 +318,9 @@ internal sealed class DashboardChart : Control
             return;
         }
 
-        var step = ScaleHeight / top;
+        var step = ScaleHeight / plot.Top;
 
-        foreach(var group in DashboardChartLayout.BoxesOf(day, top))
+        foreach(var group in DashboardChartLayout.BoxesOf(day, plot.Top))
         {
             var ink = ReviewMark.InkOf(this, group.Kind);
 
@@ -283,7 +328,7 @@ internal sealed class DashboardChart : Control
             {
                 ReviewMark.Draw(new ReviewMarkRequest
                 {
-                    Context = context,
+                    Context = plot.Context,
                     Box = new Rect(x, bottom - (step - 4), width, step - 4),
                     Kind = group.Kind,
                     Ink = ink
@@ -296,26 +341,41 @@ internal sealed class DashboardChart : Control
     private void DrawAxis(DrawingContext context, long value, double y, string line)
     {
         context.DrawRectangle(ThemeBrushes.Find(this, line), null, new Rect(Gutter, y, Bounds.Width - Gutter, 1));
-        Label(context, value.ToString(CultureInfo.InvariantCulture), Gutter - 12, y + 5, "ink-3", TextAlignment.Right);
+        DrawText(context, new ChartTextRequest
+        {
+            Text = value.ToString(CultureInfo.InvariantCulture),
+            X = Gutter - 12,
+            Baseline = y + 5,
+            Token = "ink-3",
+            Alignment = TextAlignment.Right
+        });
     }
 
     private void Label(DrawingContext context, ChartLabel label, double baseline)
     {
-        Label(context, label.Text, label.Left, baseline, label.Strong ? "ink" : "ink-3", TextAlignment.Left, label.Strong ? FontWeight.SemiBold : FontWeight.Normal);
+        DrawText(context, new ChartTextRequest
+        {
+            Text = label.Text,
+            X = label.Left,
+            Baseline = baseline,
+            Token = label.Strong ? "ink" : "ink-3",
+            Alignment = TextAlignment.Left,
+            Weight = label.Strong ? FontWeight.SemiBold : FontWeight.Normal
+        });
     }
 
-    private void Label(DrawingContext context, string label, double x, double baseline, string token, TextAlignment alignment, FontWeight weight = FontWeight.Normal)
+    private void DrawText(DrawingContext context, ChartTextRequest request)
     {
         if(_labelSize <= 0)
             return;
 
-        var type = new Typeface(_labelFamily, weight: weight);
+        var type = new Typeface(_labelFamily, weight: request.Weight);
 
-        using(var text = new TextLayout(label, type, _labelSize, ThemeBrushes.Find(this, token), fontFeatures: _tabularNumbers))
+        using(var text = new TextLayout(request.Text, type, _labelSize, ThemeBrushes.Find(this, request.Token), fontFeatures: _tabularNumbers))
         {
-            var left = alignment == TextAlignment.Right ? x - text.Width : x;
+            var left = request.Alignment == TextAlignment.Right ? request.X - text.Width : request.X;
 
-            text.Draw(context, new Point(left, baseline - text.TextLines[0].Baseline));
+            text.Draw(context, new Point(left, request.Baseline - text.TextLines[0].Baseline));
         }
     }
 }

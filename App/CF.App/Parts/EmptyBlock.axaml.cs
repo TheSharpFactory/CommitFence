@@ -34,24 +34,39 @@ internal sealed partial class EmptyBlock : UserControl
 
     static EmptyBlock()
     {
-        HeadingProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        LeadProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        ShowsEmblemProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        EmblemProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        ExtraProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        DetailProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        SecondaryActionProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        ButtonTextProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        ButtonIconProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.Show());
-        ButtonCommandProperty.Changed.AddClassHandler<EmptyBlock>((block, _) => block.MainButton.Command = block.ButtonCommand);
+        HeadingProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        LeadProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        ShowsEmblemProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        EmblemProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        ExtraProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        DetailProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        SecondaryActionProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        ButtonTextProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        ButtonIconProperty.Changed.AddClassHandler<EmptyBlock>(OnDisplayChanged);
+        ButtonCommandProperty.Changed.AddClassHandler<EmptyBlock>(OnButtonCommandChanged);
     }
 
     public EmptyBlock()
     {
         InitializeComponent();
-        Room.SizeChanged += (_, _) => Place();
-        Body.SizeChanged += (_, _) => Place();
+        Room.SizeChanged += OnLayoutSizeChanged;
+        Body.SizeChanged += OnLayoutSizeChanged;
         Show();
+    }
+
+    private static void OnDisplayChanged(EmptyBlock block, AvaloniaPropertyChangedEventArgs e)
+    {
+        block.Show();
+    }
+
+    private static void OnButtonCommandChanged(EmptyBlock block, AvaloniaPropertyChangedEventArgs e)
+    {
+        block.MainButton.Command = block.ButtonCommand;
+    }
+
+    private void OnLayoutSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Place();
     }
 
     public string Heading

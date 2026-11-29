@@ -84,13 +84,20 @@ internal sealed partial class FileLineViewModel : ObservableObject
             if(IsAdded)
                 return HasNumber ? $"Line {Number}, added: {Text}" : $"Added: {Text.TrimStart()}";
 
-            var mark = (IsCurrent, IsFinding, IsMoved) switch
+            var mark = string.Empty;
+
+            if(IsCurrent)
             {
-                (true, _, _) => ". This line sets the rule.",
-                (_, true, _) => ". The finding points to this line.",
-                (_, _, true) => ". The hook line moves here.",
-                _ => string.Empty
-            };
+                mark = ". This line sets the rule.";
+            }
+            else if(IsFinding)
+            {
+                mark = ". The finding points to this line.";
+            }
+            else if(IsMoved)
+            {
+                mark = ". The hook line moves here.";
+            }
 
             return $"Line {Number}: {Text}{mark}";
         }
@@ -102,8 +109,8 @@ internal sealed partial class FileLineViewModel : ObservableObject
     public void Take(FileLine line, bool isCurrent)
     {
         IsPresent = line != null;
-        Number = line?.Number ?? 0;
-        Text = line?.Text ?? string.Empty;
+        Number = line != null ? line.Number : 0;
+        Text = line != null && line.Text != null ? line.Text : string.Empty;
         IsCurrent = isCurrent;
     }
 }

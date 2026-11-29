@@ -9,11 +9,17 @@ internal static class SetupMessage
 {
     public static IReadOnlyList<DoctorTextPart> WithFileName(string message, string name)
     {
-        var start = message.IndexOf(name, StringComparison.Ordinal);
+        var span = message.AsSpan();
+        var start = span.IndexOf(name.AsSpan(), StringComparison.Ordinal);
 
         if(start < 0)
             return new DoctorTextPart[] { message };
 
-        return new DoctorTextPart[] { message[..start], DoctorTextPart.CodeText(name), message[(start + name.Length)..] };
+        return new DoctorTextPart[]
+        {
+            span.Slice(0, start).ToString(),
+            DoctorTextPart.CodeText(name),
+            span.Slice(start + name.Length).ToString()
+        };
     }
 }

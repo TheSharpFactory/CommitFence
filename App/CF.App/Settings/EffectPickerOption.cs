@@ -2,15 +2,31 @@ using CF.Core.Findings;
 
 namespace CF.App.Settings;
 
-internal sealed class EffectPickerOption(Severity? effect, string description, Parts.EffectKind selected)
+internal sealed class EffectPickerOption
 {
-    public StrictnessCellViewModel Cell { get; } = new StrictnessCellViewModel(effect, false);
+    private readonly Parts.EffectKind _selected;
 
-    public Severity? Effect { get; } = effect;
+    public EffectPickerOption(Severity? effect, string description, Parts.EffectKind selected)
+    {
+        Effect = effect;
+        Description = description;
+        _selected = selected;
+        Cell = new StrictnessCellViewModel(effect, false);
+    }
 
-    public string Description { get; } = description;
+    public StrictnessCellViewModel Cell { get; }
 
-    public bool IsCurrent { get { return Cell.Kind == selected; } }
+    public Severity? Effect { get; }
 
-    public string SpokenName { get { return $"{Cell.Word}. {Description}" + (IsCurrent ? " Current effect." : string.Empty); } }
+    public string Description { get; }
+
+    public bool IsCurrent
+    {
+        get { return Cell.Kind == _selected; }
+    }
+
+    public string SpokenName
+    {
+        get { return $"{Cell.Word}. {Description}" + (IsCurrent ? " Current effect." : string.Empty); }
+    }
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Review;
@@ -16,6 +15,8 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed partial class DoctorCheckViewModel : ObservableObject
 {
+    private static string RunPrefix { get; } = "run: '";
+
     private readonly DoctorCheckResult _result;
 
     private readonly Func<DoctorCheckViewModel, HookAddition, Task> _addHookLine;
@@ -26,36 +27,26 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         _addHookLine = parts.AddHookLine;
         var fix = parts.Result.Fix;
 
-        Addition = fix?.Addition;
-        Lines = LinesOf(fix?.Excerpt, false);
-        AfterMoveLines = LinesOf(Addition?.After ?? fix?.AfterMove, true, Addition != null);
-        EntryHeading = fix?.EntryHeading?.Parts;
-        EntryHint = fix?.EntryHint?.Parts;
+        Addition = fix != null ? fix.Addition : null;
+        Lines = LinesOf(fix != null ? fix.Excerpt : null, false);
+        var afterMove = Addition != null ? Addition.After : null;
+
+        if(afterMove == null && fix != null)
+            afterMove = fix.AfterMove;
+
+        AfterMoveLines = LinesOf(afterMove, true, Addition != null);
+        EntryHeading = fix != null && fix.EntryHeading != null ? fix.EntryHeading.Parts : null;
+        EntryHint = fix != null && fix.EntryHint != null ? fix.EntryHint.Parts : null;
         EntryLines = EntryHeading == null ? new List<FileLineViewModel>() : LinesOfEntry(fix.Actions[0].Value);
-        var actions = fix?.Actions ?? Array.Empty<DoctorAction>();
+        var actions = fix != null && fix.Actions != null ? fix.Actions : Array.Empty<DoctorAction>();
 
         if(Addition != null)
-            actions = actions.OrderBy(action => action.Kind != DoctorActionKind.CopyText).ToList();
+            actions = OrderCopyFirst(actions);
 
-        Actions = actions.Select((action, index) =>
-        {
-            var copiesEntry = HasEntry && action.Kind == DoctorActionKind.CopyText;
-            var isPrimary = copiesEntry || (index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
-                && parts.Result.Title != "The pre-push hook runs CommitFence first");
-
-            return new DoctorActionViewModel(new DoctorActionParts
-            {
-                Action = action,
-                IsPrimary = isPrimary,
-                Open = parts.Open,
-                Clipboard = parts.Clipboard,
-                CopyName = copiesEntry ? $"{action.Label}, {EntryLines.Count(line => line.ShowsPlus)} lines for lefthook.yml" : null,
-                IsQuiet = (HasEntry && !copiesEntry) || (Addition != null && action.Kind == DoctorActionKind.OpenFile)
-            });
-        }).ToList();
+        Actions = BuildActions(actions, parts);
         var justAdded = parts.HookAddedAt != null && parts.Result.Outcome == DoctorOutcome.Passes;
 
-        Found = justAdded ? [.. parts.Result.Found.Parts, $" CommitFence added it at {parts.HookAddedAt}."] : parts.Result.Found.Parts;
+        Found = justAdded ? AppendPart(parts.Result.Found.Parts, $" CommitFence added it at {parts.HookAddedAt}.") : parts.Result.Found.Parts;
         CommitHook = justAdded ? parts.CommitHook : null;
     }
 
@@ -71,9 +62,9 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     {
         foreach(var action in Actions)
         {
-            if(action.Copy is { } copy)
+            if(action.Copy != null)
             {
-                copy.IsAvailable = !value;
+                action.Copy.IsAvailable = !value;
             }
             else if(action.Kind == DoctorActionKind.OpenFile)
             {
@@ -152,7 +143,15 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public bool ShowsFailureMark { get { return ShowsFailure && !HasEntry; } }
 
-    public bool IsHookSetup { get { return _result.Title == "The pre-push hook runs CommitFence first" && _result.Fix is { Excerpt.Line: null } or { Excerpt: null }; } }
+    public bool IsHookSetup
+    {
+        get
+        {
+            return _result.Title == "The pre-push hook runs CommitFence first"
+                && _result.Fix != null
+                && (_result.Fix.Excerpt == null || !_result.Fix.Excerpt.Line.HasValue);
+        }
+    }
 
     public bool ShowsNow { get { return HasAfterMove || (IsHookSetup && HasLines); } }
 
@@ -210,7 +209,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public IReadOnlyList<DoctorTextPart> FixText
     {
-        get { return _result.Fix?.Text.Parts ?? new List<DoctorTextPart>(); }
+        get { return _result.Fix != null && _result.Fix.Text.Parts != null ? _result.Fix.Text.Parts : new List<DoctorTextPart>(); }
     }
 
     /// <summary>
@@ -277,16 +276,93 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
             if(IsBusy)
                 return $"{Title}, {ProgressText}.";
 
-            var ended = Outcome switch
-            {
-                DoctorOutcome.Passes => "passes",
-                DoctorOutcome.Fails => "fails",
-                DoctorOutcome.NotChecked => "not checked",
-                _ => throw new ArgumentOutOfRangeException(nameof(Outcome))
-            };
-
-            return $"{Title}, {ended}. {_result.Found}";
+            return $"{Title}, {EndedText(Outcome)}. {_result.Found}";
         }
+    }
+
+    private static string EndedText(DoctorOutcome outcome)
+    {
+        switch(outcome)
+        {
+            case DoctorOutcome.Passes:
+                return "passes";
+            case DoctorOutcome.Fails:
+                return "fails";
+            case DoctorOutcome.NotChecked:
+                return "not checked";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
+    }
+
+    private static List<DoctorAction> OrderCopyFirst(IReadOnlyList<DoctorAction> actions)
+    {
+        var ordered = new List<DoctorAction>(actions.Count);
+
+        foreach(var action in actions)
+        {
+            if(action.Kind == DoctorActionKind.CopyText)
+                ordered.Add(action);
+        }
+
+        foreach(var action in actions)
+        {
+            if(action.Kind != DoctorActionKind.CopyText)
+                ordered.Add(action);
+        }
+
+        return ordered;
+    }
+
+    private List<DoctorActionViewModel> BuildActions(IReadOnlyList<DoctorAction> actions, DoctorCheckParts parts)
+    {
+        var list = new List<DoctorActionViewModel>(actions.Count);
+
+        for(var i = 0; i < actions.Count; i++)
+        {
+            var action = actions[i];
+            var copiesEntry = HasEntry && action.Kind == DoctorActionKind.CopyText;
+            var isPrimary = copiesEntry || (i == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
+                && parts.Result.Title != "The pre-push hook runs CommitFence first");
+
+            list.Add(new DoctorActionViewModel(new DoctorActionParts
+            {
+                Action = action,
+                IsPrimary = isPrimary,
+                Open = parts.Open,
+                Clipboard = parts.Clipboard,
+                CopyName = copiesEntry ? $"{action.Label}, {CountPlusLines(EntryLines)} lines for lefthook.yml" : null,
+                IsQuiet = (HasEntry && !copiesEntry) || (Addition != null && action.Kind == DoctorActionKind.OpenFile)
+            }));
+        }
+
+        return list;
+    }
+
+    private static int CountPlusLines(IReadOnlyList<FileLineViewModel> lines)
+    {
+        var count = 0;
+
+        foreach(var line in lines)
+        {
+            if(line.ShowsPlus)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static List<DoctorTextPart> AppendPart(IReadOnlyList<DoctorTextPart> existing, DoctorTextPart tail)
+    {
+        var parts = new List<DoctorTextPart>(existing.Count + 1);
+
+        foreach(var part in existing)
+        {
+            parts.Add(part);
+        }
+
+        parts.Add(tail);
+        return parts;
     }
 
     private static List<FileLineViewModel> LinesOf(DoctorExcerpt excerpt, bool preview, bool adding = false)
@@ -302,7 +378,11 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
             if(marked && adding)
             {
-                lines.AddRange(HookDisplayRows.For(line).Select(row => AddedLine(row)));
+                foreach(var row in HookDisplayRows.For(line))
+                {
+                    lines.Add(AddedLine(row));
+                }
+
                 continue;
             }
 
@@ -321,18 +401,21 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     private static List<FileLineViewModel> LinesOfEntry(string entry)
     {
         var lines = new List<FileLineViewModel>();
-        const string run = "run: '";
 
         foreach(var text in DoctorExcerpt.ReadLines(entry))
         {
             var line = new Core.Code.FileLine(1, text);
             var trimmed = text.AsSpan().TrimStart(' ');
 
-            if(trimmed.StartsWith(run, StringComparison.Ordinal))
+            if(trimmed.StartsWith(RunPrefix, StringComparison.Ordinal))
             {
-                var prefixLength = text.Length - trimmed.Length + run.Length;
+                var prefixLength = text.Length - trimmed.Length + RunPrefix.Length;
+                var prefix = text.AsSpan().Slice(0, prefixLength).ToString();
 
-                lines.AddRange(HookDisplayRows.For(line, text[..prefixLength]).Select(row => AddedLine(row, fragment: true)));
+                foreach(var row in HookDisplayRows.For(line, prefix))
+                {
+                    lines.Add(AddedLine(row, fragment: true));
+                }
             }
             else
             {
@@ -355,23 +438,34 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     private static List<CodeSegment> HookSegments(string text)
     {
         var segments = new List<CodeSegment>();
+        var span = text.AsSpan();
         var start = 0;
 
-        while(start < text.Length)
+        while(start < span.Length)
         {
-            var quoted = text.IndexOf('"', start);
-            var end = quoted < 0 ? -1 : text.IndexOf('"', quoted + 1);
+            var remaining = span.Slice(start);
+            var quoteOffset = remaining.IndexOf('"');
+            var quoted = quoteOffset < 0 ? -1 : start + quoteOffset;
+            var end = -1;
+
+            if(quoted >= 0 && quoted + 1 < span.Length)
+            {
+                var endOffset = span.Slice(quoted + 1).IndexOf('"');
+
+                if(endOffset >= 0)
+                    end = quoted + 1 + endOffset;
+            }
 
             if(end < 0)
             {
-                segments.Add(new CodeSegment(text[start..], null));
+                segments.Add(new CodeSegment(span.Slice(start).ToString(), null));
                 break;
             }
 
             if(quoted > start)
-                segments.Add(new CodeSegment(text[start..quoted], null));
+                segments.Add(new CodeSegment(span.Slice(start, quoted - start).ToString(), null));
 
-            segments.Add(new CodeSegment(text[quoted..(end + 1)], "code-string"));
+            segments.Add(new CodeSegment(span.Slice(quoted, end + 1 - quoted).ToString(), "code-string"));
             start = end + 1;
         }
 

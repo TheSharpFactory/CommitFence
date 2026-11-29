@@ -146,17 +146,24 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            return CurrentScreen switch
+            switch(CurrentScreen)
             {
-                Screen.Dashboard => Dashboard,
-                Screen.Exemptions => Exemptions,
-                Screen.Architecture => Architecture,
-                Screen.Settings => Settings,
-                Screen.Doctor => Doctor,
-                Screen.Rules => null,
-                Screen.Review => null,
-                _ => throw new ArgumentOutOfRangeException(nameof(CurrentScreen))
-            };
+                case Screen.Dashboard:
+                    return Dashboard;
+                case Screen.Exemptions:
+                    return Exemptions;
+                case Screen.Architecture:
+                    return Architecture;
+                case Screen.Settings:
+                    return Settings;
+                case Screen.Doctor:
+                    return Doctor;
+                case Screen.Rules:
+                case Screen.Review:
+                    return null;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(CurrentScreen));
+            }
         }
     }
 
@@ -172,7 +179,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            return Folder.Branch ?? string.Empty;
+            return Folder.Branch != null ? Folder.Branch : string.Empty;
         }
     }
 
@@ -372,8 +379,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     /// </summary>
     private void NarrowRule(string ruleId, string stripText)
     {
-        Rules.Narrow(ruleId, new NarrowOrigin(stripText, () => CurrentScreen = Screen.Exemptions));
+        Rules.Narrow(ruleId, new NarrowOrigin(stripText, ShowExemptions));
         ShowRules();
+    }
+
+    private void ShowExemptions()
+    {
+        CurrentScreen = Screen.Exemptions;
     }
 
     public void ShowRules()

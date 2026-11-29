@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.App.Review;
 
 namespace CF.App.Parts;
@@ -12,22 +11,83 @@ internal sealed class SetupNextStep
     {
         Lead = $"Commit and share {parts.Path}";
         Detail = " " + parts.Detail;
-        var plainPath = parts.Path.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '/' or '_' or '-')
-            && !parts.Path.StartsWith('-');
+        var plainPath = IsPlainPath(parts.Path);
         var pathArgument = plainPath ? parts.Path : $"'{parts.Path.Replace("'", "'\"'\"'", StringComparison.Ordinal)}'";
         var rootArgument = $"\"{EscapeRoot(parts.WorktreeRoot)}\"";
-        IReadOnlyList<string> git = plainPath ? new string[] { "git", "-C", rootArgument } : new string[] { "git", "-C", rootArgument, "--literal-pathspecs" };
+        var git = plainPath ? new string[] { "git", "-C", rootArgument } : new string[] { "git", "-C", rootArgument, "--literal-pathspecs" };
 
-        AddWords = plainPath ? [.. git, "add", pathArgument] : [.. git, "add", "--", pathArgument];
-        CommitWords = [.. git, "commit", "-m", .. $"\"{parts.Message}\"".Split(' '), "--", pathArgument];
+        AddWords = BuildAddWords(git, plainPath, pathArgument);
+        CommitWords = BuildCommitWords(git, parts.Message, pathArgument);
         Command = $"{string.Join(' ', AddWords)} && {string.Join(' ', CommitWords)}";
         Copy = new CopyButtonViewModel(new CopyButtonParts
         {
             Label = "Copy",
-            Text = () => Command,
+            Text = CopyCommand,
             Clipboard = parts.Clipboard,
             SpokenName = "Copy the git command"
         });
+    }
+
+    private string CopyCommand()
+    {
+        return Command;
+    }
+
+    private static bool IsPlainPath(string path)
+    {
+        if(path.StartsWith('-'))
+            return false;
+
+        foreach(var character in path)
+        {
+            if(!char.IsAsciiLetterOrDigit(character) && character != '.' && character != '/' && character != '_' && character != '-')
+                return false;
+        }
+
+        return true;
+    }
+
+    private static List<string> BuildAddWords(string[] git, bool plainPath, string pathArgument)
+    {
+        var words = new List<string>(git);
+
+        words.Add("add");
+        if(!plainPath)
+            words.Add("--");
+
+        words.Add(pathArgument);
+        return words;
+    }
+
+    private static List<string> BuildCommitWords(string[] git, string message, string pathArgument)
+    {
+        var words = new List<string>(git);
+
+        words.Add("commit");
+        words.Add("-m");
+        AddSpaceSeparatedWords(words, $"\"{message}\"");
+        words.Add("--");
+        words.Add(pathArgument);
+        return words;
+    }
+
+    private static void AddSpaceSeparatedWords(List<string> words, string text)
+    {
+        var remaining = text.AsSpan();
+
+        while(true)
+        {
+            var space = remaining.IndexOf(' ');
+
+            if(space < 0)
+            {
+                words.Add(remaining.ToString());
+                return;
+            }
+
+            words.Add(remaining.Slice(0, space).ToString());
+            remaining = remaining.Slice(space + 1);
+        }
     }
 
     private static string EscapeRoot(string root)

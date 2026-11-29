@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -23,14 +23,14 @@ internal sealed class DoctorTextBlock : TextBlock
 
     static DoctorTextBlock()
     {
-        PartsProperty.Changed.AddClassHandler<DoctorTextBlock>((text, _) => text.Rebuild());
-        FailureDetailProperty.Changed.AddClassHandler<DoctorTextBlock>((text, _) => text.Rebuild());
+        PartsProperty.Changed.AddClassHandler<DoctorTextBlock>(OnTextPropertyChanged);
+        FailureDetailProperty.Changed.AddClassHandler<DoctorTextBlock>(OnTextPropertyChanged);
     }
 
     public DoctorTextBlock()
     {
         TextWrapping = TextWrapping.Wrap;
-        ActualThemeVariantChanged += (_, _) => Rebuild();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
     }
 
     public IReadOnlyList<DoctorTextPart> Parts
@@ -57,9 +57,21 @@ internal sealed class DoctorTextBlock : TextBlock
         Rebuild();
     }
 
+    private static void OnTextPropertyChanged(DoctorTextBlock text, AvaloniaPropertyChangedEventArgs e)
+    {
+        text.Rebuild();
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        Rebuild();
+    }
+
     private void Rebuild()
     {
-        Inlines?.Clear();
+        if(Inlines != null)
+            Inlines.Clear();
+
         if(Parts == null || Inlines == null)
             return;
 
@@ -94,16 +106,24 @@ internal sealed class DoctorTextBlock : TextBlock
     /// <summary>
     /// The family and the size of the design's <c>code</c> style, read from where the style is defined.
     /// </summary>
-    private (FontFamily Family, double? Size) CodeStyle()
+    private DoctorCodeStyle CodeStyle()
     {
-        if(!this.TryFindResource("code", out var found) || found is not ControlTheme theme)
-            return (null, null);
+        if(!ResourceNodeExtensions.TryFindResource(this, "code", out var found))
+            return new DoctorCodeStyle(null, null);
 
-        FontFamily family = null;
-        double? size = null;
+        var theme = found as ControlTheme;
 
-        foreach(var setter in theme.Setters.OfType<Setter>())
+        if(theme == null)
+            return new DoctorCodeStyle(null, null);
+
+        var family = (FontFamily)null;
+        var size = (double?)null;
+
+        foreach(var item in theme.Setters)
         {
+            if(!(item is Setter setter))
+                continue;
+
             if(setter.Property == FontFamilyProperty && setter.Value is FontFamily setFamily)
             {
                 family = setFamily;
@@ -114,6 +134,6 @@ internal sealed class DoctorTextBlock : TextBlock
             }
         }
 
-        return (family, size);
+        return new DoctorCodeStyle(family, size);
     }
 }

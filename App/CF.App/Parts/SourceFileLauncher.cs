@@ -39,8 +39,10 @@ internal static class SourceFileLauncher
         if(!OperatingSystem.IsWindows())
             return false;
 
-        var choice = Registry.GetValue($@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{extension}\UserChoice", "ProgId", null)
-            ?? Registry.GetValue($@"HKEY_CLASSES_ROOT\{extension}", string.Empty, null);
+        var choice = Registry.GetValue($@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{extension}\UserChoice", "ProgId", null);
+
+        if(choice == null)
+            choice = Registry.GetValue($@"HKEY_CLASSES_ROOT\{extension}", string.Empty, null);
 
         return choice is string id && id.StartsWith("VSCode.", StringComparison.OrdinalIgnoreCase);
     }

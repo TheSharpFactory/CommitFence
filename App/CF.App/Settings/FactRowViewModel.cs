@@ -71,6 +71,7 @@ internal sealed partial class FactRowViewModel : ObservableObject
     partial void OnIsOnChanged(bool value)
     {
         OnPropertyChanged(nameof(SpokenName));
-        _onSwitched?.Invoke(value);
+        if(_onSwitched != null)
+            _onSwitched(value);
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using CF.App.Rules.Page.Code;
@@ -10,13 +11,23 @@ internal sealed partial class TurningRing : UserControl
 
     static TurningRing()
     {
-        OnSurfaceProperty.Changed.AddClassHandler<TurningRing>((ring, _) => ring.Colour());
+        OnSurfaceProperty.Changed.AddClassHandler<TurningRing>(OnSurfaceChanged);
     }
 
     public TurningRing()
     {
         InitializeComponent();
-        ActualThemeVariantChanged += (_, _) => Colour();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    private static void OnSurfaceChanged(TurningRing ring, AvaloniaPropertyChangedEventArgs e)
+    {
+        ring.Colour();
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        Colour();
     }
 
     /// <summary>

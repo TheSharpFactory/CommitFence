@@ -1,7 +1,6 @@
-using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 using CF.App.Updates;
 using CF.Core.Services;
 using CF.Core.Updates;
@@ -23,7 +22,12 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     {
         _updates = updates;
         _product = product;
-        _updates.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
+        _updates.PropertyChanged += OnUpdatesChanged;
+    }
+
+    private void OnUpdatesChanged(object sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(string.Empty);
     }
 
     /// <summary>
@@ -43,7 +47,13 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
 
     private string Markdown
     {
-        get { return Waiting != null ? Waiting.Notes : _product.Notes?.Markdown; }
+        get
+        {
+            if(Waiting != null)
+                return Waiting.Notes;
+
+            return _product.Notes != null ? _product.Notes.Markdown : null;
+        }
     }
 
     public bool HasNotes
@@ -64,10 +74,10 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     {
         get
         {
-            if(Waiting != null || _product.Notes?.Released is not { } date)
+            if(Waiting != null || _product.Notes == null || !_product.Notes.Released.HasValue)
                 return string.Empty;
 
-            return "Released " + date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+            return "Released " + _product.Notes.Released.Value.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
         }
     }
 
@@ -94,7 +104,18 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<NoteLineViewModel> Lines
     {
-        get { return ReleaseNotes.Lines(Markdown, int.MaxValue).Select(line => new NoteLineViewModel(line)).ToList(); }
+        get
+        {
+            var source = ReleaseNotes.Lines(Markdown, int.MaxValue);
+            var lines = new List<NoteLineViewModel>(source.Count);
+
+            foreach(var line in source)
+            {
+                lines.Add(new NoteLineViewModel(line));
+            }
+
+            return lines;
+        }
     }
 
     public bool ShowsFolded
@@ -112,7 +133,7 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     /// </summary>
     public bool CanOpenReleasePage
     {
-        get { return Waiting?.PageUri != null; }
+        get { return Waiting != null && Waiting.PageUri != null; }
     }
 
     [RelayCommand]
@@ -150,11 +171,25 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
             }
 
             var name = lines[index].Text;
-            var under = lines.Skip(index + 1).TakeWhile(line => !line.IsHeading).ToList();
-            var notes = under.Any(line => line.IsListItem) ? under.Count(line => line.IsListItem) : under.Count(line => line.IsParagraph);
+            var listItems = 0;
+            var paragraphs = 0;
+            var next = index + 1;
+
+            while(next < lines.Count && !lines[next].IsHeading)
+            {
+                if(lines[next].IsListItem)
+                    listItems++;
+
+                if(lines[next].IsParagraph)
+                    paragraphs++;
+
+                next++;
+            }
+
+            var notes = listItems > 0 ? listItems : paragraphs;
 
             headings.Add(new NoteHeadingViewModel(name, notes));
-            index += under.Count + 1;
+            index = next;
         }
 
         return headings;

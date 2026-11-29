@@ -17,9 +17,19 @@ internal sealed partial class SectionHead : UserControl
 
     static SectionHead()
     {
-        TitleProperty.Changed.AddClassHandler<SectionHead>((head, _) => head.ShowWords());
-        NoteProperty.Changed.AddClassHandler<SectionHead>((head, _) => head.ShowWords());
-        ActionProperty.Changed.AddClassHandler<SectionHead>((head, _) => head.ActionPlace.Content = head.Action);
+        TitleProperty.Changed.AddClassHandler<SectionHead>(OnWordsChanged);
+        NoteProperty.Changed.AddClassHandler<SectionHead>(OnWordsChanged);
+        ActionProperty.Changed.AddClassHandler<SectionHead>(OnActionChanged);
+    }
+
+    private static void OnWordsChanged(SectionHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ShowWords();
+    }
+
+    private static void OnActionChanged(SectionHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ActionPlace.Content = head.Action;
     }
 
     public SectionHead()

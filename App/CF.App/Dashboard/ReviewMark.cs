@@ -25,7 +25,12 @@ internal sealed class ReviewMark : Control
 
     public ReviewMark()
     {
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        InvalidateVisual();
     }
 
     public ReviewOutcome Kind
@@ -48,13 +53,18 @@ internal sealed class ReviewMark : Control
 
     public static ReviewMarkInk InkOf(Control control, ReviewOutcome kind)
     {
-        return kind switch
+        switch(kind)
         {
-            ReviewOutcome.Blocked => new ReviewMarkInk(ThemeBrushes.Find(control, "block"), ThemeBrushes.Find(control, "on-block")),
-            ReviewOutcome.Incomplete => new ReviewMarkInk(ThemeBrushes.Find(control, "warn"), ThemeBrushes.Find(control, "on-warn")),
-            ReviewOutcome.Clean or ReviewOutcome.Warned => new ReviewMarkInk(ThemeBrushes.Find(control, "data"), null),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
-        };
+            case ReviewOutcome.Blocked:
+                return new ReviewMarkInk(ThemeBrushes.Find(control, "block"), ThemeBrushes.Find(control, "on-block"));
+            case ReviewOutcome.Incomplete:
+                return new ReviewMarkInk(ThemeBrushes.Find(control, "warn"), ThemeBrushes.Find(control, "on-warn"));
+            case ReviewOutcome.Clean:
+            case ReviewOutcome.Warned:
+                return new ReviewMarkInk(ThemeBrushes.Find(control, "data"), null);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind));
+        }
     }
 
     /// <summary>

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -30,15 +30,25 @@ internal sealed class HangingText : TextBlock
 
     static HangingText()
     {
-        LineProperty.Changed.AddClassHandler<HangingText>((text, _) => text.Rebuild());
-        SegmentsProperty.Changed.AddClassHandler<HangingText>((text, _) => text.Rebuild());
-        ContinuationIndentProperty.Changed.AddClassHandler<HangingText>((text, _) => text.Rebuild());
+        LineProperty.Changed.AddClassHandler<HangingText>(OnTextPropertyChanged);
+        SegmentsProperty.Changed.AddClassHandler<HangingText>(OnTextPropertyChanged);
+        ContinuationIndentProperty.Changed.AddClassHandler<HangingText>(OnTextPropertyChanged);
     }
 
     public HangingText()
     {
         TextWrapping = TextWrapping.NoWrap;
-        ActualThemeVariantChanged += (_, _) => Rebuild();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    private static void OnTextPropertyChanged(HangingText text, AvaloniaPropertyChangedEventArgs e)
+    {
+        text.Rebuild();
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        Rebuild();
     }
 
     /// <summary>
@@ -111,9 +121,9 @@ internal sealed class HangingText : TextBlock
     /// </summary>
     private void Fill(int columns)
     {
-        var segments = Segments ?? new List<CodeSegment> { new CodeSegment(Line, null) };
-        var text = string.Concat(segments.Select(segment => segment.Text));
-        var key = $"{columns}|{ActualThemeVariant}|{text}|{ContinuationIndent}|{string.Join('\u0001', segments.Select(segment => segment.BrushName))}";
+        var segments = Segments != null ? Segments : new List<CodeSegment> { new CodeSegment(Line, null) };
+        var text = ConcatText(segments);
+        var key = $"{columns}|{ActualThemeVariant}|{text}|{ContinuationIndent}|{JoinBrushNames(segments)}";
 
         if(key == _builtFor || Inlines == null)
             return;
@@ -128,22 +138,47 @@ internal sealed class HangingText : TextBlock
 
         foreach(var segment in segments)
         {
+            var span = segment.Text.AsSpan();
             var start = 0;
 
-            for(var i = 0; i < segment.Text.Length; i++)
+            for(var i = 0; i < span.Length; i++)
             {
                 if(!breaks.Contains(position + i))
                     continue;
 
-                AddRun(segment.Text[start..i], segment.BrushName);
+                AddRun(span.Slice(start, i - start).ToString(), segment.BrushName);
                 Inlines.Add(new LineBreak());
                 Inlines.Add(new Run(prefix));
                 start = i;
             }
 
-            AddRun(segment.Text[start..], segment.BrushName);
-            position += segment.Text.Length;
+            AddRun(span.Slice(start).ToString(), segment.BrushName);
+            position += span.Length;
         }
+    }
+
+    private static string ConcatText(IReadOnlyList<CodeSegment> segments)
+    {
+        var builder = new StringBuilder();
+
+        foreach(var segment in segments)
+        {
+            builder.Append(segment.Text);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string JoinBrushNames(IReadOnlyList<CodeSegment> segments)
+    {
+        var names = new string[segments.Count];
+
+        for(var i = 0; i < segments.Count; i++)
+        {
+            names[i] = segments[i].BrushName;
+        }
+
+        return string.Join('\u0001', names);
     }
 
     private void AddRun(string text, string brushName)
@@ -196,6 +231,6 @@ internal sealed class HangingText : TextBlock
 
     private static bool CanBreakAfter(char character)
     {
-        return character is ' ' or '/' or '\\';
+        return character == ' ' || character == '/' || character == '\\';
     }
 }

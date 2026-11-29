@@ -31,7 +31,12 @@ internal sealed partial class SettingsView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Frame.SizeChanged += (_, _) => Arrange();
+        Frame.SizeChanged += OnFrameSizeChanged;
+        Arrange();
+    }
+
+    private void OnFrameSizeChanged(object sender, SizeChangedEventArgs e)
+    {
         Arrange();
     }
 
@@ -60,7 +65,7 @@ internal sealed partial class SettingsView : UserControl
     private void AnnounceStrictness(string message)
     {
         AutomationProperties.SetName(StrictnessAnnouncement, message);
-        AutomationProperties.SetLiveSetting(StrictnessAnnouncement, _model?.HasWriteFailure == true ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(StrictnessAnnouncement, _model != null && _model.HasWriteFailure ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         ControlAutomationPeer.CreatePeerForElement(StrictnessAnnouncement)
             .RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
@@ -77,7 +82,7 @@ internal sealed partial class SettingsView : UserControl
     private void Arrange()
     {
         var twoPanes = PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Frame.Bounds.Width));
-        var appFirst = !twoPanes && _model?.Status.LeadsOnePane == true;
+        var appFirst = !twoPanes && _model != null && _model.Status.LeadsOnePane;
         var key = $"{twoPanes}|{appFirst}";
 
         if(key == _arranged)
@@ -159,7 +164,8 @@ internal sealed partial class SettingsView : UserControl
 
     private async void OnOpenFileRequested(string path)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var topLevel = TopLevel.GetTopLevel(this);
+        var launcher = topLevel != null ? topLevel.Launcher : null;
 
         if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));

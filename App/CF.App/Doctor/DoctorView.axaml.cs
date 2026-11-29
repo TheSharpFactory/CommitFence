@@ -1,7 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.IO;
-using System.Linq;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
@@ -22,13 +22,18 @@ internal sealed partial class DoctorView : UserControl
     private static string AddingStatus { get; } = "Adding";
 
     private DoctorViewModel _model;
-    private (Button Button, DoctorCheckViewModel Check, DoctorActionViewModel Action)? _focusBeforeCheck;
+    private DoctorCheckFocus _focusBeforeCheck;
 
     public DoctorView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Frame.SizeChanged += (_, _) => Fit();
+        Frame.SizeChanged += OnFrameSizeChanged;
+    }
+
+    private void OnFrameSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Fit();
     }
 
     private void OnDataContextChanged(object sender, EventArgs e)
@@ -69,14 +74,14 @@ internal sealed partial class DoctorView : UserControl
     private void OnModelChanged(object sender, PropertyChangedEventArgs e)
     {
         Fit();
-        if(e.PropertyName != nameof(DoctorViewModel.IsAdding))
+        if(string.CompareOrdinal(e.PropertyName, nameof(DoctorViewModel.IsAdding)) != 0)
             return;
 
-        if(_model?.IsAdding == true)
+        if(_model != null && _model.IsAdding)
         {
             AnnounceHookStatus(AddingStatus);
         }
-        else if(AutomationProperties.GetName(GroupList) == AddingStatus)
+        else if(string.CompareOrdinal(AutomationProperties.GetName(GroupList), AddingStatus) == 0)
         {
             GroupList.ClearValue(AutomationProperties.NameProperty);
         }
@@ -84,44 +89,89 @@ internal sealed partial class DoctorView : UserControl
 
     private void Fit()
     {
-        Frame.Panel = _model?.HasReport == true ? MachinePanel : null;
+        var hasReport = _model != null && _model.HasReport;
         var onePane = !PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Frame.Bounds.Width));
 
-        MachinePlace.Margin = new Avalonia.Thickness(0, onePane && _model?.HasReport == true ? PaneGap : 0, 0, 0);
+        Frame.Panel = hasReport ? MachinePanel : null;
+        MachinePlace.Margin = new Thickness(0, onePane && hasReport ? PaneGap : 0, 0, 0);
     }
 
     private void OnChecksStarting()
     {
-        var button = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Button;
+        var button = FocusedElement() as Button;
 
-        _focusBeforeCheck = button != null && (button == CheckAgainButton || GroupList.IsKeyboardFocusWithin)
-            ? (button, ContextOf<DoctorCheckViewModel>(button), ContextOf<DoctorActionViewModel>(button))
-            : null;
+        if(button != null && (button == CheckAgainButton || GroupList.IsKeyboardFocusWithin))
+        {
+            _focusBeforeCheck = new DoctorCheckFocus(button, ContextOf<DoctorCheckViewModel>(button), ContextOf<DoctorActionViewModel>(button));
+        }
+        else
+        {
+            _focusBeforeCheck = null;
+        }
     }
 
     private void OnChecksFinished()
     {
-        var previous = _focusBeforeCheck;
+        var saved = _focusBeforeCheck;
+        var focused = FocusedElement();
 
         _focusBeforeCheck = null;
-
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-
-        if(previous is not { } saved || !IsEffectivelyVisible || (focused != null && focused != saved.Button))
+        if(saved == null || !IsEffectivelyVisible || (focused != null && focused != saved.Button))
             return;
 
-        if(saved.Check is { } check && saved.Action is { } action)
+        if(saved.Check != null && saved.Action != null)
         {
             GroupList.UpdateLayout();
-            var replacement = GroupList.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
-                button.IsEffectivelyVisible && ContextOf<DoctorCheckViewModel>(button) is { } row && row.Group == check.Group && row.Title == check.Title
-                && ContextOf<DoctorActionViewModel>(button) is { } fix && fix.Kind == action.Kind && fix.Label == action.Label);
+            var replacement = FindReplacementButton(saved.Check, saved.Action);
 
-            if(replacement?.Focus(NavigationMethod.Tab) == true)
+            if(replacement != null && replacement.Focus(NavigationMethod.Tab))
                 return;
         }
 
         CheckAgainButton.Focus(NavigationMethod.Tab);
+    }
+
+    private Button FindReplacementButton(DoctorCheckViewModel check, DoctorActionViewModel action)
+    {
+        foreach(var descendant in GroupList.GetVisualDescendants())
+        {
+            var button = descendant as Button;
+
+            if(button == null || !button.IsEffectivelyVisible)
+                continue;
+
+            var row = ContextOf<DoctorCheckViewModel>(button);
+
+            if(row == null || string.CompareOrdinal(row.Group, check.Group) != 0 || string.CompareOrdinal(row.Title, check.Title) != 0)
+                continue;
+
+            var fix = ContextOf<DoctorActionViewModel>(button);
+
+            if(fix != null && fix.Kind == action.Kind && string.CompareOrdinal(fix.Label, action.Label) == 0)
+                return button;
+        }
+
+        return null;
+    }
+
+    private IInputElement FocusedElement()
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel == null || topLevel.FocusManager == null)
+            return null;
+
+        return topLevel.FocusManager.GetFocusedElement();
+    }
+
+    private ILauncher LauncherOf()
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel == null)
+            return null;
+
+        return topLevel.Launcher;
     }
 
     private void OnHookAdded()
@@ -141,12 +191,18 @@ internal sealed partial class DoctorView : UserControl
 
     private static T ContextOf<T>(Control control) where T : class
     {
-        return control.GetSelfAndVisualAncestors().OfType<Control>().Select(ancestor => ancestor.DataContext).OfType<T>().FirstOrDefault();
+        foreach(var ancestor in control.GetSelfAndVisualAncestors())
+        {
+            if(ancestor is Control ancestorControl && ancestorControl.DataContext is T match)
+                return match;
+        }
+
+        return null;
     }
 
     private async void OnOpenFileRequested(string path, int? line)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var launcher = LauncherOf();
 
         if(launcher == null)
             return;
@@ -163,7 +219,7 @@ internal sealed partial class DoctorView : UserControl
 
     private async void OnOpenWebRequested(string address)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var launcher = LauncherOf();
 
         if(launcher != null && Uri.TryCreate(address, UriKind.Absolute, out var uri))
             await launcher.LaunchUriAsync(uri);
@@ -171,7 +227,7 @@ internal sealed partial class DoctorView : UserControl
 
     private async void OnOpenFolderRequested(string path)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var launcher = LauncherOf();
 
         if(launcher != null)
             await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));

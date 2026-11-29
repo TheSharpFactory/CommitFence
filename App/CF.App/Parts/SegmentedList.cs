@@ -41,7 +41,11 @@ internal sealed class SegmentedList : ListBox
         var next = Math.Clamp(SelectedIndex + step, 0, ItemCount - 1);
 
         SelectedIndex = next;
-        ContainerFromIndex(next)?.Focus(NavigationMethod.Directional);
+        var container = ContainerFromIndex(next);
+
+        if(container != null)
+            container.Focus(NavigationMethod.Directional);
+
         e.Handled = true;
     }
 
@@ -49,15 +53,15 @@ internal sealed class SegmentedList : ListBox
     {
         var index = IndexFromContainer(item);
 
-        if(e.Key is Key.Enter or Key.Space)
+        if(e.Key == Key.Enter || e.Key == Key.Space)
         {
             SelectedIndex = index;
         }
-        else if(e.Key is Key.Left or Key.Up)
+        else if(e.Key == Key.Left || e.Key == Key.Up)
         {
             FocusChoice(index - 1);
         }
-        else if(e.Key is Key.Right or Key.Down)
+        else if(e.Key == Key.Right || e.Key == Key.Down)
         {
             FocusChoice(index + 1);
         }
@@ -79,6 +83,9 @@ internal sealed class SegmentedList : ListBox
 
     private void FocusChoice(int index)
     {
-        ContainerFromIndex(Math.Clamp(index, 0, ItemCount - 1))?.Focus(NavigationMethod.Tab);
+        var container = ContainerFromIndex(Math.Clamp(index, 0, ItemCount - 1));
+
+        if(container != null)
+            container.Focus(NavigationMethod.Tab);
     }
 }

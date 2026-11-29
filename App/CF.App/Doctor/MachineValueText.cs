@@ -16,7 +16,12 @@ internal sealed class MachineValueText : SelectableTextBlock
 
     static MachineValueText()
     {
-        ValueProperty.Changed.AddClassHandler<MachineValueText>((text, _) => text.Text = PathBreaks.After(text.Value));
+        ValueProperty.Changed.AddClassHandler<MachineValueText>(OnValueChanged);
+    }
+
+    private static void OnValueChanged(MachineValueText text, AvaloniaPropertyChangedEventArgs e)
+    {
+        text.Text = PathBreaks.After(text.Value);
     }
 
     public MachineValueText()
@@ -39,7 +44,8 @@ internal sealed class MachineValueText : SelectableTextBlock
 
     private async void OnCopying(object sender, RoutedEventArgs e)
     {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        var topLevel = TopLevel.GetTopLevel(this);
+        var clipboard = topLevel != null ? topLevel.Clipboard : null;
 
         if(clipboard == null)
             return;

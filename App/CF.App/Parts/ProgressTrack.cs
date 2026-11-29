@@ -34,7 +34,12 @@ internal sealed class ProgressTrack : Control
     static ProgressTrack()
     {
         AffectsRender<ProgressTrack>(FractionProperty, FillProperty, TrackProperty, _shownProperty, _phaseProperty);
-        FractionProperty.Changed.AddClassHandler<ProgressTrack>((track, _) => track.Follow());
+        FractionProperty.Changed.AddClassHandler<ProgressTrack>(OnFractionChanged);
+    }
+
+    private static void OnFractionChanged(ProgressTrack track, AvaloniaPropertyChangedEventArgs e)
+    {
+        track.Follow();
     }
 
     public ProgressTrack()
@@ -157,7 +162,10 @@ internal sealed class ProgressTrack : Control
     /// </summary>
     private Transitions SlidingFill()
     {
-        return Transitions ?? new Transitions { new DoubleTransition { Property = _shownProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = CubicBezierEasing.Standard } };
+        if(Transitions != null)
+            return Transitions;
+
+        return new Transitions { new DoubleTransition { Property = _shownProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = CubicBezierEasing.Standard } };
     }
 
     private void StartMoving()
@@ -181,8 +189,11 @@ internal sealed class ProgressTrack : Control
 
     private void StopMoving()
     {
-        _moving?.Cancel();
-        _moving?.Dispose();
-        _moving = null;
+        if(_moving != null)
+        {
+            _moving.Cancel();
+            _moving.Dispose();
+            _moving = null;
+        }
     }
 }

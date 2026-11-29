@@ -26,12 +26,17 @@ internal sealed partial class DoctorActionViewModel : ObservableObject
             Copy = new CopyButtonViewModel(new CopyButtonParts
             {
                 Label = parts.Action.Label,
-                Text = () => parts.Action.Value,
+                Text = CopyText,
                 Clipboard = parts.Clipboard,
                 IsPrimary = parts.IsPrimary,
                 SpokenName = parts.CopyName
             });
         }
+    }
+
+    private string CopyText()
+    {
+        return _action.Value;
     }
 
     public bool IsPrimary { get; }

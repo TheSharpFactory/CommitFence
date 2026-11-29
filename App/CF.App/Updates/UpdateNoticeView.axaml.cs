@@ -35,8 +35,8 @@ internal sealed partial class UpdateNoticeView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        ActualThemeVariantChanged += (_, _) => LogoEdge.IsVisible = ActualThemeVariant == ThemeVariant.Dark;
-        SizeChanged += (_, _) => ApplyLayout();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
+        SizeChanged += OnSizeChanged;
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Bubble);
         ApplyLayout();
     }
@@ -62,8 +62,18 @@ internal sealed partial class UpdateNoticeView : UserControl
 
         StopMoving();
         Slot.Height = double.NaN;
-        _isShown = _model?.IsNoticeVisible ?? false;
+        _isShown = _model != null && _model.IsNoticeVisible;
         IsVisible = _isShown;
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        LogoEdge.IsVisible = ActualThemeVariant == ThemeVariant.Dark;
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyLayout();
     }
 
     private void OnModelChanged(object sender, PropertyChangedEventArgs e)
@@ -103,7 +113,7 @@ internal sealed partial class UpdateNoticeView : UserControl
         }
 
         Strip.Measure(new Size(Bounds.Width, double.PositiveInfinity));
-        Slide(0, Strip.DesiredSize.Height, ArriveMilliseconds, () => Slot.Height = double.NaN);
+        Slide(0, Strip.DesiredSize.Height, ArriveMilliseconds, FinishArrive);
     }
 
     private void Leave()
@@ -116,11 +126,18 @@ internal sealed partial class UpdateNoticeView : UserControl
             return;
         }
 
-        Slide(Slot.Bounds.Height, 0, LeaveMilliseconds, () =>
-        {
-            IsVisible = false;
-            Slot.Height = double.NaN;
-        });
+        Slide(Slot.Bounds.Height, 0, LeaveMilliseconds, FinishLeave);
+    }
+
+    private void FinishArrive()
+    {
+        Slot.Height = double.NaN;
+    }
+
+    private void FinishLeave()
+    {
+        IsVisible = false;
+        Slot.Height = double.NaN;
     }
 
     private async void Slide(double from, double to, double milliseconds, Action done)
@@ -156,9 +173,12 @@ internal sealed partial class UpdateNoticeView : UserControl
 
     private void StopMoving()
     {
-        _moving?.Cancel();
-        _moving?.Dispose();
-        _moving = null;
+        if(_moving != null)
+        {
+            _moving.Cancel();
+            _moving.Dispose();
+            _moving = null;
+        }
     }
 
     /// <summary>

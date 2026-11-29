@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,7 +6,6 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CF.App.Rules;
 
@@ -24,59 +22,13 @@ internal sealed class ToolTipBehavior : AvaloniaObject
 
     static ToolTipBehavior()
     {
-        LineLinkProperty.Changed.AddClassHandler<Control>((control, change) =>
-        {
-            if(change.NewValue is true)
-            {
-                ToolTip.AddToolTipOpeningHandler(control, FitLineTip);
-            }
-            else
-            {
-                ToolTip.RemoveToolTipOpeningHandler(control, FitLineTip);
-            }
-        });
-        ToolTip.TipProperty.Changed.AddClassHandler<Control>((control, _) =>
-        {
-            if(ToolTip.GetTip(control) == null)
-                return;
-
-            if(ToolTip.GetPlacement(control) == PlacementMode.Custom)
-                return;
-
-            ToolTip.SetCustomPopupPlacementCallback(control, Place);
-            ToolTip.SetPlacement(control, PlacementMode.Custom);
-        });
-        ToolTip.IsOpenProperty.Changed.AddClassHandler<Control>((control, change) =>
-        {
-            if(change.NewValue is true && TopLevel.GetTopLevel(control) is { } window)
-                _windows.GetOrCreateValue(window).Open = control;
-        });
-        InputElement.GotFocusEvent.AddClassHandler<Control>((control, args) =>
-        {
-            if(ReferenceEquals(control, args.Source) && args.NavigationMethod != NavigationMethod.Pointer)
-                StartFocus(control);
-        });
-        InputElement.LostFocusEvent.AddClassHandler<Control>((control, args) =>
-        {
-            if(ReferenceEquals(control, args.Source))
-                EndFocus(control);
-        });
-        RowFocusProperty.Changed.AddClassHandler<Control>((control, change) =>
-        {
-            if(change.NewValue is true)
-            {
-                StartFocus(control);
-            }
-            else
-            {
-                EndFocus(control);
-            }
-        });
-        InputElement.KeyDownEvent.AddClassHandler<TopLevel>((window, args) =>
-        {
-            if(args.Key == Key.Escape && _windows.TryGetValue(window, out var state))
-                args.Handled = state.Dismiss();
-        }, RoutingStrategies.Tunnel);
+        LineLinkProperty.Changed.AddClassHandler<Control>(OnLineLinkChanged);
+        ToolTip.TipProperty.Changed.AddClassHandler<Control>(OnTipChanged);
+        ToolTip.IsOpenProperty.Changed.AddClassHandler<Control>(OnIsOpenChanged);
+        InputElement.GotFocusEvent.AddClassHandler<Control>(OnGotFocus);
+        InputElement.LostFocusEvent.AddClassHandler<Control>(OnLostFocus);
+        RowFocusProperty.Changed.AddClassHandler<Control>(OnRowFocusChanged);
+        InputElement.KeyDownEvent.AddClassHandler<TopLevel>(OnWindowKeyDown, RoutingStrategies.Tunnel);
     }
 
     public static void Initialize()
@@ -84,28 +36,125 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         // Register the app-wide defaults before any controls are shown.
     }
 
-    public static bool GetRowFocus(Control control) { return control.GetValue(RowFocusProperty); }
-    public static void SetRowFocus(Control control, bool value) { control.SetValue(RowFocusProperty, value); }
-    public static bool GetLineLink(Control control) { return control.GetValue(LineLinkProperty); }
-    public static void SetLineLink(Control control, bool value) { control.SetValue(LineLinkProperty, value); }
-    public static Control GetLineWords(Control control) { return control.GetValue(LineWordsProperty); }
-    public static void SetLineWords(Control control, Control value) { control.SetValue(LineWordsProperty, value); }
+    public static bool GetRowFocus(Control control)
+    {
+        return control.GetValue(RowFocusProperty);
+    }
+
+    public static void SetRowFocus(Control control, bool value)
+    {
+        control.SetValue(RowFocusProperty, value);
+    }
+
+    public static bool GetLineLink(Control control)
+    {
+        return control.GetValue(LineLinkProperty);
+    }
+
+    public static void SetLineLink(Control control, bool value)
+    {
+        control.SetValue(LineLinkProperty, value);
+    }
+
+    public static Control GetLineWords(Control control)
+    {
+        return control.GetValue(LineWordsProperty);
+    }
+
+    public static void SetLineWords(Control control, Control value)
+    {
+        control.SetValue(LineWordsProperty, value);
+    }
+
+    private static void OnLineLinkChanged(Control control, AvaloniaPropertyChangedEventArgs change)
+    {
+        if(change.NewValue is bool enabled && enabled)
+        {
+            ToolTip.AddToolTipOpeningHandler(control, FitLineTip);
+        }
+        else
+        {
+            ToolTip.RemoveToolTipOpeningHandler(control, FitLineTip);
+        }
+    }
+
+    private static void OnTipChanged(Control control, AvaloniaPropertyChangedEventArgs change)
+    {
+        if(ToolTip.GetTip(control) == null)
+            return;
+
+        if(ToolTip.GetPlacement(control) == PlacementMode.Custom)
+            return;
+
+        ToolTip.SetCustomPopupPlacementCallback(control, Place);
+        ToolTip.SetPlacement(control, PlacementMode.Custom);
+    }
+
+    private static void OnIsOpenChanged(Control control, AvaloniaPropertyChangedEventArgs change)
+    {
+        if(change.NewValue is bool isOpen && isOpen)
+        {
+            var window = TopLevel.GetTopLevel(control);
+
+            if(window != null)
+                _windows.GetOrCreateValue(window).Open = control;
+        }
+    }
+
+    private static void OnGotFocus(Control control, FocusChangedEventArgs args)
+    {
+        if(ReferenceEquals(control, args.Source) && args.NavigationMethod != NavigationMethod.Pointer)
+            StartFocus(control);
+    }
+
+    private static void OnLostFocus(Control control, RoutedEventArgs args)
+    {
+        if(ReferenceEquals(control, args.Source))
+            EndFocus(control);
+    }
+
+    private static void OnRowFocusChanged(Control control, AvaloniaPropertyChangedEventArgs change)
+    {
+        if(change.NewValue is bool focused && focused)
+        {
+            StartFocus(control);
+        }
+        else
+        {
+            EndFocus(control);
+        }
+    }
+
+    private static void OnWindowKeyDown(TopLevel window, KeyEventArgs args)
+    {
+        if(args.Key == Key.Escape && _windows.TryGetValue(window, out var state))
+            args.Handled = state.Dismiss();
+    }
 
     private static void StartFocus(Control control)
     {
-        if(ToolTip.GetTip(control) != null && TopLevel.GetTopLevel(control) is { } window)
+        if(ToolTip.GetTip(control) == null)
+            return;
+
+        var window = TopLevel.GetTopLevel(control);
+
+        if(window != null)
             _windows.GetOrCreateValue(window).Focus(control);
     }
 
     private static void EndFocus(Control control)
     {
-        if(TopLevel.GetTopLevel(control) is { } window && _windows.TryGetValue(window, out var state))
+        var window = TopLevel.GetTopLevel(control);
+
+        if(window != null && _windows.TryGetValue(window, out var state))
             state.Blur(control);
     }
 
     private static void Place(CustomPopupPlacement placement)
     {
-        if(placement.Target is not Control target)
+        var target = placement.Target as Control;
+
+        if(target == null)
             return;
 
         var window = TopLevel.GetTopLevel(target);
@@ -128,21 +177,25 @@ internal sealed class ToolTipBehavior : AvaloniaObject
             placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.None;
             return;
         }
-        else
-        {
-            var below = bounds.Bottom + gap + size.Height <= limit.Height - 8 || bounds.Y < limit.Height - bounds.Bottom;
 
-            placement.Anchor = below ? PopupAnchor.BottomLeft : PopupAnchor.TopLeft;
-            placement.Gravity = below ? PopupGravity.BottomRight : PopupGravity.TopRight;
-            placement.Offset = new Point(Fit(bounds.X, size.Width, limit.Width), below ? gap : -gap);
-        }
+        var below = bounds.Bottom + gap + size.Height <= limit.Height - 8 || bounds.Y < limit.Height - bounds.Bottom;
 
+        placement.Anchor = below ? PopupAnchor.BottomLeft : PopupAnchor.TopLeft;
+        placement.Gravity = below ? PopupGravity.BottomRight : PopupGravity.TopRight;
+        placement.Offset = new Point(Fit(bounds.X, size.Width, limit.Width), below ? gap : -gap);
         placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.SlideX | PopupPositionerConstraintAdjustment.SlideY;
     }
 
     private static void FitLineTip(object sender, CancelRoutedEventArgs args)
     {
-        if(sender is not Control target || ToolTip.GetTip(target) is not ToolTip tip)
+        var target = sender as Control;
+
+        if(target == null)
+            return;
+
+        var tip = ToolTip.GetTip(target) as ToolTip;
+
+        if(tip == null)
             return;
 
         var gap = GetRowFocus(target) || target.IsKeyboardFocusWithin ? 12 : 8;
@@ -164,27 +217,32 @@ internal sealed class ToolTipBehavior : AvaloniaObject
     {
         var viewport = target.FindAncestorOfType<ScrollContentPresenter>();
 
-        if(viewport == null || target.TranslatePoint(default, viewport) is not { } origin)
+        if(viewport == null)
             return default;
+
+        var origin = target.TranslatePoint(default, viewport);
+
+        if(!origin.HasValue)
+            return default;
+
+        var originPoint = origin.Value;
 
         // Keep the entire link column clear, including links wider than the one being hovered.
         var row = target.FindAncestorOfType<Grid>();
         var linkColumn = row.ColumnDefinitions[Grid.GetColumn(target)].ActualWidth;
-        var columnLeft = origin.X + target.Bounds.Width + target.Margin.Right - linkColumn;
-        var right = Math.Min(origin.X - gap, columnLeft);
+        var columnLeft = originPoint.X + target.Bounds.Width + target.Margin.Right - linkColumn;
+        var right = Math.Min(originPoint.X - gap, columnLeft);
         var rules = target.FindAncestorOfType<RulesView>();
+        var bounds = rules.LineTipVerticalBounds(viewport, originPoint.Y, viewport.Bounds.Height);
 
-        var bounds = rules.LineTipVerticalBounds(viewport, origin.Y, viewport.Bounds.Height);
-
-        return new Rect(8 - origin.X, bounds.Top - origin.Y, Math.Max(0, right - 8), Math.Max(0, bounds.Bottom - bounds.Top));
+        return new Rect(8 - originPoint.X, bounds.Top - originPoint.Y, Math.Max(0, right - 8), Math.Max(0, bounds.Bottom - bounds.Top));
     }
 
     private static double LineTipRoom(Control target, double gap)
     {
         if(GetLineWords(target) is Grid words)
         {
-            var right = words.Children.Where(child => child.IsVisible)
-                .Max(child => child.TranslatePoint(new Point(child.Bounds.Width, 0), target)?.X ?? 0);
+            var right = MaxVisibleRight(words, target);
 
             return -right - gap - 8;
         }
@@ -194,55 +252,60 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         if(row == null)
             return 0;
 
-        var title = row.Children.OfType<TextBlock>().First(child => Grid.GetColumn(child) == 1);
-        var rightOfTitle = title.TranslatePoint(new Point(title.TextLayout.Width, 0), target)?.X ?? 0;
+        var title = FindTitleBlock(row);
+        var rightOfTitle = TranslatedX(title, title.TextLayout.Width, target);
 
         return -rightOfTitle - gap - 8;
+    }
+
+    private static double MaxVisibleRight(Grid words, Control target)
+    {
+        var found = false;
+        var right = double.NegativeInfinity;
+
+        foreach(var child in words.Children)
+        {
+            if(!child.IsVisible)
+                continue;
+
+            var edge = TranslatedX(child, child.Bounds.Width, target);
+
+            if(!found || edge > right)
+            {
+                right = edge;
+                found = true;
+            }
+        }
+
+        if(!found)
+            throw new InvalidOperationException("No visible words were found in the line tooltip row.");
+
+        return right;
+    }
+
+    private static TextBlock FindTitleBlock(Grid row)
+    {
+        foreach(var child in row.Children)
+        {
+            if(child is TextBlock text && Grid.GetColumn(text) == 1)
+                return text;
+        }
+
+        throw new InvalidOperationException("No title text block was found in column 1 of the row.");
+    }
+
+    private static double TranslatedX(Control child, double x, Control target)
+    {
+        var point = child.TranslatePoint(new Point(x, 0), target);
+
+        if(!point.HasValue)
+            return 0;
+
+        return point.Value.X;
     }
 
     private static double Fit(double start, double length, double limit)
     {
         return Math.Clamp(start, 8, Math.Max(8, limit - length - 8)) - start;
-    }
-
-    private sealed class TipState
-    {
-        private IDisposable _wait;
-        private Control _focused;
-
-        public Control Open { get; set; }
-
-        public void Focus(Control control)
-        {
-            _wait?.Dispose();
-            _focused = control;
-            _wait = DispatcherTimer.RunOnce(() =>
-            {
-                if(control.IsEffectivelyVisible && (control.IsFocused || GetRowFocus(control)))
-                    ToolTip.SetIsOpen(control, true);
-            }, TimeSpan.FromMilliseconds(ToolTip.GetShowDelay(control)));
-        }
-
-        public void Blur(Control control)
-        {
-            if(ReferenceEquals(control, _focused))
-            {
-                _wait?.Dispose();
-                _focused = null;
-                ToolTip.SetIsOpen(control, false);
-            }
-        }
-
-        public bool Dismiss()
-        {
-            _wait?.Dispose();
-            _focused = null;
-            if(Open == null || !ToolTip.GetIsOpen(Open))
-                return false;
-
-            ToolTip.SetIsOpen(Open, false);
-            Open = null;
-            return true;
-        }
     }
 }

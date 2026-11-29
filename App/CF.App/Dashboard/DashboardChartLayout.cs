@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Globalization;
+using CF.Core.Collections;
 using CF.Core.Services;
 
 namespace CF.App.Dashboard;
@@ -29,7 +30,7 @@ internal static class DashboardChartLayout
     /// <summary>The top line: the fourth busiest day rounded up to 5 (to 10 above 15), at least 10.</summary>
     public static long ScaleTop(IReadOnlyList<StatsDay> days)
     {
-        var fourth = days.Select(day => day.Total).OrderDescending().Skip(3).FirstOrDefault();
+        var fourth = FourthHighestTotal(days);
         var interval = fourth <= MostFullSteps ? 5L : 10L;
 
         return Math.Max(10, ((fourth + interval - 1) / interval) * interval);
@@ -41,9 +42,16 @@ internal static class DashboardChartLayout
         if(top > MostBoxes)
             return new long[] { top / 2, top };
 
-        var interval = top <= MostFullSteps ? 5 : 10;
+        var interval = top <= MostFullSteps ? 5L : 10L;
+        var count = (int)(top / interval);
+        var lines = new List<long>(count);
 
-        return Enumerable.Range(1, (int)(top / interval)).Select(number => number * (long)interval).ToList();
+        for(var i = 0; i < count; i++)
+        {
+            lines.Add((i + 1) * interval);
+        }
+
+        return lines;
     }
 
     /// <summary>What a mark is, by the kind of column the scale gives.</summary>
@@ -96,17 +104,34 @@ internal static class DashboardChartLayout
         var capped = day.Total > top;
         var least = capped ? Math.Max(LeastBlock, step - Gap) : LeastBlock;
         var room = scaleHeight - Gap - (Gap * (counts.Count - 1));
-        var heights = counts.Select(count => Math.Max(least, capped ? room * count.Count / day.Total : (count.Count * step) - Gap)).ToList();
-        var excess = heights.Sum() - room;
+        var heights = new double[counts.Count];
+        var totalHeight = 0.0;
+        var tallest = 0;
 
-        if(excess > 0)
+        for(var i = 0; i < counts.Count; i++)
         {
-            var tallest = heights.IndexOf(heights.Max());
+            var raw = capped ? room * counts[i].Count / day.Total : (counts[i].Count * step) - Gap;
+            var height = Math.Max(least, raw);
 
-            heights[tallest] = Math.Max(least, heights[tallest] - excess);
+            heights[i] = height;
+            totalHeight += height;
+            if(height > heights[tallest])
+                tallest = i;
         }
 
-        return counts.Select((count, index) => new ChartBlock(count.Kind, heights[index])).ToList();
+        var excess = totalHeight - room;
+
+        if(excess > 0)
+            heights[tallest] = Math.Max(least, heights[tallest] - excess);
+
+        var blocks = new List<ChartBlock>(counts.Count);
+
+        for(var i = 0; i < counts.Count; i++)
+        {
+            blocks.Add(new ChartBlock(counts[i].Kind, heights[i]));
+        }
+
+        return blocks;
     }
 
     /// <summary>The height of a day's column, from the baseline to its highest block or box.</summary>
@@ -121,8 +146,14 @@ internal static class DashboardChartLayout
             return (Math.Min(day.Total, top) * step) - Gap;
 
         var blocks = BlocksOf(day, top, scaleHeight);
+        var total = 0.0;
 
-        return blocks.Sum(block => block.Height) + (Gap * (blocks.Count - 1));
+        foreach(var block in blocks)
+        {
+            total += block.Height;
+        }
+
+        return total + (Gap * (blocks.Count - 1));
     }
 
     /// <summary>The space above the top line: for the chart's own line, and for a busy day's total.</summary>
@@ -143,9 +174,8 @@ internal static class DashboardChartLayout
     /// </summary>
     public static IReadOnlyList<ChartLabel> TotalLabels(IReadOnlyList<StatsDay> days, long top, ChartFrame frame, Func<string, double> width)
     {
-        var placed = new List<(ChartLabel Label, double Right)>();
-        var busiest = Enumerable.Range(0, days.Count).Where(day => days[day].Total > top)
-            .OrderByDescending(day => days[day].Total).ThenByDescending(day => day);
+        var placed = new List<PlacedChartLabel>();
+        var busiest = BusiestDays(days, top);
 
         foreach(var day in busiest)
         {
@@ -153,13 +183,21 @@ internal static class DashboardChartLayout
             var size = width(text);
             var centre = frame.BoxLeft(day) + (frame.Box / 2);
             var left = Math.Clamp(centre - (size / 2), ChartFrame.Gutter, Math.Max(ChartFrame.Gutter, frame.Width - size));
-            double? anchor = Math.Abs(left + (size / 2) - centre) >= frame.Column / 2 ? centre : null;
+            var anchor = Math.Abs(left + (size / 2) - centre) >= frame.Column / 2 ? centre : (double?)null;
 
-            if(!placed.Any(other => left < other.Right + Closest && left + size > other.Label.Left - Closest))
-                placed.Add((new ChartLabel { Text = text, Left = left, Strong = true, Day = day, Anchor = anchor }, left + size));
+            if(!OverlapsPlaced(placed, left, size))
+                placed.Add(new PlacedChartLabel(new ChartLabel { Text = text, Left = left, Strong = true, Day = day, Anchor = anchor }, left + size));
         }
 
-        return placed.Select(label => label.Label).OrderBy(label => label.Day).ToList();
+        var labels = new List<ChartLabel>(placed.Count);
+
+        foreach(var item in placed)
+        {
+            labels.Add(item.Label);
+        }
+
+        StableSort.Sort(labels, CompareLabelsByDay);
+        return labels;
     }
 
     /// <summary>
@@ -170,7 +208,7 @@ internal static class DashboardChartLayout
     {
         var labels = new List<ChartLabel>();
         var last = days.Count - 1;
-        ChartLabel? chosen = selected == last ? null : DateOf(days, selected, frame, width);
+        var chosen = selected == last ? (ChartLabel?)null : DateOf(days, selected, frame, width);
 
         for(var i = 0; i < days.Count; i++)
         {
@@ -191,6 +229,59 @@ internal static class DashboardChartLayout
         return labels;
     }
 
+    private static long FourthHighestTotal(IReadOnlyList<StatsDay> days)
+    {
+        if(days.Count <= 3)
+            return 0;
+
+        var totals = new List<long>(days.Count);
+
+        foreach(var day in days)
+        {
+            totals.Add(day.Total);
+        }
+
+        StableSort.Sort(totals, CompareTotalsDescending);
+        return totals[3];
+    }
+
+    private static int CompareTotalsDescending(long left, long right)
+    {
+        return right.CompareTo(left);
+    }
+
+    private static List<int> BusiestDays(IReadOnlyList<StatsDay> days, long top)
+    {
+        var busiest = new List<int>();
+
+        for(var i = 0; i < days.Count; i++)
+        {
+            if(days[i].Total > top)
+                busiest.Add(i);
+        }
+
+        var order = new BusiestDayOrder(days);
+
+        StableSort.Sort(busiest, order.Compare);
+        return busiest;
+    }
+
+    private static bool OverlapsPlaced(List<PlacedChartLabel> placed, double left, double size)
+    {
+        foreach(var other in placed)
+        {
+            if(left < other.Right + Closest && left + size > other.Label.Left - Closest)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int CompareLabelsByDay(ChartLabel left, ChartLabel right)
+    {
+        return left.Day.CompareTo(right.Day);
+    }
+
     private static ChartLabel DateOf(IReadOnlyList<StatsDay> days, int day, ChartFrame frame, Func<string, double> width)
     {
         var text = DateText(days[day]);
@@ -203,7 +294,7 @@ internal static class DashboardChartLayout
         var last = frame.Days - 1;
         var left = frame.BoxLeft(last) + frame.Box - width("Today");
 
-        if(chosen is { } date && left - (date.Left + width(date.Text)) < Closest)
+        if(chosen.HasValue && left - (chosen.Value.Left + width(chosen.Value.Text)) < Closest)
             return;
 
         labels.Add(new ChartLabel { Text = "Today", Left = left, Strong = true, Day = last });
@@ -211,6 +302,6 @@ internal static class DashboardChartLayout
 
     private static string DateText(StatsDay day)
     {
-        return day.Date.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture);
+        return day.Date.ToString("d MMM", CultureInfo.InvariantCulture);
     }
 }

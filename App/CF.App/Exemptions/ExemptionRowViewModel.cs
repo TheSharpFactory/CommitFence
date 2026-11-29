@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using CF.App.Parts;
 using CF.Core.Code;
 using CF.Core.Services;
@@ -25,7 +24,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     public ExemptionRowViewModel(ExemptionRowParts parts)
     {
         _entries = parts.Entries;
-        _lines = parts.Entries.DistinctBy(entry => entry.Line).ToList();
+        _lines = DistinctByLine(parts.Entries);
         Rule = parts.Rule;
         IsFinding = parts.Entries[0].IsFinding;
         _openLine = parts.OpenLine;
@@ -46,7 +45,13 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public IReadOnlyList<FileLineViewModel> ExcerptLines
     {
-        get { return field ??= ExemptionCode.Lines(_entries[0]); }
+        get
+        {
+            if(field == null)
+                field = ExemptionCode.Lines(_entries[0]);
+
+            return field;
+        }
     }
 
     public string HintMarked
@@ -56,7 +61,13 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public IReadOnlyList<ExemptionRowAction> Actions
     {
-        get { return field ??= MakeActions(); }
+        get
+        {
+            if(field == null)
+                field = MakeActions();
+
+            return field;
+        }
         private set;
     }
 
@@ -80,7 +91,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     public string Reason
     {
-        get { return _entries[0].Reason ?? string.Empty; }
+        get { return _entries[0].Reason != null ? _entries[0].Reason : string.Empty; }
     }
 
     public string NoReason
@@ -108,9 +119,18 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
             if(_entries.Count == 1)
                 return ExemptionWords.FormOf(_entries[0].Form);
 
-            var forms = string.Join(", ", _entries.Select(entry => ExemptionWords.FormOf(entry.Form)).OfType<string>().Distinct(StringComparer.Ordinal));
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var forms = new List<string>();
 
-            return forms.Length == 0 ? null : forms;
+            foreach(var entry in _entries)
+            {
+                var form = ExemptionWords.FormOf(entry.Form);
+
+                if(form != null && seen.Add(form))
+                    forms.Add(form);
+            }
+
+            return forms.Count == 0 ? null : string.Join(", ", forms);
         }
     }
 
@@ -144,9 +164,20 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
         get
         {
             if(_lines.Count > InitialActions)
-                return $"{string.Join(", ", _lines.Take(3).Select(LineNumber))} and {(_lines.Count - 3).ToString(CultureInfo.InvariantCulture)} more";
+            {
+                var first = new string[] { LineNumber(_lines[0]), LineNumber(_lines[1]), LineNumber(_lines[2]) };
 
-            return $"{string.Join(", ", _lines.Take(_lines.Count - 1).Select(LineNumber))} and {LineNumber(_lines[^1])}";
+                return $"{string.Join(", ", first)} and {(_lines.Count - 3).ToString(CultureInfo.InvariantCulture)} more";
+            }
+
+            var leading = new string[_lines.Count - 1];
+
+            for(var i = 0; i < leading.Length; i++)
+            {
+                leading[i] = LineNumber(_lines[i]);
+            }
+
+            return $"{string.Join(", ", leading)} and {LineNumber(_lines[_lines.Count - 1])}";
         }
     }
 
@@ -166,17 +197,38 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
         return entry.Line.ToString(CultureInfo.InvariantCulture);
     }
 
+    private static List<ExemptionEntry> DistinctByLine(IReadOnlyList<ExemptionEntry> entries)
+    {
+        var seen = new HashSet<int>();
+        var distinct = new List<ExemptionEntry>();
+
+        foreach(var entry in entries)
+        {
+            if(seen.Add(entry.Line))
+                distinct.Add(entry);
+        }
+
+        return distinct;
+    }
+
     private List<ExemptionRowAction> MakeActions()
     {
         var showMore = !_showsAllLines && _lines.Count > InitialActions;
-        var entries = showMore ? _lines.Take(InitialActions) : _lines;
-        var actions = entries.Select(entry => new ExemptionRowAction(
-            "Open at line " + LineNumber(entry), new RelayCommand(() => _openLine(entry)), OpensLine: true)).ToList();
+        var limit = showMore ? InitialActions : _lines.Count;
+        var actions = new List<ExemptionRowAction>();
+
+        for(var i = 0; i < limit; i++)
+        {
+            var entry = _lines[i];
+            var openAction = new ExemptionLineAction(_openLine, entry);
+
+            actions.Add(new ExemptionRowAction("Open at line " + LineNumber(entry), new RelayCommand(openAction.Run), opensLine: true));
+        }
 
         if(showMore)
             actions.Add(new ExemptionRowAction($"Show all {CountText} lines", ShowAllLinesCommand));
         if(Rule.IsKnown)
-            actions.Add(new ExemptionRowAction("Open the rule", OpenRuleCommand, OpensRule: true));
+            actions.Add(new ExemptionRowAction("Open the rule", OpenRuleCommand, opensRule: true));
 
         return actions;
     }

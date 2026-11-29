@@ -9,7 +9,7 @@ internal sealed class MachineRowViewModel
     {
         Name = name;
         HasLine = hasLine;
-        Value = value ?? string.Empty;
+        Value = value != null ? value : string.Empty;
         IsKnown = value != null;
     }
 

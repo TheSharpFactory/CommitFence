@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,9 +32,9 @@ internal sealed partial class DashboardView : UserControl
         _empty = (EmptyBlock)Resources["DashboardEmpty"];
         _empty.Heading = StatsReport.EmptyHeading;
         _empty.Lead = StatsReport.EmptySentence;
-        Frame.SizeChanged += (_, _) => FitToWidth();
-        SideColumn.SizeChanged += (_, _) => SizeMainColumn();
-        Chart.DayChosen += day => _model?.ChooseDay(day);
+        Frame.SizeChanged += OnFrameSizeChanged;
+        SideColumn.SizeChanged += OnSideColumnSizeChanged;
+        Chart.DayChosen += OnDayChosen;
         NeverList.AddHandler(KeyDownEvent, OnRuleKey, RoutingStrategies.Tunnel);
         BrokenList.AddHandler(KeyDownEvent, OnRuleKey, RoutingStrategies.Tunnel);
     }
@@ -50,13 +49,31 @@ internal sealed partial class DashboardView : UserControl
         if(_model != null)
             _model.PropertyChanged += OnModelChanged;
 
-        _empty.ButtonCommand = _model?.ReviewNowCommand;
+        _empty.ButtonCommand = _model != null ? _model.ReviewNowCommand : null;
         Present();
+    }
+
+    private void OnFrameSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        FitToWidth();
+    }
+
+    private void OnSideColumnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        SizeMainColumn();
+    }
+
+    private void OnDayChosen(int day)
+    {
+        if(_model != null)
+            _model.ChooseDay(day);
     }
 
     private void OnOpenDoctor(object sender, RoutedEventArgs e)
     {
-        if(TopLevel.GetTopLevel(this)?.DataContext is MainWindowViewModel shell)
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel != null && topLevel.DataContext is MainWindowViewModel shell)
             shell.ShowDoctor();
     }
 
@@ -64,12 +81,11 @@ internal sealed partial class DashboardView : UserControl
     {
         if(string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DashboardViewModel.BusyRing))
             Present();
-
     }
 
     private void Present()
     {
-        var panel = _model?.HasReviews == true ? SideColumn : null;
+        var panel = _model != null && _model.HasReviews ? SideColumn : null;
 
         if(!ReferenceEquals(Frame.Panel, panel))
             Frame.Panel = panel;
@@ -79,16 +95,16 @@ internal sealed partial class DashboardView : UserControl
 
         SizeMainColumn();
 
-        if(_model?.IsEmpty == true)
+        if(_model != null && _model.IsEmpty)
         {
             Frame.Empty = _empty;
         }
         else
         {
-            Frame.Empty = _model?.BusyRing == true ? _busy : null;
+            Frame.Empty = _model != null && _model.BusyRing ? _busy : null;
         }
 
-        Frame.Sheet.IsVisible = Frame.Empty == null || _model is { IsEmpty: true, HasNotice: true };
+        Frame.Sheet.IsVisible = Frame.Empty == null || (_model != null && _model.IsEmpty && _model.HasNotice);
     }
 
     /// <summary>
@@ -97,13 +113,24 @@ internal sealed partial class DashboardView : UserControl
     /// </summary>
     private void FlattenPanelSurface()
     {
-        var surface = SideColumn.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("panelsurface"));
+        var surface = FindPanelSurface(SideColumn);
 
         if(surface == null || surface.Padding == default)
             return;
 
         surface.Padding = new Thickness(0);
         surface.Bind(Border.BackgroundProperty, surface.GetResourceObservable("page"));
+    }
+
+    private static Border FindPanelSurface(Visual child)
+    {
+        foreach(var visual in child.GetVisualAncestors())
+        {
+            if(visual is Border border && border.Classes.Contains("panelsurface"))
+                return border;
+        }
+
+        return null;
     }
 
     private void FitToWidth()
@@ -120,26 +147,46 @@ internal sealed partial class DashboardView : UserControl
 
     private void OnRuleKey(object sender, KeyEventArgs e)
     {
-        if(e.Key != Key.Enter || sender is not ListBox list)
+        var list = sender as ListBox;
+
+        if(e.Key != Key.Enter || list == null)
             return;
 
-        _model?.OpenRule(RowFor(e.Source) ?? list.SelectedItem as DashboardRuleRow);
+        var row = RowFor(e.Source);
+
+        if(row == null)
+            row = list.SelectedItem as DashboardRuleRow;
+
+        if(_model != null)
+            _model.OpenRule(row);
+
         e.Handled = true;
     }
 
     private void OnRuleTap(object sender, TappedEventArgs e)
     {
-        _model?.OpenRule(RowFor(e.Source));
+        if(_model != null)
+            _model.OpenRule(RowFor(e.Source));
     }
 
     private static DashboardRuleRow RowFor(object source)
     {
-        if(source is not Control control)
+        var control = source as Control;
+
+        if(control == null)
             return null;
 
-        var item = control as ListBoxItem ?? control.FindAncestorOfType<ListBoxItem>();
+        var item = control as ListBoxItem;
 
-        return item?.Content as DashboardRuleRow ?? item?.DataContext as DashboardRuleRow;
+        if(item == null)
+            item = control.FindAncestorOfType<ListBoxItem>();
+
+        if(item == null)
+            return null;
+
+        var row = item.Content as DashboardRuleRow;
+
+        return row != null ? row : item.DataContext as DashboardRuleRow;
     }
 
     private void OnShowNever(object sender, RoutedEventArgs e)
@@ -154,10 +201,8 @@ internal sealed partial class DashboardView : UserControl
 
     private static void FocusList(ListBox list)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            list.SelectedIndex = Math.Max(0, list.SelectedIndex);
-            (list.ContainerFromIndex(list.SelectedIndex) ?? list).Focus(NavigationMethod.Tab);
-        }, DispatcherPriority.Loaded);
+        var work = new DashboardListFocusWork(list);
+
+        Dispatcher.UIThread.Post(work.Run, DispatcherPriority.Loaded);
     }
 }

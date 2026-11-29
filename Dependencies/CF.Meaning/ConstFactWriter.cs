@@ -62,9 +62,14 @@ internal sealed class ConstFactWriter
     /// <summary>Takes in a simple name: when it names a const field where a constant is needed, a fact is kept for it.</summary>
     public void Add(SimpleNameSyntax name)
     {
-        var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol ?? FindInFixedBuffer(name);
+        var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
 
-        if(symbol is not IFieldSymbol field || !IsSourceConst(field))
+        if(symbol == null)
+            symbol = FindInFixedBuffer(name);
+
+        var field = symbol as IFieldSymbol;
+
+        if(field == null || !IsSourceConst(field))
             return;
 
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
@@ -91,7 +96,7 @@ internal sealed class ConstFactWriter
         var field = name.FirstAncestorOrSelf<FieldDeclarationSyntax>();
         var size = name.FirstAncestorOrSelf<BracketedArgumentListSyntax>();
 
-        if(field == null || size == null || size.Parent is not VariableDeclaratorSyntax || !field.Modifiers.Any(SyntaxKind.FixedKeyword))
+        if(field == null || size == null || !(size.Parent is VariableDeclaratorSyntax) || !field.Modifiers.Any(SyntaxKind.FixedKeyword))
             return null;
 
         var written = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : (ExpressionSyntax)name;

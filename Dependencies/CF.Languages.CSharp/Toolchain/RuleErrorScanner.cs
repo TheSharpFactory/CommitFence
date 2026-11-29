@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -29,12 +28,30 @@ internal sealed class RuleErrorScanner
     {
         var errors = ReadErrors(logPath);
 
-        if(errors.Any(IsCompilerError))
-            return new List<string>();
+        foreach(var error in errors)
+        {
+            if(IsCompilerError(error))
+                return new List<string>();
+        }
 
-        var ids = errors.Select(result => result.RuleId ?? string.Empty).Distinct().ToList();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var ids = new List<string>();
 
-        return ids.All(IsPlainIdentifier) ? ids : new List<string>();
+        foreach(var error in errors)
+        {
+            var id = error.RuleId != null ? error.RuleId : string.Empty;
+
+            if(seen.Add(id))
+                ids.Add(id);
+        }
+
+        foreach(var id in ids)
+        {
+            if(!IsPlainIdentifier(id))
+                return new List<string>();
+        }
+
+        return ids;
     }
 
     /// <summary>
@@ -43,7 +60,16 @@ internal sealed class RuleErrorScanner
     /// </summary>
     private static bool IsPlainIdentifier(string id)
     {
-        return id.Length > 0 && id.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
+        if(id.Length == 0)
+            return false;
+
+        foreach(var character in id)
+        {
+            if(!char.IsAsciiLetterOrDigit(character) && character != '_')
+                return false;
+        }
+
+        return true;
     }
 
     private List<SarifResultDto> ReadErrors(string logPath)
@@ -51,8 +77,18 @@ internal sealed class RuleErrorScanner
         try
         {
             var run = _sarifReader.Read(logPath);
+            var errors = new List<SarifResultDto>();
 
-            return (run.Results ?? new List<SarifResultDto>()).Where(IsError).ToList();
+            if(run.Results == null)
+                return errors;
+
+            foreach(var result in run.Results)
+            {
+                if(IsError(result))
+                    errors.Add(result);
+            }
+
+            return errors;
         }
         catch(Exception exception) when(exception is JsonException || exception is IOException)
         {
@@ -64,7 +100,7 @@ internal sealed class RuleErrorScanner
     {
         var suppressed = result.Suppressions != null && result.Suppressions.Count > 0;
 
-        return result.Level == "error" && result.RuleId != null && !SarifMeaningNotes.IsMeaningRule(result.RuleId) && !suppressed;
+        return string.CompareOrdinal(result.Level, "error") == 0 && result.RuleId != null && !SarifMeaningNotes.IsMeaningRule(result.RuleId) && !suppressed;
     }
 
     private static bool IsCompilerError(SarifResultDto result)

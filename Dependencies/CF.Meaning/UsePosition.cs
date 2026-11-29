@@ -14,35 +14,35 @@ internal static class UsePosition
 {
     public static int Of(SyntaxNode syntax)
     {
-        switch(syntax)
-        {
-            case InvocationExpressionSyntax invocation:
-                return NameOf(invocation.Expression).SpanStart;
-            case MemberAccessExpressionSyntax memberAccess:
-                return memberAccess.Name.SpanStart;
-            case MemberBindingExpressionSyntax binding:
-                return binding.Name.SpanStart;
-            case ElementAccessExpressionSyntax access:
-                return access.ArgumentList.SpanStart;
-            case BinaryExpressionSyntax binary:
-                return binary.OperatorToken.SpanStart;
-            case AssignmentExpressionSyntax assignment:
-                return assignment.OperatorToken.SpanStart;
-            default:
-                return syntax.SpanStart;
-        }
+        if(syntax is InvocationExpressionSyntax invocation)
+            return NameOf(invocation.Expression).SpanStart;
+
+        if(syntax is MemberAccessExpressionSyntax memberAccess)
+            return memberAccess.Name.SpanStart;
+
+        if(syntax is MemberBindingExpressionSyntax binding)
+            return binding.Name.SpanStart;
+
+        if(syntax is ElementAccessExpressionSyntax access)
+            return access.ArgumentList.SpanStart;
+
+        if(syntax is BinaryExpressionSyntax binary)
+            return binary.OperatorToken.SpanStart;
+
+        if(syntax is AssignmentExpressionSyntax assignment)
+            return assignment.OperatorToken.SpanStart;
+
+        return syntax.SpanStart;
     }
 
     private static SyntaxNode NameOf(ExpressionSyntax expression)
     {
-        switch(expression)
-        {
-            case MemberAccessExpressionSyntax access:
-                return access.Name;
-            case MemberBindingExpressionSyntax binding:
-                return binding.Name;
-            default:
-                return expression;
-        }
+        if(expression is MemberAccessExpressionSyntax access)
+            return access.Name;
+
+        if(expression is MemberBindingExpressionSyntax binding)
+            return binding.Name;
+
+        return expression;
     }
 }

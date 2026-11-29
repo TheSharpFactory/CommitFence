@@ -22,7 +22,7 @@ internal static class LoopProperties
         return new PropertyList()
             .Syntax(LoopType.Kind, KindOf(node))
             .Syntax(CSharpNames.Braces, BodyOf(node) is BlockSyntax)
-            .Syntax(LoopType.Counter, firstVariable?.Identifier.ValueText ?? string.Empty)
+            .Syntax(LoopType.Counter, firstVariable == null ? string.Empty : firstVariable.Identifier.ValueText)
             .Syntax(LoopType.StartsAtZero, IsZeroLiteral(firstVariable))
             .Syntax(LoopType.ForDepth, ForDepthOf(node))
             .Syntax(CSharpNames.Lines, lines.LineCount(node))
@@ -56,7 +56,7 @@ internal static class LoopProperties
 
     private static VariableDeclaratorSyntax FirstDeclaredVariable(ForStatementSyntax node)
     {
-        if(node?.Declaration == null || node.Declaration.Variables.Count == 0)
+        if(node == null || node.Declaration == null || node.Declaration.Variables.Count == 0)
             return null;
 
         return node.Declaration.Variables[0];
@@ -64,10 +64,12 @@ internal static class LoopProperties
 
     private static bool IsZeroLiteral(VariableDeclaratorSyntax variable)
     {
-        if(variable?.Initializer?.Value is not LiteralExpressionSyntax literal)
+        if(variable == null || variable.Initializer == null)
             return false;
 
-        if(!literal.IsKind(SyntaxKind.NumericLiteralExpression))
+        var literal = variable.Initializer.Value as LiteralExpressionSyntax;
+
+        if(literal == null || !literal.IsKind(SyntaxKind.NumericLiteralExpression))
             return false;
 
         return (literal.Token.Value is int intValue && intValue == 0)
@@ -80,7 +82,7 @@ internal static class LoopProperties
 
         for(var current = node.Parent; current != null; current = current.Parent)
         {
-            if(current is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax or AccessorDeclarationSyntax)
+            if(current is AnonymousFunctionExpressionSyntax || current is LocalFunctionStatementSyntax || current is MemberDeclarationSyntax || current is AccessorDeclarationSyntax)
                 break;
 
             if(current is ForStatementSyntax outerFor && FirstDeclaredVariable(outerFor) != null)

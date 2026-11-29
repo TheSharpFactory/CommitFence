@@ -13,7 +13,7 @@ internal sealed class ConstFieldFacts
 {
     private static readonly ConditionalWeakTable<MeaningAnswers, ConstFieldFacts> _answers = new ConditionalWeakTable<MeaningAnswers, ConstFieldFacts>();
 
-    private readonly Dictionary<string, Dictionary<long, bool>> _files = new Dictionary<string, Dictionary<long, bool>>(ToolchainPaths.Comparer);
+    private readonly Dictionary<string, Dictionary<LineColumn, bool>> _files = new Dictionary<string, Dictionary<LineColumn, bool>>(ToolchainPaths.Comparer);
 
     /// <summary>Indexes each unit's const field facts: a field is needed when any build of its file needs it.</summary>
     public ConstFieldFacts(IReadOnlyList<UnitFacts> units)
@@ -45,7 +45,7 @@ internal sealed class ConstFieldFacts
         if(!_files.TryGetValue(file, out var inFile))
             return null;
 
-        if(inFile.TryGetValue(KeyOf(span.StartLine, span.StartColumn), out var needed))
+        if(inFile.TryGetValue(new LineColumn(span.StartLine, span.StartColumn), out var needed))
             return needed;
 
         return null;
@@ -55,18 +55,13 @@ internal sealed class ConstFieldFacts
     {
         if(!_files.TryGetValue(fact.File, out var inFile))
         {
-            inFile = new Dictionary<long, bool>();
+            inFile = new Dictionary<LineColumn, bool>();
             _files[fact.File] = inFile;
         }
 
-        var key = KeyOf(fact.Start.Line, fact.Start.Column);
+        var key = new LineColumn(fact.Start.Line, fact.Start.Column);
 
         inFile.TryGetValue(key, out var known);
         inFile[key] = known || fact.NeededAsConstant;
-    }
-
-    private static long KeyOf(int line, int column)
-    {
-        return ((long)line << 32) | (uint)column;
     }
 }

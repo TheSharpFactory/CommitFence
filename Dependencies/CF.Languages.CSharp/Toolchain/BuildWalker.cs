@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Findings;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -25,12 +25,15 @@ internal sealed class BuildWalker
 
     public void Walk(BuildPlan plan, IReadOnlyDictionary<string, string> restoreFailures, ToolchainReport report)
     {
-        var succeeded = new HashSet<string>(System.StringComparer.Ordinal);
+        var succeeded = new HashSet<string>(StringComparer.Ordinal);
 
         foreach(var unit in plan.Order)
         {
             var underReview = plan.ReviewedKeys.Contains(unit.Key);
-            var outcome = FindReasonNotToBuild(unit, succeeded, restoreFailures) ?? _builder.Build(unit, underReview, plan.OwnerKeys.Contains(unit.Key));
+            var outcome = FindReasonNotToBuild(unit, succeeded, restoreFailures);
+
+            if(outcome == null)
+                outcome = _builder.Build(unit, underReview, plan.OwnerKeys.Contains(unit.Key));
 
             if(outcome.Succeeded)
                 succeeded.Add(unit.Key);
@@ -44,15 +47,16 @@ internal sealed class BuildWalker
         if(restoreFailures.TryGetValue(unit.Project.Path, out var restoreReason))
             return UnitOutcome.NoEvidence(restoreReason);
 
-        var unreadable = _graph.UnreadablePrerequisitesOf(unit).FirstOrDefault();
+        var unreadable = _graph.UnreadablePrerequisitesOf(unit);
 
-        if(unreadable != null)
-            return UnitOutcome.NoEvidence($"its prerequisite {unreadable.Project.DisplayName} could not be evaluated, so nothing can be said about it");
+        if(unreadable.Count > 0)
+            return UnitOutcome.NoEvidence($"its prerequisite {unreadable[0].Project.DisplayName} could not be evaluated, so nothing can be said about it");
 
-        var failed = _graph.PrerequisitesOf(unit).FirstOrDefault(prerequisite => !succeeded.Contains(prerequisite.Key));
-
-        if(failed != null)
-            return UnitOutcome.NoEvidence($"its prerequisite {failed.Label} did not succeed in this review, so its result would rest on a stale copy");
+        foreach(var prerequisite in _graph.PrerequisitesOf(unit))
+        {
+            if(!succeeded.Contains(prerequisite.Key))
+                return UnitOutcome.NoEvidence($"its prerequisite {prerequisite.Label} did not succeed in this review, so its result would rest on a stale copy");
+        }
 
         return null;
     }

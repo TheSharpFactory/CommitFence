@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -54,7 +53,7 @@ internal sealed class KeptEvidence
         {
             var kept = JsonSerializer.Deserialize(_fileSystem.ReadAllText(keyPath), KeptEvidenceJsonContext.Default.KeptEvidenceKeyDto);
 
-            return kept?.Key == key && kept.LogHash == HashOf(logPath) ? logPath : null;
+            return kept != null && string.CompareOrdinal(kept.Key, key) == 0 && string.CompareOrdinal(kept.LogHash, HashOf(logPath)) == 0 ? logPath : null;
         }
         catch(Exception exception) when(exception is JsonException || exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -97,11 +96,20 @@ internal sealed class KeptEvidence
     /// </summary>
     public void RemoveExcept(IEnumerable<string> partKeys)
     {
-        var wanted = partKeys.Select(NameOf).ToHashSet(StringComparer.Ordinal);
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var partKey in partKeys)
+        {
+            wanted.Add(NameOf(partKey));
+        }
 
         foreach(var path in FindEntryFiles())
         {
-            if(!wanted.Contains(Path.GetFileName(path).Split('.')[0]))
+            var fileName = Path.GetFileName(path).AsSpan();
+            var dot = fileName.IndexOf('.');
+            var stem = dot < 0 ? fileName : fileName.Slice(0, dot);
+
+            if(!wanted.Contains(stem.ToString()))
                 _fileSystem.DeleteFile(path);
         }
     }
@@ -111,8 +119,11 @@ internal sealed class KeptEvidence
         try
         {
             var none = new List<string>();
+            var files = new List<string>();
 
-            return _fileSystem.FindFiles(_folder, LogExtension, none).Concat(_fileSystem.FindFiles(_folder, KeyExtension, none)).ToList();
+            files.AddRange(_fileSystem.FindFiles(_folder, LogExtension, none));
+            files.AddRange(_fileSystem.FindFiles(_folder, KeyExtension, none));
+            return files;
         }
         catch(DirectoryNotFoundException)
         {
@@ -127,6 +138,6 @@ internal sealed class KeptEvidence
 
     private static string NameOf(string text)
     {
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant().Substring(0, 32);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant().AsSpan(0, 32).ToString();
     }
 }

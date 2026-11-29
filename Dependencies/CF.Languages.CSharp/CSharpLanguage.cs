@@ -22,6 +22,9 @@ public sealed class CSharpLanguage : ILanguage
     /// Creates the plug-in. The toolchain runs the machine's dotnet through the process port and keeps its own files in
     /// the data folder.
     /// </summary>
+    /// <param name="processRunner">The process port used to run dotnet commands.</param>
+    /// <param name="fileSystem">The file system port used to inspect repository files and SDK folders.</param>
+    /// <param name="dataFolder">The data folder where the toolchain stores cached build logs and evidence.</param>
     public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem, IDataFolder dataFolder)
     {
         var toolchain = new CSharpToolchain(processRunner, fileSystem, dataFolder);

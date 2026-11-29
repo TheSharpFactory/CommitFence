@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -176,8 +175,12 @@ internal sealed class UnitBuilder
 
         RanBuild = true;
         var result = _dotnet.Run(_treeFolder, CreateArguments(unit, logPath, letThrough), DotnetTimeLimits.Build);
+        var refusal = ForgetKeptWhenCompiled(unit, logPath);
 
-        return ForgetKeptWhenCompiled(unit, logPath) ?? BuildAttempt.Ran(result, logPath);
+        if(refusal != null)
+            return refusal;
+
+        return BuildAttempt.Ran(result, logPath);
     }
 
     /// <summary>
@@ -215,11 +218,25 @@ internal sealed class UnitBuilder
     /// A finding with no place in a file cannot be tied to what the change touched, so it is an old breach like any
     /// other and is left out. In a whole review nothing is old, so it is kept.
     /// </remarks>
-    private IReadOnlyList<Finding> ReadPlacedFindingsOf(string logPath, ProjectUnit unit, IReadOnlyList<string> ruleIds)
+    private List<Finding> ReadPlacedFindingsOf(string logPath, ProjectUnit unit, IReadOnlyList<string> ruleIds)
     {
-        var run = _sarifReader.Read(logPath);
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
 
-        return _findingBuilder.Build(run, unit).Where(finding => ruleIds.Contains(finding.RuleId) && (_isWholeReview || finding.Reach != null)).ToList();
+        foreach(var ruleId in ruleIds)
+        {
+            allowed.Add(ruleId);
+        }
+
+        var run = _sarifReader.Read(logPath);
+        var placed = new List<Finding>();
+
+        foreach(var finding in _findingBuilder.Build(run, unit))
+        {
+            if(allowed.Contains(finding.RuleId) && (_isWholeReview || finding.Reach != null))
+                placed.Add(finding);
+        }
+
+        return placed;
     }
 
     private List<string> CreateArguments(ProjectUnit unit, string logPath, IReadOnlyList<string> letThrough)
@@ -261,13 +278,21 @@ internal sealed class UnitBuilder
         {
             var run = _sarifReader.Read(logPath);
             var found = _findingBuilder.Build(run, unit);
-            var unplaced = found.FirstOrDefault(finding => IsOutsideTheTree(finding) && finding.Severity == Severity.Block);
+            var findings = new List<Finding>(found.Count);
 
-            if(unplaced != null)
-                return UnitOutcome.NoEvidence($"the compiler reported {unplaced.RuleId} at {unplaced.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
+            foreach(var finding in found)
+            {
+                if(IsOutsideTheTree(finding))
+                {
+                    if(finding.Severity == Severity.Block)
+                        return UnitOutcome.NoEvidence($"the compiler reported {finding.RuleId} at {finding.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
 
-            // a warning about a file from outside the tree, such as a source file a package adds to the compile, is not the repository's
-            var findings = found.Where(finding => !IsOutsideTheTree(finding)).ToList();
+                    // a warning about a file from outside the tree, such as a source file a package adds to the compile, is not the repository's
+                    continue;
+                }
+
+                findings.Add(finding);
+            }
 
             return Conclude(unit, result, findings, run);
         }
@@ -287,8 +312,19 @@ internal sealed class UnitBuilder
         if(result.ExitCode == 0)
             return ReadFacts(unit, findings, run);
 
-        var compileErrors = findings.Count(finding => finding.IsCompileError);
-        var ruleErrors = findings.Count(finding => finding.Severity == Severity.Block) - compileErrors;
+        var compileErrors = 0;
+        var blockingErrors = 0;
+
+        foreach(var finding in findings)
+        {
+            if(finding.IsCompileError)
+                compileErrors++;
+
+            if(finding.Severity == Severity.Block)
+                blockingErrors++;
+        }
+
+        var ruleErrors = blockingErrors - compileErrors;
 
         if(compileErrors == 0 && ruleErrors == 0)
             return UnitOutcome.NoEvidence("the build failed without an error in its log: " + DotnetTool.SummarizeErrors(result));

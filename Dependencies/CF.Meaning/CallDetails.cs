@@ -20,29 +20,25 @@ internal static class CallDetails
     /// </summary>
     public static ISymbol Called(IOperation operation)
     {
-        switch(operation)
-        {
-            case IInvocationOperation invocation:
-                return invocation.TargetMethod;
-            case IObjectCreationOperation creation:
-                return creation.Constructor != null ? creation.Constructor : creation.Type;
-            default:
-                return null;
-        }
+        if(operation is IInvocationOperation invocation)
+            return invocation.TargetMethod;
+
+        if(operation is IObjectCreationOperation creation)
+            return creation.Constructor != null ? creation.Constructor : creation.Type;
+
+        return null;
     }
 
     /// <summary>The details of the call the operation makes; call only for an operation that has something it calls.</summary>
     public static UsePlace Of(IOperation operation)
     {
-        switch(operation)
-        {
-            case IInvocationOperation invocation:
-                return UsePlace.Call(TypesText(invocation.TargetMethod.TypeArguments), PassedTypes(invocation.Arguments, IsReduced(invocation)));
-            case IObjectCreationOperation creation:
-                return UsePlace.Call(CreatedTypeArguments(creation), PassedTypes(creation.Arguments, false));
-            default:
-                return UsePlace.Reference;
-        }
+        if(operation is IInvocationOperation invocation)
+            return UsePlace.Call(TypesText(invocation.TargetMethod.TypeArguments), PassedTypes(invocation.Arguments, IsReduced(invocation)));
+
+        if(operation is IObjectCreationOperation creation)
+            return UsePlace.Call(CreatedTypeArguments(creation), PassedTypes(creation.Arguments, false));
+
+        return UsePlace.Reference;
     }
 
     private static string CreatedTypeArguments(IObjectCreationOperation creation)
@@ -96,7 +92,7 @@ internal static class CallDetails
 
     private static bool IsReceiver(IArgumentOperation argument, bool reduced)
     {
-        return reduced && argument.Parameter != null && argument.Parameter.Ordinal == 0 && argument.Syntax is not ArgumentSyntax;
+        return reduced && argument.Parameter != null && argument.Parameter.Ordinal == 0 && !(argument.Syntax is ArgumentSyntax);
     }
 
     private static bool IsWritten(IArgumentOperation argument)

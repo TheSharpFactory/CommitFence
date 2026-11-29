@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Changes;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -30,10 +29,16 @@ internal static class ChangeSelector
         if(IsSourceFile(fullPath) || IsProjectFile(fullPath) || IsBuildInput(fullPath))
             return true;
 
-        return projectFolders.Any(folder => ToolchainPaths.IsUnder(folder, fullPath));
+        foreach(var folder in projectFolders)
+        {
+            if(ToolchainPaths.IsUnder(folder, fullPath))
+                return true;
+        }
+
+        return false;
     }
 
-    private static bool IsSourceFile(string path)
+    public static bool IsSourceFile(string path)
     {
         return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
     }
@@ -46,17 +51,24 @@ internal static class ChangeSelector
     /// <summary>
     /// A file that decides how everything below its folder is built.
     /// </summary>
-    private static bool IsBuildWideFile(string path)
+    public static bool IsBuildWideFile(string path)
     {
-        return _buildWideFiles.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
-            || Path.GetFileName(path).StartsWith("Directory.Build.", StringComparison.OrdinalIgnoreCase);
+        var fileName = Path.GetFileName(path);
+
+        foreach(var candidate in _buildWideFiles)
+        {
+            if(string.Equals(fileName, candidate, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return fileName.StartsWith("Directory.Build.", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// A .props or .targets file of any name: a project can import it from anywhere, and nothing but the build says
     /// which project does.
     /// </summary>
-    private static bool IsImportableFile(string path)
+    public static bool IsImportableFile(string path)
     {
         return path.EndsWith(".props", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase);
     }
@@ -69,24 +81,58 @@ internal static class ChangeSelector
     // These changes seed every unit, even when nothing in its project file refers to the changed path.
     public static bool RequiresAllProjects(IReadOnlyList<ChangedFile> files)
     {
-        return files.Any(file => IsImportableFile(file.Path)
-            || (IsProjectFile(file.Path) && file.Status is ChangeStatus.Deleted or ChangeStatus.Renamed)
-            || (file.PreviousPath != null && (IsImportableFile(file.PreviousPath) || IsProjectFile(file.PreviousPath))));
+        foreach(var file in files)
+        {
+            if(IsImportableFile(file.Path))
+                return true;
+
+            if(IsProjectFile(file.Path) && (file.Status == ChangeStatus.Deleted || file.Status == ChangeStatus.Renamed))
+                return true;
+
+            if(file.PreviousPath != null && (IsImportableFile(file.PreviousPath) || IsProjectFile(file.PreviousPath)))
+                return true;
+        }
+
+        return false;
     }
 
     // A removed source outside all readable projects may have been linked from anywhere.
     public static bool RequiresDeletedSourceFallback(IReadOnlyList<ProjectEvaluation> evaluations, string treeFolder, IReadOnlyList<ChangedFile> files)
     {
-        var projectFolders = evaluations.Where(evaluation => evaluation.Units.Count > 0)
-            .Select(evaluation => ToolchainPaths.FolderOf(evaluation.Project.Path)).ToList();
+        var projectFolders = new List<string>();
 
-        return files.Any(file => (file.Status == ChangeStatus.Deleted && IsOutsideSource(file.Path, treeFolder, projectFolders))
-            || (file.PreviousPath != null && IsOutsideSource(file.PreviousPath, treeFolder, projectFolders)));
+        foreach(var evaluation in evaluations)
+        {
+            if(evaluation.Units.Count > 0)
+                projectFolders.Add(ToolchainPaths.FolderOf(evaluation.Project.Path));
+        }
+
+        foreach(var file in files)
+        {
+            if(file.Status == ChangeStatus.Deleted && IsOutsideSource(file.Path, treeFolder, projectFolders))
+                return true;
+
+            if(file.PreviousPath != null && IsOutsideSource(file.PreviousPath, treeFolder, projectFolders))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsOutsideSource(string path, string treeFolder, IReadOnlyList<string> projectFolders)
     {
-        return IsSourceFile(path) && !projectFolders.Any(folder => ToolchainPaths.IsUnder(folder, ToolchainPaths.Combine(treeFolder, path)));
+        if(!IsSourceFile(path))
+            return false;
+
+        var fullPath = ToolchainPaths.Combine(treeFolder, path);
+
+        foreach(var folder in projectFolders)
+        {
+            if(ToolchainPaths.IsUnder(folder, fullPath))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -96,9 +142,9 @@ internal static class ChangeSelector
     public static BuildPlan SelectForChange(UnitGraph graph, string treeFolder, IReadOnlyList<ChangedFile> changedFiles)
     {
         var notCovered = new List<string>();
-        var seeds = FindSeeds(graph, treeFolder, changedFiles, notCovered);
+        var seeds = new SeedCollector(graph, treeFolder, notCovered).Collect(changedFiles);
 
-        return CreatePlan(graph, Close(seeds.Values, graph.DependentsOf), seeds.Keys.ToHashSet(), notCovered);
+        return CreatePlan(graph, Close(seeds, graph.DependentsOf), KeysOf(seeds), notCovered);
     }
 
     /// <summary>
@@ -109,139 +155,17 @@ internal static class ChangeSelector
     public static BuildPlan SelectForWholeReview(UnitGraph graph, string treeFolder, IReadOnlyList<ChangedFile> files)
     {
         var notCovered = new List<string>();
-        var seeds = FindSeeds(graph, treeFolder, files.Where(file => !IsImportableFile(file.Path)).ToList(), notCovered);
-
-        return CreatePlan(graph, seeds, new HashSet<string>(StringComparer.Ordinal), notCovered);
-    }
-
-    private static Dictionary<string, ProjectUnit> FindSeeds(UnitGraph graph, string treeFolder, IReadOnlyList<ChangedFile> files, List<string> notCovered)
-    {
-        var seeds = new Dictionary<string, ProjectUnit>(StringComparer.Ordinal);
+        var nonImportable = new List<ChangedFile>(files.Count);
 
         foreach(var file in files)
         {
-            AddSeeds(graph, treeFolder, file, seeds, notCovered);
-            if(file.PreviousPath != null)
-                AddSeeds(graph, treeFolder, AsDeletedAtItsOldPlace(file), seeds, notCovered);
+            if(!IsImportableFile(file.Path))
+                nonImportable.Add(file);
         }
 
-        return seeds;
-    }
+        var seeds = new SeedCollector(graph, treeFolder, notCovered).Collect(nonImportable);
 
-    private static BuildPlan CreatePlan(UnitGraph graph, Dictionary<string, ProjectUnit> reviewed, IReadOnlySet<string> ownerKeys, List<string> notCovered)
-    {
-        var needed = Close(reviewed.Values, graph.PrerequisitesOf);
-
-        return new BuildPlan(reviewed.Keys.ToHashSet(), ownerKeys, OrderForBuild(needed.Values, graph), notCovered);
-    }
-
-    private static void AddSeeds(UnitGraph graph, string treeFolder, ChangedFile file, Dictionary<string, ProjectUnit> seeds, List<string> notCovered)
-    {
-        var fullPath = ToolchainPaths.Combine(treeFolder, file.Path);
-
-        if(IsSourceFile(file.Path))
-        {
-            AddSourceFile(graph, file, fullPath, seeds, notCovered);
-        }
-        else if(IsProjectFile(file.Path))
-        {
-            AddProjectFile(graph, file, fullPath, seeds);
-        }
-        else if(IsImportableFile(file.Path))
-        {
-            AddAll(graph.Units, seeds);
-        }
-        else if(IsBuildWideFile(file.Path))
-        {
-            AddAll(graph.Units.Where(unit => ToolchainPaths.IsUnder(ToolchainPaths.FolderOf(fullPath), unit.Project.Path)), seeds);
-        }
-        else
-        {
-            AddAll(graph.Units.Where(unit => ToolchainPaths.IsUnder(ToolchainPaths.FolderOf(unit.Project.Path), fullPath)), seeds);
-        }
-    }
-
-    /// <summary>
-    /// A renamed file left a place as well as reaching one: for the builds, the place it left is a deleted file.
-    /// </summary>
-    private static ChangedFile AsDeletedAtItsOldPlace(ChangedFile renamed)
-    {
-        return new ChangedFile
-        {
-            Path = renamed.PreviousPath,
-            Language = renamed.Language,
-            Status = ChangeStatus.Deleted,
-            ChangedLines = new List<LineRange>()
-        };
-    }
-
-    private static void AddProjectFile(UnitGraph graph, ChangedFile file, string fullPath, Dictionary<string, ProjectUnit> seeds)
-    {
-        if(file.Status == ChangeStatus.Deleted || file.Status == ChangeStatus.Renamed)
-        {
-            AddAll(graph.Units, seeds);
-        }
-        else
-        {
-            AddAll(graph.UnitsOf(fullPath), seeds);
-        }
-    }
-
-    private static void AddSourceFile(UnitGraph graph, ChangedFile file, string fullPath, Dictionary<string, ProjectUnit> seeds, List<string> notCovered)
-    {
-        if(file.Status == ChangeStatus.Deleted)
-        {
-            var inside = graph.Units.Where(unit => ToolchainPaths.IsUnder(ToolchainPaths.FolderOf(unit.Project.Path), fullPath)).ToList();
-
-            AddAll(inside.Count > 0 ? inside : graph.Units, seeds);
-            return;
-        }
-
-        var owners = graph.Units.Where(unit => unit.CompileFiles.Contains(fullPath)).ToList();
-
-        if(owners.Count == 0)
-            notCovered.Add(file.Path);
-
-        AddAll(owners, seeds);
-    }
-
-    private static void AddAll(IEnumerable<ProjectUnit> units, Dictionary<string, ProjectUnit> seeds)
-    {
-        foreach(var unit in units)
-        {
-            seeds[unit.Key] = unit;
-        }
-    }
-
-    private static Dictionary<string, ProjectUnit> Close(IEnumerable<ProjectUnit> start, Func<ProjectUnit, IReadOnlyList<ProjectUnit>> next)
-    {
-        var found = start.ToDictionary(unit => unit.Key);
-        var pending = new Stack<ProjectUnit>(found.Values);
-
-        while(pending.Count > 0)
-        {
-            foreach(var unit in next(pending.Pop()))
-            {
-                if(found.TryAdd(unit.Key, unit))
-                    pending.Push(unit);
-            }
-        }
-
-        return found;
-    }
-
-    private static IReadOnlyList<ProjectUnit> OrderForBuild(IEnumerable<ProjectUnit> units, UnitGraph graph)
-    {
-        var members = units.ToDictionary(unit => unit.Key);
-        var ordered = new List<ProjectUnit>();
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach(var unit in members.Values.OrderBy(candidate => candidate.Label, StringComparer.Ordinal))
-        {
-            Visit(unit, members, graph, visited, ordered);
-        }
-
-        return ordered;
+        return CreatePlan(graph, seeds, new HashSet<string>(StringComparer.Ordinal), notCovered);
     }
 
     /// <summary>
@@ -253,23 +177,72 @@ internal static class ChangeSelector
     /// </remarks>
     public static BuildPlan SelectParts(UnitGraph graph, string treeFolder, IReadOnlyList<string> parts)
     {
-        var wanted = parts.ToHashSet(ToolchainPaths.Comparer);
-        var seeds = graph.Units.Where(unit => wanted.Contains(unit.PartKeyIn(treeFolder))).ToDictionary(unit => unit.Key);
-        var needed = Close(seeds.Values, graph.PrerequisitesOf);
+        var wanted = new HashSet<string>(ToolchainPaths.Comparer);
 
-        return new BuildPlan(seeds.Keys.ToHashSet(), new HashSet<string>(StringComparer.Ordinal), OrderForBuild(needed.Values, graph), new List<string>());
-    }
-
-    private static void Visit(ProjectUnit unit, Dictionary<string, ProjectUnit> members, UnitGraph graph, HashSet<string> visited, List<ProjectUnit> ordered)
-    {
-        if(!visited.Add(unit.Key))
-            return;
-
-        foreach(var prerequisite in graph.PrerequisitesOf(unit).Where(candidate => members.ContainsKey(candidate.Key)).OrderBy(candidate => candidate.Label, StringComparer.Ordinal))
+        foreach(var part in parts)
         {
-            Visit(prerequisite, members, graph, visited, ordered);
+            wanted.Add(part);
         }
 
-        ordered.Add(unit);
+        var seeds = new List<ProjectUnit>();
+
+        foreach(var unit in graph.Units)
+        {
+            if(wanted.Contains(unit.PartKeyIn(treeFolder)))
+                seeds.Add(unit);
+        }
+
+        var needed = Close(seeds, graph.PrerequisitesOf);
+
+        return new BuildPlan(KeysOf(seeds), new HashSet<string>(StringComparer.Ordinal), BuildOrderBuilder.Order(needed, graph), new List<string>());
+    }
+
+    private static BuildPlan CreatePlan(UnitGraph graph, IReadOnlyList<ProjectUnit> reviewed, IReadOnlySet<string> ownerKeys, List<string> notCovered)
+    {
+        var needed = Close(reviewed, graph.PrerequisitesOf);
+
+        return new BuildPlan(KeysOf(reviewed), ownerKeys, BuildOrderBuilder.Order(needed, graph), notCovered);
+    }
+
+    private static HashSet<string> KeysOf(IReadOnlyList<ProjectUnit> units)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var unit in units)
+        {
+            keys.Add(unit.Key);
+        }
+
+        return keys;
+    }
+
+    private static List<ProjectUnit> Close(IReadOnlyList<ProjectUnit> start, Func<ProjectUnit, IReadOnlyList<ProjectUnit>> next)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var found = new List<ProjectUnit>();
+        var pending = new Stack<ProjectUnit>();
+
+        foreach(var unit in start)
+        {
+            if(seen.Add(unit.Key))
+            {
+                found.Add(unit);
+                pending.Push(unit);
+            }
+        }
+
+        while(pending.Count > 0)
+        {
+            foreach(var unit in next(pending.Pop()))
+            {
+                if(seen.Add(unit.Key))
+                {
+                    found.Add(unit);
+                    pending.Push(unit);
+                }
+            }
+        }
+
+        return found;
     }
 }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Ports;
 
@@ -17,11 +16,15 @@ internal sealed class CSharpFileSet
 
     private static readonly IReadOnlyList<string> _skippedFolders = new List<string> { ".git", "bin", "obj", "node_modules" };
 
+    private readonly IFileSystem _fileSystem;
+    private readonly string _repositoryFolder;
     private readonly Lazy<List<string>> _paths;
 
     public CSharpFileSet(IFileSystem fileSystem, string repositoryFolder)
     {
-        _paths = new Lazy<List<string>>(() => Find(fileSystem, repositoryFolder));
+        _fileSystem = fileSystem;
+        _repositoryFolder = repositoryFolder;
+        _paths = new Lazy<List<string>>(Find);
     }
 
     /// <summary>
@@ -29,7 +32,16 @@ internal sealed class CSharpFileSet
     /// </summary>
     public bool Matches(SectionPattern pattern)
     {
-        return NamesAll(pattern) || _paths.Value.Any(pattern.Matches);
+        if(NamesAll(pattern))
+            return true;
+
+        foreach(var path in _paths.Value)
+        {
+            if(pattern.Matches(path))
+                return true;
+        }
+
+        return false;
     }
 
     public static bool NamesAll(SectionPattern pattern)
@@ -39,11 +51,30 @@ internal sealed class CSharpFileSet
 
     public bool Overlaps(SectionPattern pattern, IEnumerable<FileRulePlace> earlier)
     {
-        return _paths.Value.Any(path => pattern.Matches(path) && earlier.Any(place => place.Matches(path)));
+        foreach(var path in _paths.Value)
+        {
+            if(!pattern.Matches(path))
+                continue;
+
+            foreach(var place in earlier)
+            {
+                if(place.Matches(path))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
-    private static List<string> Find(IFileSystem fileSystem, string repositoryFolder)
+    private List<string> Find()
     {
-        return fileSystem.FindFiles(repositoryFolder, ".cs", _skippedFolders).Select(path => Path.GetRelativePath(repositoryFolder, path).Replace('\\', '/')).ToList();
+        var relativePaths = new List<string>();
+
+        foreach(var path in _fileSystem.FindFiles(_repositoryFolder, ".cs", _skippedFolders))
+        {
+            relativePaths.Add(Path.GetRelativePath(_repositoryFolder, path).Replace('\\', '/'));
+        }
+
+        return relativePaths;
     }
 }

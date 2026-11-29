@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Text;
 
 namespace CF.Meaning;
@@ -14,7 +13,14 @@ internal static class FactText
 {
     public static string Join(params string[] fields)
     {
-        return string.Join("|", fields.Select(Escape));
+        var escaped = new string[fields.Length];
+
+        for(var i = 0; i < fields.Length; i++)
+        {
+            escaped[i] = Escape(fields[i]);
+        }
+
+        return string.Join("|", escaped);
     }
 
     private static string Escape(string field)

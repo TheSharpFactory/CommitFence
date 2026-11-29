@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -16,12 +15,26 @@ internal sealed class SectionPattern
 
     public SectionPattern(string glob)
     {
-        _alternatives = ExpandBraces(glob).Select(ToRegex).ToList();
+        var expanded = ExpandBraces(glob);
+        var alternatives = new List<Regex>(expanded.Count);
+
+        foreach(var branch in expanded)
+        {
+            alternatives.Add(ToRegex(branch));
+        }
+
+        _alternatives = alternatives;
     }
 
     public bool Matches(string relativePath)
     {
-        return _alternatives.Any(alternative => alternative.IsMatch(relativePath));
+        foreach(var alternative in _alternatives)
+        {
+            if(alternative.IsMatch(relativePath))
+                return true;
+        }
+
+        return false;
     }
 
     private static List<string> ExpandBraces(string glob)
@@ -31,14 +44,22 @@ internal sealed class SectionPattern
         if(group == null)
             return new List<string> { glob };
 
-        var bounds = new List<int> { group.Open }.Concat(group.Commas).Append(group.Close).ToList();
-        var prefix = glob.Substring(0, group.Open);
-        var suffix = glob.Substring(group.Close + 1);
+        var bounds = new List<int>(group.Commas.Count + 2);
+
+        bounds.Add(group.Open);
+        bounds.AddRange(group.Commas);
+        bounds.Add(group.Close);
+
+        var span = glob.AsSpan();
+        var prefix = span.Slice(0, group.Open);
+        var suffix = span.Slice(group.Close + 1);
         var expanded = new List<string>();
 
         for(var i = 0; i < bounds.Count - 1; i++)
         {
-            expanded.AddRange(ExpandBraces(prefix + glob.Substring(bounds[i] + 1, bounds[i + 1] - bounds[i] - 1) + suffix));
+            var item = span.Slice(bounds[i] + 1, bounds[i + 1] - bounds[i] - 1);
+
+            expanded.AddRange(ExpandBraces(string.Concat(prefix, item, suffix)));
         }
 
         return expanded;
@@ -129,7 +150,7 @@ internal sealed class SectionPattern
         {
             builder.Append("[^/]");
         }
-        else if(current == '[' && text.IndexOf(']', index + 1) > index + 1)
+        else if(current == '[' && FindClosingBracket(text, index + 1) > index + 1)
         {
             return AppendClass(builder, text, index);
         }
@@ -141,17 +162,23 @@ internal sealed class SectionPattern
         return (current == '\\' && next != '\0') || (current == '*' && next == '*') ? index + 1 : index;
     }
 
+    private static int FindClosingBracket(string text, int start)
+    {
+        var offset = text.AsSpan(start).IndexOf(']');
+
+        return offset < 0 ? -1 : start + offset;
+    }
+
     private static int AppendClass(StringBuilder builder, string text, int index)
     {
-        var close = text.IndexOf(']', index + 1);
-        var content = text.Substring(index + 1, close - index - 1);
+        var close = FindClosingBracket(text, index + 1);
+        var content = text.AsSpan(index + 1, close - index - 1);
         var negated = content.StartsWith('!');
-        var members = (negated ? content.Substring(1) : content).Replace("\\", "\\\\", StringComparison.Ordinal);
+        var body = negated ? content.Slice(1) : content;
+        var members = body.ToString().Replace("\\", "\\\\", StringComparison.Ordinal);
 
         builder.Append(negated ? "[^" : "[").Append(members).Append(']');
 
         return close;
     }
-
-    private sealed record BraceGroup(int Open, int Close, IReadOnlyList<int> Commas);
 }

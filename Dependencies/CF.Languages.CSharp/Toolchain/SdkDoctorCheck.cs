@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -12,11 +11,20 @@ using static CF.Core.Setup.DoctorTextPart;
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>Lets dotnet select the SDK, then explains the result using the repository's global.json.</summary>
-internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet, IFileSystem files)
-    : DoctorCheck(language, "The .NET SDK the repository needs is installed", "find the repository's SDK settings")
+internal sealed partial class SdkDoctorCheck : DoctorCheck
 {
     private static string GlobalJson { get; } = "global.json";
     private static readonly DoctorAction _download = new DoctorAction(DoctorActionKind.OpenWeb, "Open the .NET download page", "https://dotnet.microsoft.com/download");
+
+    private readonly DotnetTool _dotnet;
+    private readonly IFileSystem _files;
+
+    public SdkDoctorCheck(string language, DotnetTool dotnet, IFileSystem files)
+        : base(language, "The .NET SDK the repository needs is installed", "find the repository's SDK settings")
+    {
+        _dotnet = dotnet;
+        _files = files;
+    }
 
     [GeneratedRegex(@"^(?<framework>\d+\.\d+)\.\d+(?:[-+][\w.+-]+)?$")]
     private static partial Regex SdkVersion();
@@ -24,30 +32,39 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
     protected override DoctorCheckResult Check(DoctorContext context)
     {
         var folder = context.Repository.WorkFolder;
-        var selection = new SdkCheck(dotnet).Check(folder);
+        var selection = new SdkCheck(_dotnet).Check(folder);
         var global = FindGlobalJson(folder);
 
         if(global == null)
             return WithoutGlobalJson(folder, selection);
 
-        var text = files.ReadAllText(global);
+        var text = _files.ReadAllText(global);
         DoctorSdkOptions sdk;
 
         try
         {
-            sdk = JsonSerializer.Deserialize(text, DoctorGlobalJsonContext.Default.DoctorGlobalJson)?.Sdk;
+            var parsed = JsonSerializer.Deserialize(text, DoctorGlobalJsonContext.Default.DoctorGlobalJson);
+
+            sdk = parsed != null ? parsed.Sdk : null;
         }
         catch(JsonException exception)
         {
             var line = exception.LineNumber.HasValue ? checked((int)exception.LineNumber.Value + 1) : (int?)null;
 
-            return FromFile(new DoctorText(CodeText(GlobalJson), " could not be read: ", Message(exception)),
-                new DoctorText("Correct ", CodeText(GlobalJson), ", then check again."), global, text, line, Installed(folder).LastOrDefault());
+            return FromFile(new GlobalJsonFailure
+            {
+                Found = new DoctorText(CodeText(GlobalJson), " could not be read: ", Message(exception)),
+                Fix = new DoctorText("Correct ", CodeText(GlobalJson), ", then check again."),
+                Path = global,
+                Text = text,
+                Line = line,
+                Version = LastOrNull(Installed(folder))
+            });
         }
 
         if(selection.Problem == null && SdkVersion().IsMatch(selection.Version))
         {
-            var found = sdk?.Version == null
+            var found = sdk == null || sdk.Version == null
                 ? new DoctorText(CodeText(GlobalJson), " does not ask for a version, so ", CodeText("dotnet"), " selects ", CodeText(selection.Version), ".")
                 : new DoctorText(CodeText(GlobalJson), " asks for ", CodeText(sdk.Version), " and ", CodeText("dotnet"), " selects ", CodeText(selection.Version), ".");
 
@@ -71,27 +88,29 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
 
         return Fail(new DoctorText(installed.Count == 0 ? "No .NET SDK was found." : "dotnet could not select an installed .NET SDK."),
             new DoctorFix(new DoctorText("Install the .NET SDK the repository uses, then check again."), new DoctorAction[] { _download }),
-            DoctorImpact.Sdk, installed.LastOrDefault());
+            DoctorImpact.Sdk, LastOrNull(installed));
     }
 
     private DoctorCheckResult MissingSelection(string folder, string global, string text, DoctorSdkOptions sdk)
     {
         var installed = Installed(folder);
-        var available = installed.Count switch
-        {
-            0 => "no installed SDK was found.",
-            1 => "this machine has " + installed[0] + " only.",
-            _ => "this machine has " + string.Join(", ", installed) + "."
-        };
-        var requested = sdk?.Version;
+        var available = DescribeInstalled(installed);
+        var requested = sdk != null ? sdk.Version : null;
 
         if(requested == null)
         {
-            return FromFile(new DoctorText(CodeText("dotnet"), " could not select an SDK using ", CodeText(GlobalJson), "."),
-                new DoctorText("Check the SDK settings in ", CodeText(GlobalJson), " and install an SDK the repository uses."), global, text, null, installed.LastOrDefault());
+            return FromFile(new GlobalJsonFailure
+            {
+                Found = new DoctorText(CodeText("dotnet"), " could not select an SDK using ", CodeText(GlobalJson), "."),
+                Fix = new DoctorText("Check the SDK settings in ", CodeText(GlobalJson), " and install an SDK the repository uses."),
+                Path = global,
+                Text = text,
+                Version = LastOrNull(installed)
+            });
         }
 
-        var policy = string.Equals(sdk?.RollForward, "disable", StringComparison.OrdinalIgnoreCase)
+        var rollForward = sdk != null ? sdk.RollForward : null;
+        var policy = string.Equals(rollForward, "disable", StringComparison.OrdinalIgnoreCase)
             ? " and does not roll forward; "
             : ", but no SDK was selected; ";
         var found = new DoctorText(CodeText(GlobalJson), " asks for ", CodeText(requested), policy, CodeText(available));
@@ -99,15 +118,42 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
             " roll forward to a newer one. CommitFence does not change ", CodeText(GlobalJson), ".");
         var lines = FindSdkLines(text);
 
-        return FromFile(found, fix, global, text, lines.Version, installed.LastOrDefault(), lines.RollForward);
+        return FromFile(new GlobalJsonFailure
+        {
+            Found = found,
+            Fix = fix,
+            Path = global,
+            Text = text,
+            Line = lines.Version,
+            Version = LastOrNull(installed),
+            RelatedLine = lines.RollForward
+        });
     }
 
-    private DoctorCheckResult FromFile(DoctorText found, DoctorText fix, string path, string text, int? line, string version, int? relatedLine = null)
+    private static string DescribeInstalled(List<string> installed)
     {
-        var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open global.json", path, line), _download };
-        var excerpt = DoctorExcerpt.Around(path, DoctorExcerpt.ReadLines(text), line, relatedLine);
+        switch(installed.Count)
+        {
+            case 0:
+                return "no installed SDK was found.";
+            case 1:
+                return "this machine has " + installed[0] + " only.";
+            default:
+                return "this machine has " + string.Join(", ", installed) + ".";
+        }
+    }
 
-        return Fail(found, new DoctorFix(fix, actions, excerpt), DoctorImpact.Sdk, version);
+    private static string LastOrNull(List<string> values)
+    {
+        return values.Count == 0 ? null : values[values.Count - 1];
+    }
+
+    private DoctorCheckResult FromFile(GlobalJsonFailure failure)
+    {
+        var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open global.json", failure.Path, failure.Line), _download };
+        var excerpt = DoctorExcerpt.Around(failure.Path, DoctorExcerpt.ReadLines(failure.Text), failure.Line, failure.RelatedLine);
+
+        return Fail(failure.Found, new DoctorFix(failure.Fix, actions, excerpt), DoctorImpact.Sdk, failure.Version);
     }
 
     private string FindGlobalJson(string folder)
@@ -116,7 +162,7 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
         {
             var path = Path.Combine(parent, GlobalJson);
 
-            if(files.FileExists(path))
+            if(_files.FileExists(path))
                 return path;
         }
 
@@ -125,16 +171,37 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
 
     private List<string> Installed(string folder)
     {
-        var list = dotnet.Run(folder, new List<string> { "--list-sdks" }, DotnetTimeLimits.SdkQuestion);
+        var list = _dotnet.Run(folder, new List<string> { "--list-sdks" }, DotnetTimeLimits.SdkQuestion);
 
         if(list.ExitCode != 0)
             return new List<string>();
 
-        return list.Output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split(' ', 2)[0]).Where(version => SdkVersion().IsMatch(version)).ToList();
+        var versions = new List<string>();
+        var remaining = list.Output.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var raw = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var line = raw.Trim();
+
+            if(line.IsEmpty)
+                continue;
+
+            var space = line.IndexOf(' ');
+            var token = space < 0 ? line : line.Slice(0, space);
+
+            if(SdkVersion().IsMatch(token))
+                versions.Add(token.ToString());
+        }
+
+        return versions;
     }
 
-    private static (int? Version, int? RollForward) FindSdkLines(string text)
+    private static GlobalJsonLines FindSdkLines(string text)
     {
         // The SDK options were already read. Walk the same JSON to find their source locations.
         var bytes = Encoding.UTF8.GetBytes(text);
@@ -144,8 +211,7 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
             CommentHandling = options.ReadCommentHandling,
             AllowTrailingCommas = options.AllowTrailingCommas
         });
-
-        (int? Version, int? RollForward) lines = default;
+        var lines = GlobalJsonLines.Empty;
 
         while(reader.Read())
         {
@@ -164,10 +230,10 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
         return lines;
     }
 
-    private static (int? Version, int? RollForward) ReadSdkLines(ref Utf8JsonReader reader, byte[] bytes)
+    private static GlobalJsonLines ReadSdkLines(ref Utf8JsonReader reader, byte[] bytes)
     {
         if(reader.TokenType != JsonTokenType.StartObject)
-            return default;
+            return GlobalJsonLines.Empty;
 
         int? version = null;
         int? rollForward = null;
@@ -186,7 +252,7 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
             reader.Skip();
         }
 
-        return (version, rollForward);
+        return new GlobalJsonLines(version, rollForward);
     }
 
     private static int LineAt(byte[] bytes, long offset)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Ports;
@@ -54,14 +53,17 @@ internal sealed class EvidenceKey
             if(!_fileSystem.FileExists(manifestPath))
                 return null;
 
-            var manifest = _fileSystem.ReadAllText(manifestPath).Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToList();
+            var manifest = ReadManifestLines(_fileSystem.ReadAllText(manifestPath));
 
             if(!IsWhole(manifest))
                 return null;
 
             var lines = new List<string> { "framework=" + unit.Framework, "compiler=" + _compilerVersion, "analyzer=" + _analyzerHash, "tree=" + _treeFolder, "settings=" + BuildSettings.Fingerprint() };
 
-            lines.AddRange(manifest.Select(DescribeLine));
+            foreach(var entry in manifest)
+            {
+                lines.Add(DescribeLine(entry));
+            }
 
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines)))).ToLowerInvariant();
         }
@@ -71,22 +73,74 @@ internal sealed class EvidenceKey
         }
     }
 
+    private static List<string> ReadManifestLines(string text)
+    {
+        var lines = new List<string>();
+        var remaining = text.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var trimmed = line.TrimEnd('\r');
+
+            if(trimmed.Length > 0)
+                lines.Add(trimmed.ToString());
+        }
+
+        return lines;
+    }
+
     private static bool IsWhole(List<string> manifest)
     {
-        var asksOurLog = manifest.Count(line => line.StartsWith(LogTag + "|", StringComparison.Ordinal)) == 1 && manifest.Contains(AskedLogLine);
+        if(manifest.Count == 0)
+            return false;
 
-        return asksOurLog && manifest.Count > 0 && manifest[^1] == EndLine && manifest.Any(line => line.StartsWith(SourceTag + "|", StringComparison.Ordinal)) && !manifest.Any(line => line.StartsWith(NoKeyTag + "|", StringComparison.Ordinal));
+        if(string.CompareOrdinal(manifest[manifest.Count - 1], EndLine) != 0)
+            return false;
+
+        var logLineCount = 0;
+        var hasAskedLog = false;
+        var hasSource = false;
+        var logPrefix = LogTag + "|";
+        var sourcePrefix = SourceTag + "|";
+        var noKeyPrefix = NoKeyTag + "|";
+
+        foreach(var line in manifest)
+        {
+            if(line.StartsWith(noKeyPrefix, StringComparison.Ordinal))
+                return false;
+
+            if(line.StartsWith(logPrefix, StringComparison.Ordinal))
+                logLineCount++;
+
+            if(string.CompareOrdinal(line, AskedLogLine) == 0)
+                hasAskedLog = true;
+
+            if(line.StartsWith(sourcePrefix, StringComparison.Ordinal))
+                hasSource = true;
+        }
+
+        return logLineCount == 1 && hasAskedLog && hasSource;
     }
 
     private string DescribeLine(string line)
     {
-        var bar = line.IndexOf('|', StringComparison.Ordinal);
-        var tag = line.Substring(0, bar < 0 ? line.Length : bar);
+        var span = line.AsSpan();
+        var bar = span.IndexOf('|');
 
-        if(bar < 0 || tag == PropertyTag || tag == LogTag || tag == EndTag)
+        if(bar < 0)
             return line;
 
-        var path = ToolchainPaths.Normalize(line.Substring(bar + 1));
+        var tag = span.Slice(0, bar);
+
+        if(tag.SequenceEqual(PropertyTag.AsSpan()) || tag.SequenceEqual(LogTag.AsSpan()) || tag.SequenceEqual(EndTag.AsSpan()))
+            return line;
+
+        var path = ToolchainPaths.Normalize(span.Slice(bar + 1).ToString());
 
         return $"{tag}|{ToolchainPaths.RelativeTo(_treeFolder, path)}|{HashOf(path)}";
     }

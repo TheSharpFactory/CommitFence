@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Ports;
 
@@ -10,12 +9,14 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </summary>
 internal sealed class ProjectReach
 {
-    private readonly Dictionary<string, ProjectFile> _projects;
-    private readonly ILookup<string, ProjectFile> _dependents;
+    private readonly IReadOnlyList<ProjectFile> _projects;
+    private readonly HashSet<string> _knownPaths = new HashSet<string>(ToolchainPaths.Comparer);
+    private readonly Dictionary<string, List<ProjectFile>> _dependents = new Dictionary<string, List<ProjectFile>>(ToolchainPaths.Comparer);
     private readonly HashSet<string> _selected = new HashSet<string>(ToolchainPaths.Comparer);
 
     public ProjectReach(IFileSystem files, ToolchainRequest request, IReadOnlyList<ProjectFile> projects)
     {
+        _projects = projects;
         var reader = new ProjectSketch(files, request.TreeFolder);
         var changes = new HashSet<string>(ToolchainPaths.Comparer);
 
@@ -26,12 +27,29 @@ internal sealed class ProjectReach
                 changes.Add(ToolchainPaths.Combine(request.TreeFolder, file.PreviousPath));
         }
 
-        var sketches = projects.Select(project => reader.Read(project, changes)).ToList();
+        var reachablePaths = new List<string>();
 
-        _projects = projects.ToDictionary(project => project.Path, ToolchainPaths.Comparer);
-        _dependents = sketches.SelectMany(sketch => sketch.References.Select(path => (Path: path, sketch.Project)))
-            .ToLookup(reference => reference.Path, reference => reference.Project, ToolchainPaths.Comparer);
-        Include(sketches.Where(sketch => sketch.Reachable).Select(sketch => sketch.Project.Path));
+        foreach(var project in projects)
+        {
+            _knownPaths.Add(project.Path);
+            var sketch = reader.Read(project, changes);
+
+            foreach(var reference in sketch.References)
+            {
+                if(!_dependents.TryGetValue(reference, out var list))
+                {
+                    list = new List<ProjectFile>();
+                    _dependents.Add(reference, list);
+                }
+
+                list.Add(sketch.Project);
+            }
+
+            if(sketch.Reachable)
+                reachablePaths.Add(sketch.Project.Path);
+        }
+
+        Include(reachablePaths);
     }
 
     public void Include(IEnumerable<string> paths)
@@ -40,10 +58,13 @@ internal sealed class ProjectReach
 
         while(pending.TryDequeue(out var path))
         {
-            if(!_projects.ContainsKey(path) || !_selected.Add(path))
+            if(!_knownPaths.Contains(path) || !_selected.Add(path))
                 continue;
 
-            foreach(var dependent in _dependents[path])
+            if(!_dependents.TryGetValue(path, out var dependents))
+                continue;
+
+            foreach(var dependent in dependents)
             {
                 pending.Enqueue(dependent.Path);
             }
@@ -52,6 +73,14 @@ internal sealed class ProjectReach
 
     public List<ProjectFile> Pending(IReadOnlySet<string> evaluated)
     {
-        return _projects.Values.Where(project => _selected.Contains(project.Path) && !evaluated.Contains(project.Path)).ToList();
+        var pending = new List<ProjectFile>();
+
+        foreach(var project in _projects)
+        {
+            if(_selected.Contains(project.Path) && !evaluated.Contains(project.Path))
+                pending.Add(project);
+        }
+
+        return pending;
     }
 }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -36,7 +35,7 @@ internal sealed class KeptAnswers
     {
         var file = ReadFile(key);
 
-        if(file?.Parts == null || file.TreeFolder == null)
+        if(file == null || file.Parts == null || file.TreeFolder == null)
             return null;
 
         var reader = new MeaningFactReader(file.TreeFolder);
@@ -44,7 +43,7 @@ internal sealed class KeptAnswers
 
         foreach(var part in parts)
         {
-            var kept = file.Parts.FirstOrDefault(candidate => candidate.Part == part);
+            var kept = FindPart(file.Parts, part);
             var facts = kept == null ? null : TryRead(reader, kept);
 
             if(facts == null)
@@ -62,13 +61,42 @@ internal sealed class KeptAnswers
     public void Save(string key, string treeFolder, IReadOnlyList<UnitFacts> units)
     {
         var existing = ReadFile(key);
-        var parts = existing?.TreeFolder == treeFolder && existing.Parts != null ? existing.Parts : new List<KeptPartDto>();
+        var updatedKeys = new HashSet<string>(StringComparer.Ordinal);
 
-        parts.RemoveAll(part => units.Any(unit => unit.PartKey == part.Part));
-        parts.AddRange(units.Select(ToDto));
+        foreach(var unit in units)
+        {
+            updatedKeys.Add(unit.PartKey);
+        }
+
+        var parts = new List<KeptPartDto>();
+
+        if(existing != null && string.CompareOrdinal(existing.TreeFolder, treeFolder) == 0 && existing.Parts != null)
+        {
+            foreach(var existingPart in existing.Parts)
+            {
+                if(!updatedKeys.Contains(existingPart.Part))
+                    parts.Add(existingPart);
+            }
+        }
+
+        foreach(var unit in units)
+        {
+            parts.Add(ToDto(unit));
+        }
 
         _fileSystem.CreateFolder(_folder);
         _fileSystem.WriteAllText(PathOf(key), JsonSerializer.Serialize(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }, KeptJsonContext.Default.KeptFileDto));
+    }
+
+    private static KeptPartDto FindPart(List<KeptPartDto> parts, string partKey)
+    {
+        foreach(var candidate in parts)
+        {
+            if(string.CompareOrdinal(candidate.Part, partKey) == 0)
+                return candidate;
+        }
+
+        return null;
     }
 
     private static KeptPartDto ToDto(UnitFacts unit)
@@ -89,7 +117,10 @@ internal sealed class KeptAnswers
             });
         }
 
-        return new KeptPartDto { Part = unit.PartKey, Facts = unit.FactLines.ToList(), Closing = unit.ClosingLine, Warnings = warnings };
+        var factLines = new List<string>(unit.FactLines.Count);
+
+        factLines.AddRange(unit.FactLines);
+        return new KeptPartDto { Part = unit.PartKey, Facts = factLines, Closing = unit.ClosingLine, Warnings = warnings };
     }
 
     private static UnitFacts TryRead(MeaningFactReader reader, KeptPartDto kept)

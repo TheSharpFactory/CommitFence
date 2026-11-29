@@ -1,0 +1,28 @@
+using System.Collections.Generic;
+
+namespace CF.Languages.CSharp.Toolchain;
+
+/// <summary>
+/// The state of one package restore across the projects of a build plan.
+/// </summary>
+internal sealed class PackageRestoreState
+{
+    public PackageRestoreState(HashSet<string> plannedProjects, UnitGraph graph, string treeFolder)
+    {
+        PlannedProjects = plannedProjects;
+        Graph = graph;
+        TreeFolder = treeFolder;
+        Restored = new HashSet<string>(ToolchainPaths.Comparer);
+        Failures = new Dictionary<string, string>(ToolchainPaths.Comparer);
+    }
+
+    public HashSet<string> PlannedProjects { get; }
+
+    public UnitGraph Graph { get; }
+
+    public string TreeFolder { get; }
+
+    public HashSet<string> Restored { get; }
+
+    public Dictionary<string, string> Failures { get; }
+}

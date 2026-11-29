@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Findings;
 using CF.Languages.CSharp.Meaning;
 
@@ -14,31 +13,37 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class UnitOutcome
 {
-    public UnitOutcome(bool succeeded, CoverageStatus status, string reason, IReadOnlyList<Finding> findings, UnitFacts facts)
+    private UnitOutcome()
     {
-        Succeeded = succeeded;
-        Status = status;
-        Reason = reason;
-        Findings = findings;
-        Facts = facts;
     }
 
-    public bool Succeeded { get; }
+    public bool Succeeded { get; init; }
 
-    public CoverageStatus Status { get; }
+    public CoverageStatus Status { get; init; }
 
-    public string Reason { get; }
+    public string Reason { get; init; }
 
-    public IReadOnlyList<Finding> Findings { get; }
+    public IReadOnlyList<Finding> Findings { get; init; }
 
-    public UnitFacts Facts { get; }
+    public UnitFacts Facts { get; init; }
 
     /// <summary>
     /// The same outcome with more findings, which come first.
     /// </summary>
     public UnitOutcome WithMoreFindings(IReadOnlyList<Finding> more)
     {
-        return new UnitOutcome(Succeeded, Status, Reason, more.Concat(Findings).ToList(), Facts);
+        var combined = new List<Finding>(more.Count + Findings.Count);
+
+        combined.AddRange(more);
+        combined.AddRange(Findings);
+        return new UnitOutcome
+        {
+            Succeeded = Succeeded,
+            Status = Status,
+            Reason = Reason,
+            Findings = combined,
+            Facts = Facts
+        };
     }
 
     /// <summary>
@@ -46,17 +51,37 @@ internal sealed class UnitOutcome
     /// </summary>
     public UnitOutcome WithReason(string reason)
     {
-        return new UnitOutcome(Succeeded, Status, reason, Findings, Facts);
+        return new UnitOutcome
+        {
+            Succeeded = Succeeded,
+            Status = Status,
+            Reason = reason,
+            Findings = Findings,
+            Facts = Facts
+        };
     }
 
     public static UnitOutcome Fine(IReadOnlyList<Finding> findings, UnitFacts facts)
     {
-        return new UnitOutcome(true, CoverageStatus.Reviewed, string.Empty, findings, facts);
+        return new UnitOutcome
+        {
+            Succeeded = true,
+            Status = CoverageStatus.Reviewed,
+            Reason = string.Empty,
+            Findings = findings,
+            Facts = facts
+        };
     }
 
     public static UnitOutcome Broken(string reason, IReadOnlyList<Finding> findings)
     {
-        return new UnitOutcome(false, CoverageStatus.Reviewed, reason, findings, null);
+        return new UnitOutcome
+        {
+            Succeeded = false,
+            Status = CoverageStatus.Reviewed,
+            Reason = reason,
+            Findings = findings
+        };
     }
 
     public static UnitOutcome NoEvidence(string reason)
@@ -66,6 +91,12 @@ internal sealed class UnitOutcome
 
     public static UnitOutcome NoEvidence(string reason, IReadOnlyList<Finding> findings)
     {
-        return new UnitOutcome(false, CoverageStatus.Failed, reason, findings, null);
+        return new UnitOutcome
+        {
+            Succeeded = false,
+            Status = CoverageStatus.Failed,
+            Reason = reason,
+            Findings = findings
+        };
     }
 }

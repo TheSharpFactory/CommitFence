@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
@@ -89,7 +88,7 @@ internal sealed class MeaningFactReader
 
         var fields = FactLine.Split(closingLines[0]);
 
-        if(fields.Length != ClosingFields || fields[0] != ClosingLabel)
+        if(fields.Length != ClosingFields || string.CompareOrdinal(fields[0], ClosingLabel) != 0)
             throw new MeaningLogException("the closing entry of the meaning analyzer is not written as expected");
 
         if(string.CompareOrdinal(fields[1], FormatVersion) != 0)
@@ -105,7 +104,7 @@ internal sealed class MeaningFactReader
         if(count != factLines.Count)
             throw new MeaningLogException($"the closing entry of the meaning analyzer counts {count} facts and the log holds {factLines.Count}");
 
-        if(closing[5] != Checksum(factLines))
+        if(string.CompareOrdinal(closing[5], Checksum(factLines)) != 0)
             throw new MeaningLogException("the checksum in the closing entry of the meaning analyzer is not that of the facts in the log");
 
         var analyzed = FactLine.ReadNumber(closing[3], "the number of files analyzed");
@@ -116,7 +115,10 @@ internal sealed class MeaningFactReader
 
     private static string Checksum(IReadOnlyList<string> factLines)
     {
-        var sorted = factLines.OrderBy(line => line, StringComparer.Ordinal);
+        var sorted = new List<string>(factLines);
+
+        sorted.Sort(StringComparer.Ordinal);
+
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", sorted)));
 
         return Convert.ToHexString(hash).ToLowerInvariant();
@@ -128,27 +130,25 @@ internal sealed class MeaningFactReader
     /// </summary>
     private bool ReadFact(string[] fields, FactBatch batch)
     {
-        switch(fields[0])
-        {
-            case "S":
-                return ReadSwitch(fields, batch.Switches);
-            case "N":
-            case "T":
-                return ReadConstruct(fields, batch.Constructs);
-            case "K":
-            case "Q":
-            case "E":
-                return ReadConstField(fields, batch);
-            default:
-                return ReadDeclarationOrUse(fields, batch);
-        }
+        var label = fields[0];
+
+        if(string.CompareOrdinal(label, "S") == 0)
+            return ReadSwitch(fields, batch.Switches);
+
+        if(string.CompareOrdinal(label, "N") == 0 || string.CompareOrdinal(label, "T") == 0)
+            return ReadConstruct(fields, batch.Constructs);
+
+        if(string.CompareOrdinal(label, "K") == 0 || string.CompareOrdinal(label, "Q") == 0 || string.CompareOrdinal(label, "E") == 0)
+            return ReadConstField(fields, batch);
+
+        return ReadDeclarationOrUse(fields, batch);
     }
 
     private bool ReadDeclarationOrUse(string[] fields, FactBatch batch)
     {
-        var isDeclaration = fields[0] == "D" && fields.Length == DeclarationFields;
+        var isDeclaration = string.CompareOrdinal(fields[0], "D") == 0 && fields.Length == DeclarationFields;
 
-        if(!isDeclaration && !(fields[0] == "U" && fields.Length == UseFields))
+        if(!isDeclaration && !(string.CompareOrdinal(fields[0], "U") == 0 && fields.Length == UseFields))
             throw new MeaningLogException("a fact of the meaning analyzer is not written as expected");
 
         var file = RelativeFile(fields[1]);
@@ -173,8 +173,7 @@ internal sealed class MeaningFactReader
         if(fields.Length != ConstructFields || !IsKnownWord(fields))
             throw new MeaningLogException("a construct fact of the meaning analyzer is not written as expected");
 
-        var isNull = fields[0] == "N";
-
+        var isNull = string.CompareOrdinal(fields[0], "N") == 0;
         var file = RelativeFile(fields[1]);
 
         if(file == null)
@@ -188,29 +187,29 @@ internal sealed class MeaningFactReader
 
     private static bool IsKnownWord(string[] fields)
     {
-        return fields[0] == "N" ? ConstructType.IsOperandKind(fields[4]) : ConstructType.IsMemberKind(fields[4]);
+        return string.CompareOrdinal(fields[0], "N") == 0 ? ConstructType.IsOperandKind(fields[4]) : ConstructType.IsMemberKind(fields[4]);
     }
 
     private bool ReadConstField(string[] fields, FactBatch batch)
     {
-        var expected = fields[0] == "K" ? ConstDeclarationFields : fields[0] == "Q" ? NeededFields : ChainFields;
+        var expected = string.CompareOrdinal(fields[0], "K") == 0 ? ConstDeclarationFields : string.CompareOrdinal(fields[0], "Q") == 0 ? NeededFields : ChainFields;
 
         if(fields.Length != expected)
             throw new MeaningLogException("a const field fact of the meaning analyzer is not written as expected");
 
         var file = RelativeFile(fields[1]);
 
-        if(fields[0] == "Q")
+        if(string.CompareOrdinal(fields[0], "Q") == 0)
             batch.AddNeeded(fields[2]);
 
-        if(fields[0] == "E")
+        if(string.CompareOrdinal(fields[0], "E") == 0)
             batch.AddChain(fields[2], fields[3]);
 
-        if(fields[0] == "K" && file != null)
+        if(string.CompareOrdinal(fields[0], "K") == 0 && file != null)
         {
             var start = new SourcePoint(FactLine.ReadNumber(fields[2], "a line"), FactLine.ReadNumber(fields[3], "a column"));
 
-            batch.AddConstDeclaration(new ConstDeclarationFact(file, start, fields[4].Split(';')));
+            batch.AddConstDeclaration(new ConstDeclarationFact(file, start, SplitBy(fields[4], ';')));
         }
 
         return file != null;
@@ -234,10 +233,15 @@ internal sealed class MeaningFactReader
 
     private MeaningUse ReadUse(string[] fields, string file, string assembly)
     {
-        var places = fields[9].Split(',').Select(ReadPlace).ToList();
+        var places = ReadPlaces(fields[9]);
 
         ReadWrittenNames(fields[10], places);
         ReadDetails(fields, places);
+
+        var usedFile = RelativeFile(fields[8]);
+
+        if(usedFile == null)
+            usedFile = string.Empty;
 
         // what is used may be declared in a file from outside the tree: then it has no file of the repository
         return new MeaningUse
@@ -250,7 +254,7 @@ internal sealed class MeaningFactReader
             UsedType = fields[5],
             UsedNamespace = fields[6],
             UsedAssembly = fields[7],
-            UsedFile = RelativeFile(fields[8]) ?? string.Empty,
+            UsedFile = usedFile,
             Places = places
         };
     }
@@ -298,16 +302,16 @@ internal sealed class MeaningFactReader
     /// </summary>
     private static void ReadDetails(string[] fields, List<SourcePoint> places)
     {
-        var calls = fields[11].Split(',');
-        var typeArguments = fields[12].Split(';');
-        var passed = fields[13].Split(';');
+        var calls = SplitBy(fields[11], ',');
+        var typeArguments = SplitBy(fields[12], ';');
+        var passed = SplitBy(fields[13], ';');
 
         if(calls.Length > places.Count || typeArguments.Length > places.Count || passed.Length > places.Count)
             throw new MeaningLogException("a use fact of the meaning analyzer has more details than places");
 
         for(var i = 0; i < places.Count; i++)
         {
-            var isCall = i < calls.Length && calls[i] == "1";
+            var isCall = i < calls.Length && string.CompareOrdinal(calls[i], "1") == 0;
             var arguments = i < typeArguments.Length ? typeArguments[i] : string.Empty;
             var parameters = i < passed.Length ? passed[i] : string.Empty;
 
@@ -316,14 +320,58 @@ internal sealed class MeaningFactReader
         }
     }
 
-    private static SourcePoint ReadPlace(string text)
+    private static List<SourcePoint> ReadPlaces(string text)
     {
-        var parts = text.Split(':');
+        var places = new List<SourcePoint>();
+        var remaining = text.AsSpan();
 
-        if(parts.Length != 2)
-            throw new MeaningLogException($"a place of a fact of the meaning analyzer is written '{text}' and not as line:column");
+        while(true)
+        {
+            var comma = remaining.IndexOf(',');
 
-        return new SourcePoint(FactLine.ReadNumber(parts[0], "a line"), FactLine.ReadNumber(parts[1], "a column"));
+            if(comma < 0)
+            {
+                places.Add(ReadPlace(remaining));
+                break;
+            }
+
+            places.Add(ReadPlace(remaining.Slice(0, comma)));
+            remaining = remaining.Slice(comma + 1);
+        }
+
+        return places;
+    }
+
+    private static SourcePoint ReadPlace(ReadOnlySpan<char> text)
+    {
+        var colon = text.IndexOf(':');
+
+        if(colon < 0 || text.Slice(colon + 1).IndexOf(':') >= 0)
+            throw new MeaningLogException($"a place of a fact of the meaning analyzer is written '{text.ToString()}' and not as line:column");
+
+        return new SourcePoint(FactLine.ReadNumber(text.Slice(0, colon), "a line"), FactLine.ReadNumber(text.Slice(colon + 1), "a column"));
+    }
+
+    private static string[] SplitBy(string text, char separator)
+    {
+        var parts = new List<string>();
+        var remaining = text.AsSpan();
+
+        while(true)
+        {
+            var index = remaining.IndexOf(separator);
+
+            if(index < 0)
+            {
+                parts.Add(remaining.ToString());
+                break;
+            }
+
+            parts.Add(remaining.Slice(0, index).ToString());
+            remaining = remaining.Slice(index + 1);
+        }
+
+        return parts.ToArray();
     }
 
     /// <summary>

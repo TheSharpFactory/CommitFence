@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.Languages.CSharp.Toolchain;
 
@@ -24,7 +23,14 @@ internal static class BuildProperty
     /// </summary>
     public static string ListArgument(string name, IEnumerable<string> values)
     {
-        return "-p:" + name + "=" + string.Join("%3B", values.Select(Escape));
+        var escaped = new List<string>();
+
+        foreach(var value in values)
+        {
+            escaped.Add(Escape(value));
+        }
+
+        return "-p:" + name + "=" + string.Join("%3B", escaped);
     }
 
     private static string Escape(string value)

@@ -1,7 +1,6 @@
 using System;
-using System.Collections.Concurrent;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Meaning;
@@ -22,7 +21,7 @@ internal sealed class ProjectEvaluator
     private static string MissingTargetError { get; } = "MSB4057";
 
     // the compiler's build task takes a semicolon, a comma or a space between two symbols
-    private static readonly char[] _symbolSeparators = new[] { ';', ',', ' ' };
+    private static readonly SearchValues<char> _symbolSeparators = SearchValues.Create(";, ");
 
     private readonly DotnetTool _dotnet;
 
@@ -33,17 +32,19 @@ internal sealed class ProjectEvaluator
 
     public IReadOnlyList<ProjectEvaluation> EvaluateAll(IReadOnlyList<ProjectFile> projects, string treeFolder)
     {
-        var facts = new ConcurrentDictionary<string, ProjectFact>(ToolchainPaths.Comparer);
-        var evaluations = projects.AsParallel().AsOrdered().WithDegreeOfParallelism(ParallelEvaluations).Select(project => Evaluate(project, treeFolder, facts)).ToList();
+        var batch = new ProjectEvaluationBatch(this, projects, treeFolder);
+        var evaluations = batch.Run(ParallelEvaluations);
+        var facts = batch.CollectFacts();
 
-        if(!facts.IsEmpty)
-            ProjectFacts.RecordEvaluated(treeFolder, facts.Values);
+        if(facts.Count > 0)
+            ProjectFacts.RecordEvaluated(treeFolder, facts);
 
         return evaluations;
     }
 
-    private ProjectEvaluation Evaluate(ProjectFile project, string treeFolder, ConcurrentDictionary<string, ProjectFact> facts)
+    public ProjectEvaluation Evaluate(ProjectFile project, string treeFolder, out ProjectFact fact)
     {
+        fact = null;
         try
         {
             var frameworks = ReadFrameworks(project, treeFolder, out var targetFramework);
@@ -56,13 +57,15 @@ internal sealed class ProjectEvaluator
                 units.Add(ReadUnit(project, framework, treeFolder, factBuilder));
             }
 
-            facts[relativeFile] = factBuilder.Build();
+            fact = factBuilder.Build();
             return ProjectEvaluation.Succeeded(project, units);
         }
         catch(JsonException exception)
         {
             // Keep the reader's diagnostic for malformed JSON, including its original position.
-            return ProjectEvaluation.Failed(project, (exception.InnerException as JsonException ?? exception).Message);
+            var inner = exception.InnerException as JsonException;
+
+            return ProjectEvaluation.Failed(project, inner != null ? inner.Message : exception.Message);
         }
         catch(InvalidOperationException exception)
         {
@@ -77,12 +80,60 @@ internal sealed class ProjectEvaluator
         var several = ReadProperty(answer, "TargetFrameworks");
 
         targetFramework = !string.IsNullOrWhiteSpace(single) ? single.Trim() : several.Trim();
-        var names = string.IsNullOrEmpty(single) ? several.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : new[] { single };
+        var names = string.IsNullOrEmpty(single) ? SplitFrameworks(several) : new List<string> { single };
 
-        if(names.Length == 0)
+        if(names.Count == 0)
             throw new InvalidOperationException("the project has no target framework");
 
-        return names.ToList();
+        return names;
+    }
+
+    private static List<string> SplitFrameworks(string several)
+    {
+        var names = new List<string>();
+        var remaining = several.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var separator = remaining.IndexOf(';');
+            var raw = separator < 0 ? remaining : remaining.Slice(0, separator);
+
+            remaining = separator < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(separator + 1);
+
+            var trimmed = raw.Trim();
+
+            if(!trimmed.IsEmpty)
+                names.Add(trimmed.ToString());
+        }
+
+        return names;
+    }
+
+    private static List<string> ReadDefineConstants(string value)
+    {
+        var symbols = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var remaining = value.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var separator = remaining.IndexOfAny(_symbolSeparators);
+            var raw = separator < 0 ? remaining : remaining.Slice(0, separator);
+
+            remaining = separator < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(separator + 1);
+
+            var trimmed = raw.Trim();
+
+            if(trimmed.IsEmpty)
+                continue;
+
+            var symbol = trimmed.ToString();
+
+            if(seen.Add(symbol))
+                symbols.Add(symbol);
+        }
+
+        return symbols;
     }
 
     private ProjectUnit ReadUnit(ProjectFile project, string framework, string treeFolder, ProjectFactBuilder factBuilder)
@@ -114,11 +165,16 @@ internal sealed class ProjectEvaluator
         };
         var result = RunWithImplicitSymbols(project, treeFolder, arguments);
         var answer = ReadAnswer(result);
-        var items = answer.Items ?? throw new JsonException("the build's answer has no item groups");
-        var compile = ReadFullPaths(items, "Compile").ToHashSet(ToolchainPaths.Comparer);
+
+        if(answer.Items == null)
+            throw new JsonException("the build's answer has no item groups");
+
+        var items = answer.Items;
+        var compile = ReadFullPathSet(items, "Compile");
         var references = ReadFullPaths(items, "ProjectReference");
-        var assembly = ReadFullPaths(items, "IntermediateAssembly").FirstOrDefault() ?? string.Empty;
-        var symbols = ReadProperty(answer, "DefineConstants").Split(_symbolSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+        var assemblies = ReadFullPaths(items, "IntermediateAssembly");
+        var assembly = assemblies.Count > 0 ? assemblies[0] : string.Empty;
+        var symbols = ReadDefineConstants(ReadProperty(answer, "DefineConstants"));
 
         if(answer.Properties != null)
             factBuilder.AddUnitProperties(answer.Properties);
@@ -139,6 +195,18 @@ internal sealed class ProjectEvaluator
             DefineConstants = symbols,
             RepositoryAfterTargets = ReadProperty(answer, "CustomAfterDirectoryBuildTargets")
         };
+    }
+
+    private static HashSet<string> ReadFullPathSet(Dictionary<string, List<MsBuildItemDto>> items, string name)
+    {
+        var set = new HashSet<string>(ToolchainPaths.Comparer);
+
+        foreach(var path in ReadFullPaths(items, name))
+        {
+            set.Add(path);
+        }
+
+        return set;
     }
 
     private static void ReadPackages(string output, bool manageCentrally, ProjectFactBuilder factBuilder)
@@ -218,7 +286,7 @@ internal sealed class ProjectEvaluator
         if(answer.Properties == null || !answer.Properties.TryGetValue(name, out var value))
             throw new JsonException($"the build's answer has no '{name}' property");
 
-        return value ?? string.Empty;
+        return value != null ? value : string.Empty;
     }
 
     private static List<string> ReadFullPaths(Dictionary<string, List<MsBuildItemDto>> items, string name)
@@ -226,10 +294,20 @@ internal sealed class ProjectEvaluator
         if(!items.TryGetValue(name, out var list))
             return new List<string>();
 
-        if(list == null || list.Any(item => string.IsNullOrEmpty(item?.FullPath)))
+        if(list == null)
             throw new JsonException($"the build's '{name}' items must each have a full path");
 
-        return list.Select(item => ToolchainPaths.Normalize(item.FullPath)).ToList();
+        var paths = new List<string>(list.Count);
+
+        foreach(var item in list)
+        {
+            if(item == null || string.IsNullOrEmpty(item.FullPath))
+                throw new JsonException($"the build's '{name}' items must each have a full path");
+
+            paths.Add(ToolchainPaths.Normalize(item.FullPath));
+        }
+
+        return paths;
     }
 
     /// <summary>
@@ -278,7 +356,11 @@ internal sealed class ProjectEvaluator
         if(result.ExitCode != 0)
             throw new InvalidOperationException("the build cannot evaluate the project: " + DotnetTool.SummarizeErrors(result));
 
-        return JsonSerializer.Deserialize(result.Output, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto)
-            ?? throw new JsonException("the build's answer must be a JSON object");
+        var answer = JsonSerializer.Deserialize(result.Output, MsBuildAnswerJsonContext.Default.MsBuildAnswerDto);
+
+        if(answer == null)
+            throw new JsonException("the build's answer must be a JSON object");
+
+        return answer;
     }
 }

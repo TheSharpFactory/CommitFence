@@ -48,7 +48,7 @@ internal sealed partial class ArtifactWalker
             {
                 count += CountTypes(space.Members);
             }
-            else if(member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+            else if(member is BaseTypeDeclarationSyntax || member is DelegateDeclarationSyntax)
             {
                 count++;
             }

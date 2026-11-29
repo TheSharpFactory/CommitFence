@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -63,9 +62,17 @@ internal sealed class CSharpCodeReader : ICodeReader
             return false;
 
         var tree = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
-        var directives = tree.GetRoot().DescendantTrivia(descendIntoTrivia: true).Where(trivia => trivia.IsDirective).Select(trivia => trivia.GetStructure());
 
-        return directives.OfType<BranchingDirectiveTriviaSyntax>().Any(directive => !directive.BranchTaken);
+        foreach(var trivia in tree.GetRoot().DescendantTrivia(descendIntoTrivia: true))
+        {
+            if(!trivia.IsDirective)
+                continue;
+
+            if(trivia.GetStructure() is BranchingDirectiveTriviaSyntax directive && !directive.BranchTaken)
+                return true;
+        }
+
+        return false;
     }
 
     private static IReadOnlyList<Artifact> TryReadNonCode(CodeFile file)
@@ -98,12 +105,27 @@ internal sealed class CSharpCodeReader : ICodeReader
 
     private static bool HasSyntaxErrors(SyntaxTree tree)
     {
-        return tree.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        foreach(var diagnostic in tree.GetDiagnostics())
+        {
+            if(diagnostic.Severity == DiagnosticSeverity.Error)
+                return true;
+        }
+
+        return false;
     }
 
     private static void RejectSyntaxErrors(SyntaxTree tree)
     {
-        var error = tree.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Diagnostic error = null;
+
+        foreach(var diagnostic in tree.GetDiagnostics())
+        {
+            if(diagnostic.Severity == DiagnosticSeverity.Error)
+            {
+                error = diagnostic;
+                break;
+            }
+        }
 
         if(error == null)
             return;

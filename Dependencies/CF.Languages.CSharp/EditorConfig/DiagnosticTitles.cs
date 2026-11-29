@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using CF.Core.Ports;
 
@@ -51,12 +51,26 @@ internal sealed partial class DiagnosticTitles
     {
         try
         {
-            return fileSystem.FindFiles(configFolder, ".globalconfig", new List<string>())
-                .Select(path => new { File = path, Match = AnalysisLevelFile().Match(Path.GetFileName(path)) })
-                .Where(file => file.Match.Success)
-                .OrderByDescending(file => int.Parse(file.Match.Groups["level"].Value, System.Globalization.CultureInfo.InvariantCulture))
-                .Select(file => file.File)
-                .FirstOrDefault();
+            string bestFile = null;
+            var bestLevel = int.MinValue;
+
+            foreach(var path in fileSystem.FindFiles(configFolder, ".globalconfig", new List<string>()))
+            {
+                var match = AnalysisLevelFile().Match(Path.GetFileName(path));
+
+                if(!match.Success)
+                    continue;
+
+                var level = int.Parse(match.Groups["level"].Value, CultureInfo.InvariantCulture);
+
+                if(bestFile == null || level > bestLevel)
+                {
+                    bestLevel = level;
+                    bestFile = path;
+                }
+            }
+
+            return bestFile;
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -84,9 +98,21 @@ internal sealed partial class DiagnosticTitles
         if(text == null)
             return;
 
-        foreach(var line in text.Split('\n'))
+        var remaining = text.AsSpan();
+
+        while(remaining.Length > 0)
         {
-            var match = TitleComment().Match(line.Trim());
+            var end = remaining.IndexOf('\n');
+            var line = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var trimmed = line.Trim();
+
+            if(!trimmed.StartsWith('#'))
+                continue;
+
+            var match = TitleComment().Match(trimmed.ToString());
             var title = match.Success ? CommentTitle.From(match.Groups["title"].Value) : null;
 
             if(title != null)

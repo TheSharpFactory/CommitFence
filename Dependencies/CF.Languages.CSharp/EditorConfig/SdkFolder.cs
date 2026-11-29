@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using CF.Languages.CSharp.Toolchain;
 
@@ -40,8 +39,21 @@ internal sealed partial class SdkFolder
         if(listing.ExitCode != 0)
             return null;
 
-        var match = listing.Output.Split('\n').Select(line => ListedSdk().Match(line.TrimEnd('\r'))).FirstOrDefault(candidate => candidate.Success && candidate.Groups["version"].Value == check.Version);
+        var remaining = listing.Output.AsSpan();
 
-        return match == null ? null : Path.Combine(match.Groups["folder"].Value, check.Version);
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var candidate = ListedSdk().Match(line.TrimEnd('\r').ToString());
+
+            if(candidate.Success && string.CompareOrdinal(candidate.Groups["version"].Value, check.Version) == 0)
+                return Path.Combine(candidate.Groups["folder"].Value, check.Version);
+        }
+
+        return null;
     }
 }

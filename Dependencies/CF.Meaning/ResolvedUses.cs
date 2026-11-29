@@ -33,20 +33,21 @@ internal sealed class ResolvedUses
     public void Add(SyntaxNode node)
     {
         AddOperations(node);
-        switch(node)
+        if(node is AwaitExpressionSyntax awaitExpression)
         {
-            case AwaitExpressionSyntax await:
-                AddAwait(await);
-                break;
-            case CommonForEachStatementSyntax loop:
-                AddForEach(loop);
-                break;
-            case AssignmentExpressionSyntax assignment:
-                AddDeconstruction(_model.GetDeconstructionInfo(assignment), node);
-                break;
-            case AttributeSyntax attribute:
-                _uses.AddSymbol(_model.GetSymbolInfo(attribute, _cancellation).Symbol, node, node.SpanStart);
-                break;
+            AddAwait(awaitExpression);
+        }
+        else if(node is CommonForEachStatementSyntax loop)
+        {
+            AddForEach(loop);
+        }
+        else if(node is AssignmentExpressionSyntax assignment)
+        {
+            AddDeconstruction(_model.GetDeconstructionInfo(assignment), node);
+        }
+        else if(node is AttributeSyntax attribute)
+        {
+            _uses.AddSymbol(_model.GetSymbolInfo(attribute, _cancellation).Symbol, node, node.SpanStart);
         }
     }
 
@@ -110,7 +111,9 @@ internal sealed class ResolvedUses
     private void AddDeconstruction(DeconstructionInfo info, SyntaxNode node)
     {
         _uses.AddSymbol(info.Method, node, node.SpanStart);
-        _uses.AddSymbol(info.Conversion?.MethodSymbol, node, node.SpanStart);
+        if(info.Conversion.HasValue)
+            _uses.AddSymbol(info.Conversion.Value.MethodSymbol, node, node.SpanStart);
+
         foreach(var nested in info.Nested)
         {
             AddDeconstruction(nested, node);

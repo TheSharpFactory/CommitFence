@@ -50,9 +50,7 @@ internal static class ProjectFileReader
     {
         var document = ParseXml(file.Content);
         var root = document.Root;
-        var sdk = root != null && string.Equals(root.Name.LocalName, "Project", StringComparison.Ordinal)
-            ? root.Attribute("Sdk")?.Value ?? string.Empty
-            : string.Empty;
+        var sdk = ReadSdkAttribute(root);
         var span = WholeFileSpan(file.Content, root);
         var reach = new ArtifactReach(span, Array.Empty<SourceSpan>(), null) { IsWholeFile = true };
         var properties = new PropertyList()
@@ -95,6 +93,19 @@ internal static class ProjectFileReader
             Properties = properties,
             Reach = reach
         } };
+    }
+
+    private static string ReadSdkAttribute(XElement root)
+    {
+        if(root == null || string.CompareOrdinal(root.Name.LocalName, "Project") != 0)
+            return string.Empty;
+
+        var attribute = root.Attribute("Sdk");
+
+        if(attribute == null || attribute.Value == null)
+            return string.Empty;
+
+        return attribute.Value;
     }
 
     private static XDocument ParseXml(string content)

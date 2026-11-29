@@ -24,7 +24,7 @@ internal static class ConstructorProperties
             .Syntax(CSharpNames.WrittenAccess, AccessRules.WrittenAccess(node.Modifiers))
             .Syntax(ConstructorType.IsStatic, node.Modifiers.Any(SyntaxKind.StaticKeyword))
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(containingType))
-            .Syntax(CSharpNames.ContainingTypeName, containingType?.Identifier.ValueText ?? string.Empty)
+            .Syntax(CSharpNames.ContainingTypeName, containingType == null ? string.Empty : containingType.Identifier.ValueText)
             .Syntax(CSharpNames.ContainingTypeWrittenAccess, containingType == null ? CSharpNames.None : AccessRules.WrittenAccess(containingType.Modifiers))
             .Syntax(CSharpNames.DocumentationPresent, DeclarationFacts.HasDocumentation(node))
             .Syntax(DocumentationCompleteness.PropertyName, DocumentationCompleteness.IsComplete(node))

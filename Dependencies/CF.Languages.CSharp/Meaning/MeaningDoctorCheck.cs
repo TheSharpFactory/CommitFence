@@ -6,20 +6,32 @@ using static CF.Core.Setup.DoctorTextPart;
 namespace CF.Languages.CSharp.Meaning;
 
 /// <summary>Checks the compiler analyzer shipped with the CLI installation.</summary>
-internal sealed class MeaningDoctorCheck(string language, IFileSystem files)
-    : DoctorCheck(language, "The meaning component matches the program", "identify the repository to check")
+internal sealed class MeaningDoctorCheck : DoctorCheck
 {
+    private readonly IFileSystem _files;
+
+    public MeaningDoctorCheck(string language, IFileSystem files)
+        : base(language, "The meaning component matches the program", "identify the repository to check")
+    {
+        _files = files;
+    }
+
     protected override DoctorCheckResult Check(DoctorContext context)
     {
         var configured = context.Git.ReadHookSetting(context.Repository, HookLine.PathSetting);
-        var useConfigured = !string.IsNullOrWhiteSpace(configured) && files.FileExists(configured);
+        var useConfigured = !string.IsNullOrWhiteSpace(configured) && _files.FileExists(configured);
         var programPath = useConfigured ? configured : context.ProgramPath;
         var programVersion = useConfigured ? context.Machine.ReadVersion(programPath) : context.ProgramVersion;
-        var path = MeaningAnalyzerFile.PathBeside(Path.GetDirectoryName(programPath) ?? string.Empty);
+        var programDirectory = Path.GetDirectoryName(programPath);
+
+        if(programDirectory == null)
+            programDirectory = string.Empty;
+
+        var path = MeaningAnalyzerFile.PathBeside(programDirectory);
         var name = CodeText(Path.GetFileName(path));
         var fix = new DoctorText("Unpack the complete ", CodeText("CommitFence"), " download again, then check again.");
 
-        if(!files.FileExists(path))
+        if(!_files.FileExists(path))
             return Fail(new DoctorText(name, " is missing from ", CodeText(path), "."), fix);
 
         var version = context.Machine.ReadVersion(path);

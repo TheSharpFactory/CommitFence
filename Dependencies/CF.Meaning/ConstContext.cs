@@ -56,25 +56,22 @@ internal static class ConstContext
 
     private static bool IsNeededPlace(SyntaxNode ancestor, SyntaxNode child)
     {
-        switch(ancestor)
-        {
-            case AttributeArgumentSyntax:
-            case CaseSwitchLabelSyntax:
-            case ConstantPatternSyntax:
-            case RelationalPatternSyntax:
-            case EnumMemberDeclarationSyntax:
-                return true;
-            case GotoStatementSyntax jump:
-                return jump.IsKind(SyntaxKind.GotoCaseStatement);
-            case BinaryExpressionSyntax comparison:
-                return comparison.IsKind(SyntaxKind.IsExpression) && comparison.Right == child;
-            case EqualsValueClauseSyntax value:
-                return value.Parent is ParameterSyntax || IsLocalConstInitializer(value);
-            case BracketedArgumentListSyntax size:
-                return size.Parent is VariableDeclaratorSyntax;
-            default:
-                return false;
-        }
+        if(ancestor is AttributeArgumentSyntax || ancestor is CaseSwitchLabelSyntax || ancestor is ConstantPatternSyntax || ancestor is RelationalPatternSyntax || ancestor is EnumMemberDeclarationSyntax)
+            return true;
+
+        if(ancestor is GotoStatementSyntax jump)
+            return jump.IsKind(SyntaxKind.GotoCaseStatement);
+
+        if(ancestor is BinaryExpressionSyntax comparison)
+            return comparison.IsKind(SyntaxKind.IsExpression) && comparison.Right == child;
+
+        if(ancestor is EqualsValueClauseSyntax value)
+            return value.Parent is ParameterSyntax || IsLocalConstInitializer(value);
+
+        if(ancestor is BracketedArgumentListSyntax size)
+            return size.Parent is VariableDeclaratorSyntax;
+
+        return false;
     }
 
     private static bool IsConstFieldInitializer(VariableDeclaratorSyntax declarator, SyntaxNode child)
@@ -87,9 +84,9 @@ internal static class ConstContext
 
     private static bool IsLocalConstInitializer(EqualsValueClauseSyntax value)
     {
-        if(value.Parent is not VariableDeclaratorSyntax declarator || declarator.Parent == null)
-            return false;
+        if(value.Parent is VariableDeclaratorSyntax declarator && declarator.Parent != null)
+            return declarator.Parent.Parent is LocalDeclarationStatementSyntax local && local.Modifiers.Any(SyntaxKind.ConstKeyword);
 
-        return declarator.Parent.Parent is LocalDeclarationStatementSyntax local && local.Modifiers.Any(SyntaxKind.ConstKeyword);
+        return false;
     }
 }

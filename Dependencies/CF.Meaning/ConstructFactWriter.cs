@@ -3,6 +3,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Meaning;
 
@@ -30,8 +31,9 @@ internal static class ConstructFactWriter
 
         var other = leftIsNull ? node.Right : node.Left;
         var type = model.GetTypeInfo(other, cancellation).Type;
+        var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
 
-        return Write("N", model, node, OperandKind(type), cancellation);
+        return Write("N", model.SyntaxTree.FilePath, start, OperandKind(type));
     }
 
     /// <summary>The fact of a member access written with this, or nothing when the access is not one.</summary>
@@ -41,17 +43,16 @@ internal static class ConstructFactWriter
             return null;
 
         var symbol = model.GetSymbolInfo(node.Name, cancellation).Symbol;
-
-        return Write("T", model, node, MemberKind(symbol), cancellation);
-    }
-
-    private static string Write(string label, SemanticModel model, SyntaxNode node, string word, CancellationToken cancellation)
-    {
         var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
 
+        return Write("T", model.SyntaxTree.FilePath, start, MemberKind(symbol));
+    }
+
+    private static string Write(string label, string filePath, LinePosition start, string word)
+    {
         return FactText.Join(
             label,
-            model.SyntaxTree.FilePath,
+            filePath,
             (start.Line + 1).ToString(CultureInfo.InvariantCulture),
             (start.Character + 1).ToString(CultureInfo.InvariantCulture),
             word);

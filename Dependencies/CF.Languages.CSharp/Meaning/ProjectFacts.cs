@@ -58,12 +58,13 @@ internal sealed class ProjectFacts
 
         foreach(var unit in units)
         {
-            var separator = unit.PartKey.LastIndexOf('|');
+            var partKey = unit.PartKey.AsSpan();
+            var separator = partKey.LastIndexOf('|');
 
             if(separator <= 0)
                 continue;
 
-            var projectFile = unit.PartKey.Substring(0, separator);
+            var projectFile = partKey.Slice(0, separator).ToString();
 
             if(!seen.Add(projectFile))
                 continue;

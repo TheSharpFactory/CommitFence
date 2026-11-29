@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -77,21 +76,58 @@ internal sealed class DotnetTool
         if(result.TimedOut)
             return result.Error.Trim();
 
-        var lines = (result.Output + "\n" + result.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var errors = lines.Where(line => line.Contains("error ", StringComparison.Ordinal)).Select(RemoveProjectSuffix).Distinct().Take(3).ToList();
+        var errors = new List<string>();
+        var seenErrors = new HashSet<string>(StringComparer.Ordinal);
+        string first = null;
+
+        CollectLines(result.Output, errors, seenErrors, ref first);
+        CollectLines(result.Error, errors, seenErrors, ref first);
 
         if(errors.Count > 0)
             return string.Join("; ", errors);
 
-        var first = lines.FirstOrDefault();
+        if(first != null)
+            return first;
 
-        return first ?? $"dotnet ended with exit code {result.ExitCode} and said nothing";
+        return $"dotnet ended with exit code {result.ExitCode} and said nothing";
     }
 
-    private static string RemoveProjectSuffix(string line)
+    private static void CollectLines(string text, List<string> errors, HashSet<string> seenErrors, ref string first)
     {
-        var bracket = line.LastIndexOf(" [", StringComparison.Ordinal);
+        if(string.IsNullOrEmpty(text))
+            return;
 
-        return bracket > 0 && line.EndsWith(']') ? line.Substring(0, bracket) : line;
+        var remaining = text.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var raw = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var line = raw.Trim();
+
+            if(line.IsEmpty)
+                continue;
+
+            if(first == null)
+                first = line.ToString();
+
+            if(errors.Count < 3 && line.Contains("error ".AsSpan(), StringComparison.Ordinal))
+            {
+                var cleaned = RemoveProjectSuffix(line);
+
+                if(seenErrors.Add(cleaned))
+                    errors.Add(cleaned);
+            }
+        }
+    }
+
+    private static string RemoveProjectSuffix(ReadOnlySpan<char> line)
+    {
+        var bracket = line.LastIndexOf(" [".AsSpan(), StringComparison.Ordinal);
+
+        return bracket > 0 && line[line.Length - 1] == ']' ? line.Slice(0, bracket).ToString() : line.ToString();
     }
 }

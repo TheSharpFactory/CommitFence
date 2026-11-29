@@ -40,7 +40,11 @@ internal static class FactCollector
             if(node is SwitchStatementSyntax statement)
                 facts.Add(SwitchFactWriter.Write(model, statement, cancellation));
 
-            AddConstructFacts(model, node, constants, facts, cancellation);
+            var construct = ReadConstructFact(model, node, constants, cancellation);
+
+            if(construct != null)
+                facts.Add(construct);
+
             resolved.Add(node);
         }
 
@@ -49,20 +53,17 @@ internal static class FactCollector
         return facts;
     }
 
-    private static void AddConstructFacts(SemanticModel model, SyntaxNode node, ConstFactWriter constants, List<string> facts, CancellationToken cancellation)
+    private static string ReadConstructFact(SemanticModel model, SyntaxNode node, ConstFactWriter constants, CancellationToken cancellation)
     {
-        var fact = (string)null;
-
         if(node is BinaryExpressionSyntax comparison)
-            fact = ConstructFactWriter.WriteNullComparison(model, comparison, cancellation);
+            return ConstructFactWriter.WriteNullComparison(model, comparison, cancellation);
 
         if(node is MemberAccessExpressionSyntax access)
-            fact = ConstructFactWriter.WriteThisAccess(model, access, cancellation);
+            return ConstructFactWriter.WriteThisAccess(model, access, cancellation);
 
         if(node is FieldDeclarationSyntax field)
-            fact = constants.WriteDeclaration(field);
+            return constants.WriteDeclaration(field);
 
-        if(fact != null)
-            facts.Add(fact);
+        return null;
     }
 }

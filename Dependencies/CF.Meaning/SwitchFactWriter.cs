@@ -24,10 +24,13 @@ internal static class SwitchFactWriter
 
     private static string KindOf(ITypeSymbol type)
     {
-        if(type?.TypeKind == TypeKind.Enum)
+        if(type == null)
+            return "other";
+
+        if(type.TypeKind == TypeKind.Enum)
             return "enum";
 
-        switch(type?.SpecialType)
+        switch(type.SpecialType)
         {
             case SpecialType.System_Byte:
             case SpecialType.System_SByte:

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -87,24 +86,29 @@ internal sealed class UseFactWriter
     /// </summary>
     public void AddSymbol(ISymbol symbol, SyntaxNode scope, int position, UsePlace place)
     {
-        switch(symbol)
+        if(symbol == null)
+            return;
+
+        if(symbol is ITypeSymbol type)
         {
-            case null:
-                return;
-            case ITypeSymbol type:
-                AddType(type, scope, position, 0);
-                return;
-            case ILocalSymbol local:
-                AddType(local.Type, scope, position, 0);
-                return;
-            case IMethodSymbol method:
-                AddMethod(method, scope, position, place);
-                return;
-            default:
-                AddTarget(TargetOf(symbol), scope, position, place);
-                AddTypeArguments(symbol.ContainingType, scope, position, 0);
-                return;
+            AddType(type, scope, position, 0);
+            return;
         }
+
+        if(symbol is ILocalSymbol local)
+        {
+            AddType(local.Type, scope, position, 0);
+            return;
+        }
+
+        if(symbol is IMethodSymbol method)
+        {
+            AddMethod(method, scope, position, place);
+            return;
+        }
+
+        AddTarget(TargetOf(symbol), scope, position, place);
+        AddTypeArguments(symbol.ContainingType, scope, position, 0);
     }
 
     /// <summary>Writes a fact for every target used in each member.</summary>
@@ -140,18 +144,20 @@ internal sealed class UseFactWriter
         if(type == null || depth > DeepestTypeArgument)
             return;
 
-        switch(type)
+        if(type is IArrayTypeSymbol array)
         {
-            case IArrayTypeSymbol array:
-                AddType(array.ElementType, scope, position, depth + 1);
-                return;
-            case IPointerTypeSymbol pointer:
-                AddType(pointer.PointedAtType, scope, position, depth + 1);
-                return;
-            case INamedTypeSymbol named:
-                AddNamedType(named, scope, position, depth);
-                return;
+            AddType(array.ElementType, scope, position, depth + 1);
+            return;
         }
+
+        if(type is IPointerTypeSymbol pointer)
+        {
+            AddType(pointer.PointedAtType, scope, position, depth + 1);
+            return;
+        }
+
+        if(type is INamedTypeSymbol named)
+            AddNamedType(named, scope, position, depth);
     }
 
     private void AddNamedType(INamedTypeSymbol type, SyntaxNode scope, int position, int depth)
@@ -200,11 +206,12 @@ internal sealed class UseFactWriter
             return;
 
         var enclosing = FindEnclosingMember(scope);
+        var enclosingNamespace = enclosing == null ? null : enclosing.ContainingNamespace;
         var key = FactText.Join(
             "U",
             _model.SyntaxTree.FilePath,
             enclosing == null ? string.Empty : MemberText(enclosing),
-            SymbolText.NamespaceName(enclosing?.ContainingNamespace),
+            SymbolText.NamespaceName(enclosingNamespace),
             target.Used,
             target.TypeName,
             target.Namespace,
@@ -253,10 +260,24 @@ internal sealed class UseFactWriter
     /// </remarks>
     private ISymbol FindEnclosingMember(SyntaxNode node)
     {
-        var declaration = node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault();
+        var declaration = FindEnclosingDeclaration(node);
         var symbol = declaration == null ? null : DeclaredSymbolOf(declaration, node);
 
-        return symbol ?? _model.GetEnclosingSymbol(node.SpanStart, _cancellation);
+        if(symbol != null)
+            return symbol;
+
+        return _model.GetEnclosingSymbol(node.SpanStart, _cancellation);
+    }
+
+    private static MemberDeclarationSyntax FindEnclosingDeclaration(SyntaxNode node)
+    {
+        foreach(var ancestor in node.Ancestors())
+        {
+            if(ancestor is MemberDeclarationSyntax member)
+                return member;
+        }
+
+        return null;
     }
 
     private ISymbol DeclaredSymbolOf(MemberDeclarationSyntax declaration, SyntaxNode node)
@@ -276,9 +297,9 @@ internal sealed class UseFactWriter
     /// </summary>
     private static VariableDeclaratorSyntax DeclaratorOf(BaseFieldDeclarationSyntax field, SyntaxNode node)
     {
-        foreach(var declarator in node.AncestorsAndSelf().OfType<VariableDeclaratorSyntax>())
+        foreach(var ancestor in node.AncestorsAndSelf())
         {
-            if(declarator.Parent is VariableDeclarationSyntax declaration && declaration.Parent == field)
+            if(ancestor is VariableDeclaratorSyntax declarator && declarator.Parent is VariableDeclarationSyntax declaration && declaration.Parent == field)
                 return declarator;
         }
 

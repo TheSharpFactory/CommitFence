@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -21,7 +20,10 @@ internal static class ClosingEntry
 
     public static string Create(IEnumerable<string> facts, string assembly, int analyzedFiles)
     {
-        var sorted = facts.OrderBy(fact => fact, StringComparer.Ordinal).ToList();
+        var sorted = new List<string>(facts);
+
+        sorted.Sort(StringComparer.Ordinal);
+
         var checksum = Checksum(sorted);
 
         return FactText.Join("END", FormatVersion, assembly, analyzedFiles.ToString(CultureInfo.InvariantCulture), sorted.Count.ToString(CultureInfo.InvariantCulture), checksum);

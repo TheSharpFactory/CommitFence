@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Code;
+using CF.Core.Collections;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Toolchain;
 
@@ -19,7 +19,7 @@ namespace CF.Languages.CSharp.EditorConfig;
 internal sealed class EditorConfigRules : IRepositoryRules
 {
     private static string LanguageId { get; } = "csharp";
-    private const string _fileName = ".editorconfig";
+    private static string FileName { get; } = ".editorconfig";
 
     private static readonly IReadOnlyList<string> _skippedFolders = new List<string> { ".git", "bin", "obj", "node_modules" };
 
@@ -35,33 +35,72 @@ internal sealed class EditorConfigRules : IRepositoryRules
     public FileRuleListing Read(string repositoryFolder)
     {
         var notes = new List<string>();
-        var text = ReadText(Path.Combine(repositoryFolder, _fileName));
+        var text = ReadText(Path.Combine(repositoryFolder, FileName));
 
         AddSubFolderNote(notes, repositoryFolder);
         if(text == null)
         {
-            notes.Insert(0, $"There is no {_fileName} in this repository.");
+            notes.Insert(0, $"There is no {FileName} in this repository.");
             return new FileRuleListing(LanguageId, null, new List<FileRule>(), notes);
         }
 
         var files = new CSharpFileSet(_fileSystem, repositoryFolder);
         var patterns = new Dictionary<string, SectionPattern>(StringComparer.Ordinal);
         var settings = EditorConfigParser.Parse(text);
+        var seenSections = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach(var section in settings.Select(setting => setting.Section).Distinct(StringComparer.Ordinal))
+        foreach(var setting in settings)
         {
-            var pattern = new SectionPattern(section);
+            if(!seenSections.Add(setting.Section))
+                continue;
+
+            var pattern = new SectionPattern(setting.Section);
 
             if(files.Matches(pattern))
-                patterns.Add(section, pattern);
+                patterns.Add(setting.Section, pattern);
         }
 
         var titles = patterns.Count == 0 ? new DiagnosticTitles() : DiagnosticTitles.Load(_fileSystem, _sdkFolder.Find(repositoryFolder));
         var lines = FileLines(text);
-        var rules = settings.Where(setting => patterns.ContainsKey(setting.Section)).GroupBy(setting => setting.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(group => ToRule(group, patterns, files, titles, lines)).OrderBy(rule => rule.Id, StringComparer.Ordinal).ToList();
+        var builder = new EditorConfigRuleBuilder(patterns, files, titles, lines);
+        var grouped = GroupByRuleId(settings, patterns);
+        var rules = new List<FileRule>(grouped.Count);
 
-        return new FileRuleListing(LanguageId, _fileName, rules, notes);
+        foreach(var group in grouped)
+        {
+            rules.Add(builder.Build(group, FileName));
+        }
+
+        StableSort.Sort(rules, CompareById);
+        return new FileRuleListing(LanguageId, FileName, rules, notes);
+    }
+
+    private static List<List<EditorConfigSetting>> GroupByRuleId(IReadOnlyList<EditorConfigSetting> settings, Dictionary<string, SectionPattern> patterns)
+    {
+        var byId = new Dictionary<string, List<EditorConfigSetting>>(StringComparer.OrdinalIgnoreCase);
+        var groups = new List<List<EditorConfigSetting>>();
+
+        foreach(var setting in settings)
+        {
+            if(!patterns.ContainsKey(setting.Section))
+                continue;
+
+            if(!byId.TryGetValue(setting.Id, out var group))
+            {
+                group = new List<EditorConfigSetting>();
+                byId.Add(setting.Id, group);
+                groups.Add(group);
+            }
+
+            group.Add(setting);
+        }
+
+        return groups;
+    }
+
+    private static int CompareById(FileRule left, FileRule right)
+    {
+        return string.CompareOrdinal(left.Id, right.Id);
     }
 
     private string ReadText(string path)
@@ -76,93 +115,47 @@ internal sealed class EditorConfigRules : IRepositoryRules
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
-            throw new RepositoryRulesException($"The {_fileName} of this repository cannot be read: {exception.Message}");
+            throw new RepositoryRulesException($"The {FileName} of this repository cannot be read: {exception.Message}");
         }
     }
 
     private static List<string> FileLines(string text)
     {
-        var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        var lines = new List<string>();
+        var remaining = text.AsSpan();
 
-        if(lines.Count > 0 && lines[^1].Length == 0)
+        while(true)
+        {
+            var end = remaining.IndexOf('\n');
+
+            if(end < 0)
+            {
+                lines.Add(remaining.TrimEnd('\r').ToString());
+                break;
+            }
+
+            lines.Add(remaining.Slice(0, end).TrimEnd('\r').ToString());
+            remaining = remaining.Slice(end + 1);
+        }
+
+        if(lines.Count > 0 && lines[lines.Count - 1].Length == 0)
             lines.RemoveAt(lines.Count - 1);
 
         return lines;
     }
 
-    private static FileRule ToRule(IEnumerable<EditorConfigSetting> settings, Dictionary<string, SectionPattern> patterns, CSharpFileSet files, DiagnosticTitles titles, IReadOnlyList<string> lines)
-    {
-        FileRulePlace main = null;
-        var exceptions = new List<FileRulePlace>();
-        var primary = settings.LastOrDefault(setting => CSharpFileSet.NamesAll(patterns[setting.Section]));
-
-        foreach(var setting in settings.Where(setting => primary == null || setting.Line >= primary.Line))
-        {
-            var pattern = patterns[setting.Section];
-            var place = new FileRulePlace(setting.Section, setting.Line)
-            {
-                Setting = setting.Value,
-                State = FileRulePlace.StateOf(setting.Value),
-                Lines = Excerpt(lines, setting.Header, setting.Line),
-                Matches = pattern.Matches
-            };
-
-            if(setting == primary)
-            {
-                main = place;
-            }
-            else if(main == null || IsDifferentSetting(main, place) || (exceptions.Count > 0 && files.Overlaps(pattern, exceptions)))
-            {
-                exceptions.Add(place);
-            }
-        }
-
-        var named = primary ?? settings.First();
-        var analyzerTitle = titles.Find(named.Id);
-        var title = analyzerTitle ?? CommentTitle.From(named.TrailingComment) ?? CommentTitle.From(named.CommentAbove);
-
-        // A missing title is not evidence that nothing checks the ID: the compiler's own IDs are never titled, and an
-        // analyzer package of the build may report others.
-        var undescribed = analyzerTitle == null && !IsCompilerId(named.Id);
-
-        return new FileRule
-        {
-            Id = named.Id,
-            Title = title,
-            File = _fileName,
-            Language = "C#",
-            Main = main,
-            Exceptions = exceptions,
-            IsUndescribed = undescribed
-        };
-    }
-
-    private static bool IsCompilerId(string id)
-    {
-        return id.Length > 2 && id.StartsWith("CS", StringComparison.OrdinalIgnoreCase) && id.Skip(2).All(char.IsAsciiDigit);
-    }
-
-    private static bool IsDifferentSetting(FileRulePlace main, FileRulePlace place)
-    {
-        if(main.State == FileRuleState.On || place.State == FileRuleState.On)
-            return !string.Equals(main.Setting, place.Setting, StringComparison.OrdinalIgnoreCase);
-
-        return main.State != place.State;
-    }
-
-    private static List<FileLine> Excerpt(IReadOnlyList<string> lines, int header, int setting)
-    {
-        var numbers = setting - header > 3 ? new int[] { header, setting } : Enumerable.Range(header, setting - header + 1);
-
-        return numbers.Select(number => new FileLine(number, lines[number - 1])).ToList();
-    }
-
     private void AddSubFolderNote(List<string> notes, string repositoryFolder)
     {
-        var topFile = Path.GetFullPath(Path.Combine(repositoryFolder, _fileName));
-        var count = _fileSystem.FindFiles(repositoryFolder, _fileName, _skippedFolders).Count(path => Path.GetFileName(path) == _fileName && Path.GetFullPath(path) != topFile);
+        var topFile = Path.GetFullPath(Path.Combine(repositoryFolder, FileName));
+        var count = 0;
+
+        foreach(var path in _fileSystem.FindFiles(repositoryFolder, FileName, _skippedFolders))
+        {
+            if(string.CompareOrdinal(Path.GetFileName(path), FileName) == 0 && string.CompareOrdinal(Path.GetFullPath(path), topFile) != 0)
+                count++;
+        }
 
         if(count > 0)
-            notes.Add($"{count} {_fileName} {(count == 1 ? "file" : "files")} in sub-folders {(count == 1 ? "is" : "are")} not read.");
+            notes.Add($"{count} {FileName} {(count == 1 ? "file" : "files")} in sub-folders {(count == 1 ? "is" : "are")} not read.");
     }
 }

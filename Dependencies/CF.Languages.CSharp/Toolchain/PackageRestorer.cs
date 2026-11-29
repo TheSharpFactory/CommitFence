@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -15,7 +14,12 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class PackageRestorer
 {
-    private static readonly string[] _packageErrorCodes = { "NU1100", "NU1101", "NU1102", "NU1103", "NU1301" };
+    private static readonly string[] _packageErrorCodes = new string[] { "NU1100", "NU1101", "NU1102", "NU1103", "NU1301" };
+
+    private static string ErrorPrefix { get; } = "error NU";
+    private static string ErrorWord { get; } = "error ";
+    private static string NoPackagesTail { get; } = " No packages exist";
+    private static int MaxReportedProblems { get; } = 3;
 
     private readonly DotnetTool _dotnet;
     private readonly string _emptyPackageSource;
@@ -38,56 +42,72 @@ internal sealed class PackageRestorer
     /// </remarks>
     public Dictionary<string, string> Restore(BuildPlan plan, UnitGraph graph, string treeFolder)
     {
-        var failures = new Dictionary<string, string>(ToolchainPaths.Comparer);
-        var restored = new HashSet<string>(ToolchainPaths.Comparer);
-        var projects = plan.Order.Select(unit => unit.Project.Path).Distinct(ToolchainPaths.Comparer).ToList();
-        var referenced = projects.SelectMany(graph.ReferencedProjectsOf).ToHashSet(ToolchainPaths.Comparer);
+        var projects = new List<string>();
+        var plannedProjects = new HashSet<string>(ToolchainPaths.Comparer);
 
-        foreach(var root in projects.Where(project => !referenced.Contains(project)))
+        foreach(var unit in plan.Order)
         {
-            RestoreRoot(root, projects, graph, treeFolder, restored, failures);
+            if(plannedProjects.Add(unit.Project.Path))
+                projects.Add(unit.Project.Path);
         }
 
-        return failures;
+        var referenced = CollectReferencedProjects(projects, graph);
+        var state = new PackageRestoreState(plannedProjects, graph, treeFolder);
+
+        foreach(var project in projects)
+        {
+            if(referenced.Contains(project))
+                continue;
+
+            RestoreRoot(project, state);
+        }
+
+        return state.Failures;
     }
 
-    private void RestoreRoot(string root, List<string> projects, UnitGraph graph, string treeFolder, HashSet<string> restored, Dictionary<string, string> failures)
+    private void RestoreRoot(string root, PackageRestoreState state)
     {
-        var members = ClosureOf(root, graph).Where(path => projects.Contains(path, ToolchainPaths.Comparer)).ToList();
-        var rootResult = Run(root, false, treeFolder);
+        var members = PlannedMembersOf(root, state.PlannedProjects, state.Graph);
+        var rootResult = Run(root, false, state.TreeFolder);
 
         if(rootResult.ExitCode == 0)
         {
-            restored.UnionWith(members);
+            state.Restored.UnionWith(members);
             return;
         }
 
         if(rootResult.TimedOut)
         {
-            FailAll(members, rootResult, restored, failures);
+            FailAll(members, rootResult, state);
             return;
         }
 
-        foreach(var project in members.Where(path => !restored.Contains(path) && !failures.ContainsKey(path)))
+        foreach(var project in members)
         {
-            var result = Run(project, true, treeFolder);
+            if(state.Restored.Contains(project) || state.Failures.ContainsKey(project))
+                continue;
+
+            var result = Run(project, true, state.TreeFolder);
 
             if(result.ExitCode == 0)
             {
-                restored.Add(project);
+                state.Restored.Add(project);
             }
             else
             {
-                failures[project] = DescribeFailure(result);
+                state.Failures[project] = DescribeFailure(result);
             }
         }
     }
 
-    private static void FailAll(List<string> members, ProcessResult timedOut, HashSet<string> restored, Dictionary<string, string> failures)
+    private static void FailAll(List<string> members, ProcessResult timedOut, PackageRestoreState state)
     {
-        foreach(var project in members.Where(path => !restored.Contains(path) && !failures.ContainsKey(path)))
+        foreach(var project in members)
         {
-            failures[project] = DescribeFailure(timedOut);
+            if(state.Restored.Contains(project) || state.Failures.ContainsKey(project))
+                continue;
+
+            state.Failures[project] = DescribeFailure(timedOut);
         }
     }
 
@@ -116,40 +136,114 @@ internal sealed class PackageRestorer
 
     private static List<string> ListPackageProblems(ProcessResult result)
     {
-        var lines = (result.Output + "\n" + result.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var problems = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach(var line in lines)
+        CollectPackageProblems(result.Output, problems, seen);
+        CollectPackageProblems(result.Error, problems, seen);
+
+        return problems;
+    }
+
+    private static void CollectPackageProblems(string text, List<string> problems, HashSet<string> seen)
+    {
+        if(string.IsNullOrEmpty(text) || problems.Count >= MaxReportedProblems)
+            return;
+
+        var remaining = text.AsSpan();
+
+        while(remaining.Length > 0 && problems.Count < MaxReportedProblems)
         {
-            var start = line.IndexOf("error NU", StringComparison.Ordinal);
+            var end = remaining.IndexOf('\n');
+            var rawLine = end < 0 ? remaining : remaining.Slice(0, end);
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            var line = rawLine.Trim();
+
+            if(line.IsEmpty)
+                continue;
+
+            var start = line.IndexOf(ErrorPrefix.AsSpan(), StringComparison.Ordinal);
 
             if(start < 0)
                 continue;
 
-            var text = line.Substring(start + "error ".Length);
-            var tail = text.IndexOf(" No packages exist", StringComparison.Ordinal);
+            var problemSpan = line.Slice(start + ErrorWord.Length);
+            var tail = problemSpan.IndexOf(NoPackagesTail.AsSpan(), StringComparison.Ordinal);
 
-            problems.Add(tail > 0 ? text.Substring(0, tail) : text);
+            if(tail > 0)
+                problemSpan = problemSpan.Slice(0, tail);
+
+            if(!IsPackageErrorCode(problemSpan))
+                continue;
+
+            var problem = problemSpan.ToString();
+
+            if(seen.Add(problem))
+                problems.Add(problem);
         }
-
-        return problems.Where(problem => _packageErrorCodes.Any(code => problem.StartsWith(code, StringComparison.Ordinal))).Distinct().Take(3).ToList();
     }
 
-    private static HashSet<string> ClosureOf(string root, UnitGraph graph)
+    private static bool IsPackageErrorCode(ReadOnlySpan<char> problem)
+    {
+        foreach(var code in _packageErrorCodes)
+        {
+            if(problem.StartsWith(code.AsSpan(), StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static HashSet<string> CollectReferencedProjects(List<string> projects, UnitGraph graph)
+    {
+        var referenced = new HashSet<string>(ToolchainPaths.Comparer);
+
+        foreach(var project in projects)
+        {
+            foreach(var reference in graph.ReferencedProjectsOf(project))
+            {
+                referenced.Add(reference);
+            }
+        }
+
+        return referenced;
+    }
+
+    private static List<string> PlannedMembersOf(string root, HashSet<string> plannedProjects, UnitGraph graph)
+    {
+        var members = new List<string>();
+
+        foreach(var path in ClosureOf(root, graph))
+        {
+            if(plannedProjects.Contains(path))
+                members.Add(path);
+        }
+
+        return members;
+    }
+
+    private static List<string> ClosureOf(string root, UnitGraph graph)
     {
         var found = new HashSet<string>(ToolchainPaths.Comparer) { root };
+        var ordered = new List<string> { root };
         var pending = new Stack<string>();
 
         pending.Push(root);
+
         while(pending.Count > 0)
         {
             foreach(var reference in graph.ReferencedProjectsOf(pending.Pop()))
             {
                 if(found.Add(reference))
+                {
+                    ordered.Add(reference);
                     pending.Push(reference);
+                }
             }
         }
 
-        return found;
+        return ordered;
     }
 }

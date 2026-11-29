@@ -3,6 +3,34 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.10 — 2026-11-29
+
+### The team's rules (`team/commitfence.json` and `CONTRIBUTING.md`)
+
+- **Partial methods:** the example rule file no longer asks an access modifier of a partial method declared without
+  a body (`partial void OnNameChanged();`). C# allows that form only without a modifier, so the check asked for
+  something the code could not do. The file has 69 checks.
+- `CONTRIBUTING.md` says what three of its rules mean where they were read in two ways: the explicit-modifier rule
+  exempts that form of partial method; "one authored type per file" does not apply to a type declared inside another
+  type; and a frozen collection is a class-level `readonly` field or get-only property, never a collection that a
+  method builds, uses and throws away.
+
+### Inside
+
+- CommitFence's own source follows those readings: seven collections that lived for one call are plain again, and
+  five lookups that a class keeps and never changes are frozen. Nothing a user sees changes.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.9 — 2026-11-29
 
 ### Build servers

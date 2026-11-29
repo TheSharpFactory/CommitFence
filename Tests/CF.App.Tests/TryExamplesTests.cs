@@ -11,6 +11,12 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class TryExamplesTests
 {
+    /// <summary>
+    /// The example of Try it for each artifact read from the code itself parses, and the rule tried on it meets at least two
+    /// artifacts of its kind.
+    /// </summary>
+    /// <param name="artifactType">The kind of artifact, as the settings file names it.</param>
+    /// <param name="conditionJson">The clause of a rule for that artifact, as the settings file writes it.</param>
     [Theory]
     [InlineData("if-statement", "\"require\":{\"braces\":false}")]
     [InlineData("method", "\"require\":{\"lines\":{\"atMost\":100}}")]
@@ -40,6 +46,10 @@ public sealed class TryExamplesTests
         }
     }
 
+    /// <summary>
+    /// An artifact that only the build or the project knows has no example of pasted code.
+    /// </summary>
+    /// <param name="artifactType">The kind of artifact, as the settings file names it.</param>
     [Theory]
     [InlineData("usage")]
     [InlineData("project")]

@@ -15,6 +15,8 @@ using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Shell;
 using CF.App.Tests.Support;
+using CF.App.Tests.Support.Rules;
+using CF.App.Tests.Support.Screens;
 using CF.Core.Rules;
 using Xunit;
 
@@ -26,6 +28,13 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class RulesKeyboardTests
 {
+    private static readonly string[] _publicAlone = new string[] { "public" };
+    private static readonly string[] _fiftyAndForty = new string[] { "50", "40" };
+
+    /// <summary>
+    /// With the keyboard alone a person can turn a rule off from its row, open its page, edit and save its title, leave the box of
+    /// Try it, and go back to the list.
+    /// </summary>
     [AvaloniaFact]
     public async Task KeyboardUserCanEditAndLeaveTheRulePage()
     {
@@ -38,12 +47,12 @@ public sealed class RulesKeyboardTests
 
             using(var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 900, Height = 900 }))
             {
-                var view = window.Find<RulesView>(_ => true);
+                var view = window.Find<RulesView>(AnyControl.Matches);
 
                 Assert.True(model.IsOnePane);
 
                 // into the list, on a row that is named for a screen reader
-                var row = model.Items.OfType<TeamRuleRowViewModel>().First(candidate => candidate.Id == "TEAM002");
+                var row = FirstTeamRow(model, "TEAM002");
 
                 model.SelectedItem = row;
                 view.Rows.FocusEntry(NavigationMethod.Directional);
@@ -57,10 +66,10 @@ public sealed class RulesKeyboardTests
                 window.Press(PhysicalKey.ArrowRight);
                 Assert.Equal(RowPart.Switch, row.Part);
                 window.Press(PhysicalKey.Space);
-                Assert.False(shell.Rules.ListRules(settingsPath).Single(rule => rule.Id == "TEAM002").Enabled);
+                Assert.False(RuleWithId.In(shell.Rules.ListRules(settingsPath), "TEAM002").Enabled);
                 Assert.False(row.IsOn);
                 Assert.Contains(" Off.", NameOfRow(window, row), StringComparison.Ordinal);
-                var toggle = window.Find<ToggleButton>(button => ReferenceEquals(button.DataContext, row));
+                var toggle = window.Find<ToggleButton>(new ControlShowingData(row).Matches);
 
                 Assert.Equal("TEAM002, Methods are documented", AutomationProperties.GetName(toggle));
                 Assert.False(toggle.IsChecked);
@@ -74,10 +83,10 @@ public sealed class RulesKeyboardTests
 
                 Assert.True(model.ShowsPage);
                 Assert.Equal("TEAM002", page.Id);
-                var title = window.Find<TextBox>(box => box.Name == "TitleBox" && box.IsEffectivelyVisible);
+                var title = window.Find<TextBox>(new VisibleControlWithName("TitleBox").Matches);
 
                 Assert.Equal("Title of the rule", AutomationProperties.GetName(title));
-                var artifact = window.Find<Button>(button => button.Name == "ArtifactButton" && button.IsEffectivelyVisible);
+                var artifact = window.Find<Button>(new VisibleControlWithName("ArtifactButton").Matches);
 
                 artifact.Focus(NavigationMethod.Tab);
                 window.Pump();
@@ -88,16 +97,16 @@ public sealed class RulesKeyboardTests
                 window.Type(" (checked)");
                 Assert.True(page.IsDirty);
                 Assert.Contains("(checked)", page.Title, StringComparison.Ordinal);
-                var unsaved = window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control) == "Unsaved changes");
+                var unsaved = window.Find<Control>(new VisibleControlNamed("Unsaved changes").Matches);
 
                 Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(unsaved));
                 window.Press(PhysicalKey.S, RawInputModifiers.Control);
                 Assert.False(page.IsDirty);
-                Assert.Equal(page.Title, shell.Rules.ListRules(settingsPath).Single(rule => rule.Id == "TEAM002").Title);
-                Assert.NotNull(window.Find<Control>(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control) == "Saved"));
+                Assert.Equal(page.Title, RuleWithId.In(shell.Rules.ListRules(settingsPath), "TEAM002").Title);
+                Assert.NotNull(window.Find<Control>(new VisibleControlNamed("Saved").Matches));
 
                 // in the box of Try it Tab is four spaces, and Escape then Tab leaves it
-                var tryIt = window.Find<TryItView>(candidate => candidate.IsEffectivelyVisible);
+                var tryIt = window.Find<TryItView>(ShownControl.Matches);
 
                 tryIt.FocusCode();
                 window.Pump();
@@ -117,19 +126,24 @@ public sealed class RulesKeyboardTests
         }
     }
 
+    /// <summary>
+    /// Escape closes each picker and leaves the keyboard on the token that opened it, every remove button names what it removes,
+    /// and the refusal of a clause is a live region that names its clause.
+    /// </summary>
     [AvaloniaFact]
     public async Task EscapeClosesAPickerAndPutsTheKeyboardBackOnItsTokenAndEveryRemoveButtonNamesWhatItRemoves()
     {
-        const string rule = /*lang=json,strict*/ """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public","lines":{"atMost":40}},"require":{"documentationPresent":true}}]}""";
+        var rule = /*lang=json,strict*/ """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public","lines":{"atMost":40}},"require":{"documentationPresent":true}}]}""";
 
         using(var shell = new ShellHost(new ShellHostParts { Settings = rule }))
         {
             await Signals.FileRulesArrived(shell.Model.Rules);
+
             using(var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
                 shell.Model.ShowRules();
                 window.Pump();
-                shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single();
+                shell.Model.Rules.SelectedItem = OnlyTeamRow(shell.Model.Rules);
                 window.Pump();
                 var page = shell.Model.Rules.CurrentPage;
 
@@ -142,9 +156,9 @@ public sealed class RulesKeyboardTests
                 // a clause's own refusal is a live region that names its clause
                 where[1].SetProperty("declaredAccess");
                 where[1].SetComparison(Comparison.IsNot);
-                where[1].SetValues(["public"]);
+                where[1].SetValues(_publicAlone);
                 window.Pump();
-                var refusal = window.Find<Control>(control => control is Grid && control.IsEffectivelyVisible && AutomationProperties.GetName(control)?.StartsWith("Where clause: No method can have", StringComparison.Ordinal) == true);
+                var refusal = window.Find<Grid>(new VisibleControlNameStartingWith("Where clause: No method can have").Matches);
 
                 Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(refusal));
                 page.DiscardCommand.Execute(null);
@@ -152,7 +166,7 @@ public sealed class RulesKeyboardTests
                 where = page.WhereFlow.OfType<ConditionViewModel>().ToList();
 
                 // Escape in each picker closes it and the keyboard stands on the token that opened it
-                var path = window.Find<Button>(button => button.Name == "PathButton" && button.IsEffectivelyVisible);
+                var path = window.Find<Button>(new VisibleControlWithName("PathButton").Matches);
 
                 path.Command.Execute(null);
                 window.Pump();
@@ -161,7 +175,7 @@ public sealed class RulesKeyboardTests
                 Assert.False(page.Paths[0].IsOpen);
                 Assert.True(path.IsFocused);
 
-                var comparison = window.Find<Button>(button => button.Name == "ComparisonButton" && button.IsEffectivelyVisible);
+                var comparison = window.Find<Button>(new VisibleControlWithName("ComparisonButton").Matches);
 
                 comparison.Command.Execute(null);
                 window.Pump();
@@ -170,7 +184,7 @@ public sealed class RulesKeyboardTests
                 Assert.False(where[0].ComparisonPicker.IsOpen);
                 Assert.True(comparison.IsFocused);
 
-                var property = window.Find<Button>(button => button.Name == "PropertyButton" && button.IsEffectivelyVisible);
+                var property = window.Find<Button>(new VisibleControlWithName("PropertyButton").Matches);
 
                 property.Command.Execute(null);
                 window.Pump();
@@ -182,37 +196,42 @@ public sealed class RulesKeyboardTests
         }
     }
 
+    /// <summary>
+    /// Tab and Shift+Tab visit the controls of a clause row by row in the order they are seen, with the add button, which stands in
+    /// the keyword's column, before the controls of the row it is level with.
+    /// </summary>
     [AvaloniaFact]
     public async Task TabAndShiftTabVisitTheClauseInTheOrderItIsSeenWithTheAddButtonInTheKeywordColumn()
     {
-        const string rule = /*lang=json,strict*/ """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public"},"require":{"documentationPresent":true,"lines":{"atMost":40}}}]}""";
+        var rule = /*lang=json,strict*/ """{"rules":[{"id":"TEAM005","language":"csharp","for":"method","severity":"block","title":"Short methods","paths":["src/Billing/**"],"where":{"declaredAccess":"public"},"require":{"documentationPresent":true,"lines":{"atMost":40}}}]}""";
 
         using(var shell = new ShellHost(new ShellHostParts { Settings = rule }))
         {
             await Signals.FileRulesArrived(shell.Model.Rules);
+
             using(var window = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
                 shell.Model.ShowRules();
                 window.Pump();
-                shell.Model.Rules.SelectedItem = shell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single();
+                shell.Model.Rules.SelectedItem = OnlyTeamRow(shell.Model.Rules);
                 window.Pump();
                 var page = shell.Model.Rules.CurrentPage;
 
                 page.RequireFlow[1].MakeRange();
-                page.RequireFlow[1].SetValues(["50", "40"]);
+                page.RequireFlow[1].SetValues(_fiftyAndForty);
                 window.Pump();
 
                 // the add button stands in the keyword's column, left of the flow
-                var flow = window.Find<TokenFlow>(candidate => candidate.IsEffectivelyVisible && candidate.Children.Any(child => child is ContentPresenter { Content: AddRequirementItem }));
-                var add = window.Find<Button>(button => button.Classes.Contains("addrequirement") && button.IsEffectivelyVisible);
+                var flow = window.Find<TokenFlow>(IsShownFlowWithAddRequirement);
+                var add = window.Find<Button>(new VisibleControlWithClass("addrequirement").Matches);
 
                 Assert.True(add.TranslatePoint(new Point(0, 0), flow).Value.X < 0);
 
                 // Tab and Shift+Tab visit the controls row by row, and the button that stands level with the last row comes before that row's controls
-                var controls = flow.GetVisualDescendants().OfType<Button>().Where(button => button.Focusable && button.IsEffectivelyVisible).ToList();
+                var controls = FocusableShownButtonsIn(flow);
                 var addTop = add.TranslatePoint(new Point(0, 0), flow).Value.Y;
-                var seen = controls.Where(control => !ReferenceEquals(control, add)).ToList();
-                var level = seen.FindIndex(control => Middle(control, flow) >= addTop);
+                var seen = ButtonsOtherThan(controls, add);
+                var level = FirstIndexAtOrBelow(seen, flow, addTop);
 
                 Assert.True(level > 0);
                 seen.Insert(level, add);
@@ -220,23 +239,29 @@ public sealed class RulesKeyboardTests
                 var forward = new List<Control>();
 
                 controls[0].Focus(NavigationMethod.Tab);
+
                 for(var i = 0; i < controls.Count; i++)
                 {
                     forward.Add((Control)window.Window.FocusManager.GetFocusedElement());
                     window.Press(PhysicalKey.Tab);
                 }
 
-                Assert.Equal(seen.Select(Describe), forward.Select(Describe));
+                Assert.Equal(Descriptions(seen), Descriptions(forward));
 
                 // within a condition the keys visit what is drawn first: the comparison, then the remove button to its right
-                var removes = forward.Select((control, index) => (control, index)).Where(stop => stop.control.Classes.Contains("remove")).ToList();
+                var removes = IndexesOfRemoveButtons(forward);
 
                 Assert.NotEmpty(removes);
-                Assert.All(removes, stop => Assert.Equal("ComparisonButton", forward[stop.index - 1].Name));
+
+                foreach(var index in removes)
+                {
+                    Assert.Equal("ComparisonButton", forward[index - 1].Name);
+                }
 
                 var backward = new List<Control>();
 
-                seen[^1].Focus(NavigationMethod.Tab);
+                seen[seen.Count - 1].Focus(NavigationMethod.Tab);
+
                 for(var i = 0; i < controls.Count; i++)
                 {
                     backward.Add((Control)window.Window.FocusManager.GetFocusedElement());
@@ -244,7 +269,7 @@ public sealed class RulesKeyboardTests
                 }
 
                 backward.Reverse();
-                Assert.Equal(seen.Select(Describe), backward.Select(Describe));
+                Assert.Equal(Descriptions(seen), Descriptions(backward));
             }
         }
     }
@@ -259,8 +284,113 @@ public sealed class RulesKeyboardTests
         return $"{control.Name}:{AutomationProperties.GetName(control)}";
     }
 
+    private static List<string> Descriptions(IEnumerable<Control> controls)
+    {
+        var descriptions = new List<string>();
+
+        foreach(var control in controls)
+        {
+            descriptions.Add(Describe(control));
+        }
+
+        return descriptions;
+    }
+
     private static string NameOfRow(ViewHost window, TeamRuleRowViewModel row)
     {
-        return window.Find<Grid>(grid => grid.Name == "RowRoot" && ReferenceEquals(grid.DataContext, row)) is { } root ? AutomationProperties.GetName(root) : null;
+        var root = window.Find<Grid>(new ControlWithNameShowingData("RowRoot", row).Matches);
+
+        if(root == null)
+            return null;
+
+        return AutomationProperties.GetName(root);
+    }
+
+    private static TeamRuleRowViewModel FirstTeamRow(RulesViewModel rules, string id)
+    {
+        foreach(var item in rules.Items)
+        {
+            if(item is TeamRuleRowViewModel row && string.CompareOrdinal(row.Id, id) == 0)
+                return row;
+        }
+
+        throw new InvalidOperationException("The list has no row for " + id + ".");
+    }
+
+    private static TeamRuleRowViewModel OnlyTeamRow(RulesViewModel rules)
+    {
+        var rows = new List<TeamRuleRowViewModel>();
+
+        foreach(var item in rules.Items)
+        {
+            if(item is TeamRuleRowViewModel row)
+                rows.Add(row);
+        }
+
+        return Assert.Single(rows);
+    }
+
+    private static bool IsShownFlowWithAddRequirement(TokenFlow flow)
+    {
+        if(!flow.IsEffectivelyVisible)
+            return false;
+
+        foreach(var child in flow.Children)
+        {
+            if(child is ContentPresenter presenter && presenter.Content is AddRequirementItem)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<Button> FocusableShownButtonsIn(Visual flow)
+    {
+        var buttons = new List<Button>();
+
+        foreach(var visual in flow.GetVisualDescendants())
+        {
+            if(visual is Button button && button.Focusable && button.IsEffectivelyVisible)
+                buttons.Add(button);
+        }
+
+        return buttons;
+    }
+
+    private static List<Button> ButtonsOtherThan(List<Button> buttons, Button excluded)
+    {
+        var others = new List<Button>();
+
+        foreach(var button in buttons)
+        {
+            if(!ReferenceEquals(button, excluded))
+                others.Add(button);
+        }
+
+        return others;
+    }
+
+    private static int FirstIndexAtOrBelow(List<Button> buttons, Visual flow, double top)
+    {
+        for(var i = 0; i < buttons.Count; i++)
+        {
+            if(Middle(buttons[i], flow) >= top)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private static List<int> IndexesOfRemoveButtons(List<Control> controls)
+    {
+        var indexes = new List<int>();
+
+        for(var i = 0; i < controls.Count; i++)
+        {
+            if(controls[i].Classes.Contains("remove"))
+                indexes.Add(i);
+        }
+
+        return indexes;
     }
 }

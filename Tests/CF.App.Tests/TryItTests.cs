@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -12,6 +10,7 @@ using Avalonia.Interactivity;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Tests.Support;
+using CF.App.Tests.Support.Rules;
 using CF.Core.Code;
 using CF.Core.Rules;
 using Xunit;
@@ -23,6 +22,11 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class TryItTests
 {
+    private static readonly int[] _bracedIfLines = new int[] { 5, 6 };
+    private static readonly string[] _trueAlone = new string[] { "true" };
+    private static readonly string[] _braces = new string[] { "braces" };
+    private static readonly string[] _oldAndNewText = new string[] { "old text", "new text" };
+
     private static string Snippet { get; } = """
         class C
         {
@@ -39,6 +43,10 @@ public sealed class TryItTests
         }
         """;
 
+    /// <summary>
+    /// A rule that reads the name of the file is tried with a command on a file, and the box offers the command only while the rule
+    /// is saved.
+    /// </summary>
     [AvaloniaFact]
     public async Task ARuleTriedOnAFileOffersTheCommandOnlyOnceItIsSaved()
     {
@@ -69,6 +77,10 @@ public sealed class TryItTests
         }
     }
 
+    /// <summary>
+    /// Try it judges the code by the rule as the page holds it, saved or not, each page keeps its own code, and the code is never
+    /// written anywhere.
+    /// </summary>
     [AvaloniaFact]
     public async Task PreviewUsesTheUnsavedRuleAndNeverPersistsCode()
     {
@@ -83,15 +95,15 @@ public sealed class TryItTests
             await SetCodeAsync(tryIt, Snippet);
 
             Assert.Equal(TryPhase.Tried, tryIt.Phase);
-            Assert.Equal((2, 1), (tryIt.Breaks, tryIt.Follows));
-            Assert.Equal(new[] { 5, 6 }, tryIt.Verdicts.Where(verdict => verdict.Outcome == TryOutcome.BreaksIt).Select(verdict => verdict.Span.StartLine));
+            Assert.Equal(new BreaksAndFollows(2, 1), BreaksAndFollows.Of(tryIt));
+            Assert.Equal(_bracedIfLines, StartLinesOf(VerdictsOf(tryIt.Verdicts, TryOutcome.BreaksIt)));
 
             // the same code against the rule with an edit that is not saved: the verdicts turn round, and the reason is in the page's words
-            page.RequireFlow[0].SetValues(new[] { "true" });
+            page.RequireFlow[0].SetValues(_trueAlone);
             await Signals.Idle(tryIt);
             Assert.True(page.IsDirty);
-            Assert.Equal((1, 2), (tryIt.Breaks, tryIt.Follows));
-            var breaking = Assert.Single(tryIt.Verdicts, verdict => verdict.Outcome == TryOutcome.BreaksIt);
+            Assert.Equal(new BreaksAndFollows(1, 2), BreaksAndFollows.Of(tryIt));
+            var breaking = Assert.Single(VerdictsOf(tryIt.Verdicts, TryOutcome.BreaksIt));
 
             Assert.Equal(7, breaking.Span.StartLine);
             Assert.Contains("braces", tryIt.InPageWords(breaking.Reason), StringComparison.Ordinal);
@@ -103,11 +115,11 @@ public sealed class TryItTests
 
             draft.Title = "Ifs have braces";
             draft.OpenArtifactPicker(false);
-            draft.ArtifactPicker.ChooseCommand.Execute(draft.ArtifactPicker.Items.OfType<PickerEntryViewModel>().First(entry => entry.Key == "if-statement"));
+            draft.ArtifactPicker.ChooseCommand.Execute(PickerEntries.FirstWithKey(draft.ArtifactPicker.Items, "if-statement"));
             draft.RequireFlow[0].SetProperty("braces");
             await SetCodeAsync(draft.TryIt, Snippet);
             Assert.Equal(TryPhase.Tried, draft.TryIt.Phase);
-            Assert.Equal((1, 2), (draft.TryIt.Breaks, draft.TryIt.Follows));
+            Assert.Equal(new BreaksAndFollows(1, 2), BreaksAndFollows.Of(draft.TryIt));
 
             // each page keeps its own code while another is open
             host.Model.SelectedItem = host.Row("TEAM002");
@@ -119,10 +131,14 @@ public sealed class TryItTests
 
             // nothing of the code was written
             Assert.Equal(before, host.SettingsBytes());
-            Assert.Equal(new[] { host.SettingsPath }, Directory.GetFileSystemEntries(host.RepositoryPath));
+            Assert.Equal(new string[] { host.SettingsPath }, Directory.GetFileSystemEntries(host.RepositoryPath));
         }
     }
 
+    /// <summary>
+    /// Each new answer replaces the verdicts of the one before, whatever it is: code that does not parse, no artifact, a rule that
+    /// needs the build, a refusal, or an unfinished sentence.
+    /// </summary>
     [AvaloniaFact]
     public async Task PreviewReplacesOldVerdictsWithTheCurrentOutcome()
     {
@@ -130,7 +146,7 @@ public sealed class TryItTests
         var tried = TryAnswer.Of(new RuleTryResult
         {
             Status = TryStatus.Tried,
-            Verdicts = new[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, "braces is true"), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) },
+            Verdicts = new ArtifactVerdict[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, "braces is true"), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) },
             Reason = string.Empty
         });
         var answers = new Dictionary<string, TryAnswer>(StringComparer.Ordinal)
@@ -163,54 +179,41 @@ public sealed class TryItTests
             }),
             ["refused"] = TryAnswer.Refused("The property is not one of the artifact.")
         };
-        var plan = new TryPlan("sentence", code => answers[code]);
+        var plan = new TryPlan("sentence", new TryAnswersByCode(answers).Answer);
         var tryIt = new TryItViewModel();
 
-        tryIt.SentenceChanged("if statement", new[] { "braces" }, plan);
+        tryIt.SentenceChanged("if statement", _braces, plan);
 
-        async Task Check(string code, TryPhase phase)
-        {
-            await SetCodeAsync(tryIt, code);
-            Assert.Equal(phase, tryIt.Phase);
-            if(phase == TryPhase.Tried)
-            {
-                Assert.Equal((1, 1, 0), (tryIt.Breaks, tryIt.Follows, tryIt.NotCovered));
-                Assert.Equal(2, tryIt.Verdicts.Count);
-            }
-            else
-            {
-                Assert.Equal((0, 0, 0), (tryIt.Breaks, tryIt.Follows, tryIt.NotCovered));
-                Assert.Empty(tryIt.Verdicts);
-            }
-        }
-
-        await Check("break 1", TryPhase.Tried);
-        await Check("garbage", TryPhase.DoesNotParse);
+        await CheckAsync(tryIt, "break 1", TryPhase.Tried);
+        await CheckAsync(tryIt, "garbage", TryPhase.DoesNotParse);
 
         Assert.Contains("line 3", tryIt.ParseText, StringComparison.Ordinal);
-        await Check("break 2", TryPhase.Tried);
-        await Check("nothing", TryPhase.NoArtifact);
+        await CheckAsync(tryIt, "break 2", TryPhase.Tried);
+        await CheckAsync(tryIt, "nothing", TryPhase.NoArtifact);
         Assert.Contains("if statement", tryIt.Message, StringComparison.Ordinal);
-        await Check("break 3", TryPhase.Tried);
-        await Check("build", TryPhase.NeedsBuild);
+        await CheckAsync(tryIt, "break 3", TryPhase.Tried);
+        await CheckAsync(tryIt, "build", TryPhase.NeedsBuild);
         Assert.Contains("build", tryIt.Message, StringComparison.Ordinal);
-        await Check("break 4", TryPhase.Tried);
-        await Check("refused", TryPhase.Refused);
+        await CheckAsync(tryIt, "break 4", TryPhase.Tried);
+        await CheckAsync(tryIt, "refused", TryPhase.Refused);
         Assert.Contains("not one of the artifact", tryIt.Message, StringComparison.Ordinal);
-        await Check("break 5", TryPhase.Tried);
+        await CheckAsync(tryIt, "break 5", TryPhase.Tried);
 
         // the sentence is not finished: the old verdicts go, and a finished sentence brings the answer back
-        tryIt.SentenceChanged("if statement", new[] { "braces" }, null);
+        tryIt.SentenceChanged("if statement", _braces, null);
         await Signals.Idle(tryIt);
         Assert.Equal(TryPhase.Unfinished, tryIt.Phase);
-        Assert.Equal((0, 0, 0), (tryIt.Breaks, tryIt.Follows, tryIt.NotCovered));
+        Assert.Equal(new VerdictCounts(0, 0, 0), VerdictCounts.Of(tryIt));
         Assert.Empty(tryIt.Verdicts);
-        tryIt.SentenceChanged("if statement", new[] { "braces" }, plan);
+        tryIt.SentenceChanged("if statement", _braces, plan);
         await Signals.Idle(tryIt);
         Assert.Equal(TryPhase.Tried, tryIt.Phase);
-        Assert.Equal((1, 1, 0), (tryIt.Breaks, tryIt.Follows, tryIt.NotCovered));
+        Assert.Equal(new VerdictCounts(1, 1, 0), VerdictCounts.Of(tryIt));
     }
 
+    /// <summary>
+    /// When the code changes while an older text is still being tried, only the answer for the latest text is shown.
+    /// </summary>
     [AvaloniaFact]
     public async Task PreviewPublishesOnlyTheLatestText()
     {
@@ -218,50 +221,32 @@ public sealed class TryItTests
         {
             using(var firstStarted = new ManualResetEventSlim())
             {
-                var asked = new ConcurrentQueue<string>();
                 var span = new SourceSpan(1, 1, 1, 2);
-                var plan = new TryPlan("sentence", code =>
-                {
-                    asked.Enqueue(code);
-                    if(code != "old text")
-                    {
-                        return TryAnswer.Of(new RuleTryResult
-                        {
-                            Status = TryStatus.Tried,
-                            Verdicts = new[] { new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) },
-                            Reason = string.Empty
-                        });
-                    }
-
-                    firstStarted.Set();
-                    gate.Wait();
-                    return TryAnswer.Of(new RuleTryResult
-                    {
-                        Status = TryStatus.Tried,
-                        Verdicts = new[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, string.Empty) },
-                        Reason = string.Empty
-                    });
-                });
+                var answer = new HeldOldTextAnswer(gate, firstStarted, span);
+                var plan = new TryPlan("sentence", answer.Answer);
                 var tryIt = new TryItViewModel();
 
                 tryIt.SentenceChanged("if statement", new List<string>(), plan);
-                var seen = new List<(int Breaks, int Follows)>();
+                var shown = new ShownCounts(tryIt);
 
-                tryIt.Shown += () => seen.Add((tryIt.Breaks, tryIt.Follows));
+                tryIt.Shown += shown.Record;
 
                 tryIt.Code = "old text";
-                await Task.Run(() => firstStarted.Wait(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+                await Task.Run(new SignalSetWait(firstStarted).Run, TestContext.Current.CancellationToken);
                 tryIt.Code = "new text";
                 gate.Set();
                 await Signals.Idle(tryIt);
 
-                Assert.Equal(new[] { "old text", "new text" }, asked.ToArray());
-                Assert.Equal((0, 2), Assert.Single(seen));
-                Assert.Equal((0, 2), (tryIt.Breaks, tryIt.Follows));
+                Assert.Equal(_oldAndNewText, answer.Asked.ToArray());
+                Assert.Equal(new BreaksAndFollows(0, 2), Assert.Single(shown.Seen));
+                Assert.Equal(new BreaksAndFollows(0, 2), BreaksAndFollows.Of(tryIt));
             }
         }
     }
 
+    /// <summary>
+    /// Paste puts the text of the clipboard in the box in place of its code, and Clear empties the box and takes away the answer.
+    /// </summary>
     [AvaloniaFact]
     public async Task PasteReplacesTheSnippetAndClearResetsThePreview()
     {
@@ -274,24 +259,27 @@ public sealed class TryItTests
             using(var window = new ViewHost(view, 900, 700))
             {
                 await SetCodeAsync(page.TryIt, "// code that is in the box before the paste");
-                var clipboard = window.Window.Clipboard ?? throw new InvalidOperationException("the window has no clipboard");
+                var clipboard = window.Window.Clipboard;
+
+                if(clipboard == null)
+                    throw new InvalidOperationException("the window has no clipboard");
 
                 await clipboard.SetTextAsync(Snippet);
 
                 view.PasteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await Signals.Until(page.TryIt, () => page.TryIt.Code == Snippet);
+                await Signals.Until(page.TryIt, new TryItHoldsCode(page.TryIt, Snippet).IsMet);
                 await Signals.Idle(page.TryIt);
 
                 Assert.Equal(Snippet, view.Editor.Document.Text);
                 Assert.Equal(TryPhase.Tried, page.TryIt.Phase);
-                Assert.Equal((2, 1), (page.TryIt.Breaks, page.TryIt.Follows));
+                Assert.Equal(new BreaksAndFollows(2, 1), BreaksAndFollows.Of(page.TryIt));
 
                 view.ClearButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Signals.Idle(page.TryIt);
 
                 Assert.Equal(string.Empty, view.Editor.Document.Text);
                 Assert.Equal(string.Empty, page.TryIt.Code);
-                Assert.Equal((0, 0, 0), (page.TryIt.Breaks, page.TryIt.Follows, page.TryIt.NotCovered));
+                Assert.Equal(new VerdictCounts(0, 0, 0), VerdictCounts.Of(page.TryIt));
                 Assert.Empty(page.TryIt.Verdicts);
                 Assert.Equal(TryPhase.Empty, page.TryIt.Phase);
             }
@@ -305,5 +293,48 @@ public sealed class TryItTests
         tryIt.Code = code;
         await shown;
         await Signals.Idle(tryIt);
+    }
+
+    private static async Task CheckAsync(TryItViewModel tryIt, string code, TryPhase phase)
+    {
+        await SetCodeAsync(tryIt, code);
+
+        Assert.Equal(phase, tryIt.Phase);
+
+        if(phase == TryPhase.Tried)
+        {
+            Assert.Equal(new VerdictCounts(1, 1, 0), VerdictCounts.Of(tryIt));
+            Assert.Equal(2, tryIt.Verdicts.Count);
+        }
+        else
+        {
+            Assert.Equal(new VerdictCounts(0, 0, 0), VerdictCounts.Of(tryIt));
+            Assert.Empty(tryIt.Verdicts);
+        }
+    }
+
+    private static List<ArtifactVerdict> VerdictsOf(IReadOnlyList<ArtifactVerdict> verdicts, TryOutcome outcome)
+    {
+        var matches = new List<ArtifactVerdict>();
+
+        foreach(var verdict in verdicts)
+        {
+            if(verdict.Outcome == outcome)
+                matches.Add(verdict);
+        }
+
+        return matches;
+    }
+
+    private static List<int> StartLinesOf(List<ArtifactVerdict> verdicts)
+    {
+        var lines = new List<int>();
+
+        foreach(var verdict in verdicts)
+        {
+            lines.Add(verdict.Span.StartLine);
+        }
+
+        return lines;
     }
 }

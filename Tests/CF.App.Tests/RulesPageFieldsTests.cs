@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using CF.App.Rules.Page;
 using CF.App.Tests.Support;
+using CF.App.Tests.Support.Review;
+using CF.App.Tests.Support.Rules;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
@@ -20,7 +22,22 @@ public sealed class RulesPageFieldsTests
 {
     private static readonly string[] _numberComparisons = new string[] { "Is", "IsOneOf", "IsNot", "AtMost", "AtLeast", "Between" };
     private static readonly string[] _textComparisons = new string[] { "Is", "IsOneOf", "IsNot", "Matches" };
+    private static readonly string[] _flagValues = new string[] { "true", "false" };
+    private static readonly string[] _storedPaths = new string[] { "src/Billing/**", "src/Other/**" };
+    private static readonly string[] _twoRequirements = new string[] { "documentationPresent is true", "parameterCount is at most 5" };
+    private static readonly string[] _lastRequirement = new string[] { "parameterCount is at most 5" };
+    private static readonly string[] _runAlone = new string[] { "Run" };
+    private static readonly string[] _runAndStart = new string[] { "Run", "Start" };
+    private static readonly string[] _asyncPattern = new string[] { "*Async" };
+    private static readonly string[] _oneAlone = new string[] { "1" };
+    private static readonly string[] _threeAlone = new string[] { "3" };
+    private static readonly string[] _fiveAlone = new string[] { "5" };
+    private static readonly string[] _oneAndFive = new string[] { "1", "5" };
+    private static readonly string[] _fiftyAndFive = new string[] { "50", "5" };
 
+    /// <summary>
+    /// The entry of the comparison picker and the token say the same words, "is not" for one value and "is none of" for several.
+    /// </summary>
     [AvaloniaFact]
     public async Task ComparisonEntryAndTokenSayTheSameWordsByTheNumberOfValues()
     {
@@ -30,37 +47,40 @@ public sealed class RulesPageFieldsTests
             var page = host.Open("TEAM001");
 
             page.Edits.AddRequirement();
-            var text = page.RequireFlow[^1];
+            var text = page.RequireFlow[page.RequireFlow.Count - 1];
 
             text.IsJustAdded = false;
             text.SetProperty("name");
             text.SetComparison(Comparison.IsNot);
-            text.SetValues(["Run"]);
+            text.SetValues(_runAlone);
 
             // one value: "is not" on the entry and on the token
             text.OpenComparisonPicker(false);
-            var entry = text.ComparisonPicker.Comparisons.Single(candidate => candidate.Key == nameof(Comparison.IsNot));
+            var entry = PickerEntries.OnlyWithKey(text.ComparisonPicker.Comparisons, nameof(Comparison.IsNot));
 
             Assert.Equal("is not", entry.Name);
             Assert.Equal("is not", text.ComparisonWord);
 
             // a second value typed in the list: the entry says "is none of" at once, and the token when the list is kept
             text.ComparisonPicker.AddRowCommand.Execute(null);
-            text.ComparisonPicker.Rows[^1].Text = "Start";
+            text.ComparisonPicker.Rows[text.ComparisonPicker.Rows.Count - 1].Text = "Start";
             Assert.Equal("is none of", entry.Name);
             Assert.True(text.ComparisonPicker.CommitList());
             Assert.Equal("is none of", text.ComparisonWord);
             text.OpenComparisonPicker(false);
-            Assert.Equal("is none of", text.ComparisonPicker.Comparisons.Single(candidate => candidate.Key == nameof(Comparison.IsNot)).Name);
+            Assert.Equal("is none of", PickerEntries.OnlyWithKey(text.ComparisonPicker.Comparisons, nameof(Comparison.IsNot)).Name);
 
             // choosing "is not" for a property that holds two values keeps both, under the same name
             text.SetComparison(Comparison.Is);
-            text.SetValues(["Run", "Start"]);
+            text.SetValues(_runAndStart);
             text.SetComparison(Comparison.IsNot);
             Assert.Equal("is none of", text.ComparisonWord);
         }
     }
 
+    /// <summary>
+    /// Paths are added, refused with the reason when they are written wrong, saved, and removed again down to "every file".
+    /// </summary>
     [AvaloniaFact]
     public async Task PathsAreAddedEditedAndSaved()
     {
@@ -98,9 +118,9 @@ public sealed class RulesPageFieldsTests
             Assert.True(second.Commit());
 
             Assert.True(page.IsDirty);
-            Assert.Equal("or", Assert.IsType<AddPathItem>(page.WithinFlow[^1]).Text);
+            Assert.Equal("or", Assert.IsType<AddPathItem>(page.WithinFlow[page.WithinFlow.Count - 1]).Text);
             page.SaveCommand.Execute(null);
-            Assert.Equal(["src/Billing/**", "src/Other/**"], host.StoredRules().Single(rule => rule.Id == "TEAM001").Paths);
+            Assert.Equal(_storedPaths, RuleWithId.In(host.StoredRules(), "TEAM001").Paths);
 
             // an empty field removes the path, and the last one brings back "every file"
             var first = page.Paths[0];
@@ -112,14 +132,18 @@ public sealed class RulesPageFieldsTests
             page.Paths[0].RemoveCommand.Execute(null);
             Assert.IsType<EveryFileItem>(page.WithinFlow[0]);
             page.SaveCommand.Execute(null);
-            Assert.Empty(host.StoredRules().Single(rule => rule.Id == "TEAM001").Paths);
+            Assert.Empty(RuleWithId.In(host.StoredRules(), "TEAM001").Paths);
         }
     }
 
+    /// <summary>
+    /// The message and the reason of a rule are saved without the spaces at their ends, and the reason is shown on an open finding
+    /// of the rule.
+    /// </summary>
     [AvaloniaFact]
     public async Task MessageAndReasonAreSavedAndShownOnAnOpenFinding()
     {
-        string saved;
+        var saved = (string)null;
 
         using(var host = new RulesHost())
         {
@@ -133,14 +157,14 @@ public sealed class RulesPageFieldsTests
             page.Why = "Short ifs read better.";
             Assert.True(page.IsDirty);
             page.SaveCommand.Execute(null);
-            var rule = host.StoredRules().Single(candidate => candidate.Id == "TEAM001");
+            var rule = RuleWithId.In(host.StoredRules(), "TEAM001");
 
             Assert.Equal("Write the if on one line.", rule.Message);
             Assert.Equal("Short ifs read better.", rule.Why);
 
             page.Why = "   ";
             page.SaveCommand.Execute(null);
-            Assert.Null(host.StoredRules().Single(candidate => candidate.Id == "TEAM001").Why);
+            Assert.Null(RuleWithId.In(host.StoredRules(), "TEAM001").Why);
             page.Why = "Short ifs read better.";
             page.SaveCommand.Execute(null);
 
@@ -160,7 +184,7 @@ public sealed class RulesPageFieldsTests
 
         using(var review = new ReviewHost(settings: saved))
         {
-            review.Review.Result = _ => Samples.Result(new ResultSample
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
                 Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -173,6 +197,8 @@ public sealed class RulesPageFieldsTests
                 }) },
                 Coverage = new Coverage[] { Samples.Reviewed("a.cs") }
             });
+
+            review.Review.Result = new FixedReviewResult(result).Answer;
             await review.RunAsync();
             var finding = Assert.Single(Assert.Single(review.Model.FileGroups).Findings);
 
@@ -181,6 +207,9 @@ public sealed class RulesPageFieldsTests
         }
     }
 
+    /// <summary>
+    /// Requirements are added and removed, a new one dismissed with Esc goes again, and the last one cannot be removed.
+    /// </summary>
     [AvaloniaFact]
     public async Task RequirementsAreAddedAndRemovedButNeverTheLast()
     {
@@ -196,7 +225,12 @@ public sealed class RulesPageFieldsTests
             // a new requirement that is dismissed with Esc goes again
             page.Edits.AddRequirement();
             Assert.Equal(2, page.RequireFlow.Count);
-            Assert.All(page.RequireFlow, condition => Assert.True(condition.CanRemove));
+
+            foreach(var condition in page.RequireFlow)
+            {
+                Assert.True(condition.CanRemove);
+            }
+
             page.RequireFlow[1].PropertyPicker.Escape();
             Assert.Single(page.RequireFlow);
             Assert.False(only.CanRemove);
@@ -206,13 +240,13 @@ public sealed class RulesPageFieldsTests
 
             added.SetProperty("parameterCount");
             added.SetComparison(Comparison.AtMost);
-            added.SetValues(["5"]);
+            added.SetValues(_fiveAlone);
             Assert.Equal("is at most", added.ComparisonWord);
-            Assert.IsType<AddRequirementItem>(page.RequireItems[^1]);
+            Assert.IsType<AddRequirementItem>(page.RequireItems[page.RequireItems.Count - 1]);
             page.SaveCommand.Execute(null);
-            var stored = host.StoredRules().Single(rule => rule.Id == "TEAM002");
+            var stored = RuleWithId.In(host.StoredRules(), "TEAM002");
 
-            Assert.Equal(["documentationPresent is true", "parameterCount is at most 5"], stored.Require.Select(RuleSentence.Condition));
+            Assert.Equal(_twoRequirements, ConditionSentences.Of(stored.Require));
 
             // removing one leaves the other; the last one cannot be removed
             page.Edits.RemoveCondition(page.RequireFlow[0]);
@@ -220,10 +254,14 @@ public sealed class RulesPageFieldsTests
             page.Edits.RemoveCondition(page.RequireFlow[0]);
             Assert.Single(page.RequireFlow);
             page.SaveCommand.Execute(null);
-            Assert.Equal(["parameterCount is at most 5"], host.StoredRules().Single(rule => rule.Id == "TEAM002").Require.Select(RuleSentence.Condition));
+            Assert.Equal(_lastRequirement, ConditionSentences.Of(RuleWithId.In(host.StoredRules(), "TEAM002").Require));
         }
     }
 
+    /// <summary>
+    /// The comparison picker offers the comparisons that fit the type of the property, a range is written as one object with its
+    /// two bounds, and conditions no code can meet are refused before they are saved.
+    /// </summary>
     [AvaloniaFact]
     public async Task ComparisonPickerOffersWhatFitsAndARangeIsWrittenAsOneObject()
     {
@@ -238,7 +276,7 @@ public sealed class RulesPageFieldsTests
             number.SetProperty("parameterCount");
             number.OpenComparisonPicker(false);
 
-            Assert.Equal(_numberComparisons, number.ComparisonPicker.Comparisons.Select(entry => entry.Key));
+            Assert.Equal(_numberComparisons, KeysOf(number.ComparisonPicker.Comparisons));
             Assert.True(number.ComparisonPicker.ShowsField);
 
             page.Edits.AddRequirement();
@@ -246,29 +284,29 @@ public sealed class RulesPageFieldsTests
 
             text.SetProperty("name");
             text.OpenComparisonPicker(false);
-            Assert.Equal(_textComparisons, text.ComparisonPicker.Comparisons.Select(entry => entry.Key));
-            Assert.Contains("a pattern", text.ComparisonPicker.Comparisons.Select(entry => entry.KindText));
+            Assert.Equal(_textComparisons, KeysOf(text.ComparisonPicker.Comparisons));
+            Assert.Contains("a pattern", KindTextsOf(text.ComparisonPicker.Comparisons));
 
             // a yes or no property has one comparison, so its picker holds only the two values
             var flag = page.RequireFlow[0];
 
             flag.OpenComparisonPicker(false);
             Assert.False(flag.ComparisonPicker.ShowsComparisons);
-            Assert.Equal(["true", "false"], flag.ComparisonPicker.ValueEntries.Select(entry => entry.Key));
+            Assert.Equal(_flagValues, KeysOf(flag.ComparisonPicker.ValueEntries));
 
             // several values of "is not" read "is none of", and a value that is kept in a list is one entry per value
             text.SetComparison(Comparison.IsNot);
-            text.SetValues(["Run", "Start"]);
+            text.SetValues(_runAndStart);
             Assert.Equal("is none of", text.ComparisonWord);
-            text.SetValues(["Run"]);
+            text.SetValues(_runAlone);
             Assert.Equal("is not", text.ComparisonWord);
             text.SetComparison(Comparison.Matches);
-            text.SetValues(["*Async"]);
+            text.SetValues(_asyncPattern);
             Assert.Equal("matches", text.ComparisonWord);
 
             // a range is one token, written as one object with its two bounds and read back as one token; one no code can meet is refused
             number.MakeRange();
-            number.SetValues(["1", "5"]);
+            number.SetValues(_oneAndFive);
             page.Edits.RemoveCondition(text);
             Assert.False(page.Reasons.HasInvalidCondition);
             page.SaveCommand.Execute(null);
@@ -276,10 +314,10 @@ public sealed class RulesPageFieldsTests
             number = page.RequireFlow[1];
             Assert.Equal(2, page.RequireFlow.Count);
             Assert.True(number.IsRange);
-            Assert.Equal(["1", "5"], number.Values);
+            Assert.Equal(_oneAndFive, number.Values);
             Assert.False(page.IsDirty);
 
-            number.SetValues(["50", "5"]);
+            number.SetValues(_fiftyAndFive);
             Assert.True(page.Reasons.HasInvalidCondition);
             Assert.Contains("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.Reasons.InvalidText, StringComparison.Ordinal);
             Assert.True(number.ShowsInvalid);
@@ -290,18 +328,22 @@ public sealed class RulesPageFieldsTests
 
             // two conditions on one property that a range cannot hold are refused on the page before they are saved
             number.SetComparison(Comparison.AtLeast);
-            number.SetValues(["1"]);
+            number.SetValues(_oneAlone);
             page.Edits.AddRequirement();
             var other = page.RequireFlow[2];
 
             other.SetProperty("parameterCount");
             other.SetComparison(Comparison.IsNot);
-            other.SetValues(["3"]);
+            other.SetValues(_threeAlone);
             Assert.False(page.SaveCommand.CanExecute(null));
             Assert.Equal("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or move one to where.", page.Reasons.InvalidText);
         }
     }
 
+    /// <summary>
+    /// Leaving the comparison picker with Esc puts back the comparison and the value it opened with, and closing it any other way
+    /// keeps the comparison chosen.
+    /// </summary>
     [AvaloniaFact]
     public async Task EscapeInTheComparisonPickerPutsBackTheComparisonAndTheValue()
     {
@@ -314,24 +356,48 @@ public sealed class RulesPageFieldsTests
             var number = page.RequireFlow[1];
 
             number.SetProperty("parameterCount");
-            number.SetValues(["5"]);
+            number.SetValues(_fiveAlone);
 
             // choosing a comparison and then leaving with Esc changes nothing
             number.OpenComparisonPicker(false);
-            number.ComparisonPicker.ChooseComparisonCommand.Execute(number.ComparisonPicker.Comparisons.Single(entry => entry.Key == nameof(Comparison.AtMost)));
+            number.ComparisonPicker.ChooseComparisonCommand.Execute(PickerEntries.OnlyWithKey(number.ComparisonPicker.Comparisons, nameof(Comparison.AtMost)));
 
             Assert.Equal(Comparison.AtMost, number.Comparison);
             number.ComparisonPicker.Escape();
             Assert.Equal(Comparison.Is, number.Comparison);
-            Assert.Equal(["5"], number.Values);
+            Assert.Equal(_fiveAlone, number.Values);
             Assert.False(number.ComparisonPicker.IsOpen);
 
             // closing it any other way keeps the comparison
             number.OpenComparisonPicker(false);
-            number.ComparisonPicker.ChooseComparisonCommand.Execute(number.ComparisonPicker.Comparisons.Single(entry => entry.Key == nameof(Comparison.AtMost)));
+            number.ComparisonPicker.ChooseComparisonCommand.Execute(PickerEntries.OnlyWithKey(number.ComparisonPicker.Comparisons, nameof(Comparison.AtMost)));
             number.ComparisonPicker.Close();
             Assert.Equal(Comparison.AtMost, number.Comparison);
-            Assert.Equal(["5"], number.Values);
+            Assert.Equal(_fiveAlone, number.Values);
         }
+    }
+
+    private static List<string> KeysOf(IEnumerable<PickerEntryViewModel> entries)
+    {
+        var keys = new List<string>();
+
+        foreach(var entry in entries)
+        {
+            keys.Add(entry.Key);
+        }
+
+        return keys;
+    }
+
+    private static List<string> KindTextsOf(IEnumerable<PickerEntryViewModel> entries)
+    {
+        var kindTexts = new List<string>();
+
+        foreach(var entry in entries)
+        {
+            kindTexts.Add(entry.KindText);
+        }
+
+        return kindTexts;
     }
 }

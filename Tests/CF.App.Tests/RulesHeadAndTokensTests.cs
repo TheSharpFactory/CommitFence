@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -11,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Styling;
 using CF.App.Rules.Page;
 using CF.App.Tests.Support;
+using CF.App.Tests.Support.Rules;
 using CF.Core.Rules;
 using Xunit;
 
@@ -21,11 +21,25 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class RulesHeadAndTokensTests
 {
+    private static readonly string[] _oneAndFive = new string[] { "1", "5" };
+    private static readonly string[] _oneAndNine = new string[] { "1", "9" };
+    private static readonly string[] _boundsOfOneAndNine = new string[] { "parameterCount is at least 1", "parameterCount is at most 9" };
+    private static readonly string[] _fiftyAndFive = new string[] { "50", "5" };
+    private static readonly string[] _minusOneAndFive = new string[] { "-1", "5" };
+    private static readonly string[] _minusOneAndNine = new string[] { "-1", "9" };
+    private static readonly string[] _nineAlone = new string[] { "9" };
+    private static readonly string[] _zeroAlone = new string[] { "0" };
+    private static readonly string[] _valuesWithAnEmoji = new string[] { "A😀BC", "Other" };
+
     private static string RangeSettings { get; } = /*lang=json,strict*/ """
         {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Few parameters",
             "require":{"parameterCount":{"atLeast":1,"atMost":5}}}]}
         """;
 
+    /// <summary>
+    /// A range is one token on the page, read from one object with two bounds in the settings file and written back to it as one,
+    /// and the page refuses ends that are reversed.
+    /// </summary>
     [AvaloniaFact]
     public async Task ARangeIsOneTokenReadFromTheSettingsFileAndWrittenBackToIt()
     {
@@ -39,12 +53,12 @@ public sealed class RulesHeadAndTokensTests
 
             Assert.True(range.IsRange);
             Assert.Equal("is at least", range.ComparisonWord);
-            Assert.Equal(["1", "5"], range.Values);
+            Assert.Equal(_oneAndFive, range.Values);
             Assert.False(page.IsDirty);
 
             // the number picker names it "is between", with two boxes; keeping them changes the token and the page writes the object again
             range.OpenComparisonPicker(false);
-            Assert.Equal("is between", range.ComparisonPicker.Comparisons.Single(entry => entry.IsCurrent).Name);
+            Assert.Equal("is between", OnlyCurrent(range.ComparisonPicker.Comparisons).Name);
             Assert.True(range.ComparisonPicker.ShowsRange);
             range.ComparisonPicker.RangeHighText = "9";
             Assert.True(range.ComparisonPicker.CommitRange());
@@ -54,7 +68,7 @@ public sealed class RulesHeadAndTokensTests
             Assert.Contains("\"parameterCount\": { \"atLeast\": 1, \"atMost\": 9 }", File.ReadAllText(host.SettingsPath), StringComparison.Ordinal);
             Assert.False(page.IsDirty);
             Assert.True(Assert.Single(page.RequireFlow).IsRange);
-            Assert.Equal(["parameterCount is at least 1", "parameterCount is at most 9"], host.StoredRules().Single().Require.Select(RuleSentence.Condition));
+            Assert.Equal(_boundsOfOneAndNine, ConditionSentences.Of(Assert.Single(host.StoredRules()).Require));
 
             // the ends cannot be reversed: the reason is given and nothing is kept
             var again = Assert.Single(page.RequireFlow);
@@ -63,18 +77,22 @@ public sealed class RulesHeadAndTokensTests
             again.ComparisonPicker.RangeLowText = "12";
             Assert.False(again.ComparisonPicker.CommitRange());
             Assert.Equal("The lower end must not be above the upper end.", again.ComparisonPicker.RefusalText);
-            Assert.Equal(["1", "9"], again.Values);
+            Assert.Equal(_oneAndNine, again.Values);
             again.ComparisonPicker.Escape();
 
             // a clause holds no third comparison on a property that has a range: its picker does not offer the property again
             page.Edits.AddRequirement();
-            var added = page.RequireFlow[^1];
+            var added = page.RequireFlow[page.RequireFlow.Count - 1];
 
             added.OpenPropertyPicker(false);
-            Assert.True(added.PropertyPicker.Items.OfType<PickerEntryViewModel>().Single(entry => entry.Key == "parameterCount").IsDisabled);
+            Assert.True(PickerEntries.OnlyWithKey(added.PropertyPicker.Items, "parameterCount").IsDisabled);
         }
     }
 
+    /// <summary>
+    /// A condition that does not fit in what is left of its line moves whole to the next one, and a condition wider than its line
+    /// stays one row while its value shortens to fit.
+    /// </summary>
     [AvaloniaFact]
     public void AConditionMovesWholeToTheNextRowAndNeverWrapsInsideItself()
     {
@@ -106,6 +124,14 @@ public sealed class RulesHeadAndTokensTests
         Assert.Equal(36, condition.DesiredSize.Height);
     }
 
+    /// <summary>
+    /// The tooltip of a hovered comparison stands above or below the whole condition, not only its comparison, and stays inside a
+    /// window too short for either.
+    /// </summary>
+    /// <param name="top">How far below the top of the window the condition stands.</param>
+    /// <param name="tipHeight">The height of the tooltip.</param>
+    /// <param name="windowHeight">The height of the window.</param>
+    /// <param name="above">Whether the tooltip is expected above the condition rather than below it.</param>
     [AvaloniaTheory]
     [InlineData(24, 72, 360, false)]
     [InlineData(72, 72, 360, false)]
@@ -129,6 +155,7 @@ public sealed class RulesHeadAndTokensTests
 
             ToolTip.SetTip(button, tip);
             ToolTip.SetShowDelay(button, 0);
+
             using(var host = new ViewHost(new Window
             {
                 Content = new ScrollViewer { Content = condition },
@@ -137,7 +164,6 @@ public sealed class RulesHeadAndTokensTests
                 Height = windowHeight
             }))
             {
-
                 var pointer = button.TranslatePoint(new Rect(button.Bounds.Size).Center, host.Window);
 
                 Assert.NotNull(pointer);
@@ -184,6 +210,9 @@ public sealed class RulesHeadAndTokensTests
         }
     }
 
+    /// <summary>
+    /// A tooltip with a very long text wraps it and scrolls inside the window, never past its edges.
+    /// </summary>
     [AvaloniaFact]
     public void LongTooltipTextWrapsInsideTheWindow()
     {
@@ -211,41 +240,32 @@ public sealed class RulesHeadAndTokensTests
         }
     }
 
+    /// <summary>
+    /// A value is never cut inside one text element: an emoji or a letter with its accent stays whole on either side of the cut.
+    /// </summary>
     [Fact]
     public void ShorteningKeepsWholeTextElementsAtBothEndsOfACut()
     {
-        static double Measure(string text)
-        {
-            return text.Length;
-        }
-
         Assert.Equal(new ShownValue("A…", 1), ValueShortening.Shorten(new ShortenRequest
         {
-            Values = ["A😀BC", "Other"],
+            Values = _valuesWithAnEmoji,
             IsList = true,
             Room = 5,
-            Measure = Measure,
-            MoreWidth = _ => 2
+            Measure = OneWidePerCharacter,
+            MoreWidth = BadgeOfTwo
         }));
-        Assert.Equal("A…Z", ValueShortening.CutMiddle("A😀/folder/😀Z", 4, Measure));
-        Assert.Equal("A…", ValueShortening.CutEnd("Ae\u0301BC", 3, Measure));
-        Assert.Equal("abc/\u0301…file", ValueShortening.CutMiddle("abc/\u0301middle/file", 10, Measure));
+        Assert.Equal("A…Z", ValueShortening.CutMiddle("A😀/folder/😀Z", 4, OneWidePerCharacter));
+        Assert.Equal("A…", ValueShortening.CutEnd("Ae\u0301BC", 3, OneWidePerCharacter));
+        Assert.Equal("abc/\u0301…file", ValueShortening.CutMiddle("abc/\u0301middle/file", 10, OneWidePerCharacter));
     }
 
+    /// <summary>
+    /// A value too long for its row is shortened, a list to its first value and a count of the rest, a path in its middle and a
+    /// name at its end, while its whole text stays as it was.
+    /// </summary>
     [Fact]
     public void AValueTooLongForItsRowIsShortenedAndItsWholeTextIsKept()
     {
-        // every character is 10 wide, and the box of "+N" with its gap is 40
-        static double Measure(string text)
-        {
-            return text.Length * 10;
-        }
-
-        static double More(int count)
-        {
-            return 40;
-        }
-
         var names = new List<string> { "DisposeAsync", "StartAsync" };
 
         // it fits: nothing is cut
@@ -254,8 +274,8 @@ public sealed class RulesHeadAndTokensTests
             Values = names,
             IsList = true,
             Room = 240,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         }));
 
         // a list that does not fit keeps its first value and counts the rest; the whole text stays the whole list
@@ -264,8 +284,8 @@ public sealed class RulesHeadAndTokensTests
             Values = names,
             IsList = true,
             Room = 170,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         });
 
         Assert.Equal(new ShownValue("DisposeAsync", 1), list);
@@ -277,41 +297,35 @@ public sealed class RulesHeadAndTokensTests
             Values = names,
             IsList = true,
             Room = 120,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         });
 
         Assert.Equal(1, cut.More);
         Assert.Contains("…", cut.Text, StringComparison.Ordinal);
-        Assert.True(Measure(cut.Text) <= 120 - 40);
+        Assert.True(TenWidePerCharacter(cut.Text) <= 120 - 40);
 
         // a path keeps its first folder and its last name
-        const string path = @"C:\invoicing\src\Payments\Refunds\Payments";
+        var path = @"C:\invoicing\src\Payments\Refunds\Payments";
 
-        Assert.Equal(@"C:\invoicing\…\Payments", ValueShortening.CutMiddle(path, 240, Measure));
-        Assert.Equal(path, ValueShortening.Whole([path], false));
+        Assert.Equal(@"C:\invoicing\…\Payments", ValueShortening.CutMiddle(path, 240, TenWidePerCharacter));
+        Assert.Equal(path, ValueShortening.Whole(new string[] { path }, false));
 
         // a name with no separator keeps its start and its end
-        var name = ValueShortening.CutMiddle("AVeryLongMethodNameAsync", 100, Measure);
+        var name = ValueShortening.CutMiddle("AVeryLongMethodNameAsync", 100, TenWidePerCharacter);
 
-        Assert.True(Measure(name) <= 100);
+        Assert.True(TenWidePerCharacter(name) <= 100);
         Assert.StartsWith("AVer", name, StringComparison.Ordinal);
         Assert.EndsWith("ync", name, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A list token shows its first value whole when it fits beside the count of the rest, and cuts only a first value too wide
+    /// for its room.
+    /// </summary>
     [Fact]
     public void AListTokenShowsItsFirstValueWholeAndCutsOnlyAFirstValueTooWideForItsRoom()
     {
-        static double Measure(string text)
-        {
-            return text.Length * 10;
-        }
-
-        static double More(int count)
-        {
-            return 40;
-        }
-
         // "internal" and the badge fit, the whole list does not: the first value is whole, never "in…l"
         var access = new List<string> { "internal", "private" };
 
@@ -320,8 +334,8 @@ public sealed class RulesHeadAndTokensTests
             Values = access,
             IsList = true,
             Room = 120,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         }));
 
         // only a first value too wide for the room is cut: a name at its end, a path in the middle with its first folder and last name
@@ -332,9 +346,10 @@ public sealed class RulesHeadAndTokensTests
             Values = names,
             IsList = true,
             Room = 100,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         }));
+
         var paths = new List<string> { @"C:\invoicing\src\Payments\Refunds", @"C:\invoicing\src\Billing" };
 
         Assert.Equal(new ShownValue(@"C:\invoicing\…\Refunds", 1), ValueShortening.Shorten(new ShortenRequest
@@ -342,27 +357,20 @@ public sealed class RulesHeadAndTokensTests
             Values = paths,
             IsList = true,
             Room = 270,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         }));
     }
 
+    /// <summary>
+    /// Shortening never makes a value longer than it was, and never leaves it, with the count of the rest, wider than its room.
+    /// </summary>
     [Fact]
     public void ShorteningNeverLengthensAValueOrLeavesItWiderThanItsRoom()
     {
-        static double Measure(string text)
-        {
-            return text.Length * 10;
-        }
-
-        static double More(int count)
-        {
-            return 40;
-        }
-
         // one character of room: a short name becomes an ellipsis alone, never longer than itself
-        Assert.Equal("…", ValueShortening.CutMiddle("ab", 10, Measure));
-        Assert.True(ValueShortening.CutMiddle("abcdef", 30, Measure).Length <= 6);
+        Assert.Equal("…", ValueShortening.CutMiddle("ab", 10, TenWidePerCharacter));
+        Assert.True(ValueShortening.CutMiddle("abcdef", 30, TenWidePerCharacter).Length <= 6);
 
         // the list's first value and its "+N" are fitted together; when the badge alone leaves no room, an ellipsis stands alone
         var names = new List<string> { "DisposeAsync", "StartAsync" };
@@ -372,22 +380,27 @@ public sealed class RulesHeadAndTokensTests
             Values = names,
             IsList = true,
             Room = 30,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         }));
+
         var fitted = ValueShortening.Shorten(new ShortenRequest
         {
             Values = names,
             IsList = true,
             Room = 100,
-            Measure = Measure,
-            MoreWidth = More
+            Measure = TenWidePerCharacter,
+            MoreWidth = BadgeOfForty
         });
 
         Assert.Equal(1, fitted.More);
-        Assert.True(Measure(fitted.Text) + More(1) <= 100);
+        Assert.True(TenWidePerCharacter(fitted.Text) + BadgeOfForty(1) <= 100);
     }
 
+    /// <summary>
+    /// A refusal that belongs to one clause stays at that clause while the head says only that the page is unsaved, and the head
+    /// always has a line to say.
+    /// </summary>
     [AvaloniaFact]
     public async Task LocalRefusalsStayAtTheirClauseWhileTheHeadSaysUnsaved()
     {
@@ -442,7 +455,7 @@ public sealed class RulesHeadAndTokensTests
             // the range no method can meet: the line names the clause and the reason, and following it goes to the token
             var range = page.RequireFlow[0];
 
-            range.SetValues(["50", "5"]);
+            range.SetValues(_fiftyAndFive);
             Assert.Equal("Unsaved", page.Head.SaveStateWord);
             Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.Head.HeadLine);
             Assert.Equal("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.Reasons.RequireReason);
@@ -456,14 +469,18 @@ public sealed class RulesHeadAndTokensTests
             page.DiscardCommand.Execute(null);
             Assert.True(page.Head.IsSavedState);
             seen.Add(page.Head.HeadLine);
-            Assert.DoesNotContain(seen, line => line.Length == 0);
+            Assert.False(HasEmptyLine(seen));
         }
     }
 
+    /// <summary>
+    /// A range keeps the ends the file holds until a person changes one, and the head says whether what its picker holds can be
+    /// saved.
+    /// </summary>
     [AvaloniaFact]
     public async Task ARangeKeepsItsStoredEndsAndTheHeadSaysWhatItsPickerHolds()
     {
-        const string signed = /*lang=json,strict*/ """
+        var signed = /*lang=json,strict*/ """
             {"rules":[{"id":"R","language":"csharp","for":"method","severity":"warn","title":"Few parameters",
                 "require":{"parameterCount":{"atLeast":-1,"atMost":5}}}]}
             """;
@@ -480,7 +497,7 @@ public sealed class RulesHeadAndTokensTests
             Assert.Equal("-1", range.ComparisonPicker.RangeLowText);
             Assert.True(page.Head.IsSavedState);
             range.ComparisonPicker.Close();
-            Assert.Equal(["-1", "5"], range.Values);
+            Assert.Equal(_minusOneAndFive, range.Values);
             Assert.True(page.Head.IsSavedState);
 
             // an end typed in the picker is unsaved while the picker holds it and Save works; one that is no number cannot be saved and Save is off
@@ -497,7 +514,7 @@ public sealed class RulesHeadAndTokensTests
             Assert.Same(range, page.Head.SaveBlockerTarget);
             range.ComparisonPicker.RangeHighText = "9";
             page.SaveCommand.Execute(null);
-            Assert.Equal(["-1", "9"], range.Values);
+            Assert.Equal(_minusOneAndNine, range.Values);
             Assert.True(page.Head.IsSavedState);
 
             // the setup writing the file switches Save off, and the word says so instead of "Unsaved"
@@ -511,10 +528,10 @@ public sealed class RulesHeadAndTokensTests
 
             // a range made one-sided keeps the end its comparison is about: the upper for "at most", the lower for "at least"
             range.SetComparison(Comparison.AtMost);
-            Assert.Equal(["9"], range.Values);
+            Assert.Equal(_nineAlone, range.Values);
             range.MakeRange();
             range.SetComparison(Comparison.AtLeast);
-            Assert.Equal(["0"], range.Values);
+            Assert.Equal(_zeroAlone, range.Values);
         }
     }
 
@@ -522,5 +539,53 @@ public sealed class RulesHeadAndTokensTests
     {
         control.Measure(new Size(width, double.PositiveInfinity));
         control.Arrange(new Rect(0, 0, width, control.DesiredSize.Height));
+    }
+
+    private static PickerEntryViewModel OnlyCurrent(IEnumerable<PickerEntryViewModel> entries)
+    {
+        var current = new List<PickerEntryViewModel>();
+
+        foreach(var entry in entries)
+        {
+            if(entry.IsCurrent)
+                current.Add(entry);
+        }
+
+        return Assert.Single(current);
+    }
+
+    private static bool HasEmptyLine(List<string> lines)
+    {
+        foreach(var line in lines)
+        {
+            if(line.Length == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    // a measure where every character is 1 wide
+    private static double OneWidePerCharacter(string text)
+    {
+        return text.Length;
+    }
+
+    // the box of "+N" with its gap is 2
+    private static double BadgeOfTwo(int count)
+    {
+        return 2;
+    }
+
+    // a measure where every character is 10 wide
+    private static double TenWidePerCharacter(string text)
+    {
+        return text.Length * 10;
+    }
+
+    // the box of "+N" with its gap is 40
+    private static double BadgeOfForty(int count)
+    {
+        return 40;
     }
 }

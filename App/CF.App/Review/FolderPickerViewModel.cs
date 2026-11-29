@@ -34,9 +34,11 @@ internal sealed partial class FolderPickerViewModel : ObservableObject
     public partial IReadOnlyList<FolderPickerEntryViewModel> Entries { get; set; } = new List<FolderPickerEntryViewModel>();
 
     /// <summary>
-    /// The folder or project file the folder review is of, as a whole path; empty for the whole repository.
+    /// The folder or project file the folder review is of, as a whole path; empty for the whole repository. The
+    /// button's tooltip shows it, so a change is announced.
     /// </summary>
-    public string Target { get; private set; } = string.Empty;
+    [ObservableProperty]
+    public partial string Target { get; private set; } = string.Empty;
 
     /// <summary>Names the folder or project file the review is of and closes the list.</summary>
     public void Use(string path)

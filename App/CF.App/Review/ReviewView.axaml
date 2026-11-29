@@ -300,7 +300,7 @@
                   HorizontalContentAlignment="Stretch" Padding="12,0,10,0" Command="{Binding TogglePickerCommand}"
                   AutomationProperties.Name="{Binding Picker.Label, StringFormat='{}Folder to review: {0}'}">
             <ToolTip.Tip>
-              <TextBlock Text="{Binding FolderPath, StringFormat='{}{0} Choose a folder or a project file'}"/>
+              <TextBlock Text="{Binding Picker.Target, StringFormat='{}{0} Choose a folder or a project file'}"/>
             </ToolTip.Tip>
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <parts:Icon Data="{StaticResource i-folder}" Width="16" Height="16" Stroke="{DynamicResource ink-3}"/>

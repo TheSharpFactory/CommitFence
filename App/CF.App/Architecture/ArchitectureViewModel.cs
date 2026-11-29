@@ -273,17 +273,17 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
             return;
         }
 
-        Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.Direction, Module = from, Value = to, Allow = allow });
+        Apply(new SetDirectionEdit(from, to, allow));
     }
 
     public bool SavePart(string kind, string pattern)
     {
-        return Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.AddPart, Module = SelectedName, Value = kind + ":" + pattern }) != null;
+        return Apply(new AddPartEdit(SelectedName, kind + ":" + pattern)) != null;
     }
 
     public void RemovePart(StructurePart part)
     {
-        Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.RemovePart, Module = SelectedName, Value = part.ToString() });
+        Apply(new RemovePartEdit(SelectedName, part.ToString()));
     }
 
     public void StartRename()
@@ -302,7 +302,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
         if(string.CompareOrdinal(name, SelectedName) != 0)
         {
-            var edit = new ArchitectureEdit { Kind = ArchitectureEditKind.Rename, Module = SelectedName, Value = name };
+            var edit = new RenameModuleEdit(SelectedName, name);
 
             if(Apply(edit, name, true) == null)
                 return;
@@ -346,7 +346,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
         var name = $"module-{number}";
 
-        _created = Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.AddModule, Module = name }, name);
+        _created = Apply(new AddModuleEdit(name), name);
         if(_created != null)
         {
             EditingName = true;
@@ -387,7 +387,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
         var name = SelectedName;
         var neighbour = NeighbourOf(name);
-        var removed = Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.RemoveModule, Module = name }, neighbour);
+        var removed = Apply(new RemoveModuleEdit(name), neighbour);
 
         if(removed == null)
             return;
@@ -421,7 +421,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         }
     }
 
-    private StructureChange Apply(ArchitectureEdit edit, string select = null, bool whileRenaming = false)
+    private StructureChange Apply(IArchitectureEdit edit, string select = null, bool whileRenaming = false)
     {
         if(!IsWritable || (EditingName && !whileRenaming))
             return null;

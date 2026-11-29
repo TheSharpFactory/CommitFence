@@ -17,7 +17,7 @@ namespace CF.Tests.Meaning;
 /// </summary>
 public sealed class MeaningLayerTests
 {
-    private const string _secret = """
+    private static string Secret { get; } = """
         using System;
 
         namespace Shop.Infrastructure;
@@ -32,7 +32,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _factory = """
+    private static string Factory { get; } = """
         using System;
         using Shop.Infrastructure;
 
@@ -48,7 +48,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _serviceBefore = """
+    private static string ServiceBefore { get; } = """
         using System;
         using Shop.Factory;
         using Shop.Infrastructure;
@@ -70,7 +70,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _serviceAfter = """
+    private static string ServiceAfter { get; } = """
         using System;
         using Shop.Factory;
         using Shop.Infrastructure;
@@ -99,7 +99,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _forms = """
+    private static string Forms { get; } = """
         using System;
         using Shop.Domain;
         using Shop.Factory;
@@ -137,7 +137,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private static readonly IReadOnlyDictionary<string, string[]> _namespaceModules = new Dictionary<string, string[]>
+    private static readonly IReadOnlyDictionary<string, string[]> _namespaceModules = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["infrastructure"] = new[] { "namespace:Shop.Infrastructure" },
         ["factory"] = new[] { "namespace:Shop.Factory" },
@@ -162,6 +162,7 @@ public sealed class MeaningLayerTests
     private static List<int?> MarkedLines(string text, string marker)
     {
         var lines = text.Split('\n');
+
         return Enumerable.Range(0, lines.Length).Where(index => lines[index].EndsWith(marker, StringComparison.Ordinal)).Select(index => (int?)(index + 1)).ToList();
     }
 
@@ -169,9 +170,10 @@ public sealed class MeaningLayerTests
     public void OnlyNewMemberDependenciesSurviveBaselineComparison()
     {
         var folder = Path.Combine(TestPaths.Temp, "cf-meaning-baseline");
-        var before = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string> { ["Infrastructure/Secret.cs"] = _secret, ["Factory/Source.cs"] = _factory, ["Reports/Service.cs"] = _serviceBefore });
-        var after = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string> { ["Infrastructure/Secret.cs"] = _secret, ["Factory/Source.cs"] = _factory, ["Reports/Service.cs"] = _serviceAfter });
+        var before = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["Infrastructure/Secret.cs"] = Secret, ["Factory/Source.cs"] = Factory, ["Reports/Service.cs"] = ServiceBefore });
+        var after = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["Infrastructure/Secret.cs"] = Secret, ["Factory/Source.cs"] = Factory, ["Reports/Service.cs"] = ServiceAfter });
         var harness = new MeaningHarness();
+
         harness.Before.Before = MeaningCompiler.Answers(before);
         var settings = MeaningSettings.Layers(_namespaceModules, "factory -> infrastructure", "reports -> factory");
 
@@ -179,14 +181,14 @@ public sealed class MeaningLayerTests
 
         // the second field, the second event and the new method; the old uses, the property and the edited initializer are not new
         Assert.All(result.Findings, finding => Assert.Equal("Reports/Service.cs", finding.File));
-        Assert.Equal(MarkedLines(_serviceAfter, "// new"), LinesOf(result.Findings));
+        Assert.Equal(MarkedLines(ServiceAfter, "// new"), LinesOf(result.Findings));
         Assert.Equal(ExitCode.Blocked, result.ExitCode);
     }
 
     [Fact]
     public void LayerRuleFindsDependenciesWithoutATypeName()
     {
-        var sources = new Dictionary<string, string>
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Infrastructure/Rich.cs"] = """
                 namespace Shop.Infrastructure;
@@ -237,10 +239,10 @@ public sealed class MeaningLayerTests
                     }
                 }
                 """,
-            ["Reports/Forms.cs"] = _forms
+            ["Reports/Forms.cs"] = Forms
         };
         var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-forms"), sources);
-        var modules = new Dictionary<string, string[]>(_namespaceModules) { ["domain"] = new[] { "namespace:Shop.Domain" } };
+        var modules = new Dictionary<string, string[]>(_namespaceModules, comparer: StringComparer.Ordinal) { ["domain"] = new[] { "namespace:Shop.Domain" } };
         var settings = MeaningSettings.Layers(modules, "infrastructure -> domain", "factory -> infrastructure", "factory -> domain", "reports -> domain", "reports -> factory");
 
         var result = new MeaningHarness().Layers(settings, MeaningCompiler.Answers(analysis), true);
@@ -248,7 +250,7 @@ public sealed class MeaningLayerTests
         // one finding for each member that depends on the forbidden layer without ever writing its name, and none for the allowed one
         Assert.All(result.Findings, finding => Assert.Equal("ARCH001", finding.RuleId));
         Assert.All(result.Findings, finding => Assert.Equal("Reports/Forms.cs", finding.File));
-        Assert.Equal(MarkedLines(_forms, "// L"), LinesOf(result.Findings));
+        Assert.Equal(MarkedLines(Forms, "// L"), LinesOf(result.Findings));
         Assert.Empty(result.Skipped);
     }
 
@@ -278,10 +280,10 @@ public sealed class MeaningLayerTests
     public void LayerReviewOnlyJudgesDependenciesItCanPlace()
     {
         var byFolder = MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "folder:src/Shop.Shared/Forbidden/**" }, ["allowed"] = new[] { "folder:src/Shop.Shared/Allowed/**" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "folder:src/Shop.Shared/Forbidden/**" }, ["allowed"] = new[] { "folder:src/Shop.Shared/Allowed/**" } },
             "consumer -> allowed");
         var byNamespace = MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "namespace:Shop.Shared.Forbidden" }, ["allowed"] = new[] { "namespace:Shop.Shared.Allowed" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "namespace:Shop.Shared.Forbidden" }, ["allowed"] = new[] { "namespace:Shop.Shared.Allowed" } },
             "consumer -> allowed");
 
         // the file of the type is unknown (its project was not compiled): the folder cannot say where the type is
@@ -290,6 +292,7 @@ public sealed class MeaningLayerTests
         Assert.Equal(ExitCode.Incomplete, unplaced.ExitCode);
         Assert.Empty(unplaced.Findings);
         var reason = Assert.Single(unplaced.Skipped);
+
         Assert.Contains("ARCH001", reason, StringComparison.Ordinal);
         Assert.Contains("src/Shop.Consumer/Consumer.cs", reason, StringComparison.Ordinal);
         Assert.Contains("Shop.Consumer.Consumer.Go", reason, StringComparison.Ordinal);
@@ -315,7 +318,7 @@ public sealed class MeaningLayerTests
     public void FirstPushTreatsEveryViolationAsNew()
     {
         var settings = MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "namespace:Shop.Shared.Forbidden" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "namespace:Shop.Shared.Forbidden" } },
             "forbidden -> consumer");
         var harness = new MeaningHarness();
 
@@ -330,6 +333,7 @@ public sealed class MeaningLayerTests
 
         // the same use in a push whose tree before has it already is old, and that tree is built
         var later = new MeaningHarness();
+
         later.Before.Before = Answers(Use("src/Shop.Shared/Forbidden/Secret.cs"));
         var second = later.Layers(settings, Answers(Use("src/Shop.Shared/Forbidden/Secret.cs")));
 

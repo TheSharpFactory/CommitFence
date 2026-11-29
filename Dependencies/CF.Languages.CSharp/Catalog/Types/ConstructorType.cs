@@ -10,8 +10,8 @@ namespace CF.Languages.CSharp.Catalog.Types;
 /// </summary>
 internal static class ConstructorType
 {
-    internal const string Constructor = "constructor";
-    internal const string IsStatic = "isStatic";
+    public static string Constructor { get; } = "constructor";
+    public static string IsStatic { get; } = "isStatic";
 
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType Create()

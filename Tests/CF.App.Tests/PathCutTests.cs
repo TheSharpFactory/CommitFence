@@ -5,7 +5,7 @@ namespace CF.App.Tests;
 
 public sealed class PathCutTests
 {
-    private const string _path = "src/Billing/Invoices/Ledger.cs";
+    private static string Path { get; } = "src/Billing/Invoices/Ledger.cs";
 
     // Eight units a character: the width in units is the count of characters times eight.
     private static double Measure(string text, bool bold)
@@ -23,7 +23,7 @@ public sealed class PathCutTests
     [InlineData(7 * 8, "", "Ledger…")]
     public void ThePathIsCutAtFolderBoundariesFromTheLeftAndTheNameStaysWholeUntilNothingElseFits(double width, string folders, string name)
     {
-        var parts = PathCut.Fit(_path, width, Measure);
+        var parts = PathCut.Fit(Path, width, Measure);
 
         Assert.Equal(folders, parts.Folders);
         Assert.Equal(name, parts.Name);

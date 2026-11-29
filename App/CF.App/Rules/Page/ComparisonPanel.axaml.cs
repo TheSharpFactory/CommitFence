@@ -63,6 +63,7 @@ internal sealed partial class ComparisonPanel : UserControl
     private void FocusRow(ValueRowViewModel row)
     {
         var box = this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(candidate => candidate.DataContext == row);
+
         box?.Focus();
         box?.SelectAll();
     }
@@ -84,14 +85,19 @@ internal sealed partial class ComparisonPanel : UserControl
         }
 
         if(Model?.ShowsList == true && Model.Rows.Count > 0)
+        {
             FocusRow(Model.Rows[0]);
+        }
         else
+        {
             Surface.Focus();
+        }
     }
 
     private void GiveKeyboardBack()
     {
         var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
+
         target?.Focus(NavigationMethod.Directional);
     }
 
@@ -144,14 +150,23 @@ internal sealed partial class ComparisonPanel : UserControl
     private void StepOrMove(int step)
     {
         var row = FocusedRow();
+
         if(row != null)
+        {
             Model?.MoveRow(row, step);
+        }
         else if(Model?.ShowsRange == true && (LowBox.IsKeyboardFocusWithin || HighBox.IsKeyboardFocusWithin))
+        {
             Model.StepRange(HighBox.IsKeyboardFocusWithin, -step);
+        }
         else if(Model?.ShowsField == true && Field.IsKeyboardFocusWithin)
+        {
             Model.Step(-step);
+        }
         else
+        {
             MoveHighlightInView(step);
+        }
     }
 
     private void MoveHighlightInView(int step)
@@ -166,16 +181,27 @@ internal sealed partial class ComparisonPanel : UserControl
             return;
 
         var row = FocusedRow();
+
         if(row != null)
+        {
             Model.EnterInRow(row);
+        }
         else if(Model.ShowsRange && LowBox.IsKeyboardFocusWithin)
+        {
             HighBox.Focus();
+        }
         else if(Model.ShowsRange && HighBox.IsKeyboardFocusWithin)
+        {
             Model.CommitRange();
+        }
         else if(Model.ShowsField && Field.IsKeyboardFocusWithin)
+        {
             Model.CommitField();
+        }
         else
+        {
             Model.ChooseHighlighted();
+        }
 
         if(!Model.IsOpen)
             GiveKeyboardBack();

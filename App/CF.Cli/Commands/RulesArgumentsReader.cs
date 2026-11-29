@@ -12,8 +12,8 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class RulesArgumentsReader
 {
-    private const string _optionStart = "--";
-    private const string _standardInput = "-";
+    private static string OptionStart { get; } = "--";
+    private static string StandardInput { get; } = "-";
 
     private readonly string[] _args;
     private readonly List<string> _positionals = new List<string>();
@@ -32,6 +32,7 @@ internal sealed class RulesArgumentsReader
         for(_position = 1; _position < _args.Length; _position++)
         {
             var error = ReadCurrent();
+
             if(error != null)
                 return Fail(error);
         }
@@ -42,7 +43,8 @@ internal sealed class RulesArgumentsReader
     private string ReadCurrent()
     {
         var argument = _args[_position];
-        if(!argument.StartsWith(_optionStart, StringComparison.Ordinal))
+
+        if(!argument.StartsWith(OptionStart, StringComparison.Ordinal))
         {
             _positionals.Add(argument);
             return null;
@@ -73,6 +75,7 @@ internal sealed class RulesArgumentsReader
     private string ReadWithValue(string option)
     {
         var known = new[] { "--settings", "--language", "--for", "--severity", "--title", "--where", "--require", "--paths", "--message", "--why", "--before" };
+
         if(!known.Contains(option))
             return $"'{option}' is not understood here.";
 
@@ -125,6 +128,7 @@ internal sealed class RulesArgumentsReader
             return "--paths is given twice.";
 
         var paths = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
         if(paths.Count == 0)
             return "--paths needs at least one pattern. To clear the paths of a rule use --no-paths.";
 
@@ -135,7 +139,8 @@ internal sealed class RulesArgumentsReader
     private string StoreSeverity(string value)
     {
         var severity = ReadSeverity(value);
-        if(severity == null)
+
+        if(!severity.HasValue)
             return $"'{value}' is not a severity. Use block or warn.";
 
         _fields.Severity = severity;
@@ -145,13 +150,16 @@ internal sealed class RulesArgumentsReader
     private string StoreCondition(string option, string value)
     {
         var index = value.AsSpan().IndexOfAny("=~<>!");
+
         var (comparison, width) = index > 0 ? ReadComparison(value.AsSpan(index)) : (Comparison.Is, 0);
+
         if(width == 0)
             return $"{option} takes a condition written property=value, such as braces=false, or use <=, >=, != or ~.";
 
         var property = value[..index];
         var operand = value[(index + width)..];
         var values = comparison is Comparison.Is or Comparison.IsNot ? operand.Split(',') : new[] { operand };
+
         if(string.IsNullOrWhiteSpace(property) || values.Any(string.IsNullOrWhiteSpace))
             return $"{option} '{value}' has an empty property or an empty value. Write property=value, or property=a,b.";
 
@@ -159,10 +167,15 @@ internal sealed class RulesArgumentsReader
             comparison = Comparison.IsOneOf;
 
         var draft = new ConditionDraft(property, values, comparison);
+
         if(option == "--where")
+        {
             (_fields.Where ??= new List<ConditionDraft>()).Add(draft);
+        }
         else
+        {
             (_fields.Require ??= new List<ConditionDraft>()).Add(draft);
+        }
 
         return null;
     }
@@ -195,10 +208,12 @@ internal sealed class RulesArgumentsReader
 
         var subcommand = _positionals[0];
         var error = CheckSubcommand(subcommand) ?? CheckBefore(subcommand);
+
         if(error != null)
             return Fail(error);
 
         var ruleId = _positionals.Count > 1 ? _positionals[1] : string.Empty;
+
         return new RulesArguments(subcommand, ruleId, _settingsPath, ReadSeverityArgument(subcommand), ReadFileArgument(subcommand), _fields, _before, subcommand == "copy" ? _positionals[2] : null, null);
     }
 
@@ -231,6 +246,7 @@ internal sealed class RulesArgumentsReader
     private string Expect(string subcommand, int minimum, int maximum, bool takesFields, string message)
     {
         var count = _positionals.Count - 1;
+
         if(count < minimum || count > maximum)
             return message;
 
@@ -248,19 +264,21 @@ internal sealed class RulesArgumentsReader
     private string CheckSeverity()
     {
         var error = Expect("severity", 2, 2, false, "rules severity takes a rule id and block or warn.");
+
         if(error != null)
             return error;
 
-        return ReadSeverity(_positionals[2]) == null ? $"'{_positionals[2]}' is not a severity. Use block or warn." : null;
+        return !ReadSeverity(_positionals[2]).HasValue ? $"'{_positionals[2]}' is not a severity. Use block or warn." : null;
     }
 
     private string CheckSet()
     {
         var error = Expect("set", 1, 1, true, "rules set takes one rule id and the options to change.");
+
         if(error != null)
             return error;
 
-        if(_fields.Severity != null)
+        if(_fields.Severity.HasValue)
             return "rules set does not change the severity. Use rules severity ID block or warn.";
 
         if(_fields.Language != null)
@@ -286,6 +304,7 @@ internal sealed class RulesArgumentsReader
     private string CheckAdd()
     {
         var error = Expect("add", 1, 1, true, "rules add takes one new rule id and the options of the rule.");
+
         if(error != null)
             return error;
 
@@ -305,7 +324,7 @@ internal sealed class RulesArgumentsReader
 
     private string ReadFileArgument(string subcommand)
     {
-        if(subcommand != "try" || _positionals.Count < 3 || _positionals[2] == _standardInput)
+        if(subcommand != "try" || _positionals.Count < 3 || _positionals[2] == StandardInput)
             return null;
 
         return _positionals[2];

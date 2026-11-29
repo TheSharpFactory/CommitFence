@@ -9,7 +9,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal static partial class Motion
 {
-    private const uint _getClientAreaAnimation = 0x1042;
+    private static uint GetClientAreaAnimation { get; } = 0x1042;
 
     /// <summary>
     /// Where the answer comes from. The tests give their own.
@@ -35,7 +35,8 @@ internal static partial class Motion
             return ReducedOnThisMachine;
 
         var enabled = 1;
-        return SystemParametersInfo(_getClientAreaAnimation, 0, ref enabled, 0) && enabled == 0;
+
+        return SystemParametersInfo(GetClientAreaAnimation, 0, ref enabled, 0) && enabled == 0;
     }
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]

@@ -14,8 +14,8 @@ namespace CF.App.Rules.Page.Code;
 /// </summary>
 internal sealed class CaretRenderer : IBackgroundRenderer
 {
-    private const double _width = 2;
-    private const double _height = 16;
+    private static double Width { get; } = 2;
+    private static double Height { get; } = 16;
     private static readonly TimeSpan _blink = TimeSpan.FromMilliseconds(530);
 
     private readonly TextArea _area;
@@ -45,7 +45,8 @@ internal sealed class CaretRenderer : IBackgroundRenderer
             return;
 
         var rectangle = _area.Caret.CalculateCaretRectangle();
-        drawingContext.DrawRectangle(ThemeBrushes.Find(textView, "ink"), null, new Rect(rectangle.X, rectangle.Y + ((rectangle.Height - _height) / 2), _width, _height));
+
+        drawingContext.DrawRectangle(ThemeBrushes.Find(textView, "ink"), null, new Rect(rectangle.X, rectangle.Y + ((rectangle.Height - Height) / 2), Width, Height));
     }
 
     private void Flip()

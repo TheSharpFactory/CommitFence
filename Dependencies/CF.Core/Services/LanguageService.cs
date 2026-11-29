@@ -24,6 +24,7 @@ public sealed class LanguageService : ILanguageService
     public IReadOnlyList<LanguageReport> Show(string folder)
     {
         var paths = PathsOfLastCommit(folder);
+
         return _languages.Select(language => new LanguageReport(language.Name, language.FileEndings, paths?.Count(language.OwnsFile), language.FullReviewNote)).ToList();
     }
 
@@ -32,10 +33,12 @@ public sealed class LanguageService : ILanguageService
     {
         var language = _languages.FirstOrDefault(candidate => candidate.Id == languageId);
         var paths = language == null ? null : PathsOfLastCommit(folder);
+
         if(paths == null)
             return null;
 
         var patterns = new List<string> { pattern };
+
         return new PathMatches(paths.Where(path => language.OwnsFile(path) && PathFilter.Matches(patterns, path)).ToList());
     }
 
@@ -49,6 +52,7 @@ public sealed class LanguageService : ILanguageService
             var repository = _git.FindRepository(folder);
             var commit = repository == null ? null : _git.ResolveCommit(repository, "HEAD");
             var tree = commit == null ? null : _git.ResolveTree(repository, commit);
+
             return tree == null ? null : _git.ListFiles(repository, tree, string.Empty);
         }
         catch(GitException)

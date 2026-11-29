@@ -27,9 +27,13 @@ internal sealed class BusyButton : Button
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         if(IsBusy)
+        {
             e.Handled = true;
+        }
         else
+        {
             base.OnPointerPressed(e);
+        }
     }
 
     protected override void OnClick()

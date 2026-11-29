@@ -14,7 +14,7 @@ namespace CF.Tests.Meaning;
 public sealed class UsageCallMeaningTests
 {
     private const string _file = "Examples.cs";
-    private const string _source = """
+    private static string Source { get; } = """
         using System;
         using System.Collections.Frozen;
         using System.Collections.Generic;
@@ -40,20 +40,24 @@ public sealed class UsageCallMeaningTests
     [Fact]
     public void CallsAreToldFromReferencesAndKeepTheirTypeArgumentsAndPassedParameters()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _source);
+        var artifacts = BuildChecksFixture.Read(_file, Source);
 
         var creation = CallAt(artifacts, 12, "Dictionary");
+
         Assert.Equal("System.String, System.Int32", BuildChecksFixture.Text(creation, "typeArguments"));
         Assert.Equal(string.Empty, BuildChecksFixture.Text(creation, "passedParameterTypes"));
 
         var guarded = CallAt(artifacts, 13, "Dictionary");
+
         Assert.Equal("System.Collections.Generic.IEqualityComparer<System.String>", BuildChecksFixture.Text(guarded, "passedParameterTypes"));
 
         var frozen = CallAt(artifacts, 15, "ToFrozenDictionary");
+
         Assert.Equal("System.String, System.String, System.Int32", BuildChecksFixture.Text(frozen, "typeArguments"));
         Assert.DoesNotContain("IEqualityComparer", BuildChecksFixture.Text(frozen, "passedParameterTypes"), StringComparison.Ordinal);
 
         var ordered = CallAt(artifacts, 16, "ToFrozenDictionary");
+
         Assert.Contains("System.Collections.Generic.IEqualityComparer<System.String>", BuildChecksFixture.Text(ordered, "passedParameterTypes"), StringComparison.Ordinal);
 
         // an argument that is the constant null, and a parameter left to its default, are not passed
@@ -64,11 +68,12 @@ public sealed class UsageCallMeaningTests
     [Fact]
     public void ThePlaceOfATypeNameIsAReferenceAndNotACall()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _source);
+        var artifacts = BuildChecksFixture.Read(_file, Source);
 
         var names = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => usage.Span.StartLine == 12 && BuildChecksFixture.Text(usage, "writtenName") == "Dictionary").ToList();
 
         var reference = Assert.Single(names);
+
         Assert.False(BuildChecksFixture.Flag(reference, "isCall"));
         Assert.Equal(string.Empty, BuildChecksFixture.Text(reference, "typeArguments"));
         Assert.Equal(string.Empty, BuildChecksFixture.Text(reference, "passedParameterTypes"));
@@ -78,13 +83,14 @@ public sealed class UsageCallMeaningTests
     [Fact]
     public void TwoCallsToTheSameConstructorInOneMemberKeepTheirOwnDetails()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _source);
+        var artifacts = BuildChecksFixture.Read(_file, Source);
 
         var calls = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "target") == "System.Collections.Generic.Dictionary<TKey, TValue>").ToList();
 
         // four creations of a dictionary, each with what it was passed
         Assert.Equal(4, calls.Count);
         var expectedLines = new[] { 12, 13, 14, 17 };
+
         Assert.Equal(expectedLines, calls.Select(call => call.Span.StartLine).ToArray());
         Assert.Equal(string.Empty, BuildChecksFixture.Text(calls[0], "passedParameterTypes"));
         Assert.NotEqual(string.Empty, BuildChecksFixture.Text(calls[1], "passedParameterTypes"));
@@ -93,7 +99,7 @@ public sealed class UsageCallMeaningTests
     [Fact]
     public void ARuleCanFindStringKeyedCollectionsMadeWithoutAComparer()
     {
-        var sources = new Dictionary<string, string> { [_file] = _source };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Source };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-comparer"), sources, new CompileSettings());
         const string rule = /*lang=json,strict*/ """
             {
@@ -115,6 +121,7 @@ public sealed class UsageCallMeaningTests
 
         // new Dictionary<string, int>() on line 12, ToFrozenDictionary with no comparer on line 15, and the null comparer on line 17
         var expectedLines = new[] { 12, 15, 17 };
+
         Assert.Equal(expectedLines, findings.Select(finding => finding.Line ?? 0).Distinct().Order().ToArray());
     }
 
@@ -123,12 +130,14 @@ public sealed class UsageCallMeaningTests
     {
         foreach(var condition in new[] { "isCall=true", "typeArguments~System.String*", "passedParameterTypes~*Comparer*" })
         {
-            using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+            using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+            {
 
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", "usage", "--title", "Rule", "--require", condition);
+                var added = fixture.Commands.Run("rules", "add", "R", "--for", "usage", "--title", "Rule", "--require", condition);
 
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+                Assert.Equal(ExitCode.Passed, added.ExitCode);
+                Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            }
         }
     }
 

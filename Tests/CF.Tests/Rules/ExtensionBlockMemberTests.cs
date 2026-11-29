@@ -10,7 +10,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class ExtensionBlockMemberTests
 {
-    private const string _source = """
+    private static string Source { get; } = """
         namespace Sample;
 
         public static class StringExtensions
@@ -58,6 +58,7 @@ public sealed class ExtensionBlockMemberTests
         var method = Single("method");
 
         var header = false;
+
         foreach(var span in method.Reach.DependsOn)
         {
             if(span.StartLine <= 3 && span.EndLine >= 3)
@@ -70,7 +71,7 @@ public sealed class ExtensionBlockMemberTests
     [Fact]
     public void AnExtensionBlockIsNotAPrimaryConstructor()
     {
-        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));
+        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", Source));
 
         foreach(var artifact in artifacts)
         {
@@ -81,8 +82,9 @@ public sealed class ExtensionBlockMemberTests
 
     private static Artifact Single(string type)
     {
-        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));
+        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", Source));
         Artifact found = null;
+
         foreach(var artifact in artifacts)
         {
             if(string.CompareOrdinal(artifact.Type, type) != 0)
@@ -99,6 +101,7 @@ public sealed class ExtensionBlockMemberTests
     private static string Text(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Text;
     }

@@ -29,14 +29,16 @@ public sealed class RuleConditionsTests
     [InlineData("--where", "parameterCount<=5", "parameterCount<=6", "move one to require.")]
     public void RefusesTwoConditionsOnOnePropertyThatARangeDoesNotHold(string clause, string first, string second, string ending)
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
-        var before = fixture.SettingsBytes();
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
+            var before = fixture.SettingsBytes();
 
-        var result = fixture.Commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count", clause, first, clause, second);
+            var result = fixture.Commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count", clause, first, clause, second);
 
-        Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
-        Assert.Contains("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or " + ending, result.Error, StringComparison.Ordinal);
-        Assert.Equal(before, fixture.SettingsBytes());
+            Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
+            Assert.Contains("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or " + ending, result.Error, StringComparison.Ordinal);
+            Assert.Equal(before, fixture.SettingsBytes());
+        }
     }
 
     [Theory]
@@ -92,14 +94,17 @@ public sealed class RuleConditionsTests
         var text = """
             {"rules":[{"id":"R","language":"csharp","for":"method","severity":"block","title":"Rule","require":{
             """ + "\n" + prefix + entry + "\n}}]}";
+
         if(invalidKey == null)
         {
             var rule = Assert.Single(RulesFixture.Parse(text).Rules);
+
             Assert.Equal(expected.Split('|'), rule.Require.Select(RuleSentence.Condition));
         }
         else
         {
             var error = Assert.Throws<SettingsException>(() => RulesFixture.Parse(text));
+
             Assert.Contains(expected, error.Message, StringComparison.Ordinal);
             Assert.Equal(2, error.Line);
             Assert.Equal(prefix.Length + entry.LastIndexOf(invalidKey, StringComparison.Ordinal) + 1, error.Column);
@@ -109,20 +114,25 @@ public sealed class RuleConditionsTests
     [Fact]
     public void WritesBothBoundsAsOnePropertyAndReadsThemAfterAnEdit()
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
-        var commands = fixture.Commands;
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
+            var commands = fixture.Commands;
 
-        var added = commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count",
-            "--where", "name~*Controller", "--require", "parameterCount>=1", "--require", "parameterCount<=5");
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Contains("\"parameterCount\": { \"atLeast\": 1, \"atMost\": 5 }", fixture.SettingsText(), StringComparison.Ordinal);
+            var added = commands.Run("rules", "add", "LIMIT", "--for", "method", "--title", "Parameter count",
+                "--where", "name~*Controller", "--require", "parameterCount>=1", "--require", "parameterCount<=5");
 
-        var changed = commands.Run("rules", "set", "LIMIT", "--where", "name!=Test,Demo");
-        Assert.Equal(ExitCode.Passed, changed.ExitCode);
-        var rule = Assert.Single(fixture.Settings().Rules);
-        Assert.Equal("name is none of Test, Demo", RuleSentence.Condition(Assert.Single(rule.Where)));
-        Assert.Equal(_parameterBounds, rule.Require.Select(RuleSentence.Condition));
-        Assert.Contains("parameter count is at least 1 and parameter count is at most 5", commands.Run("rules", "list").Output, StringComparison.Ordinal);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Contains("\"parameterCount\": { \"atLeast\": 1, \"atMost\": 5 }", fixture.SettingsText(), StringComparison.Ordinal);
+
+            var changed = commands.Run("rules", "set", "LIMIT", "--where", "name!=Test,Demo");
+
+            Assert.Equal(ExitCode.Passed, changed.ExitCode);
+            var rule = Assert.Single(fixture.Settings().Rules);
+
+            Assert.Equal("name is none of Test, Demo", RuleSentence.Condition(Assert.Single(rule.Where)));
+            Assert.Equal(_parameterBounds, rule.Require.Select(RuleSentence.Condition));
+            Assert.Contains("parameter count is at least 1 and parameter count is at most 5", commands.Run("rules", "list").Output, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -141,6 +151,7 @@ public sealed class RuleConditionsTests
     {
         var file = new CodeFile("src/" + name, "csharp", source);
         var artifacts = new CSharpCodeReader().Read(file);
+
         var artifact = Assert.Single(artifacts, candidate => candidate.Type == type);
 
         Assert.Equal(expected, artifact.FindProperty(property)?.Value.ToString());
@@ -148,10 +159,11 @@ public sealed class RuleConditionsTests
         {
             var rule = Assert.Single(RulesFixture.Parse(/*lang=json,strict*/ """{"rules":[{"id":"F","language":"csharp","for":"file","severity":"warn","title":"File rule","forbid":true}]}""").Rules);
             var finding = Assert.Single(RuleEvaluator.Evaluate(rule, artifacts));
+
             Assert.Equal(1, finding.Line);
-            Assert.Single(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [LineRange.ForLines(3, 3)])));
-            Assert.Single(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [LineRange.ForRemovalAfter(0)])));
-            Assert.Empty(ReachFilter.Keep([finding], new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, [])));
+            Assert.Single(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, new LineRange[] { LineRange.ForLines(3, 3) })));
+            Assert.Single(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, new LineRange[] { LineRange.ForRemovalAfter(0) })));
+            Assert.Empty(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, Array.Empty<LineRange>())));
         }
     }
 
@@ -165,14 +177,16 @@ public sealed class RuleConditionsTests
     [InlineData("", "method", "lines=40", null)]
     public void WritingNewFeaturesRaisesTheVersionFloorOnlyWhenNeeded(string header, string type, string condition, string requires)
     {
-        using var fixture = new RulesFixture("{" + header + """ "rules": [] }""");
+        using(var fixture = new RulesFixture("{" + header + """ "rules": [] }"""))
+        {
 
-        var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
+            var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
 
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Equal(requires, fixture.Settings().Requires);
-        Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "remove", "R").ExitCode);
-        Assert.Equal(requires, fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Equal(requires, fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "remove", "R").ExitCode);
+            Assert.Equal(requires, fixture.Settings().Requires);
+        }
     }
 
     [Theory]
@@ -182,20 +196,23 @@ public sealed class RuleConditionsTests
     {
         const string source = "class Order {}";
         const string refusal = "This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try NAME <file>.";
-        using var fixture = new RulesFixture($$"""{"rules":[{"id":"NAME","language":"csharp","for":"{{artifact}}","severity":"block","title":"File name",{{conditions}}}]}""");
-        var data = fixture.Commands.DataFolder;
-        var files = new SystemFileSystem();
-        var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(fixture.Folder), files, data) };
-        var service = new RuleService(files, new FileSettingsLock(data), languages);
 
-        var fromPaste = service.TryRule(fixture.SettingsPath, "NAME", source, null);
-        var fromFile = service.TryRule(fixture.SettingsPath, "NAME", source, "src/Order.cs");
+        using(var fixture = new RulesFixture($$"""{"rules":[{"id":"NAME","language":"csharp","for":"{{artifact}}","severity":"block","title":"File name",{{conditions}}}]}"""))
+        {
+            var data = fixture.Commands.DataFolder;
+            var files = new SystemFileSystem();
+            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(fixture.Folder), files, data) };
+            var service = new RuleService(files, new FileSettingsLock(data), languages);
 
-        Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
-        Assert.Empty(fromPaste.Verdicts);
-        Assert.Equal(refusal, fromPaste.Reason);
-        Assert.Equal(TryStatus.Tried, fromFile.Status);
-        Assert.Equal(TryOutcome.FollowsIt, Assert.Single(fromFile.Verdicts).Outcome);
+            var fromPaste = service.TryRule(fixture.SettingsPath, "NAME", source, null);
+            var fromFile = service.TryRule(fixture.SettingsPath, "NAME", source, "src/Order.cs");
+
+            Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
+            Assert.Empty(fromPaste.Verdicts);
+            Assert.Equal(refusal, fromPaste.Reason);
+            Assert.Equal(TryStatus.Tried, fromFile.Status);
+            Assert.Equal(TryOutcome.FollowsIt, Assert.Single(fromFile.Verdicts).Outcome);
+        }
     }
 
     private static PropertyValue Value(Comparison comparison, string text)

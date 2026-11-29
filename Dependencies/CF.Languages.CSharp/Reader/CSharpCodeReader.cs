@@ -20,6 +20,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     public IReadOnlyList<Artifact> Read(CodeFile file)
     {
         var nonCode = TryReadNonCode(file);
+
         if(nonCode != null)
             return nonCode;
 
@@ -29,14 +30,17 @@ internal sealed class CSharpCodeReader : ICodeReader
     public IReadOnlyList<Artifact> ReadPiece(CodeFile file)
     {
         var nonCode = TryReadNonCode(file);
+
         if(nonCode != null)
             return nonCode;
 
         var whole = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
+
         if(!HasSyntaxErrors(whole))
             return WalkArtifacts(file, whole);
 
         var part = CSharpSyntaxTree.ParseText(file.Content, _scriptOptions, file.Path);
+
         if(HasSyntaxErrors(part))
             RejectSyntaxErrors(whole);
 
@@ -46,6 +50,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     public IReadOnlyList<Artifact> Read(CodeFile file, IReadOnlyList<string> definedSymbols)
     {
         var nonCode = TryReadNonCode(file);
+
         if(nonCode != null)
             return nonCode;
 
@@ -77,6 +82,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     private static IReadOnlyList<Artifact> ReadWith(CodeFile file, CSharpParseOptions options)
     {
         var tree = CSharpSyntaxTree.ParseText(file.Content, options, file.Path);
+
         RejectSyntaxErrors(tree);
 
         return WalkArtifacts(file, tree);
@@ -85,6 +91,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     private static IReadOnlyList<Artifact> WalkArtifacts(CodeFile file, SyntaxTree tree)
     {
         var walker = new ArtifactWalker(file, new SourceLines(tree));
+
         walker.Visit(tree.GetRoot());
         return walker.Artifacts;
     }
@@ -97,11 +104,13 @@ internal sealed class CSharpCodeReader : ICodeReader
     private static void RejectSyntaxErrors(SyntaxTree tree)
     {
         var error = tree.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
         if(error == null)
             return;
 
         var position = error.Location.GetLineSpan().StartLinePosition;
         var message = error.GetMessage(CultureInfo.InvariantCulture);
+
         throw new CodeReadException(message, position.Line + 1, position.Character + 1);
     }
 }

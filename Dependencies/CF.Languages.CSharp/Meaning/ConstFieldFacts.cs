@@ -60,6 +60,7 @@ internal sealed class ConstFieldFacts
         }
 
         var key = KeyOf(fact.Start.Line, fact.Start.Column);
+
         inFile.TryGetValue(key, out var known);
         inFile[key] = known || fact.NeededAsConstant;
     }

@@ -13,7 +13,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class PathPieceViewModel : ObservableObject
 {
-    private const int _filesListed = 5;
+    private static int FilesListed { get; } = 5;
 
     private readonly RulePageViewModel _page;
 
@@ -102,7 +102,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<string> PatternValues
     {
-        get { return [ActivePattern]; }
+        get { return new string[] { ActivePattern }; }
     }
 
     /// <summary>
@@ -188,6 +188,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     public bool Commit()
     {
         var typed = FieldText.Trim();
+
         if(typed.Length == 0)
         {
             IsOpen = false;
@@ -202,6 +203,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         }
 
         var changed = typed != Pattern;
+
         Pattern = typed;
         IsOpen = false;
         if(changed)
@@ -301,6 +303,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     private void Refresh()
     {
         var typed = FieldText.Trim();
+
         Problem = typed.Length == 0 ? null : PathPattern.Problem(typed, _page.RepositoryName);
         if(typed.Length == 0 || Problem != null)
         {
@@ -309,10 +312,15 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         }
 
         var matches = _page.FindPathFiles(typed);
+
         if(matches == null || matches.Count == 0)
+        {
             ShowNoFiles();
+        }
         else
+        {
             ShowFiles(matches);
+        }
     }
 
     private void ShowNothing()
@@ -338,7 +346,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         MatchesBefore = "Matches ";
         MatchesCount = matches.Count.ToString(CultureInfo.InvariantCulture);
         MatchesAfter = matches.Count == 1 ? $" {_page.LanguageText} file" : $" {_page.LanguageText} files";
-        FilesShown = matches.Files.Take(_filesListed).Select(path => new PathFileLine(path)).ToList();
-        MoreText = matches.Count > _filesListed ? $"and {(matches.Count - _filesListed).ToString(CultureInfo.InvariantCulture)} more" : string.Empty;
+        FilesShown = matches.Files.Take(FilesListed).Select(path => new PathFileLine(path)).ToList();
+        MoreText = matches.Count > FilesListed ? $"and {(matches.Count - FilesListed).ToString(CultureInfo.InvariantCulture)} more" : string.Empty;
     }
 }

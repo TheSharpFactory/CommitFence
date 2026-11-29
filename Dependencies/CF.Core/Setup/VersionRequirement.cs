@@ -27,10 +27,12 @@ public static class VersionRequirement
             return null;
 
         var lowest = ProductVersion.TryParse(requires);
+
         if(lowest == null)
             return $"this repository requires a version that cannot be read: '{requires}'";
 
         var current = ProductVersion.TryParseOwn(currentVersion);
+
         if(current != null && current.CompareTo(lowest) >= 0)
             return null;
 

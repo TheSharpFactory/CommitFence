@@ -10,10 +10,10 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class ClassType
 {
     /// <summary>The folder property name.</summary>
-    public const string Folder = "folder";
+    public static string Folder { get; } = "folder";
 
     /// <summary>The baseTypes property name.</summary>
-    public const string BaseTypes = "baseTypes";
+    public static string BaseTypes { get; } = "baseTypes";
 
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType Create()

@@ -11,7 +11,7 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class RulesTryCommand
 {
-    private const string _standardInputName = "stdin";
+    private static string StandardInputName { get; } = "stdin";
 
     private readonly IRuleService _ruleService;
     private readonly TextReader _input;
@@ -37,7 +37,8 @@ internal sealed class RulesTryCommand
         var source = ReadSource();
         var name = _file == null ? null : ReportedPath(_file);
         var result = _ruleService.TryRule(_settingsPath, _ruleId, source, name);
-        Print(result, name ?? _standardInputName);
+
+        Print(result, name ?? StandardInputName);
 
         return result.Status == TryStatus.Tried ? ExitCode.Passed : ExitCode.Incomplete;
     }
@@ -60,6 +61,7 @@ internal sealed class RulesTryCommand
     private string ReportedPath(string file)
     {
         var repositoryFolder = Path.GetDirectoryName(_settingsPath) ?? _currentFolder;
+
         return Path.GetRelativePath(repositoryFolder, Path.GetFullPath(file, _currentFolder)).Replace('\\', '/');
     }
 
@@ -89,7 +91,9 @@ internal sealed class RulesTryCommand
     private void PrintVerdicts(RuleTryResult result, string name)
     {
         foreach(var verdict in result.Verdicts)
+        {
             _output.WriteLine($"{name}({verdict.Span.StartLine},{verdict.Span.StartColumn}): {FormatOutcome(verdict.Outcome)}: {verdict.Reason}");
+        }
 
         if(result.Verdicts.Count == 0)
             _output.WriteLine("No artifact of the rule's type in this code.");

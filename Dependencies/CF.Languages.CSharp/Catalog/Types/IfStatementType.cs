@@ -9,7 +9,7 @@ namespace CF.Languages.CSharp.Catalog.Types;
 /// </summary>
 internal static class IfStatementType
 {
-    internal const string ElseBody = "elseBody";
+    public static string ElseBody { get; } = "elseBody";
 
     private static readonly string[] _elseBodies = { CSharpNames.None, "if", "block", "statement" };
 

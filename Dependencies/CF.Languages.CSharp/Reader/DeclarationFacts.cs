@@ -37,6 +37,7 @@ internal static class DeclarationFacts
     public static TypeDeclarationSyntax ContainingType(SyntaxNode node)
     {
         var parent = node.Parent;
+
         while(parent != null && parent.IsKind(SyntaxKind.ExtensionBlockDeclaration))
             parent = parent.Parent;
 
@@ -56,6 +57,7 @@ internal static class DeclarationFacts
     public static string AttributeNames(SyntaxList<AttributeListSyntax> attributeLists)
     {
         var names = attributeLists.SelectMany(list => list.Attributes).Select(attribute => NameText(attribute.Name));
+
         return string.Join(", ", names);
     }
 
@@ -93,9 +95,11 @@ internal static class DeclarationFacts
     public static IReadOnlyList<SyntaxTrivia> DocumentationComments(MemberDeclarationSyntax node)
     {
         var comments = node.GetLeadingTrivia().Where(IsDocumentationComment).ToList();
+
         if(node.AttributeLists.Count > 0)
         {
             var afterAttributes = node.AttributeLists[node.AttributeLists.Count - 1].GetLastToken().GetNextToken();
+
             comments.AddRange(afterAttributes.LeadingTrivia.Where(IsDocumentationComment));
         }
 

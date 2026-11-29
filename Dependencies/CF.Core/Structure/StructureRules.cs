@@ -83,6 +83,7 @@ public sealed class StructureRules
             return string.Empty;
 
         var description = new StringBuilder();
+
         foreach(var module in Modules)
         {
             AddField(description, "module");
@@ -105,9 +106,12 @@ public sealed class StructureRules
 
         AddField(description, name);
         var list = entries.ToList();
+
         AddField(description, list.Count.ToString(CultureInfo.InvariantCulture));
         foreach(var entry in list)
+        {
             AddField(description, entry);
+        }
     }
 
     private static void AddField(StringBuilder description, string value)

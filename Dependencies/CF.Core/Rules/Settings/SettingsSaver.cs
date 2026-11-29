@@ -14,7 +14,7 @@ namespace CF.Core.Rules.Settings;
 /// </remarks>
 internal sealed class SettingsSaver
 {
-    private const string _temporarySuffix = ".new";
+    private static string TemporarySuffix { get; } = ".new";
 
     private readonly IFileSystem _fileSystem;
     private readonly SettingsReader _reader;
@@ -60,6 +60,7 @@ internal sealed class SettingsSaver
         var writer = WriterFor(textRead);
         var text = writer.ReplaceStructure(textRead, settings.Structure);
         var featureVersion = _reader.HigherFeatureVersion(settings);
+
         if(featureVersion != null)
             text = writer.SetRequires(text, featureVersion);
 
@@ -75,6 +76,7 @@ internal sealed class SettingsSaver
         var writer = WriterFor(textRead);
         var text = writer.SetStrictness(textRead, settings.Strictness);
         var featureVersion = _reader.HigherFeatureVersion(settings);
+
         if(featureVersion != null)
             text = writer.SetRequires(text, featureVersion);
 
@@ -101,8 +103,9 @@ internal sealed class SettingsSaver
     {
         CheckReadsBack(settingsPath, text, settings);
 
-        var temporaryPath = $"{settingsPath}.{Guid.NewGuid():N}{_temporarySuffix}";
+        var temporaryPath = $"{settingsPath}.{Guid.NewGuid():N}{TemporarySuffix}";
         var created = false;
+
         try
         {
             _fileSystem.WriteNewFile(temporaryPath, text);
@@ -136,8 +139,10 @@ internal sealed class SettingsSaver
         if(revisionRead == null)
             return _fileSystem.ReadAllText(settingsPath) == textRead;
 
-        using var file = _fileSystem.OpenRead(settingsPath);
-        return SettingsFile.RevisionOf(file) == revisionRead;
+        using(var file = _fileSystem.OpenRead(settingsPath))
+        {
+            return SettingsFile.RevisionOf(file) == revisionRead;
+        }
     }
 
     private void RemoveOwnTemporaryFile(string temporaryPath, bool created)
@@ -149,6 +154,7 @@ internal sealed class SettingsSaver
     private void CheckReadsBack(string settingsPath, string text, RuleSettings expected)
     {
         RuleSettings readBack;
+
         try
         {
             readBack = _reader.Read(text, LoaderFor(settingsPath));
@@ -159,6 +165,7 @@ internal sealed class SettingsSaver
         }
 
         var sameStructure = readBack.Structure.Describe() == expected.Structure.Describe();
+
         if(!sameStructure || !readBack.HasSameRulesAs(expected) || readBack.ConfiguredStrictness != expected.ConfiguredStrictness)
             throw new RuleChangeException("The settings would not read back the same, so nothing was written.");
     }

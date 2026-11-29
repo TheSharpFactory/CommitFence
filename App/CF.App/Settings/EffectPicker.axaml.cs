@@ -29,6 +29,7 @@ internal sealed partial class EffectPicker : UserControl
         const double gap = 6;
         var height = TopLevel.GetTopLevel(placement.Target)?.Bounds.Height ?? double.PositiveInfinity;
         var below = height - placement.AnchorRectangle.Bottom - gap >= placement.PopupSize.Height;
+
         placement.Anchor = below ? PopupAnchor.BottomRight : PopupAnchor.TopRight;
         placement.Gravity = below ? PopupGravity.BottomLeft : PopupGravity.TopLeft;
         placement.Offset = new Point(0, below ? gap : -gap);
@@ -79,6 +80,7 @@ internal sealed partial class EffectPicker : UserControl
         {
             var buttons = Buttons();
             var focused = buttons.FindIndex(button => button.IsKeyboardFocusWithin);
+
             if(buttons.Count > 0)
                 buttons[Math.Clamp(focused + (e.Key == Key.Up ? -1 : 1), 0, buttons.Count - 1)].Focus(NavigationMethod.Directional);
 

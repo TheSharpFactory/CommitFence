@@ -88,6 +88,7 @@ internal sealed partial class RuleRowViewModel : ObservableObject
         get
         {
             var state = IsChosen ? ", chosen: press to show all again" : string.Empty;
+
             return $"{Title}, {RuleId}, {Count} {(Count == 1 ? "finding" : "findings")}, {(IsBlock ? "would block a push" : "would only warn")}{state}";
         }
     }

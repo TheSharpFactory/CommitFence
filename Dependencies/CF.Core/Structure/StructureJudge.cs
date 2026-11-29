@@ -30,9 +30,11 @@ public sealed class StructureJudge
     public IReadOnlyList<StructureViolation> Judge(MeaningAnswers answers)
     {
         var found = new Dictionary<string, StructureViolation>(StringComparer.Ordinal);
+
         foreach(var use in answers.Uses)
         {
             var violation = JudgeUse(answers.Language, use);
+
             if(violation != null)
                 Keep(found, violation);
         }
@@ -70,6 +72,7 @@ public sealed class StructureJudge
             return false;
 
         var from = _rules.FindModule(use.MemberNamespace, use.MemberAssembly, use.File);
+
         return from != null && _rules.IsPlacementOpen(from, use.UsedNamespace, use.UsedAssembly);
     }
 
@@ -77,10 +80,12 @@ public sealed class StructureJudge
     {
         var from = _rules.FindModule(use.MemberNamespace, use.MemberAssembly, use.File);
         var to = _rules.FindModule(use.UsedNamespace, use.UsedAssembly, use.UsedFile);
+
         if(from == null || to == null || _rules.Directions.Permits(from, to))
             return null;
 
         var place = use.Places.Count > 0 ? use.Places[0] : new SourcePoint(1, 1);
+
         return new StructureViolation(language, from, to, use, place);
     }
 }

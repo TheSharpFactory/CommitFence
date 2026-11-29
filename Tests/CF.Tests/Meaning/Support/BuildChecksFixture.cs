@@ -15,12 +15,12 @@ namespace CF.Tests.Meaning.Support;
 /// </summary>
 internal static class BuildChecksFixture
 {
-    private const string _treeName = "cf-meaning-build-checks";
+    private static string TreeName { get; } = "cf-meaning-build-checks";
 
     /// <summary>The artifacts of one file after the build answered, for sources compiled with no symbol defined.</summary>
     public static IReadOnlyList<Artifact> Read(string path, string source)
     {
-        return Read(new Dictionary<string, string> { [path] = source }, path, new CompileSettings());
+        return Read(new Dictionary<string, string>(StringComparer.Ordinal) { [path] = source }, path, new CompileSettings());
     }
 
     /// <summary>
@@ -29,7 +29,8 @@ internal static class BuildChecksFixture
     /// </summary>
     public static IReadOnlyList<Artifact> Read(IReadOnlyDictionary<string, string> sources, string path, CompileSettings build)
     {
-        var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, _treeName), sources, build);
+        var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, TreeName), sources, build);
+
         return Read(sources, path, new[] { analysis }, Array.Empty<string>());
     }
 
@@ -50,6 +51,7 @@ internal static class BuildChecksFixture
     public static List<Artifact> OfType(IReadOnlyList<Artifact> artifacts, string type)
     {
         var found = new List<Artifact>();
+
         foreach(var artifact in artifacts)
         {
             if(artifact.Type == type)
@@ -63,6 +65,7 @@ internal static class BuildChecksFixture
     public static List<Artifact> Constructs(IReadOnlyList<Artifact> artifacts, string kind)
     {
         var found = new List<Artifact>();
+
         foreach(var artifact in OfType(artifacts, "construct"))
         {
             if(Text(artifact, "kind") == kind)
@@ -76,6 +79,7 @@ internal static class BuildChecksFixture
     public static string Text(Artifact artifact, string name)
     {
         var property = artifact.FindProperty(name);
+
         Assert.NotNull(property);
         return property.Value.Text;
     }
@@ -84,6 +88,7 @@ internal static class BuildChecksFixture
     public static bool Flag(Artifact artifact, string name)
     {
         var property = artifact.FindProperty(name);
+
         Assert.NotNull(property);
         return property.Value.Flag;
     }

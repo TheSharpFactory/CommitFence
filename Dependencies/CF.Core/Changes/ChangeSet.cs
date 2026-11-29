@@ -88,6 +88,7 @@ public sealed class ChangeSet
     public string NameOfFiles(int count)
     {
         var noun = count == 1 ? "file" : "files";
+
         return IsWholeReview ? noun : "changed " + noun;
     }
 

@@ -27,29 +27,40 @@ internal sealed class PlainTextReporter
     public void Write(ReviewResult result)
     {
         foreach(var note in result.SharedRuleNotes)
+        {
             _output.WriteLine(note);
+        }
 
         foreach(var finding in result.Findings)
+        {
             _output.WriteLine(FormatFinding(finding));
+        }
 
         foreach(var entry in result.Coverage)
         {
             var line = FormatCoverage(entry);
+
             if(line != null)
                 _output.WriteLine(line);
         }
 
         foreach(var sentence in result.Skipped)
+        {
             _output.WriteLine("not run: " + sentence);
+        }
 
         if(_countByRule && result.Findings.Count > 0)
             _output.WriteLine("By rule: " + string.Join(", ", result.CountByRule().Select(count => $"{count.RuleId} {count.Count}")));
 
         // the shared-file notes were said first; a summary that was only those notes has nothing left to say
         if(result.SummaryAfterSharedNotes == null)
+        {
             _output.WriteLine(result.Summary);
+        }
         else if(result.SummaryAfterSharedNotes.Length > 0)
+        {
             _output.WriteLine(result.SummaryAfterSharedNotes);
+        }
     }
 
     private static string FormatCoverage(Coverage entry)
@@ -66,19 +77,22 @@ internal sealed class PlainTextReporter
     private static string FormatBuildCoverage(Coverage entry)
     {
         var reason = entry.Reason.Length == 0 ? string.Empty : ": " + entry.Reason;
+
         return entry.Status == CoverageStatus.Reviewed ? $"{entry.What}: reviewed{reason}" : $"{entry.What}: not reviewed: {entry.Reason}";
     }
 
     private static string FormatFinding(Finding finding)
     {
         var where = finding.Project == null ? string.Empty : $" [{finding.Project}, {finding.TargetFramework}]";
+
         return $"{FormatLocation(finding)}: {FormatSeverity(finding.Severity)} {finding.RuleId}: {finding.Message}{where}";
     }
 
     private static string FormatLocation(Finding finding)
     {
         var file = finding.File ?? "(no file)";
-        if(finding.Line == null)
+
+        if(!finding.Line.HasValue)
             return file;
 
         return $"{file}({finding.Line},{finding.Column})";

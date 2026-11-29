@@ -14,7 +14,7 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal static class ExemptionCode
 {
-    private const string _tab = "    ";
+    private static string Tab { get; } = "    ";
 
     public static IReadOnlyList<FileLineViewModel> Lines(ExemptionEntry entry)
     {
@@ -22,13 +22,15 @@ internal static class ExemptionCode
         var tokens = CSharpTokens.Scan(text);
         var lines = new List<FileLineViewModel>();
         var start = 0;
+
         foreach(var line in entry.Lines)
         {
             var end = start + line.Text.Length;
+
             lines.Add(new FileLineViewModel
             {
                 Number = line.Number,
-                Text = line.Text.Replace("\t", _tab, StringComparison.Ordinal),
+                Text = line.Text.Replace("\t", Tab, StringComparison.Ordinal),
                 Segments = Segments(text, start, end, tokens),
                 IsCurrent = line.Number == entry.Line,
                 IsPresent = true
@@ -43,6 +45,7 @@ internal static class ExemptionCode
     {
         var segments = new List<CodeSegment>();
         var at = start;
+
         foreach(var token in tokens)
         {
             if(token.End <= start || token.Start >= end)
@@ -50,6 +53,7 @@ internal static class ExemptionCode
 
             var from = Math.Max(token.Start, start);
             var to = Math.Min(token.End, end);
+
             if(from > at)
                 segments.Add(Piece(content, at, from, null));
 
@@ -65,6 +69,6 @@ internal static class ExemptionCode
 
     private static CodeSegment Piece(string content, int from, int to, string brush)
     {
-        return new CodeSegment(content[from..to].Replace("\t", _tab, StringComparison.Ordinal), brush);
+        return new CodeSegment(content[from..to].Replace("\t", Tab, StringComparison.Ordinal), brush);
     }
 }

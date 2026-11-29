@@ -20,8 +20,11 @@ internal static class FactText
     private static string Escape(string field)
     {
         var builder = new StringBuilder();
+
         foreach(var letter in field)
+        {
             AppendLetter(builder, letter);
+        }
 
         return builder.ToString();
     }
@@ -29,8 +32,12 @@ internal static class FactText
     private static void AppendLetter(StringBuilder builder, char letter)
     {
         if(letter == '%' || letter == '|' || letter == '\n' || letter == '\r')
+        {
             builder.Append('%').Append(((int)letter).ToString("X2"));
+        }
         else
+        {
             builder.Append(letter);
+        }
     }
 }

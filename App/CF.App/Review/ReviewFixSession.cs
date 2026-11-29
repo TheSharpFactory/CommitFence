@@ -12,7 +12,7 @@ namespace CF.App.Review;
 internal sealed class ReviewFixSession
 {
     private readonly Dictionary<(string Tree, string File, string Rule, string Project, string Framework), Task<FixAnswer>> _previews = new();
-    private readonly Dictionary<string, HashSet<Finding>> _applied = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<Finding>> _applied = new Dictionary<string, HashSet<Finding>>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public Dictionary<Finding, FindingViewModel> Models { get; } = new Dictionary<Finding, FindingViewModel>();
 
@@ -20,9 +20,12 @@ internal sealed class ReviewFixSession
     {
         var covered = result.Findings.Where(finding => _applied.Comparer.Equals(finding.File, fix.File)
             && finding.RuleId == fix.RuleId && tree != null && result.TreeOf(finding) == tree).ToHashSet();
+
         _applied[fix.File] = covered;
         foreach(var (finding, model) in Models)
+        {
             UpdateFinding(finding, model);
+        }
 
         return covered.Count;
     }
@@ -37,6 +40,7 @@ internal sealed class ReviewFixSession
     {
         var finding = request.Finding;
         var key = (request.Tree, finding.File, finding.RuleId, finding.ProjectFile, finding.BuildFramework);
+
         if(!_previews.TryGetValue(key, out var answer))
         {
             answer = queue.PrepareAsync(request, () => finding.File != null && _applied.ContainsKey(finding.File));

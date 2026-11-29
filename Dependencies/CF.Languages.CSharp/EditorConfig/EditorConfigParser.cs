@@ -30,11 +30,13 @@ internal static partial class EditorConfigParser
         string commentAbove = null;
         var lineNumber = 0;
         var headerLine = 0;
+
         foreach(var raw in text.Split('\n'))
         {
             lineNumber++;
             var line = raw.TrimEnd('\r');
             var header = SectionHeader().Match(line);
+
             if(header.Success)
             {
                 section = header.Groups[1].Value.Trim();
@@ -42,6 +44,7 @@ internal static partial class EditorConfigParser
             }
 
             var setting = header.Success ? null : ReadSetting(section, line, commentAbove, lineNumber, headerLine);
+
             if(setting != null)
                 settings.Add(setting);
 
@@ -54,6 +57,7 @@ internal static partial class EditorConfigParser
     private static bool IsComment(string line)
     {
         var trimmed = line.TrimStart();
+
         return trimmed.StartsWith('#') || trimmed.StartsWith(';');
     }
 
@@ -64,12 +68,14 @@ internal static partial class EditorConfigParser
 
         var property = Property().Match(line);
         var key = SeverityKey().Match(property.Success ? property.Groups[1].Value : string.Empty);
+
         if(!key.Success)
             return null;
 
         var id = key.Groups["id"].Value;
         var value = property.Groups[2].Value;
         var commentStart = value.AsSpan().IndexOfAny(_commentMarks);
+
         if(commentStart < 0)
             return new EditorConfigSetting(section, id, value, null, commentAbove, lineNumber, headerLine);
 

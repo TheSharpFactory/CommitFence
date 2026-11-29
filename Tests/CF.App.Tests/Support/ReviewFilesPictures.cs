@@ -18,31 +18,36 @@ namespace CF.App.Tests.Support;
 internal static class ReviewFilesPictures
 {
     private static readonly string[] _folders =
-    [
+    new string[] {
         "src/Billing/", "src/Billing/Invoices/", "src/Customers/", "src/Orders/", "src/Payments/",
         "src/Payments/Refunds/", "src/Shipping/", "tests/Billing/", "tests/Orders/", "tests/Payments/"
-    ];
+    };
 
     private static readonly string[] _names =
-    [
+    new string[] {
         "Address", "Ledger", "LineItem", "Mapper", "Options", "Policy", "Query", "Repository", "Request", "Result", "Service", "Status"
-    ];
+    };
 
     public static async Task SaveAsync(string folder, string theme)
     {
-        using var shell = new ShellHost();
-        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900, RequestedThemeVariant = ThemeVariant.Dark });
-        shell.Model.ShowReview();
-        var model = shell.Model.Review;
-        var clean = Enumerable.Range(0, 60).Select(index =>
+        using(var shell = new ShellHost())
         {
-            var directory = _folders[index % _folders.Length];
-            var name = _names[((index / _folders.Length) + index) % _names.Length];
-            return Samples.Reviewed(directory + name + (directory.StartsWith("tests/", StringComparison.Ordinal) ? "Tests.cs" : ".cs"));
-        }).ToList();
+            using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900, RequestedThemeVariant = ThemeVariant.Dark }))
+            {
+                shell.Model.ShowReview();
+                var model = shell.Model.Review;
+                var clean = Enumerable.Range(0, 60).Select(index =>
+                {
+                    var directory = _folders[index % _folders.Length];
+                    var name = _names[((index / _folders.Length) + index) % _names.Length];
 
-        await SavePanelAsync(folder, theme, shell, host, model, clean);
-        await SaveCleanPageAsync(folder, theme, shell, host, model, clean);
+                    return Samples.Reviewed(directory + name + (directory.StartsWith("tests/", StringComparison.Ordinal) ? "Tests.cs" : ".cs"));
+                }).ToList();
+
+                await SavePanelAsync(folder, theme, shell, host, model, clean);
+                await SaveCleanPageAsync(folder, theme, shell, host, model, clean);
+            }
+        }
     }
 
     private static async Task SavePanelAsync(string folder, string theme, ShellHost shell, ViewHost host, ReviewViewModel model, List<Coverage> clean)
@@ -64,14 +69,17 @@ internal static class ReviewFilesPictures
                 return Receipt.For(order);
             }
             """;
+
         shell.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings,
-            [.. clean, Samples.Reviewed(gateway), Samples.Reviewed(totals)], new Dictionary<string, string> { [gateway] = source });
+            [.. clean, Samples.Reviewed(gateway), Samples.Reviewed(totals)], new Dictionary<string, string>(StringComparer.Ordinal) { [gateway] = source });
         await model.RunCommand.ExecuteAsync(null);
         foreach(var file in model.FileGroups)
         {
             file.IsOpen = file.Path == gateway;
             foreach(var finding in file.Findings)
+            {
                 finding.IsOpen = file.Path == gateway && finding.IsBlock;
+            }
         }
 
         host.Save(folder, $"review-filesclosed-{theme}-1440.png");
@@ -83,6 +91,7 @@ internal static class ReviewFilesPictures
         host.Pump();
         host.Save(folder, $"review-filesopen-{theme}-1440.png");
         var filter = host.Find<TextBox>(control => control.Name == "Filter" && control.IsEffectivelyVisible);
+
         filter.Focus(NavigationMethod.Tab);
         model.PanelClean.FilterText = "Refunds";
         host.Pump();
@@ -95,12 +104,14 @@ internal static class ReviewFilesPictures
         model.PanelShown = true;
         var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible).FindControl<ItemsControl>("Rows");
         var tail = model.Items.ToList().FindIndex(row => row is ReviewTailViewModel);
+
         rows.ScrollIntoView(tail);
         host.Pump();
         var panel = ((Control)rows.ContainerFromIndex(tail)).GetVisualDescendants().OfType<FilesPanel>()
             .Single(control => control.Classes.Contains("inline-result"));
         var page = panel.FindAncestorOfType<ScrollViewer>();
         var position = panel.TranslatePoint(default, page).Value.Y;
+
         page.Offset = new Vector(0, Math.Max(0, page.Offset.Y + position - 24));
         host.Save(folder, $"review-filesopen-{theme}-900.png");
     }
@@ -113,6 +124,7 @@ internal static class ReviewFilesPictures
         host.Pump();
         var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible).FindControl<ItemsControl>("Rows");
         var page = rows.GetVisualDescendants().OfType<ScrollViewer>().First();
+
         page.ScrollToHome();
         host.Save(folder, $"review-cleanclosed-{theme}-1440.png");
 
@@ -130,6 +142,7 @@ internal static class ReviewFilesPictures
         host.Pump();
         var panel = rows.GetVisualDescendants().OfType<FilesPanel>().First(control => control.Classes.Contains("inline-result") && control.IsEffectivelyVisible);
         var position = panel.TranslatePoint(default, page).Value.Y;
+
         page.Offset = new Vector(0, Math.Max(0, page.Offset.Y + position - 24));
         host.Pump();
         host.Save(folder, $"review-cleanopen-{theme}-900.png");

@@ -62,6 +62,7 @@ public sealed class WholeTargetTests
             harness.Fake.AddCommit("second", _headFiles, "first");
             var languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
             var resolver = new ChangeResolver(harness.Fake, languages);
+
             foreach(var scope in new[] { ReviewScope.ForStaged(), ReviewScope.ForWholeFolder(string.Empty) })
             {
                 harness.Fake.Name("HEAD", "first");
@@ -86,10 +87,12 @@ public sealed class WholeTargetTests
     public void InvalidWholeTargetCannotStartAReview(string scenario, ExitCode expectedExit)
     {
         var toolchain = new FakeToolchain();
+
         using(var harness = new ReviewHarness())
         {
             harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
             var files = new Dictionary<string, string>(_headFiles, StringComparer.Ordinal) { ["src/lib/other.cs"] = ReviewSources.Class("Other", ReviewSources.Add), ["src/Lib/Lib.cs"] = ReviewSources.Class("Lib", ReviewSources.Add) };
+
             if(scenario != "RepositoryWithoutACommit")
             {
                 harness.Fake.AddCommit("head", files);
@@ -129,11 +132,13 @@ public sealed class WholeTargetTests
             ("review --all --settings rules.json src/App", "src/App", "rules.json"),
             ("review src/App --settings rules.json --all", "src/App", "rules.json")
         };
+
         foreach(var row in valid)
         {
             var result = ReviewArguments.Parse(row.Arguments.Split(' '));
 
             var arguments = result.Arguments;
+
             Assert.True(arguments != null, row.Arguments + ": " + result.Error);
             Assert.Equal(ReviewMode.All, arguments.Mode);
             Assert.Equal(row.Target, arguments.Target);
@@ -151,6 +156,7 @@ public sealed class WholeTargetTests
             "review --all --all",
             "review --all --settings"
         };
+
         foreach(var row in invalid)
         {
             var result = ReviewArguments.Parse(row.Split(' '));

@@ -14,6 +14,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
     public ExitCode Run(string[] args)
     {
         var rule = ReadRule(args, out var understood);
+
         if(!understood)
             return Fail(UsageText.Text);
 
@@ -38,6 +39,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
     private void Show(ExemptionScan scan, string rule)
     {
         var output = environment.Output;
+
         if(scan.HasNoCommit)
         {
             output.WriteLine(ExemptionWords.NoCommitTitle);
@@ -47,6 +49,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
 
         output.WriteLine(scan.HeadLine);
         var shown = rule == null ? scan.Exemptions : scan.Exemptions.Where(entry => string.Equals(entry.RuleId, rule, StringComparison.OrdinalIgnoreCase)).ToList();
+
         if(shown.Count == 0)
         {
             ShowNone(rule);
@@ -54,6 +57,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
         }
 
         var counts = new ExemptionCounts(shown);
+
         output.WriteLine();
         output.WriteLine(counts.WithoutReason == 0 ? counts.Summary : $"{counts.Summary}. {counts.WithoutReasonButton}");
         foreach(var file in counts.Files)
@@ -61,13 +65,16 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
             output.WriteLine();
             output.WriteLine(file.Path);
             foreach(var entry in file.Exemptions)
+            {
                 output.WriteLine("  " + Row(entry));
+            }
         }
     }
 
     private void ShowNone(string rule)
     {
         var output = environment.Output;
+
         output.WriteLine();
         output.WriteLine(rule == null ? ExemptionWords.EmptyTitle : $"No exemptions of {rule}");
         if(rule != null)
@@ -82,6 +89,7 @@ internal sealed class ExemptionsCommand(IExemptionService exemptions, CommandEnv
     {
         var parts = new List<string> { "line " + entry.Line.ToString(CultureInfo.InvariantCulture), entry.RuleId };
         var form = ExemptionWords.FormOf(entry.Form);
+
         if(form != null)
             parts.Add(form);
 

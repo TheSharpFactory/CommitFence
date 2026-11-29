@@ -11,7 +11,7 @@ namespace CF.Core.Services;
 /// <inheritdoc cref="IExemptionService" />
 public sealed class ExemptionService : IExemptionService
 {
-    private const int _linesAround = 3;
+    private static int LinesAround { get; } = 3;
 
     private readonly IGit _git;
     private readonly IReadOnlyList<ILanguage> _languages;
@@ -32,6 +32,7 @@ public sealed class ExemptionService : IExemptionService
             var branch = _git.CheckedOutBranch(repository);
             var commit = _git.ResolveCommit(repository, "HEAD");
             var tree = commit == null ? null : _git.ResolveTree(repository, commit);
+
             if(commit == null || tree == null)
                 return ExemptionScan.NoCommit(branch);
 
@@ -53,6 +54,7 @@ public sealed class ExemptionService : IExemptionService
             .Select(path => (Path: path, Language: _languages.FirstOrDefault(language => language.OwnsFile(path))))
             .Where(file => file.Language != null)
             .ToList();
+
         return owned.AsParallel()
             .AsOrdered()
             .WithCancellation(cancellationToken)
@@ -65,21 +67,24 @@ public sealed class ExemptionService : IExemptionService
     private List<ExemptionEntry> ReadFile(RepositoryLocation repository, string tree, string path, ILanguage language, bool withLines)
     {
         var text = _git.ReadFile(repository, tree, path);
+
         if(text == null)
-            return [];
+            return new List<ExemptionEntry>();
 
         IReadOnlyList<SourceExemption> exemptions;
+
         try
         {
             exemptions = language.ReadExemptions(new CodeFile(path, language.Id, text));
         }
         catch(CodeReadException)
         {
-            return [];
+            return new List<ExemptionEntry>();
         }
 
         // the file is split into lines once, whatever the number of its exemptions
         var starts = withLines && exemptions.Count > 0 ? Excerpt.LineStarts(text) : null;
+
         return exemptions.Select(exemption => Entry(path, text, starts, exemption)).ToList();
     }
 
@@ -87,8 +92,9 @@ public sealed class ExemptionService : IExemptionService
     {
         var lines = starts == null
             ? new List<FileLine>()
-            : Excerpt.Around(text, starts, exemption.Line, _linesAround).Select(line => new FileLine(line.Number, text[line.Start..line.End])).ToList();
+            : Excerpt.Around(text, starts, exemption.Line, LinesAround).Select(line => new FileLine(line.Number, text[line.Start..line.End])).ToList();
         var isFinding = exemption is { Form: ExemptionForm.AllowComment, Reason: null };
+
         return new ExemptionEntry(path, exemption.Line, exemption.Target, exemption.Form, exemption.Reason, isFinding, lines);
     }
 }

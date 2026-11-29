@@ -16,7 +16,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class RuleErrorScanner
 {
-    private const string _compilerPrefix = "CS";
+    private static string CompilerPrefix { get; } = "CS";
 
     private readonly SarifReader _sarifReader;
 
@@ -28,10 +28,12 @@ internal sealed class RuleErrorScanner
     public IReadOnlyList<string> FindRuleErrorIds(string logPath)
     {
         var errors = ReadErrors(logPath);
+
         if(errors.Any(IsCompilerError))
             return new List<string>();
 
         var ids = errors.Select(result => result.RuleId ?? string.Empty).Distinct().ToList();
+
         return ids.All(IsPlainIdentifier) ? ids : new List<string>();
     }
 
@@ -49,6 +51,7 @@ internal sealed class RuleErrorScanner
         try
         {
             var run = _sarifReader.Read(logPath);
+
             return (run.Results ?? new List<SarifResultDto>()).Where(IsError).ToList();
         }
         catch(Exception exception) when(exception is JsonException || exception is IOException)
@@ -60,11 +63,12 @@ internal sealed class RuleErrorScanner
     private static bool IsError(SarifResultDto result)
     {
         var suppressed = result.Suppressions != null && result.Suppressions.Count > 0;
+
         return result.Level == "error" && result.RuleId != null && !SarifMeaningNotes.IsMeaningRule(result.RuleId) && !suppressed;
     }
 
     private static bool IsCompilerError(SarifResultDto result)
     {
-        return result.RuleId != null && result.RuleId.StartsWith(_compilerPrefix, StringComparison.Ordinal);
+        return result.RuleId != null && result.RuleId.StartsWith(CompilerPrefix, StringComparison.Ordinal);
     }
 }

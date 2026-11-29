@@ -5,41 +5,41 @@ namespace CF.Languages.CSharp.Catalog;
 /// </summary>
 internal static class CSharpNames
 {
-    public const string IfStatement = "if-statement";
-    public const string Method = "method";
-    public const string Class = "class";
-    public const string Usage = "usage";
-    public const string File = "file";
+    public static string IfStatement { get; } = "if-statement";
+    public static string Method { get; } = "method";
+    public static string Class { get; } = "class";
+    public static string Usage { get; } = "usage";
+    public static string File { get; } = "file";
 
-    public const string Name = "name";
-    public const string WrittenAccess = "writtenAccess";
-    public const string Modifiers = "modifiers";
-    public const string DeclaredAccess = "declaredAccess";
-    public const string ContainingType = "containingType";
-    public const string ContainingTypeName = "containingTypeName";
-    public const string ContainingTypeWrittenAccess = "containingTypeWrittenAccess";
-    public const string ContainingTypeDeclaredAccess = "containingTypeDeclaredAccess";
-    public const string ParameterCount = "parameterCount";
-    public const string Statements = "statements";
-    public const string Lines = "lines";
-    public const string FitsOnOneLine = "fitsOnOneLine";
-    public const string IsOverride = "isOverride";
-    public const string DocumentationPresent = "documentationPresent";
-    public const string Attributes = "attributes";
-    public const string IsPartial = "isPartial";
-    public const string NestingDepth = "nestingDepth";
-    public const string IsNested = "isNested";
-    public const string IsNamedLikeFile = "isNamedLikeFile";
-    public const string TypesInFile = "typesInFile";
-    public const string Target = "target";
-    public const string TargetType = "targetType";
-    public const string TargetAssembly = "targetAssembly";
+    public static string Name { get; } = "name";
+    public static string WrittenAccess { get; } = "writtenAccess";
+    public static string Modifiers { get; } = "modifiers";
+    public static string DeclaredAccess { get; } = "declaredAccess";
+    public static string ContainingType { get; } = "containingType";
+    public static string ContainingTypeName { get; } = "containingTypeName";
+    public static string ContainingTypeWrittenAccess { get; } = "containingTypeWrittenAccess";
+    public static string ContainingTypeDeclaredAccess { get; } = "containingTypeDeclaredAccess";
+    public static string ParameterCount { get; } = "parameterCount";
+    public static string Statements { get; } = "statements";
+    public static string Lines { get; } = "lines";
+    public static string FitsOnOneLine { get; } = "fitsOnOneLine";
+    public static string IsOverride { get; } = "isOverride";
+    public static string DocumentationPresent { get; } = "documentationPresent";
+    public static string Attributes { get; } = "attributes";
+    public static string IsPartial { get; } = "isPartial";
+    public static string NestingDepth { get; } = "nestingDepth";
+    public static string IsNested { get; } = "isNested";
+    public static string IsNamedLikeFile { get; } = "isNamedLikeFile";
+    public static string TypesInFile { get; } = "typesInFile";
+    public static string Target { get; } = "target";
+    public static string TargetType { get; } = "targetType";
+    public static string TargetAssembly { get; } = "targetAssembly";
 
-    public const string StatementsInBody = "statementsInBody";
-    public const string BodyFitsOnOneLine = "bodyFitsOnOneLine";
-    public const string Braces = "braces";
-    public const string IsElseIf = "isElseIf";
-    public const string HasElse = "hasElse";
+    public static string StatementsInBody { get; } = "statementsInBody";
+    public static string BodyFitsOnOneLine { get; } = "bodyFitsOnOneLine";
+    public static string Braces { get; } = "braces";
+    public static string IsElseIf { get; } = "isElseIf";
+    public static string HasElse { get; } = "hasElse";
 
-    public const string None = "none";
+    public static string None { get; } = "none";
 }

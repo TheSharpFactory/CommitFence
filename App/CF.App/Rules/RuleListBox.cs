@@ -22,7 +22,7 @@ internal sealed class RuleListBox : ListBox
     /// <summary>
     /// The height of a group heading: the part of the top of the list that a heading held in view covers.
     /// </summary>
-    public const double HeadingHeight = 44;
+    public static double HeadingHeight { get; } = 44;
 
     private bool _keyboardActive;
 
@@ -70,10 +70,12 @@ internal sealed class RuleListBox : ListBox
             return null;
 
         var first = FirstVisibleIndex();
+
         if(first < 0)
             return null;
 
         var headingIndex = first;
+
         while(headingIndex >= 0 && Items[headingIndex] is not GroupHeadingViewModel)
             headingIndex--;
 
@@ -81,7 +83,8 @@ internal sealed class RuleListBox : ListBox
             return null;
 
         var ownTop = TopOf(ContainerFromIndex(headingIndex));
-        if(ownTop != null && ownTop.Value >= 0)
+
+        if(ownTop.HasValue && ownTop.Value >= 0)
             return null;
 
         for(var next = headingIndex + 1; next < Items.Count; next++)
@@ -108,10 +111,12 @@ internal sealed class RuleListBox : ListBox
     {
         var first = -1;
         var firstTop = double.PositiveInfinity;
+
         foreach(var container in GetRealizedContainers())
         {
             var top = TopOf(container);
-            if(top == null || top.Value + container.Bounds.Height <= 0.5 || top.Value >= firstTop)
+
+            if(!top.HasValue || top.Value + container.Bounds.Height <= 0.5 || top.Value >= firstTop)
                 continue;
 
             firstTop = top.Value;
@@ -156,7 +161,9 @@ internal sealed class RuleListBox : ListBox
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         foreach(var removed in e.RemovedItems.OfType<RuleListItemViewModel>())
+        {
             Release(removed);
+        }
 
         RefreshRing();
     }
@@ -208,6 +215,7 @@ internal sealed class RuleListBox : ListBox
     public void FocusEntry(NavigationMethod method)
     {
         var entry = SelectedItem ?? Items.OfType<RuleListItemViewModel>().FirstOrDefault(item => !(item is GroupNoteViewModel));
+
         if(entry == null)
             return;
 
@@ -225,12 +233,14 @@ internal sealed class RuleListBox : ListBox
     private bool MoveSelection(KeyEventArgs e)
     {
         var entries = Items.OfType<RuleListItemViewModel>().Where(item => !(item is GroupNoteViewModel)).ToList();
+
         if(entries.Count == 0 || e.KeyModifiers != KeyModifiers.None)
             return false;
 
         var current = SelectedItem is RuleListItemViewModel selected ? entries.IndexOf(selected) : -1;
         var screenful = Math.Max(1, (int)(Bounds.Height / 64));
         int target;
+
         switch(e.Key)
         {
             case Key.Down:
@@ -256,6 +266,7 @@ internal sealed class RuleListBox : ListBox
         }
 
         var entry = entries[Math.Clamp(target, 0, entries.Count - 1)];
+
         if(entry is FileRuleRowViewModel fileRow)
             fileRow.ResetPart();
 
@@ -276,7 +287,8 @@ internal sealed class RuleListBox : ListBox
     {
         var container = ContainerFromItem(entry);
         var top = TopOf(container);
-        if(Scroller == null || container == null || top == null)
+
+        if(Scroller == null || container == null || !top.HasValue)
         {
             ScrollIntoView(entry);
             UpdateLayout();
@@ -286,10 +298,12 @@ internal sealed class RuleListBox : ListBox
         var inset = Scroller.Offset.Y > 0 && entry is not GroupHeadingViewModel ? HeadingHeight : 0;
         var bottom = top.Value + container.Bounds.Height + Padding.Bottom;
         var move = top.Value < inset ? top.Value - inset : bottom > Scroller.Viewport.Height ? bottom - Scroller.Viewport.Height : 0;
+
         if(move == 0)
             return;
 
         var furthest = Math.Max(0, Scroller.Extent.Height - Scroller.Viewport.Height);
+
         Scroller.Offset = new Vector(Scroller.Offset.X, Math.Clamp(Scroller.Offset.Y + move, 0, furthest));
     }
 
@@ -297,6 +311,7 @@ internal sealed class RuleListBox : ListBox
     {
         _keyboardActive = false;
         var container = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true);
+
         if(container?.DataContext is RuleListItemViewModel item and not GroupNoteViewModel { OffersSetup: true })
         {
             SelectedItem = item;
@@ -305,6 +320,7 @@ internal sealed class RuleListBox : ListBox
 
         RefreshRing();
         var onAControl = (e.Source as Visual)?.FindAncestorOfType<Button>(true) != null || (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(true) != null;
+
         if(container?.DataContext is (TeamRuleRowViewModel or FileRuleRowViewModel or DraftRuleRowViewModel) && !onAControl)
             OpenRequested?.Invoke(false);
     }
@@ -457,6 +473,7 @@ internal sealed class RuleListBox : ListBox
     private void RefreshRing()
     {
         var show = _keyboardActive && IsKeyboardFocusWithin;
+
         if(SelectedItem is TeamRuleRowViewModel row)
         {
             row.IsRingVisible = show;
@@ -478,6 +495,7 @@ internal sealed class RuleListBox : ListBox
     private void SetRowRing(object item, bool on)
     {
         var container = ContainerFromItem(item);
+
         container?.Classes.Set("ring", on);
     }
 }

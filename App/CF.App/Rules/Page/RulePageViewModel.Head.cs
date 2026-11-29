@@ -123,10 +123,12 @@ internal sealed partial class RulePageViewModel
                 return idProblem;
 
             var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
+
             if(draft != null)
                 return $"Path {draft.FieldText.Trim()}: {draft.Problem}";
 
             var range = PendingRanges().FirstOrDefault(candidate => candidate.ComparisonPicker.PendingProblem != null);
+
             if(range != null)
                 return $"Range of {range.PropertyWords}: {range.ComparisonPicker.PendingProblem}";
 
@@ -155,19 +157,23 @@ internal sealed partial class RulePageViewModel
                 return this;
 
             var draft = Paths.FirstOrDefault(candidate => candidate.HasInvalidDraft);
+
             if(draft != null)
                 return draft;
 
             var range = PendingRanges().FirstOrDefault(candidate => candidate.ComparisonPicker.PendingProblem != null);
+
             if(range != null)
                 return range;
 
             var path = Paths.FirstOrDefault(candidate => candidate.IsInvalid);
+
             if(path != null)
                 return path;
 
             var conditions = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).ToList();
             var condition = conditions.FirstOrDefault(candidate => candidate.IsInvalid) ?? conditions.FirstOrDefault(candidate => candidate.IsConflicted);
+
             return condition ?? (HasTitle ? conditions.FirstOrDefault(candidate => !candidate.IsComplete) : null);
         }
     }
@@ -228,6 +234,7 @@ internal sealed partial class RulePageViewModel
                 return "Save adds it to commitfence.json. Until then it checks nothing.";
 
             var saved = _changes.SavedWhen(Id);
+
             switch(SaveState)
             {
                 case SaveStateKind.Saved:
@@ -328,10 +335,14 @@ internal sealed partial class RulePageViewModel
     private void CancelOpenPickers()
     {
         foreach(var path in Paths.Where(candidate => candidate.IsOpen).ToList())
+        {
             path.Cancel();
+        }
 
         foreach(var range in PendingRanges())
+        {
             range.ComparisonPicker.Escape();
+        }
     }
 
     partial void OnIsDirtyChanged(bool value)

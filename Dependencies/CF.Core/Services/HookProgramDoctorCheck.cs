@@ -16,6 +16,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
     {
         var key = CodeText(HookLine.PathSetting);
         var path = git.ReadHookSetting(context.Repository, HookLine.PathSetting);
+
         if(string.IsNullOrWhiteSpace(path))
             return Install(new DoctorText(key, " is not set."));
 
@@ -29,6 +30,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
             return Install(new DoctorText(key, " points at ", CodeText(path), ", which is not executable."));
 
         var version = context.Machine.ReadVersion(path);
+
         if(version == null || ProductVersion.TryParseOwn(version) == null)
             return Install(new DoctorText(key, " points at ", CodeText(path), ", whose version could not be read."));
 
@@ -38,6 +40,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
     private DoctorCheckResult CheckRequirement(string repositoryFolder, string programPath, string version)
     {
         var path = SettingsFileName.PathIn(repositoryFolder);
+
         try
         {
             var text = files.FileExists(path) ? settings.ReadText(path) : null;
@@ -45,6 +48,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
             var found = new DoctorText(CodeText(HookLine.PathSetting), " is ", CodeText(programPath), ", version ", CodeText(version),
                 requires == null ? ". The repository accepts any version." : ". The repository asks for ",
                 requires == null ? "" : CodeText(requires), requires == null ? "" : " or later.");
+
             if(VersionRequirement.Refusal(requires, version) != null)
                 return Fail(found, new DoctorText("Update ", CodeText("CommitFence"), ", then run ", CodeText("commitfence install"), " from the updated copy."), DoctorImpact.Program);
 
@@ -52,10 +56,12 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
                 return Pass(found);
 
             var higher = settings.HigherFeatureVersion(settings.Parse(text));
+
             if(higher == null)
                 return Pass(found);
 
             var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open commitfence.json", path, null) };
+
             return Fail(new DoctorText(CodeText(SettingsFileName.Default), " uses rule features that require CommitFence ", CodeText(higher),
                 requires == null ? ". The file has no requires setting." : $". The file requires only {requires}."),
                 new DoctorText("Set the minimum version in ", CodeText(SettingsFileName.Default), " to ", CodeText($"\"requires\": \"{higher}\""), "."),
@@ -65,6 +71,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
         {
             var excerpt = SettingsExcerpt(path, exception.Line);
             var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open commitfence.json", path, exception.Line) };
+
             return Fail(new DoctorText("The repository settings could not be read: ", CodeText(SettingsFileName.Default), ": ", Message(exception)),
                 new DoctorText("Correct ", CodeText(SettingsFileName.Default), ", then check again."), DoctorImpact.Program, actions, excerpt);
         }
@@ -78,7 +85,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
         }
         catch(Exception exception) when(IsMachineFailure(exception))
         {
-            return new DoctorExcerpt(path, line, []);
+            return new DoctorExcerpt(path, line, Array.Empty<Code.FileLine>());
         }
     }
 

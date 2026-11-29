@@ -12,9 +12,9 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed class ExemptionBar : Control
 {
-    private const double _least = 8;
-    private const double _leastRed = 10;
-    private const double _leastNeutral = 4;
+    private static double Least { get; } = 8;
+    private static double LeastRed { get; } = 10;
+    private static double LeastNeutral { get; } = 4;
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<ExemptionBar, double>(nameof(Fraction));
 
@@ -111,22 +111,26 @@ internal sealed class ExemptionBar : Control
         var (neutral, red) = SegmentWidths(Bounds.Width);
         var top = (Bounds.Height - Thickness) / 2;
         var radius = Thickness / 2;
+
         if(neutral > 0)
         {
             var corners = red > 0 ? new CornerRadius(radius, 0, 0, radius) : new CornerRadius(radius);
+
             context.DrawRectangle(Fill, null, new RoundedRect(new Rect(0, top, neutral, Thickness), corners));
         }
 
         if(red > 0)
         {
             var corners = neutral > 0 ? new CornerRadius(0, radius, radius, 0) : new CornerRadius(radius);
+
             context.DrawRectangle(RedFill, null, new RoundedRect(new Rect(neutral, top, red, Thickness), corners));
         }
     }
 
     public (double Neutral, double Red) SegmentWidths(double available)
     {
-        var whole = Math.Min(available, Math.Max(_least, Math.Clamp(Fraction, 0, 1) * available));
+        var whole = Math.Min(available, Math.Max(Least, Math.Clamp(Fraction, 0, 1) * available));
+
         if(RedFraction <= 0)
             return (whole, 0);
 
@@ -134,9 +138,10 @@ internal sealed class ExemptionBar : Control
             return (0, whole);
 
         // If the whole bar is shorter than both minima combined, keep the joint within its original length.
-        var red = whole < _leastRed + _leastNeutral
-            ? whole * (_leastRed / (_leastRed + _leastNeutral))
-            : Math.Clamp(RedFraction * available, _leastRed, whole - _leastNeutral);
+        var red = whole < LeastRed + LeastNeutral
+            ? whole * (LeastRed / (LeastRed + LeastNeutral))
+            : Math.Clamp(RedFraction * available, LeastRed, whole - LeastNeutral);
+
         return (whole - red, red);
     }
 }

@@ -158,10 +158,15 @@ internal sealed partial class ScreenFrame : UserControl
         get
         {
             var regions = new List<Control> { Head };
+
             if(Empty != null)
+            {
                 regions.Add(EmptyHost);
+            }
             else
+            {
                 regions.Add(MainHost);
+            }
 
             if(Panel != null && Empty == null)
                 regions.Add(_surface);
@@ -193,6 +198,7 @@ internal sealed partial class ScreenFrame : UserControl
     private void ApplyLayout()
     {
         var twoPanes = PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Bounds.Width));
+
         IsOnePane = !twoPanes;
         Classes.Set("onepane", !twoPanes);
         Head.IsOnePane = !twoPanes;
@@ -250,6 +256,7 @@ internal sealed partial class ScreenFrame : UserControl
             return;
 
         var shift = PageLayout.PanelShift(Sheet.Offset.Y, Sheet.Extent.Height, _surface.Bounds.Height);
+
         _surface.RenderTransform = new TranslateTransform(0, shift);
     }
 
@@ -259,6 +266,7 @@ internal sealed partial class ScreenFrame : UserControl
     private void OnPanelWheel(object sender, PointerWheelEventArgs e)
     {
         var furthest = Math.Max(0, Sheet.Extent.Height - Sheet.Viewport.Height);
+
         Sheet.Offset = new Vector(Sheet.Offset.X, Math.Clamp(Sheet.Offset.Y - (e.Delta.Y * PageLayout.WheelStep), 0, furthest));
         e.Handled = true;
     }

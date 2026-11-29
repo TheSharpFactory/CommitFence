@@ -9,8 +9,8 @@ namespace CF.Core.Setup;
 /// </summary>
 public sealed class ProductVersion
 {
-    private const int _partCount = 4;
-    private const int _longestPart = 6;
+    private static int PartCount { get; } = 4;
+    private static int LongestPart { get; } = 6;
 
     private readonly int[] _parts;
 
@@ -45,16 +45,18 @@ public sealed class ProductVersion
     private static ProductVersion ReadNumbers(string text)
     {
         var numbers = text.Split('.');
-        if(numbers.Length > _partCount)
+
+        if(numbers.Length > PartCount)
             return null;
 
-        var parts = new int[_partCount];
-        for(var index = 0; index < numbers.Length; index++)
+        var parts = new int[PartCount];
+
+        for(var i = 0; i < numbers.Length; i++)
         {
-            if(!IsWholeNumber(numbers[index]))
+            if(!IsWholeNumber(numbers[i]))
                 return null;
 
-            parts[index] = int.Parse(numbers[index], CultureInfo.InvariantCulture);
+            parts[i] = int.Parse(numbers[i], CultureInfo.InvariantCulture);
         }
 
         return new ProductVersion(parts);
@@ -65,9 +67,10 @@ public sealed class ProductVersion
     /// </summary>
     public int CompareTo(ProductVersion other)
     {
-        for(var index = 0; index < _partCount; index++)
+        for(var i = 0; i < PartCount; i++)
         {
-            var difference = _parts[index].CompareTo(other._parts[index]);
+            var difference = _parts[i].CompareTo(other._parts[i]);
+
             if(difference != 0)
                 return difference;
         }
@@ -86,11 +89,12 @@ public sealed class ProductVersion
     private static string DropLabel(string text)
     {
         var end = text.IndexOfAny(new[] { '+', '-' });
+
         return end < 0 ? text : text.Substring(0, end);
     }
 
     private static bool IsWholeNumber(string text)
     {
-        return text.Length > 0 && text.Length <= _longestPart && text.All(char.IsAsciiDigit);
+        return text.Length > 0 && text.Length <= LongestPart && text.All(char.IsAsciiDigit);
     }
 }

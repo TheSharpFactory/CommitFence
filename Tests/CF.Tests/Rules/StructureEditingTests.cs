@@ -18,7 +18,7 @@ namespace CF.Tests.Rules;
 /// <summary>How structure edits and the command line read, save and undo the settings.</summary>
 public sealed class StructureEditingTests
 {
-    private const string _settings = """
+    private static string Settings { get; } = /*lang=json,strict*/ """
         {
           "strictness": {"error":"block","warning":"warn","suggestion":"off"},
           "rules": [
@@ -46,20 +46,24 @@ public sealed class StructureEditingTests
     [InlineData("stop-allowing", "web", "core", "web,core,store", "folder:src/Web/**,project:Web", "core -> store")]
     public void ChangesReadBackAndKeepUnrelatedSettings(string action, string name, string value, string names, string parts, string directions)
     {
-        using var fixture = new RulesFixture(_settings);
-        var service = Service(fixture);
-        var change = Apply(service, fixture.Folder, action, name, value);
+        using(var fixture = new RulesFixture(Settings))
+        {
+            var service = Service(fixture);
+            var change = Apply(service, fixture.Folder, action, name, value);
 
-        var settings = fixture.Settings();
-        Assert.Equal(names, string.Join(",", settings.Structure.Modules.Select(module => module.Name)));
-        var edited = settings.Structure.Modules.SingleOrDefault(module => module.Name == (action == "rename-module" ? value : name));
-        Assert.Equal(parts, string.Join(",", edited?.Selectors ?? []));
-        Assert.Equal(directions, string.Join(",", settings.Structure.Directions.Allow));
-        Assert.True(settings.Structure.Directions.NoCycles);
-        AssertUnrelatedSettings(fixture.SettingsText());
+            var settings = fixture.Settings();
 
-        service.Undo(fixture.Folder, change);
-        Assert.Equal(_settings, fixture.SettingsText());
+            Assert.Equal(names, string.Join(",", settings.Structure.Modules.Select(module => module.Name)));
+            var edited = settings.Structure.Modules.SingleOrDefault(module => module.Name == (action == "rename-module" ? value : name));
+
+            Assert.Equal(parts, string.Join(",", edited?.Selectors ?? Array.Empty<Core.Structure.ModuleSelector>()));
+            Assert.Equal(directions, string.Join(",", settings.Structure.Directions.Allow));
+            Assert.True(settings.Structure.Directions.NoCycles);
+            AssertUnrelatedSettings(fixture.SettingsText());
+
+            service.Undo(fixture.Folder, change);
+            Assert.Equal(Settings, fixture.SettingsText());
+        }
     }
 
     [Theory]
@@ -67,26 +71,31 @@ public sealed class StructureEditingTests
     [InlineData("forbid", false)]
     public void ModuleChangesReachEveryDirectionAndUndoRestoresOrder(string list, bool allowed)
     {
-        using var fixture = new RulesFixture(_settings.Replace("\"allow\"", $"\"{list}\"", StringComparison.Ordinal));
-        var service = Service(fixture);
-        service.RenameModule(fixture.Folder, "core", "logic");
+        using(var fixture = new RulesFixture(Settings.Replace("\"allow\"", $"\"{list}\"", StringComparison.Ordinal)))
+        {
+            var service = Service(fixture);
 
-        var renamed = fixture.SettingsText();
-        var directions = fixture.Settings().Structure.Directions;
-        Assert.Equal("web -> logic,logic -> store", string.Join(",", allowed ? directions.Allow : directions.Forbid));
-        Assert.Equal(allowed, directions.Permits("web", "logic"));
-        Assert.Equal(allowed, directions.Permits("logic", "store"));
+            service.RenameModule(fixture.Folder, "core", "logic");
 
-        var removed = service.RemoveModule(fixture.Folder, "logic");
-        var after = service.Show(fixture.Folder);
-        Assert.Equal("web,store", string.Join(",", after.Modules.Select(item => item.Name)));
-        Assert.Empty((allowed ? after.Directions.Allow : after.Directions.Forbid));
-        Assert.Equal(allowed, after.Directions.Allow != null);
-        Assert.Equal(!allowed, after.Directions.Forbid != null);
-        Assert.Equal(!allowed, after.AllowedDirections.Contains(new StructureDirection("web", "store")));
+            var renamed = fixture.SettingsText();
+            var directions = fixture.Settings().Structure.Directions;
 
-        service.Undo(fixture.Folder, removed);
-        Assert.Equal(renamed, fixture.SettingsText());
+            Assert.Equal("web -> logic,logic -> store", string.Join(",", allowed ? directions.Allow : directions.Forbid));
+            Assert.Equal(allowed, directions.Permits("web", "logic"));
+            Assert.Equal(allowed, directions.Permits("logic", "store"));
+
+            var removed = service.RemoveModule(fixture.Folder, "logic");
+            var after = service.Show(fixture.Folder);
+
+            Assert.Equal("web,store", string.Join(",", after.Modules.Select(item => item.Name)));
+            Assert.Empty((allowed ? after.Directions.Allow : after.Directions.Forbid));
+            Assert.Equal(allowed, after.Directions.Allow != null);
+            Assert.Equal(!allowed, after.Directions.Forbid != null);
+            Assert.Equal(!allowed, after.AllowedDirections.Contains(new StructureDirection("web", "store")));
+
+            service.Undo(fixture.Folder, removed);
+            Assert.Equal(renamed, fixture.SettingsText());
+        }
     }
 
     [Theory]
@@ -96,18 +105,22 @@ public sealed class StructureEditingTests
     [InlineData("forbid", false, "web", "store", false, 3)]
     public void DirectionEditsAndReportsSpeakInPermissions(string list, bool allowList, string from, string to, bool permit, int count)
     {
-        using var fixture = new RulesFixture(_settings.Replace("\"allow\"", $"\"{list}\"", StringComparison.Ordinal));
-        var service = Service(fixture);
-        service.SetDirection(fixture.Folder, from, to, permit);
+        using(var fixture = new RulesFixture(Settings.Replace("\"allow\"", $"\"{list}\"", StringComparison.Ordinal)))
+        {
+            var service = Service(fixture);
 
-        var report = service.Show(fixture.Folder);
-        Assert.Equal(count, report.AllowedDirections.Count);
-        Assert.Equal(permit, fixture.Settings().Structure.Directions.Permits(from, to));
-        Assert.Equal(permit, report.AllowedDirections.Contains(new StructureDirection(from, to)));
-        Assert.Equal(permit, report.Modules.Single(module => module.Name == from).MayUse.Contains(to));
-        Assert.Equal(permit, report.Modules.Single(module => module.Name == to).UsedBy.Contains(from));
-        Assert.Equal(allowList, report.Directions.Allow != null);
-        AssertUnrelatedSettings(fixture.SettingsText());
+            service.SetDirection(fixture.Folder, from, to, permit);
+
+            var report = service.Show(fixture.Folder);
+
+            Assert.Equal(count, report.AllowedDirections.Count);
+            Assert.Equal(permit, fixture.Settings().Structure.Directions.Permits(from, to));
+            Assert.Equal(permit, report.AllowedDirections.Contains(new StructureDirection(from, to)));
+            Assert.Equal(permit, report.Modules.Single(module => module.Name == from).MayUse.Contains(to));
+            Assert.Equal(permit, report.Modules.Single(module => module.Name == to).UsedBy.Contains(from));
+            Assert.Equal(allowList, report.Directions.Allow != null);
+            AssertUnrelatedSettings(fixture.SettingsText());
+        }
     }
 
     [Theory]
@@ -131,17 +144,21 @@ public sealed class StructureEditingTests
                     File.WriteAllText(Path.Combine(Path.GetDirectoryName(path), "commitfence.json"), newer);
             }
         });
-        using var fixture = new RulesFixture(_settings, fileSystem: files);
-        var args = new List<string> { "structure", "set", action.EndsWith("-write", StringComparison.Ordinal) ? "add-module" : action, name };
-        if(value != null)
-            args.Add(value);
 
-        var result = fixture.Commands.Run(args.ToArray());
+        using(var fixture = new RulesFixture(Settings, fileSystem: files))
+        {
+            var args = new List<string> { "structure", "set", action.EndsWith("-write", StringComparison.Ordinal) ? "add-module" : action, name };
 
-        Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
-        Assert.Contains(reason, result.Error, StringComparison.Ordinal);
-        Assert.Equal(action == "stale-write" ? newer : _settings, fixture.SettingsText());
-        Assert.Equal("commitfence.json", Assert.Single(fixture.FilesBesideSettings()));
+            if(value != null)
+                args.Add(value);
+
+            var result = fixture.Commands.Run(args.ToArray());
+
+            Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
+            Assert.Contains(reason, result.Error, StringComparison.Ordinal);
+            Assert.Equal(action == "stale-write" ? newer : Settings, fixture.SettingsText());
+            Assert.Equal("commitfence.json", Assert.Single(fixture.FilesBesideSettings()));
+        }
     }
 
     [Theory]
@@ -149,33 +166,39 @@ public sealed class StructureEditingTests
     [InlineData("", "Allowed web to use core. Every other use between modules is now a finding.")]
     public void CommandRunnerShowsTheFileAndWritesTwoDifferentChanges(string directions, string confirmation)
     {
-        using var fixture = new RulesFixture("{\"rules\":[],\"structure\":{\"modules\":{\"core\":[]},\"directions\":{" + directions + "}}}");
-        var add = fixture.Commands.Run("structure", "set", "add-module", "web");
-        var allow = fixture.Commands.Run("structure", "set", "allow", "web", "core");
-        var show = fixture.Commands.Run("structure", "show");
+        using(var fixture = new RulesFixture("{\"rules\":[],\"structure\":{\"modules\":{\"core\":[]},\"directions\":{" + directions + "}}}"))
+        {
+            var add = fixture.Commands.Run("structure", "set", "add-module", "web");
+            var allow = fixture.Commands.Run("structure", "set", "allow", "web", "core");
+            var show = fixture.Commands.Run("structure", "show");
 
-        Assert.All(new List<CommandResult> { add, allow, show }, result => Assert.Equal(ExitCode.Passed, result.ExitCode));
-        Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
-        Assert.Equal(confirmation + Environment.NewLine, allow.Output);
-        Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
+            Assert.All(new List<CommandResult> { add, allow, show }, result => Assert.Equal(ExitCode.Passed, result.ExitCode));
+            Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
+            Assert.Equal(confirmation + Environment.NewLine, allow.Output);
+            Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
             "Not judged yet: no review has run" }, show.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
-        Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());
+            Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());
+        }
     }
 
     [Fact]
     public void OtherSettingsEditsKeepUnjudgedStructureAndReviewsNameIt()
     {
-        using var fixture = new RulesFixture(_settings);
-        var before = fixture.Settings().Structure.Describe();
-        var change = fixture.Commands.Run("settings", "set", "strictness", "quiet");
-        Assert.Equal(ExitCode.Passed, change.ExitCode);
-        Assert.Equal(before, fixture.Settings().Structure.Describe());
-        fixture.Write("Caller.cs", "namespace Demo;\n\nclass Caller { }\n");
-        var review = fixture.Commands.Run("review", "--files", "Caller.cs");
-        Assert.Equal(ExitCode.Incomplete, review.ExitCode);
-        Assert.Contains("not run: structure references", review.Output, StringComparison.Ordinal);
-        Assert.Contains("not run: structure layout", review.Output, StringComparison.Ordinal);
-        Assert.Contains("not run: structure noCycles", review.Output, StringComparison.Ordinal);
+        using(var fixture = new RulesFixture(Settings))
+        {
+            var before = fixture.Settings().Structure.Describe();
+            var change = fixture.Commands.Run("settings", "set", "strictness", "quiet");
+
+            Assert.Equal(ExitCode.Passed, change.ExitCode);
+            Assert.Equal(before, fixture.Settings().Structure.Describe());
+            fixture.Write("Caller.cs", "namespace Demo;\n\nclass Caller { }\n");
+            var review = fixture.Commands.Run("review", "--files", "Caller.cs");
+
+            Assert.Equal(ExitCode.Incomplete, review.ExitCode);
+            Assert.Contains("not run: structure references", review.Output, StringComparison.Ordinal);
+            Assert.Contains("not run: structure layout", review.Output, StringComparison.Ordinal);
+            Assert.Contains("not run: structure noCycles", review.Output, StringComparison.Ordinal);
+        }
     }
 
     private static StructureChange Apply(StructureService service, string folder, string action, string name, string value)
@@ -195,19 +218,27 @@ public sealed class StructureEditingTests
     {
         var data = fixture.Commands.DataFolder;
         var files = new SystemFileSystem();
+
         return new StructureService(files, new FileSettingsLock(data), new List<ILanguage> { new TestLanguage() },
             new FakeGit(fixture.Folder), new FileStructureJudgments(data, files));
     }
 
     private static void AssertUnrelatedSettings(string after)
     {
-        using var oldDocument = JsonDocument.Parse(_settings);
-        using var newDocument = JsonDocument.Parse(after);
-        var before = oldDocument.RootElement;
-        var updated = newDocument.RootElement;
-        Assert.True(JsonElement.DeepEquals(before.GetProperty("rules"), updated.GetProperty("rules")));
-        Assert.True(JsonElement.DeepEquals(before.GetProperty("strictness"), updated.GetProperty("strictness")));
-        foreach(var key in new List<string> { "references", "layout" })
-            Assert.True(JsonElement.DeepEquals(before.GetProperty("structure").GetProperty(key), updated.GetProperty("structure").GetProperty(key)));
+        using(var oldDocument = JsonDocument.Parse(Settings))
+        {
+            using(var newDocument = JsonDocument.Parse(after))
+            {
+                var before = oldDocument.RootElement;
+                var updated = newDocument.RootElement;
+
+                Assert.True(JsonElement.DeepEquals(before.GetProperty("rules"), updated.GetProperty("rules")));
+                Assert.True(JsonElement.DeepEquals(before.GetProperty("strictness"), updated.GetProperty("strictness")));
+                foreach(var key in new List<string> { "references", "layout" })
+                {
+                    Assert.True(JsonElement.DeepEquals(before.GetProperty("structure").GetProperty(key), updated.GetProperty("structure").GetProperty(key)));
+                }
+            }
+        }
     }
 }

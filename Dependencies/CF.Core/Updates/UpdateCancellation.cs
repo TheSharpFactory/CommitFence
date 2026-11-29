@@ -10,9 +10,9 @@ namespace CF.Core.Updates;
 /// </summary>
 public sealed class UpdateCancellation : IDisposable
 {
-    private const int _running = 0;
-    private const int _cancelled = 1;
-    private const int _replacing = 2;
+    private static int Running { get; } = 0;
+    private static int Cancelled { get; } = 1;
+    private static int Replacing { get; } = 2;
 
     private readonly CancellationTokenSource _source = new CancellationTokenSource();
     private int _state;
@@ -30,7 +30,7 @@ public sealed class UpdateCancellation : IDisposable
     /// </summary>
     public bool IsCancelled
     {
-        get { return Volatile.Read(ref _state) == _cancelled; }
+        get { return Volatile.Read(ref _state) == Cancelled; }
     }
 
     /// <summary>
@@ -38,8 +38,8 @@ public sealed class UpdateCancellation : IDisposable
     /// </summary>
     public bool TryCancel()
     {
-        if(Interlocked.CompareExchange(ref _state, _cancelled, _running) != _running)
-            return Volatile.Read(ref _state) == _cancelled;
+        if(Interlocked.CompareExchange(ref _state, Cancelled, Running) != Running)
+            return Volatile.Read(ref _state) == Cancelled;
 
         _source.Cancel();
         return true;
@@ -50,7 +50,7 @@ public sealed class UpdateCancellation : IDisposable
     /// </summary>
     public bool TryBeginReplacing()
     {
-        return Interlocked.CompareExchange(ref _state, _replacing, _running) == _running;
+        return Interlocked.CompareExchange(ref _state, Replacing, Running) == Running;
     }
 
     /// <inheritdoc />

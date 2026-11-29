@@ -31,6 +31,7 @@ internal sealed class FakeBuildFixture : IDisposable
     public FakeBuildFixture(string settings, Func<string, FakeProject[]> describeProjects)
     {
         var projects = describeProjects(_root.Path);
+
         Tree = Path.Combine(_root.Path, "tree");
         Data = Path.Combine(_root.Path, "data");
         Directory.CreateDirectory(Data);
@@ -63,8 +64,10 @@ internal sealed class FakeBuildFixture : IDisposable
     public ToolchainResult RunToolchain(IFileSystem fileSystem, params ChangedFile[] files)
     {
         var language = new CSharpLanguage(Dotnet, fileSystem, new TestDataFolder(Data));
+
         _runs++;
         var logFolder = Path.Combine(Data, "toolchain-logs", _runs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
         Directory.CreateDirectory(logFolder);
 
         return language.Toolchain.Run(new ToolchainRequest("tree-after", Tree, logFolder, files, false));
@@ -76,6 +79,7 @@ internal sealed class FakeBuildFixture : IDisposable
     public ReviewResult Review(params ChangedFile[] files)
     {
         var harness = ReviewHarness.ForCSharp(Dotnet, Data, new FolderSnapshots(Tree), _git);
+
         return harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", files, new List<string>(), string.Empty));
     }
 

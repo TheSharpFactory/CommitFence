@@ -10,7 +10,7 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class FileType
 {
     /// <summary>The hasTypeNamedLikeFile property name.</summary>
-    public const string HasTypeNamedLikeFile = "hasTypeNamedLikeFile";
+    public static string HasTypeNamedLikeFile { get; } = "hasTypeNamedLikeFile";
 
     /// <summary>The lineEndings property name.</summary>
     public static string LineEndings { get; } = "lineEndings";

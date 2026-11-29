@@ -12,8 +12,8 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal static class Samples
 {
-    public const string InstallFolder = @"C:\Program Files\CommitFence";
-    public const string DataFolder = @"C:\Users\dev\AppData\Local\CommitFence";
+    public static string InstallFolder { get; } = @"C:\Program Files\CommitFence";
+    public static string DataFolder { get; } = @"C:\Users\dev\AppData\Local\CommitFence";
     public static readonly string InstalledVersion = new ProductInfoService().Version;
 
     /// <summary>The version that waits in the samples: always newer than the one installed.</summary>
@@ -23,6 +23,7 @@ internal static class Samples
     private static string NextAfter(string version)
     {
         var parts = version.Split('.', '-', '+');
+
         return $"{parts[0]}.{parts[1]}.{int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) + 1}.0";
     }
 
@@ -43,7 +44,7 @@ internal static class Samples
 
     public static ReviewResult Result(ReviewOutcome outcome, IReadOnlyList<Finding> findings = null, IReadOnlyList<Coverage> coverage = null, IReadOnlyDictionary<string, string> sources = null, string treeReviewed = "", string baseTreeReviewed = "", string commitReviewed = "")
     {
-        return new ReviewResult(outcome, findings ?? new List<Finding>(), coverage ?? new List<Coverage>(), new List<string>(), string.Empty, TimeSpan.FromSeconds(1.5), sources ?? new Dictionary<string, string>())
+        return new ReviewResult(outcome, findings ?? new List<Finding>(), coverage ?? new List<Coverage>(), new List<string>(), string.Empty, TimeSpan.FromSeconds(1.5), sources ?? new Dictionary<string, string>(StringComparer.Ordinal))
         {
             TreeReviewed = treeReviewed,
             BaseTreeReviewed = baseTreeReviewed,

@@ -33,8 +33,11 @@ internal static class ClosingEntry
         {
             var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", sortedFacts)));
             var text = new StringBuilder();
+
             foreach(var value in hash)
+            {
                 text.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            }
 
             return text.ToString();
         }

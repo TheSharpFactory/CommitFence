@@ -38,6 +38,7 @@ internal sealed class ProjectSketch
     {
         var folder = ToolchainPaths.FolderOf(project.Path);
         var pending = new Stack<string>();
+
         pending.Push(project.Path);
         AddDirectoryBuildFiles(folder, pending);
         var seen = new HashSet<string>(ToolchainPaths.Comparer);
@@ -50,6 +51,7 @@ internal sealed class ProjectSketch
                 continue;
 
             var text = ReadText(path);
+
             if(changes.Contains(path) || text.Uncertain || (string.Equals(path, project.Path, ToolchainPaths.Comparison) && text.Document == null))
                 reachable = true;
 
@@ -73,6 +75,7 @@ internal sealed class ProjectSketch
             pending.Push(ToolchainPaths.Combine(folder, "Directory.Build.props"));
             pending.Push(ToolchainPaths.Combine(folder, "Directory.Build.targets"));
             var parent = Path.GetDirectoryName(folder);
+
             if(parent == null)
                 break;
 
@@ -86,6 +89,7 @@ internal sealed class ProjectSketch
             return known;
 
         var text = LoadText(path);
+
         _texts.Add(path, text);
         return text;
     }
@@ -94,10 +98,15 @@ internal sealed class ProjectSketch
     {
         try
         {
-            using var stream = _files.OpenRead(path);
-            using var reader = XmlReader.Create(stream);
-            var document = XDocument.Load(reader);
-            return new ProjectText(document, !string.Equals(document.Root?.Name.LocalName, "Project", StringComparison.OrdinalIgnoreCase));
+            using(var stream = _files.OpenRead(path))
+            {
+                using(var reader = XmlReader.Create(stream))
+                {
+                    var document = XDocument.Load(reader);
+
+                    return new ProjectText(document, !string.Equals(document.Root?.Name.LocalName, "Project", StringComparison.OrdinalIgnoreCase));
+                }
+            }
         }
         catch(Exception exception) when(exception is FileNotFoundException || exception is DirectoryNotFoundException)
         {
@@ -114,17 +123,27 @@ internal sealed class ProjectSketch
     {
         var sdk = (string)document.Root?.Attribute("Sdk");
         var uncertain = sdk != null && !string.Equals(sdk, "Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase);
+
         foreach(var element in document.Descendants())
         {
             var name = element.Name.LocalName;
+
             if(string.Equals(name, "Import", StringComparison.OrdinalIgnoreCase))
+            {
                 uncertain |= !AddImport(element, path, pending);
+            }
             else if(IsTrackedItem(name))
+            {
                 uncertain |= ReadItemPaths(element, folder, references);
+            }
             else if(string.Equals(name, "Output", StringComparison.OrdinalIgnoreCase) && IsTrackedItem((string)element.Attribute("ItemName")))
+            {
                 uncertain = true;
+            }
             else if(_implicitInputElements.Contains(name) || name.StartsWith("_DirectoryBuild", StringComparison.OrdinalIgnoreCase))
+            {
                 uncertain = true;
+            }
         }
 
         return uncertain;
@@ -138,15 +157,18 @@ internal sealed class ProjectSketch
     private bool AddImport(XElement element, string path, Stack<string> pending)
     {
         var import = ((string)element.Attribute("Project"))?.Trim();
+
         if(string.IsNullOrEmpty(import) || element.Attribute("Sdk") != null || HasExpression(import) || import.AsSpan().IndexOfAny(';', '*', '?') >= 0)
             return false;
 
         var fullPath = Resolve(ToolchainPaths.FolderOf(path), import);
+
         if(fullPath == null || !ToolchainPaths.IsUnder(_treeFolder, fullPath))
             return false;
 
         // A linked import can contain the same changed text under a different path.
         var realPath = ToolchainPaths.Normalize(_files.ResolveRealPath(fullPath));
+
         if(!string.Equals(realPath, fullPath, ToolchainPaths.Comparison))
             return false;
 
@@ -158,15 +180,21 @@ internal sealed class ProjectSketch
     {
         var isReference = string.Equals(item.Name.LocalName, "ProjectReference", StringComparison.OrdinalIgnoreCase);
         var uncertain = false;
+
         foreach(var attribute in item.Attributes().Where(attribute => _itemPathAttributes.Contains(attribute.Name.LocalName, StringComparer.OrdinalIgnoreCase)))
         {
             var isInclude = string.Equals(attribute.Name.LocalName, "Include", StringComparison.OrdinalIgnoreCase);
+
             foreach(var path in attribute.Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 if(isReference)
+                {
                     uncertain |= !ReadReferencePath(path, folder, isInclude, references);
+                }
                 else
+                {
                     uncertain |= !IsLocalCompilePath(path, folder);
+                }
             }
         }
 
@@ -180,6 +208,7 @@ internal sealed class ProjectSketch
             return false;
 
         var fullPath = Resolve(folder, path);
+
         if(fullPath == null || !ToolchainPaths.IsUnder(_treeFolder, fullPath))
             return false;
 
@@ -200,6 +229,7 @@ internal sealed class ProjectSketch
 
         var path = itemPath.Replace('\\', '/');
         var wildcard = path.IndexOfAny('*', '?');
+
         if(wildcard >= 0)
         {
             if(path.Substring(wildcard).Split('/').Contains("..", StringComparer.Ordinal))
@@ -207,10 +237,12 @@ internal sealed class ProjectSketch
 
             var slash = path.LastIndexOf('/', wildcard);
             var prefix = slash < 0 ? folder : Resolve(folder, path.Substring(0, slash + 1));
+
             return prefix != null && (string.Equals(prefix.TrimEnd('/'), folder.TrimEnd('/'), ToolchainPaths.Comparison) || ToolchainPaths.IsUnder(folder, prefix));
         }
 
         var fullPath = Resolve(folder, path);
+
         return fullPath != null && ToolchainPaths.IsUnder(folder, fullPath);
     }
 
@@ -222,6 +254,7 @@ internal sealed class ProjectSketch
     private static string Resolve(string folder, string path)
     {
         var localPath = path.Replace('\\', '/');
+
         if((Path.IsPathRooted(localPath) && !Path.IsPathFullyQualified(localPath)) || (!OperatingSystem.IsWindows() && localPath.Contains(':')))
             return null;
 

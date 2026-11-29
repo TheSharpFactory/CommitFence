@@ -10,6 +10,7 @@ internal sealed class PathFileLine
     public PathFileLine(string path)
     {
         var cut = path.LastIndexOf('/') + 1;
+
         Folders = Breakable(path[..cut]);
         Name = path[cut..];
     }

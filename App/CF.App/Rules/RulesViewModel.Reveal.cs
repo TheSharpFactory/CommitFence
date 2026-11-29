@@ -15,6 +15,7 @@ internal sealed partial class RulesViewModel
         _customHeading.IsExpanded = true;
         _fileHeading.IsExpanded = true;
         var row = Items.FirstOrDefault(item => IsRule(item, ruleId));
+
         if(row == null)
             return;
 

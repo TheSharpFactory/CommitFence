@@ -92,6 +92,7 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
         {
             var summary = !ShowsCount ? SpokenSource : IsFiltered ? $"{Count} of {TotalCount} rules shown" : CountWords;
             var state = IsExpanded ? "expanded" : "collapsed";
+
             return $"{Name}, {summary}, {state}";
         }
     }

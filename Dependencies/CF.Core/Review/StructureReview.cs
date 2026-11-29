@@ -52,15 +52,20 @@ public sealed class StructureReview
         foreach(var after in afterAnswers.Where(candidate => candidate.Language.Meaning != null))
         {
             if(RunLanguage(tree.Repository, tree.ChangeSet, settings.Structure, after, run))
+            {
                 run.MarkStructureJudged();
+            }
             else
+            {
                 run.MarkStructureIncomplete();
+            }
         }
     }
 
     internal static void ReportUnsupported(StructureRules rules, ReviewRun run)
     {
         const string reason = "this version does not judge it yet";
+
         if(rules.References is { Count: > 0 })
             run.AddNotRun("structure references", reason);
 
@@ -86,6 +91,7 @@ public sealed class StructureReview
 
         var judge = new StructureJudge(rules);
         var known = FindKnownViolations(repository, changeSet, judge, after, run);
+
         if(known == null)
             return false;
 
@@ -93,12 +99,18 @@ public sealed class StructureReview
             .ToDictionary(file => file.Path, file => file.PreviousPath, StringComparer.Ordinal);
         var made = judge.Judge(after.Answers).Where(violation => !IsKnown(violation, known, previousPaths) && IsInScope(changeSet, violation.Use.File))
             .OrderBy(violation => violation.Place.Line).ThenBy(violation => violation.Place.Column);
+
         foreach(var violation in made)
+        {
             run.AddStructureFinding(violation);
+        }
 
         var unplaced = judge.FindUnplaced(after.Answers).Where(candidate => IsInScope(changeSet, candidate.File)).ToList();
+
         foreach(var use in unplaced)
+        {
             run.AddNotRun(StructureRuleInfo.LayerDirectionId, DescribeUnplaced(use));
+        }
 
         return unplaced.Count == 0;
     }
@@ -121,6 +133,7 @@ public sealed class StructureReview
             return new HashSet<string>(StringComparer.Ordinal);
 
         var before = CollectBefore(repository, changeSet, after, run);
+
         if(!before.IsComplete)
         {
             run.AddNotRun(StructureRuleInfo.LayerDirectionId, "the tree before the push could not be answered, so what the push made worse cannot be told: " + before.Gaps[0]);
@@ -142,6 +155,7 @@ public sealed class StructureReview
     private static string DescribeUnplaced(MeaningUse use)
     {
         var member = use.Member.Length == 0 ? "outside any member" : "in " + use.Member;
+
         return $"{use.File} ({member}) uses {use.UsedType} of {use.UsedAssembly}, a project this review did not compile, so the file of that type is unknown and the module it belongs to cannot be told while modules are named by folder";
     }
 
@@ -227,6 +241,7 @@ public sealed class StructureReview
     private bool AreSameRules(RepositoryLocation repository, ChangeSet changeSet, StructureRules after)
     {
         var text = _git.ReadFile(repository, changeSet.BeforeTree, TreeUnderReview.DefaultSettingsFile);
+
         if(text == null)
             return false;
 

@@ -45,12 +45,14 @@ internal sealed class PushChangeResolver
             throw new ScopeException($"git gave the hook no ref lines, but a local branch or tag holds commits that remote '{_remoteName}' is not known to have, so what is being pushed is unknown; if the push is real, an earlier command in the hook script may have used up the input");
 
         var reason = "git gave no ref lines and no local branch or tag holds commits the remote is not known to have, so there is nothing to review";
+
         return new List<ChangeSet> { ChangeSet.Nothing("push", reason) };
     }
 
     private ChangeSet ResolveRef(PushedRef pushedRef)
     {
         var label = pushedRef.RemoteRef;
+
         if(pushedRef.IsDeletion)
             return ChangeSet.Nothing(label, "deleted on the remote, so there is nothing to review");
 
@@ -60,6 +62,7 @@ internal sealed class PushChangeResolver
         var known = _git.RemoteTrackingTips(_repository, _remoteName);
         var remoteCommit = FindRemoteCommit(pushedRef);
         var excluded = remoteCommit == null ? known : known.Append(remoteCommit).ToList();
+
         if(!_git.HasCommitsOutside(_repository, tip, excluded))
             return ChangeSet.Nothing(label, "holds no commit that the remote is not known to have, so there is nothing to review");
 
@@ -68,6 +71,7 @@ internal sealed class PushChangeResolver
             ?? throw new ScopeException($"{pushedRef.LocalRef} has no tree");
 
         var changeSet = _builder.Build(label, before, tree).WithCommit(tip);
+
         if(remoteCommit != null || pushedRef.IsNewOnRemote)
             return changeSet;
 
@@ -85,9 +89,11 @@ internal sealed class PushChangeResolver
     private string FindBeforeOfNewRef(string tip, IReadOnlyList<string> known)
     {
         var meetingPoints = new List<string>();
+
         foreach(var knownTip in known)
         {
             var meetingPoint = _git.CommonAncestor(_repository, new List<string> { tip, knownTip });
+
             if(meetingPoint != null && !meetingPoints.Contains(meetingPoint))
                 meetingPoints.Add(meetingPoint);
         }

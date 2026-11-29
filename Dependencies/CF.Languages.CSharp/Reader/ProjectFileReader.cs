@@ -68,6 +68,7 @@ internal static class ProjectFileReader
     {
         var isSlnx = IsSlnxFile(file.Path);
         XElement root = null;
+
         if(isSlnx)
             root = ParseXml(file.Content).Root;
 
@@ -90,6 +91,7 @@ internal static class ProjectFileReader
         {
             var line = exception.LineNumber > 0 ? exception.LineNumber : (int?)null;
             var column = exception.LinePosition > 0 ? exception.LinePosition : (int?)null;
+
             throw new CodeReadException(exception.Message, line, column);
         }
     }
@@ -98,6 +100,7 @@ internal static class ProjectFileReader
     {
         var startLine = 1;
         var startColumn = 1;
+
         if(root is IXmlLineInfo info && info.HasLineInfo())
         {
             startLine = Math.Max(1, info.LineNumber);
@@ -108,6 +111,7 @@ internal static class ProjectFileReader
         var endLine = Math.Max(startLine, lines.Count);
         var lastLine = lines[lines.Count - 1];
         var endColumn = lastLine.End - lastLine.Start + 1;
+
         if(endLine == startLine && endColumn < startColumn)
             endColumn = startColumn;
 

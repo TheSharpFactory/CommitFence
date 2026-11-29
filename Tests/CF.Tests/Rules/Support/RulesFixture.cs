@@ -19,11 +19,11 @@ namespace CF.Tests.Rules.Support;
 /// </summary>
 internal sealed class RulesFixture : IDisposable
 {
-    public const string BracedIfRule = /*lang=json,strict*/ "{\"id\":\"TEAM010\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braces around a single-line if\",\"where\":{\"statementsInBody\":1,\"bodyFitsOnOneLine\":true},\"require\":{\"braces\":false}}";
+    public static string BracedIfRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM010\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braces around a single-line if\",\"where\":{\"statementsInBody\":1,\"bodyFitsOnOneLine\":true},\"require\":{\"braces\":false}}";
 
-    public const string MethodRule = /*lang=json,strict*/ "{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Only public and private methods inside an internal class\",\"where\":{\"containingType\":\"class\",\"containingTypeDeclaredAccess\":\"internal\",\"isOverride\":false},\"require\":{\"declaredAccess\":[\"public\",\"private\"]}}";
+    public static string MethodRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Only public and private methods inside an internal class\",\"where\":{\"containingType\":\"class\",\"containingTypeDeclaredAccess\":\"internal\",\"isOverride\":false},\"require\":{\"declaredAccess\":[\"public\",\"private\"]}}";
 
-    public const string ClockRule = /*lang=json,strict*/ "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
+    public static string ClockRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
 
     private readonly TestFolder _folder = new TestFolder();
 
@@ -52,6 +52,7 @@ internal sealed class RulesFixture : IDisposable
     {
         var fixture = new RulesFixture("{ \"rules\": [ " + string.Join(", ", rules) + " ] }");
         var id = fixture.Settings().Rules[0].Id;
+
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "enable", id).ExitCode);
 
         return fixture;
@@ -73,6 +74,7 @@ internal sealed class RulesFixture : IDisposable
     public static RuleSettings Parse(string text)
     {
         var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(TestPaths.Temp), new SystemFileSystem(), new TestDataFolder(TestPaths.Temp)) };
+
         return new SettingsReader(languages).Read(text);
     }
 

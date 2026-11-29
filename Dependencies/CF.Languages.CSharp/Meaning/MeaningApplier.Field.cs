@@ -16,11 +16,13 @@ internal sealed partial class MeaningApplier
     private List<Property> FindFieldProperties(CodeFile file, Artifact artifact)
     {
         var isConst = artifact.FindProperty(FieldType.IsConst);
+
         if(isConst == null || !isConst.Value.Flag)
             return new List<Property> { Flag(FieldType.NeededAsConstant, false) };
 
         var needed = _index.FindNeededAsConstant(file.Path, artifact.Span);
-        if(needed == null)
+
+        if(!needed.HasValue)
             return null;
 
         return new List<Property> { Flag(FieldType.NeededAsConstant, needed.Value) };

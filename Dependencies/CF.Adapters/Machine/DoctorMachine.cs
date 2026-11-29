@@ -19,15 +19,18 @@ public sealed class DoctorMachine(IFileSystem files, string ownVersion) : IDocto
         var extensions = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD" : string.Empty;
         var suffixes = extensions.Split(';', StringSplitOptions.TrimEntries);
         var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+
         foreach(var entry in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var folder = entry.Trim('"');
+
             if(!Path.IsPathFullyQualified(folder))
                 continue;
 
             foreach(var suffix in suffixes)
             {
                 var candidate = Path.Combine(folder, name + suffix);
+
                 if(IsExecutable(candidate))
                     return candidate;
             }
@@ -40,6 +43,7 @@ public sealed class DoctorMachine(IFileSystem files, string ownVersion) : IDocto
     public bool SamePath(string left, string right)
     {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
         return string.Equals(files.ResolveRealPath(left), files.ResolveRealPath(right), comparison);
     }
 
@@ -47,10 +51,12 @@ public sealed class DoctorMachine(IFileSystem files, string ownVersion) : IDocto
     public string ReadVersion(string path)
     {
         var running = Environment.ProcessPath;
+
         if(running != null && SamePath(path, running) && SamePath(running, ProgramPath))
             return ProductVersion.TryParseOwn(ownVersion)?.ToString();
 
         var version = FileVersionInfo.GetVersionInfo(path);
+
         if(version.ProductName == "CommitFence" || version.ProductName == InstallLocation.CommandLineName || version.ProductName == "CF.Meaning")
             return version.ProductVersion;
 

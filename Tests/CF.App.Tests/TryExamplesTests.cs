@@ -30,11 +30,14 @@ public sealed class TryExamplesTests
         Assert.False(string.IsNullOrWhiteSpace(example));
 
         var settings = "{\"rules\":[{\"id\":\"TRY1\",\"language\":\"csharp\",\"for\":\"" + artifactType + "\",\"severity\":\"block\",\"title\":\"Try example\"," + conditionJson + "}]}";
-        using var host = new RulesHost(settings);
-        var result = host.Service.TryRule(host.SettingsPath, "TRY1", example, null);
 
-        Assert.Equal(TryStatus.Tried, result.Status);
-        Assert.True(result.Verdicts.Count >= 2, $"Expected at least two '{artifactType}' verdicts in its example, found {result.Verdicts.Count}.");
+        using(var host = new RulesHost(settings))
+        {
+            var result = host.Service.TryRule(host.SettingsPath, "TRY1", example, null);
+
+            Assert.Equal(TryStatus.Tried, result.Status);
+            Assert.True(result.Verdicts.Count >= 2, $"Expected at least two '{artifactType}' verdicts in its example, found {result.Verdicts.Count}.");
+        }
     }
 
     [Theory]

@@ -14,6 +14,7 @@ public static class RuleSentence
     public static string Condition(RuleCondition condition)
     {
         var values = string.Join(", ", condition.ExpectedValues);
+
         return $"{condition.PropertyName} {ComparisonWords(condition.Comparison, condition.IsList)} {values}";
     }
 
@@ -24,13 +25,18 @@ public static class RuleSentence
     public static string Of(RuleDefinition rule)
     {
         var parts = new List<string> { "For " + RuleWords.Of(rule.ArtifactType) };
+
         if(rule.Where.Count > 0)
             parts.Add("where " + string.Join(" and ", rule.Where.Select(Spoken)));
 
         if(rule.Forbid)
+        {
             parts.Add("no such artifact may exist");
+        }
         else if(rule.Require.Count > 0)
+        {
             parts.Add("require " + string.Join(" and ", rule.Require.Select(Spoken)));
+        }
 
         return string.Join(", ", parts) + ".";
     }
@@ -54,6 +60,7 @@ public static class RuleSentence
     {
         var values = string.Join(", ", condition.ExpectedValues);
         var comparison = ComparisonWords(condition.Comparison, condition.IsList);
+
         return $"{RuleWords.Of(condition.PropertyName)} {comparison} {values}";
     }
 }

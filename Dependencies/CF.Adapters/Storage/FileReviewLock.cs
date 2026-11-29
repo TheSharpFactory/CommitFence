@@ -29,6 +29,7 @@ public sealed class FileReviewLock : IReviewLock
     public IDisposable Acquire(RepositoryLocation repository)
     {
         var folder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
+
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, "lock");
 

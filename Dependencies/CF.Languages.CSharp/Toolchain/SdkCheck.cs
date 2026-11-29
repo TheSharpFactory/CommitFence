@@ -23,6 +23,7 @@ internal sealed class SdkCheck
     public SdkCheckResult Check(string treeFolder)
     {
         var result = _dotnet.Run(treeFolder, new List<string> { "--version" }, DotnetTimeLimits.SdkQuestion);
+
         if(result.ExitCode == 0)
             return SdkCheckResult.Ready(result.Output.Trim());
 

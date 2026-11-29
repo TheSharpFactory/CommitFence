@@ -8,7 +8,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class CubicBezierEasing : Easing
 {
-    private const int _iterations = 24;
+    private static int Iterations { get; } = 24;
 
     private readonly double _x1;
     private readonly double _y1;
@@ -48,13 +48,19 @@ internal sealed class CubicBezierEasing : Easing
     {
         var low = 0.0;
         var high = 1.0;
-        for(var index = 0; index < _iterations; index++)
+
+        for(var i = 0; i < Iterations; i++)
         {
             var middle = (low + high) / 2;
+
             if(Sample(_x1, _x2, middle) < x)
+            {
                 low = middle;
+            }
             else
+            {
                 high = middle;
+            }
         }
 
         return (low + high) / 2;
@@ -63,6 +69,7 @@ internal sealed class CubicBezierEasing : Easing
     private static double Sample(double first, double second, double t)
     {
         var inverse = 1 - t;
+
         return (3 * inverse * inverse * t * first) + (3 * inverse * t * t * second) + (t * t * t);
     }
 }

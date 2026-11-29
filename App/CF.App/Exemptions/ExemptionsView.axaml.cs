@@ -55,6 +55,7 @@ internal sealed partial class ExemptionsView : UserControl
 
         Rows.UpdateLayout();
         var search = Rows.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(box => box.Name == "Search");
+
         search?.Focus();
         search?.SelectAll();
     }
@@ -74,6 +75,7 @@ internal sealed partial class ExemptionsView : UserControl
     private void ApplyLayout(double windowWidth)
     {
         var twoPanes = PageLayout.IsTwoPanes(windowWidth);
+
         Classes.Set("onepane", !twoPanes);
         Head.IsOnePane = !twoPanes;
         if(_model != null)
@@ -96,6 +98,7 @@ internal sealed partial class ExemptionsView : UserControl
             return;
 
         var shift = PageLayout.PanelShift(Scroller.Offset.Y, Scroller.Extent.Height, SidePanel.Bounds.Height);
+
         SidePanel.RenderTransform = new TranslateTransform(0, shift);
     }
 
@@ -108,6 +111,7 @@ internal sealed partial class ExemptionsView : UserControl
             return;
 
         var furthest = Math.Max(0, Scroller.Extent.Height - Scroller.Viewport.Height);
+
         Scroller.Offset = new Vector(Scroller.Offset.X, Math.Clamp(Scroller.Offset.Y - (e.Delta.Y * PageLayout.WheelStep), 0, furthest));
         e.Handled = true;
     }
@@ -121,12 +125,19 @@ internal sealed partial class ExemptionsView : UserControl
             return;
 
         var open = e.Key == Key.Right;
+
         if(button.DataContext is ExemptionFileViewModel file && button.Classes.Contains("exfile"))
+        {
             file.IsOpen = open;
+        }
         else if(button.DataContext is ExemptionRowViewModel row && button.Classes.Contains("exrow"))
+        {
             row.IsOpen = open;
+        }
         else
+        {
             return;
+        }
 
         e.Handled = true;
     }
@@ -137,15 +148,18 @@ internal sealed partial class ExemptionsView : UserControl
             return;
 
         var actions = button.FindAncestorOfType<ItemsControl>();
+
         if(actions == null)
             return;
 
         // Show all is replaced by the first newly revealed line at the same index.
         var index = actions.Items.IndexOf(action);
+
         Dispatcher.UIThread.Post(() =>
         {
             actions.UpdateLayout();
             var next = actions.ContainerFromIndex(index)?.GetVisualDescendants().OfType<Button>().FirstOrDefault();
+
             next?.Focus(NavigationMethod.Tab);
         }, DispatcherPriority.Loaded);
     }
@@ -159,9 +173,13 @@ internal sealed partial class ExemptionsView : UserControl
             return;
 
         if(e.Source is TextBox { Name: "Search" } && _model.HasSearch)
+        {
             _model.SearchText = string.Empty;
+        }
         else if(!_model.EscapePressed())
+        {
             return;
+        }
 
         e.Handled = true;
     }
@@ -169,6 +187,7 @@ internal sealed partial class ExemptionsView : UserControl
     private async void OnOpenLineRequested(string path, int line)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await SourceFileLauncher.OpenAsync(launcher, path, line);
     }

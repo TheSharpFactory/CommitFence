@@ -20,12 +20,14 @@ internal sealed partial class FilePlaceViewModel
         ShowsHeading = rule.Exceptions.Count > 0;
         IsException = place != rule.Main;
         var lines = new List<FileLineViewModel>();
+
         foreach(var source in place.Lines)
         {
             if(lines.Count > 0 && source.Number > lines[^1].Number + 1)
                 lines.Add(new FileLineViewModel { Text = $"{source.Number - lines[^1].Number - 1} lines not shown", IsPresent = true });
 
             var line = new FileLineViewModel();
+
             line.Take(source, source.Number == place.Line);
             lines.Add(line);
         }

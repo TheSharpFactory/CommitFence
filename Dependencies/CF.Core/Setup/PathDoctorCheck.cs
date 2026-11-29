@@ -11,10 +11,12 @@ internal sealed class PathDoctorCheck(IDoctorGit git)
     protected override DoctorCheckResult Check(DoctorContext context)
     {
         var terminal = context.Machine.FindOnPath("commitfence");
+
         if(terminal == null)
             return Pass(new DoctorText("A terminal finds no ", CodeText("commitfence"), " on the ", CodeText("PATH"), "."));
 
         var configured = git.ReadHookSetting(context.Repository, HookLine.PathSetting);
+
         if(string.IsNullOrWhiteSpace(configured) || !Path.IsPathFullyQualified(configured))
             return new DoctorCheckResult(Group, Title, DoctorOutcome.NotChecked, new DoctorText("Not checked: it needs Git's program path to compare with the terminal's."));
 
@@ -25,6 +27,7 @@ internal sealed class PathDoctorCheck(IDoctorGit git)
         var found = version == null
             ? new DoctorText("A terminal finds another copy: ", CodeText(terminal), ", whose version could not be read.")
             : new DoctorText("A terminal finds another copy: ", CodeText(terminal), ", version ", CodeText(version), ".");
+
         return Fail(found, new DoctorText("Remove the other copy's folder from the ", CodeText("PATH"), " or put the folder Git uses before it."));
     }
 }

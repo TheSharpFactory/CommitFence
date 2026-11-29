@@ -11,8 +11,8 @@ namespace CF.App.Review;
 /// </summary>
 internal static class CodeAround
 {
-    private const int _linesAround = 3;
-    private const string _tab = "    ";
+    private static int LinesAround { get; } = 3;
+    private static string Tab { get; } = "    ";
 
     /// <param name="content">The text of the file as the review read it.</param>
     /// <param name="line">The line of the finding.</param>
@@ -22,11 +22,13 @@ internal static class CodeAround
     /// <param name="numberHead">The word over the first number column, which a screen reader says before the number.</param>
     public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?> diskNumber = null, string numberHead = "")
     {
-        var cut = Excerpt.Around(content, line, _linesAround);
+        var cut = Excerpt.Around(content, line, LinesAround);
+
         if(cut.Count == 0)
             return new List<CodeLineViewModel>();
 
         var tokens = CSharpTokens.Scan(content);
+
         return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(content, excerpt.Start, excerpt.End, tokens), excerpt.Number == line, isBlock)
         {
             TwoNumbers = diskNumber != null,
@@ -39,21 +41,23 @@ internal static class CodeAround
     {
         var segments = new List<CodeSegment>();
         var at = start;
+
         for(var index = FirstTokenAfter(tokens, start); index < tokens.Count && tokens[index].Start < end; index++)
         {
             var token = tokens[index];
 
             var from = Math.Max(token.Start, start);
             var to = Math.Min(token.End, end);
-            if(from > at)
-                segments.Add(new CodeSegment(content.Substring(at, from - at).Replace("\t", _tab, StringComparison.Ordinal), null));
 
-            segments.Add(new CodeSegment(content.Substring(from, to - from).Replace("\t", _tab, StringComparison.Ordinal), TokenBrushNames.Of(token.Kind)));
+            if(from > at)
+                segments.Add(new CodeSegment(content.Substring(at, from - at).Replace("\t", Tab, StringComparison.Ordinal), null));
+
+            segments.Add(new CodeSegment(content.Substring(from, to - from).Replace("\t", Tab, StringComparison.Ordinal), TokenBrushNames.Of(token.Kind)));
             at = to;
         }
 
         if(at < end)
-            segments.Add(new CodeSegment(content.Substring(at, end - at).Replace("\t", _tab, StringComparison.Ordinal), null));
+            segments.Add(new CodeSegment(content.Substring(at, end - at).Replace("\t", Tab, StringComparison.Ordinal), null));
 
         return segments;
     }
@@ -62,13 +66,19 @@ internal static class CodeAround
     {
         var low = 0;
         var high = tokens.Count;
+
         while(low < high)
         {
             var middle = low + ((high - low) / 2);
+
             if(tokens[middle].End <= start)
+            {
                 low = middle + 1;
+            }
             else
+            {
                 high = middle;
+            }
         }
 
         return low;

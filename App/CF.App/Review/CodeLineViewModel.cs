@@ -47,9 +47,10 @@ internal sealed class CodeLineViewModel
     {
         get
         {
-            var onDisk = DiskNumber == null ? "not matched on disk" : $"on disk line {DiskNumber}";
+            var onDisk = !DiskNumber.HasValue ? "not matched on disk" : $"on disk line {DiskNumber}";
             var kind = IsBlocking ? "Blocking finding at " : IsWarning ? "Warning at " : string.Empty;
             var head = kind.Length > 0 ? NumberHead.ToLowerInvariant() : NumberHead;
+
             return $"{kind}{head} line {Number}, {onDisk}";
         }
     }

@@ -37,6 +37,7 @@ internal sealed partial class RulesViewModel
     public void ReloadFileRules()
     {
         var generation = ++_fileReading;
+
         Task.Run(ReadFileRules).ContinueWith(task => Dispatcher.UIThread.Post(() => ShowFileRules(generation, task.Result)), TaskScheduler.Default);
     }
 
@@ -93,9 +94,12 @@ internal sealed partial class RulesViewModel
 
     private void UpdateFileRows()
     {
-        var ids = new HashSet<string>(_fileRules.Select(rule => rule.Id));
+        var ids = new HashSet<string>(_fileRules.Select(rule => rule.Id), comparer: StringComparer.Ordinal);
+
         foreach(var stale in _fileRows.Keys.Where(id => !ids.Contains(id)).ToList())
+        {
             _fileRows.Remove(stale);
+        }
 
         foreach(var rule in _fileRules)
         {
@@ -121,6 +125,7 @@ internal sealed partial class RulesViewModel
     private void OpenEditorConfigLine(int line)
     {
         var folder = Path.GetDirectoryName(_folder.SettingsPath) ?? string.Empty;
+
         OpenLineRequested?.Invoke(Path.Combine(folder, _fileName ?? _fileGroupName), line);
     }
 
@@ -129,23 +134,26 @@ internal sealed partial class RulesViewModel
     private void OpenEditorConfig()
     {
         var folder = Path.GetDirectoryName(_folder.SettingsPath) ?? string.Empty;
+
         OpenFileRequested?.Invoke(Path.Combine(folder, _fileName ?? _fileGroupName));
     }
 
     private void UpdateFileHeading()
     {
         var hasFile = FileRulesAreRead && _fileProblem == null && _fileName != null;
+
         _fileHeading.ShowsCount = hasFile;
         _fileHeading.TotalCount = _fileRules.Count;
         _fileHeading.IsFiltered = IsListFiltered;
         _fileHeading.HasOpenFile = hasFile;
         _fileHeading.NoteHasLock = FileRulesAreRead;
-        _fileHeading.Note = FileRulesAreRead ? _fileNote : _readingNote;
+        _fileHeading.Note = FileRulesAreRead ? FileNote : ReadingNote;
     }
 
     private IEnumerable<RuleListItemViewModel> CreateFileGroupItems()
     {
         var shown = _fileRules.Where(rule => PassesFile(SelectedFilter.Filter, rule) && MatchesFileSearch(rule)).ToList();
+
         _fileHeading.Count = shown.Count;
         yield return _fileHeading;
         if(!_fileHeading.IsExpanded || !FileRulesAreRead)
@@ -164,7 +172,9 @@ internal sealed partial class RulesViewModel
         }
 
         foreach(var note in _fileNotes)
+        {
             yield return new GroupNoteViewModel(note, true);
+        }
 
         if(shown.Count == 0 && SearchText.Trim().Length == 0)
             yield return new GroupNoteViewModel(EmptyFileGroupText(), _fileRules.Count > 0);
@@ -172,6 +182,7 @@ internal sealed partial class RulesViewModel
         foreach(var rule in shown)
         {
             var row = _fileRows[rule.Id];
+
             row.ApplyFilter(SelectedFilter.Filter);
             yield return row;
         }
@@ -190,6 +201,7 @@ internal sealed partial class RulesViewModel
     private bool MatchesFileSearch(FileRule rule)
     {
         var text = SearchText.Trim();
+
         if(text.Length == 0)
             return true;
 

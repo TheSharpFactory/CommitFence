@@ -5,7 +5,7 @@ namespace CF.Core.Services;
 /// <summary>What a scan of the last commit of a folder's repository found.</summary>
 public sealed class ExemptionScan
 {
-    private const int _shortIdLength = 7;
+    private static int ShortIdLength { get; } = 7;
 
     private ExemptionScan(string branch, string commit, string workFolder, IReadOnlyList<ExemptionEntry> exemptions)
     {
@@ -51,12 +51,12 @@ public sealed class ExemptionScan
     /// <summary>A scan of a commit.</summary>
     public static ExemptionScan Of(string branch, string commitId, IReadOnlyList<ExemptionEntry> exemptions, string workFolder = null)
     {
-        return new ExemptionScan(branch, commitId.Length > _shortIdLength ? commitId[.._shortIdLength] : commitId, workFolder, exemptions);
+        return new ExemptionScan(branch, commitId.Length > ShortIdLength ? commitId[..ShortIdLength] : commitId, workFolder, exemptions);
     }
 
     /// <summary>A repository with no commit.</summary>
     public static ExemptionScan NoCommit(string branch)
     {
-        return new ExemptionScan(branch, null, null, []);
+        return new ExemptionScan(branch, null, null, System.Array.Empty<ExemptionEntry>());
     }
 }

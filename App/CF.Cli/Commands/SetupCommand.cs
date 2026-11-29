@@ -22,8 +22,11 @@ internal sealed class SetupCommand
     public ExitCode Show(SetupReport report)
     {
         var writer = report.Failed ? _error : _output;
+
         foreach(var line in report.Lines)
+        {
             writer.WriteLine(line);
+        }
 
         return report.Failed ? ExitCode.BadSettingsOrUsage : ExitCode.Passed;
     }

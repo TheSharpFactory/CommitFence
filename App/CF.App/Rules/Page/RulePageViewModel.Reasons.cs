@@ -93,6 +93,7 @@ internal sealed partial class RulePageViewModel
             return Paths.Any(path => path.IsOpen && path.IsInvalid && path.Problem == path.InvalidText);
 
         var conditions = clause == "Where" ? WhereFlow.OfType<ConditionViewModel>() : RequireFlow;
+
         return conditions.Any(condition => (condition.IsConflicted || condition.IsInvalid) && condition.ComparisonPicker.IsOpen);
     }
 
@@ -106,7 +107,9 @@ internal sealed partial class RulePageViewModel
         OnPropertyChanged(nameof(HasWhereReason));
         OnPropertyChanged(nameof(HasRequireReason));
         foreach(var condition in WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow))
+        {
             condition.ComparisonPicker.ReasonChanged();
+        }
     }
 
     private string SaveSummaryClause()
@@ -115,6 +118,7 @@ internal sealed partial class RulePageViewModel
             return "the path in within is not valid";
 
         var range = PendingRanges().FirstOrDefault(candidate => candidate.ComparisonPicker.PendingProblem != null);
+
         if(range != null)
             return $"the range of {range.PropertyWords} is not valid";
 
@@ -134,10 +138,12 @@ internal sealed partial class RulePageViewModel
 
         var conditions = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).ToList();
         var missing = conditions.FirstOrDefault(candidate => candidate.IsInvalid);
+
         if(missing != null)
             return $"the property {missing.PropertyWords} is not valid";
 
         var conflicted = conditions.FirstOrDefault(candidate => candidate.IsConflicted);
+
         if(conflicted != null)
             return $"the {conflicted.PropertyWords} {(conflicted.IsWhereClause ? "condition" : "requirement")} cannot be met";
 

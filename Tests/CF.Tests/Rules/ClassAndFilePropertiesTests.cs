@@ -79,6 +79,7 @@ public sealed class ClassAndFilePropertiesTests
     public void TryRuleOnPastedCodeReportsThatFileNameIsNeeded(string artifactType, string conditions, string source, string filePath)
     {
         const string refusal = "This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try CHECK <file>.";
+
         using(var fixture = new RulesFixture($$"""{"rules":[{"id":"CHECK","language":"csharp","for":"{{artifactType}}","severity":"block","title":"Path check",{{conditions}}}]}"""))
         {
             var data = fixture.Commands.DataFolder;
@@ -117,6 +118,7 @@ public sealed class ClassAndFilePropertiesTests
     {
         var artifacts = new CSharpCodeReader().Read(new CodeFile(path, "csharp", source));
         var match = (Artifact)null;
+
         for(var i = 0; i < artifacts.Count; i++)
         {
             if(string.Equals(artifacts[i].Type, artifactType, StringComparison.Ordinal))

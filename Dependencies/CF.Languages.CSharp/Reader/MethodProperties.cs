@@ -44,6 +44,7 @@ internal static class MethodProperties
             depth++;
 
         var deepest = depth;
+
         foreach(var child in node.ChildNodes())
         {
             if(child is StatementSyntax or ElseClauseSyntax or SwitchSectionSyntax or CatchClauseSyntax or FinallyClauseSyntax)

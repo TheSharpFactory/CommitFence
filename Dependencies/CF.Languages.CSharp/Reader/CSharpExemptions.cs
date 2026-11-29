@@ -33,6 +33,7 @@ internal static class CSharpExemptions
     public static IReadOnlyList<SourceExemption> Read(string content)
     {
         var result = new List<SourceExemption>();
+
         ReadSyntax(content, 0, result);
         return result.OrderBy(exemption => exemption.Line).ThenBy(exemption => exemption.Column).ToList();
     }
@@ -40,6 +41,7 @@ internal static class CSharpExemptions
     private static IReadOnlyList<SourceExemption> ReadXml(string content)
     {
         XDocument document;
+
         try
         {
             document = XDocument.Parse(content, LoadOptions.SetLineInfo | LoadOptions.PreserveWhitespace);
@@ -51,6 +53,7 @@ internal static class CSharpExemptions
 
         var lines = SourceText.From(content).Lines;
         var result = new List<SourceExemption>();
+
         foreach(var node in document.DescendantNodes())
         {
             if(node is not XComment comment)
@@ -71,12 +74,14 @@ internal static class CSharpExemptions
             return;
 
         var lineNumber = info.LineNumber;
+
         if(lineNumber < 1 || lineNumber > lines.Count)
             return;
 
         var column = Math.Max(1, info.LinePosition - 4);
         var lineText = lines[lineNumber - 1].ToString().AsSpan();
         var startIndex = column - 1;
+
         if(startIndex + 4 > lineText.Length || !lineText.Slice(startIndex, 4).SequenceEqual("<!--".AsSpan()))
             return;
 
@@ -84,6 +89,7 @@ internal static class CSharpExemptions
         var only = lineText.Slice(0, startIndex).Trim().IsEmpty
             && (endIndex >= lineText.Length || lineText.Slice(endIndex).Trim().IsEmpty);
         var exemption = AllowComment.Read(comment.Value, lineNumber, column, only);
+
         if(exemption != null)
             result.Add(exemption);
     }
@@ -93,23 +99,33 @@ internal static class CSharpExemptions
         var tree = CSharpSyntaxTree.ParseText(content);
         var lines = tree.GetText().Lines;
         var root = tree.GetRoot();
+
         foreach(var trivia in root.DescendantTrivia())
         {
             var line = lines.GetLineFromPosition(trivia.SpanStart);
             var column = trivia.SpanStart - line.Start + 1;
             var number = line.LineNumber + lineOffset + 1;
+
             if(trivia.IsKind(SyntaxKind.DisabledTextTrivia))
+            {
                 ReadSyntax(trivia.ToString(), number - 1, result);
+            }
             else if(trivia.GetStructure() is PragmaWarningDirectiveTriviaSyntax pragma && pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword))
+            {
                 AddPragma(result, pragma, number, column);
+            }
             else if(IsSingleLineComment(trivia, line))
+            {
                 AddAllow(result, trivia, line, number, column);
+            }
         }
 
-        var semanticModel = new Lazy<SemanticModel>(() => CSharpCompilation.Create("Exemptions", [tree], _references.Value).GetSemanticModel(tree));
+        var semanticModel = new Lazy<SemanticModel>(() => CSharpCompilation.Create("Exemptions", new SyntaxTree[] { tree }, _references.Value).GetSemanticModel(tree));
+
         foreach(var attribute in root.DescendantNodes().OfType<AttributeSyntax>())
         {
             var position = lines.GetLinePosition(attribute.SpanStart);
+
             AddAttribute(result, attribute, semanticModel, position.Line + lineOffset + 1, position.Character + 1);
         }
     }
@@ -121,6 +137,7 @@ internal static class CSharpExemptions
             return [];
 
         var module = ModuleMetadata.CreateFromMetadata((IntPtr)blob, length);
+
         return [AssemblyMetadata.Create(module).GetReference()];
     }
 
@@ -134,12 +151,14 @@ internal static class CSharpExemptions
     {
         var comment = trivia.ToString();
         var block = trivia.IsKind(SyntaxKind.MultiLineCommentTrivia);
+
         if(block && (comment.Length < 4 || !comment.EndsWith("*/", StringComparison.Ordinal)))
             return;
 
         var text = line.ToString().AsSpan();
         var only = text[..(column - 1)].Trim().IsEmpty && text[(trivia.Span.End - line.Start)..].Trim().IsEmpty;
         var exemption = AllowComment.Read(block ? comment[2..^2] : comment[2..], number, column, only);
+
         if(exemption != null)
             result.Add(exemption);
     }
@@ -148,6 +167,7 @@ internal static class CSharpExemptions
     {
         var comment = pragma.DescendantTrivia().FirstOrDefault(trivia => trivia.IsKind(SyntaxKind.SingleLineCommentTrivia));
         var reason = comment.RawKind == 0 ? null : NonBlank(comment.ToString()[2..]);
+
         if(pragma.ErrorCodes.Count == 0)
             result.Add(new SourceExemption(line, column, null, ExemptionForm.Pragma, reason));
 
@@ -165,12 +185,14 @@ internal static class CSharpExemptions
 
         var arguments = attribute.ArgumentList?.Arguments ?? default;
         var checkId = arguments.FirstOrDefault(argument => argument.NameColon?.Name.Identifier.ValueText == "checkId");
+
         if(checkId == null && arguments.Count > 1 && arguments[1].NameEquals == null && arguments[1].NameColon == null)
             checkId = arguments[1];
         var id = StringValue(checkId) ?? ConstantId(checkId, semanticModel);
         var colon = id?.IndexOf(':', StringComparison.Ordinal) ?? -1;
         var rule = colon < 0 ? id : NonBlank(id[..colon]);
         var reason = StringValue(arguments.FirstOrDefault(argument => argument.NameEquals?.Name.Identifier.ValueText == "Justification"));
+
         result.Add(new SourceExemption(line, column, rule ?? "(not a literal)", ExemptionForm.SuppressMessage, reason));
     }
 
@@ -184,6 +206,7 @@ internal static class CSharpExemptions
             return null;
 
         var constant = semanticModel.Value.GetConstantValue(argument.Expression);
+
         return constant is { HasValue: true, Value: string text } ? NonBlank(text) : null;
     }
 

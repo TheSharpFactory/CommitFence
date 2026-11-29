@@ -10,7 +10,7 @@ namespace CF.Core.Services;
 /// </summary>
 public sealed class ProductInfoService : IProductInfoService
 {
-    private const string _changelogResource = "CHANGELOG.md";
+    private static string ChangelogResource { get; } = "CHANGELOG.md";
 
     /// <inheritdoc />
     public string Name
@@ -34,6 +34,7 @@ public sealed class ProductInfoService : IProductInfoService
     {
         var assembly = typeof(ProductInfoService).Assembly;
         var attribute = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+
         if(attribute == null)
             return "0";
 
@@ -42,12 +43,16 @@ public sealed class ProductInfoService : IProductInfoService
 
     private VersionNotes ReadNotes()
     {
-        using var stream = typeof(ProductInfoService).Assembly.GetManifestResourceStream(_changelogResource);
-        if(stream == null)
-            return null;
+        using(var stream = typeof(ProductInfoService).Assembly.GetManifestResourceStream(ChangelogResource))
+        {
+            if(stream == null)
+                return null;
 
-        using var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return VersionNotes.Find(Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length), Version);
+            using(var memory = new MemoryStream())
+            {
+                stream.CopyTo(memory);
+                return VersionNotes.Find(Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length), Version);
+            }
+        }
     }
 }

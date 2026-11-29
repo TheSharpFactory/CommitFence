@@ -13,15 +13,17 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal static class FileRuleTextFormatter
 {
-    private const string _notUnderstood = "not understood";
+    private static string NotUnderstood { get; } = "not understood";
 
     public static IReadOnlyList<string> FormatListing(FileRuleListing listing)
     {
         var lines = new List<string>();
+
         if(listing.File != null)
             lines.Add(FormatHeading(listing));
 
         var idWidth = listing.Rules.Count == 0 ? 0 : listing.Rules.Max(rule => rule.Id.Length);
+
         foreach(var rule in listing.Rules)
         {
             lines.Add(FormatListLine(rule, idWidth));
@@ -39,16 +41,17 @@ internal static class FileRuleTextFormatter
     public static string FormatDetail(FileRule rule)
     {
         var builder = new StringBuilder();
+
         builder.AppendLine(rule.Title == null ? rule.Id : $"{rule.Id}  {rule.Title}");
         if(rule.Main != null)
             AppendLine(builder, "setting", $"'{rule.Setting}'");
-        if(rule.Severity != null)
+        if(rule.Severity.HasValue)
             AppendLine(builder, "severity", FormatSeverity(rule.Severity.Value));
 
         AppendLine(builder, "status", FormatStatus(rule));
         if(rule.Note != null)
             AppendLine(builder, "note", rule.Note);
-        AppendLine(builder, "file", rule.Line == null ? rule.File : $"{rule.File}, line {rule.Line}");
+        AppendLine(builder, "file", !rule.Line.HasValue ? rule.File : $"{rule.File}, line {rule.Line}");
         AppendLine(builder, "source", $"set in {rule.File}; the product does not change that file");
 
         if(rule.Exceptions.Count > 0)
@@ -56,9 +59,12 @@ internal static class FileRuleTextFormatter
             var count = rule.Places.Count();
             var scope = rule.Main == null ? ", for some files only" : string.Empty;
             var order = count > 1 ? "; a later line overrides an earlier one" : string.Empty;
+
             AppendLine(builder, "lines", $"{count} {(count == 1 ? "line sets" : "lines set")} this rule{scope}{order}");
             foreach(var place in rule.Places)
+            {
                 builder.AppendLine($"            {place.Effect.ToLowerInvariant()} for {rule.Scope(place)}, line {place.Line} ('{place.Setting}')");
+            }
         }
 
         return builder.ToString().TrimEnd();
@@ -74,7 +80,8 @@ internal static class FileRuleTextFormatter
         var title = rule.Title == null ? string.Empty : rule.Title + "  ";
         var setting = rule.State == FileRuleState.NotUnderstood ? $"setting '{rule.Setting}', " : string.Empty;
 
-        var location = rule.Line == null ? string.Empty : $"line {rule.Line}";
+        var location = !rule.Line.HasValue ? string.Empty : $"line {rule.Line}";
+
         return $"{rule.Id.PadRight(idWidth)}  {FormatState(rule),-14}  {FormatEffect(rule),-6}  {title}{setting}{location}".TrimEnd();
     }
 
@@ -92,13 +99,13 @@ internal static class FileRuleTextFormatter
             case FileRuleState.OwnDefault:
                 return "default";
             default:
-                return _notUnderstood;
+                return NotUnderstood;
         }
     }
 
     private static string FormatEffect(FileRule rule)
     {
-        return rule.Severity == null ? string.Empty : rule.Severity == Severity.Block ? "blocks" : "warns";
+        return !rule.Severity.HasValue ? string.Empty : rule.Severity == Severity.Block ? "blocks" : "warns";
     }
 
     private static string FormatSeverity(Severity severity)
@@ -112,6 +119,7 @@ internal static class FileRuleTextFormatter
         {
             var effect = rule.Main?.Effect.ToLowerInvariant() ?? "not set";
             var applied = BuildStatus(rule);
+
             return $"{effect} for all {rule.Language} files, {rule.ExceptionCount}, {applied}";
         }
 

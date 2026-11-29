@@ -11,7 +11,7 @@ namespace CF.Core.Setup;
 internal sealed partial class EditorConfigDoctorCheck(IFileSystem files)
     : DoctorCheck("This repository", ".editorconfig is found", "find the repository root")
 {
-    private const string _name = ".editorconfig";
+    private static string Name { get; } = ".editorconfig";
 
     [GeneratedRegex(@"^\s*[\w.-]+\.severity\s*[:=]\s*(?:error|warning|suggestion|silent|none|default|refactoring)(?:\s*(?:[#;].*)?)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SeverityLine();
@@ -19,14 +19,16 @@ internal sealed partial class EditorConfigDoctorCheck(IFileSystem files)
     protected override DoctorCheckResult Check(DoctorContext context)
     {
         var root = context.Repository.WorkFolder;
-        var path = Path.Combine(root, _name);
+        var path = Path.Combine(root, Name);
+
         if(!files.FileExists(path))
         {
-            return Fail(new DoctorText("There is no ", CodeText(_name), " at the root of ", CodeText(Path.GetFileName(root)), "."),
-                new DoctorText("Add the team's ", CodeText(_name), " at the repository root."));
+            return Fail(new DoctorText("There is no ", CodeText(Name), " at the root of ", CodeText(Path.GetFileName(root)), "."),
+                new DoctorText("Add the team's ", CodeText(Name), " at the repository root."));
         }
 
         var count = DoctorExcerpt.ReadLines(files.ReadAllText(path)).Count(line => SeverityLine().IsMatch(line));
+
         return Pass(new DoctorText(count == 1 ? "At the root, with 1 line that sets a severity." : $"At the root, with {count} lines that set a severity."));
     }
 }

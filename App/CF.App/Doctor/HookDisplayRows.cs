@@ -12,12 +12,14 @@ internal static partial class HookDisplayRows
     {
         var start = prefix.Length;
         var first = true;
+
         foreach(Match match in Boundaries().Matches(line.Text, start))
         {
             if(match.Value.StartsWith('"'))
                 continue;
 
             var end = match.Value.StartsWith(';') ? match.Index + 1 : match.Index;
+
             yield return Row(line, prefix, start, end, first);
             start = match.Index + match.Length;
             first = false;
@@ -34,6 +36,7 @@ internal static partial class HookDisplayRows
         var body = line.Text[start..end];
         var indent = body.StartsWith("||", StringComparison.Ordinal) ? 2
             : body.StartsWith("exit 1; };", StringComparison.Ordinal) ? 7 : 0;
+
         return new FileLine(0, new string(' ', prefix.Length + indent) + body);
     }
 

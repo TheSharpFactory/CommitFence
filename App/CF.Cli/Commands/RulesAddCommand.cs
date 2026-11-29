@@ -29,9 +29,13 @@ internal sealed class RulesAddCommand
     public ExitCode Run()
     {
         if(_before == null)
+        {
             _ruleService.AddRule(_settingsPath, _fields.ToDraft(_ruleId));
+        }
         else
+        {
             _ruleService.AddRuleBefore(_settingsPath, _fields.ToDraft(_ruleId), _before);
+        }
 
         _output.WriteLine(_before == null ? $"Added rule {_ruleId}." : $"Added rule {_ruleId} before {_before}.");
 

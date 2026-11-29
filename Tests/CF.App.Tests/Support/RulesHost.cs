@@ -31,6 +31,7 @@ internal sealed class RulesHost : IDisposable
         SetFileRules(fileRules ?? new List<FileRule>());
         prepare?.Invoke(Service);
         var catalog = new RuleCatalog(Service.ListCatalogs(null, null));
+
         Model = new RulesViewModel(Service, Samples.Folder(RepositoryPath), catalog, Settings, EditorConfig);
         Loaded = Signals.FileRulesArrived(Model);
     }
@@ -101,22 +102,24 @@ internal sealed class RulesHost : IDisposable
     {
         const string id = "IDE0055";
         var main = new FileRulePlace("*.cs", "error", FileRuleState.On, Severity.Block, 14,
-            [new FileLine(1, "[*.cs]"), new FileLine(14, $"dotnet_diagnostic.{id}.severity = error")], _ => true);
+            new FileLine[] { new FileLine(1, "[*.cs]"), new FileLine(14, $"dotnet_diagnostic.{id}.severity = error") }, _ => true);
         var tests = new FileRulePlace("tests/**/*.cs", "suggestion", FileRuleState.On, Severity.Warn, 18,
-            [new FileLine(16, "[tests/**/*.cs]"), new FileLine(17, "# Formatting in tests"), new FileLine(18, $"dotnet_diagnostic.{id}.severity = suggestion")],
+            new FileLine[] { new FileLine(16, "[tests/**/*.cs]"), new FileLine(17, "# Formatting in tests"), new FileLine(18, $"dotnet_diagnostic.{id}.severity = suggestion") },
             path => path.StartsWith("tests/", StringComparison.Ordinal));
         var generated = new FileRulePlace("**/Generated/*.cs", "none", FileRuleState.Off, null, 21,
-            [new FileLine(20, "[**/Generated/*.cs]"), new FileLine(21, $"dotnet_diagnostic.{id}.severity = none")],
+            new FileLine[] { new FileLine(20, "[**/Generated/*.cs]"), new FileLine(21, $"dotnet_diagnostic.{id}.severity = none") },
             path => path.Contains("/Generated/", StringComparison.Ordinal));
         var designer = new FileRulePlace("*.Designer.cs", "none", FileRuleState.Off, null, 24,
-            [new FileLine(23, "[*.Designer.cs]"), new FileLine(24, $"dotnet_diagnostic.{id}.severity = none")],
+            new FileLine[] { new FileLine(23, "[*.Designer.cs]"), new FileLine(24, $"dotnet_diagnostic.{id}.severity = none") },
             path => path.EndsWith(".Designer.cs", StringComparison.Ordinal));
-        return new FileRule(id, "Fix formatting", ".editorconfig", "C#", main, [tests, generated, designer]);
+
+        return new FileRule(id, "Fix formatting", ".editorconfig", "C#", main, new FileRulePlace[] { tests, generated, designer });
     }
 
     public static FileRule FileRule(string id, string title, FileRuleState state, Severity? severity, int line, string setting = "error")
     {
         var lines = new List<FileLine> { new FileLine(line - 1, "[*.cs]"), new FileLine(line, $"dotnet_diagnostic.{id}.severity = {setting}"), new FileLine(line + 1, "# the next rule") };
+
         return new FileRule(id, title, setting, state, severity, ".editorconfig", line, lines);
     }
 

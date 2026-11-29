@@ -68,12 +68,14 @@ internal sealed class UnitBuilder
     {
         var mayUseKept = underReview && !ownsChange && _keptEvidence.Has(unit.PartKeyIn(_treeFolder));
         var first = BuildOnce(unit, underReview, new List<string>(), !mayUseKept);
+
         if(first.Refusal != null)
             return first.Refusal;
 
         if(mayUseKept && WasSkipped(first))
         {
             var kept = JudgeKept(unit, first);
+
             if(kept.Succeeded)
                 return kept;
 
@@ -83,12 +85,14 @@ internal sealed class UnitBuilder
         }
 
         var ruleIds = first.Failed ? _ruleErrorScanner.FindRuleErrorIds(first.LogPath) : new List<string>();
+
         if(ruleIds.Count == 0)
             return KeepWhenSucceeded(unit, first, Judge(unit, underReview, first));
 
         // the first log is read before the second build starts: what it found is kept in memory, not read again later
         var firstRuleFindings = ReadPlacedFindingsOf(first.LogPath, unit, ruleIds);
         var second = BuildOnce(unit, underReview, ruleIds, true);
+
         if(second.Refusal != null)
             return second.Refusal;
 
@@ -118,10 +122,12 @@ internal sealed class UnitBuilder
     {
         var key = KeyOf(unit, attempt);
         var keptLogPath = key == null ? null : _keptEvidence.Find(unit.PartKeyIn(_treeFolder), key);
+
         if(keptLogPath == null)
             return UnitOutcome.NoEvidence("no log was kept for exactly what this compile reads");
 
         var outcome = JudgeReviewed(unit, new ProcessResult(0, string.Empty, string.Empty), keptLogPath);
+
         return outcome.Succeeded ? outcome.WithReason("taken from the result kept from its last compile, which read exactly what it reads now, so it was not compiled again") : outcome;
     }
 
@@ -137,6 +143,7 @@ internal sealed class UnitBuilder
         try
         {
             var key = KeyOf(unit, attempt);
+
             if(key != null)
                 _keptEvidence.Save(unit.PartKeyIn(_treeFolder), key, attempt.LogPath);
         }
@@ -152,6 +159,7 @@ internal sealed class UnitBuilder
     {
         _built++;
         var logPath = ToolchainPaths.Combine(_logFolder, $"{_built:000}-{Path.GetFileNameWithoutExtension(unit.Project.Path)}.{unit.Framework}.sarif");
+
         if(_fileSystem.FileExists(logPath))
             return BuildAttempt.Refused(UnitOutcome.NoEvidence("a log already existed at the path chosen for it, so it cannot count as evidence from this review"));
 
@@ -196,6 +204,7 @@ internal sealed class UnitBuilder
     private UnitOutcome Judge(ProjectUnit unit, bool underReview, BuildAttempt attempt)
     {
         var result = attempt.Result;
+
         return underReview ? JudgeReviewed(unit, result, attempt.LogPath) : JudgeSupport(result);
     }
 
@@ -209,12 +218,14 @@ internal sealed class UnitBuilder
     private IReadOnlyList<Finding> ReadPlacedFindingsOf(string logPath, ProjectUnit unit, IReadOnlyList<string> ruleIds)
     {
         var run = _sarifReader.Read(logPath);
+
         return _findingBuilder.Build(run, unit).Where(finding => ruleIds.Contains(finding.RuleId) && (_isWholeReview || finding.Reach != null)).ToList();
     }
 
     private List<string> CreateArguments(ProjectUnit unit, string logPath, IReadOnlyList<string> letThrough)
     {
         var arguments = new List<string> { "msbuild", unit.Project.Path };
+
         arguments.AddRange(BuildSettings.FixedArguments);
         arguments.Add(BuildProperty.Argument("TargetFramework", unit.Framework));
         arguments.Add(BuildProperty.Argument("CustomAfterDirectoryBuildTargets", _targetsPath));
@@ -251,6 +262,7 @@ internal sealed class UnitBuilder
             var run = _sarifReader.Read(logPath);
             var found = _findingBuilder.Build(run, unit);
             var unplaced = found.FirstOrDefault(finding => IsOutsideTheTree(finding) && finding.Severity == Severity.Block);
+
             if(unplaced != null)
                 return UnitOutcome.NoEvidence($"the compiler reported {unplaced.RuleId} at {unplaced.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
 
@@ -277,6 +289,7 @@ internal sealed class UnitBuilder
 
         var compileErrors = findings.Count(finding => finding.IsCompileError);
         var ruleErrors = findings.Count(finding => finding.Severity == Severity.Block) - compileErrors;
+
         if(compileErrors == 0 && ruleErrors == 0)
             return UnitOutcome.NoEvidence("the build failed without an error in its log: " + DotnetTool.SummarizeErrors(result));
 
@@ -286,9 +299,11 @@ internal sealed class UnitBuilder
     private UnitOutcome ReadFacts(ProjectUnit unit, IReadOnlyList<Finding> findings, SarifRunDto run)
     {
         var notes = SarifMeaningNotes.From(run);
+
         try
         {
             var facts = new MeaningFactReader(_treeFolder).Read(notes.Facts, notes.Closings, unit.PartKeyIn(_treeFolder), unit.CompileFiles.Count);
+
             facts.CompilerWarnings = _findingBuilder.ReadCompilerWarnings(run);
             return UnitOutcome.Fine(findings, facts);
         }

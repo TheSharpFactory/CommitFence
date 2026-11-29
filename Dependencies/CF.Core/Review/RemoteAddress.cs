@@ -10,7 +10,7 @@ namespace CF.Core.Review;
 /// </summary>
 public static partial class RemoteAddress
 {
-    private static readonly string[] _hostedSchemes = ["https", "http", "ssh", "git"];
+    private static readonly string[] _hostedSchemes = new string[] { "https", "http", "ssh", "git" };
 
     /// <summary>
     /// The address without credentials, query or fragment, in the form scheme://host/path; the form user@host:path becomes
@@ -19,10 +19,12 @@ public static partial class RemoteAddress
     public static string PublicOf(string address)
     {
         var text = address?.Trim() ?? string.Empty;
+
         if(text.Length == 0)
             return string.Empty;
 
         var scp = ScpForm().Match(text);
+
         if(scp.Success)
             return $"ssh://{scp.Groups["host"].Value}/{scp.Groups["path"].Value.TrimStart('/')}";
 
@@ -30,6 +32,7 @@ public static partial class RemoteAddress
             return string.Empty;
 
         var port = uri.IsDefaultPort ? string.Empty : ":" + uri.Port;
+
         return $"{uri.Scheme}://{uri.Host}{port}{uri.AbsolutePath}";
     }
 

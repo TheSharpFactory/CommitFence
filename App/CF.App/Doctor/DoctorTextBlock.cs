@@ -64,6 +64,7 @@ internal sealed class DoctorTextBlock : TextBlock
             return;
 
         var code = CodeStyle();
+
         foreach(var part in Parts)
         {
             if(!part.IsCode)
@@ -73,13 +74,14 @@ internal sealed class DoctorTextBlock : TextBlock
             }
 
             var run = new Run(PathBreaks.After(part.Text));
+
             if(!Classes.Contains("error"))
                 run.Foreground = ThemeBrushes.Find(this, "ink");
 
             if(code.Family != null)
                 run.FontFamily = code.Family;
 
-            if(code.Size != null)
+            if(code.Size.HasValue)
                 run.FontSize = code.Size.Value;
 
             Inlines.Add(run);
@@ -99,12 +101,17 @@ internal sealed class DoctorTextBlock : TextBlock
 
         FontFamily family = null;
         double? size = null;
+
         foreach(var setter in theme.Setters.OfType<Setter>())
         {
             if(setter.Property == FontFamilyProperty && setter.Value is FontFamily setFamily)
+            {
                 family = setFamily;
+            }
             else if(setter.Property == FontSizeProperty && setter.Value is double setSize)
+            {
                 size = setSize;
+            }
         }
 
         return (family, size);

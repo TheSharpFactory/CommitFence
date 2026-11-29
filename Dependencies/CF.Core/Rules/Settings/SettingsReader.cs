@@ -14,10 +14,10 @@ namespace CF.Core.Rules.Settings;
 public sealed class SettingsReader
 {
     // the first version that accepts the $schema key
-    private const string _schemaKeyVersion = "1.0.0.7";
+    private static string SchemaKeyVersion { get; } = "1.0.0.7";
 
     // the first version that accepts a shared rule file named by extends, and an on/off entry for a shared rule
-    private const string _sharedFileVersion = "1.0.0.8";
+    private static string SharedFileVersion { get; } = "1.0.0.8";
 
     private readonly IReadOnlyList<ILanguage> _languages;
 
@@ -45,8 +45,10 @@ public sealed class SettingsReader
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         var positions = new SettingsScanner(bytes).Scan();
+
         positions.RejectNulls();
         var file = Deserialize(bytes, positions);
+
         RejectUnknownKeys(file, positions);
 
         return BuildSettings(file, positions, loader);
@@ -60,19 +62,22 @@ public sealed class SettingsReader
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         var positions = new SettingsScanner(bytes).Scan();
+
         positions.RejectNulls();
         var file = Deserialize(bytes, positions);
+
         RejectUnknownKeys(file, positions);
         RejectKeysOfRepositoryFiles(file, positions);
         CheckRequires(file, positions);
         var entries = BuildEntries(file, positions);
         var rules = new List<RuleDefinition>();
-        for(var index = 0; index < entries.Count; index++)
-        {
-            if(entries[index].IsSwitch)
-                throw positions.ErrorAt("rules[" + index + "]", "A shared rule file holds whole rules; an entry with only an id and 'enabled' belongs in the repository's own file.");
 
-            rules.Add(entries[index].Rule.FromSharedFile(path));
+        for(var i = 0; i < entries.Count; i++)
+        {
+            if(entries[i].IsSwitch)
+                throw positions.ErrorAt("rules[" + i + "]", "A shared rule file holds whole rules; an entry with only an id and 'enabled' belongs in the repository's own file.");
+
+            rules.Add(entries[i].Rule.FromSharedFile(path));
         }
 
         return new SharedRuleFile(path, fullPath, file.Requires, rules);
@@ -87,14 +92,16 @@ public sealed class SettingsReader
         try
         {
             var file = JsonSerializer.Deserialize(text, SettingsJsonContext.Default.SettingsRequirementDto);
+
             if(file == null || file.Extends.ValueKind != JsonValueKind.Array)
-                return [];
+                return System.Array.Empty<string>();
 
             var paths = new List<string>();
+
             foreach(var item in file.Extends.EnumerateArray())
             {
                 if(item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
-                    return [];
+                    return System.Array.Empty<string>();
 
                 paths.Add(item.GetString());
             }
@@ -103,7 +110,7 @@ public sealed class SettingsReader
         }
         catch(JsonException)
         {
-            return [];
+            return System.Array.Empty<string>();
         }
     }
 
@@ -120,10 +127,12 @@ public sealed class SettingsReader
         try
         {
             var file = JsonSerializer.Deserialize(text, SettingsJsonContext.Default.SettingsRequirementDto);
+
             if(file == null || file.Requires.ValueKind != JsonValueKind.String)
                 return null;
 
             var requires = file.Requires.GetString();
+
             return requires != null && VersionRequirement.IsValid(requires) ? requires : null;
         }
         catch(JsonException)
@@ -136,9 +145,11 @@ public sealed class SettingsReader
     {
         var minimum = settings.Requires == null ? null : ProductVersion.TryParse(settings.Requires);
         string raised = null;
+
         foreach(var required in FeatureVersions(settings))
         {
             var version = ProductVersion.TryParse(required);
+
             if(minimum != null && minimum.CompareTo(version) >= 0)
                 continue;
 
@@ -152,22 +163,25 @@ public sealed class SettingsReader
     private IEnumerable<string> FeatureVersions(RuleSettings settings)
     {
         if(settings.Schema != null)
-            yield return _schemaKeyVersion;
+            yield return SchemaKeyVersion;
 
         if(settings.Extends.Count > 0 || settings.Entries.Any(entry => entry.IsSwitch))
-            yield return _sharedFileVersion;
+            yield return SharedFileVersion;
 
         // the shared files' rules are the shared files' own business: each says what it requires
         foreach(var entry in settings.Entries.Where(entry => !entry.IsSwitch))
         {
             foreach(var version in FeatureVersions(entry.Rule))
+            {
                 yield return version;
+            }
         }
     }
 
     private IEnumerable<string> FeatureVersions(RuleDefinition rule)
     {
         var artifact = _languages.FirstOrDefault(language => language.Id == rule.Language)?.Catalog.FindArtifactType(rule.ArtifactType);
+
         if(artifact?.RuleVersion is { } artifactVersion)
             yield return artifactVersion;
 
@@ -186,6 +200,7 @@ public sealed class SettingsReader
         try
         {
             var file = JsonSerializer.Deserialize(bytes, SettingsJsonContext.Default.SettingsFileDto);
+
             if(file == null)
                 throw positions.ErrorAt(string.Empty, "The file must hold one JSON object.");
 
@@ -200,12 +215,14 @@ public sealed class SettingsReader
     private static SettingsException WrongType(JsonException exception, JsonPositions positions)
     {
         var path = (exception.Path ?? "$").TrimStart('$').TrimStart('.');
+
         if(path.Length == 0)
             return positions.ErrorAt(path, "The file must hold one JSON object.");
 
         var message = $"The value of '{path}' has the wrong type.";
         var error = positions.ErrorAt(path, message);
-        if(error.Line != null)
+
+        if(error.Line.HasValue)
             return error;
 
         return positions.ErrorAtLine(exception.LineNumber ?? 0, exception.BytePositionInLine ?? 0, message);
@@ -217,6 +234,7 @@ public sealed class SettingsReader
             return;
 
         var key = file.UnknownKeys.Keys.First();
+
         throw positions.ErrorAt(JsonPositions.Join(string.Empty, key), $"The key '{key}' is not known in the settings file.");
     }
 
@@ -245,6 +263,7 @@ public sealed class SettingsReader
         var entries = BuildEntries(file, positions);
         var shared = ReadSharedFiles(extends, loader, positions);
         RuleLayers layers;
+
         try
         {
             layers = RuleMerge.Merge(extends, shared, entries);
@@ -262,14 +281,16 @@ public sealed class SettingsReader
     private static List<string> ReadExtendsKey(SettingsFileDto file, JsonPositions positions)
     {
         var extends = file.Extends ?? new List<string>();
-        for(var index = 0; index < extends.Count; index++)
+
+        for(var i = 0; i < extends.Count; i++)
         {
-            var path = "extends[" + index + "]";
-            if(string.IsNullOrWhiteSpace(extends[index]))
+            var path = "extends[" + i + "]";
+
+            if(string.IsNullOrWhiteSpace(extends[i]))
                 throw positions.ErrorAt(path, "An 'extends' entry must be the path of a shared rule file.");
 
-            if(extends.IndexOf(extends[index]) != index)
-                throw positions.ErrorAt(path, $"The shared rule file '{extends[index]}' is named twice.");
+            if(extends.IndexOf(extends[i]) != i)
+                throw positions.ErrorAt(path, $"The shared rule file '{extends[i]}' is named twice.");
         }
 
         return extends;
@@ -278,18 +299,19 @@ public sealed class SettingsReader
     private static List<SharedRuleFile> ReadSharedFiles(List<string> extends, SharedFileLoader loader, JsonPositions positions)
     {
         var shared = new List<SharedRuleFile>();
+
         if(loader == null)
             return shared;
 
-        for(var index = 0; index < extends.Count; index++)
+        for(var i = 0; i < extends.Count; i++)
         {
             try
             {
-                shared.Add(loader.Load(extends[index]));
+                shared.Add(loader.Load(extends[i]));
             }
             catch(SettingsException exception)
             {
-                throw positions.ErrorAt("extends[" + index + "]", exception.Message);
+                throw positions.ErrorAt("extends[" + i + "]", exception.Message);
             }
         }
 
@@ -301,14 +323,17 @@ public sealed class SettingsReader
         var builder = new RuleBuilder(_languages, positions);
         var entries = new List<RuleEntry>();
         var dtos = file.Rules ?? new List<RuleDto>();
-        for(var index = 0; index < dtos.Count; index++)
+
+        for(var i = 0; i < dtos.Count; i++)
         {
-            var path = "rules[" + index + "]";
-            var dto = (RuleDto)dtos[index];
+            var path = "rules[" + i + "]";
+            var dto = (RuleDto)dtos[i];
+
             if(dto == null)
                 throw positions.ErrorAt(path, "A rule must be a JSON object.");
 
             var entry = BuildEntry(dto, path, builder, positions);
+
             RejectDuplicateId(entries, entry.Id, path, positions);
             entries.Add(entry);
         }

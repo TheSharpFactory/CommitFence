@@ -10,58 +10,58 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class ProjectType
 {
     /// <summary>The name of the project artifact.</summary>
-    public const string Name = "project";
+    public static string Name { get; } = "project";
 
     /// <summary>The Sdk attribute of the Project element.</summary>
-    public const string Sdk = "sdk";
+    public static string Sdk { get; } = "sdk";
 
     /// <summary>The evaluated TargetFramework, or TargetFrameworks joined as written.</summary>
-    public const string TargetFramework = "targetFramework";
+    public static string TargetFramework { get; } = "targetFramework";
 
     /// <summary>The evaluated Nullable property.</summary>
-    public const string Nullable = "nullable";
+    public static string Nullable { get; } = "nullable";
 
     /// <summary>The evaluated ImplicitUsings property.</summary>
-    public const string ImplicitUsings = "implicitUsings";
+    public static string ImplicitUsings { get; } = "implicitUsings";
 
     /// <summary>The evaluated GenerateDocumentationFile property.</summary>
-    public const string GenerateDocumentationFile = "generateDocumentationFile";
+    public static string GenerateDocumentationFile { get; } = "generateDocumentationFile";
 
     /// <summary>The evaluated EnforceCodeStyleInBuild property.</summary>
-    public const string EnforceCodeStyleInBuild = "enforceCodeStyleInBuild";
+    public static string EnforceCodeStyleInBuild { get; } = "enforceCodeStyleInBuild";
 
     /// <summary>The evaluated RootNamespace property.</summary>
-    public const string RootNamespace = "rootNamespace";
+    public static string RootNamespace { get; } = "rootNamespace";
 
     /// <summary>The evaluated SatelliteResourceLanguages property.</summary>
-    public const string SatelliteResourceLanguages = "satelliteResourceLanguages";
+    public static string SatelliteResourceLanguages { get; } = "satelliteResourceLanguages";
 
     /// <summary>The evaluated ResourceLanguages property.</summary>
-    public const string ResourceLanguages = "resourceLanguages";
+    public static string ResourceLanguages { get; } = "resourceLanguages";
 
     /// <summary>The evaluated OutputType property.</summary>
-    public const string OutputType = "outputType";
+    public static string OutputType { get; } = "outputType";
 
     /// <summary>The evaluated IsTestProject property.</summary>
-    public const string IsTestProject = "isTestProject";
+    public static string IsTestProject { get; } = "isTestProject";
 
     /// <summary>The evaluated RestorePackagesWithLockFile property.</summary>
-    public const string RestorePackagesWithLockFile = "restorePackagesWithLockFile";
+    public static string RestorePackagesWithLockFile { get; } = "restorePackagesWithLockFile";
 
     /// <summary>The sorted PackageReference names, separated by a comma and a space.</summary>
-    public const string Packages = "packages";
+    public static string Packages { get; } = "packages";
 
     /// <summary>Whether any PackageReference or referenced PackageVersion is an exact [x] range.</summary>
-    public const string PinnedVersions = "pinnedVersions";
+    public static string PinnedVersions { get; } = "pinnedVersions";
 
     /// <summary>Whether any target framework evaluates UseWPF to true.</summary>
-    public const string UseWPF = "useWPF";
+    public static string UseWPF { get; } = "useWPF";
 
     /// <summary>Whether any target framework evaluates UseWindowsForms to true.</summary>
-    public const string UseWindowsForms = "useWindowsForms";
+    public static string UseWindowsForms { get; } = "useWindowsForms";
 
     /// <summary>Whether any target framework evaluates UseMaui to true.</summary>
-    public const string UseMaui = "useMaui";
+    public static string UseMaui { get; } = "useMaui";
 
     /// <summary>Makes the artifact type with its properties.</summary>
     public static ArtifactType Create()
@@ -94,6 +94,7 @@ internal static class ProjectType
     private static PropertyDescriptor EvaluatedProperty(string name, string msBuildName)
     {
         var description = $"The evaluated {msBuildName} property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.";
+
         return CoverageMeaning(name, PropertyValueType.Text, description, NoValues);
     }
 }

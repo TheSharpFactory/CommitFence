@@ -130,6 +130,7 @@ internal sealed partial class MainWindow : Window
         if(e.Key == Key.F5 && Model.CurrentModel != null)
         {
             var again = Model.CurrentModel.AgainCommand;
+
             if(again.CanExecute(null))
                 again.Execute(null);
 
@@ -238,10 +239,15 @@ internal sealed partial class MainWindow : Window
         var regions = new List<Control> { Rail };
         var screen = ScreenInView();
         var frame = screen.GetVisualDescendants().OfType<ScreenFrame>().FirstOrDefault();
+
         if(frame != null)
+        {
             regions.AddRange(frame.Regions);
+        }
         else
+        {
             regions.Add(screen);
+        }
 
         if(Notice.IsEffectivelyVisible)
             regions.Add(Notice);
@@ -255,12 +261,14 @@ internal sealed partial class MainWindow : Window
     private void MoveToNextRegion(int step)
     {
         var targets = Regions().Select(region => (Region: region, Target: FirstStop(region))).Where(pair => pair.Target != null).ToList();
+
         if(targets.Count == 0)
             return;
 
         var focused = FocusManager?.GetFocusedElement() as Visual;
         var at = targets.FindIndex(pair => focused != null && (ReferenceEquals(focused, pair.Region) || focused.GetVisualAncestors().Contains(pair.Region)));
         var next = at < 0 ? (step > 0 ? 0 : targets.Count - 1) : (at + step + targets.Count) % targets.Count;
+
         targets[next].Target.Focus(NavigationMethod.Tab);
     }
 

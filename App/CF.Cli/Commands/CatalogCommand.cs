@@ -33,7 +33,9 @@ internal sealed class CatalogCommand
         {
             _output.WriteLine($"{catalog.Id}  {catalog.Name}");
             foreach(var artifactType in catalog.ArtifactTypes)
+            {
                 PrintArtifactType(artifactType);
+            }
         }
 
         return ExitCode.Passed;
@@ -42,11 +44,14 @@ internal sealed class CatalogCommand
     private void PrintArtifactType(ArtifactType artifactType)
     {
         var note = artifactType.KnownOnlyFromMeaning ? " (needs the build)" : string.Empty;
+
         _output.WriteLine($"  {artifactType.Name}{note}: {artifactType.Description}");
         var width = artifactType.Properties.Max(property => property.Name.Length);
+
         foreach(var property in artifactType.Properties)
         {
             var comparisons = RuleComparisons.For(property.ValueType).Select(comparison => RuleSentence.ComparisonWords(comparison));
+
             _output.WriteLine($"    {property.Name.PadRight(width)}  {FormatValueType(property),-13}  {FormatKind(property),-14}  {property.Description} Comparisons: {string.Join(", ", comparisons)}.");
         }
     }

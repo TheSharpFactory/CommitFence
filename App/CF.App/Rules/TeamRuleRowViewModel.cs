@@ -239,7 +239,9 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
         IsOn = rule.Enabled;
         Severity = rule.Severity;
         foreach(var entry in Entries)
+        {
             entry.IsCurrent = entry.Severity == rule.Severity;
+        }
 
         OnPropertyChanged(nameof(ArtifactText));
         OnPropertyChanged(nameof(SpokenName));
@@ -272,7 +274,9 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
     public void OpenEffectMenu()
     {
         foreach(var entry in Entries)
+        {
             entry.IsHighlighted = entry.IsCurrent;
+        }
 
         IsEffectMenuOpen = true;
     }
@@ -286,13 +290,17 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
     {
         var current = Entries.ToList().FindIndex(entry => entry.IsHighlighted);
         var next = Math.Clamp(current + step, 0, Entries.Count - 1);
-        for(var index = 0; index < Entries.Count; index++)
-            Entries[index].IsHighlighted = index == next;
+
+        for(var i = 0; i < Entries.Count; i++)
+        {
+            Entries[i].IsHighlighted = i == next;
+        }
     }
 
     public void ChooseHighlighted()
     {
         var entry = Entries.FirstOrDefault(candidate => candidate.IsHighlighted);
+
         if(entry != null)
             Choose(entry);
     }
@@ -313,7 +321,9 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
         }
 
         foreach(var entry in Entries)
+        {
             entry.IsHighlighted = false;
+        }
 
         IsEffectMenuOpen = true;
     }
@@ -328,6 +338,7 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
     private static (string Family, string Number) SplitId(string id)
     {
         var letters = id.TakeWhile(char.IsLetter).Count();
+
         return (id.Substring(0, letters), id.Substring(letters));
     }
 }

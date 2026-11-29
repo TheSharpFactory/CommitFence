@@ -12,8 +12,8 @@ namespace CF.Adapters.Machine;
 /// </summary>
 public sealed class SystemFileSystem : IFileSystem
 {
-    private const int _maxLinkDepth = 16;
-    private const UnixFileMode _executeBits = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+    private static int MaxLinkDepth { get; } = 16;
+    private static UnixFileMode ExecuteBits { get; } = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
     private static readonly UTF8Encoding _utf8WithoutMark = new UTF8Encoding(false);
 
@@ -32,7 +32,7 @@ public sealed class SystemFileSystem : IFileSystem
     /// <inheritdoc />
     public bool IsExecutable(string path)
     {
-        return FileExists(path) && (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & _executeBits) != 0);
+        return FileExists(path) && (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & ExecuteBits) != 0);
     }
 
     /// <inheritdoc />
@@ -62,17 +62,19 @@ public sealed class SystemFileSystem : IFileSystem
     /// <inheritdoc />
     public void WriteNewFile(string path, ReadOnlySpan<byte> content)
     {
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        try
+        using(var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            stream.Write(content);
-            stream.Flush(true);
-        }
-        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
-        {
-            stream.Dispose();
-            File.Delete(path);
-            throw;
+            try
+            {
+                stream.Write(content);
+                stream.Flush(true);
+            }
+            catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+            {
+                stream.Dispose();
+                File.Delete(path);
+                throw;
+            }
         }
     }
 
@@ -99,6 +101,7 @@ public sealed class SystemFileSystem : IFileSystem
     public void WriteHook(string path, byte[] original, byte[] content)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
         WriteNewFile(temporary, content);
         try
         {
@@ -114,8 +117,9 @@ public sealed class SystemFileSystem : IFileSystem
             if(!OperatingSystem.IsWindows())
             {
                 var mode = original == null
-                    ? File.GetUnixFileMode(temporary) | _executeBits
+                    ? File.GetUnixFileMode(temporary) | ExecuteBits
                     : File.GetUnixFileMode(path) | UnixFileMode.UserExecute;
+
                 File.SetUnixFileMode(temporary, mode);
             }
 
@@ -150,6 +154,7 @@ public sealed class SystemFileSystem : IFileSystem
     public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)
     {
         var found = new List<string>();
+
         Collect(folder, extension, skippedFolderNames, found);
         found.Sort(StringComparer.Ordinal);
 
@@ -162,6 +167,7 @@ public sealed class SystemFileSystem : IFileSystem
         foreach(var child in Directory.EnumerateDirectories(folder))
         {
             var name = Path.GetFileName(child);
+
             if(!skippedFolderNames.Contains(name, StringComparer.OrdinalIgnoreCase))
                 Collect(child, extension, skippedFolderNames, found);
         }
@@ -176,22 +182,25 @@ public sealed class SystemFileSystem : IFileSystem
     private static string ResolveRealPath(string fullPath, int depth)
     {
         // a link that points back at itself ends here, with the path as it is
-        if(OperatingSystem.IsWindows() || depth > _maxLinkDepth)
+        if(OperatingSystem.IsWindows() || depth > MaxLinkDepth)
             return fullPath;
 
         var current = Path.GetPathRoot(fullPath) ?? string.Empty;
         var parts = fullPath.Substring(current.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
-        for(var index = 0; index < parts.Length; index++)
+
+        for(var i = 0; i < parts.Length; i++)
         {
-            var next = Path.Combine(current, parts[index]);
+            var next = Path.Combine(current, parts[i]);
             var target = FindLinkTarget(next);
+
             if(target == null)
             {
                 current = next;
                 continue;
             }
 
-            var rest = string.Join(Path.DirectorySeparatorChar, parts.Skip(index + 1));
+            var rest = string.Join(Path.DirectorySeparatorChar, parts.Skip(i + 1));
+
             return ResolveRealPath(Path.GetFullPath(Path.Combine(target, rest)), depth + 1);
         }
 
@@ -203,6 +212,7 @@ public sealed class SystemFileSystem : IFileSystem
         try
         {
             FileSystemInfo entry = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+
             return entry.LinkTarget == null ? null : entry.ResolveLinkTarget(true)?.FullName;
         }
         catch(IOException)

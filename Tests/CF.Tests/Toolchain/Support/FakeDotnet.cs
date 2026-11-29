@@ -150,6 +150,7 @@ internal sealed class FakeDotnet : IProcessRunner
             _requests.Add(request);
 
         var arguments = request.Arguments;
+
         if(arguments.Count > 0 && arguments[0] == "--version")
             return VersionAnswer;
 
@@ -165,10 +166,12 @@ internal sealed class FakeDotnet : IProcessRunner
     private ProcessResult RunMsBuild(IReadOnlyList<string> arguments)
     {
         var project = _projects.FirstOrDefault(candidate => FullPath(candidate.Path) == arguments[1].Replace('\\', '/'));
+
         if(project == null)
             return new ProcessResult(1, string.Empty, "error MSB1009: Project file does not exist.");
 
         var framework = FindValue(arguments, "-p:TargetFramework=");
+
         if(arguments.Contains("-t:Build"))
             return Build(project, framework ?? string.Empty, arguments);
 
@@ -183,10 +186,12 @@ internal sealed class FakeDotnet : IProcessRunner
         var logPath = FindValue(arguments, "-p:CommitFenceLog=") ?? string.Empty;
         var letThrough = (FindValue(arguments, "-p:CommitFenceLetThrough=") ?? string.Empty).Split("%3B", StringSplitOptions.RemoveEmptyEntries).ToList();
         var call = new BuildCall(project.Name, framework, logPath, letThrough);
+
         lock(_syncRoot)
             Builds.Add(call);
 
         var answer = BuildAnswerFor?.Invoke(call) ?? new BuildAnswer(0, SarifLogText.CleanLog(project.Name, project.Units.First(unit => unit.Framework == framework).Compiles.Count));
+
         if(answer.Log != null)
             File.WriteAllText(logPath, answer.Log);
 
@@ -206,10 +211,12 @@ internal sealed class FakeDotnet : IProcessRunner
     {
         var unit = project.Units.First(candidate => candidate.Framework == framework);
         var lines = new List<string> { "errorlog|" + (LogIsAsked(call) ? "True" : "False"), "prop|TargetFramework=" + framework };
+
         lines.AddRange(unit.Compiles.Select(path => "source|" + FullPath(path)));
         foreach(var reference in unit.References)
         {
             var referenced = _projects.First(candidate => FullPath(candidate.Path) == FullPath(reference)).Units[0];
+
             lines.Add("reference|" + FullPath(referenced.IntermediateAssembly ?? ("obj/Debug/" + referenced.Framework + "/fake.dll")));
         }
 
@@ -229,28 +236,29 @@ internal sealed class FakeDotnet : IProcessRunner
     {
         var frameworks = project.Units.Select(unit => unit.Framework).ToList();
         var single = frameworks.Count == 1 ? frameworks[0] : string.Empty;
-        var properties = new Dictionary<string, string>
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["TargetFramework"] = single,
             ["TargetFrameworks"] = string.Join(";", frameworks)
         };
         var answer = new MsBuildWire(properties);
+
         return JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire);
     }
 
     private string DescribeUnit(FakeUnit unit)
     {
         var assembly = unit.IntermediateAssembly ?? ("obj/Debug/" + unit.Framework + "/fake.dll");
-        var properties = new Dictionary<string, string>
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["DefineConstants"] = string.Join(SymbolSeparator, unit.Defines),
             ["CustomAfterDirectoryBuildTargets"] = string.Empty
         };
-        var items = new Dictionary<string, List<MsBuildItemWire>>
+        var items = new Dictionary<string, List<MsBuildItemWire>>(StringComparer.Ordinal)
         {
             ["Compile"] = unit.Compiles.Select(path => new MsBuildItemWire(FullPath(path))).ToList(),
             ["ProjectReference"] = unit.References.Select(path => new MsBuildItemWire(FullPath(path))).ToList(),
-            ["IntermediateAssembly"] = [new MsBuildItemWire(FullPath(assembly))]
+            ["IntermediateAssembly"] = new List<MsBuildItemWire> { new MsBuildItemWire(FullPath(assembly)) }
         };
         var answer = new MsBuildWire(properties, items);
 
@@ -260,6 +268,7 @@ internal sealed class FakeDotnet : IProcessRunner
     private static string FindValue(IReadOnlyList<string> arguments, string prefix)
     {
         var argument = arguments.FirstOrDefault(candidate => candidate.StartsWith(prefix, StringComparison.Ordinal));
+
         return argument?.Substring(prefix.Length).Replace("%25", "%", StringComparison.Ordinal);
     }
 }

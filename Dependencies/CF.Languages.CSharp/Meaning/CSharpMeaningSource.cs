@@ -46,6 +46,7 @@ internal sealed class CSharpMeaningSource : IMeaningSource
             return null;
 
         var facts = ProjectFacts.For(answers);
+
         if(facts != null && facts.Find(file.Path) != null)
             return null;
 

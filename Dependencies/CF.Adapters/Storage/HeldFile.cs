@@ -15,9 +15,11 @@ internal static class HeldFile
     {
         // a stopwatch, not the time of day: the wait must not grow when the machine's clock is set back
         var waited = Stopwatch.StartNew();
+
         while(true)
         {
             var held = TryOpen(path);
+
             if(held != null)
                 return held;
 

@@ -20,6 +20,7 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
     {
         _timer = new Timer(_ => Dispatcher.UIThread.Post(RaiseChanged), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         var folder = Path.GetDirectoryName(settingsPath);
+
         if(folder == null || !Directory.Exists(folder))
             return;
 

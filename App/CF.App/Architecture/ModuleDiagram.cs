@@ -19,12 +19,12 @@ namespace CF.App.Architecture;
 internal sealed class ModuleDiagram : UserControl
 {
     // The rows' numbers stand in a strip 16 wide at the left, 12 before the canvas; the strip does not scroll with the canvas.
-    private const double _stripWidth = 16;
-    private const double _stripGap = 12;
-    private const double _numberDrop = 9;
+    private static double StripWidth { get; } = 16;
+    private static double StripGap { get; } = 12;
+    private static double NumberDrop { get; } = 9;
 
     private readonly Canvas _canvas = new Canvas();
-    private readonly Canvas _numbers = new Canvas { Width = _stripWidth };
+    private readonly Canvas _numbers = new Canvas { Width = StripWidth };
     private readonly ScrollViewer _scroll;
     private readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>(StringComparer.Ordinal);
     private ArchitectureViewModel _model;
@@ -39,7 +39,8 @@ internal sealed class ModuleDiagram : UserControl
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             AllowAutoHide = false
         };
-        var frame = new Grid { ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(_stripWidth, GridUnitType.Pixel), new ColumnDefinition(_stripGap, GridUnitType.Pixel), new ColumnDefinition(1, GridUnitType.Star) } };
+        var frame = new Grid { ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(StripWidth, GridUnitType.Pixel), new ColumnDefinition(StripGap, GridUnitType.Pixel), new ColumnDefinition(1, GridUnitType.Star) } };
+
         Grid.SetColumn(_scroll, 2);
         frame.Children.Add(_numbers);
         frame.Children.Add(_scroll);
@@ -62,7 +63,7 @@ internal sealed class ModuleDiagram : UserControl
 
     private double Viewport
     {
-        get { return Bounds.Width - _stripWidth - _stripGap; }
+        get { return Bounds.Width - StripWidth - StripGap; }
     }
 
     private void Draw()
@@ -71,22 +72,30 @@ internal sealed class ModuleDiagram : UserControl
             return;
 
         var hadFocus = _buttons.Values.Any(button => button.IsFocused);
+
         _canvas.Children.Clear();
         _buttons.Clear();
         var breach = _model.ActiveBreaches.FirstOrDefault(item => item.FromModule == selected.Name || item.ToModule == selected.Name) ?? _model.DrawnBreach;
+
         _layout = new DiagramLayout(_model.Layers, selected.Name, _model.Directions, breach, Viewport);
         _canvas.Width = _layout.Width;
         _canvas.Height = _layout.Height;
         AddNumbers(_layout);
         foreach(var line in _layout.Lines)
+        {
             AddLine(line);
+        }
 
         var linked = _layout.Lines.SelectMany(line => new List<string> { line.Direction.From, line.Direction.To }).ToHashSet(StringComparer.Ordinal);
+
         foreach(var box in _layout.Boxes.Values)
+        {
             AddModule(box, box.Name == selected.Name, linked.Contains(box.Name), breach?.FromModule == box.Name);
+        }
 
         WidthNeeded?.Invoke(_layout.Width > Viewport + .5);
         var chosen = _buttons[selected.Name];
+
         if(hadFocus)
             chosen.Focus(NavigationMethod.Directional);
 
@@ -101,12 +110,13 @@ internal sealed class ModuleDiagram : UserControl
         foreach(var layer in layout.Layers)
         {
             var number = ArchitectureVisuals.Text(layer.Number.ToString(CultureInfo.InvariantCulture), "type-meta", layer.HoldsChosen ? "ink" : "ink-2");
+
             number.FontFeatures = FontFeatureCollection.Parse("tnum");
             number.FontWeight = layer.HoldsChosen ? FontWeight.SemiBold : FontWeight.Normal;
             number.IsHitTestVisible = false;
             AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
             Canvas.SetLeft(number, 0);
-            Canvas.SetTop(number, layer.Top + _numberDrop);
+            Canvas.SetTop(number, layer.Top + NumberDrop);
             _numbers.Children.Add(number);
         }
     }
@@ -117,6 +127,7 @@ internal sealed class ModuleDiagram : UserControl
             return;
 
         var offset = Canvas.GetLeft(button) + (button.Width / 2) - (_scroll.Viewport.Width / 2);
+
         _scroll.Offset = new Vector(Math.Clamp(offset, 0, Math.Max(0, _scroll.Extent.Width - _scroll.Viewport.Width)), 0);
         button.BringIntoView();
     }
@@ -124,12 +135,14 @@ internal sealed class ModuleDiagram : UserControl
     private void AddModule(ModuleBox box, bool current, bool linked, bool breaks)
     {
         var button = new Button { Width = box.Width, Height = DiagramLayout.BoxHeight, IsTabStop = current, Tag = box.Name, Padding = new Thickness(10, 0) };
+
         button.Classes.Add("cf");
         button.Classes.Add("arch-module");
         button.Classes.Set("current", current);
         button.Classes.Set("unlinked", !current && !linked);
         AutomationProperties.SetName(button, $"{box.Name}, layer {box.Row + 1}");
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+
         if(breaks)
             content.Children.Add(new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, Classes = { "block" } });
 
@@ -147,6 +160,7 @@ internal sealed class ModuleDiagram : UserControl
     {
         var horizontal = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0;
         var vertical = e.Key == Key.Up ? -1 : e.Key == Key.Down ? 1 : 0;
+
         if(horizontal == 0 && vertical == 0)
             return;
 
@@ -167,6 +181,7 @@ internal sealed class ModuleDiagram : UserControl
             StrokeJoin = PenLineJoin.Round,
             IsHitTestVisible = false
         };
+
         path.Bind(Shape.StrokeProperty, path.GetResourceObservable(brush));
         if(line.Kind == DiagramLineKind.Incoming)
             path.StrokeDashArray = new AvaloniaList<double> { 6 / 1.75, 3 / 1.75 };
@@ -181,25 +196,31 @@ internal sealed class ModuleDiagram : UserControl
     private static StreamGeometry PathOf(DiagramLine line)
     {
         var geometry = new StreamGeometry();
-        using var drawn = geometry.Open();
-        var points = line.Points;
-        drawn.BeginFigure(new Point(points[0].X, points[0].Y), false);
-        for(var i = 1; i < points.Count - 1; i++)
+
+        using(var drawn = geometry.Open())
         {
-            var corner = new Point(points[i].X, points[i].Y);
-            var before = new Vector(points[i - 1].X - corner.X, points[i - 1].Y - corner.Y);
-            var after = new Vector(points[i + 1].X - corner.X, points[i + 1].Y - corner.Y);
-            if(before.Length == 0 || after.Length == 0)
-                continue;
+            var points = line.Points;
 
-            var radius = Math.Min(line.Radius, Math.Min(before.Length, after.Length) / 2);
-            drawn.LineTo(corner + (before * (radius / before.Length)));
-            drawn.QuadraticBezierTo(corner, corner + (after * (radius / after.Length)));
+            drawn.BeginFigure(new Point(points[0].X, points[0].Y), false);
+            for(var i = 1; i < points.Count - 1; i++)
+            {
+                var corner = new Point(points[i].X, points[i].Y);
+                var before = new Vector(points[i - 1].X - corner.X, points[i - 1].Y - corner.Y);
+                var after = new Vector(points[i + 1].X - corner.X, points[i + 1].Y - corner.Y);
+
+                if(before.Length == 0 || after.Length == 0)
+                    continue;
+
+                var radius = Math.Min(line.Radius, Math.Min(before.Length, after.Length) / 2);
+
+                drawn.LineTo(corner + (before * (radius / before.Length)));
+                drawn.QuadraticBezierTo(corner, corner + (after * (radius / after.Length)));
+            }
+
+            drawn.LineTo(new Point(points[^1].X, points[^1].Y));
+            drawn.EndFigure(false);
+            return geometry;
         }
-
-        drawn.LineTo(new Point(points[^1].X, points[^1].Y));
-        drawn.EndFigure(false);
-        return geometry;
     }
 
     private void AddArrow(DiagramLine line, string brush)
@@ -209,6 +230,7 @@ internal sealed class ModuleDiagram : UserControl
         var half = breach ? 6 : 4.5;
         var length = breach ? 10 : 8;
         var arrow = new Polygon { IsHitTestVisible = false };
+
         arrow.Bind(Shape.FillProperty, arrow.GetResourceObservable(brush));
         arrow.Points = line.Arrow.Pointing switch
         {
@@ -225,12 +247,14 @@ internal sealed class ModuleDiagram : UserControl
     private void AddBreachLabel(DiagramPoint centre)
     {
         var edge = ArchitectureVisuals.Fill("side", 60, 28, 9);
+
         edge.IsHitTestVisible = false;
         Canvas.SetLeft(edge, centre.X - 30);
         Canvas.SetTop(edge, centre.Y - 14);
         _canvas.Children.Add(edge);
         var label = ArchitectureVisuals.Fill("block", 54, 22, 6);
         var words = ArchitectureVisuals.Text("Breaks", "type-meta-strong", "on-block");
+
         words.FontSize = 12;
         words.HorizontalAlignment = HorizontalAlignment.Center;
         label.Child = words;

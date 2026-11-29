@@ -19,7 +19,7 @@ namespace CF.Tests.Meaning;
 public sealed class MeaningFormatTests
 {
     private const string _file = "Examples.cs";
-    private const string _switch = """
+    private static string Switch { get; } = """
         namespace Examples;
 
         internal sealed class Example
@@ -41,7 +41,7 @@ public sealed class MeaningFormatTests
         """;
     private static readonly string[] _wideSymbols = { "WIDE" };
 
-    private const string _uses = """
+    private static string Uses { get; } = """
         using System.Collections.Generic;
 
         namespace Examples;
@@ -93,28 +93,30 @@ public sealed class MeaningFormatTests
                 }
             }
             """;
-        var sources = new Dictionary<string, string> { ["Domain/Gadget.cs"] = source };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { ["Domain/Gadget.cs"] = source };
         var analysis = MeaningCompiler.AnalyzeWith("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-unchanged"), sources, new CompileSettings());
 
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(MeaningSettings.MethodAccessRule, MeaningSettings.ClockRule), analysis);
 
         var lines = source.Split('\n');
         var expected = new List<string>();
-        for(var index = 0; index < lines.Length; index++)
+
+        for(var i = 0; i < lines.Length; i++)
         {
-            if(lines[index].EndsWith("// hit", StringComparison.Ordinal))
-                expected.Add((index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if(lines[i].EndsWith("// hit", StringComparison.Ordinal))
+                expected.Add((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         Assert.Equal(expected, findings.Select(finding => (finding.Line ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)).Order(StringComparer.Ordinal).ToList());
         var expectedRules = new[] { "TEAM011", "TEAM012" };
+
         Assert.Equal(expectedRules, findings.Select(finding => finding.RuleId).Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
     public void BuildsThatSwitchOnDifferentTypesGiveOneSwitchForEachKindAndOneFinding()
     {
-        var sources = new Dictionary<string, string> { [_file] = _switch };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Switch };
         var integer = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-kinds"), sources, new CompileSettings());
         var text = MeaningCompiler.AnalyzeWith("ExamplesWide", Path.Combine(TestPaths.Temp, "cf-meaning-kinds"), sources, new CompileSettings { Symbols = _wideSymbols });
 
@@ -122,6 +124,7 @@ public sealed class MeaningFormatTests
 
         var switches = BuildChecksFixture.OfType(artifacts, "switch-statement");
         var expectedKinds = new[] { "integer", "string" };
+
         Assert.Equal(expectedKinds, switches.Select(statement => BuildChecksFixture.Text(statement, "governingKind")).ToArray());
         Assert.Equal(switches[0].Span.StartLine, switches[1].Span.StartLine);
 
@@ -138,17 +141,19 @@ public sealed class MeaningFormatTests
             }
             """;
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(rule), new[] { integer, text });
+
         Assert.Single(findings);
     }
 
     [Fact]
     public void ABuildThatCompilesTheSwitchOneWayStillGivesOneSwitch()
     {
-        var sources = new Dictionary<string, string> { [_file] = _switch };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Switch };
 
         var artifacts = BuildChecksFixture.Read(sources, _file, new CompileSettings());
 
         var statement = Assert.Single(BuildChecksFixture.OfType(artifacts, "switch-statement"));
+
         Assert.Equal("integer", BuildChecksFixture.Text(statement, "governingKind"));
     }
 
@@ -159,7 +164,7 @@ public sealed class MeaningFormatTests
     [Fact]
     public void TheAnalyzerWritesFormatFourAndTheReaderRefusesFormatThree()
     {
-        var sources = new Dictionary<string, string> { [_file] = _uses };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Uses };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-format"), sources, new CompileSettings());
         var reader = new MeaningFactReader(analysis.TreeFolder);
 
@@ -178,27 +183,32 @@ public sealed class MeaningFormatTests
     [Fact]
     public void KeptAnswersOfFormatFourComeBackWithTheNewFactsAndOfFormatThreeAreAMiss()
     {
-        var sources = new Dictionary<string, string> { [_file] = _uses };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Uses };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-kept"), sources, new CompileSettings());
         var unit = new MeaningFactReader(analysis.TreeFolder).Read(analysis.Facts, new[] { analysis.Closing }, analysis.PartKey, analysis.Sources.Count);
-        using var folder = new TestFolder();
-        var kept = new KeptAnswers(new SystemFileSystem(), new TestDataFolder(folder.Path));
 
-        kept.Save("tree-key", analysis.TreeFolder, new[] { unit });
-        var back = kept.Find("tree-key", new[] { analysis.PartKey });
+        using(var folder = new TestFolder())
+        {
+            var kept = new KeptAnswers(new SystemFileSystem(), new TestDataFolder(folder.Path));
 
-        Assert.NotNull(back);
-        var answers = MeaningAnswerBuilder.Build(back, new List<string>(), new List<string>());
-        var file = new CodeFile(_file, "csharp", _uses);
-        var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(file, new CSharpCodeReader().Read(file));
-        Assert.Equal("nullable-value", BuildChecksFixture.Text(BuildChecksFixture.Constructs(artifacts, "null-comparison")[0], "operandKind"));
-        Assert.Equal("method", BuildChecksFixture.Text(BuildChecksFixture.Constructs(artifacts, "this-access")[0], "memberKind"));
-        Assert.False(BuildChecksFixture.Flag(BuildChecksFixture.OfType(artifacts, "field")[0], "neededAsConstant"));
-        Assert.Contains(BuildChecksFixture.OfType(artifacts, "usage"), usage => BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "typeArguments") == "System.String, System.Int32");
+            kept.Save("tree-key", analysis.TreeFolder, new[] { unit });
+            var back = kept.Find("tree-key", new[] { analysis.PartKey });
 
-        // the same file with its closing entry written in format 3 is not used
-        var path = Directory.GetFiles(folder.Path, "tree-key.json", SearchOption.AllDirectories).Single();
-        File.WriteAllText(path, File.ReadAllText(path).Replace("END|4|", "END|3|", StringComparison.Ordinal));
-        Assert.Null(kept.Find("tree-key", new[] { analysis.PartKey }));
+            Assert.NotNull(back);
+            var answers = MeaningAnswerBuilder.Build(back, new List<string>(), new List<string>());
+            var file = new CodeFile(_file, "csharp", Uses);
+            var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(file, new CSharpCodeReader().Read(file));
+
+            Assert.Equal("nullable-value", BuildChecksFixture.Text(BuildChecksFixture.Constructs(artifacts, "null-comparison")[0], "operandKind"));
+            Assert.Equal("method", BuildChecksFixture.Text(BuildChecksFixture.Constructs(artifacts, "this-access")[0], "memberKind"));
+            Assert.False(BuildChecksFixture.Flag(BuildChecksFixture.OfType(artifacts, "field")[0], "neededAsConstant"));
+            Assert.Contains(BuildChecksFixture.OfType(artifacts, "usage"), usage => BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "typeArguments") == "System.String, System.Int32");
+
+            // the same file with its closing entry written in format 3 is not used
+            var path = Directory.GetFiles(folder.Path, "tree-key.json", SearchOption.AllDirectories).Single();
+
+            File.WriteAllText(path, File.ReadAllText(path).Replace("END|4|", "END|3|", StringComparison.Ordinal));
+            Assert.Null(kept.Find("tree-key", new[] { analysis.PartKey }));
+        }
     }
 }

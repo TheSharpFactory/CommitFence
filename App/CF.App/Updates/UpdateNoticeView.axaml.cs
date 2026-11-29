@@ -18,11 +18,11 @@ namespace CF.App.Updates;
 /// </summary>
 internal sealed partial class UpdateNoticeView : UserControl
 {
-    private const double _arriveMilliseconds = 180;
-    private const double _leaveMilliseconds = 140;
-    private const double _barWidth = 280;
-    private const double _barGap = 24;
-    private const double _rowGap = 10;
+    private static double ArriveMilliseconds { get; } = 180;
+    private static double LeaveMilliseconds { get; } = 140;
+    private static double BarWidth { get; } = 280;
+    private static double BarGap { get; } = 24;
+    private static double RowGap { get; } = 10;
 
     private UpdatesViewModel _model;
     private CancellationTokenSource _moving;
@@ -73,9 +73,13 @@ internal sealed partial class UpdateNoticeView : UserControl
 
         _isShown = _model.IsNoticeVisible;
         if(_isShown)
+        {
             Arrive();
+        }
         else
+        {
             Leave();
+        }
     }
 
     /// <summary>
@@ -99,7 +103,7 @@ internal sealed partial class UpdateNoticeView : UserControl
         }
 
         Strip.Measure(new Size(Bounds.Width, double.PositiveInfinity));
-        Slide(0, Strip.DesiredSize.Height, _arriveMilliseconds, () => Slot.Height = double.NaN);
+        Slide(0, Strip.DesiredSize.Height, ArriveMilliseconds, () => Slot.Height = double.NaN);
     }
 
     private void Leave()
@@ -112,7 +116,7 @@ internal sealed partial class UpdateNoticeView : UserControl
             return;
         }
 
-        Slide(Slot.Bounds.Height, 0, _leaveMilliseconds, () =>
+        Slide(Slot.Bounds.Height, 0, LeaveMilliseconds, () =>
         {
             IsVisible = false;
             Slot.Height = double.NaN;
@@ -123,6 +127,7 @@ internal sealed partial class UpdateNoticeView : UserControl
     {
         _moving = new CancellationTokenSource();
         var token = _moving.Token;
+
         Slot.Height = from;
         var animation = new Animation
         {
@@ -135,6 +140,7 @@ internal sealed partial class UpdateNoticeView : UserControl
                 new KeyFrame { Cue = new Cue(1), Setters = { new Setter(HeightProperty, to) } }
             }
         };
+
         try
         {
             await animation.RunAsync(Slot, token);
@@ -162,22 +168,25 @@ internal sealed partial class UpdateNoticeView : UserControl
     private void ApplyLayout()
     {
         var twoPanes = PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Bounds.Width));
+
         IsOnePane = !twoPanes;
         Classes.Set("onepane", !twoPanes);
         var side = PageLayout.Side(twoPanes);
+
         Strip.Padding = new Thickness(side, 12);
         Inner.MaxWidth = PageLayout.FrameMost(twoPanes);
         // Keep the original gutter at the end of the narrow column and before the wide actions.
         var gutter = Layout.ColumnSpacing;
+
         Layout.Margin = twoPanes ? default : new Thickness(0, 0, gutter, 0);
         Layout.ColumnDefinitions[2].Width = twoPanes ? GridLength.Auto : new GridLength(0);
         MarkHost.VerticalAlignment = twoPanes ? VerticalAlignment.Center : VerticalAlignment.Top;
         Message.HorizontalAlignment = twoPanes ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         WordsWide.IsVisible = twoPanes;
         WordsStacked.IsVisible = !twoPanes;
-        Place(BarHost, twoPanes ? 0 : 1, twoPanes ? 1 : 0, twoPanes ? new Thickness(_barGap, 0, 0, 0) : new Thickness(0, _rowGap, 0, 0));
-        Place(ButtonsHost, twoPanes ? 0 : 1, twoPanes ? 2 : 1, twoPanes ? new Thickness(gutter, 0, 0, 0) : new Thickness(0, _rowGap, 0, 0));
-        BarHost.Width = twoPanes ? _barWidth : double.NaN;
+        Place(BarHost, twoPanes ? 0 : 1, twoPanes ? 1 : 0, twoPanes ? new Thickness(BarGap, 0, 0, 0) : new Thickness(0, RowGap, 0, 0));
+        Place(ButtonsHost, twoPanes ? 0 : 1, twoPanes ? 2 : 1, twoPanes ? new Thickness(gutter, 0, 0, 0) : new Thickness(0, RowGap, 0, 0));
+        BarHost.Width = twoPanes ? BarWidth : double.NaN;
         ButtonsHost.HorizontalAlignment = twoPanes ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     }
 

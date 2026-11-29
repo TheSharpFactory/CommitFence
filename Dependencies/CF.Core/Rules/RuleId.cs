@@ -26,6 +26,7 @@ public static class RuleId
             return "an ID has only letters, digits, -, _ and .";
 
         var taken = FindTaken(id, rules);
+
         return taken == null ? null : $"{taken.Id} is already the ID of “{taken.Title}”.";
     }
 }

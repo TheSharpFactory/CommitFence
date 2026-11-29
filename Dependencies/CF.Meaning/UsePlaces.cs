@@ -62,6 +62,7 @@ internal sealed class UsePlaces
                 positions.Append(',');
 
             var start = tree.GetLineSpan(new TextSpan(place.Key, 0), cancellation).StartLinePosition;
+
             positions.Append((start.Line + 1).ToString(CultureInfo.InvariantCulture));
             positions.Append(':');
             positions.Append((start.Character + 1).ToString(CultureInfo.InvariantCulture));
@@ -113,6 +114,7 @@ internal sealed class UsePlaces
     private static string JoinList(List<string> entries, string separator)
     {
         var last = entries.Count;
+
         while(last > 0 && entries[last - 1].Length == 0)
             last--;
 

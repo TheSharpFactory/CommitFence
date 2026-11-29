@@ -24,9 +24,11 @@ public sealed class ProjectPackagesAndUiTests
     [Fact]
     public void CentralPackagePinsApplyOnlyToReferencedPackagesWithoutVersionOverride()
     {
-        using var folder = new LinkedFolder();
-        var tree = Path.Combine(folder.Path, "tree");
-        TreeFiles.Write(tree, "Directory.Packages.props", """
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+
+            TreeFiles.Write(tree, "Directory.Packages.props", """
             <Project>
               <PropertyGroup>
                 <ManagePackageVersionsCentrally>True</ManagePackageVersionsCentrally>
@@ -39,7 +41,7 @@ public sealed class ProjectPackagesAndUiTests
               </ItemGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "Clean/Clean.csproj", """
+            TreeFiles.Write(tree, "Clean/Clean.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
@@ -50,7 +52,7 @@ public sealed class ProjectPackagesAndUiTests
               </ItemGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "PinnedByCentral/PinnedByCentral.csproj", """
+            TreeFiles.Write(tree, "PinnedByCentral/PinnedByCentral.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
@@ -60,7 +62,7 @@ public sealed class ProjectPackagesAndUiTests
               </ItemGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "PinnedByOverride/PinnedByOverride.csproj", """
+            TreeFiles.Write(tree, "PinnedByOverride/PinnedByOverride.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
@@ -71,62 +73,65 @@ public sealed class ProjectPackagesAndUiTests
             </Project>
             """);
 
-        var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
-        var evaluator = new ProjectEvaluator(new DotnetTool(runner));
-        var projects = new[]
-        {
+            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+            var evaluator = new ProjectEvaluator(new DotnetTool(runner));
+            var projects = new[]
+            {
             new ProjectFile(ToolchainPaths.Combine(tree, "Clean/Clean.csproj"), "Clean"),
             new ProjectFile(ToolchainPaths.Combine(tree, "PinnedByCentral/PinnedByCentral.csproj"), "PinnedByCentral"),
             new ProjectFile(ToolchainPaths.Combine(tree, "PinnedByOverride/PinnedByOverride.csproj"), "PinnedByOverride")
         };
 
-        var evaluations = evaluator.EvaluateAll(projects, tree);
-        var units = new List<UnitFacts>();
-        foreach(var evaluation in evaluations)
-        {
-            Assert.Null(evaluation.Failure);
-            var unit = evaluation.Units[0];
-            units.Add(new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>()));
-        }
+            var evaluations = evaluator.EvaluateAll(projects, tree);
+            var units = new List<UnitFacts>();
 
-        var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
-        var applier = new MeaningApplier(new MeaningIndex(answers));
+            foreach(var evaluation in evaluations)
+            {
+                Assert.Null(evaluation.Failure);
+                var unit = evaluation.Units[0];
 
-        var cleanArtifact = ReadProjectArtifact(applier, tree, "Clean/Clean.csproj");
-        var centralArtifact = ReadProjectArtifact(applier, tree, "PinnedByCentral/PinnedByCentral.csproj");
-        var overrideArtifact = ReadProjectArtifact(applier, tree, "PinnedByOverride/PinnedByOverride.csproj");
+                units.Add(new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>()));
+            }
 
-        Assert.False(ReadFlag(cleanArtifact, "pinnedVersions"));
-        Assert.True(ReadFlag(centralArtifact, "pinnedVersions"));
-        Assert.True(ReadFlag(overrideArtifact, "pinnedVersions"));
+            var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
+            var applier = new MeaningApplier(new MeaningIndex(answers));
 
-        var rule = new RuleDefinition(
-            "CR39-1",
-            "csharp",
-            "project",
-            Severity.Block,
-            "No pinned package versions",
-            Array.Empty<RuleCondition>(),
-            new[] { new RuleCondition("pinnedVersions", Comparison.Is, new[] { PropertyValue.FromBoolean(false) }) },
-            false,
-            Array.Empty<string>(),
-            null,
-            null,
-            true);
-        Assert.Empty(RuleEvaluator.Evaluate(rule, new[] { cleanArtifact }));
-        Assert.Single(RuleEvaluator.Evaluate(rule, new[] { centralArtifact }));
-        Assert.Single(RuleEvaluator.Evaluate(rule, new[] { overrideArtifact }));
+            var cleanArtifact = ReadProjectArtifact(applier, tree, "Clean/Clean.csproj");
+            var centralArtifact = ReadProjectArtifact(applier, tree, "PinnedByCentral/PinnedByCentral.csproj");
+            var overrideArtifact = ReadProjectArtifact(applier, tree, "PinnedByOverride/PinnedByOverride.csproj");
 
-        // End-to-end whole review with an unreferenced central pin in Directory.Packages.props passes.
-        TreeFiles.Write(tree, "NoPackages/NoPackages.csproj", """
+            Assert.False(ReadFlag(cleanArtifact, "pinnedVersions"));
+            Assert.True(ReadFlag(centralArtifact, "pinnedVersions"));
+            Assert.True(ReadFlag(overrideArtifact, "pinnedVersions"));
+
+            var rule = new RuleDefinition(
+                "CR39-1",
+                "csharp",
+                "project",
+                Severity.Block,
+                "No pinned package versions",
+                Array.Empty<RuleCondition>(),
+                new[] { new RuleCondition("pinnedVersions", Comparison.Is, new[] { PropertyValue.FromBoolean(false) }) },
+                false,
+                Array.Empty<string>(),
+                null,
+                null,
+                true);
+
+            Assert.Empty(RuleEvaluator.Evaluate(rule, new[] { cleanArtifact }));
+            Assert.Single(RuleEvaluator.Evaluate(rule, new[] { centralArtifact }));
+            Assert.Single(RuleEvaluator.Evaluate(rule, new[] { overrideArtifact }));
+
+            // End-to-end whole review with an unreferenced central pin in Directory.Packages.props passes.
+            TreeFiles.Write(tree, "NoPackages/NoPackages.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "NoPackages/Program.cs", "namespace NoPackages;\n\npublic static class Program\n{\n    public static void Main()\n    {\n    }\n}\n");
-        TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
+            TreeFiles.Write(tree, "NoPackages/Program.cs", "namespace NoPackages;\n\npublic static class Program\n{\n    public static void Main()\n    {\n    }\n}\n");
+            TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -141,24 +146,28 @@ public sealed class ProjectPackagesAndUiTests
             }
             """);
 
-        var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-        var reviewFiles = new List<ChangedFile>
+            var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            var reviewFiles = new List<ChangedFile>
         {
             new ChangedFile("NoPackages/NoPackages.csproj", "csharp", ChangeStatus.Modified, new[] { LineRange.ForWholeFile() }),
             new ChangedFile("NoPackages/Program.cs", "csharp", ChangeStatus.Modified, new[] { LineRange.ForWholeFile() })
         };
-        var wholeReview = harness.Review(ChangeSet.ForWholeReview("whole clean", "before", "after", reviewFiles, string.Empty));
-        Assert.Equal(ExitCode.Passed, wholeReview.ExitCode);
-        Assert.DoesNotContain(wholeReview.Findings, finding => finding.RuleId == "CR39-1");
+            var wholeReview = harness.Review(ChangeSet.ForWholeReview("whole clean", "before", "after", reviewFiles, string.Empty));
+
+            Assert.Equal(ExitCode.Passed, wholeReview.ExitCode);
+            Assert.DoesNotContain(wholeReview.Findings, finding => finding.RuleId == "CR39-1");
+        }
     }
 
     /// <summary>Evaluates useWPF, useWindowsForms, and useMaui across target frameworks and case variations.</summary>
     [Fact]
     public void EvaluatesUseWpfUseWindowsFormsAndUseMauiAcrossTargetFrameworks()
     {
-        using var folder = new LinkedFolder();
-        var tree = Path.Combine(folder.Path, "tree");
-        TreeFiles.Write(tree, "WpfApp/WpfApp.csproj", """
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+
+            TreeFiles.Write(tree, "WpfApp/WpfApp.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0-windows</TargetFramework>
@@ -166,7 +175,7 @@ public sealed class ProjectPackagesAndUiTests
               </PropertyGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "MultiWpf/MultiWpf.csproj", """
+            TreeFiles.Write(tree, "MultiWpf/MultiWpf.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFrameworks>net11.0;net11.0-windows</TargetFrameworks>
@@ -176,7 +185,7 @@ public sealed class ProjectPackagesAndUiTests
               </PropertyGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "WinFormsApp/WinFormsApp.csproj", """
+            TreeFiles.Write(tree, "WinFormsApp/WinFormsApp.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0-windows</TargetFramework>
@@ -184,7 +193,7 @@ public sealed class ProjectPackagesAndUiTests
               </PropertyGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "MauiApp/MauiApp.csproj", """
+            TreeFiles.Write(tree, "MauiApp/MauiApp.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
@@ -193,41 +202,44 @@ public sealed class ProjectPackagesAndUiTests
             </Project>
             """);
 
-        var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
-        var evaluator = new ProjectEvaluator(new DotnetTool(runner));
-        var projects = new[]
-        {
+            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+            var evaluator = new ProjectEvaluator(new DotnetTool(runner));
+            var projects = new[]
+            {
             new ProjectFile(ToolchainPaths.Combine(tree, "WpfApp/WpfApp.csproj"), "WpfApp"),
             new ProjectFile(ToolchainPaths.Combine(tree, "MultiWpf/MultiWpf.csproj"), "MultiWpf"),
             new ProjectFile(ToolchainPaths.Combine(tree, "WinFormsApp/WinFormsApp.csproj"), "WinFormsApp"),
             new ProjectFile(ToolchainPaths.Combine(tree, "MauiApp/MauiApp.csproj"), "MauiApp")
         };
 
-        var evaluations = evaluator.EvaluateAll(projects, tree);
-        var units = new List<UnitFacts>();
-        foreach(var evaluation in evaluations)
-        {
-            Assert.Null(evaluation.Failure);
-            var unit = evaluation.Units[0];
-            units.Add(new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>()));
+            var evaluations = evaluator.EvaluateAll(projects, tree);
+            var units = new List<UnitFacts>();
+
+            foreach(var evaluation in evaluations)
+            {
+                Assert.Null(evaluation.Failure);
+                var unit = evaluation.Units[0];
+
+                units.Add(new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>()));
+            }
+
+            var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
+            var applier = new MeaningApplier(new MeaningIndex(answers));
+
+            Assert.True(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useWPF"));
+            Assert.False(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useWindowsForms"));
+            Assert.False(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useMaui"));
+
+            Assert.True(ReadProjectFlag(applier, tree, "MultiWpf/MultiWpf.csproj", "useWPF"));
+
+            Assert.False(ReadProjectFlag(applier, tree, "WinFormsApp/WinFormsApp.csproj", "useWPF"));
+            Assert.True(ReadProjectFlag(applier, tree, "WinFormsApp/WinFormsApp.csproj", "useWindowsForms"));
+            Assert.False(ReadProjectFlag(applier, tree, "WinFormsApp/WinFormsApp.csproj", "useMaui"));
+
+            Assert.False(ReadProjectFlag(applier, tree, "MauiApp/MauiApp.csproj", "useWPF"));
+            Assert.False(ReadProjectFlag(applier, tree, "MauiApp/MauiApp.csproj", "useWindowsForms"));
+            Assert.True(ReadProjectFlag(applier, tree, "MauiApp/MauiApp.csproj", "useMaui"));
         }
-
-        var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
-        var applier = new MeaningApplier(new MeaningIndex(answers));
-
-        Assert.True(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useWPF"));
-        Assert.False(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useWindowsForms"));
-        Assert.False(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useMaui"));
-
-        Assert.True(ReadProjectFlag(applier, tree, "MultiWpf/MultiWpf.csproj", "useWPF"));
-
-        Assert.False(ReadProjectFlag(applier, tree, "WinFormsApp/WinFormsApp.csproj", "useWPF"));
-        Assert.True(ReadProjectFlag(applier, tree, "WinFormsApp/WinFormsApp.csproj", "useWindowsForms"));
-        Assert.False(ReadProjectFlag(applier, tree, "WinFormsApp/WinFormsApp.csproj", "useMaui"));
-
-        Assert.False(ReadProjectFlag(applier, tree, "MauiApp/MauiApp.csproj", "useWPF"));
-        Assert.False(ReadProjectFlag(applier, tree, "MauiApp/MauiApp.csproj", "useWindowsForms"));
-        Assert.True(ReadProjectFlag(applier, tree, "MauiApp/MauiApp.csproj", "useMaui"));
     }
 
     /// <summary>Rules using useWPF, useWindowsForms, or useMaui require CommitFence 1.0.0.8.</summary>
@@ -237,12 +249,14 @@ public sealed class ProjectPackagesAndUiTests
     [InlineData("useMaui=true")]
     public void RulesUsingUiProjectPropertiesAskForVersion1008(string condition)
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
 
-        var added = fixture.Commands.Run("rules", "add", "UI", "--for", "project", "--title", "Warn on UI framework", "--where", condition, "--forbid");
+            var added = fixture.Commands.Run("rules", "add", "UI", "--for", "project", "--title", "Warn on UI framework", "--where", condition, "--forbid");
 
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+        }
     }
 
     private static bool ReadProjectFlag(MeaningApplier applier, string tree, string relativePath, string property)
@@ -263,6 +277,7 @@ public sealed class ProjectPackagesAndUiTests
     private static bool ReadFlag(Artifact project, string property)
     {
         var propertyValue = project.FindProperty(property);
+
         Assert.NotNull(propertyValue);
 
         return propertyValue.Value.Flag;

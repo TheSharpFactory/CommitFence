@@ -15,10 +15,10 @@ internal sealed class LineIndex
     public LineIndex(byte[] bytes)
     {
         _bytes = bytes;
-        for(var offset = 0; offset < bytes.Length; offset++)
+        for(var i = 0; i < bytes.Length; i++)
         {
-            if(bytes[offset] == (byte)'\n')
-                _lineStarts.Add(offset + 1);
+            if(bytes[i] == (byte)'\n')
+                _lineStarts.Add(i + 1);
         }
     }
 
@@ -26,6 +26,7 @@ internal sealed class LineIndex
     {
         var offset = (int)Math.Min(byteOffset, _bytes.Length);
         var lineIndex = _lineStarts.BinarySearch(offset);
+
         if(lineIndex < 0)
             lineIndex = ~lineIndex - 1;
 
@@ -37,12 +38,14 @@ internal sealed class LineIndex
         var lineIndex = (int)Math.Min(zeroBasedLine, _lineStarts.Count - 1);
         var lineStart = _lineStarts[lineIndex];
         var offset = (int)Math.Min(lineStart + bytePositionInLine, _bytes.Length);
+
         return PositionInLine(lineIndex, offset - lineStart);
     }
 
     private TextPosition PositionInLine(int lineIndex, int bytesIntoLine)
     {
         var characters = Encoding.UTF8.GetCharCount(_bytes, _lineStarts[lineIndex], bytesIntoLine);
+
         return new TextPosition(lineIndex + 1, characters + 1);
     }
 }

@@ -75,7 +75,7 @@ public interface ILanguage
     /// </summary>
     IReadOnlyList<string> FileEndings
     {
-        get { return []; }
+        get { return System.Array.Empty<string>(); }
     }
 
     /// <summary>
@@ -89,12 +89,12 @@ public interface ILanguage
     /// <summary>Reads the source exemptions for one file, including forms handled by the language's tools.</summary>
     IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
     {
-        return [];
+        return System.Array.Empty<SourceExemption>();
     }
 
     /// <summary>The language's readiness checks, in order.</summary>
     IReadOnlyList<IDoctorCheck> DoctorChecks
     {
-        get { return []; }
+        get { return System.Array.Empty<IDoctorCheck>(); }
     }
 }

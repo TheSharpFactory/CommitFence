@@ -11,8 +11,8 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class PushScopeFinder
 {
-    private const string _headsPrefix = "refs/heads/";
-    private const string _preferredRemote = "origin";
+    private static string HeadsPrefix { get; } = "refs/heads/";
+    private static string PreferredRemote { get; } = "origin";
 
     private readonly IGit _git;
 
@@ -48,18 +48,21 @@ public sealed class PushScopeFinder
     private PushScopeAnswer FindInRepository(string folder, string wantedBranch)
     {
         var repository = _git.FindRepository(folder);
+
         if(repository == null)
             return PushScopeAnswer.None("The folder is not inside a git repository.", string.Empty);
 
         var branch = wantedBranch ?? _git.CheckedOutBranch(repository);
+
         if(branch == null)
             return PushScopeAnswer.None("No branch is checked out (HEAD is detached), so there is no push to review.", string.Empty);
 
-        if(branch.StartsWith(_headsPrefix, StringComparison.Ordinal))
-            branch = branch.Substring(_headsPrefix.Length);
+        if(branch.StartsWith(HeadsPrefix, StringComparison.Ordinal))
+            branch = branch.Substring(HeadsPrefix.Length);
 
-        var revision = wantedBranch == null ? "HEAD" : _headsPrefix + branch;
+        var revision = wantedBranch == null ? "HEAD" : HeadsPrefix + branch;
         var commit = _git.ResolveCommit(repository, revision);
+
         if(commit == null && wantedBranch != null)
             return PushScopeAnswer.None($"'{wantedBranch}' is not a local branch with a commit. Choose a branch with --head, or use --base and --head for a range.", branch);
 
@@ -67,21 +70,24 @@ public sealed class PushScopeFinder
             return PushScopeAnswer.None($"The branch {branch} has no commit yet, so there is nothing to push.", branch);
 
         var remotes = _git.RemoteNames(repository);
+
         if(remotes.Count == 0)
             return PushScopeAnswer.None($"This repository has no remote, so the branch {branch} has nowhere to be pushed.", branch);
 
         var remote = _git.ConfiguredPushRemote(repository, branch);
+
         if(remote != null && remote != "." && !remotes.Contains(remote))
             return PushScopeAnswer.None($"The configured push remote '{remote}' for {branch} is not a remote of this repository.", branch);
 
         var target = ChooseTarget(repository, branch, remotes, remote, out var problem);
+
         if(target == null)
             return PushScopeAnswer.None(problem, branch);
 
-        var tracking = _git.ResolveCommit(repository, $"refs/remotes/{target.RemoteName}/{target.RemoteRef.Substring(_headsPrefix.Length)}");
+        var tracking = _git.ResolveCommit(repository, $"refs/remotes/{target.RemoteName}/{target.RemoteRef.Substring(HeadsPrefix.Length)}");
         var remoteObject = tracking ?? new string('0', commit.Length);
         var url = _git.RemoteUrl(repository, target.RemoteName) ?? target.RemoteName;
-        var pushed = PushedRefs.FromRefs(new List<PushedRef> { new PushedRef(_headsPrefix + branch, commit, target.RemoteRef, remoteObject) });
+        var pushed = PushedRefs.FromRefs(new List<PushedRef> { new PushedRef(HeadsPrefix + branch, commit, target.RemoteRef, remoteObject) });
 
         return PushScopeAnswer.Found(ReviewScope.ForPush(target.RemoteName, url, pushed).WithSource(ReviewSource.CommandLine), branch, target.RemoteName);
     }
@@ -95,12 +101,14 @@ public sealed class PushScopeFinder
         problem = string.Empty;
         var upstream = _git.Upstream(repository, branch);
         var remote = configuredRemote == "." ? null : configuredRemote;
+
         remote ??= upstream != null && remotes.Contains(upstream.RemoteName) ? upstream.RemoteName
-            : remotes.Contains(_preferredRemote) ? _preferredRemote : remotes[0];
-        var followed = upstream != null && upstream.RemoteName == remote && upstream.RemoteRef.StartsWith(_headsPrefix, StringComparison.Ordinal) ? upstream : null;
-        var sameName = new BranchUpstream(remote, _headsPrefix + branch);
+            : remotes.Contains(PreferredRemote) ? PreferredRemote : remotes[0];
+        var followed = upstream != null && upstream.RemoteName == remote && upstream.RemoteRef.StartsWith(HeadsPrefix, StringComparison.Ordinal) ? upstream : null;
+        var sameName = new BranchUpstream(remote, HeadsPrefix + branch);
 
         var pushDefault = (_git.PushDefault(repository) ?? "simple").ToLowerInvariant();
+
         if(pushDefault is "upstream" or "tracking")
         {
             if(followed == null)
@@ -111,7 +119,7 @@ public sealed class PushScopeFinder
 
         if(pushDefault != "current" && followed != null && followed.RemoteRef != sameName.RemoteRef)
         {
-            problem = $"Git would refuse to push {branch}: it follows {followed.RemoteRef.Substring(_headsPrefix.Length)} on {remote} and push.default is {pushDefault}, which needs the same name. Set push.default to upstream or current, or rename the branch.";
+            problem = $"Git would refuse to push {branch}: it follows {followed.RemoteRef.Substring(HeadsPrefix.Length)} on {remote} and push.default is {pushDefault}, which needs the same name. Set push.default to upstream or current, or rename the branch.";
             return null;
         }
 

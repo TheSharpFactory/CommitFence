@@ -44,16 +44,18 @@ internal sealed class DiffCode : SelectableTextBlock
         var size = base.MeasureOverride(availableSize);
         var lines = Lines;
         var labelWidth = PlaceLabelWidth;
+
         if(lines == null || labelWidth <= 0)
             return size;
 
         // A labelled line needs enough extent to scroll its last character clear of the pinned label.
         var width = size.Width;
         var textLines = TextLayout.TextLines;
-        for(var index = 0; index < Math.Min(lines.Count, textLines.Count); index++)
+
+        for(var i = 0; i < Math.Min(lines.Count, textLines.Count); i++)
         {
-            if(lines[index].HasPlaceLabel)
-                width = Math.Max(width, textLines[index].WidthIncludingTrailingWhitespace + labelWidth);
+            if(lines[i].HasPlaceLabel)
+                width = Math.Max(width, textLines[i].WidthIncludingTrailingWhitespace + labelWidth);
         }
 
         return new Size(width, size.Height);
@@ -65,19 +67,22 @@ internal sealed class DiffCode : SelectableTextBlock
             return;
 
         Inlines.Clear();
-        var lines = Lines ?? [];
-        for(var index = 0; index < lines.Count; index++)
+        var lines = Lines ?? Array.Empty<FixDiffLine>();
+
+        for(var i = 0; i < lines.Count; i++)
         {
-            if(index > 0)
+            if(i > 0)
                 Inlines.Add(new LineBreak());
 
-            var line = lines[index];
+            var line = lines[i];
             var at = 0;
+
             foreach(var segment in line.Parts)
             {
                 var text = segment.Text.AsSpan();
                 var markStart = Math.Clamp(line.MarkStart - at, 0, text.Length);
                 var markEnd = Math.Clamp(line.MarkStart + line.MarkLength - at, markStart, text.Length);
+
                 AddRun(text[..markStart], segment.BrushName);
                 AddRun(text[markStart..markEnd], "ink");
                 AddRun(text[markEnd..], segment.BrushName);
@@ -92,6 +97,7 @@ internal sealed class DiffCode : SelectableTextBlock
             return;
 
         var run = new Run(text.ToString());
+
         if(brush != null)
             run.Foreground = ThemeBrushes.Find(this, brush);
 

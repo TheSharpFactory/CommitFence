@@ -15,7 +15,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class DotnetTool
 {
-    private static readonly IReadOnlyDictionary<string, string> _environment = new Dictionary<string, string>
+    private static readonly IReadOnlyDictionary<string, string> _environment = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
 
@@ -72,16 +72,19 @@ internal sealed class DotnetTool
 
         var lines = (result.Output + "\n" + result.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var errors = lines.Where(line => line.Contains("error ", StringComparison.Ordinal)).Select(RemoveProjectSuffix).Distinct().Take(3).ToList();
+
         if(errors.Count > 0)
             return string.Join("; ", errors);
 
         var first = lines.FirstOrDefault();
+
         return first ?? $"dotnet ended with exit code {result.ExitCode} and said nothing";
     }
 
     private static string RemoveProjectSuffix(string line)
     {
         var bracket = line.LastIndexOf(" [", StringComparison.Ordinal);
+
         return bracket > 0 && line.EndsWith(']') ? line.Substring(0, bracket) : line;
     }
 }

@@ -25,6 +25,7 @@ public static class ReleaseNotes
 
         var blocks = ReadBlocks(markdown);
         var text = new StringBuilder();
+
         for(var i = 0; i < blocks.Count; i++)
         {
             if(i > 0 && text.Length + blocks[i].Text.Length > maxLength)
@@ -40,6 +41,7 @@ public static class ReleaseNotes
         }
 
         var result = text.ToString().Trim();
+
         return result.Length == 0 ? null : result;
     }
 
@@ -50,14 +52,17 @@ public static class ReleaseNotes
     public static List<ReleaseNoteLine> Lines(string markdown, int maxLength)
     {
         var result = new List<ReleaseNoteLine>();
+
         if(string.IsNullOrWhiteSpace(markdown))
             return result;
 
         var blocks = ReadBlocks(markdown);
         var length = 0;
+
         for(var i = 0; i < blocks.Count; i++)
         {
             var block = blocks[i];
+
             if(i > 0 && length + block.Text.Length > maxLength)
             {
                 result.Add(new ReleaseNoteLine { Text = "…" });
@@ -66,6 +71,7 @@ public static class ReleaseNotes
 
             length += block.Text.Length;
             var text = block.IsListItem ? block.Text.Substring(2) : block.Text;
+
             result.Add(new ReleaseNoteLine { Text = text, Marked = block.Marked, IsHeading = block.IsHeading, IsListItem = block.IsListItem });
         }
 
@@ -84,12 +90,15 @@ public static class ReleaseNotes
     {
         var blocks = new List<NotesBlock>();
         NotesBlock current = null;
+
         foreach(var rawLine in markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
         {
             var line = rawLine.Trim();
+
             if(line.StartsWith('#'))
             {
                 var heading = CleanInline(line.TrimStart('#'));
+
                 if(string.Equals(heading, "Downloads", StringComparison.OrdinalIgnoreCase))
                     break;
 
@@ -134,6 +143,7 @@ public static class ReleaseNotes
     private static string CleanInline(string text)
     {
         var plain = text.Replace("**", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal);
+
         return _link.Replace(plain, "$1").Trim();
     }
 

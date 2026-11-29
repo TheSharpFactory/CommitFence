@@ -19,11 +19,15 @@ internal static class FileReadings
     {
         var readings = new List<FileReading>();
         var reviewed = graph.Units.Where(unit => plan.ReviewedKeys.Contains(unit.Key)).ToList();
+
         foreach(var file in changedFiles.Where(IsSourceFileToRead))
         {
             var fullPath = ToolchainPaths.Combine(treeFolder, file.Path);
+
             foreach(var unit in reviewed.Where(candidate => candidate.CompileFiles.Contains(fullPath)))
+            {
                 readings.Add(new FileReading(file.Path, unit.Project.DisplayName, unit.Framework, unit.DefineConstants));
+            }
         }
 
         return readings;

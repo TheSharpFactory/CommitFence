@@ -19,6 +19,7 @@ internal static partial class CommentTitle
             return null;
 
         var title = LeadingId().Replace(comment.Trim(), string.Empty).TrimEnd('.', ' ');
+
         return title.Length == 0 ? null : title;
     }
 }

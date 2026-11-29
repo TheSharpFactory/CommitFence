@@ -15,7 +15,7 @@ namespace CF.Tests.Review;
 /// <summary>What exemptions and strictness do after the review has found and placed a breach.</summary>
 public sealed class ReviewPolicyTests
 {
-    private const string _path = "Core.cs";
+    private static string Path { get; } = "Core.cs";
     private const string _allow = "// commitfence:allow TEAM010: generated code";
     private const string _bad = "if(x > 0)\n    {\n        return 1;\n    }";
 
@@ -32,37 +32,44 @@ public sealed class ReviewPolicyTests
         var settings = ReviewSources.Settings(ReviewSources.Team010);
         var before = WithLine(beforeLine, "if(x > 0)\n        return 1;");
         var after = WithLine(afterLine, badIf);
-        using var harness = new ReviewHarness();
-        AddChanges(harness, settings, before, after);
 
-        var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
-        var command = harness.Run("review", "--base", "old", "--head", "new");
-
-        Assert.Equal(exempted ? ExitCode.Passed : ExitCode.Blocked, command.ExitCode);
-        Assert.Equal(command.ExitCode, result.ExitCode);
-        Assert.Equal(!exempted, result.Findings.Any(finding => finding.RuleId == "TEAM010"));
-        Assert.Equal(missingReason, result.Findings.Any(finding => finding.RuleId == "ALLOW001"));
-        if(missingReason)
+        using(var harness = new ReviewHarness())
         {
-            var invalid = Assert.Single(result.Findings, finding => finding.RuleId == "ALLOW001");
-            Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), invalid.Line);
-            Assert.Equal("An exemption needs a reason", invalid.Message);
-        }
+            AddChanges(harness, settings, before, after);
 
-        if(!exempted)
-        {
-            Assert.Empty(result.ExemptedFindings);
-            return;
-        }
+            var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
+            var command = harness.Run("review", "--base", "old", "--head", "new");
 
-        var entry = Assert.Single(result.ExemptedFindings);
-        Assert.Equal("TEAM010", entry.Finding.RuleId);
-        Assert.Equal("generated code", entry.Reason);
-        Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), entry.CommentLine);
-        Assert.Contains("1 finding set aside by an allow comment.", command.Output, StringComparison.Ordinal);
-        using var fixture = new RulesFixture(settings);
-        fixture.Write(_path, after);
-        Assert.Equal(ExitCode.Passed, fixture.Commands.Run("review", "--files", _path).ExitCode);
+            Assert.Equal(exempted ? ExitCode.Passed : ExitCode.Blocked, command.ExitCode);
+            Assert.Equal(command.ExitCode, result.ExitCode);
+            Assert.Equal(!exempted, result.Findings.Any(finding => finding.RuleId == "TEAM010"));
+            Assert.Equal(missingReason, result.Findings.Any(finding => finding.RuleId == "ALLOW001"));
+            if(missingReason)
+            {
+                var invalid = Assert.Single(result.Findings, finding => finding.RuleId == "ALLOW001");
+
+                Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), invalid.Line);
+                Assert.Equal("An exemption needs a reason", invalid.Message);
+            }
+
+            if(!exempted)
+            {
+                Assert.Empty(result.ExemptedFindings);
+                return;
+            }
+
+            var entry = Assert.Single(result.ExemptedFindings);
+
+            Assert.Equal("TEAM010", entry.Finding.RuleId);
+            Assert.Equal("generated code", entry.Reason);
+            Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), entry.CommentLine);
+            Assert.Contains("1 finding set aside by an allow comment.", command.Output, StringComparison.Ordinal);
+            using(var fixture = new RulesFixture(settings))
+            {
+                fixture.Write(Path, after);
+                Assert.Equal(ExitCode.Passed, fixture.Commands.Run("review", "--files", Path).ExitCode);
+            }
+        }
     }
 
     [Theory]
@@ -80,20 +87,25 @@ public sealed class ReviewPolicyTests
         var reach = ArtifactReach.OfSpan(new SourceSpan(line, 1, line, 9));
         var findings = new List<Finding>
         {
-            new Finding("CA1000", FindingSource.EditorConfig, word == "error" ? Severity.Block : Severity.Warn, "csharp", "Demo", "net11.0", _path, line, 1, "File diagnostic", null, reach) { FileSeverity = word }
+            new Finding("CA1000", FindingSource.EditorConfig, word == "error" ? Severity.Block : Severity.Warn, "csharp", "Demo", "net11.0", Path, line, 1, "File diagnostic", null, reach) { FileSeverity = word }
         };
+
         if(compileError)
-            findings.Add(new Finding("CS1002", FindingSource.Compiler, Severity.Block, "csharp", "Demo", "net11.0", _path, line, 1, "Compile error", null, null));
+            findings.Add(new Finding("CS1002", FindingSource.Compiler, Severity.Block, "csharp", "Demo", "net11.0", Path, line, 1, "Compile error", null, null));
 
-        var toolchain = new FakeToolchain { Answer = _ => new ToolchainResult(findings, [], [], FakeToolchain.CompleteAnswers(), []) };
-        using var harness = new ReviewHarness { Languages = new List<ILanguage> { new TestLanguage(toolchain) } };
-        AddChanges(harness, settings, ReviewSources.Class("Core", ReviewSources.SignOk), after);
+        var toolchain = new FakeToolchain { Answer = _ => new ToolchainResult(findings, Array.Empty<Coverage>(), Array.Empty<string>(), FakeToolchain.CompleteAnswers(), Array.Empty<FileReading>()) };
 
-        var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
-        Assert.Equal(code, result.ExitCode);
-        Assert.Equal(fileEffect, result.Findings.SingleOrDefault(finding => finding.RuleId == "CA1000")?.Severity);
-        Assert.Equal(teamRule ? Severity.Block : (Severity?)null, result.Findings.SingleOrDefault(finding => finding.RuleId == "TEAM010")?.Severity);
-        Assert.Equal(compileError, result.Findings.Any(finding => finding.IsCompileError));
+        using(var harness = new ReviewHarness { Languages = new List<ILanguage> { new TestLanguage(toolchain) } })
+        {
+            AddChanges(harness, settings, ReviewSources.Class("Core", ReviewSources.SignOk), after);
+
+            var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
+
+            Assert.Equal(code, result.ExitCode);
+            Assert.Equal(fileEffect, result.Findings.SingleOrDefault(finding => finding.RuleId == "CA1000")?.Severity);
+            Assert.Equal(teamRule ? Severity.Block : (Severity?)null, result.Findings.SingleOrDefault(finding => finding.RuleId == "TEAM010")?.Severity);
+            Assert.Equal(compileError, result.Findings.Any(finding => finding.IsCompileError));
+        }
     }
 
     [Theory]
@@ -116,6 +128,7 @@ public sealed class ReviewPolicyTests
             return;
 
         var exemption = Assert.Single(exemptions, item => item.RuleId == id);
+
         Assert.Equal((line, form, reason), (exemption.Line, exemption.Form, exemption.Reason));
         Assert.Equal(id ?? "all warnings", exemption.Target);
     }
@@ -127,7 +140,7 @@ public sealed class ReviewPolicyTests
 
     private static void AddChanges(ReviewHarness harness, string settings, string before, string after)
     {
-        harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = settings, [_path] = before });
-        harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = settings, [_path] = after }, "old");
+        harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [Path] = before });
+        harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [Path] = after }, "old");
     }
 }

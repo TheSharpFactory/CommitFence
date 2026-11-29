@@ -39,6 +39,7 @@ internal sealed class SelectorGraph
         var kind = text.Substring(0, 2);
         var path = text.Substring(2);
         var arrow = path.IndexOf("->", StringComparison.Ordinal);
+
         if(arrow >= 0)
             return new ChangedFile(path.Substring(arrow + 2), null, ChangeStatus.Renamed, new List<LineRange>(), path.Substring(0, arrow));
 
@@ -48,6 +49,7 @@ internal sealed class SelectorGraph
     public BuildPlan Select(bool isWholeReview, IEnumerable<string> changes)
     {
         var files = changes.Select(Change).ToList();
+
         return isWholeReview ? ChangeSelector.SelectForWholeReview(Graph, Tree, files) : ChangeSelector.SelectForChange(Graph, Tree, files);
     }
 

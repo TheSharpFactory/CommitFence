@@ -18,7 +18,7 @@ public sealed class ProcessRunner : IProcessRunner
     /// The name of an environment variable that caps every time limit, in whole seconds. It exists so that a check can
     /// see a hung program stopped within seconds instead of minutes; a hook never needs it.
     /// </summary>
-    public const string LimitCapVariable = "COMMITFENCE_PROCESS_LIMIT_SECONDS";
+    public static string LimitCapVariable { get; } = "COMMITFENCE_PROCESS_LIMIT_SECONDS";
 
     private static readonly UTF8Encoding _utf8WithoutMark = new UTF8Encoding(false);
     private static readonly TimeSpan _graceAfterStop = TimeSpan.FromSeconds(5);
@@ -62,13 +62,17 @@ public sealed class ProcessRunner : IProcessRunner
         };
 
         foreach(var argument in request.Arguments)
+        {
             startInfo.ArgumentList.Add(argument);
+        }
 
         if(request.WorkingFolder != null)
             startInfo.WorkingDirectory = request.WorkingFolder;
 
         foreach(var variable in request.Environment)
+        {
             ApplyVariable(startInfo, variable.Key, variable.Value);
+        }
 
         return startInfo;
     }
@@ -76,9 +80,13 @@ public sealed class ProcessRunner : IProcessRunner
     private static void ApplyVariable(ProcessStartInfo startInfo, string name, string value)
     {
         if(value == null)
+        {
             startInfo.Environment.Remove(name);
+        }
         else
+        {
             startInfo.Environment[name] = value;
+        }
     }
 
     private static ProcessResult Complete(Process process, ProcessRequest request)
@@ -91,6 +99,7 @@ public sealed class ProcessRunner : IProcessRunner
         var tasks = new Task[] { output, error, input };
 
         var ended = process.WaitForExit(limit);
+
         if(ended && Task.WaitAll(tasks, Remaining(limit, clock)))
             return new ProcessResult(process.ExitCode, output.Result, error.Result);
 
@@ -100,6 +109,7 @@ public sealed class ProcessRunner : IProcessRunner
     private static TimeSpan CapLimit(TimeSpan limit)
     {
         var text = Environment.GetEnvironmentVariable(LimitCapVariable);
+
         if(int.TryParse(text, out var seconds) && seconds > 0 && TimeSpan.FromSeconds(seconds) < limit)
             return TimeSpan.FromSeconds(seconds);
 
@@ -109,6 +119,7 @@ public sealed class ProcessRunner : IProcessRunner
     private static TimeSpan Remaining(TimeSpan limit, Stopwatch clock)
     {
         var remaining = limit - clock.Elapsed;
+
         return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
     }
 

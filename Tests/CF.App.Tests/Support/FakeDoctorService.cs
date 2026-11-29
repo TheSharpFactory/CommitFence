@@ -67,6 +67,7 @@ internal sealed class FakeDoctorService : IDoctorService
         };
         var machine = new DoctorMachineFacts(program, Samples.InstalledVersion, "2.47.1.windows.1", "11.0.100", Samples.DataFolder);
         var verdict = hookFails ? new DoctorText("Until it is fixed, a push that sends a commit ends as Review incomplete and is refused.") : new DoctorText("Every check passes. A push from this machine is reviewed before it leaves.");
+
         return new DoctorReport(checks, machine, Samples.Now, TimeSpan.FromSeconds(1.3), heading ?? (hookFails ? "1 check fails" : "Ready for pushes"), verdict);
     }
 
@@ -86,6 +87,7 @@ internal sealed class FakeDoctorService : IDoctorService
         };
         var fix = new DoctorFix(text, actions, DoctorExcerpt.Around("/work/invoicing/global.json", lines, 3, 4));
         var checks = report.Checks.ToList();
+
         checks[2] = new DoctorCheckResult("C#", "The .NET SDK the repository needs is installed", DoctorOutcome.Fails, found, fix, DoctorImpact.Sdk);
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
     }
@@ -99,16 +101,18 @@ internal sealed class FakeDoctorService : IDoctorService
         var path = Path.Combine(folder, relative);
         var shown = DoctorTextPart.CodeText(relative);
         var checks = report.Checks.ToList();
+
         if(added)
         {
             var found = new DoctorText("Line 2 of ", shown, ", ending in ", DoctorTextPart.CodeText("|| exit $?"), ", so it can stop a push.");
+
             checks[0] = Passing(group, title, found) with { HookPath = path };
         }
         else
         {
             var source = new List<string> { "# The tests must pass before a push", "dotnet test --nologo --verbosity quiet" };
             var before = DoctorExcerpt.Around(path, source, null);
-            var after = new DoctorExcerpt(path, 2, [new FileLine(1, source[0]), new FileLine(2, Core.Setup.HookLine.PrePush), new FileLine(3, source[1])]);
+            var after = new DoctorExcerpt(path, 2, new FileLine[] { new FileLine(1, source[0]), new FileLine(2, Core.Setup.HookLine.PrePush), new FileLine(3, source[1]) });
             var actions = new List<DoctorAction>
             {
                 new DoctorAction(DoctorActionKind.OpenFile, "Open the hook script", path),
@@ -120,6 +124,7 @@ internal sealed class FakeDoctorService : IDoctorService
             var fix = managed
                 ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, hasLefthookConfig ? Path.Combine(folder, "lefthook.yml") : null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
+
             checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview) { HookPath = managed ? null : path };
         }
 
@@ -157,6 +162,7 @@ internal sealed class FakeDoctorService : IDoctorService
         };
         var now = DoctorExcerpt.Around(path, lines, 4) with { RelatedLine = 3 };
         var fix = new DoctorFix(text, actions, now, DoctorExcerpt.Around(path, moved, 2));
+
         return new DoctorCheckResult("Git and the hook", "The pre-push hook runs CommitFence first", DoctorOutcome.Fails, found, fix, DoctorImpact.HookOrder);
     }
 }

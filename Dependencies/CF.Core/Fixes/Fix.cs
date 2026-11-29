@@ -48,6 +48,7 @@ public sealed class Fix
         var reach = RuleId == "IDE0055"
             ? $"The fix formats the whitespace of this whole file: {size}"
             : $"The fix changes {size}, every {RuleId} in this file";
+
         return reach + (folderReview ? "." : ", also lines this push did not change.");
     }
 
@@ -59,6 +60,7 @@ public sealed class Fix
         var removed = 0;
         var inHunk = false;
         var inRun = false;
+
         foreach(var line in Patch.Split('\n'))
         {
             if(line.StartsWith('\\'))
@@ -72,13 +74,18 @@ public sealed class Fix
             }
 
             var isChange = inHunk && (line.StartsWith('+') || line.StartsWith('-'));
+
             if(isChange && !inRun)
                 places++;
 
             if(isChange && line.StartsWith('+'))
+            {
                 added++;
+            }
             else if(isChange)
+            {
                 removed++;
+            }
 
             inRun = isChange;
         }

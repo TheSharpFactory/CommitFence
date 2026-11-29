@@ -12,7 +12,7 @@ namespace CF.Tests.Rules.Support;
 /// </summary>
 internal sealed class SdkFolderRunner : IProcessRunner
 {
-    public const string Version = "11.0.100";
+    public static string Version { get; } = "11.0.100";
 
     private readonly string _sdkRoot;
 
@@ -119,6 +119,7 @@ internal sealed class FakeSdk : IDisposable
     public FakeSdk()
     {
         var sdk = Path.Combine(Root, SdkFolderRunner.Version, "Sdks", "Microsoft.NET.Sdk");
+
         TreeFiles.Write(sdk, Path.Combine("analyzers", "build", "config", "analysislevel_9_all.globalconfig"), "# CA1000: An older title of the analyzer\n");
         TreeFiles.Write(sdk, Path.Combine("analyzers", "build", "config", "analysislevel_11_all.globalconfig"), "# CA1000: Do not declare static members on generic types\n# CA1001: Disposable fields\n# CA1002: Do not expose generic lists\n# CA1050: Declare types in namespaces\n# CA1052: Static holder types\n# ZZ1000: Test analyzer\n");
         TreeFiles.Write(sdk, Path.Combine("codestyle", "cs", "build", "config", "analysislevelstyle_all.globalconfig"), "# IDE0005: Remove unnecessary using directives\n");

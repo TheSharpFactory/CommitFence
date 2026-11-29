@@ -25,12 +25,14 @@ public sealed class CSharpLanguage : ILanguage
     public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem, IDataFolder dataFolder)
     {
         var toolchain = new CSharpToolchain(processRunner, fileSystem, dataFolder);
+
         Toolchain = toolchain;
         Meaning = new CSharpMeaningSource(toolchain);
         var dotnet = new DotnetTool(processRunner);
+
         Fixer = new CSharpFixer(dotnet);
         RepositoryRules = new EditorConfigRules(fileSystem, dotnet);
-        DoctorChecks = [new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem)];
+        DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem) };
     }
 
     /// <inheritdoc />
@@ -67,7 +69,7 @@ public sealed class CSharpLanguage : ILanguage
     public IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> FileEndings { get; } = [".cs", ".csproj", ".slnx", ".sln"];
+    public IReadOnlyList<string> FileEndings { get; } = new string[] { ".cs", ".csproj", ".slnx", ".sln" };
 
     /// <inheritdoc />
     public string FullReviewNote

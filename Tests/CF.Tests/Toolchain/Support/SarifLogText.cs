@@ -31,6 +31,7 @@ internal sealed class SarifLogText
     public static string ClosingMessage(string assembly, int filesAnalyzed)
     {
         var checksum = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Empty))).ToLowerInvariant();
+
         return string.Join("|", "END", CF.Meaning.ClosingEntry.FormatVersion, assembly, filesAnalyzed.ToString(CultureInfo.InvariantCulture), "0", checksum);
     }
 
@@ -50,6 +51,7 @@ internal sealed class SarifLogText
     {
         var locations = fullPath == null ? null : new[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(fullPath).AbsoluteUri }, region = new { startLine = line, startColumn = column, endLine = line, endColumn = column + 1 } } } };
         var suppressions = suppressed ? new[] { new { kind = "inSource" } } : null;
+
         _results.Add(new { ruleId, level, message = new { text = message }, locations, suppressions });
         return this;
     }

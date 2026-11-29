@@ -46,6 +46,7 @@ internal sealed class RuleBuilder
             return;
 
         var key = unknownKeys.Keys.First();
+
         throw _positions.ErrorAt(JsonPositions.Join(path, key), $"The key '{key}' is not known in a rule.");
     }
 
@@ -63,6 +64,7 @@ internal sealed class RuleBuilder
     private Severity ReadSeverity(string text, string path)
     {
         var value = RequireText(text, "severity", path);
+
         if(value == "block")
             return Severity.Block;
 
@@ -75,10 +77,12 @@ internal sealed class RuleBuilder
     private ArtifactType FindArtifactType(string languageId, string typeName, string path)
     {
         var language = _languages.FirstOrDefault(candidate => candidate.Id == languageId);
+
         if(language == null)
             throw _positions.ErrorAt(JsonPositions.Join(path, "language"), $"'{languageId}' is not a language the product has. Known languages: {string.Join(", ", _languages.Select(candidate => candidate.Id))}.");
 
         var artifactType = language.Catalog.FindArtifactType(typeName);
+
         if(artifactType == null)
             throw _positions.ErrorAt(JsonPositions.Join(path, "for"), $"'{typeName}' is not an artifact type of {languageId}. Known types: {string.Join(", ", language.Catalog.ArtifactTypes.Select(candidate => candidate.Name))}.");
 
@@ -93,7 +97,7 @@ internal sealed class RuleBuilder
         if(forbid == true && require.Count > 0)
             throw _positions.ErrorAt(JsonPositions.Join(path, "forbid"), "A rule has either 'require' or 'forbid', not both.");
 
-        if(forbid == null && require.Count == 0)
+        if(!forbid.HasValue && require.Count == 0)
             throw _positions.ErrorAt(path, "The rule needs either 'require' or 'forbid'.");
 
         return forbid == true;

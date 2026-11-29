@@ -56,7 +56,7 @@ internal static class SettingsText
     /// <summary>
     /// The four team rules the exemptions of the tests name; TEAM001 is the sentence of the picture of the screen.
     /// </summary>
-    public const string Exempted = /*lang=json,strict*/ """
+    public static string Exempted { get; } = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -100,7 +100,7 @@ internal static class SettingsText
     /// <summary>
     /// A file that is not JSON.
     /// </summary>
-    public const string Malformed = "{ \"rules\": [ not json";
+    public static string Malformed { get; } = "{ \"rules\": [ not json";
 
     /// <summary>
     /// Four rules as <see cref="Four" />, with another title on the first.

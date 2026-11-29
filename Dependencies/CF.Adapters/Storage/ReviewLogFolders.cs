@@ -13,7 +13,7 @@ namespace CF.Adapters.Storage;
 /// </remarks>
 public sealed class ReviewLogFolders : IReviewLogs
 {
-    private const int _foldersKept = 5;
+    private static int FoldersKept { get; } = 5;
 
     private readonly IDataFolder _dataFolder;
 
@@ -29,8 +29,10 @@ public sealed class ReviewLogFolders : IReviewLogs
     public string CreateFolder(RepositoryLocation repository)
     {
         var logs = Path.Combine(RepositoryDataFolder.For(_dataFolder.RootFolder, repository), "logs");
+
         Directory.CreateDirectory(logs);
         var folder = Path.Combine(logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N").Substring(0, 8)}");
+
         Directory.CreateDirectory(folder);
         RemoveOld(logs);
 
@@ -39,9 +41,12 @@ public sealed class ReviewLogFolders : IReviewLogs
 
     private static void RemoveOld(string logs)
     {
-        var old = Directory.EnumerateDirectories(logs).OrderByDescending(folder => Path.GetFileName(folder), StringComparer.Ordinal).Skip(_foldersKept);
+        var old = Directory.EnumerateDirectories(logs).OrderByDescending(folder => Path.GetFileName(folder), StringComparer.Ordinal).Skip(FoldersKept);
+
         foreach(var folder in old)
+        {
             TryDelete(folder);
+        }
     }
 
     private static void TryDelete(string folder)

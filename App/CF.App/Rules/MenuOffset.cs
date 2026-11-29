@@ -8,8 +8,8 @@ namespace CF.App.Rules;
 /// </summary>
 internal static class MenuOffset
 {
-    private const double _twoPanes = -62;
-    private const double _onePane = -90;
+    private static double TwoPanes { get; } = -62;
+    private static double OnePane { get; } = -90;
 
-    public static readonly FuncValueConverter<bool, double> Horizontal = new FuncValueConverter<bool, double>(isOnePane => isOnePane ? _onePane : _twoPanes);
+    public static readonly FuncValueConverter<bool, double> Horizontal = new FuncValueConverter<bool, double>(isOnePane => isOnePane ? OnePane : TwoPanes);
 }

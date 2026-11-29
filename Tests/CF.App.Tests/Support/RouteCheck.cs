@@ -8,12 +8,13 @@ namespace CF.App.Tests.Support;
 /// <summary>Checks a placed diagram: no two lines touch or run on one another, none passes through a module, all is inside the canvas.</summary>
 internal static class RouteCheck
 {
-    private const double _epsilon = .01;
+    private static double Epsilon { get; } = .01;
 
     /// <summary>The first defect found, or an empty string.</summary>
     public static string Problem(DiagramLayout layout)
     {
         var lines = layout.Lines.Select(line => Segments(line.Points)).ToList();
+
         for(var i = 0; i < lines.Count; i++)
         {
             for(var j = i + 1; j < lines.Count; j++)
@@ -53,6 +54,7 @@ internal static class RouteCheck
             foreach(var b in second)
             {
                 var upright = Upright(a);
+
                 if(upright == Upright(b))
                 {
                     if(Overlap(a, b, upright))
@@ -62,6 +64,7 @@ internal static class RouteCheck
                 }
 
                 var (vertical, horizontal) = upright ? (a, b) : (b, a);
+
                 if(Within(vertical.From.X, horizontal.From.X, horizontal.To.X) && Within(horizontal.From.Y, vertical.From.Y, vertical.To.Y))
                     return "cross";
             }
@@ -72,17 +75,18 @@ internal static class RouteCheck
 
     private static bool Upright((DiagramPoint From, DiagramPoint To) segment)
     {
-        return Math.Abs(segment.From.X - segment.To.X) < _epsilon;
+        return Math.Abs(segment.From.X - segment.To.X) < Epsilon;
     }
 
     private static bool Within(double value, double one, double other)
     {
-        return value >= Math.Min(one, other) - _epsilon && value <= Math.Max(one, other) + _epsilon;
+        return value >= Math.Min(one, other) - Epsilon && value <= Math.Max(one, other) + Epsilon;
     }
 
     private static bool Overlap((DiagramPoint From, DiagramPoint To) a, (DiagramPoint From, DiagramPoint To) b, bool upright)
     {
         var across = upright ? Math.Abs(a.From.X - b.From.X) : Math.Abs(a.From.Y - b.From.Y);
+
         if(across >= 4)
             return false;
 
@@ -95,6 +99,7 @@ internal static class RouteCheck
     {
         var one = upright ? segment.From.Y : segment.From.X;
         var other = upright ? segment.To.Y : segment.To.X;
+
         return (Math.Min(one, other), Math.Max(one, other));
     }
 
@@ -104,6 +109,7 @@ internal static class RouteCheck
         var right = box.Right - 1;
         var top = box.Y + 1;
         var bottom = box.Bottom - 1;
+
         if(Upright(segment))
             return segment.From.X > left && segment.From.X < right && Math.Max(segment.From.Y, segment.To.Y) > top && Math.Min(segment.From.Y, segment.To.Y) < bottom;
 

@@ -45,7 +45,7 @@ internal sealed class TestLanguage : ILanguage
         get { return null; }
     }
 
-    public IReadOnlyList<string> FileEndings { get; } = [".cs"];
+    public IReadOnlyList<string> FileEndings { get; } = new string[] { ".cs" };
 
     public bool OwnsFile(string path)
     {

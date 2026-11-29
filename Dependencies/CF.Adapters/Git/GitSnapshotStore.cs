@@ -48,7 +48,8 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     /// <inheritdoc />
     public IReadOnlyList<string> ReadChangedFiles(RepositoryLocation repository)
     {
-        var files = _git.RunChecked(repository, WithSettings(["diff-files", "--no-ext-diff", "--name-only", "-z"]), SnapshotEnvironment(repository), null);
+        var files = _git.RunChecked(repository, WithSettings(new List<string> { "diff-files", "--no-ext-diff", "--name-only", "-z" }), SnapshotEnvironment(repository), null);
+
         return files.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
@@ -56,6 +57,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     public string MakePatch(RepositoryLocation repository, string file, string before, string after)
     {
         var folder = Path.Combine(RepositoryDataFolder.For(_dataFolder.RootFolder, repository), "diff-" + Guid.NewGuid().ToString("N"));
+
         Directory.CreateDirectory(folder);
         try
         {
@@ -67,6 +69,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
                 "--unified=3", "--text", "--", "a/" + file, "b/" + file
             };
             var result = _git.RunOutsideRepository(folder, arguments);
+
             if(result.ExitCode != 1 || result.Output.Length == 0)
                 throw new GitException(GitRunner.Describe(arguments, result));
 
@@ -81,6 +84,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     private static void WritePatchInput(string folder, string side, string file, string text)
     {
         var path = Path.Combine(folder, side, file);
+
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllText(path, text);
     }
@@ -88,13 +92,15 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     /// <inheritdoc />
     public IReadOnlyList<string> ReadUntrackedFiles(RepositoryLocation repository)
     {
-        var listed = _git.RunChecked(repository, WithSettings(["ls-files", "--others", "-z"]), SnapshotEnvironment(repository), null);
+        var listed = _git.RunChecked(repository, WithSettings(new List<string> { "ls-files", "--others", "-z" }), SnapshotEnvironment(repository), null);
+
         return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private Dictionary<string, string> SnapshotEnvironment(RepositoryLocation repository)
     {
         var folder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
+
         return CreateEnvironment(Path.Combine(folder, "tree"), Path.Combine(folder, "index"));
     }
 
@@ -103,10 +109,12 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     {
         var folder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
         var lockPath = Path.Combine(folder, "lock");
+
         if(!File.Exists(lockPath))
             return InspectFiles(repository, folder);
 
         FileStream held;
+
         try
         {
             held = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -132,6 +140,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         var index = Path.Combine(folder, "index");
         var hasTree = Directory.Exists(tree);
         var hasIndex = File.Exists(index);
+
         if(File.Exists(index + ".lock"))
             return new PrivateCopyStatus(PrivateCopyState.IndexLocked, folder);
 
@@ -143,6 +152,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
 
         var environment = CreateEnvironment(tree, index);
         var differences = _git.Run(repository, WithSettings(new List<string> { "diff-files", "--no-ext-diff", "--name-only", "-z" }), environment, null);
+
         if(differences.ExitCode != 0 || differences.Output.Length != 0)
             return new PrivateCopyStatus(PrivateCopyState.OutOfOrder, folder);
 
@@ -190,7 +200,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         // Moving through the empty tree makes Git rewrite tracked files even when their index stats still match.
         var emptyTree = _git.RunChecked(repository, ["hash-object", "-t", "tree", "--stdin"], environment, string.Empty).Trim();
 
-        _git.RunChecked(repository, WithSettings(["read-tree", "-u", "--reset", emptyTree]), environment, null);
+        _git.RunChecked(repository, WithSettings(new List<string> { "read-tree", "-u", "--reset", emptyTree }), environment, null);
 
         return emptyTree;
     }
@@ -228,6 +238,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     private void RestoreChangedTrackedFiles(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment)
     {
         var changed = _git.RunChecked(repository, WithSettings(new List<string> { "diff-files", "--name-only", "-z" }), environment, null);
+
         if(changed.Length == 0)
             return;
 
@@ -236,7 +247,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
 
     private static Dictionary<string, string> CreateEnvironment(string treeFolder, string indexPath)
     {
-        return new Dictionary<string, string>
+        return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["GIT_INDEX_FILE"] = indexPath,
             ["GIT_WORK_TREE"] = treeFolder
@@ -262,18 +273,21 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
     private string FindCurrentTree(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment)
     {
         var result = _git.Run(repository, new List<string> { "write-tree" }, environment, null);
+
         return result.ExitCode == 0 ? result.Output.Trim() : null;
     }
 
     private bool TryMove(RepositoryLocation repository, IReadOnlyDictionary<string, string> environment, List<string> arguments)
     {
         var result = _git.Run(repository, WithSettings(arguments), environment, null);
+
         return result.ExitCode == 0;
     }
 
     private static List<string> WithSettings(List<string> arguments)
     {
         var settings = new List<string> { "-c", "core.sparseCheckout=false", "-c", "core.longpaths=true", "-c", AutoCrlfSetting };
+
         settings.AddRange(arguments);
 
         return settings;

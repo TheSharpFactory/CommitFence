@@ -25,14 +25,14 @@ namespace CF.App.Rules;
 /// </summary>
 internal sealed partial class RulesView : UserControl
 {
-    private const double _railWidth = 88;
-    private const double _twoPanesFrom = 1304;
-    private const double _listLeftOver = 784;
-    private const double _listLeast = 540;
-    private const double _listMost = 656;
-    private const int _pagesKept = 8;
-    private const double _blockMiddleAt = 0.4;
-    private const double _blockTopLeast = 32;
+    private static double RailWidth { get; } = 88;
+    private static double TwoPanesFrom { get; } = 1304;
+    private static double ListLeftOver { get; } = 784;
+    private static double ListLeast { get; } = 540;
+    private static double ListMost { get; } = 656;
+    private static int PagesKept { get; } = 8;
+    private static double BlockMiddleAt { get; } = 0.4;
+    private static double BlockTopLeast { get; } = 32;
 
     private static readonly TimeSpan _settleTime = TimeSpan.FromMilliseconds(150);
 
@@ -119,15 +119,20 @@ internal sealed partial class RulesView : UserControl
             ? StickyHeading.TranslatePoint(new Point(0, StickyHeading.Bounds.Height), viewport)?.Y ?? 0
             : 0;
         var bottom = viewportHeight;
+
         foreach(var heading in Rows.GetRealizedContainers().Where(container => container.DataContext is GroupHeadingViewModel))
         {
             if(heading.TranslatePoint(default, viewport) is not { } origin)
                 continue;
 
             if(origin.Y <= linkTop)
+            {
                 top = Math.Max(top, origin.Y + heading.Bounds.Height);
+            }
             else
+            {
                 bottom = Math.Min(bottom, origin.Y);
+            }
         }
 
         return (top + 4, bottom - 4);
@@ -136,15 +141,18 @@ internal sealed partial class RulesView : UserControl
     private static int CountBelow(Visual parent)
     {
         var count = 0;
+
         foreach(var child in parent.GetVisualChildren())
+        {
             count += 1 + CountBelow(child);
+        }
 
         return count;
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        _windowWidth = e.NewSize.Width + _railWidth;
+        _windowWidth = e.NewSize.Width + RailWidth;
         ApplyLayout();
     }
 
@@ -154,12 +162,14 @@ internal sealed partial class RulesView : UserControl
     /// </summary>
     private void ApplyLayout()
     {
-        var twoPanes = _windowWidth >= _twoPanesFrom;
+        var twoPanes = _windowWidth >= TwoPanesFrom;
+
         if(_model != null)
             _model.IsOnePane = !twoPanes;
 
         var pageOver = !twoPanes && _model?.ShowsPage == true;
-        var listWidth = Math.Clamp(_windowWidth - _listLeftOver, _listLeast, _listMost);
+        var listWidth = Math.Clamp(_windowWidth - ListLeftOver, ListLeast, ListMost);
+
         Columns.ColumnDefinitions[0].Width = twoPanes ? new GridLength(listWidth) : pageOver ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Columns.ColumnDefinitions[1].Width = twoPanes || pageOver ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         ListColumn.IsVisible = twoPanes || !pageOver;
@@ -185,10 +195,13 @@ internal sealed partial class RulesView : UserControl
         var current = _model.CurrentPage;
         var shows = _model.ShowsPage;
         var made = current != null && PageHost.Children.OfType<RulePageView>().Any(view => ReferenceEquals(view.DataContext, current));
+
         if(current != null && shows && !made && ChangedJustBefore(current))
         {
             foreach(var view in PageHost.Children.OfType<RulePageView>())
+            {
                 view.IsVisible = false;
+            }
 
             _buildTimer.Stop();
             _buildTimer.Start();
@@ -216,10 +229,12 @@ internal sealed partial class RulesView : UserControl
     private bool ChangedJustBefore(RulePageViewModel current)
     {
         var now = Environment.TickCount64;
+
         if(ReferenceEquals(current, _lastCurrent))
             return false;
 
         var fast = now - _lastCurrentTime < _settleTime.TotalMilliseconds;
+
         _lastCurrent = current;
         _lastCurrentTime = now;
 
@@ -239,9 +254,10 @@ internal sealed partial class RulesView : UserControl
             _recent.Add(current);
         }
 
-        while(_recent.Count > _pagesKept)
+        while(_recent.Count > PagesKept)
         {
             var oldest = _recent[0];
+
             _recent.RemoveAt(0);
             foreach(var view in PageHost.Children.OfType<RulePageView>().Where(view => ReferenceEquals(view.DataContext, oldest)).ToList())
             {
@@ -276,6 +292,7 @@ internal sealed partial class RulesView : UserControl
     private void AddPageView(RulePageViewModel page)
     {
         var view = new RulePageView { DataContext = page };
+
         PageHost.Children.Add(view);
         if(page.IsDraft)
             Dispatcher.UIThread.Post(view.FocusId, DispatcherPriority.Loaded);
@@ -304,7 +321,7 @@ internal sealed partial class RulesView : UserControl
             _model.FileRulesArrived += WarmUp;
             _model.DraftSaved += OnDraftSaved;
             _model.SettingsAppeared += OnSettingsAppeared;
-            _windowWidth = Bounds.Width + _railWidth;
+            _windowWidth = Bounds.Width + RailWidth;
             ApplyLayout();
         }
     }
@@ -337,6 +354,7 @@ internal sealed partial class RulesView : UserControl
 
         NewRuleButton.Focus(NavigationMethod.Tab);
         var confirmation = FindSetupMessage<TextBlock>(message);
+
         if(confirmation != null)
             ControlAutomationPeer.CreatePeerForElement(confirmation).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
@@ -352,6 +370,7 @@ internal sealed partial class RulesView : UserControl
             return;
 
         var error = FindSetupMessage<DoctorTextBlock>(message);
+
         if(error != null)
             ControlAutomationPeer.CreatePeerForElement(error).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
@@ -365,6 +384,7 @@ internal sealed partial class RulesView : UserControl
     private async void OnOpenLineRequested(string path, int line)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await SourceFileLauncher.OpenAsync(launcher, path, line);
     }
@@ -372,6 +392,7 @@ internal sealed partial class RulesView : UserControl
     private async void OnOpenFileRequested(string path)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
     }
@@ -399,17 +420,25 @@ internal sealed partial class RulesView : UserControl
     private void FocusShownPageEntry()
     {
         if(ShownFilePage() is { } filePage)
+        {
             filePage.FocusEntry();
+        }
         else
+        {
             ShownPage()?.FocusEntry();
+        }
     }
 
     private void FocusShownPageTitle()
     {
         if(ShownFilePage() is { } filePage)
+        {
             filePage.FocusEntry();
+        }
         else
+        {
             ShownPage()?.FocusTitle();
+        }
     }
 
     /// <summary>
@@ -423,6 +452,7 @@ internal sealed partial class RulesView : UserControl
             return;
 
         var open = SetupLineButton() ?? OpenFileButton();
+
         if(open != null)
             Dispatcher.UIThread.Post(() => open.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
     }
@@ -440,13 +470,15 @@ internal sealed partial class RulesView : UserControl
     private bool IsInView(Control control)
     {
         var top = control.TranslatePoint(default, Rows)?.Y;
-        return top != null && top.Value >= 0 && top.Value + control.Bounds.Height <= Rows.Bounds.Height;
+
+        return top.HasValue && top.Value >= 0 && top.Value + control.Bounds.Height <= Rows.Bounds.Height;
     }
 
     private void FocusFilter()
     {
         var filter = ListColumn.GetVisualDescendants().OfType<SegmentedList>().FirstOrDefault();
         var item = filter?.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault(candidate => candidate.IsSelected) ?? filter?.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault();
+
         item?.Focus(NavigationMethod.Tab);
     }
 
@@ -463,6 +495,7 @@ internal sealed partial class RulesView : UserControl
         var setup = SetupLineButton();
         var onSetup = ReferenceEquals(source, setup);
         var onCopy = source is Button { DataContext: CopyButtonViewModel };
+
         if(!onOpenFile && !onSetup && !onCopy && !(shift && source is ListBoxItem))
             return;
 
@@ -486,6 +519,7 @@ internal sealed partial class RulesView : UserControl
     {
         var copy = Rows.GetVisualDescendants().OfType<Button>()
             .FirstOrDefault(button => button.IsEffectivelyVisible && button.DataContext is CopyButtonViewModel);
+
         return copy?.Focus(NavigationMethod.Tab) == true;
     }
 
@@ -501,6 +535,7 @@ internal sealed partial class RulesView : UserControl
 
         _warmed = true;
         var heading = _model.Items.OfType<GroupHeadingViewModel>().FirstOrDefault();
+
         if(heading != null)
         {
             StickyHeading.Content = heading;
@@ -536,6 +571,7 @@ internal sealed partial class RulesView : UserControl
     private void UpdateStickyHeading()
     {
         var owner = Rows.TopGroupHeading(out var nextTop);
+
         if(owner == null)
         {
             StickyHeading.IsVisible = false;
@@ -555,6 +591,7 @@ internal sealed partial class RulesView : UserControl
     private void OnPageKeyDown(object sender, KeyEventArgs e)
     {
         var back = e.Key == Key.Escape || (e.Key == Key.Left && e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+
         if(_model == null || e.Handled || !back || !_model.IsOnePane)
             return;
 
@@ -570,10 +607,12 @@ internal sealed partial class RulesView : UserControl
     private void PlaceNoRuleBlock()
     {
         var pane = NoRuleBlock.Parent as Control;
+
         if(pane == null || pane.Bounds.Height <= 0 || NoRuleBlock.Bounds.Height <= 0)
             return;
 
-        var top = Math.Max(_blockTopLeast, (pane.Bounds.Height * _blockMiddleAt) - (NoRuleBlock.Bounds.Height / 2));
+        var top = Math.Max(BlockTopLeast, (pane.Bounds.Height * BlockMiddleAt) - (NoRuleBlock.Bounds.Height / 2));
+
         if(Math.Abs(NoRuleBlock.Margin.Top - top) > 0.5)
             NoRuleBlock.Margin = new Thickness(32, top, 32, 0);
     }
@@ -592,9 +631,13 @@ internal sealed partial class RulesView : UserControl
         else if(e.Key == Key.Escape)
         {
             if(_model.HasSearchText)
+            {
                 _model.SearchText = string.Empty;
+            }
             else
+            {
                 Rows.FocusEntry(NavigationMethod.Directional);
+            }
 
             e.Handled = true;
         }

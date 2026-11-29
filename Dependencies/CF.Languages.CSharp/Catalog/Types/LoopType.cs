@@ -9,11 +9,11 @@ namespace CF.Languages.CSharp.Catalog.Types;
 /// </summary>
 internal static class LoopType
 {
-    internal const string Loop = "loop";
-    internal const string Kind = "kind";
-    internal const string Counter = "counter";
-    internal const string StartsAtZero = "startsAtZero";
-    internal const string ForDepth = "forDepth";
+    public static string Loop { get; } = "loop";
+    public static string Kind { get; } = "kind";
+    public static string Counter { get; } = "counter";
+    public static string StartsAtZero { get; } = "startsAtZero";
+    public static string ForDepth { get; } = "forDepth";
 
     private static readonly string[] _kinds = { "for", "foreach", "while", "do" };
 

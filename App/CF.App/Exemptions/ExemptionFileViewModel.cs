@@ -24,6 +24,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
         TotalInFile = totalInFile;
         Findings = file.Exemptions.Count(entry => entry.IsFinding);
         var slash = Path.LastIndexOf('/');
+
         Folders = slash < 0 ? string.Empty : Path[..(slash + 1)];
         Name = Path[(slash + 1)..];
         IsOpen = startsOpen;
@@ -90,6 +91,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
         get
         {
             var word = TotalInFile == 1 ? "exemption" : "exemptions";
+
             return IsPartial ? $"of {TotalInFile.ToString(CultureInfo.InvariantCulture)} {word}" : word;
         }
     }
@@ -99,6 +101,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
         get
         {
             var findings = HasFindings ? $", {FindingsText}" : string.Empty;
+
             return $"{Path}, {TallyNumber} {TallyWords}, {(IsOpen ? "expanded" : "folded")}{findings}";
         }
     }

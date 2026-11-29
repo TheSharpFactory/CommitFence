@@ -29,16 +29,19 @@ public sealed class ProgramLockTests
             // reviews share the lock, so two run together; the swap needs it alone and gets it only when both have ended
             var first = programLock.HoldForReview();
             var second = programLock.HoldForReview();
+
             Assert.True(File.Exists(ProgramLockFile.PathIn(folder.Path)));
             Assert.Null(await ProgramLockFile.TryHoldAloneAsync(folder.Path, TimeSpan.Zero, TestContext.Current.CancellationToken));
             first.Dispose();
             Assert.Null(await ProgramLockFile.TryHoldAloneAsync(folder.Path, TimeSpan.Zero, TestContext.Current.CancellationToken));
             second.Dispose();
             var swapping = await ProgramLockFile.TryHoldAloneAsync(folder.Path, TimeSpan.Zero, TestContext.Current.CancellationToken);
+
             Assert.NotNull(swapping);
 
             // while the swap holds it a review gives up and says an update is why; after it, a review gets in
             var error = Assert.Throws<TimeoutException>(() => new FileProgramLock(install, TimeSpan.Zero).HoldForReview());
+
             Assert.Contains("update", error.Message, StringComparison.Ordinal);
             swapping.Dispose();
             using(new FileProgramLock(install, TimeSpan.Zero).HoldForReview())
@@ -67,6 +70,7 @@ public sealed class ProgramLockTests
 
             // a review is running, so the update has to wait for it
             var review = new FileProgramLock(install, _long).HoldForReview();
+
             try
             {
                 using(var cancellation = new UpdateCancellation())
@@ -78,16 +82,20 @@ public sealed class ProgramLockTests
                             downloaded.TrySetResult();
                     });
                     var installer = ReleaseFixtures.CreateInstaller(feed, release, install, progress, cancellation);
+
                     if(how == "the wait runs out")
                     {
                         installer.ReviewsWaitLimit = TimeSpan.Zero;
+
                         var error = await Assert.ThrowsAsync<UpdateException>(installer.RunAsync);
+
                         Assert.Contains("review is still running", error.Message, StringComparison.Ordinal);
                         Assert.EndsWith("Nothing was changed.", error.Message, StringComparison.Ordinal);
                     }
                     else
                     {
                         var update = installer.RunAsync();
+
                         await downloaded.Task;
                         Assert.True(cancellation.TryCancel());
                         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => update);
@@ -102,6 +110,7 @@ public sealed class ProgramLockTests
             // neither ended in the swap; the program is as it was and the lock is free
             Assert.DoesNotContain(UpdateStage.Replacing, steps.Stages);
             var after = ReleaseFixtures.Snapshot(install.Folder);
+
             Assert.Equal(before.Keys.Append(ProgramLockFile.FileName).Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal));
             Assert.All(before, file => Assert.Equal(file.Value, after[file.Key]));
             using(await ProgramLockFile.TryHoldAloneAsync(install.Folder, TimeSpan.Zero, TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("the lock was not free"))

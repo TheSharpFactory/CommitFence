@@ -17,12 +17,12 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class TryItViewModel : ObservableObject
 {
-    private const string _unfinished = "Finish the rule to try it.";
-    private const string _noArtifactYet = "the artifact";
+    private static string Unfinished { get; } = "Finish the rule to try it.";
+    private static string NoArtifactYet { get; } = "the artifact";
 
     private TryPlan _plan;
     private IReadOnlyList<string> _propertyNames = new List<string>();
-    private string _artifactWords = _noArtifactYet;
+    private string _artifactWords = NoArtifactYet;
     private int _wanted;
 
     /// <summary>
@@ -241,6 +241,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     private void LoadExample()
     {
         var example = Example;
+
         if(example == null)
             return;
 
@@ -402,18 +403,22 @@ internal sealed partial class TryItViewModel : ObservableObject
     public string InPageWords(string reason)
     {
         var said = reason;
+
         foreach(var name in _propertyNames.OrderByDescending(name => name.Length))
+        {
             said = Regex.Replace(said, $@"\b{Regex.Escape(name)}\b", RuleCatalog.Words(name));
+        }
 
         return said;
     }
 
     private static string PlaceholderFor(string artifactWords)
     {
-        if(artifactWords == _noArtifactYet)
+        if(artifactWords == NoArtifactYet)
             return "The code to try the rule on";
 
         var article = Article(artifactWords);
+
         return $"{char.ToUpperInvariant(article[0])}{article[1..]} {artifactWords}, or the {Around(artifactWords)} around it";
     }
 
@@ -450,6 +455,7 @@ internal sealed partial class TryItViewModel : ObservableObject
                 var plan = _plan;
                 var code = Code;
                 TryAnswer answer = null;
+
                 if(plan != null && !string.IsNullOrWhiteSpace(code))
                     answer = await Task.Run(() => plan.Run(code));
 
@@ -489,7 +495,7 @@ internal sealed partial class TryItViewModel : ObservableObject
 
         if(plan == null)
         {
-            Message = _unfinished;
+            Message = Unfinished;
             Phase = TryPhase.Unfinished;
             return;
         }
@@ -513,6 +519,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
 
         var result = answer.Result;
+
         if(result.Status == TryStatus.NeedsBuild)
         {
             Message = Sentence(result.Reason);
@@ -520,7 +527,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
         else if(result.Status == TryStatus.DoesNotParse)
         {
-            ParseText = result.Line == null ? "Does not parse" : $"Does not parse: line {result.Line}";
+            ParseText = !result.Line.HasValue ? "Does not parse" : $"Does not parse: line {result.Line}";
             Phase = TryPhase.DoesNotParse;
         }
         else if(result.Verdicts.Count == 0)
@@ -546,6 +553,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     private static string Sentence(string reason)
     {
         var text = reason.Trim().TrimEnd('.');
+
         return text.Length == 0 ? text : $"{char.ToUpperInvariant(text[0])}{text[1..]}.";
     }
 }

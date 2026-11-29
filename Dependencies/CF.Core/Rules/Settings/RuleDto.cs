@@ -53,8 +53,8 @@ internal sealed class RuleDto
     {
         get
         {
-            return Id != null && Enabled != null && Language == null && For == null && Severity == null && Title == null
-                && Where == null && Require == null && Forbid == null && Paths == null && Message == null && Why == null
+            return Id != null && Enabled.HasValue && Language == null && For == null && Severity == null && Title == null
+                && Where == null && Require == null && !Forbid.HasValue && Paths == null && Message == null && Why == null
                 && (UnknownKeys == null || UnknownKeys.Count == 0);
         }
     }

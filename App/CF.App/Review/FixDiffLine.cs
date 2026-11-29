@@ -21,12 +21,12 @@ internal sealed class FixDiffLine(int? oldLine, int? newLine, IReadOnlyList<Code
 
     public bool IsAdded
     {
-        get { return OldLine == null; }
+        get { return !OldLine.HasValue; }
     }
 
     public bool IsRemoved
     {
-        get { return NewLine == null; }
+        get { return !NewLine.HasValue; }
     }
 
     public void Mark(int start, int length)

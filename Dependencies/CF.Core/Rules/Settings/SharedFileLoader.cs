@@ -35,6 +35,7 @@ internal sealed class SharedFileLoader
     {
         var fullPath = Locate(path);
         string text;
+
         try
         {
             text = ReadText(fullPath);
@@ -62,6 +63,7 @@ internal sealed class SharedFileLoader
         try
         {
             var fullPath = Locate(path);
+
             return _fileSystem.FileExists(fullPath) ? SettingsReader.ReadRequires(_fileSystem.ReadAllText(fullPath)) : null;
         }
         catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or SettingsException)
@@ -77,6 +79,7 @@ internal sealed class SharedFileLoader
     public void CheckAvailable(string path)
     {
         var fullPath = Locate(path);
+
         try
         {
             ReadText(fullPath);
@@ -101,6 +104,7 @@ internal sealed class SharedFileLoader
             return FullPathOf(path, null);
 
         var beside = FullPathOf(path, _settingsFolder);
+
         if(_workFolder == null || (StaysInside(beside) && _fileSystem.FileExists(beside)))
             return beside;
 
@@ -126,6 +130,7 @@ internal sealed class SharedFileLoader
     private bool StaysInside(string fullPath)
     {
         var relative = Path.GetRelativePath(_settingsFolder, fullPath);
+
         return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
     }

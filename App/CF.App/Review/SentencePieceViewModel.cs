@@ -102,14 +102,21 @@ internal sealed class SentencePieceViewModel
     public static IReadOnlyList<SentencePieceViewModel> Of(RuleDefinition rule)
     {
         var pieces = new List<SentencePieceViewModel> { new SentencePieceViewModel(SentencePieceKind.For, "For", SentenceWords.Artifact(rule.ArtifactType), string.Empty, string.Empty) };
-        for(var index = 0; index < rule.Paths.Count; index++)
-            pieces.Add(new SentencePieceViewModel(SentencePieceKind.Path, index == 0 ? "within" : "or", rule.Paths[index], string.Empty, string.Empty));
+
+        for(var i = 0; i < rule.Paths.Count; i++)
+        {
+            pieces.Add(new SentencePieceViewModel(SentencePieceKind.Path, i == 0 ? "within" : "or", rule.Paths[i], string.Empty, string.Empty));
+        }
 
         AddClause(pieces, "where", rule.Where, SentencePieceKind.Where);
         if(rule.Forbid)
+        {
             pieces.Add(new SentencePieceViewModel(SentencePieceKind.Word, "forbid", string.Empty, string.Empty, string.Empty));
+        }
         else
+        {
             AddClause(pieces, "require", rule.Require, SentencePieceKind.Require);
+        }
 
         return pieces;
     }
@@ -130,11 +137,12 @@ internal sealed class SentencePieceViewModel
 
     private static void AddClause(List<SentencePieceViewModel> pieces, string word, IReadOnlyList<RuleCondition> conditions, SentencePieceKind kind)
     {
-        for(var index = 0; index < conditions.Count; index++)
+        for(var i = 0; i < conditions.Count; i++)
         {
-            var condition = conditions[index];
+            var condition = conditions[i];
             var values = condition.ExpectedValues.Select(value => value.ToString()).ToList();
-            pieces.Add(new SentencePieceViewModel(kind, index == 0 ? word : "and", SentenceWords.Property(condition.PropertyName), RuleSentence.ComparisonWords(condition.Comparison, condition.IsList), SentenceWords.Value(values)));
+
+            pieces.Add(new SentencePieceViewModel(kind, i == 0 ? word : "and", SentenceWords.Property(condition.PropertyName), RuleSentence.ComparisonWords(condition.Comparison, condition.IsList), SentenceWords.Value(values)));
         }
     }
 }

@@ -31,14 +31,19 @@ internal sealed partial class PickerPanel : UserControl
     private void TakeKeyboard()
     {
         if(Model?.HasFindRow == true)
+        {
             Find.Focus();
+        }
         else
+        {
             Surface.Focus();
+        }
     }
 
     private void GiveKeyboardBack()
     {
         var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
+
         target?.Focus(NavigationMethod.Directional);
     }
 

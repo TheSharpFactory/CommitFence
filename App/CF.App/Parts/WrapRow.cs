@@ -68,6 +68,7 @@ internal sealed class WrapRow : Panel
         var lines = Flow(availableSize.Width);
         var width = 0.0;
         var height = 0.0;
+
         foreach(var line in lines)
         {
             width = Math.Max(width, line.Width);
@@ -81,13 +82,16 @@ internal sealed class WrapRow : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var top = 0.0;
+
         foreach(var line in Flow(finalSize.Width))
         {
             var left = 0.0;
+
             foreach(var item in line.Items)
             {
                 var size = item.DesiredSize;
                 var x = GetAtEnd(item) ? Math.Max(left, finalSize.Width - size.Width) : left;
+
                 item.Arrange(new Rect(x, top + ((line.Height - size.Height) / 2), size.Width, size.Height));
                 left = x + size.Width + ItemSpacing;
             }
@@ -105,6 +109,7 @@ internal sealed class WrapRow : Panel
     {
         var lines = new List<HeadLine>();
         var line = new HeadLine();
+
         foreach(var child in Children)
         {
             if(!child.IsVisible)
@@ -112,6 +117,7 @@ internal sealed class WrapRow : Panel
 
             child.Measure(new Size(width, double.PositiveInfinity));
             var size = child.DesiredSize;
+
             if(line.Items.Count > 0 && line.Width + ItemSpacing + size.Width > width)
             {
                 lines.Add(line);

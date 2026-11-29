@@ -13,6 +13,7 @@ internal static class FindingMerger
     public static IReadOnlyList<Finding> Merge(IReadOnlyList<Finding> findings)
     {
         var groups = findings.GroupBy(finding => (finding.RuleId, finding.File, finding.Line, finding.Column, finding.Message));
+
         return groups.Select(MergeGroup).ToList();
     }
 
@@ -28,6 +29,7 @@ internal static class FindingMerger
     private static string JoinDistinct(IEnumerable<string> values)
     {
         var distinct = values.OfType<string>().Distinct().ToList();
+
         return distinct.Count == 0 ? null : string.Join(", ", distinct);
     }
 }

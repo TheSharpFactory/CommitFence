@@ -30,6 +30,7 @@ internal sealed class LanguageCardViewModel
             var files => $": {files} in {repositoryName}"
         };
         var note = string.IsNullOrEmpty(report.FullReviewNote) ? string.Empty : " " + report.FullReviewNote;
+
         return $"Files ending in {endings}{count}.{note}";
     }
 }

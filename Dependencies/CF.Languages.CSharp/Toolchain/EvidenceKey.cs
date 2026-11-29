@@ -22,13 +22,13 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class EvidenceKey
 {
-    private const string _askedLogLine = "errorlog|True";
-    private const string _endLine = "end|manifest";
-    private const string _noKeyTag = "nokey";
-    private const string _endTag = "end";
-    private const string _sourceTag = "source";
-    private const string _propertyTag = "prop";
-    private const string _logTag = "errorlog";
+    private static string AskedLogLine { get; } = "errorlog|True";
+    private static string EndLine { get; } = "end|manifest";
+    private static string NoKeyTag { get; } = "nokey";
+    private static string EndTag { get; } = "end";
+    private static string SourceTag { get; } = "source";
+    private static string PropertyTag { get; } = "prop";
+    private static string LogTag { get; } = "errorlog";
 
     private readonly IFileSystem _fileSystem;
     private readonly string _treeFolder;
@@ -55,10 +55,12 @@ internal sealed class EvidenceKey
                 return null;
 
             var manifest = _fileSystem.ReadAllText(manifestPath).Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToList();
+
             if(!IsWhole(manifest))
                 return null;
 
             var lines = new List<string> { "framework=" + unit.Framework, "compiler=" + _compilerVersion, "analyzer=" + _analyzerHash, "tree=" + _treeFolder, "settings=" + BuildSettings.Fingerprint() };
+
             lines.AddRange(manifest.Select(DescribeLine));
 
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines)))).ToLowerInvariant();
@@ -71,19 +73,21 @@ internal sealed class EvidenceKey
 
     private static bool IsWhole(List<string> manifest)
     {
-        var asksOurLog = manifest.Count(line => line.StartsWith(_logTag + "|", StringComparison.Ordinal)) == 1 && manifest.Contains(_askedLogLine);
+        var asksOurLog = manifest.Count(line => line.StartsWith(LogTag + "|", StringComparison.Ordinal)) == 1 && manifest.Contains(AskedLogLine);
 
-        return asksOurLog && manifest.Count > 0 && manifest[^1] == _endLine && manifest.Any(line => line.StartsWith(_sourceTag + "|", StringComparison.Ordinal)) && !manifest.Any(line => line.StartsWith(_noKeyTag + "|", StringComparison.Ordinal));
+        return asksOurLog && manifest.Count > 0 && manifest[^1] == EndLine && manifest.Any(line => line.StartsWith(SourceTag + "|", StringComparison.Ordinal)) && !manifest.Any(line => line.StartsWith(NoKeyTag + "|", StringComparison.Ordinal));
     }
 
     private string DescribeLine(string line)
     {
         var bar = line.IndexOf('|', StringComparison.Ordinal);
         var tag = line.Substring(0, bar < 0 ? line.Length : bar);
-        if(bar < 0 || tag == _propertyTag || tag == _logTag || tag == _endTag)
+
+        if(bar < 0 || tag == PropertyTag || tag == LogTag || tag == EndTag)
             return line;
 
         var path = ToolchainPaths.Normalize(line.Substring(bar + 1));
+
         return $"{tag}|{ToolchainPaths.RelativeTo(_treeFolder, path)}|{HashOf(path)}";
     }
 

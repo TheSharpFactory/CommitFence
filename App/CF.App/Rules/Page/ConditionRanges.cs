@@ -24,12 +24,14 @@ internal static class ConditionRanges
     {
         var shapes = new List<ConditionShape>();
         var used = new HashSet<RuleCondition>();
+
         foreach(var condition in conditions)
         {
             if(used.Contains(condition))
                 continue;
 
             var other = Partner(conditions, condition, used);
+
             if(other == null)
             {
                 shapes.Add(new ConditionShape(condition.PropertyName, condition.Comparison, condition.IsList, Values(condition), false));
@@ -39,6 +41,7 @@ internal static class ConditionRanges
             used.Add(other);
             var lower = condition.Comparison == Comparison.AtLeast ? condition : other;
             var upper = condition.Comparison == Comparison.AtLeast ? other : condition;
+
             shapes.Add(new ConditionShape(condition.PropertyName, Comparison.AtLeast, false, [.. Values(lower), .. Values(upper)], true));
         }
 
@@ -56,8 +59,8 @@ internal static class ConditionRanges
             yield break;
         }
 
-        yield return new ConditionDraft(propertyName, [values[0]], Comparison.AtLeast);
-        yield return new ConditionDraft(propertyName, [values[1]], Comparison.AtMost);
+        yield return new ConditionDraft(propertyName, new string[] { values[0] }, Comparison.AtLeast);
+        yield return new ConditionDraft(propertyName, new string[] { values[1] }, Comparison.AtMost);
     }
 
     private static RuleCondition Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
@@ -66,6 +69,7 @@ internal static class ConditionRanges
             return null;
 
         var wanted = condition.Comparison == Comparison.AtLeast ? Comparison.AtMost : Comparison.AtLeast;
+
         return conditions.FirstOrDefault(other => other != condition && !used.Contains(other) && other.PropertyName == condition.PropertyName && other.Comparison == wanted);
     }
 

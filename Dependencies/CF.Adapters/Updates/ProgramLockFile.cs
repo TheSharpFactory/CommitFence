@@ -13,7 +13,7 @@ namespace CF.Adapters.Updates;
 /// </summary>
 internal static class ProgramLockFile
 {
-    public const string FileName = ".program-lock";
+    public static string FileName { get; } = ".program-lock";
 
     private static readonly TimeSpan _retryInterval = TimeSpan.FromMilliseconds(50);
 
@@ -34,6 +34,7 @@ internal static class ProgramLockFile
     {
         // a stopwatch, not the time of day: the wait must not grow when the machine's clock is set back
         var waited = Stopwatch.StartNew();
+
         while(true)
         {
             try
@@ -63,6 +64,7 @@ internal static class ProgramLockFile
     public static async Task<FileStream> TryHoldAloneAsync(string folder, TimeSpan waitLimit, CancellationToken cancellationToken)
     {
         var waited = Stopwatch.StartNew();
+
         while(true)
         {
             cancellationToken.ThrowIfCancellationRequested();

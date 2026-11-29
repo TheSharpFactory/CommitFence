@@ -23,10 +23,12 @@ public sealed class DocumentationUnderAttributeTests
             }
             """;
         var artifacts = new CSharpCodeReader().Read(new CodeFile("src/C.cs", "csharp", source));
+
         var artifact = Assert.Single(artifacts, candidate => candidate.Type == type);
 
         Assert.True(artifact.FindProperty("documentationPresent")?.Value.Flag);
         var zone = Assert.IsType<SourceSpan>(artifact.Reach.Documentation);
+
         Assert.Equal(commentLine, zone.StartLine);
         Assert.Equal(commentLine, zone.EndLine);
     }

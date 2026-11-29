@@ -20,15 +20,15 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class RulePageView : UserControl
 {
-    private const double _titleFontSize = 28;
-    private const double _titleRoom = 10;
-    private const double _titleLetterSpacing = -0.7;
-    private const double _contentMost = 900;
-    private const double _titleLeast = 160;
-    private const double _renameRoom = 110;
-    private const double _headGap = 8;
+    private static double TitleFontSize { get; } = 28;
+    private static double TitleRoom { get; } = 10;
+    private static double TitleLetterSpacing { get; } = -0.7;
+    private static double ContentMost { get; } = 900;
+    private static double TitleLeast { get; } = 160;
+    private static double RenameRoom { get; } = 110;
+    private static double HeadGap { get; } = 8;
 
-    private const double _idLeast = 48;
+    private static double IdLeast { get; } = 48;
 
     private RulePageViewModel _page;
     private (object Item, int Role)? _afterRemoval;
@@ -81,10 +81,15 @@ internal sealed partial class RulePageView : UserControl
         }
 
         var back = this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("back") && button.IsEffectivelyVisible);
+
         if(back != null)
+        {
             back.Focus(NavigationMethod.Tab);
+        }
         else
+        {
             FocusTitle();
+        }
     }
 
     /// <summary>
@@ -134,6 +139,7 @@ internal sealed partial class RulePageView : UserControl
         }
 
         var stop = target == null ? null : TabStops().FirstOrDefault(candidate => ReferenceEquals(candidate.DataContext, target));
+
         if(stop != null)
         {
             stop.Focus(NavigationMethod.Tab);
@@ -144,6 +150,7 @@ internal sealed partial class RulePageView : UserControl
         {
             var button = page.ArtifactIsEmpty ? ArtifactButton
                 : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate => candidate.Classes.Contains("addrequirement"));
+
             button?.Focus(NavigationMethod.Tab);
             return;
         }
@@ -159,6 +166,7 @@ internal sealed partial class RulePageView : UserControl
     {
         var stops = TabStops();
         var own = stops.Select((stop, index) => (stop, index)).Where(entry => ReferenceEquals(entry.stop.DataContext, removed)).Select(entry => entry.index).ToList();
+
         if(own.Count == 0)
         {
             _afterRemoval = null;
@@ -167,10 +175,15 @@ internal sealed partial class RulePageView : UserControl
 
         var after = own[^1] + 1;
         var before = own[0] - 1;
+
         if(after < stops.Count && !Head.IsVisualAncestorOf(stops[after]))
+        {
             _afterRemoval = RoleOf(stops, after);
+        }
         else
+        {
             _afterRemoval = before >= 0 ? RoleOf(stops, before) : null;
+        }
     }
 
     /// <summary>
@@ -180,26 +193,30 @@ internal sealed partial class RulePageView : UserControl
     private static (object Item, int Role) RoleOf(IReadOnlyList<InputElement> stops, int index)
     {
         var item = stops[index].DataContext;
+
         return (item, stops.Take(index).Count(stop => ReferenceEquals(stop.DataContext, item)));
     }
 
     private InputElement FindByRole((object Item, int Role) wanted)
     {
         var own = TabStops().Where(stop => ReferenceEquals(stop.DataContext, wanted.Item)).ToList();
+
         return wanted.Role < own.Count ? own[wanted.Role] : null;
     }
 
     private void FocusNeighbour()
     {
         var target = _afterRemoval;
+
         _afterRemoval = null;
-        if(target == null)
+        if(!target.HasValue)
             return;
 
         // the list was rebuilt: the neighbour's control is looked for after the page has laid out its new one, once more if not yet there
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             var found = FindByRole(target.Value);
+
             if(found != null)
             {
                 found.Focus(NavigationMethod.Tab);
@@ -209,10 +226,15 @@ internal sealed partial class RulePageView : UserControl
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 var later = FindByRole(target.Value);
+
                 if(later != null)
+                {
                     later.Focus(NavigationMethod.Tab);
+                }
                 else
+                {
                     FocusTitle();
+                }
             }, Avalonia.Threading.DispatcherPriority.Background);
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
@@ -302,8 +324,9 @@ internal sealed partial class RulePageView : UserControl
     private void Fit()
     {
         var room = Sheet.Bounds.Width - Sheet.Padding.Left - Sheet.Padding.Right;
+
         if(room > 0)
-            SheetContent.Width = Math.Min(_contentMost, room);
+            SheetContent.Width = Math.Min(ContentMost, room);
 
         FitTitle();
         FitHead();
@@ -319,7 +342,8 @@ internal sealed partial class RulePageView : UserControl
             return;
 
         var top = TryIt.TranslatePoint(new Point(0, 0), Sheet);
-        if(top != null)
+
+        if(top.HasValue)
             TryIt.Fill(Scroller.Viewport.Height - top.Value.Y - Sheet.Padding.Bottom);
     }
 
@@ -330,9 +354,10 @@ internal sealed partial class RulePageView : UserControl
     {
         var text = string.IsNullOrEmpty(TitleBox.Text) ? TitleBox.PlaceholderText ?? string.Empty : TitleBox.Text;
         var typeface = new Typeface(TitleBox.FontFamily, TitleBox.FontStyle, TitleBox.FontWeight, TitleBox.FontStretch);
-        var measured = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, _titleFontSize, Brushes.Black);
-        var most = Math.Max(_titleLeast, SheetContent.Bounds.Width - _renameRoom);
-        TitleBox.Width = Math.Clamp(Math.Ceiling(measured.WidthIncludingTrailingWhitespace + (text.Length * _titleLetterSpacing)) + _titleRoom, _titleLeast, most);
+        var measured = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, TitleFontSize, Brushes.Black);
+        var most = Math.Max(TitleLeast, SheetContent.Bounds.Width - RenameRoom);
+
+        TitleBox.Width = Math.Clamp(Math.Ceiling(measured.WidthIncludingTrailingWhitespace + (text.Length * TitleLetterSpacing)) + TitleRoom, TitleLeast, most);
     }
 
     /// <summary>
@@ -342,7 +367,8 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     private void FitHead()
     {
-        var room = Math.Min(_contentMost, Head.Bounds.Width - Head.Padding.Left - Head.Padding.Right);
+        var room = Math.Min(ContentMost, Head.Bounds.Width - Head.Padding.Left - Head.Padding.Right);
+
         if(room > 0 && HeadRow.Width != room)
         {
             HeadRow.Width = room;
@@ -364,15 +390,16 @@ internal sealed partial class RulePageView : UserControl
             Head.Classes.Set("tighter", true);
 
         var over = HeadNeeds() - HeadRow.Bounds.Width;
+
         if(over > 0)
-            IdText.MaxWidth = Math.Max(_idLeast, IdText.DesiredSize.Width - over);
+            IdText.MaxWidth = Math.Max(IdLeast, IdText.DesiredSize.Width - over);
     }
 
     private double HeadNeeds()
     {
         LeftGroup.Measure(Size.Infinity);
         RightGroup.Measure(Size.Infinity);
-        return LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width + _headGap;
+        return LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width + HeadGap;
     }
 
     /// <summary>
@@ -402,6 +429,7 @@ internal sealed partial class RulePageView : UserControl
     private static IEnumerable<Visual> InTabOrder(Visual parent)
     {
         var children = parent.GetVisualChildren().ToList();
+
         if(parent is TokenFlow)
             children = children.OrderBy(child => child is InputElement item ? KeyboardNavigation.GetTabIndex(item) : int.MaxValue).ToList();
 
@@ -409,7 +437,9 @@ internal sealed partial class RulePageView : UserControl
         {
             yield return child;
             foreach(var inside in InTabOrder(child))
+            {
                 yield return inside;
+            }
         }
     }
 
@@ -417,12 +447,14 @@ internal sealed partial class RulePageView : UserControl
     {
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
         var editor = TryIt.Editor;
+
         if(focused == null || focused == editor.TextArea || editor.IsVisualAncestorOf(focused))
             return false;
 
         var stops = TabStops();
         var here = stops.ToList().FindIndex(stop => stop == focused || stop.IsVisualAncestorOf(focused));
         var next = here + (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
+
         if(here < 0 || next < 0 || next >= stops.Count)
             return false;
 
@@ -499,9 +531,13 @@ internal sealed partial class RulePageView : UserControl
         if(button.DataContext is ConditionViewModel condition)
         {
             if(button.Classes.Contains("comparison"))
+            {
                 condition.OpenComparisonPicker(true);
+            }
             else
+            {
                 condition.OpenPropertyPicker(true);
+            }
 
             return true;
         }
@@ -528,6 +564,7 @@ internal sealed partial class RulePageView : UserControl
     private static bool Handle(Button button, KeyEventArgs e)
     {
         var isToken = button.Classes.Contains("token") || button.Classes.Contains("kw");
+
         if(isToken && (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt))))
             return OpenPickerOf(button);
 

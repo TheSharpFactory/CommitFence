@@ -13,7 +13,7 @@ namespace CF.Languages.CSharp.EditorConfig;
 /// </summary>
 internal sealed class CSharpFileSet
 {
-    private const string _probe = "File.cs";
+    private static string Probe { get; } = "File.cs";
 
     private static readonly IReadOnlyList<string> _skippedFolders = new List<string> { ".git", "bin", "obj", "node_modules" };
 
@@ -34,7 +34,7 @@ internal sealed class CSharpFileSet
 
     public static bool NamesAll(SectionPattern pattern)
     {
-        return pattern.Matches(_probe) && pattern.Matches("a/b/File.cs");
+        return pattern.Matches(Probe) && pattern.Matches("a/b/File.cs");
     }
 
     public bool Overlaps(SectionPattern pattern, IEnumerable<FileRulePlace> earlier)

@@ -11,7 +11,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class Icon : Control
 {
-    private const double _box = 16;
+    private static double Box { get; } = 16;
 
     public static readonly StyledProperty<Geometry> DataProperty = AvaloniaProperty.Register<Icon, Geometry>(nameof(Data));
 
@@ -73,8 +73,9 @@ internal sealed class Icon : Control
         if(Data == null || Stroke == null)
             return;
 
-        var scale = Math.Min(Bounds.Width, Bounds.Height) / _box;
+        var scale = Math.Min(Bounds.Width, Bounds.Height) / Box;
         var pen = new Pen(Stroke, StrokeThickness, null, PenLineCap.Round, PenLineJoin.Round);
+
         using(context.PushTransform(Matrix.CreateScale(scale, scale)))
         {
             context.DrawGeometry(null, pen, Data);

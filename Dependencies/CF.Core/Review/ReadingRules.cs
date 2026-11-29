@@ -27,9 +27,11 @@ internal static class ReadingRules
     {
         var builds = readings.GroupBy(reading => (reading.Project, reading.TargetFramework)).Select(group => group.First()).ToList();
         var ways = new List<ReadWay>();
+
         foreach(var group in builds.GroupBy(SymbolKey))
         {
             var artifacts = ReadWithSymbols(language, file, group.First(), run);
+
             if(artifacts == null)
                 return null;
 
@@ -46,6 +48,7 @@ internal static class ReadingRules
     {
         var found = ways.Select(way => (Way: way, Findings: SyntaxRules.Evaluate(rules, language, way.Artifacts))).ToList();
         var buildCount = ways.Sum(way => way.Builds.Count);
+
         if(buildCount == 0)
             return found.SelectMany(item => item.Findings).ToList();
 
@@ -65,7 +68,8 @@ internal static class ReadingRules
         }
         catch(CodeReadException exception)
         {
-            var place = exception.Line == null ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+            var place = !exception.Line.HasValue ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+
             run.AddCoverage(file.Path, CoverageStatus.Failed, $"does not parse as {reading.Project} ({reading.TargetFramework}) compiles it{place}: {exception.Message}");
             return null;
         }
@@ -75,10 +79,12 @@ internal static class ReadingRules
     {
         var merged = new List<Finding>();
         var groups = found.SelectMany(item => item.Findings.Select(finding => (item.Way, Finding: finding))).GroupBy(item => (item.Finding.RuleId, item.Finding.Line, item.Finding.Column, item.Finding.Message));
+
         foreach(var group in groups)
         {
             var holders = group.SelectMany(item => item.Way.Builds).ToList();
             var finding = group.First().Finding;
+
             merged.Add(holders.Count == buildCount ? finding : finding.HoldingFor(JoinDistinct(holders.Select(holder => holder.Project)), JoinDistinct(holders.Select(holder => holder.TargetFramework))));
         }
 

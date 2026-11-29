@@ -15,7 +15,7 @@ internal sealed class UpdateCommand
     /// <summary>
     /// The exit code of an update that could not be made, or a check that could not be answered (1).
     /// </summary>
-    internal const ExitCode CouldNot = (ExitCode)1;
+    public static ExitCode CouldNot { get; } = (ExitCode)1;
 
     private readonly IUpdater _updater;
     private readonly TextWriter _output;
@@ -33,6 +33,7 @@ internal sealed class UpdateCommand
     public ExitCode Run()
     {
         var result = _updater.CheckAsync(CancellationToken.None).GetAwaiter().GetResult();
+
         if(result.Status == UpdateCheckStatus.Failed || result.Release == null)
         {
             _error.WriteLine($"Could not check for updates. {result.Problem}");
@@ -40,6 +41,7 @@ internal sealed class UpdateCommand
         }
 
         var current = _updater.CurrentVersion;
+
         if(result.Status == UpdateCheckStatus.UpToDate)
         {
             _output.WriteLine($"CommitFence {current} is already up to date.");
@@ -58,9 +60,11 @@ internal sealed class UpdateCommand
     private ExitCode Install(ReleaseInfo release, Version current)
     {
         var problem = _updater.FindProblem(release);
+
         if(problem != null)
         {
             var page = release.PageUri == null ? string.Empty : $" Download version {release.Version} from {release.PageUri}.";
+
             _error.WriteLine($"CommitFence could not be updated. {problem}{page}");
             return CouldNot;
         }

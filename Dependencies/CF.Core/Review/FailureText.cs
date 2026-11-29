@@ -17,6 +17,7 @@ internal static class FailureText
             return exception.Message;
 
         var cause = exception.InnerException == null || string.IsNullOrWhiteSpace(exception.InnerException.Message) ? string.Empty : ": " + exception.InnerException.Message;
+
         return $"{exception.GetType().Name} gave no message{cause}";
     }
 }

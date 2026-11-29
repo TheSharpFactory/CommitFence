@@ -43,6 +43,7 @@ public sealed class FileReviewer
     {
         var path = file.ReportedPath.Replace('\\', '/');
         var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
+
         if(language == null)
         {
             run.AddCoverage(path, CoverageStatus.Skipped, "no language of the product owns this kind of file");
@@ -56,16 +57,20 @@ public sealed class FileReviewer
         }
 
         var content = TryReadText(file.ReadPath, path, run);
+
         if(content == null)
             return null;
 
         var codeFile = new CodeFile(path, language.Id, content);
+
         run.RememberSource(language, codeFile, change?.ChangedLines);
         var ways = readings.Count > 0 ? ReadingRules.Read(language, codeFile, readings, run) : ReadAsWritten(language, codeFile, run);
+
         if(ways == null)
             return null;
 
         var findings = ReadingRules.Evaluate(rules, language, ways);
+
         run.AddFindings(change == null ? findings : ReachFilter.Keep(findings, change));
         AddCoverage(language, codeFile, readings, run);
 
@@ -79,9 +84,13 @@ public sealed class FileReviewer
     private static void AddCoverage(ILanguage language, CodeFile codeFile, IReadOnlyList<FileReading> readings, ReviewRun run)
     {
         if(readings.Count == 0 && language.Reader.HasConditionalSections(codeFile))
+        {
             run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read; a review with a build reads it");
+        }
         else
+        {
             run.AddCoverage(codeFile.Path, CoverageStatus.Reviewed, string.Empty);
+        }
     }
 
     /// <summary>
@@ -90,6 +99,7 @@ public sealed class FileReviewer
     private static List<ReadWay> ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
         var artifacts = TryReadArtifacts(language, codeFile, run);
+
         if(artifacts == null)
             return null;
 
@@ -122,7 +132,8 @@ public sealed class FileReviewer
         }
         catch(CodeReadException exception)
         {
-            var place = exception.Line == null ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+            var place = !exception.Line.HasValue ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+
             run.AddCoverage(file.Path, CoverageStatus.Failed, $"does not parse{place}: {exception.Message}");
             return null;
         }

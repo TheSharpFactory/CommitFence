@@ -10,12 +10,14 @@ internal static class RuleWildcard
     public static bool Matches(ReadOnlySpan<char> value, ReadOnlySpan<char> pattern)
     {
         var firstStar = pattern.IndexOf('*');
+
         if(firstStar < 0)
             return value.Length == pattern.Length && MatchesAt(value, pattern);
 
         var lastStar = pattern.LastIndexOf('*');
         var prefix = pattern[..firstStar];
         var suffix = pattern[(lastStar + 1)..];
+
         if(value.Length < prefix.Length + suffix.Length || !MatchesAt(value, prefix) || !MatchesAt(value[^suffix.Length..], suffix))
             return false;
 
@@ -24,12 +26,14 @@ internal static class RuleWildcard
         {
             var start = firstStar + 1;
             var length = pattern[start..].IndexOf('*');
+
             firstStar = start + length;
             if(length == 0)
                 continue;
 
             var segment = pattern.Slice(start, length);
             var match = Find(value, segment);
+
             if(match < 0)
                 return false;
 
@@ -41,9 +45,9 @@ internal static class RuleWildcard
 
     private static bool MatchesAt(ReadOnlySpan<char> value, ReadOnlySpan<char> pattern)
     {
-        for(var index = 0; index < pattern.Length; index++)
+        for(var i = 0; i < pattern.Length; i++)
         {
-            if(pattern[index] != '?' && pattern[index] != value[index])
+            if(pattern[i] != '?' && pattern[i] != value[i])
                 return false;
         }
 
@@ -65,34 +69,40 @@ internal static class RuleWildcard
         var active = new ulong[words];
         var any = new ulong[words];
         var literals = new Dictionary<(int Word, char Letter), ulong>();
-        for(var index = 0; index < segment.Length; index++)
+
+        for(var i = 0; i < segment.Length; i++)
         {
-            var word = index / wordSize;
-            var bit = 1UL << (index % wordSize);
-            if(segment[index] == '?')
+            var word = i / wordSize;
+            var bit = 1UL << (i % wordSize);
+
+            if(segment[i] == '?')
             {
                 any[word] |= bit;
                 continue;
             }
 
-            var key = (word, segment[index]);
+            var key = (word, segment[i]);
+
             literals[key] = literals.GetValueOrDefault(key) | bit;
         }
 
         var fullMatch = 1UL << ((segment.Length - 1) % wordSize);
-        for(var index = 0; index < value.Length; index++)
+
+        for(var i = 0; i < value.Length; i++)
         {
             var carry = 1UL;
+
             for(var word = 0; word < words; word++)
             {
                 var next = active[word] >> (wordSize - 1);
-                var accepts = any[word] | literals.GetValueOrDefault((word, value[index]));
+                var accepts = any[word] | literals.GetValueOrDefault((word, value[i]));
+
                 active[word] = ((active[word] << 1) | carry) & accepts;
                 carry = next;
             }
 
             if((active[^1] & fullMatch) != 0)
-                return index - segment.Length + 1;
+                return i - segment.Length + 1;
         }
 
         return -1;

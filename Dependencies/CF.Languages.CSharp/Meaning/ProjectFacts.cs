@@ -25,13 +25,16 @@ internal sealed class ProjectFacts
     public ProjectFacts(IEnumerable<ProjectFact> facts)
     {
         foreach(var fact in facts)
+        {
             _files[fact.File] = fact;
+        }
     }
 
     /// <summary>Records evaluated project facts for the current tree on this thread.</summary>
     public static void RecordEvaluated(string treeFolder, IEnumerable<ProjectFact> facts)
     {
         var normalized = ToolchainPaths.Normalize(treeFolder);
+
         if(_lastEvaluated == null || _lastTreeFolder == null || !string.Equals(_lastTreeFolder, normalized, ToolchainPaths.Comparison))
         {
             _lastTreeFolder = normalized;
@@ -39,7 +42,9 @@ internal sealed class ProjectFacts
         }
 
         foreach(var fact in facts)
+        {
             _lastEvaluated[fact.File] = fact;
+        }
     }
 
     /// <summary>Captures the evaluated project facts matching the compiled units on this thread, if any.</summary>
@@ -50,13 +55,16 @@ internal sealed class ProjectFacts
 
         var captured = new List<ProjectFact>();
         var seen = new HashSet<string>(ToolchainPaths.Comparer);
+
         foreach(var unit in units)
         {
             var separator = unit.PartKey.LastIndexOf('|');
+
             if(separator <= 0)
                 continue;
 
             var projectFile = unit.PartKey.Substring(0, separator);
+
             if(!seen.Add(projectFile))
                 continue;
 

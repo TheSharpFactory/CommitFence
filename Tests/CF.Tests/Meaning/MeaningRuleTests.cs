@@ -12,7 +12,7 @@ namespace CF.Tests.Meaning;
 /// </summary>
 public sealed class MeaningRuleTests
 {
-    private const string _clock = """
+    private static string Clock { get; } = """
         using System;
         using static System.DateTime;
 
@@ -43,7 +43,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _lookalike = """
+    private static string Lookalike { get; } = """
         namespace Shop.Own;
 
         public class DateTime
@@ -64,7 +64,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _fileUse = """
+    private static string FileUse { get; } = """
         using System.IO;
 
         namespace Shop.Placed;
@@ -79,7 +79,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _partialPublicA = """
+    private static string PartialPublicA { get; } = """
         namespace Shop.Domain;
 
         public partial class Wide
@@ -88,7 +88,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _partialPublicB = """
+    private static string PartialPublicB { get; } = """
         namespace Shop.Domain;
 
         partial class Wide
@@ -100,7 +100,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _partialInternalA = """
+    private static string PartialInternalA { get; } = """
         namespace Shop.Domain;
 
         internal partial class Hidden
@@ -109,7 +109,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _partialInternalB = """
+    private static string PartialInternalB { get; } = """
         namespace Shop.Domain;
 
         partial class Hidden
@@ -121,7 +121,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _keysBase = """
+    private static string KeysBase { get; } = """
         namespace Shop.Domain;
 
         public class KeysBase
@@ -137,7 +137,7 @@ public sealed class MeaningRuleTests
 
         """;
 
-    private const string _keys = """
+    private static string Keys { get; } = """
         namespace Shop.Domain;
 
         internal class Keys : KeysBase
@@ -169,10 +169,11 @@ public sealed class MeaningRuleTests
     {
         var lines = text.Split('\n');
         var hits = new List<string>();
-        for(var index = 0; index < lines.Length; index++)
+
+        for(var i = 0; i < lines.Length; i++)
         {
-            if(lines[index].EndsWith("// hit", StringComparison.Ordinal))
-                hits.Add(path + ":" + (index + 1) + (withColumn ? ":" + (lines[index].IndexOf(marker, StringComparison.Ordinal) + 1) : string.Empty));
+            if(lines[i].EndsWith("// hit", StringComparison.Ordinal))
+                hits.Add(path + ":" + (i + 1) + (withColumn ? ":" + (lines[i].IndexOf(marker, StringComparison.Ordinal) + 1) : string.Empty));
         }
 
         return hits;
@@ -181,12 +182,12 @@ public sealed class MeaningRuleTests
     [Fact]
     public void UsageRulesMatchResolvedMembersAndTypesWithinScope()
     {
-        var sources = new Dictionary<string, string>
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Domain/Clock.cs"] = _clock,
-            ["Domain/Own.cs"] = _lookalike,
-            ["Core/Reader.cs"] = _fileUse,
-            ["Other/Reader.cs"] = _fileUse.Replace("Shop.Placed", "Shop.Other", StringComparison.Ordinal)
+            ["Domain/Clock.cs"] = Clock,
+            ["Domain/Own.cs"] = Lookalike,
+            ["Core/Reader.cs"] = FileUse,
+            ["Other/Reader.cs"] = FileUse.Replace("Shop.Placed", "Shop.Other", StringComparison.Ordinal)
         };
         var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-usage"), sources);
 
@@ -194,31 +195,34 @@ public sealed class MeaningRuleTests
 
         // each use of Now is one finding, at the member and not at the type before it; the type of the same name that is the team's own is not the clock
         var clock = findings.Where(finding => finding.RuleId == "TEAM012").Select(finding => $"{finding.File}:{finding.Line}:{finding.Column}").Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(HitsOf("Domain/Clock.cs", _clock, "Now", true).Order(StringComparer.Ordinal), clock);
+
+        Assert.Equal(HitsOf("Domain/Clock.cs", Clock, "Now", true).Order(StringComparer.Ordinal), clock);
 
         // the file API is forbidden inside the path of the rule and nowhere else
         var fileApi = findings.Where(finding => finding.RuleId == "TEAM013").Select(finding => $"{finding.File}:{finding.Line}").Distinct().ToList();
-        Assert.Equal(HitsOf("Core/Reader.cs", _fileUse, "File", false), fileApi);
+
+        Assert.Equal(HitsOf("Core/Reader.cs", FileUse, "File", false), fileApi);
     }
 
     [Fact]
     public void MethodRuleUsesCombinedPartialAccessibilityAndRespectsOverrides()
     {
-        var sources = new Dictionary<string, string>
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Domain/PartA.cs"] = _partialPublicA,
-            ["Domain/PartB.cs"] = _partialPublicB,
-            ["Domain/HiddenA.cs"] = _partialInternalA,
-            ["Domain/HiddenB.cs"] = _partialInternalB,
-            ["Domain/KeysBase.cs"] = _keysBase,
-            ["Domain/Keys.cs"] = _keys
+            ["Domain/PartA.cs"] = PartialPublicA,
+            ["Domain/PartB.cs"] = PartialPublicB,
+            ["Domain/HiddenA.cs"] = PartialInternalA,
+            ["Domain/HiddenB.cs"] = PartialInternalB,
+            ["Domain/KeysBase.cs"] = KeysBase,
+            ["Domain/Keys.cs"] = Keys
         };
         var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-methods"), sources);
 
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(MeaningSettings.MethodAccessRule), analysis);
 
         // read from one file alone, the second part of Wide looks internal and its method protected; only the whole type is public
-        var expected = HitsOf("Domain/HiddenB.cs", _partialInternalB, string.Empty, false).Concat(HitsOf("Domain/Keys.cs", _keys, string.Empty, false)).Order(StringComparer.Ordinal);
+        var expected = HitsOf("Domain/HiddenB.cs", PartialInternalB, string.Empty, false).Concat(HitsOf("Domain/Keys.cs", Keys, string.Empty, false)).Order(StringComparer.Ordinal);
+
         Assert.Equal(expected, findings.Select(finding => $"{finding.File}:{finding.Line}").Order(StringComparer.Ordinal));
         Assert.All(findings, finding => Assert.Equal("TEAM011", finding.RuleId));
     }

@@ -82,6 +82,7 @@ internal sealed class LogFoldersOfTest : IReviewLogs
     public string CreateFolder(RepositoryLocation repository)
     {
         var folder = Path.Combine(_root, "log-" + Interlocked.Increment(ref _count));
+
         Directory.CreateDirectory(folder);
         return folder;
     }

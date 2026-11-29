@@ -16,6 +16,7 @@ public sealed class CoveredDiagnosticTests
     public void ARuleReplacesOnlyTheWarningWithItsOwnMessage()
     {
         var run = new ReviewRun();
+
         run.AddFindings(new[]
         {
             CompilerWarning("src/Api.cs", "Use A"),
@@ -26,9 +27,11 @@ public sealed class CoveredDiagnosticTests
         run.ApplyPolicies(Strictness.Standard);
 
         var findings = run.ToResult(TimeSpan.Zero).Findings;
+
         Assert.Equal(2, findings.Count);
         Assert.Contains(findings, finding => finding.RuleId == "CR25-4");
         var plain = Assert.Single(findings, finding => finding.RuleId == "CS0618");
+
         Assert.Equal("Use B", plain.Message);
     }
 
@@ -36,6 +39,7 @@ public sealed class CoveredDiagnosticTests
     public void ARuleReplacesTheWarningWhosePathDiffersOnlyInLetterCaseWhereTheFileSystemIgnoresCase()
     {
         var run = new ReviewRun();
+
         run.AddFindings(new[]
         {
             CompilerWarning("src/api.cs", "Use A"),
@@ -45,9 +49,11 @@ public sealed class CoveredDiagnosticTests
         run.ApplyPolicies(Strictness.Standard);
 
         var findings = run.ToResult(TimeSpan.Zero).Findings;
+
         if(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
         {
             var only = Assert.Single(findings);
+
             Assert.Equal("CR25-4", only.RuleId);
         }
         else

@@ -18,6 +18,7 @@ internal sealed class ProjectReach
     {
         var reader = new ProjectSketch(files, request.TreeFolder);
         var changes = new HashSet<string>(ToolchainPaths.Comparer);
+
         foreach(var file in request.ChangedFiles)
         {
             changes.Add(ToolchainPaths.Combine(request.TreeFolder, file.Path));
@@ -26,6 +27,7 @@ internal sealed class ProjectReach
         }
 
         var sketches = projects.Select(project => reader.Read(project, changes)).ToList();
+
         _projects = projects.ToDictionary(project => project.Path, ToolchainPaths.Comparer);
         _dependents = sketches.SelectMany(sketch => sketch.References.Select(path => (Path: path, sketch.Project)))
             .ToLookup(reference => reference.Path, reference => reference.Project, ToolchainPaths.Comparer);
@@ -35,13 +37,16 @@ internal sealed class ProjectReach
     public void Include(IEnumerable<string> paths)
     {
         var pending = new Queue<string>(paths);
+
         while(pending.TryDequeue(out var path))
         {
             if(!_projects.ContainsKey(path) || !_selected.Add(path))
                 continue;
 
             foreach(var dependent in _dependents[path])
+            {
                 pending.Enqueue(dependent.Path);
+            }
         }
     }
 

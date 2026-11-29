@@ -21,6 +21,7 @@ internal sealed class ConditionReader
     public IReadOnlyList<RuleCondition> Read(Dictionary<string, JsonElement> entries, ArtifactType artifactType, string path)
     {
         var conditions = new List<RuleCondition>();
+
         if(entries == null)
             return conditions;
 
@@ -28,7 +29,9 @@ internal sealed class ConditionReader
             throw _positions.ErrorAt(path, $"'{LastKey(path)}' holds no conditions; leave it out instead.");
 
         foreach(var entry in entries)
+        {
             ReadCondition(conditions, entry.Key, entry.Value, artifactType, JsonPositions.Join(path, entry.Key));
+        }
 
         return conditions;
     }
@@ -41,6 +44,7 @@ internal sealed class ConditionReader
     private void ReadCondition(List<RuleCondition> conditions, string name, JsonElement element, ArtifactType artifactType, string path)
     {
         var descriptor = artifactType.FindProperty(name);
+
         if(descriptor == null)
             throw _positions.ErrorAt(path, UnknownPropertyMessage(name, artifactType));
 
@@ -53,7 +57,7 @@ internal sealed class ConditionReader
                 conditions.Add(ReadList(element, descriptor, artifactType, path, Comparison.IsOneOf));
                 break;
             default:
-                conditions.Add(new RuleCondition(name, Comparison.Is, [ReadValue(element, descriptor, artifactType, path)]));
+                conditions.Add(new RuleCondition(name, Comparison.Is, new PropertyValue[] { ReadValue(element, descriptor, artifactType, path) }));
                 break;
         }
     }
@@ -61,11 +65,13 @@ internal sealed class ConditionReader
     private List<RuleCondition> ReadObject(JsonElement element, PropertyDescriptor descriptor, ArtifactType artifactType, string path)
     {
         var conditions = new List<RuleCondition>();
+
         foreach(var entry in element.EnumerateObject())
         {
             var entryPath = JsonPositions.Join(path, entry.Name);
             var comparison = RuleComparisons.FromObjectKey(entry.Name);
-            if(comparison == null)
+
+            if(!comparison.HasValue)
                 throw _positions.ErrorAt(entryPath, $"The comparison '{entry.Name}' is not known.");
 
             if(!RuleComparisons.For(descriptor.ValueType).Contains(comparison.Value))
@@ -84,7 +90,8 @@ internal sealed class ConditionReader
             return ReadList(operand, descriptor, artifactType, path, comparison);
 
         var value = ReadValue(operand, descriptor, artifactType, path, checkAllowedValues: comparison != Comparison.Matches);
-        return new RuleCondition(descriptor.Name, comparison, [value]);
+
+        return new RuleCondition(descriptor.Name, comparison, new PropertyValue[] { value });
     }
 
     private void CheckObject(List<RuleCondition> conditions, string path, string name)
@@ -96,6 +103,7 @@ internal sealed class ConditionReader
         {
             var lower = conditions.Find(condition => condition.Comparison == Comparison.AtLeast);
             var upper = conditions.Find(condition => condition.Comparison == Comparison.AtMost);
+
             if(lower != null && upper != null)
             {
                 if(lower.ExpectedValues[0].Number > upper.ExpectedValues[0].Number)
@@ -112,6 +120,7 @@ internal sealed class ConditionReader
     {
         var values = new List<PropertyValue>();
         var index = 0;
+
         foreach(var element in array.EnumerateArray())
         {
             values.Add(ReadValue(element, descriptor, artifactType, path + "[" + index + "]"));
@@ -127,6 +136,7 @@ internal sealed class ConditionReader
     private PropertyValue ReadValue(JsonElement element, PropertyDescriptor descriptor, ArtifactType artifactType, string path, bool checkAllowedValues = true)
     {
         var value = ToValue(element);
+
         if(value == null || value.Type != descriptor.ValueType)
             throw _positions.ErrorAt(path, $"The property '{descriptor.Name}' of {artifactType.Name} takes {Describe(descriptor.ValueType)}.");
 
@@ -169,6 +179,7 @@ internal sealed class ConditionReader
     private static string UnknownPropertyMessage(string name, ArtifactType artifactType)
     {
         var known = string.Join(", ", artifactType.Properties.Select(property => property.Name));
+
         return $"'{name}' is not a property of {artifactType.Name}. Known properties: {known}.";
     }
 }

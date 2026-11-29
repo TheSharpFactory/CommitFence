@@ -23,8 +23,8 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenModel
 {
-    private const int _fewest = 20;
-    private const int _mostFiles = 50;
+    private static int Fewest { get; } = 20;
+    private static int MostFiles { get; } = 50;
     private static readonly TimeSpan _ringAfter = TimeSpan.FromMilliseconds(400);
 
     private readonly IExemptionService _exemptions;
@@ -35,9 +35,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
 
     private CancellationTokenSource _scanning;
     private ExemptionScan _scan;
-    private ExemptionCounts _all = new ExemptionCounts([]);
-    private ExemptionCounts _narrowed = new ExemptionCounts([]);
-    private ExemptionCounts _visible = new ExemptionCounts([]);
+    private ExemptionCounts _all = new ExemptionCounts(Array.Empty<ExemptionEntry>());
+    private ExemptionCounts _narrowed = new ExemptionCounts(Array.Empty<ExemptionEntry>());
+    private ExemptionCounts _visible = new ExemptionCounts(Array.Empty<ExemptionEntry>());
     private Dictionary<string, ExemptionRuleInfo> _ruleInfos = new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal);
     private Dictionary<string, int> _inFile = new Dictionary<string, int>(StringComparer.Ordinal);
     private ExemptionFilter _filter = ExemptionFilter.None;
@@ -106,10 +106,10 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     public partial ChosenRuleViewModel Chosen { get; private set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<ExemptionRuleRowViewModel> RuleRows { get; private set; } = [];
+    public partial IReadOnlyList<ExemptionRuleRowViewModel> RuleRows { get; private set; } = Array.Empty<ExemptionRuleRowViewModel>();
 
     [ObservableProperty]
-    public partial IReadOnlyList<object> RulePanelItems { get; private set; } = [];
+    public partial IReadOnlyList<object> RulePanelItems { get; private set; } = Array.Empty<object>();
 
     [ObservableProperty]
     public partial string RulesHead { get; private set; } = string.Empty;
@@ -284,11 +284,13 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     {
         _scanning?.Cancel();
         var cancellation = new CancellationTokenSource();
+
         _scanning = cancellation;
         if(_scan == null)
             State = ExemptionsState.Scanning;
 
         var work = Task.Run(() => Read(cancellation.Token), cancellation.Token);
+
         try
         {
             if(await Task.WhenAny(work, Task.Delay(_ringAfter, cancellation.Token)) != work && !work.IsCompleted)
@@ -300,6 +302,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         }
 
         ReadResult result;
+
         try
         {
             result = await work;
@@ -374,6 +377,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     {
         var files = Items.OfType<ExemptionFileViewModel>().ToList();
         var open = files.Any(file => !file.IsOpen);
+
         foreach(var file in files)
         {
             file.IsOpen = open;
@@ -398,9 +402,13 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     private void ChooseRule(ExemptionRuleRowViewModel row)
     {
         if(row.IsChosen)
+        {
             ClearFilter();
+        }
         else
+        {
             SetFilter(ExemptionFilter.Rule, row.RuleId);
+        }
     }
 
     private ReadResult Read(CancellationToken cancellationToken)
@@ -411,11 +419,12 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         try
         {
             var scan = _exemptions.Scan(_folder.FolderPath, true, cancellationToken);
-            return new ReadResult(scan, null, scan.HasNoCommit ? new Dictionary<string, ExemptionRuleInfo>() : ReadRules());
+
+            return new ReadResult(scan, null, scan.HasNoCommit ? new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal) : ReadRules());
         }
         catch(ExemptionScanException exception)
         {
-            return new ReadResult(null, exception.Message, new Dictionary<string, ExemptionRuleInfo>());
+            return new ReadResult(null, exception.Message, new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal));
         }
     }
 
@@ -426,6 +435,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     private Dictionary<string, ExemptionRuleInfo> ReadRules()
     {
         var infos = new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal);
+
         if(_rules == null)
             return infos;
 
@@ -466,13 +476,19 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         FailureText = result.Failure ?? string.Empty;
         Meta = result.Scan is { HasNoCommit: false } scan ? scan.HeadLine : null;
         if(result.Scan == null)
+        {
             State = result.Failure == null ? ExemptionsState.Scanning : ExemptionsState.Failed;
+        }
         else if(result.Scan.HasNoCommit)
+        {
             State = ExemptionsState.NoCommit;
+        }
         else
+        {
             State = result.Scan.Exemptions.Count == 0 ? ExemptionsState.NoExemption : ExemptionsState.Listed;
+        }
 
-        _all = new ExemptionCounts(result.Scan?.Exemptions ?? []);
+        _all = new ExemptionCounts(result.Scan?.Exemptions ?? Array.Empty<ExemptionEntry>());
         _inFile = _all.Files.ToDictionary(file => file.Path, file => file.Exemptions.Count, StringComparer.Ordinal);
         if(_filter == ExemptionFilter.Rule && !_all.Rules.Any(rule => rule.RuleId == _filterRuleId))
         {
@@ -499,7 +515,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         _rebuilding = true;
         try
         {
-            var all = _scan?.Exemptions ?? [];
+            var all = _scan?.Exemptions ?? Array.Empty<ExemptionEntry>();
             var narrowed = _filter switch
             {
                 ExemptionFilter.WithoutReason => all.Where(entry => entry.IsFinding).ToList(),
@@ -507,6 +523,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
                 ExemptionFilter.None => all.ToList(),
                 _ => throw new ArgumentOutOfRangeException(nameof(_filter))
             };
+
             _narrowed = new ExemptionCounts(narrowed);
             _visible = HasSearch ? new ExemptionCounts(_narrowed.Files.SelectMany(MatchingEntries).ToList()) : _narrowed;
             ShowSummary();
@@ -555,6 +572,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     {
         var total = _all.Entries.ToString(CultureInfo.InvariantCulture);
         var every = $"Show all {total} {(_all.Entries == 1 ? "exemption" : "exemptions")}";
+
         switch(_filter)
         {
             case ExemptionFilter.WithoutReason:
@@ -589,23 +607,27 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     private void ShowPanel()
     {
         var most = _all.Rules.Count == 0 ? 1 : _all.Rules.Max(rule => rule.Count);
+
         RuleRows = _all.Rules.Select(rule => new ExemptionRuleRowViewModel(rule, InfoOf(rule.RuleId), most, ChooseRule)
         {
             IsChosen = _filter == ExemptionFilter.Rule && rule.RuleId == _filterRuleId,
             IsSteppedBack = _filter == ExemptionFilter.Rule && rule.RuleId != _filterRuleId
         }).ToList();
         var items = new List<object>();
+
         AddRuleGroup(items, "Custom rules", ExemptionRuleSource.Custom);
         AddRuleGroup(items, "Rules of .editorconfig", ExemptionRuleSource.File);
         AddRuleGroup(items, "Rules the repository does not have", ExemptionRuleSource.Unknown);
         RulePanelItems = items;
         var count = _all.Rules.Count;
+
         RulesHead = _filter == ExemptionFilter.Rule ? $"1 of {count.ToString(CultureInfo.InvariantCulture)} rules shown" : $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? "rule" : "rules")}";
     }
 
     private void AddRuleGroup(List<object> items, string title, ExemptionRuleSource source)
     {
         var rows = RuleRows.Where(row => row.Rule.Source == source).ToList();
+
         if(rows.Count == 0)
             return;
 
@@ -623,20 +645,26 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
 
         var info = InfoOf(_filterRuleId);
         var chosen = new ChosenRuleViewModel(info, _narrowed.Exemptions, () => ActOn(info));
+
         Chosen = chosen;
     }
 
     private void ActOn(ExemptionRuleInfo rule)
     {
         if(rule.IsCustom && Chosen != null)
+        {
             _narrow(rule.Id, Chosen.StripText);
+        }
         else if(rule.IsKnown)
+        {
             _openRule(rule.Id);
+        }
     }
 
     private void ShowFilesLine()
     {
         var files = _visible.Files.Count;
+
         if(files == 0)
         {
             FilesLine = string.Empty;
@@ -645,6 +673,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
 
         var count = files.ToString(CultureInfo.InvariantCulture);
         var word = files == 1 ? "file" : "files";
+
         FilesLine = _filter == ExemptionFilter.Rule ? $"{count} {word} with exemptions of {_filterRuleId}, most first" : $"{count} {word}, most exemptions first";
     }
 
@@ -659,14 +688,16 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             Items.RemoveAt(Items.Count - 1);
         }
 
-        var allOpen = _visible.Entries <= _fewest;
-        var shown = _showsAllFiles ? _visible.Files : _visible.Files.Take(_mostFiles).ToList();
-        for(var index = 0; index < shown.Count; index++)
+        var allOpen = _visible.Entries <= Fewest;
+        var shown = _showsAllFiles ? _visible.Files : _visible.Files.Take(MostFiles).ToList();
+
+        for(var i = 0; i < shown.Count; i++)
         {
-            var file = shown[index];
+            var file = shown[i];
             var rows = GroupRows(file).Select(row => new ExemptionRowViewModel(row.ToList(), InfoOf(row.Key.RuleId),
                 _filter == ExemptionFilter.WithoutReason, OpenLine, _openRule)).ToList();
-            var item = new ExemptionFileViewModel(file, rows, _inFile.GetValueOrDefault(file.Path, file.Exemptions.Count), allOpen || index == 0, FileToggled);
+            var item = new ExemptionFileViewModel(file, rows, _inFile.GetValueOrDefault(file.Path, file.Exemptions.Count), allOpen || i == 0, FileToggled);
+
             Items.Add(item);
             if(item.IsOpen)
                 AddRows(Items.Count, rows);
@@ -687,6 +718,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         var each = rest.Select(file => file.Exemptions.Count).Distinct().ToList();
         var words = each.Count == 1 ? $" with {(each[0] == 1 ? "one exemption" : each[0].ToString(CultureInfo.InvariantCulture) + " exemptions")} each" : string.Empty;
         var text = $"And {count} more files{words}.";
+
         return new ExemptionTailViewModel(text, $"Show {count} more files", () =>
         {
             _showsAllFiles = true;
@@ -696,9 +728,9 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
 
     private void AddRows(int at, IReadOnlyList<ExemptionRowViewModel> rows)
     {
-        for(var offset = 0; offset < rows.Count; offset++)
+        for(var i = 0; i < rows.Count; i++)
         {
-            Items.Insert(at + offset, rows[offset]);
+            Items.Insert(at + i, rows[i]);
         }
     }
 
@@ -711,6 +743,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             return;
 
         var at = Items.IndexOf(file);
+
         if(at < 0)
             return;
 

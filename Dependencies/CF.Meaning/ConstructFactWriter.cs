@@ -24,6 +24,7 @@ internal static class ConstructFactWriter
             return null;
 
         var leftIsNull = node.Left.IsKind(SyntaxKind.NullLiteralExpression);
+
         if(!leftIsNull && !node.Right.IsKind(SyntaxKind.NullLiteralExpression))
             return null;
 

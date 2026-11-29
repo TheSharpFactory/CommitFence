@@ -27,6 +27,7 @@ internal sealed class RulesShowCommand
     public ExitCode Run()
     {
         var rule = _ruleService.ShowRule(_settingsPath, _ruleId);
+
         if(rule == null)
             return ShowFileRule();
 
@@ -40,6 +41,7 @@ internal sealed class RulesShowCommand
     private ExitCode ShowFileRule()
     {
         var fileRule = _ruleService.ShowFileRule(_settingsPath, _ruleId);
+
         if(fileRule == null)
         {
             _error.WriteLine($"The settings file has no rule '{_ruleId}'.");

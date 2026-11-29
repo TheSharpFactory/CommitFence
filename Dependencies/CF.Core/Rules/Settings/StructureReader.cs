@@ -24,8 +24,9 @@ internal sealed class StructureReader
             return StructureRules.None;
 
         RejectUnknownKeys(dto.UnknownKeys, path, "the structure part");
-        var modules = ReadModules(dto.Modules ?? [], JsonPositions.Join(path, "modules"));
+        var modules = ReadModules(dto.Modules ?? new Dictionary<string, List<string>>(StringComparer.Ordinal), JsonPositions.Join(path, "modules"));
         var directions = ReadDirections(dto.Directions ?? new DirectionsDto(), modules, JsonPositions.Join(path, "directions"));
+
         CheckRuleObjects(dto.References, JsonPositions.Join(path, "references"));
         CheckRuleObjects(dto.Layout, JsonPositions.Join(path, "layout"));
 
@@ -38,6 +39,7 @@ internal sealed class StructureReader
             return;
 
         var key = unknownKeys.Keys.First();
+
         throw _positions.ErrorAt(JsonPositions.Join(path, key), $"The key '{key}' is not known in {where}.");
     }
 
@@ -46,18 +48,21 @@ internal sealed class StructureReader
         if(rules == null)
             return;
 
-        for(var index = 0; index < rules.Count; index++)
+        for(var i = 0; i < rules.Count; i++)
         {
-            if(rules[index].ValueKind != JsonValueKind.Object)
-                throw _positions.ErrorAt(path + "[" + index + "]", "A structure rule must be a JSON object.");
+            if(rules[i].ValueKind != JsonValueKind.Object)
+                throw _positions.ErrorAt(path + "[" + i + "]", "A structure rule must be a JSON object.");
         }
     }
 
     private List<ModuleDefinition> ReadModules(Dictionary<string, List<string>> entries, string path)
     {
         var modules = new List<ModuleDefinition>();
+
         foreach(var entry in entries)
+        {
             modules.Add(ReadModule(entry.Key, entry.Value, JsonPositions.Join(path, entry.Key)));
+        }
 
         return modules;
     }
@@ -68,10 +73,13 @@ internal sealed class StructureReader
             throw _positions.ErrorAt(path, "A module needs a name.");
 
         var selectors = new List<ModuleSelector>();
+
         if(texts != null)
         {
-            for(var index = 0; index < texts.Count; index++)
-                selectors.Add(ReadSelector(texts[index], path + "[" + index + "]"));
+            for(var i = 0; i < texts.Count; i++)
+            {
+                selectors.Add(ReadSelector(texts[i], path + "[" + i + "]"));
+            }
         }
 
         return new ModuleDefinition(name, selectors);
@@ -92,11 +100,13 @@ internal sealed class StructureReader
     public static ModuleSelector ParseSelector(string text)
     {
         var colon = text.IndexOf(':', StringComparison.Ordinal);
+
         if(colon <= 0 || colon == text.Length - 1)
             throw new RuleChangeException("A selector is written kind:pattern, with the kind namespace, project or folder, such as namespace:*.Domain.");
 
         var kind = text[..colon];
         var pattern = text[(colon + 1)..];
+
         return kind switch
         {
             "namespace" => new ModuleSelector(ModuleSelectorKind.Namespace, pattern),
@@ -111,17 +121,21 @@ internal sealed class StructureReader
         RejectUnknownKeys(dto.UnknownKeys, path, "the directions");
         var allow = ReadPairs(dto.Allow, modules, JsonPositions.Join(path, "allow"));
         var forbid = ReadPairs(dto.Forbid, modules, JsonPositions.Join(path, "forbid"));
+
         return new LayerDirections(allow, forbid, dto.Allow != null, dto.Forbid != null, dto.NoCycles);
     }
 
     private List<ModulePair> ReadPairs(List<string> texts, IReadOnlyList<ModuleDefinition> modules, string path)
     {
         var pairs = new List<ModulePair>();
+
         if(texts == null)
             return pairs;
 
-        for(var index = 0; index < texts.Count; index++)
-            pairs.Add(ReadPair(texts[index], modules, path + "[" + index + "]"));
+        for(var i = 0; i < texts.Count; i++)
+        {
+            pairs.Add(ReadPair(texts[i], modules, path + "[" + i + "]"));
+        }
 
         return pairs;
     }
@@ -129,6 +143,7 @@ internal sealed class StructureReader
     private ModulePair ReadPair(string text, IReadOnlyList<ModuleDefinition> modules, string path)
     {
         var parts = (text ?? string.Empty).Split("->", StringSplitOptions.TrimEntries);
+
         if(parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
             throw _positions.ErrorAt(path, "A direction is written from -> to, with the names of two modules, such as web -> app.");
 

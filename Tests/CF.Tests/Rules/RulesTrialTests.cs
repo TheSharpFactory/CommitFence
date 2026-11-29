@@ -13,7 +13,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class RulesTrialTests
 {
-    private const string _member = """
+    private static string Member { get; } = """
         public void Send(Invoice invoice)
         {
             if(invoice.Paid) { return; }
@@ -30,18 +30,18 @@ public sealed class RulesTrialTests
 
         """;
 
-    private const string _statements = "        if(a) { return; }\n        return;\n";
+    private static string Statements { get; } = "        if(a) { return; }\n        return;\n";
 
-    private const string _taken = "namespace Sample;\n\npublic class Taken\n{\n    public int Run(int v)\n    {\n#if !FEATURE\n        return v;\n#endif\n    }\n}\n";
+    private static string Taken { get; } = "namespace Sample;\n\npublic class Taken\n{\n    public int Run(int v)\n    {\n#if !FEATURE\n        return v;\n#endif\n    }\n}\n";
 
-    private const string _hidden = "namespace Sample;\n\npublic class Hidden\n{\n    public int Run(int v)\n    {\n#if FEATURE\n        if(v > 0) { return 1; }\n#endif\n        return 0;\n    }\n}\n";
+    private static string Hidden { get; } = "namespace Sample;\n\npublic class Hidden\n{\n    public int Run(int v)\n    {\n#if FEATURE\n        if(v > 0) { return 1; }\n#endif\n        return 0;\n    }\n}\n";
 
-    private const string _visible = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
+    private static string Visible { get; } = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
 
     public static TheoryData<bool, string, string> Trials { get; } = new TheoryData<bool, string, string>
     {
-        new TheoryDataRow<bool, string, string>(false, _member, "stdin(3,5): breaks it|stdin(5,5): follows it|stdin(8,5): not covered|1 breaks it, 1 follows it, 1 not covered.") { TestDisplayName = "a member from standard input, with all three outcomes" },
-        new TheoryDataRow<bool, string, string>(true, _statements, "Snippet.cs(1,9): breaks it|1 breaks it, 0 follows it, 0 not covered.") { TestDisplayName = "indented statements from a file, at their own column" }
+        new TheoryDataRow<bool, string, string>(false, Member, "stdin(3,5): breaks it|stdin(5,5): follows it|stdin(8,5): not covered|1 breaks it, 1 follows it, 1 not covered.") { TestDisplayName = "a member from standard input, with all three outcomes" },
+        new TheoryDataRow<bool, string, string>(true, Statements, "Snippet.cs(1,9): breaks it|1 breaks it, 0 follows it, 0 not covered.") { TestDisplayName = "indented statements from a file, at their own column" }
     };
 
     public static TheoryData<string, string, string> Unavailable { get; } = new TheoryData<string, string, string>
@@ -62,6 +62,7 @@ public sealed class RulesTrialTests
         var offset = text.IndexOf(marker, StringComparison.Ordinal);
         var line = text.Substring(0, offset).Count(character => character == '\n') + 1;
         var column = offset - (text.LastIndexOf('\n', offset) + 1) + 1;
+
         Assert.Equal(line, exception.Line);
         Assert.Equal(column, exception.Column);
     }
@@ -76,9 +77,11 @@ public sealed class RulesTrialTests
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             var lines = result.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
             var isOverride = Assert.Single(lines, line => line.TrimStart().StartsWith("isOverride", StringComparison.Ordinal));
+
             Assert.Contains("true or false", isOverride, StringComparison.Ordinal);
             Assert.Contains("reads the file", isOverride, StringComparison.Ordinal);
             var declaredAccess = Assert.Single(lines, line => line.TrimStart().StartsWith("declaredAccess", StringComparison.Ordinal));
+
             Assert.Contains("text", declaredAccess, StringComparison.Ordinal);
             Assert.Contains("needs the build", declaredAccess, StringComparison.Ordinal);
             Assert.DoesNotContain("if-statement", result.Output, StringComparison.Ordinal);
@@ -92,13 +95,16 @@ public sealed class RulesTrialTests
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule))
         {
             var before = fixture.SettingsBytes();
+
             fixture.Write("Snippet.cs", code);
 
             var result = fromFile ? fixture.Commands.Run("rules", "try", "TEAM010", "Snippet.cs") : fixture.Commands.RunWithInput(code, "rules", "try", "TEAM010");
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             foreach(var part in expected.Split('|'))
+            {
                 Assert.Contains(part, result.Output, StringComparison.Ordinal);
+            }
 
             if(!fromFile)
             {
@@ -120,7 +126,9 @@ public sealed class RulesTrialTests
 
             Assert.Equal(ExitCode.Incomplete, result.ExitCode);
             foreach(var part in expected.Split('|'))
+            {
                 Assert.Contains(part, result.Output, StringComparison.Ordinal);
+            }
         }
     }
 
@@ -151,17 +159,19 @@ public sealed class RulesTrialTests
     {
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule))
         {
-            fixture.Write("src/Taken.cs", _taken);
-            fixture.Write("src/Hidden.cs", _hidden);
-            fixture.Write("src/Visible.cs", _visible);
+            fixture.Write("src/Taken.cs", Taken);
+            fixture.Write("src/Hidden.cs", Hidden);
+            fixture.Write("src/Visible.cs", Visible);
 
             // a conditional section whose one branch is the one that is read leaves nothing unread
             var taken = fixture.Commands.Run("review", "--files", "src/Taken.cs");
+
             Assert.Equal(ExitCode.Passed, taken.ExitCode);
             Assert.DoesNotContain("read in part", taken.Output, StringComparison.Ordinal);
 
             // a breach behind a symbol is not seen, so a pass would be a pass nobody earned
             var hidden = fixture.Commands.Run("review", "--files", "src/Hidden.cs");
+
             Assert.Equal(ExitCode.Incomplete, hidden.ExitCode);
             Assert.Contains("src/Hidden.cs: incomplete: read in part", hidden.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("TEAM010", hidden.Output, StringComparison.Ordinal);
@@ -169,6 +179,7 @@ public sealed class RulesTrialTests
 
             // a blocking finding elsewhere decides the verdict, and the partial file is still named
             var both = fixture.Commands.Run("review", "--files", "src/Hidden.cs", "src/Visible.cs");
+
             Assert.Equal(ExitCode.Blocked, both.ExitCode);
             Assert.Contains("src/Visible.cs(7,9): error TEAM010", both.Output, StringComparison.Ordinal);
             Assert.Contains("src/Hidden.cs: incomplete: read in part", both.Output, StringComparison.Ordinal);

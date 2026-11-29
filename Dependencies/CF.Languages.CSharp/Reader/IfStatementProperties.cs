@@ -54,6 +54,7 @@ internal static class IfStatementProperties
 
         var first = statements[0].GetFirstToken();
         var last = statements[statements.Count - 1].GetLastToken();
+
         return lines.TokensFitOnOneLine(first, last);
     }
 }

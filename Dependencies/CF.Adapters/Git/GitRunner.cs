@@ -11,9 +11,9 @@ namespace CF.Adapters.Git;
 /// </summary>
 internal sealed class GitRunner
 {
-    private const string _gitProgram = "git";
+    private static string GitProgram { get; } = "git";
 
-    private static readonly IReadOnlyDictionary<string, string> _baseEnvironment = new Dictionary<string, string>
+    private static readonly IReadOnlyDictionary<string, string> _baseEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["GIT_DIR"] = null,
         ["GIT_WORK_TREE"] = null,
@@ -37,11 +37,13 @@ internal sealed class GitRunner
     public string ReadVersion()
     {
         var arguments = new List<string> { "--version" };
-        var result = _processRunner.Run(new ProcessRequest(_gitProgram, arguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest(GitProgram, arguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+
         if(result.ExitCode == -1)
             return null;
 
         const string prefix = "git version ";
+
         if(result.ExitCode == 0 && result.Output.StartsWith(prefix, StringComparison.Ordinal))
             return result.Output.Substring(prefix.Length).Trim();
 
@@ -50,15 +52,16 @@ internal sealed class GitRunner
 
     public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments)
     {
-        return Run(repository, arguments, new Dictionary<string, string>(), null);
+        return Run(repository, arguments, new Dictionary<string, string>(StringComparer.Ordinal), null);
     }
 
     public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, string standardInput)
     {
         var fullArguments = new List<string> { "--git-dir=" + repository.GitDirectory };
+
         fullArguments.AddRange(arguments);
 
-        var result = _processRunner.Run(new ProcessRequest(_gitProgram, fullArguments, repository.WorkFolder, MergeEnvironment(environment), standardInput, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest(GitProgram, fullArguments, repository.WorkFolder, MergeEnvironment(environment), standardInput, GitTimeLimits.Query));
 
         return RefuseTimeout(arguments, result);
     }
@@ -66,21 +69,23 @@ internal sealed class GitRunner
     public ProcessResult RunOutsideRepository(string folder, IReadOnlyList<string> arguments)
     {
         var fullArguments = new List<string> { "-C", folder };
+
         fullArguments.AddRange(arguments);
 
-        var result = _processRunner.Run(new ProcessRequest(_gitProgram, fullArguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest(GitProgram, fullArguments, null, _baseEnvironment, null, GitTimeLimits.Query));
 
         return RefuseTimeout(arguments, result);
     }
 
     public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments)
     {
-        return RunChecked(repository, arguments, new Dictionary<string, string>(), null);
+        return RunChecked(repository, arguments, new Dictionary<string, string>(StringComparer.Ordinal), null);
     }
 
     public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, string standardInput)
     {
         var result = Run(repository, arguments, environment, standardInput);
+
         if(result.ExitCode != 0)
             throw new GitException(Describe(arguments, result));
 
@@ -109,9 +114,12 @@ internal sealed class GitRunner
 
     private static Dictionary<string, string> MergeEnvironment(IReadOnlyDictionary<string, string> environment)
     {
-        var merged = new Dictionary<string, string>(_baseEnvironment);
+        var merged = new Dictionary<string, string>(_baseEnvironment, comparer: StringComparer.Ordinal);
+
         foreach(var variable in environment)
+        {
             merged[variable.Key] = variable.Value;
+        }
 
         return merged;
     }

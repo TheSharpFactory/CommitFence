@@ -42,6 +42,7 @@ internal sealed class ConstFactWriter
             return null;
 
         var keys = new List<string>();
+
         foreach(var variable in node.Declaration.Variables)
         {
             if(_model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol field)
@@ -49,6 +50,7 @@ internal sealed class ConstFactWriter
         }
 
         var start = _model.SyntaxTree.GetLineSpan(node.Span, _cancellation).StartLinePosition;
+
         return FactText.Join(
             "K",
             _model.SyntaxTree.FilePath,
@@ -61,10 +63,12 @@ internal sealed class ConstFactWriter
     public void Add(SimpleNameSyntax name)
     {
         var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol ?? FindInFixedBuffer(name);
+
         if(symbol is not IFieldSymbol field || !IsSourceConst(field))
             return;
 
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
+
         if(context == ConstContextKind.Needed)
             _references.Add(FactText.Join("Q", _model.SyntaxTree.FilePath, KeyOf(field)));
 
@@ -86,6 +90,7 @@ internal sealed class ConstFactWriter
     {
         var field = name.FirstAncestorOrSelf<FieldDeclarationSyntax>();
         var size = name.FirstAncestorOrSelf<BracketedArgumentListSyntax>();
+
         if(field == null || size == null || size.Parent is not VariableDeclaratorSyntax || !field.Modifiers.Any(SyntaxKind.FixedKeyword))
             return null;
 

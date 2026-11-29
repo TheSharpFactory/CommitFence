@@ -12,7 +12,7 @@ namespace CF.Meaning;
 /// </summary>
 internal static class CallDetails
 {
-    private const string _separator = ", ";
+    private static string Separator { get; } = ", ";
 
     /// <summary>
     /// What an operation calls: the method of an invocation, the constructor of an object creation (the created type when
@@ -56,10 +56,13 @@ internal static class CallDetails
     private static string TypesText(ImmutableArray<ITypeSymbol> types)
     {
         var names = new List<string>();
-        foreach(var type in types)
-            names.Add(SymbolText.TypeText(type));
 
-        return string.Join(_separator, names);
+        foreach(var type in types)
+        {
+            names.Add(SymbolText.TypeText(type));
+        }
+
+        return string.Join(Separator, names);
     }
 
     /// <summary>
@@ -71,6 +74,7 @@ internal static class CallDetails
     private static string PassedTypes(ImmutableArray<IArgumentOperation> arguments, bool reduced)
     {
         var byParameter = new SortedDictionary<int, string>();
+
         foreach(var argument in arguments)
         {
             if(argument.Parameter == null || !IsWritten(argument) || IsNull(argument.Value) || IsReceiver(argument, reduced))
@@ -80,7 +84,8 @@ internal static class CallDetails
         }
 
         var names = new List<string>(byParameter.Values);
-        return string.Join(_separator, names);
+
+        return string.Join(Separator, names);
     }
 
     /// <summary>Whether an invocation calls an extension method on the value it is called on, not as a static method.</summary>

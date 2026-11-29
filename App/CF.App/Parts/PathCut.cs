@@ -13,8 +13,8 @@ internal readonly record struct PathParts(string Folders, string Name);
 /// </summary>
 internal static class PathCut
 {
-    private const string _elision = "…/";
-    private const string _ellipsis = "…";
+    private static string Elision { get; } = "…/";
+    private static string Ellipsis { get; } = "…";
 
     /// <param name="path">The whole path, with "/" between its parts.</param>
     /// <param name="width">The width the line has.</param>
@@ -25,13 +25,16 @@ internal static class PathCut
         var folders = path[..cut];
         var name = path[cut..];
         var nameWidth = measure(name, true);
+
         if(measure(folders, false) + nameWidth <= width)
             return new PathParts(folders, name);
 
         var slash = -1;
+
         while((slash = folders.IndexOf('/', slash + 1)) >= 0)
         {
-            var kept = _elision + folders[(slash + 1)..];
+            var kept = Elision + folders[(slash + 1)..];
+
             if(measure(kept, false) + nameWidth <= width)
                 return new PathParts(kept, name);
         }
@@ -45,9 +48,10 @@ internal static class PathCut
             return name;
 
         var length = name.Length;
-        while(length > 0 && measure(name[..length] + _ellipsis, true) > width)
+
+        while(length > 0 && measure(name[..length] + Ellipsis, true) > width)
             length--;
 
-        return name[..length] + _ellipsis;
+        return name[..length] + Ellipsis;
     }
 }

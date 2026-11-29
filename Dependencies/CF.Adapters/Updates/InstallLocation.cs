@@ -11,11 +11,11 @@ namespace CF.Adapters.Updates;
 /// </summary>
 internal sealed class InstallLocation
 {
-    public const string CommandLineName = "commitfence";
-    public const string AppName = "commitfenceapp";
-    public const string BundleName = "CommitFence.app";
+    public static string CommandLineName { get; } = "commitfence";
+    public static string AppName { get; } = "commitfenceapp";
+    public static string BundleName { get; } = "CommitFence.app";
 
-    private const string _notReleaseProblem = "This copy is not a release download, so it cannot update itself.";
+    private static string NotReleaseProblem { get; } = "This copy is not a release download, so it cannot update itself.";
 
     /// <summary>
     /// The folder the download's files and folders go to (on macOS the folder that holds the .app).
@@ -83,16 +83,19 @@ internal sealed class InstallLocation
         var extension = platform == AppPlatform.Windows ? ".exe" : string.Empty;
         var isApp = string.Equals(fileName, AppName + extension, StringComparison.OrdinalIgnoreCase);
         var isCommandLine = string.Equals(fileName, CommandLineName + extension, StringComparison.OrdinalIgnoreCase);
+
         if((!isApp && !isCommandLine) || File.Exists(Path.Combine(folder, Path.GetFileNameWithoutExtension(fileName) + ".dll")))
-            return new InstallLocation { Executable = processPath, Problem = _notReleaseProblem };
+            return new InstallLocation { Executable = processPath, Problem = NotReleaseProblem };
 
         var kind = isApp || HoldsApp(folder, platform) ? PackageKind.App : PackageKind.CommandLine;
+
         return new InstallLocation { Folder = folder, Executable = processPath, Kind = kind };
     }
 
     private static bool HoldsApp(string folder, AppPlatform platform)
     {
         var extension = platform == AppPlatform.Windows ? ".exe" : string.Empty;
+
         return platform != AppPlatform.MacOS && File.Exists(Path.Combine(folder, AppName + extension));
     }
 
@@ -112,7 +115,7 @@ internal sealed class InstallLocation
             && string.Equals(Path.GetFileName(bundle), BundleName, StringComparison.Ordinal);
 
         if(!isReleaseLayout || bundle == null)
-            return new InstallLocation { Executable = processPath, Problem = _notReleaseProblem };
+            return new InstallLocation { Executable = processPath, Problem = NotReleaseProblem };
 
         // macOS runs an app opened straight from a download from a temporary read-only copy
         if(processPath.Contains("/AppTranslocation/", StringComparison.Ordinal))
@@ -134,6 +137,7 @@ internal sealed class InstallLocation
     public ProcessStartInfo CreateStartInfo(string argument)
     {
         var startInfo = Bundle != null ? new ProcessStartInfo("open") : new ProcessStartInfo(Executable);
+
         startInfo.UseShellExecute = false;
         startInfo.WorkingDirectory = Folder;
         if(Bundle != null)

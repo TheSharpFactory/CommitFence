@@ -14,7 +14,7 @@ internal sealed partial class ArtifactWalker
     public override void VisitCompilationUnit(CompilationUnitSyntax node)
     {
         var span = _lines.SpanBetween(node.FullSpan);
-        var reach = new ArtifactReach(span, [], null) { IsWholeFile = true };
+        var reach = new ArtifactReach(span, Array.Empty<SourceSpan>(), null) { IsWholeFile = true };
         var properties = new PropertyList()
             .Syntax(CSharpNames.Name, Path.GetFileName(_file.Path))
             .Syntax(CSharpNames.TypesInFile, CountTypes(node.Members))
@@ -22,6 +22,7 @@ internal sealed partial class ArtifactWalker
             .Syntax(FileType.LineEndings, LineEndingsOf(node))
             .Syntax(FileType.HasTypeNamedLikeFile, HasTypeNamed(node.Members, ExpectedTypeName(_file.Path)))
             .ToList();
+
         _artifacts.Add(new Artifact(CSharpNames.File, _file.Language, _file.Path, span, null, properties, reach));
         if(node.ContainsDirectives)
             VisitDirectives(node);
@@ -32,12 +33,17 @@ internal sealed partial class ArtifactWalker
     private static int CountTypes(SyntaxList<MemberDeclarationSyntax> members)
     {
         var count = 0;
+
         foreach(var member in members)
         {
             if(member is BaseNamespaceDeclarationSyntax space)
+            {
                 count += CountTypes(space.Members);
+            }
             else if(member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+            {
                 count++;
+            }
         }
 
         return count;
@@ -50,11 +56,13 @@ internal sealed partial class ArtifactWalker
     private static int CountLines(CompilationUnitSyntax node)
     {
         var text = node.SyntaxTree.GetText();
+
         if(text.Length == 0)
             return 0;
 
         var lines = text.Lines;
         var last = lines[lines.Count - 1];
+
         if(last.Span.IsEmpty)
             return lines.Count - 1;
 
@@ -109,6 +117,7 @@ internal sealed partial class ArtifactWalker
     {
         var fileName = Path.GetFileName(filePath).AsSpan();
         var firstDot = fileName.IndexOf('.');
+
         return firstDot < 0 ? fileName : fileName.Slice(0, firstDot);
     }
 

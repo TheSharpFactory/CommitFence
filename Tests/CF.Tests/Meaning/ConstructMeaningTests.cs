@@ -16,7 +16,7 @@ public sealed class ConstructMeaningTests
     private static readonly string[] _extraSymbols = { "EXTRA" };
 
     private const string _file = "Examples.cs";
-    private const string _nullComparisons = """
+    private static string NullComparisons { get; } = """
         namespace Examples;
 
         internal sealed class Example<T>
@@ -33,7 +33,7 @@ public sealed class ConstructMeaningTests
             }
         }
         """;
-    private const string _thisAccess = """
+    private static string ThisAccess { get; } = """
         namespace Examples;
 
         internal static class Extensions
@@ -72,7 +72,7 @@ public sealed class ConstructMeaningTests
             }
         }
         """;
-    private const string _builds = """
+    private static string Builds { get; } = """
         namespace Examples;
 
         internal sealed class Example
@@ -97,7 +97,7 @@ public sealed class ConstructMeaningTests
             }
         }
         """;
-    private const string _switchedOff = """
+    private static string SwitchedOff { get; } = """
         namespace Examples;
 
         internal sealed class Example
@@ -118,7 +118,7 @@ public sealed class ConstructMeaningTests
     [Fact]
     public void NullComparisonsSayWhatTheOtherSideIs()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _nullComparisons);
+        var artifacts = BuildChecksFixture.Read(_file, NullComparisons);
 
         var comparisons = BuildChecksFixture.Constructs(artifacts, "null-comparison");
 
@@ -137,7 +137,7 @@ public sealed class ConstructMeaningTests
     [Fact]
     public void EveryConstructCarriesBothMeaningPropertiesAndNoneWhenTheyDoNotApply()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _nullComparisons);
+        var artifacts = BuildChecksFixture.Read(_file, NullComparisons);
 
         var coalesce = Assert.Single(BuildChecksFixture.Constructs(artifacts, "coalesce"));
 
@@ -153,7 +153,7 @@ public sealed class ConstructMeaningTests
     [Fact]
     public void ThisAccessSaysWhatTheMemberIsAndTellsExtensionMethodsFromMethods()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _thisAccess);
+        var artifacts = BuildChecksFixture.Read(_file, ThisAccess);
 
         var accesses = BuildChecksFixture.Constructs(artifacts, "this-access");
 
@@ -169,7 +169,7 @@ public sealed class ConstructMeaningTests
     [Fact]
     public void BuildsThatDisagreeGiveOneConstructForEachAnswerInAFixedOrder()
     {
-        var sources = new Dictionary<string, string> { [_file] = _builds };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Builds };
         var plain = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-disagree"), sources, new CompileSettings());
         var wide = MeaningCompiler.AnalyzeWith("ExamplesWide", Path.Combine(TestPaths.Temp, "cf-meaning-disagree"), sources, new CompileSettings { Symbols = _wideSymbols });
 
@@ -177,9 +177,11 @@ public sealed class ConstructMeaningTests
 
         var comparisons = BuildChecksFixture.Constructs(artifacts, "null-comparison");
         var expectedOperands = new[] { "nullable-value", "reference" };
+
         Assert.Equal(expectedOperands, comparisons.Select(comparison => BuildChecksFixture.Text(comparison, "operandKind")).ToArray());
         var accesses = BuildChecksFixture.Constructs(artifacts, "this-access");
         var expectedMembers = new[] { "field", "property", "field", "property" };
+
         Assert.Equal(expectedMembers, accesses.Select(access => BuildChecksFixture.Text(access, "memberKind")).ToArray());
         Assert.Equal(accesses[0].Span.StartLine, accesses[1].Span.StartLine);
         Assert.Equal(accesses[2].Span.StartLine, accesses[3].Span.StartLine);
@@ -188,7 +190,7 @@ public sealed class ConstructMeaningTests
     [Fact]
     public void ARuleJudgesEachBuildAndTheBuildThatBreaksItGivesOneFinding()
     {
-        var sources = new Dictionary<string, string> { [_file] = _builds };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = Builds };
         var plain = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-disagree-rule"), sources, new CompileSettings());
         var wide = MeaningCompiler.AnalyzeWith("ExamplesWide", Path.Combine(TestPaths.Temp, "cf-meaning-disagree-rule"), sources, new CompileSettings { Symbols = _wideSymbols });
         const string rule = /*lang=json,strict*/ """
@@ -207,13 +209,14 @@ public sealed class ConstructMeaningTests
 
         // the build that makes the value an int? breaks the rule, the build that makes it a string obeys it: one finding
         var finding = Assert.Single(findings);
+
         Assert.Equal("NC1", finding.RuleId);
     }
 
     [Fact]
     public void ConstructsThatNoBuildCompiledAreLeftOutAndOthersAreKept()
     {
-        var sources = new Dictionary<string, string> { [_file] = _switchedOff };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [_file] = SwitchedOff };
         var withSwitchedOffCode = BuildChecksFixture.Read(sources, _file, new[] { MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-switched-off"), sources, new CompileSettings()) }, _extraSymbols);
 
         // the reader is given the symbol and finds the code under #if; the build did not compile it
@@ -222,6 +225,7 @@ public sealed class ConstructMeaningTests
 
         // a construct of another kind that no build compiled is kept, with none
         var coalesces = BuildChecksFixture.Constructs(withSwitchedOffCode, "coalesce");
+
         Assert.Equal(2, coalesces.Count);
         Assert.All(coalesces, coalesce => Assert.Equal("none", BuildChecksFixture.Text(coalesce, "operandKind")));
     }
@@ -231,12 +235,14 @@ public sealed class ConstructMeaningTests
     {
         foreach(var condition in new[] { "operandKind=reference", "memberKind=field" })
         {
-            using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+            using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+            {
 
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", "construct", "--title", "Rule", "--require", condition);
+                var added = fixture.Commands.Run("rules", "add", "R", "--for", "construct", "--title", "Rule", "--require", condition);
 
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+                Assert.Equal(ExitCode.Passed, added.ExitCode);
+                Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            }
         }
     }
 }

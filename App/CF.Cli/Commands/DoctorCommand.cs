@@ -14,6 +14,7 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
     public ExitCode Run(string folder)
     {
         var report = doctor.Check(folder);
+
         output.WriteLine(report.Heading);
         output.WriteLine(report.Verdict);
         ShowChecks(report.Checks);
@@ -27,6 +28,7 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
     private void ShowChecks(IReadOnlyList<DoctorCheckResult> checks)
     {
         string group = null;
+
         foreach(var check in checks)
         {
             if(group != check.Group)
@@ -82,6 +84,7 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
         foreach(var line in excerpt.Lines)
         {
             var mark = excerpt.Marks(line.Number) ? '>' : ' ';
+
             output.WriteLine($"  {mark} {line.Number.ToString(CultureInfo.InvariantCulture)} | {line.Text}");
         }
     }

@@ -10,10 +10,10 @@ namespace CF.Languages.CSharp.Catalog;
 internal static class CatalogProperties
 {
     /// <summary>The version a rule using the file type or one of the properties added with it asks for.</summary>
-    public const string FileRuleVersion = "1.0.0.6";
+    public static string FileRuleVersion { get; } = "1.0.0.6";
 
     /// <summary>The version a rule using any of the types or properties of the team-rules coverage asks for.</summary>
-    public const string CoverageRuleVersion = "1.0.0.8";
+    public static string CoverageRuleVersion { get; } = "1.0.0.8";
 
     public static string[] NoValues { get; } = Array.Empty<string>();
 

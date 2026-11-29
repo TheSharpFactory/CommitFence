@@ -30,10 +30,14 @@ internal sealed class MeaningIndex
         _compilerWarnings = CompilerWarningFacts.For(answers);
 
         foreach(var declaration in answers.Declarations)
+        {
             AddDeclaration(declaration);
+        }
 
         foreach(var use in answers.Uses)
+        {
             AddUse(use);
+        }
     }
 
     /// <summary>

@@ -27,6 +27,7 @@ public sealed class GitFailureTests
         {
             var runner = CreateGitScript(harness, scenario);
             var dataFolder = new FolderOfTest(Path.Combine(harness.Scratch, "data"));
+
             harness.Git = new GitCommandLine(runner, dataFolder);
             harness.Snapshots = new GitSnapshotStore(runner, dataFolder);
 
@@ -34,10 +35,12 @@ public sealed class GitFailureTests
 
             Assert.Equal(ExitCode.Incomplete, result.ExitCode);
             var failed = Assert.Single(result.Coverage, entry => entry.Status == CoverageStatus.Failed);
+
             if(scenario == "MissingObjectInTheDiff")
             {
                 Assert.Contains("git diff failed", failed.Reason, StringComparison.Ordinal);
                 var request = Assert.Single(runner.Requests, candidate => candidate.Arguments.Contains("diff"));
+
                 Assert.Equal("1", request.Environment["GIT_NO_LAZY_FETCH"]);
                 return;
             }
@@ -52,8 +55,8 @@ public sealed class GitFailureTests
     {
         using(var harness = new ReviewHarness())
         {
-            var slow = harness.Fake.AddCommit("slow", new Dictionary<string, string> { ["about.txt"] = "first ref\n" });
-            var breaking = harness.Fake.AddCommit("breaking", new Dictionary<string, string>
+            var slow = harness.Fake.AddCommit("slow", new Dictionary<string, string>(StringComparer.Ordinal) { ["about.txt"] = "first ref\n" });
+            var breaking = harness.Fake.AddCommit("breaking", new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010),
                 ["Core.cs"] = ReviewSources.Class("Core", ReviewSources.SignBad)
@@ -61,6 +64,7 @@ public sealed class GitFailureTests
             var runner = new ScriptedProcessRunner()
                 .Route(request => request.Arguments.Contains("read-tree"), request => CheckoutForPush(harness.Fake, request))
                 .Route(request => request.Arguments.Contains("diff-files"), _ => ScriptedProcessRunner.Output(string.Empty));
+
             harness.Snapshots = new GitSnapshotStore(runner, new FolderOfTest(Path.Combine(harness.Scratch, "data")));
             var zero = new string('0', 40);
             var input = $"refs/heads/slow {slow} refs/heads/slow {zero}\nrefs/heads/main {breaking} refs/heads/main {zero}\n";
@@ -79,6 +83,7 @@ public sealed class GitFailureTests
         var folder = request.Environment["GIT_WORK_TREE"];
         var partialPath = Path.Combine(folder, "partially-checked-out.txt");
         var tree = request.Arguments[^1];
+
         if(tree == FakeGit.TreeIdOf("slow"))
         {
             File.WriteAllText(lockPath, string.Empty);
@@ -91,7 +96,9 @@ public sealed class GitFailureTests
 
         Assert.False(File.Exists(partialPath));
         foreach(var file in git.FilesOf(tree))
+        {
             File.WriteAllText(Path.Combine(folder, file.Key), file.Value);
+        }
 
         return ScriptedProcessRunner.Output(string.Empty);
     }
@@ -116,6 +123,7 @@ public sealed class GitFailureTests
     {
         var cut = expression.IndexOf('^', StringComparison.Ordinal);
         var name = expression.Substring(0, cut);
+
         return FakeGit.IdOf(expression.Substring(cut) == "^{tree}" ? "tree of " + name : name);
     }
 }

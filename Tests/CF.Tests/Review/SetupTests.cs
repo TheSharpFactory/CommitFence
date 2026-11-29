@@ -63,70 +63,82 @@ public sealed class SetupTests
     [InlineData(".husky/_", "#!/bin/sh\nexit 0\n", null, "", "#!/bin/sh\nexit 0\n", "Husky dispatcher")]
     public void InitWritesOnlyRecognisedHooks(string hooksFolder, string script, string prefix, string suffix, string wrapper = null, string reason = null)
     {
-        using var harness = new ReviewHarness();
-        var root = harness.RepositoryFolder;
-        var configured = hooksFolder == null ? null : Path.GetFullPath(Path.Combine(root, hooksFolder));
-        var active = Path.Combine(configured ?? Path.Combine(root, ".git", "hooks"), "pre-push");
-        var target = active;
-        if(hooksFolder == ".husky/_")
+        using(var harness = new ReviewHarness())
         {
-            target = Path.Combine(root, ".husky", "pre-push");
-            if(wrapper != null)
+            var root = harness.RepositoryFolder;
+            var configured = hooksFolder == null ? null : Path.GetFullPath(Path.Combine(root, hooksFolder));
+            var active = Path.Combine(configured ?? Path.Combine(root, ".git", "hooks"), "pre-push");
+            var target = active;
+
+            if(hooksFolder == ".husky/_")
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(active));
-                File.WriteAllText(active, wrapper);
-            }
-        }
-
-        if(script != null)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            File.WriteAllText(target, script);
-        }
-
-        var service = Service(harness, configured);
-        var result = Init(harness, service, "init");
-        Assert.Equal(ExitCode.Passed, result.ExitCode);
-        var expected = prefix == null ? script : prefix + HookLine.PrePush + "\n" + suffix;
-        Assert.Equal(expected, File.ReadAllText(target));
-        if(hooksFolder == ".husky/_" && reason != null)
-        {
-            Assert.Equal(wrapper != null, File.Exists(active));
-            if(wrapper != null)
-                Assert.Equal(wrapper, File.ReadAllText(active));
-
-            File.WriteAllText(target, HookLine.PrePush + "\n");
-            target = active;
-        }
-
-        Assert.Contains(target, result.Output, StringComparison.Ordinal);
-        if(prefix == null)
-        {
-            if(reason == "lefthook.yml")
-                Assert.DoesNotContain(HookLine.PrePush, result.Output, StringComparison.Ordinal);
-            else
-                Assert.Contains(HookLine.PrePush, result.Output, StringComparison.Ordinal);
-            if(reason != null)
-            {
-                Assert.Contains(reason, result.Output, StringComparison.Ordinal);
-                var git = new DoctorGitStub(root) { HooksFolder = configured };
-                var machine = new DoctorMachineStub("commitfence");
-                var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, machine, git);
-                var check = new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context);
-                Assert.Equal(DoctorOutcome.Fails, check.Outcome);
-                Assert.Null(check.Fix?.Addition);
-                Assert.Contains(reason, check.Fix.Text.ToString(), StringComparison.Ordinal);
+                target = Path.Combine(root, ".husky", "pre-push");
+                if(wrapper != null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(active));
+                    File.WriteAllText(active, wrapper);
+                }
             }
 
-            return;
+            if(script != null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.WriteAllText(target, script);
+            }
+
+            var service = Service(harness, configured);
+            var result = Init(harness, service, "init");
+
+            Assert.Equal(ExitCode.Passed, result.ExitCode);
+            var expected = prefix == null ? script : prefix + HookLine.PrePush + "\n" + suffix;
+
+            Assert.Equal(expected, File.ReadAllText(target));
+            if(hooksFolder == ".husky/_" && reason != null)
+            {
+                Assert.Equal(wrapper != null, File.Exists(active));
+                if(wrapper != null)
+                    Assert.Equal(wrapper, File.ReadAllText(active));
+
+                File.WriteAllText(target, HookLine.PrePush + "\n");
+                target = active;
+            }
+
+            Assert.Contains(target, result.Output, StringComparison.Ordinal);
+            if(prefix == null)
+            {
+                if(reason == "lefthook.yml")
+                {
+                    Assert.DoesNotContain(HookLine.PrePush, result.Output, StringComparison.Ordinal);
+                }
+                else
+                {
+                    Assert.Contains(HookLine.PrePush, result.Output, StringComparison.Ordinal);
+                }
+
+                if(reason != null)
+                {
+                    Assert.Contains(reason, result.Output, StringComparison.Ordinal);
+                    var git = new DoctorGitStub(root) { HooksFolder = configured };
+                    var machine = new DoctorMachineStub("commitfence");
+                    var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, machine, git);
+                    var check = new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context);
+
+                    Assert.Equal(DoctorOutcome.Fails, check.Outcome);
+                    Assert.Null(check.Fix?.Addition);
+                    Assert.Contains(reason, check.Fix.Text.ToString(), StringComparison.Ordinal);
+                }
+
+                return;
+            }
+
+            var second = Init(harness, service, "init");
+
+            Assert.Contains("already contains", second.Output, StringComparison.Ordinal);
+            Assert.Equal(expected, File.ReadAllText(target));
+
+            if(script == null && !OperatingSystem.IsWindows())
+                Assert.True(File.GetUnixFileMode(target).HasFlag(UnixFileMode.UserExecute));
         }
-
-        var second = Init(harness, service, "init");
-        Assert.Contains("already contains", second.Output, StringComparison.Ordinal);
-        Assert.Equal(expected, File.ReadAllText(target));
-
-        if(script == null && !OperatingSystem.IsWindows())
-            Assert.True(File.GetUnixFileMode(target).HasFlag(UnixFileMode.UserExecute));
     }
 
     [Fact]
@@ -136,89 +148,107 @@ public sealed class SetupTests
         if(OperatingSystem.IsWindows())
             return;
 
-        using var harness = new ReviewHarness();
-        var target = Path.Combine(harness.RepositoryFolder, ".git", "hooks", "pre-commit");
-        Directory.CreateDirectory(Path.GetDirectoryName(target));
-        File.WriteAllText(target, "#!/bin/sh\necho test\n");
-        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        File.SetUnixFileMode(target, mode);
-        var service = Service(harness, null);
+        using(var harness = new ReviewHarness())
+        {
+            var target = Path.Combine(harness.RepositoryFolder, ".git", "hooks", "pre-commit");
 
-        var edited = Init(harness, service, "init", "--hook", "pre-commit");
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            File.WriteAllText(target, "#!/bin/sh\necho test\n");
+            const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
-        Assert.Equal(ExitCode.Passed, edited.ExitCode);
-        Assert.Contains("Made", edited.Output, StringComparison.Ordinal);
-        Assert.Contains("executable", edited.Output, StringComparison.Ordinal);
-        Assert.Equal(mode | UnixFileMode.UserExecute, File.GetUnixFileMode(target));
-        var installed = File.ReadAllBytes(target);
-        File.SetUnixFileMode(target, mode);
+            File.SetUnixFileMode(target, mode);
+            var service = Service(harness, null);
 
-        var unchanged = Init(harness, service, "init", "--hook", "pre-commit");
+            var edited = Init(harness, service, "init", "--hook", "pre-commit");
 
-        Assert.Equal(ExitCode.Passed, unchanged.ExitCode);
-        Assert.Contains("inactive because it is not executable", unchanged.Output, StringComparison.Ordinal);
-        Assert.Equal(mode, File.GetUnixFileMode(target));
-        Assert.Equal(installed, File.ReadAllBytes(target));
+            Assert.Equal(ExitCode.Passed, edited.ExitCode);
+            Assert.Contains("Made", edited.Output, StringComparison.Ordinal);
+            Assert.Contains("executable", edited.Output, StringComparison.Ordinal);
+            Assert.Equal(mode | UnixFileMode.UserExecute, File.GetUnixFileMode(target));
+            var installed = File.ReadAllBytes(target);
+
+            File.SetUnixFileMode(target, mode);
+
+            var unchanged = Init(harness, service, "init", "--hook", "pre-commit");
+
+            Assert.Equal(ExitCode.Passed, unchanged.ExitCode);
+            Assert.Contains("inactive because it is not executable", unchanged.Output, StringComparison.Ordinal);
+            Assert.Equal(mode, File.GetUnixFileMode(target));
+            Assert.Equal(installed, File.ReadAllBytes(target));
+        }
     }
 
     [Fact]
     public void InitInsertsAnLfLineWithoutChangingTheBytesAroundIt()
     {
-        using var harness = new ReviewHarness();
-        var hooks = Path.Combine(harness.RepositoryFolder, ".husky");
-        Directory.CreateDirectory(hooks);
-        var target = Path.Combine(hooks, "pre-push");
-        const string before = "#!/bin/sh\n# café\r\n\n";
-        const string after = "printf '%s' 'café'\r\n# no final newline";
-        File.WriteAllBytes(target, [.. Encoding.UTF8.GetBytes(before), .. Encoding.UTF8.GetBytes(after)]);
+        using(var harness = new ReviewHarness())
+        {
+            var hooks = Path.Combine(harness.RepositoryFolder, ".husky");
 
-        var result = Init(harness, Service(harness, hooks), "init");
+            Directory.CreateDirectory(hooks);
+            var target = Path.Combine(hooks, "pre-push");
+            const string before = "#!/bin/sh\n# café\r\n\n";
+            const string after = "printf '%s' 'café'\r\n# no final newline";
 
-        Assert.Equal(ExitCode.Passed, result.ExitCode);
-        Assert.Equal(Encoding.UTF8.GetBytes(before + HookLine.PrePush + "\n" + after), File.ReadAllBytes(target));
+            File.WriteAllBytes(target, [.. Encoding.UTF8.GetBytes(before), .. Encoding.UTF8.GetBytes(after)]);
+
+            var result = Init(harness, Service(harness, hooks), "init");
+
+            Assert.Equal(ExitCode.Passed, result.ExitCode);
+            Assert.Equal(Encoding.UTF8.GetBytes(before + HookLine.PrePush + "\n" + after), File.ReadAllBytes(target));
+        }
     }
 
     [Fact]
     public void InitPrintsNativePathsForSettingsAndHooks()
     {
-        using var harness = new ReviewHarness();
-        var root = harness.RepositoryFolder;
-        var hooks = Path.Combine(root, ".git", "hooks");
-        Directory.CreateDirectory(hooks);
-        var hook = Path.Combine(hooks, "pre-push");
-        var settings = Path.Combine(root, "commitfence.json");
-        const string shell = "#!/bin/sh\necho test\n";
-        File.WriteAllText(hook, shell);
-        var service = Service(harness, hooks.Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        using(var harness = new ReviewHarness())
+        {
+            var root = harness.RepositoryFolder;
+            var hooks = Path.Combine(root, ".git", "hooks");
 
-        var preview = Init(harness, service, "init", "--print");
-        Assert.Equal(ExitCode.Passed, preview.ExitCode);
-        Assert.Contains($"Would write {settings},", preview.Output, StringComparison.Ordinal);
-        Assert.Contains($"Would add this line to {hook} at line 2:", preview.Output, StringComparison.Ordinal);
-        Assert.Equal(shell, File.ReadAllText(hook));
-        Assert.False(File.Exists(settings));
+            Directory.CreateDirectory(hooks);
+            var hook = Path.Combine(hooks, "pre-push");
+            var settings = Path.Combine(root, "commitfence.json");
+            const string shell = "#!/bin/sh\necho test\n";
 
-        var added = Init(harness, service, "init");
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Contains($"Added the CommitFence line to {hook} at line 2.", added.Output, StringComparison.Ordinal);
+            File.WriteAllText(hook, shell);
+            var service = Service(harness, hooks.Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
-        File.WriteAllText(hook, "#!/usr/bin/env node\nprocess.exit(0);\n");
-        var manual = Init(harness, service, "init");
-        Assert.Equal(ExitCode.Passed, manual.ExitCode);
-        Assert.Contains($"Add this line as the first command of {hook}:", manual.Output, StringComparison.Ordinal);
+            var preview = Init(harness, service, "init", "--print");
+
+            Assert.Equal(ExitCode.Passed, preview.ExitCode);
+            Assert.Contains($"Would write {settings},", preview.Output, StringComparison.Ordinal);
+            Assert.Contains($"Would add this line to {hook} at line 2:", preview.Output, StringComparison.Ordinal);
+            Assert.Equal(shell, File.ReadAllText(hook));
+            Assert.False(File.Exists(settings));
+
+            var added = Init(harness, service, "init");
+
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Contains($"Added the CommitFence line to {hook} at line 2.", added.Output, StringComparison.Ordinal);
+
+            File.WriteAllText(hook, "#!/usr/bin/env node\nprocess.exit(0);\n");
+            var manual = Init(harness, service, "init");
+
+            Assert.Equal(ExitCode.Passed, manual.ExitCode);
+            Assert.Contains($"Add this line as the first command of {hook}:", manual.Output, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
     public void PrintDescribesBothWritesWithoutCreatingFiles()
     {
-        using var harness = new ReviewHarness();
-        var result = Init(harness, Service(harness, null), "init", "--print");
+        using(var harness = new ReviewHarness())
+        {
+            var result = Init(harness, Service(harness, null), "init", "--print");
 
-        Assert.Equal(ExitCode.Passed, result.ExitCode);
-        Assert.Contains("Would write", result.Output, StringComparison.Ordinal);
-        Assert.Contains("Would create", result.Output, StringComparison.Ordinal);
-        Assert.Contains(HookLine.PrePush, result.Output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFileSystemEntries(harness.RepositoryFolder));
+            Assert.Equal(ExitCode.Passed, result.ExitCode);
+            Assert.Contains("Would write", result.Output, StringComparison.Ordinal);
+            Assert.Contains("Would create", result.Output, StringComparison.Ordinal);
+            Assert.Contains(HookLine.PrePush, result.Output, StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFileSystemEntries(harness.RepositoryFolder));
+        }
     }
 
     [Theory]
@@ -226,49 +256,58 @@ public sealed class SetupTests
     [InlineData(true, "a folder named commitfence.json already exists there", "Move or rename the commitfence.json folder, then try again.")]
     public void SettingsFailuresReportTheReasonAndHowToRecover(bool inRepository, string reason, string remedy)
     {
-        using var harness = new ReviewHarness();
-        var folder = inRepository ? harness.RepositoryFolder : harness.Scratch;
-        var settingsPath = Path.Combine(folder, "commitfence.json");
-        if(inRepository)
-            Directory.CreateDirectory(settingsPath);
+        using(var harness = new ReviewHarness())
+        {
+            var folder = inRepository ? harness.RepositoryFolder : harness.Scratch;
+            var settingsPath = Path.Combine(folder, "commitfence.json");
 
-        var result = Service(harness, null).StartSettings(folder);
+            if(inRepository)
+                Directory.CreateDirectory(settingsPath);
 
-        Assert.True(result.Failed);
-        Assert.Collection(result.Lines,
-            line => Assert.Equal($"Could not write commitfence.json: {reason}.", line),
-            line => Assert.Equal($"Nothing was written. {remedy}", line));
-        Assert.Equal(inRepository, Directory.Exists(settingsPath));
+            var result = Service(harness, null).StartSettings(folder);
+
+            Assert.True(result.Failed);
+            Assert.Collection(result.Lines,
+                line => Assert.Equal($"Could not write commitfence.json: {reason}.", line),
+                line => Assert.Equal($"Nothing was written. {remedy}", line));
+            Assert.Equal(inRepository, Directory.Exists(settingsPath));
+        }
     }
 
     [Fact]
     public void AReadOnlyHookKeepsItsContentsAndNamesThePreviewedLine()
     {
-        using var harness = new ReviewHarness();
-        var root = harness.RepositoryFolder;
-        var git = new DoctorGitStub(root);
-        var target = git.FindHook(git.Repository, "pre-push");
-        Directory.CreateDirectory(Path.GetDirectoryName(target));
-        const string original = "#!/bin/sh\n# Run a check\n\necho test\n";
-        File.WriteAllText(target, original);
-        var attributes = File.GetAttributes(target);
-        File.SetAttributes(target, attributes | FileAttributes.ReadOnly);
-        try
+        using(var harness = new ReviewHarness())
         {
-            var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, new DoctorMachineStub("commitfence"), git);
-            var addition = Assert.IsType<HookAddition>(new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context).Fix?.Addition);
-            var result = Service(harness, null).AddHookLine(root, addition);
+            var root = harness.RepositoryFolder;
+            var git = new DoctorGitStub(root);
+            var target = git.FindHook(git.Repository, "pre-push");
 
-            Assert.Equal(4, addition.After.Line);
-            Assert.True(result.Failed);
-            Assert.StartsWith("Could not write", result.Lines[0], StringComparison.Ordinal);
-            Assert.Contains("Nothing was changed.", result.Lines[1], StringComparison.Ordinal);
-            Assert.Contains("add it by hand as line 4", result.Lines[1], StringComparison.Ordinal);
-            Assert.Equal(original, File.ReadAllText(target));
-        }
-        finally
-        {
-            File.SetAttributes(target, attributes);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            const string original = "#!/bin/sh\n# Run a check\n\necho test\n";
+
+            File.WriteAllText(target, original);
+            var attributes = File.GetAttributes(target);
+
+            File.SetAttributes(target, attributes | FileAttributes.ReadOnly);
+            try
+            {
+                var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, new DoctorMachineStub("commitfence"), git);
+
+                var addition = Assert.IsType<HookAddition>(new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context).Fix?.Addition);
+                var result = Service(harness, null).AddHookLine(root, addition);
+
+                Assert.Equal(4, addition.After.Line);
+                Assert.True(result.Failed);
+                Assert.StartsWith("Could not write", result.Lines[0], StringComparison.Ordinal);
+                Assert.Contains("Nothing was changed.", result.Lines[1], StringComparison.Ordinal);
+                Assert.Contains("add it by hand as line 4", result.Lines[1], StringComparison.Ordinal);
+                Assert.Equal(original, File.ReadAllText(target));
+            }
+            finally
+            {
+                File.SetAttributes(target, attributes);
+            }
         }
     }
 
@@ -280,11 +319,16 @@ public sealed class SetupTests
 
     private static CommandOutcome Init(ReviewHarness harness, ISetupService service, params string[] args)
     {
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var environment = new CommandEnvironment(harness.RepositoryFolder, "/program", "/program/commitfence", TextReader.Null, output, error, false);
-        var code = new CommandRunner(null, null, null, service, null, environment).Run(args);
-        return new CommandOutcome(code, output.ToString(), error.ToString());
+        using(var output = new StringWriter())
+        {
+            using(var error = new StringWriter())
+            {
+                var environment = new CommandEnvironment(harness.RepositoryFolder, "/program", "/program/commitfence", TextReader.Null, output, error, false);
+                var code = new CommandRunner(null, null, null, service, null, environment).Run(args);
+
+                return new CommandOutcome(code, output.ToString(), error.ToString());
+            }
+        }
     }
 
     [Fact]
@@ -301,9 +345,11 @@ public sealed class SetupTests
             Assert.False(first.Failed);
             Assert.Contains(HookLine.PrePush, File.ReadAllText(Path.Combine(harness.RepositoryFolder, ".git", "hooks", "pre-push")), StringComparison.Ordinal);
             var starter = new SettingsFile(files, new SettingsReader(harness.Languages)).Read(rulesPath);
+
             Assert.Empty(starter.ActiveRules);
 
             var teamRules = ReviewSources.Settings(ReviewSources.Team010);
+
             File.WriteAllText(rulesPath, teamRules);
             var second = service.Init(harness.RepositoryFolder);
 

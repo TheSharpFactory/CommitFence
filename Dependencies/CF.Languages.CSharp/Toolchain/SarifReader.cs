@@ -26,6 +26,7 @@ internal sealed class SarifReader
         {
             var log = JsonSerializer.Deserialize(stream, SarifJsonContext.Default.SarifLogDto);
             var run = log?.Runs?.FirstOrDefault();
+
             if(run == null)
                 throw new JsonException("the log has no run");
 

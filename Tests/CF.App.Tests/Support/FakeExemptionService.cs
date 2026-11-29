@@ -83,6 +83,7 @@ internal static class ExemptionSamples
     public static ExemptionScan Many(int files, int perFile)
     {
         var entries = Enumerable.Range(0, files).SelectMany(file => Enumerable.Range(1, perFile).Select(at => Entry(($"src/Area{file / 10}/File{file:000}.cs", (at * 10) + 5, "TEAM001", $"Reason {at}"))));
+
         return ExemptionScan.Of("main", "4f2a91c".PadRight(40, '0'), entries.ToList());
     }
 
@@ -91,13 +92,14 @@ internal static class ExemptionSamples
     /// </summary>
     public static ExemptionScan None()
     {
-        return ExemptionScan.Of("main", "4f2a91c".PadRight(40, '0'), []);
+        return ExemptionScan.Of("main", "4f2a91c".PadRight(40, '0'), Array.Empty<ExemptionEntry>());
     }
 
     private static ExemptionEntry Entry((string File, int Line, string Rule, string Reason) line)
     {
         var form = line.Rule.StartsWith("TEAM", StringComparison.Ordinal) ? ExemptionForm.AllowComment : (line.Line % 2 == 0 ? ExemptionForm.Pragma : ExemptionForm.SuppressMessage);
         var finding = form == ExemptionForm.AllowComment && line.Reason == null;
+
         return new ExemptionEntry(line.File, line.Line, line.Rule, form, line.Reason, finding, LinesAround(line, form));
     }
 
@@ -111,6 +113,7 @@ internal static class ExemptionSamples
             _ => string.Empty
         };
         var code = new[] { "    {", "        var lockPath = Path.Combine(downloadFolder, \"update.lock\");", string.Empty, text, "        if(File.Exists(lockPath))", "        {", "            return UpdateResult.Busy;" };
+
         return code.Select((content, index) => new FileLine(line.Line - 3 + index, content)).ToList();
     }
 }

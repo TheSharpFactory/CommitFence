@@ -12,7 +12,7 @@ namespace CF.Tests.Meaning;
 public sealed class MeaningCoverageTests
 {
     private const string _file = "Examples.cs";
-    private const string _uses = """
+    private static string Uses { get; } = """
         using System;
         using System.Collections.Generic;
 
@@ -63,7 +63,7 @@ public sealed class MeaningCoverageTests
     [Fact]
     public void UsageNamesComeFromTheSource()
     {
-        var artifacts = Read(_uses);
+        var artifacts = Read(Uses);
 
         AssertUse(artifacts, "System.UInt32", string.Empty, 10);
         AssertUse(artifacts, "System.Int32", "var", 11);
@@ -93,6 +93,7 @@ public sealed class MeaningCoverageTests
         Assert.Equal(6, Switches(syntax).Count);
 
         var compiled = Switches(artifacts);
+
         Assert.Equal(5, compiled.Count);
         Assert.Equal(2, compiled[0].FindProperty("sections").Value.Number);
         Assert.Equal("string", Text(compiled[0], "governingKind"));
@@ -105,12 +106,13 @@ public sealed class MeaningCoverageTests
     private static IReadOnlyList<Artifact> Read(string source)
     {
         var file = new CodeFile(_file, "csharp", source);
+
         return Apply(file, new CSharpCodeReader().Read(file));
     }
 
     private static IReadOnlyList<Artifact> Apply(CodeFile file, IReadOnlyList<Artifact> syntax)
     {
-        var sources = new Dictionary<string, string> { [file.Path] = file.Content };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [file.Path] = file.Content };
         var analysis = MeaningCompiler.Analyze("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-coverage"), sources);
         var answers = MeaningCompiler.Answers(analysis);
 
@@ -131,6 +133,7 @@ public sealed class MeaningCoverageTests
     private static List<Artifact> Switches(IReadOnlyList<Artifact> artifacts)
     {
         var switches = new List<Artifact>();
+
         foreach(var artifact in artifacts)
         {
             if(artifact.Type == "switch-statement")

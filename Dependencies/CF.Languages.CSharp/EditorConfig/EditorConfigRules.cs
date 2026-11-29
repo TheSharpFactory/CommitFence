@@ -18,7 +18,7 @@ namespace CF.Languages.CSharp.EditorConfig;
 /// </remarks>
 internal sealed class EditorConfigRules : IRepositoryRules
 {
-    private const string _languageId = "csharp";
+    private static string LanguageId { get; } = "csharp";
     private const string _fileName = ".editorconfig";
 
     private static readonly IReadOnlyList<string> _skippedFolders = new List<string> { ".git", "bin", "obj", "node_modules" };
@@ -36,19 +36,22 @@ internal sealed class EditorConfigRules : IRepositoryRules
     {
         var notes = new List<string>();
         var text = ReadText(Path.Combine(repositoryFolder, _fileName));
+
         AddSubFolderNote(notes, repositoryFolder);
         if(text == null)
         {
             notes.Insert(0, $"There is no {_fileName} in this repository.");
-            return new FileRuleListing(_languageId, null, new List<FileRule>(), notes);
+            return new FileRuleListing(LanguageId, null, new List<FileRule>(), notes);
         }
 
         var files = new CSharpFileSet(_fileSystem, repositoryFolder);
         var patterns = new Dictionary<string, SectionPattern>(StringComparer.Ordinal);
         var settings = EditorConfigParser.Parse(text);
+
         foreach(var section in settings.Select(setting => setting.Section).Distinct(StringComparer.Ordinal))
         {
             var pattern = new SectionPattern(section);
+
             if(files.Matches(pattern))
                 patterns.Add(section, pattern);
         }
@@ -57,7 +60,8 @@ internal sealed class EditorConfigRules : IRepositoryRules
         var lines = FileLines(text);
         var rules = settings.Where(setting => patterns.ContainsKey(setting.Section)).GroupBy(setting => setting.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group => ToRule(group, patterns, files, titles, lines)).OrderBy(rule => rule.Id, StringComparer.Ordinal).ToList();
-        return new FileRuleListing(_languageId, _fileName, rules, notes);
+
+        return new FileRuleListing(LanguageId, _fileName, rules, notes);
     }
 
     private string ReadText(string path)
@@ -79,6 +83,7 @@ internal sealed class EditorConfigRules : IRepositoryRules
     private static List<string> FileLines(string text)
     {
         var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+
         if(lines.Count > 0 && lines[^1].Length == 0)
             lines.RemoveAt(lines.Count - 1);
 
@@ -90,15 +95,21 @@ internal sealed class EditorConfigRules : IRepositoryRules
         FileRulePlace main = null;
         var exceptions = new List<FileRulePlace>();
         var primary = settings.LastOrDefault(setting => CSharpFileSet.NamesAll(patterns[setting.Section]));
+
         foreach(var setting in settings.Where(setting => primary == null || setting.Line >= primary.Line))
         {
             var pattern = patterns[setting.Section];
             var place = new FileRulePlace(setting.Section, setting.Value, FileRulePlace.StateOf(setting.Value), null, setting.Line,
                 Excerpt(lines, setting.Header, setting.Line), pattern.Matches);
+
             if(setting == primary)
+            {
                 main = place;
+            }
             else if(main == null || IsDifferentSetting(main, place) || (exceptions.Count > 0 && files.Overlaps(pattern, exceptions)))
+            {
                 exceptions.Add(place);
+            }
         }
 
         var named = primary ?? settings.First();
@@ -108,6 +119,7 @@ internal sealed class EditorConfigRules : IRepositoryRules
         // A missing title is not evidence that nothing checks the ID: the compiler's own IDs are never titled, and an
         // analyzer package of the build may report others.
         var undescribed = analyzerTitle == null && !IsCompilerId(named.Id);
+
         return new FileRule(named.Id, title, _fileName, "C#", main, exceptions) { IsUndescribed = undescribed };
     }
 
@@ -126,7 +138,8 @@ internal sealed class EditorConfigRules : IRepositoryRules
 
     private static List<FileLine> Excerpt(IReadOnlyList<string> lines, int header, int setting)
     {
-        var numbers = setting - header > 3 ? [header, setting] : Enumerable.Range(header, setting - header + 1);
+        var numbers = setting - header > 3 ? new int[] { header, setting } : Enumerable.Range(header, setting - header + 1);
+
         return numbers.Select(number => new FileLine(number, lines[number - 1])).ToList();
     }
 
@@ -134,6 +147,7 @@ internal sealed class EditorConfigRules : IRepositoryRules
     {
         var topFile = Path.GetFullPath(Path.Combine(repositoryFolder, _fileName));
         var count = _fileSystem.FindFiles(repositoryFolder, _fileName, _skippedFolders).Count(path => Path.GetFileName(path) == _fileName && Path.GetFullPath(path) != topFile);
+
         if(count > 0)
             notes.Add($"{count} {_fileName} {(count == 1 ? "file" : "files")} in sub-folders {(count == 1 ? "is" : "are")} not read.");
     }

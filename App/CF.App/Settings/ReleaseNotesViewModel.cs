@@ -140,6 +140,7 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
     {
         var headings = new List<NoteHeadingViewModel>();
         var index = 0;
+
         while(index < lines.Count)
         {
             if(!lines[index].IsHeading)
@@ -151,6 +152,7 @@ internal sealed partial class ReleaseNotesViewModel : ObservableObject
             var name = lines[index].Text;
             var under = lines.Skip(index + 1).TakeWhile(line => !line.IsHeading).ToList();
             var notes = under.Any(line => line.IsListItem) ? under.Count(line => line.IsListItem) : under.Count(line => line.IsParagraph);
+
             headings.Add(new NoteHeadingViewModel(name, notes));
             index += under.Count + 1;
         }

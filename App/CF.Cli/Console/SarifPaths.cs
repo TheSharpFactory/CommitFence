@@ -16,10 +16,10 @@ namespace CF.Cli.Console;
 /// </summary>
 internal sealed partial class SarifPaths
 {
-    public const string OtherPlace = "<path>";
+    public static string OtherPlace { get; } = "<path>";
 
-    private const string _sourceRoot = "%SRCROOT%";
-    private const char _backslash = (char)92;
+    private static string SourceRoot { get; } = "%SRCROOT%";
+    private static char Backslash { get; } = (char)92;
 
     // case counts as it does on the system: only a path of this machine's own folders is compared here, never a file of the review
     private static readonly StringComparison _comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -38,6 +38,7 @@ internal sealed partial class SarifPaths
     {
         var root = result.Repository?.WorkFolder ?? fallbackRepositoryFolder;
         var others = new List<string> { environment.CurrentFolder, environment.ProgramFolder, Path.GetDirectoryName(environment.ProgramPath) ?? string.Empty, Path.GetTempPath() };
+
         if(result.Repository != null)
             others.Add(result.Repository.GitDirectory);
 
@@ -55,6 +56,7 @@ internal sealed partial class SarifPaths
             return null;
 
         var parts = file.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(part => part != ".").ToList();
+
         return parts.Count == 0 || parts.Contains("..") ? null : string.Join('/', parts.Select(Uri.EscapeDataString));
     }
 
@@ -65,6 +67,7 @@ internal sealed partial class SarifPaths
     public string Clean(string text)
     {
         var cleaned = CleanAuthored(text);
+
         cleaned = QuotedPath().Replace(cleaned, OtherPlace);
         cleaned = FileUri().Replace(cleaned, OtherPlace);
         cleaned = WindowsPath().Replace(cleaned, OtherPlace);
@@ -78,9 +81,12 @@ internal sealed partial class SarifPaths
     /// </summary>
     public string CleanAuthored(string text)
     {
-        var cleaned = Replace(text, _repositoryRoot, string.Empty, _sourceRoot);
+        var cleaned = Replace(text, _repositoryRoot, string.Empty, SourceRoot);
+
         foreach(var folder in _otherRoots)
+        {
             cleaned = Replace(cleaned, folder, OtherPlace + "/", OtherPlace);
+        }
 
         return cleaned;
     }
@@ -96,10 +102,11 @@ internal sealed partial class SarifPaths
     private static string Replace(string text, string folder, string whenFollowed, string whenAlone)
     {
         var result = text;
-        foreach(var form in new[] { folder, folder.Replace('/', _backslash) })
+
+        foreach(var form in new[] { folder, folder.Replace('/', Backslash) })
         {
             result = result.Replace(form + "/", whenFollowed, _comparison)
-                .Replace(form + _backslash, whenFollowed, _comparison)
+                .Replace(form + Backslash, whenFollowed, _comparison)
                 .Replace(form, whenAlone, _comparison);
         }
 
@@ -108,7 +115,8 @@ internal sealed partial class SarifPaths
 
     private static string Normalize(string folder)
     {
-        var builder = new StringBuilder(folder.Replace(_backslash, '/'));
+        var builder = new StringBuilder(folder.Replace(Backslash, '/'));
+
         while(builder.Length > 1 && builder[^1] == '/')
             builder.Length--;
 

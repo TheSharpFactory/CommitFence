@@ -27,10 +27,12 @@ internal sealed partial class DiagnosticTitles
     public static DiagnosticTitles Load(IFileSystem fileSystem, string sdkFolder)
     {
         var titles = new DiagnosticTitles();
+
         if(sdkFolder == null)
             return titles;
 
         var sdk = Path.Combine(sdkFolder, "Sdks", "Microsoft.NET.Sdk");
+
         titles.AddFrom(ReadText(fileSystem, NewestAnalysisLevelFile(fileSystem, Path.Combine(sdk, "analyzers", "build", "config"))));
         titles.AddFrom(ReadText(fileSystem, Path.Combine(sdk, "codestyle", "cs", "build", "config", "analysislevelstyle_all.globalconfig")));
 
@@ -86,6 +88,7 @@ internal sealed partial class DiagnosticTitles
         {
             var match = TitleComment().Match(line.Trim());
             var title = match.Success ? CommentTitle.From(match.Groups["title"].Value) : null;
+
             if(title != null)
                 _titles[match.Groups["id"].Value] = title;
         }

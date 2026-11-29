@@ -63,10 +63,12 @@ internal sealed class WholeFolderResolver
     {
         var folder = FolderOf(relative, tree);
         var paths = _git.ListFiles(_repository, tree, folder);
+
         if(folder.Length == 0 || paths.Count > 0)
             return new Target(folder, paths);
 
         var tracked = FolderOf(ChooseTrackedSpelling(relative, tree), tree);
+
         return new Target(tracked, _git.ListFiles(_repository, tree, tracked));
     }
 
@@ -89,6 +91,7 @@ internal sealed class WholeFolderResolver
             throw new ReviewTargetException($"'{relative}' is a file but not a project file; name a folder or a project file");
 
         var bar = relative.LastIndexOf('/');
+
         return bar < 0 ? string.Empty : relative.Substring(0, bar);
     }
 
@@ -99,8 +102,11 @@ internal sealed class WholeFolderResolver
     private string ChooseTrackedSpelling(string relative, string tree)
     {
         var spellings = new HashSet<string>(StringComparer.Ordinal);
+
         foreach(var path in _git.ListFiles(_repository, tree, string.Empty).Where(candidate => IsAtOrUnder(candidate, relative)))
+        {
             spellings.Add(path.Substring(0, relative.Length));
+        }
 
         if(spellings.Count == 0)
             throw new ReviewTargetException($"'{relative}' has no files in the last commit (no tracked folder has this name in another letter case either), so there is nothing to review there");
@@ -126,6 +132,7 @@ internal sealed class WholeFolderResolver
     {
         var relative = Path.GetRelativePath(Path.GetFullPath(_repository.WorkFolder), Path.GetFullPath(targetPath));
         var outside = relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative);
+
         if(outside)
             throw new ReviewTargetException($"'{targetPath}' is outside the repository at {_repository.WorkFolder}");
 

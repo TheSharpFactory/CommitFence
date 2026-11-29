@@ -16,7 +16,7 @@ public sealed class SetupService : ISetupService
 {
     private const string _settingsFile = "commitfence.json";
     /// <summary>The exact settings content written by setup.</summary>
-    public const string StarterSettings = /*lang=json,strict*/ "{\n    \"rules\": []\n}\n";
+    public static string StarterSettings { get; } = /*lang=json,strict*/ "{\n    \"rules\": []\n}\n";
 
     private readonly IUserGitSettings _gitSettings;
     private readonly IUserPath _userPath;
@@ -40,6 +40,7 @@ public sealed class SetupService : ISetupService
     public SetupReport Install(string programPath, InstallOptions options)
     {
         var lines = new List<string>();
+
         try
         {
             InstallGitSetting(programPath, options, lines);
@@ -58,13 +59,16 @@ public sealed class SetupService : ISetupService
     public SetupReport Init(string folder, HookKind hook = HookKind.PrePush, bool print = false)
     {
         var lines = new List<string>();
+
         try
         {
             var repository = _git.FindRepository(folder);
+
             if(repository == null)
-                return new SetupReport([$"init must be run inside a git repository: {folder} is not in one."], true);
+                return new SetupReport(new string[] { $"init must be run inside a git repository: {folder} is not in one." }, true);
 
             var edit = _hooks.Inspect(repository, hook);
+
             lines.Add(WriteStarterSettings(repository.WorkFolder, print).Message);
             DescribeHook(edit, print, lines);
             return new SetupReport(lines, false);
@@ -79,6 +83,7 @@ public sealed class SetupService : ISetupService
     private void DescribeHook(HookEdit edit, bool print, List<string> lines)
     {
         var path = DisplayPath(edit.Path);
+
         if(edit.HasReviewLine)
         {
             lines.Add($"{path} already contains the CommitFence line and was left as it is.");
@@ -99,9 +104,13 @@ public sealed class SetupService : ISetupService
         if(print)
         {
             if(edit.Original == null && !edit.IsHusky)
+            {
                 lines.Add($"Would create {path} with #!/bin/sh and add this line at line {edit.InsertionLine}:");
+            }
             else
+            {
                 lines.Add($"Would add this line to {path} at line {edit.InsertionLine}:");
+            }
 
             lines.Add(HookLine.For(edit.Kind));
             return;
@@ -133,9 +142,11 @@ public sealed class SetupService : ISetupService
     private static List<string> ManualHookInstructions(HookEdit edit)
     {
         var path = DisplayPath(edit.Path);
+
         if(edit.ManualReason == null && edit.Manager == "lefthook")
         {
             var advice = new List<string> { $"lefthook generated {path}.", LefthookAdvice.For(edit.ShownPath).ToString(), LefthookAdvice.Entry(edit.Kind) };
+
             if(edit.Kind == HookKind.PrePush)
                 advice.Add(LefthookAdvice.MergeHint.ToString());
 
@@ -143,6 +154,7 @@ public sealed class SetupService : ISetupService
         }
 
         var lines = new List<string>();
+
         if(edit.ManualReason != null)
             lines.Add(edit.ManualReason);
 
@@ -163,15 +175,17 @@ public sealed class SetupService : ISetupService
     public SetupReport StartSettings(string folder)
     {
         string repositoryFolder = null;
+
         try
         {
             var repository = _git.FindRepository(folder);
+
             if(repository == null)
                 return SettingsWriteFailure("the folder is not in a Git repository", "Open a Git repository, then try again.");
 
             repositoryFolder = repository.WorkFolder;
             var (message, created) = WriteStarterSettings(repositoryFolder);
-            return new SetupReport([message], false) { SettingsCreated = created, WorktreeRoot = created ? repository.WorkFolder : null };
+            return new SetupReport(new string[] { message }, false) { SettingsCreated = created, WorktreeRoot = created ? repository.WorkFolder : null };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
@@ -180,6 +194,7 @@ public sealed class SetupService : ISetupService
 
             var reason = DoctorCheck.Message(exception).TrimEnd('.');
             var remedy = repositoryFolder != null && IsFolderAccessFailure(exception) ? "Make the folder writable and try again" : "Try again";
+
             return SettingsWriteFailure(reason, $"{remedy}, or copy the three lines and create the file yourself.");
         }
     }
@@ -195,31 +210,35 @@ public sealed class SetupService : ISetupService
 
     private static SetupReport SettingsWriteFailure(string reason, string remedy)
     {
-        return new SetupReport([$"Could not write {_settingsFile}: {reason}.", $"Nothing was written. {remedy}"], true);
+        return new SetupReport(new string[] { $"Could not write {_settingsFile}: {reason}.", $"Nothing was written. {remedy}" }, true);
     }
 
     /// <inheritdoc />
     public SetupReport AddHookLine(string folder, HookAddition addition)
     {
         var shown = DisplayPath(addition.Before.Path);
+
         try
         {
             var repository = _git.FindRepository(folder);
+
             if(repository == null)
-                return new SetupReport([$"Could not write {shown}: the folder is not in a Git repository.", "Nothing was changed. Open a Git repository, then check again."], true);
+                return new SetupReport(new string[] { $"Could not write {shown}: the folder is not in a Git repository.", "Nothing was changed. Open a Git repository, then check again." }, true);
 
             shown = Path.GetRelativePath(repository.WorkFolder, addition.Before.Path).Replace('\\', '/');
             var edit = _hooks.Inspect(repository, addition.Kind);
+
             if(edit.ManualReason != null)
-                return new SetupReport([$"Could not write {shown}: the hook can no longer be edited here.", $"Nothing was changed. {edit.ManualReason} Check again."], true);
+                return new SetupReport(new string[] { $"Could not write {shown}: the hook can no longer be edited here.", $"Nothing was changed. {edit.ManualReason} Check again." }, true);
 
             var matches = edit.Path == addition.Before.Path && edit.Updated != null && edit.Original != null
                 && edit.InsertionLine == addition.After.Line && DoctorExcerpt.ReadLines(edit.Updated).SequenceEqual(addition.After.Lines.Select(line => line.Text));
+
             if(!matches)
-                return new SetupReport([$"Could not write {shown}: the hook changed since it was checked.", "Nothing was changed. Check again for the current script."], true);
+                return new SetupReport(new string[] { $"Could not write {shown}: the hook changed since it was checked.", "Nothing was changed. Check again for the current script." }, true);
 
             _hooks.Write(edit);
-            return new SetupReport([$"Added the CommitFence line to {shown} at line {edit.InsertionLine}."], false) { WorktreeRoot = repository.WorkFolder };
+            return new SetupReport(new string[] { $"Added the CommitFence line to {shown} at line {edit.InsertionLine}." }, false) { WorktreeRoot = repository.WorkFolder };
         }
         catch(Exception exception) when(IsSetupFailure(exception))
         {
@@ -227,7 +246,8 @@ public sealed class SetupService : ISetupService
             var next = exception is UnauthorizedAccessException
                 ? $"Make it writable and try again, or copy the line and add it by hand as line {addition.After.Line}."
                 : $"Check again to confirm the insertion point, then retry or copy the line and add it by hand as line {addition.After.Line}.";
-            return new SetupReport([$"Could not write {shown}: {reason}.", $"Nothing was changed. {next}"], true);
+
+            return new SetupReport(new string[] { $"Could not write {shown}: {reason}.", $"Nothing was changed. {next}" }, true);
         }
     }
 
@@ -244,6 +264,7 @@ public sealed class SetupService : ISetupService
     private (string Message, bool Created) WriteStarterSettings(string repositoryFolder, bool print = false)
     {
         var settingsPath = Path.GetFullPath(Path.Combine(repositoryFolder, _settingsFile));
+
         if(_fileSystem.FileExists(settingsPath))
             return ($"{settingsPath} already exists and was left as it is.", false);
 

@@ -9,12 +9,13 @@ namespace CF.Core.Fixes;
 internal sealed record FixSource(string Text, int CodePage, bool HasMark, string Endings, string EndingsInOrder)
 {
     private static readonly Encoding[] _markedEncodings =
-        [Encoding.UTF32, new UTF32Encoding(true, true), Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode];
+        new Encoding[] { Encoding.UTF32, new UTF32Encoding(true, true), Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode };
 
     public static FixSource Read(ReadOnlySpan<byte> bytes)
     {
         var encoding = Encoding.UTF8;
         var markLength = 0;
+
         foreach(var candidate in _markedEncodings)
         {
             if(!bytes.StartsWith(candidate.Preamble))
@@ -28,23 +29,29 @@ internal sealed record FixSource(string Text, int CodePage, bool HasMark, string
         var strict = Encoding.GetEncoding(encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
         var text = strict.GetString(bytes[markLength..]);
         var endings = new StringBuilder();
-        for(var index = 0; index < text.Length; index++)
+
+        for(var i = 0; i < text.Length; i++)
         {
-            if(text[index] == '\r' && index + 1 < text.Length && text[index + 1] == '\n')
+            if(text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
             {
                 endings.Append('W');
-                index++;
+                i++;
                 continue;
             }
 
-            if(text[index] == '\r')
+            if(text[i] == '\r')
+            {
                 endings.Append('R');
-            else if(text[index] == '\n')
+            }
+            else if(text[i] == '\n')
+            {
                 endings.Append('L');
+            }
         }
 
         var order = endings.ToString();
         var style = DescribeEndings(order);
+
         return new FixSource(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'),
             encoding.CodePage, markLength != 0, style, order);
     }
@@ -60,12 +67,14 @@ internal sealed record FixSource(string Text, int CodePage, bool HasMark, string
         var formatted = Read(after);
         var mixedByTheFormatter = original.Endings is "LF" or "CRLF" && formatted.Endings == "mixed"
             && formatted.CodePage == original.CodePage && formatted.HasMark == original.HasMark;
+
         if(!mixedByTheFormatter)
             return after;
 
         var encoding = Encoding.GetEncoding(formatted.CodePage);
         var newline = original.Endings == "LF" ? "\n" : "\r\n";
         var body = encoding.GetBytes(formatted.Text.Replace("\n", newline, StringComparison.Ordinal));
+
         return formatted.HasMark ? [.. encoding.GetPreamble(), .. body] : body;
     }
 
@@ -77,12 +86,19 @@ internal sealed record FixSource(string Text, int CodePage, bool HasMark, string
     public static string DescribeChanges(FixSource before, FixSource after, bool only)
     {
         var details = new List<string>();
+
         if(before.Endings != after.Endings)
+        {
             details.Add($"the line endings of this file ({before.Endings} to {after.Endings})");
+        }
         else if(before.Endings == "mixed" && before.EndingsInOrder != after.EndingsInOrder)
+        {
             details.Add("the mixed line endings of this file");
+        }
         else if(before.Text.EndsWith('\n') != after.Text.EndsWith('\n'))
+        {
             details.Add("the final line ending of this file");
+        }
 
         if(before.HasMark != after.HasMark || (before.HasMark && before.CodePage != after.CodePage))
             details.Add("its byte order mark");

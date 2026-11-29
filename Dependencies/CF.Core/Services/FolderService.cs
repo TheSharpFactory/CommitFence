@@ -28,6 +28,7 @@ public sealed class FolderService : IFolderService
         var repository = FindRepository(folderPath);
         var settingsPath = SettingsFileName.PathIn(repository?.WorkFolder ?? folderPath);
         var settingsExist = _fileSystem.FileExists(settingsPath);
+
         if(repository == null)
             return new OpenedFolder(folderPath, settingsPath, settingsExist, NameOf(folderPath), null, false);
 

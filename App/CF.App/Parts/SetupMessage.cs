@@ -10,9 +10,10 @@ internal static class SetupMessage
     public static IReadOnlyList<DoctorTextPart> WithFileName(string message, string name)
     {
         var start = message.IndexOf(name, StringComparison.Ordinal);
-        if(start < 0)
-            return [message];
 
-        return [message[..start], DoctorTextPart.CodeText(name), message[(start + name.Length)..]];
+        if(start < 0)
+            return new DoctorTextPart[] { message };
+
+        return new DoctorTextPart[] { message[..start], DoctorTextPart.CodeText(name), message[(start + name.Length)..] };
     }
 }

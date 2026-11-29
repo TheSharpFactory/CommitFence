@@ -13,9 +13,9 @@ namespace CF.Adapters.Updates;
 /// </summary>
 internal static class UpdateSignature
 {
-    public const string SignatureFileName = UpdateChecker.ChecksumsFileName + ".sig";
+    public static string SignatureFileName { get; } = UpdateChecker.ChecksumsFileName + ".sig";
 
-    private const string _keyResourceName = "update-signing-key.pem";
+    private static string KeyResourceName { get; } = "update-signing-key.pem";
 
     /// <summary>
     /// The public key (PEM) that release downloads are signed for: Updates/update-signing-key.pem.
@@ -24,7 +24,7 @@ internal static class UpdateSignature
     {
         get
         {
-            using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(_keyResourceName))
+            using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(KeyResourceName))
             {
                 if(stream == null)
                     throw new InvalidOperationException("The release key is not built into the program.");

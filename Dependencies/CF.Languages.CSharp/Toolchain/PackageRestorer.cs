@@ -42,8 +42,11 @@ internal sealed class PackageRestorer
         var restored = new HashSet<string>(ToolchainPaths.Comparer);
         var projects = plan.Order.Select(unit => unit.Project.Path).Distinct(ToolchainPaths.Comparer).ToList();
         var referenced = projects.SelectMany(graph.ReferencedProjectsOf).ToHashSet(ToolchainPaths.Comparer);
+
         foreach(var root in projects.Where(project => !referenced.Contains(project)))
+        {
             RestoreRoot(root, projects, graph, treeFolder, restored, failures);
+        }
 
         return failures;
     }
@@ -52,6 +55,7 @@ internal sealed class PackageRestorer
     {
         var members = ClosureOf(root, graph).Where(path => projects.Contains(path, ToolchainPaths.Comparer)).ToList();
         var rootResult = Run(root, false, treeFolder);
+
         if(rootResult.ExitCode == 0)
         {
             restored.UnionWith(members);
@@ -67,22 +71,30 @@ internal sealed class PackageRestorer
         foreach(var project in members.Where(path => !restored.Contains(path) && !failures.ContainsKey(path)))
         {
             var result = Run(project, true, treeFolder);
+
             if(result.ExitCode == 0)
+            {
                 restored.Add(project);
+            }
             else
+            {
                 failures[project] = DescribeFailure(result);
+            }
         }
     }
 
     private static void FailAll(List<string> members, ProcessResult timedOut, HashSet<string> restored, Dictionary<string, string> failures)
     {
         foreach(var project in members.Where(path => !restored.Contains(path) && !failures.ContainsKey(path)))
+        {
             failures[project] = DescribeFailure(timedOut);
+        }
     }
 
     private ProcessResult Run(string project, bool alone, string treeFolder)
     {
         var arguments = new List<string> { "restore", project, "-nologo", "-v:q", "-p:RestoreSources=" + _emptyPackageSource, "-p:RestoreAdditionalProjectSources=", "-p:NuGetAudit=false" };
+
         if(alone)
             arguments.Add("--no-dependencies");
 
@@ -95,6 +107,7 @@ internal sealed class PackageRestorer
             return "restoring its packages did not finish (" + DotnetTool.SummarizeErrors(result) + "), so it was not built. Run dotnet restore on the solution, then try again.";
 
         var problems = ListPackageProblems(result);
+
         if(problems.Count > 0)
             return "packages it needs are not on this machine, and a review never uses the network (" + string.Join("; ", problems) + "). Run dotnet restore on the solution while online, then try again.";
 
@@ -105,14 +118,17 @@ internal sealed class PackageRestorer
     {
         var lines = (result.Output + "\n" + result.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var problems = new List<string>();
+
         foreach(var line in lines)
         {
             var start = line.IndexOf("error NU", StringComparison.Ordinal);
+
             if(start < 0)
                 continue;
 
             var text = line.Substring(start + "error ".Length);
             var tail = text.IndexOf(" No packages exist", StringComparison.Ordinal);
+
             problems.Add(tail > 0 ? text.Substring(0, tail) : text);
         }
 
@@ -123,6 +139,7 @@ internal sealed class PackageRestorer
     {
         var found = new HashSet<string>(ToolchainPaths.Comparer) { root };
         var pending = new Stack<string>();
+
         pending.Push(root);
         while(pending.Count > 0)
         {

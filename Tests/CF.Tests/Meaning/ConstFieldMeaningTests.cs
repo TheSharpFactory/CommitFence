@@ -13,9 +13,9 @@ public sealed class ConstFieldMeaningTests
 {
     private static readonly string[] _extraSymbols = { "EXTRA" };
 
-    private const string _constants = "Constants.cs";
-    private const string _users = "Users.cs";
-    private const string _constantsSource = """
+    private static string Constants { get; } = "Constants.cs";
+    private static string Users { get; } = "Users.cs";
+    private static string ConstantsSource { get; } = """
         namespace Examples;
 
         internal sealed class MarkerAttribute : System.Attribute
@@ -44,7 +44,7 @@ public sealed class ConstFieldMeaningTests
             public static readonly int Writable = 15;
         }
         """;
-    private const string _usersSource = """
+    private static string UsersSource { get; } = """
         namespace Examples;
 
         [Marker(Constants.AttributeName)]
@@ -76,7 +76,7 @@ public sealed class ConstFieldMeaningTests
             }
         }
         """;
-    private const string _fixed = """
+    private static string Fixed { get; } = """
         namespace Examples;
 
         internal unsafe struct Buffer
@@ -86,7 +86,7 @@ public sealed class ConstFieldMeaningTests
             public fixed byte Data[Size];
         }
         """;
-    private const string _localConst = """
+    private static string LocalConst { get; } = """
         namespace Examples;
 
         internal sealed class Example
@@ -100,7 +100,7 @@ public sealed class ConstFieldMeaningTests
             }
         }
         """;
-    private const string _switchedOff = """
+    private static string SwitchedOff { get; } = """
         namespace Examples;
 
         internal sealed class Example
@@ -113,7 +113,7 @@ public sealed class ConstFieldMeaningTests
         }
         """;
 
-    private static readonly Dictionary<string, bool> _expected = new Dictionary<string, bool>
+    private static readonly Dictionary<string, bool> _expected = new Dictionary<string, bool>(System.StringComparer.Ordinal)
     {
         ["AttributeName"] = true,
         ["CaseLabel"] = true,
@@ -135,36 +135,41 @@ public sealed class ConstFieldMeaningTests
     [Fact]
     public void AConstIsNeededWhereTheLanguageAsksForAConstantEvenFromAnotherFile()
     {
-        var sources = new Dictionary<string, string> { [_constants] = _constantsSource, [_users] = _usersSource };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [Constants] = ConstantsSource, [Users] = UsersSource };
 
-        var artifacts = BuildChecksFixture.Read(sources, _constants, new CompileSettings());
+        var artifacts = BuildChecksFixture.Read(sources, Constants, new CompileSettings());
 
         var fields = BuildChecksFixture.OfType(artifacts, "field");
+
         Assert.Equal(_expected.Count, fields.Count);
         foreach(var field in fields)
+        {
             Assert.Equal(_expected[BuildChecksFixture.Text(field, "name")], BuildChecksFixture.Flag(field, "neededAsConstant"));
+        }
     }
 
     [Fact]
     public void ANameInsideNameofIsNotAUse()
     {
-        var sources = new Dictionary<string, string> { [_constants] = _constantsSource, [_users] = _usersSource };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [Constants] = ConstantsSource, [Users] = UsersSource };
 
-        var artifacts = BuildChecksFixture.Read(sources, _constants, new CompileSettings());
+        var artifacts = BuildChecksFixture.Read(sources, Constants, new CompileSettings());
 
         var named = BuildChecksFixture.OfType(artifacts, "field").Single(candidate => BuildChecksFixture.Text(candidate, "name") == "Named");
+
         Assert.False(BuildChecksFixture.Flag(named, "neededAsConstant"));
     }
 
     [Fact]
     public void AChainOfConstsIsNeededOnlyWhenItsLastLinkIs()
     {
-        var sources = new Dictionary<string, string> { [_constants] = _constantsSource, [_users] = _usersSource };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [Constants] = ConstantsSource, [Users] = UsersSource };
 
-        var artifacts = BuildChecksFixture.Read(sources, _constants, new CompileSettings());
+        var artifacts = BuildChecksFixture.Read(sources, Constants, new CompileSettings());
 
         // First and Second: nothing uses Second; Third and Fourth: Fourth is a case label, and its initializer needs Third
         var fields = BuildChecksFixture.OfType(artifacts, "field");
+
         Assert.False(BuildChecksFixture.Flag(fields.Single(field => BuildChecksFixture.Text(field, "name") == "First"), "neededAsConstant"));
         Assert.False(BuildChecksFixture.Flag(fields.Single(field => BuildChecksFixture.Text(field, "name") == "Second"), "neededAsConstant"));
         Assert.True(BuildChecksFixture.Flag(fields.Single(field => BuildChecksFixture.Text(field, "name") == "Third"), "neededAsConstant"));
@@ -174,12 +179,13 @@ public sealed class ConstFieldMeaningTests
     [Fact]
     public void ADeclarationOfSeveralConstsIsNeededWhenAnyOfThemIs()
     {
-        var sources = new Dictionary<string, string> { [_constants] = _constantsSource, [_users] = _usersSource };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [Constants] = ConstantsSource, [Users] = UsersSource };
 
-        var artifacts = BuildChecksFixture.Read(sources, _constants, new CompileSettings());
+        var artifacts = BuildChecksFixture.Read(sources, Constants, new CompileSettings());
 
         // Mate is a case label; Pair is declared with it
         var pair = BuildChecksFixture.OfType(artifacts, "field").Single(field => BuildChecksFixture.Text(field, "name") == "Pair");
+
         Assert.Equal(2, pair.FindProperty("variables").Value.Number);
         Assert.True(BuildChecksFixture.Flag(pair, "neededAsConstant"));
     }
@@ -187,11 +193,12 @@ public sealed class ConstFieldMeaningTests
     [Fact]
     public void AFixedSizeBufferNeedsItsSizeAsAConstant()
     {
-        var sources = new Dictionary<string, string> { ["Buffer.cs"] = _fixed };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { ["Buffer.cs"] = Fixed };
 
         var artifacts = BuildChecksFixture.Read(sources, "Buffer.cs", new CompileSettings { AllowUnsafe = true });
 
         var fields = BuildChecksFixture.OfType(artifacts, "field");
+
         Assert.True(BuildChecksFixture.Flag(fields.Single(field => BuildChecksFixture.Text(field, "name") == "Size"), "neededAsConstant"));
         Assert.False(BuildChecksFixture.Flag(fields.Single(field => BuildChecksFixture.Text(field, "name") == "Unused"), "neededAsConstant"));
         Assert.False(BuildChecksFixture.Flag(fields.Single(field => BuildChecksFixture.Text(field, "name") == "Data"), "neededAsConstant"));
@@ -200,31 +207,34 @@ public sealed class ConstFieldMeaningTests
     [Fact]
     public void ALocalConstCannotBeWrittenWithoutAConstant()
     {
-        var artifacts = BuildChecksFixture.Read("Example.cs", _localConst);
+        var artifacts = BuildChecksFixture.Read("Example.cs", LocalConst);
 
         var limit = Assert.Single(BuildChecksFixture.OfType(artifacts, "field"));
+
         Assert.True(BuildChecksFixture.Flag(limit, "neededAsConstant"));
     }
 
     [Fact]
     public void AConstThatNoBuildCompiledIsLeftOutAndAFieldThatIsNotConstIsKept()
     {
-        var sources = new Dictionary<string, string> { ["Example.cs"] = _switchedOff };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { ["Example.cs"] = SwitchedOff };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-const-off"), sources, new CompileSettings());
 
         var artifacts = BuildChecksFixture.Read(sources, "Example.cs", new[] { analysis }, _extraSymbols);
 
         var names = BuildChecksFixture.OfType(artifacts, "field").Select(field => BuildChecksFixture.Text(field, "name")).ToArray();
         var expectedNames = new[] { "Always", "Value" };
+
         Assert.Equal(expectedNames, names);
         var value = BuildChecksFixture.OfType(artifacts, "field").Single(field => BuildChecksFixture.Text(field, "name") == "Value");
+
         Assert.False(BuildChecksFixture.Flag(value, "neededAsConstant"));
     }
 
     [Fact]
     public void ARuleOnNeededAsConstantBlocksOnlyTheConstsNothingNeeds()
     {
-        var sources = new Dictionary<string, string> { [_constants] = _constantsSource, [_users] = _usersSource };
+        var sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [Constants] = ConstantsSource, [Users] = UsersSource };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-const-rule"), sources, new CompileSettings());
         const string rule = /*lang=json,strict*/ """
             {
@@ -248,11 +258,13 @@ public sealed class ConstFieldMeaningTests
     [Fact]
     public void AddingARuleOnNeededAsConstantRequiresTheCoverageVersion()
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
 
-        var added = fixture.Commands.Run("rules", "add", "R", "--for", "field", "--title", "Rule", "--require", "neededAsConstant=true");
+            var added = fixture.Commands.Run("rules", "add", "R", "--for", "field", "--title", "Rule", "--require", "neededAsConstant=true");
 
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+        }
     }
 }

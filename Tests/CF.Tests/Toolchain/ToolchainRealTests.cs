@@ -17,7 +17,7 @@ namespace CF.Tests.Toolchain;
 /// </summary>
 public sealed class ToolchainRealTests
 {
-    private const string _oldBreach = """
+    private static string OldBreach { get; } = """
         namespace Consumer;
 
         public class Old
@@ -32,7 +32,7 @@ public sealed class ToolchainRealTests
 
         """;
 
-    private const string _gate = """
+    private static string Gate { get; } = """
         namespace Consumer;
 
         public class Gate
@@ -49,7 +49,7 @@ public sealed class ToolchainRealTests
 
         """;
 
-    private const string _clockRule = /*lang=json,strict*/ """
+    private static string ClockRule { get; } = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -72,16 +72,17 @@ public sealed class ToolchainRealTests
         using(var folder = new LinkedFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, ".editorconfig", "root = true\n\n[*.cs]\ndotnet_diagnostic.IDE0044.severity = error\ndotnet_diagnostic.CA1050.severity = suggestion\n");
             TreeFiles.Write(tree, "Directory.Build.props", "<Project>\n  <PropertyGroup>\n    <CustomAfterDirectoryBuildTargets>$(MSBuildThisFileDirectory)repository.targets</CustomAfterDirectoryBuildTargets>\n  </PropertyGroup>\n</Project>\n");
             TreeFiles.Write(tree, "repository.targets", "<Project>\n  <PropertyGroup>\n    <DefineConstants>$(DefineConstants);REQUIRED_SYMBOL</DefineConstants>\n  </PropertyGroup>\n</Project>\n");
             TreeFiles.Write(tree, "Library/Library.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
             TreeFiles.Write(tree, "Library/Greeter.cs", "namespace Library;\n\npublic static class Greeter\n{\n    private static int _calls = 1;\n\n    public static int One()\n    {\n        return _calls;\n    }\n}\n");
             TreeFiles.Write(tree, "Consumer/Consumer.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <GenerateDocumentationFile>true</GenerateDocumentationFile>\n    <NoWarn>$(NoWarn);CS1591</NoWarn>\n    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Library\\Library.csproj\" />\n  </ItemGroup>\n</Project>\n");
-            TreeFiles.Write(tree, "Consumer/Old.cs", _oldBreach);
-            TreeFiles.Write(tree, "Consumer/Gate.cs", _gate);
+            TreeFiles.Write(tree, "Consumer/Old.cs", OldBreach);
+            TreeFiles.Write(tree, "Consumer/Gate.cs", Gate);
             TreeFiles.Write(tree, "Consumer/Bad.cs", "public class Bad\n{\n}\n");
-            TreeFiles.Write(tree, "commitfence.json", _clockRule);
+            TreeFiles.Write(tree, "commitfence.json", ClockRule);
             var before = TreeContents.OutsideBuildOutputs(tree);
             var data = Path.Combine(folder.Path, "data");
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
@@ -96,13 +97,15 @@ public sealed class ToolchainRealTests
 
             // the symbol comes from the repository's own targets, the analyzer from CommitFence: together they make the breach visible
             var clock = Assert.Single(review.Findings, finding => finding.RuleId == "TEAM012");
+
             Assert.Equal("Consumer/Gate.cs", clock.File);
-            Assert.Equal(Array.IndexOf(_gate.Split('\n'), "        return System.DateTime.Now;") + 1, clock.Line);
+            Assert.Equal(Array.IndexOf(Gate.Split('\n'), "        return System.DateTime.Now;") + 1, clock.Line);
             Assert.Equal(Severity.Block, clock.Severity);
 
             // the old breaches and the suppressed warning stay out, a suggestion of the compiler arrives as a warning
             Assert.DoesNotContain(review.Findings, finding => finding.RuleId == "IDE0044" || finding.RuleId == "CS1591");
             var suggestion = Assert.Single(review.Findings, finding => finding.RuleId == "CA1050");
+
             Assert.Equal(Severity.Warn, suggestion.Severity);
             Assert.Equal("Consumer/Bad.cs", suggestion.File);
 
@@ -122,6 +125,7 @@ public sealed class ToolchainRealTests
         using(var folder = new LinkedFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, "Library/Library.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
             TreeFiles.Write(tree, "Library/Greeter.cs", "namespace Library;\n\npublic static class Greeter\n{\n    public static int One()\n    {\n        return 1;\n    }\n}\n");
             TreeFiles.Write(tree, "Consumer/Consumer.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Library\\Library.csproj\" />\n  </ItemGroup>\n</Project>\n");
@@ -134,6 +138,7 @@ public sealed class ToolchainRealTests
 
             var first = WholeReview(harness, files);
             var second = WholeReview(harness, files);
+
             TreeFiles.Write(tree, "Consumer/Sub/.editorconfig", "[*.cs]\ndotnet_diagnostic.IDE0040.severity = warning\n");
             var third = WholeReview(harness, files);
 
@@ -146,6 +151,7 @@ public sealed class ToolchainRealTests
             // the file the compiler was given changed, so the project was compiled again and the new warning is there
             Assert.Equal(string.Empty, Assert.Single(third.Coverage, entry => entry.What == "Consumer (net11.0)").Reason);
             var warning = Assert.Single(third.Findings, finding => finding.RuleId == "IDE0040");
+
             Assert.Equal("Consumer/Sub/Hidden.cs", warning.File);
         }
     }
@@ -158,6 +164,7 @@ public sealed class ToolchainRealTests
         using(var additional = new LoopbackFeed())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, "NuGet.config", $"<configuration>\n  <packageSources>\n    <clear />\n    <add key=\"configured\" value=\"{configured.Address}\" />\n  </packageSources>\n</configuration>\n");
             TreeFiles.Write(tree, "Library/Library.csproj", $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <RestoreAdditionalProjectSources>{additional.Address}</RestoreAdditionalProjectSources>\n    <NuGetAudit>false</NuGetAudit>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Missing.Package\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n");
             TreeFiles.Write(tree, "Library/Greeter.cs", TreeFiles.SourceText);
@@ -165,7 +172,7 @@ public sealed class ToolchainRealTests
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
 
             // the control: an ordinary restore of this fixture does reach both feeds, so that no connection below means something
-            var ordinary = runner.Run(new ProcessRequest("dotnet", new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" }, tree, new Dictionary<string, string>(), null, TimeSpan.FromMinutes(5)));
+            var ordinary = runner.Run(new ProcessRequest("dotnet", new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" }, tree, new Dictionary<string, string>(StringComparer.Ordinal), null, TimeSpan.FromMinutes(5)));
 
             Assert.NotEqual(0, ordinary.ExitCode);
             Assert.True(configured.Connections > 0, "the configured feed was never asked: " + ordinary.Output);
@@ -180,6 +187,7 @@ public sealed class ToolchainRealTests
             Assert.Equal(0, additional.Connections);
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             var entry = Assert.Single(review.Coverage, candidate => candidate.Status == CoverageStatus.Failed);
+
             Assert.Equal("Library (net11.0)", entry.What);
             Assert.Contains("Missing.Package", entry.Reason, StringComparison.Ordinal);
             Assert.Contains("while online", entry.Reason, StringComparison.Ordinal);

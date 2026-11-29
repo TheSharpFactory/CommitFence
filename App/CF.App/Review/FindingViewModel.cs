@@ -41,7 +41,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDiff))]
-    public partial IReadOnlyList<FixDiffLine> Difference { get; private set; } = [];
+    public partial IReadOnlyList<FixDiffLine> Difference { get; private set; } = Array.Empty<FixDiffLine>();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPreparationProblem), nameof(ShowsNoFix))]
@@ -123,6 +123,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
                 return "Nothing was written to your file: it changed after the review.";
 
             var reason = ApplyFailure?.Reason?.Trim().TrimEnd('.');
+
             return reason == null ? string.Empty : $"Nothing was written to your file: {reason}.";
         }
     }
@@ -279,7 +280,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return _finding.Line == null ? string.Empty : "line " + _finding.Line.Value;
+            return !_finding.Line.HasValue ? string.Empty : "line " + _finding.Line.Value;
         }
     }
 
@@ -287,7 +288,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return _finding.Line != null;
+            return _finding.Line.HasValue;
         }
     }
 
@@ -322,6 +323,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get
         {
             var line = _place == null ? string.Empty : $" on line {_place.Line}";
+
             if(IsStagedReview)
                 return line + (IsBlock ? ", where it blocks a push. Once committed, it would stop the push." : ", where it only warns. It would not stop the push.");
 
@@ -397,6 +399,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get
         {
             var title = HasTitle ? " " + _rule.Title : string.Empty;
+
             return $"{EffectWord}, {Message}, {RuleId}{title}{(HasLine ? ", " + LineText : string.Empty)}, {(IsOpen ? "open" : "folded")}";
         }
     }
@@ -420,6 +423,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         try
         {
             var answer = await prepare();
+
             if(FileChanged || IsFixed)
                 return;
 
@@ -449,14 +453,20 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private async Task ApplyFixAsync()
     {
         var preview = Preview;
+
         if(preview == null || _fixes == null || !OffersFix)
             return;
 
         var applied = await _fixes.ApplyAsync(preview);
+
         if(applied.Succeeded)
+        {
             FixFinished?.Invoke(this, preview);
+        }
         else if(!IsFixed && !FileChanged)
+        {
             ApplyFailure = applied;
+        }
     }
 
     public void FileWasFixed(bool ruleFixed)

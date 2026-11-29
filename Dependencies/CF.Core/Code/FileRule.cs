@@ -11,13 +11,13 @@ public sealed class FileRule
 {
     /// <summary>Explains the status of a diagnostic with no known analyzer.</summary>
     /// <summary>What both programs say of an ID that CommitFence has no title for, when the build may still report it.</summary>
-    public const string UndescribedIdNote = "CommitFence has no description of this ID. It is applied only if an analyzer in the build reports it; check the spelling.";
+    public static string UndescribedIdNote { get; } = "CommitFence has no description of this ID. It is applied only if an analyzer in the build reports it; check the spelling.";
 
     /// <summary>
     /// Creates a rule of a file.
     /// </summary>
     public FileRule(string id, string title, string setting, FileRuleState state, Severity? severity, string file, int line, IReadOnlyList<FileLine> lines = null)
-        : this(id, title, file, "C#", new FileRulePlace("*.cs", setting, state, severity, line, lines ?? [], _ => true), [])
+        : this(id, title, file, "C#", new FileRulePlace("*.cs", setting, state, severity, line, lines ?? System.Array.Empty<FileLine>(), _ => true), System.Array.Empty<FileRulePlace>())
     {
     }
 
@@ -73,6 +73,7 @@ public sealed class FileRule
     public FileRulePlace ForPath(string path)
     {
         var relative = path.Replace('\\', '/');
+
         return Exceptions.LastOrDefault(place => place.Matches(relative)) ?? (Main?.Matches(relative) == true ? Main : null);
     }
 
@@ -101,6 +102,7 @@ public sealed class FileRule
     public static string DescribeGroup(IGrouping<string, FileRulePlace> group)
     {
         var parts = group.Select(place => $"{place.Pattern}, line {place.Line}").ToList();
+
         if(parts.Count > 1)
             parts[^1] = "and " + parts[^1];
 
@@ -179,7 +181,7 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.Lines ?? [];
+            return Main?.Lines ?? System.Array.Empty<FileLine>();
         }
     }
 }

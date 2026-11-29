@@ -27,10 +27,12 @@ internal sealed class RulesRunner
     public ExitCode Run(string[] args)
     {
         var arguments = RulesArguments.Parse(args);
+
         if(arguments.Error != null)
             return Fail(arguments.Error + Environment.NewLine + UsageText.Text);
 
         var settingsPath = arguments.SettingsPath == null ? _defaultSettingsPath() : Path.GetFullPath(arguments.SettingsPath, _environment.CurrentFolder);
+
         try
         {
             return RunSubcommand(arguments, settingsPath);
@@ -48,6 +50,7 @@ internal sealed class RulesRunner
     private ExitCode RunSubcommand(RulesArguments arguments, string settingsPath)
     {
         var output = _environment.Output;
+
         switch(arguments.Subcommand)
         {
             case "list":

@@ -19,6 +19,7 @@ internal static class PathFilter
             return true;
 
         var normalized = path.Replace('\\', '/');
+
         foreach(var pattern in patterns)
         {
             if(Regex.IsMatch(normalized, ToRegex(pattern), RegexOptions.CultureInvariant))
@@ -33,6 +34,7 @@ internal static class PathFilter
         var text = pattern.Replace('\\', '/');
         var builder = new StringBuilder("\\A");
         var index = 0;
+
         while(index < text.Length)
             index += AppendToken(builder, text, index);
 

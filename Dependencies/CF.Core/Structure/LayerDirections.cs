@@ -60,6 +60,7 @@ public sealed class LayerDirections
             return false;
 
         var needsPermission = HasAllowList && (!HasForbidList || Allow.Count > 0);
+
         return !needsPermission || Allow.Any(pair => pair.Is(from, to));
     }
 }

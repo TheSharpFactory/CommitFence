@@ -12,6 +12,7 @@ internal static class SwitchFactWriter
     public static string Write(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
     {
         var type = model.GetTypeInfo(statement.Expression, cancellation).Type;
+
         if(type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             type = named.TypeArguments[0];
 

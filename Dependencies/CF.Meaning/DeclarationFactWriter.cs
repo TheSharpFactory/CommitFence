@@ -19,14 +19,17 @@ internal static class DeclarationFactWriter
     public static string Write(SemanticModel model, SyntaxNode node, CancellationToken cancellation)
     {
         var kind = KindOf(node);
+
         if(kind == null)
             return null;
 
         var symbol = model.GetDeclaredSymbol(node, cancellation);
+
         if(symbol == null)
             return null;
 
         var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
+
         return FactText.Join(
             "D",
             model.SyntaxTree.FilePath,

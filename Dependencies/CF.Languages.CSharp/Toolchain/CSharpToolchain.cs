@@ -21,7 +21,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class CSharpToolchain : IToolchain
 {
-    private const string _languageId = "csharp";
+    private static string LanguageId { get; } = "csharp";
 
     private readonly IFileSystem _fileSystem;
     private readonly ToolchainTargets _targets;
@@ -49,6 +49,7 @@ internal sealed class CSharpToolchain : IToolchain
     public IReadOnlyList<ChangedFile> FilesOfConcern(string treeFolder, IReadOnlyList<ChangedFile> files)
     {
         var projectFolders = _finder.Find(treeFolder).Select(project => ToolchainPaths.FolderOf(project.Path)).ToList();
+
         return files.Where(file => IsConcern(treeFolder, file.Path, projectFolders) || (file.PreviousPath != null && IsConcern(treeFolder, file.PreviousPath, projectFolders))).ToList();
     }
 
@@ -92,6 +93,7 @@ internal sealed class CSharpToolchain : IToolchain
     public ToolchainResult Run(ToolchainRequest request)
     {
         var report = new ToolchainReport();
+
         try
         {
             RunInto(WithRealTree(request), report);
@@ -121,6 +123,7 @@ internal sealed class CSharpToolchain : IToolchain
     private void RunInto(ToolchainRequest request, ToolchainReport report)
     {
         var projects = _finder.Find(request.TreeFolder);
+
         if(projects.Count == 0)
         {
             report.AddNote("No C# project was found in this tree, so nothing was compiled.");
@@ -129,6 +132,7 @@ internal sealed class CSharpToolchain : IToolchain
         }
 
         var sdk = _sdkCheck.Check(request.TreeFolder);
+
         if(sdk.Problem != null)
         {
             report.AddCoverage("C# build", CoverageStatus.Failed, sdk.Problem);
@@ -143,14 +147,18 @@ internal sealed class CSharpToolchain : IToolchain
 
         var graph = ReadReviewGraph(projects, request);
         var skipped = projects.Count - graph.Evaluations.Count;
+
         if(skipped > 0)
             report.AddNote($"{skipped} projects the change cannot reach were not loaded.");
 
         report.SetTreeAssemblies(graph.AssemblyNames());
         foreach(var evaluation in graph.Evaluations.Where(candidate => candidate.Failure != null && IsUnderReview(candidate.Project, request)))
+        {
             report.AddCoverage(evaluation.Project.DisplayName, CoverageStatus.Failed, evaluation.Failure ?? string.Empty);
+        }
 
         var plan = SelectPlan(graph, request);
+
         ReportNotCovered(plan, report);
 
         if(plan.Order.Count == 0)
@@ -172,9 +180,11 @@ internal sealed class CSharpToolchain : IToolchain
         var evaluations = new List<ProjectEvaluation>();
         var evaluated = new HashSet<string>(ToolchainPaths.Comparer);
         var pending = reach.Pending(evaluated);
+
         while(true)
         {
             var batch = _evaluator.EvaluateAll(pending, request.TreeFolder);
+
             evaluations.AddRange(batch);
             evaluated.UnionWith(batch.Select(evaluation => evaluation.Project.Path));
 
@@ -185,6 +195,7 @@ internal sealed class CSharpToolchain : IToolchain
             }
 
             var graph = new UnitGraph(evaluations);
+
             // The builds may need prerequisites that do not themselves see the change.
             reach.Include(SelectPlan(graph, request).Order.SelectMany(unit => unit.ReferencedProjects));
             pending = reach.Pending(evaluated);
@@ -229,17 +240,20 @@ internal sealed class CSharpToolchain : IToolchain
     {
         var request = new MeaningRequest(requested.Tree, _fileSystem.ResolveRealPath(requested.TreeFolder), requested.LogFolder, requested.Parts);
         var sdk = _sdkCheck.Check(request.TreeFolder);
+
         if(sdk.Problem != null)
-            return MeaningAnswers.Missing(_languageId, sdk.Problem);
+            return MeaningAnswers.Missing(LanguageId, sdk.Problem);
 
         if(!_analyzer.Exists())
-            return MeaningAnswers.Missing(_languageId, _analyzer.DescribeMissing());
+            return MeaningAnswers.Missing(LanguageId, _analyzer.DescribeMissing());
 
         var kept = _kept.Find(MeaningKey.Create(request.Tree, sdk.Version, _analyzer.Hash()), request.Parts);
+
         if(kept != null)
             return MeaningAnswerBuilder.Build(kept, new List<string>(), new List<string>());
 
         var report = new ToolchainReport();
+
         BuildParts(request, sdk.Version, report);
 
         return report.ToAnswers();
@@ -248,14 +262,19 @@ internal sealed class CSharpToolchain : IToolchain
     private void BuildParts(MeaningRequest request, string sdkVersion, ToolchainReport report)
     {
         var projects = _finder.Find(request.TreeFolder);
+
         if(projects.Count == 0)
             return;
 
         var graph = new UnitGraph(_evaluator.EvaluateAll(projects, request.TreeFolder));
+
         foreach(var evaluation in graph.Evaluations.Where(candidate => candidate.Failure != null))
+        {
             report.AddCoverage(evaluation.Project.DisplayName, CoverageStatus.Failed, evaluation.Failure ?? string.Empty);
+        }
 
         var plan = ChangeSelector.SelectParts(graph, request.TreeFolder, request.Parts);
+
         if(plan.Order.Count == 0)
             return;
 
@@ -288,7 +307,9 @@ internal sealed class CSharpToolchain : IToolchain
     private static void ReportNotCovered(BuildPlan plan, ToolchainReport report)
     {
         foreach(var path in plan.NotCovered)
+        {
             report.AddCoverage(path, CoverageStatus.Failed, "not covered: no project compiles this file, so the build did not check it");
+        }
     }
 
     private void Compile(string treeFolder, string logFolder, bool isWholeReview, string sdkVersion, UnitGraph graph, BuildPlan plan, ToolchainReport report)
@@ -298,6 +319,7 @@ internal sealed class CSharpToolchain : IToolchain
         var restoreFailures = restorer.Restore(plan, graph, treeFolder);
         var evidenceKey = new EvidenceKey(_fileSystem, treeFolder, sdkVersion, _analyzer.Hash());
         var builder = new UnitBuilder(_fileSystem, _dotnet, treeFolder, logFolder, targetsPath, _analyzer.Path, evidenceKey, new KeptEvidence(_fileSystem, _dataFolder, treeFolder), isWholeReview);
+
         try
         {
             new BuildWalker(builder, graph).Walk(plan, restoreFailures, report);

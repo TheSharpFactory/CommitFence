@@ -69,6 +69,7 @@ internal sealed partial class FileLineViewModel : ObservableObject
         get
         {
             var trimmed = Text.TrimStart();
+
             return trimmed.StartsWith('#') || trimmed.StartsWith(';');
         }
     }
@@ -90,6 +91,7 @@ internal sealed partial class FileLineViewModel : ObservableObject
                 (_, _, true) => ". The hook line moves here.",
                 _ => string.Empty
             };
+
             return $"Line {Number}: {Text}{mark}";
         }
     }

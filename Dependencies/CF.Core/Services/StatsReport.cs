@@ -11,13 +11,13 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
     IReadOnlyList<StatsFindingCount> MostBroken, IReadOnlyList<StatsRule> NeverFired, int RulesInForce, string ReadError = null)
 {
     /// <summary>The explanation shown when there are no reviews.</summary>
-    public const string EmptySentence = "This counts push reviews on this machine from the hook, the command line, and Review.";
+    public static string EmptySentence { get; } = "This counts push reviews on this machine from the hook, the command line, and Review.";
 
     /// <summary>The heading shown when the history is empty.</summary>
-    public const string EmptyHeading = "No reviews yet";
+    public static string EmptyHeading { get; } = "No reviews yet";
 
     /// <summary>Review counts by source for the same period as the daily totals.</summary>
-    public IReadOnlyList<StatsSourceCount> Sources { get; init; } = [];
+    public IReadOnlyList<StatsSourceCount> Sources { get; init; } = Array.Empty<StatsSourceCount>();
 
     /// <summary>
     /// The notice for a history that could not be read: in full when some of it was read, since the numbers may then leave reviews
@@ -31,7 +31,8 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
                 return null;
 
             var reason = Clause(ReadError);
-            return Oldest == null ? $"The history of reviews could not be read ({reason})." :
+
+            return !Oldest.HasValue ? $"The history of reviews could not be read ({reason})." :
                 $"The history of reviews could not be read in full ({reason}), so the numbers below may leave reviews out.";
         }
     }
@@ -48,6 +49,7 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
         get
         {
             var first = Oldest is { } oldest && oldest > Days[0].Date && oldest <= Days[^1].Date ? oldest : Days[0].Date;
+
             return $"Reviews of pushes on this machine, {first.ToString("d MMM", CultureInfo.InvariantCulture)} to {Days[^1].Date.ToString("d MMM", CultureInfo.InvariantCulture)}";
         }
     }
@@ -70,6 +72,7 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
     private static string Clause(string reason)
     {
         var text = reason.Trim().TrimEnd('.');
+
         return text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
     }
 

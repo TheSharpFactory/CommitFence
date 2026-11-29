@@ -24,7 +24,7 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 {
-    private static readonly string[] _numberWords = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+    private static readonly string[] _numberWords = new string[] { "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" };
 
     private readonly ISettingsService _settings;
     private readonly ILanguageService _languageReports;
@@ -128,7 +128,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     public partial StrictnessChoiceViewModel SelectedChoice { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = [];
+    public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = Array.Empty<StrictnessRowViewModel>();
 
     /// <summary>
     /// "With Standard, **41** rules of the file block a push, ...", the numbers marked bold.
@@ -141,7 +141,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     public partial string BannerText { get; private set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<LanguageCardViewModel> LanguageCards { get; private set; } = [];
+    public partial IReadOnlyList<LanguageCardViewModel> LanguageCards { get; private set; } = Array.Empty<LanguageCardViewModel>();
 
     [ObservableProperty]
     public partial string LanguagesNote { get; private set; } = string.Empty;
@@ -211,6 +211,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         BannerText = null;
         var report = await ReadReportAsync();
         var languages = await Task.Run(() => _languageReports.Show(_folderPath));
+
         ShowReport(report);
         LanguageCards = languages.Select(language => new LanguageCardViewModel(language, RepositoryName)).ToList();
         LanguagesNote = $"Each language comes as a plug-in. This version has {WordOf(languages.Count)}.";
@@ -291,9 +292,11 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     {
         await previous;
         string failure = null;
+
         try
         {
             var saved = await Task.Run(() => _settings.ChangeStrictness(_folderPath, write.Change, write.UndoRevision));
+
             RememberUndo(saved, write.UndoRevision != null);
         }
         catch(SettingsException exception)
@@ -307,6 +310,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
         BannerText = null;
         var report = await ReadReportAsync();
+
         ShowReport(report);
         UndoText = _undo is { } retained && report != null && !IsCustom ? DescribeUndo(retained.Before, report.Current) : null;
         _refusedWrite = failure == null ? null : write;
@@ -328,6 +332,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         var announcement = write.Word == null
             ? $"{ChoiceName(report.Current.Preset)}. Saved at once."
             : $"{EffectSentence(write.Word, report.Current.EffectOf(write.Word))}. Saved at once.";
+
         StrictnessAnnounced?.Invoke(UndoText ?? announcement);
     }
 
@@ -336,11 +341,17 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     private void RememberUndo(StrictnessChange saved, bool restored)
     {
         if(restored)
+        {
             _undo = null;
+        }
         else if(saved.Before.Preset == StrictnessPreset.Custom && saved.After.Preset != StrictnessPreset.Custom)
+        {
             _undo = saved;
+        }
         else if(_undo is { } undo && undo.Revision == saved.PreviousRevision)
+        {
             _undo = undo with { Revision = saved.Revision };
+        }
     }
 
     private static Strictness EditEffect(Strictness current, string word, Severity? effect)
@@ -372,6 +383,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         var differences = EffectEditors.Where(editor => previous.EffectOf(editor.Word) != current.EffectOf(editor.Word))
             .Select(editor => EffectSentence(editor.Word, previous.EffectOf(editor.Word), past: true)).ToList();
         var lead = $"{ChoiceName(current.Preset)} replaced your own";
+
         return differences.Count == 0 ? lead + "." : $"{lead}, in which {string.Join(", ", differences)}.";
     }
 
@@ -383,6 +395,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
             Severity.Warn => past ? "warned" : "warns",
             _ => past ? "was off" : "is off"
         };
+
         return word + still + " " + verb;
     }
 
@@ -408,6 +421,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
                 return ((StrictnessReport)null, SettingsFileName.FormatError(_settingsPath, exception));
             }
         });
+
         if(error != null)
             BannerText = error;
 
@@ -435,24 +449,30 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     {
         SelectedChoice = report == null ? null : Choices.Single(choice => choice.Preset == report.Current.Preset);
         foreach(var choice in Choices)
+        {
             choice.IsCurrent = ReferenceEquals(choice, SelectedChoice);
+        }
 
         if(report == null)
             return;
 
         var current = report.Current;
         var custom = current.Preset == StrictnessPreset.Custom;
+
         Rows = report.Rows.Select(row => new StrictnessRowViewModel(row.Word, row.Effects.Take(3).Select((effect, column) =>
             new StrictnessCellViewModel(effect, report.Columns[column] == current.Preset))
             .Append(new StrictnessCellViewModel(current.EffectOf(row.Word), custom, isPreview: !custom, isAlwaysOff: custom && row.Word == "silent, none")).ToList())).ToList();
         foreach(var editor in EffectEditors)
+        {
             editor.Cell = new StrictnessCellViewModel(current.EffectOf(editor.Word), custom);
+        }
 
         PresetNote = custom
             ? "Your own: choose what each word does, in its column. Saved at once."
             : $"Your own would start as {ChoiceName(current.Preset)}, shown in grey. Choose it to set each word yourself.";
         var name = custom ? "your own" : ChoiceName(current.Preset);
         var off = custom ? "silent and none mean a rule is never reported, so they stay off in your own too. " : string.Empty;
+
         Sentence = $"{off}With {name}, **{report.Blocking}** rules of the file block a push, **{report.Warning}** only warn and **{report.Off}** are off. A rule whose effect was changed on Rules keeps it, and team rules keep the effect they were given.";
     }
 
@@ -462,12 +482,12 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     private List<FactRowViewModel> FactsOf(string installFolder)
     {
         return
-        [
+        new List<FactRowViewModel> {
             new FactRowViewModel("Folder", installFolder, true),
             new FactRowViewModel("Updates", "Looks for a new version once a day while the app runs. A hook never does.", false),
             MotionRow(),
             new FactRowViewModel("Data", _machine.DataFolder, true, "The history of reviews and the private copies of repositories.")
-        ];
+        };
     }
 
     private FactRowViewModel MotionRow()
@@ -478,6 +498,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         var reduced = Motion.IsReduced;
         var state = reduced ? "off" : "on";
         var change = reduced ? "on" : "off";
+
         return new FactRowViewModel("Motion", $"Follows Windows: animations are {state}.", false, $"Turn them {change} in Windows Settings, Accessibility, Visual effects.");
     }
 

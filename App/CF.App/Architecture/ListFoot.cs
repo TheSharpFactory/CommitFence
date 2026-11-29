@@ -13,6 +13,7 @@ internal static class ListFoot
         var rule = layers.Cycles.Count == 0
             ? "a module may use only modules in the layers after its own."
             : Cycles(layers.Cycles);
+
         return $"Every direction: {directionCount}. Each row is a module and the modules it may use. Layer 1 is the top" +
             (layers.Cycles.Count == 0 ? "; " : ". ") + rule + string.Concat(Breaks(layers, breaches).Select(sentence => " " + sentence));
     }
@@ -21,6 +22,7 @@ internal static class ListFoot
     private static string Cycles(IReadOnlyList<IReadOnlyList<string>> cycles)
     {
         var named = cycles.Take(3).Select(cycle => string.Join(", ", cycle.SkipLast(1)) + " and " + cycle[^1] + " may use each other: they share a layer.").ToList();
+
         if(cycles.Count > 3)
             named.Add($"And {cycles.Count - 3} more groups do the same.");
 
@@ -33,6 +35,7 @@ internal static class ListFoot
         var pairs = breaches.Select(breach => (breach.FromModule, breach.ToModule)).Distinct().ToList();
         var sentences = pairs.Take(3).Select(pair =>
             $"{pair.FromModule}, in layer {rows.GetValueOrDefault(pair.FromModule)}, uses {pair.ToModule}, in layer {rows.GetValueOrDefault(pair.ToModule)}: that use breaks a direction.").ToList();
+
         if(pairs.Count > 3)
             sentences.Add($"And {pairs.Count - 3} more.");
 

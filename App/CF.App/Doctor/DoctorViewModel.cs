@@ -23,7 +23,7 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 {
-    private const double _secondsWithDecimal = 10;
+    private static double SecondsWithDecimal { get; } = 10;
 
     private readonly IDoctorService _doctor;
     private readonly IClock _clock;
@@ -121,6 +121,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
                 return DoctorVerdictKind.Ready;
 
             var failed = _report.Checks.Where(check => check.Outcome == DoctorOutcome.Fails).ToList();
+
             return failed.Count switch
             {
                 0 => DoctorVerdictKind.Unfinished,
@@ -157,6 +158,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         get
         {
             var kind = Kind;
+
             if(kind == DoctorVerdictKind.Checking)
                 return "Checking";
 
@@ -172,11 +174,12 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         get
         {
             var kind = Kind;
+
             if(kind == DoctorVerdictKind.Checking)
-                return [CheckingSentence()];
+                return new DoctorTextPart[] { CheckingSentence() };
 
             return kind == DoctorVerdictKind.LeftToYou
-                ? ["Until the entry is in lefthook.yml, pushes from this machine are not reviewed."]
+                ? new DoctorTextPart[] { "Until the entry is in lefthook.yml, pushes from this machine are not reviewed." }
                 : _report.Verdict.Parts;
         }
     }
@@ -202,6 +205,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             var at = _report.CheckedAt.ToLocalTime();
             var day = at.Date == _clock.Now.ToLocalTime().Date ? "today" : at.ToString("d MMM", CultureInfo.InvariantCulture);
             var when = $"{day}, {at.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+
             return IsChecking ? $"Last checked {when}" : $"Checked {when}, in {DurationText(_report.Duration)}";
         }
     }
@@ -249,9 +253,11 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
         _started = true;
         var run = ++_run;
         var path = _folder.FolderPath;
+
         ChecksStarting?.Invoke();
         IsChecking = true;
         var rows = Groups.SelectMany(group => group.Checks).ToList();
+
         MarkRows(rows, true);
         RaiseVerdict();
         var progress = new Progress<int>(active =>
@@ -260,6 +266,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
                 MarkProgress(rows, active);
         });
         DoctorReport report = null;
+
         try
         {
             report = await Task.Run(() => _doctor.Check(path, progress));
@@ -324,17 +331,21 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
     private static void MarkProgress(List<DoctorCheckViewModel> rows, int active)
     {
-        for(var index = 0; index < Math.Min(active, rows.Count); index++)
-            rows[index].Progress = index + 1 == active ? DoctorCheckProgress.Checking : DoctorCheckProgress.Finished;
+        for(var i = 0; i < Math.Min(active, rows.Count); i++)
+        {
+            rows[i].Progress = i + 1 == active ? DoctorCheckProgress.Checking : DoctorCheckProgress.Finished;
+        }
     }
 
     private List<DoctorGroupViewModel> GroupsOf(DoctorReport report)
     {
         var groups = new List<DoctorGroupViewModel>();
+
         foreach(var run in RunsOf(report.Checks))
         {
             var rows = run.Select(check => new DoctorCheckViewModel(check, OpenAction, () => Clipboard,
                 _setup == null ? null : AddHookLineAsync, check.HookPath == _addedHookPath ? _hookAddedAt : null, _commitHook)).ToList();
+
             groups.Add(new DoctorGroupViewModel(run[0].Group, rows));
         }
 
@@ -347,6 +358,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private static List<List<DoctorCheckResult>> RunsOf(IReadOnlyList<DoctorCheckResult> checks)
     {
         var runs = new List<List<DoctorCheckResult>>();
+
         foreach(var check in checks)
         {
             if(runs.Count == 0 || runs[^1][0].Group != check.Group)
@@ -361,13 +373,13 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private static List<MachineRowViewModel> MachineOf(DoctorMachineFacts machine)
     {
         return
-        [
+        new List<MachineRowViewModel> {
             new MachineRowViewModel("Program", machine.ProgramPath),
             new MachineRowViewModel("Version", machine.ProgramVersion),
             new MachineRowViewModel("Git", machine.GitVersion),
             new MachineRowViewModel(".NET SDK", machine.SdkVersion),
             new MachineRowViewModel("Data", machine.DataFolder, false)
-        ];
+        };
     }
 
     private async Task AddHookLineAsync(DoctorCheckViewModel row, HookAddition addition)
@@ -377,17 +389,20 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
         var run = _run;
         var path = _folder.FolderPath;
+
         IsAdding = true;
         row.IsAdding = true;
         try
         {
             var report = await Task.Run(() => _setup.AddHookLine(path, addition));
+
             if(run != _run)
                 return;
 
             if(report.Failed)
             {
                 var error = string.Join(Environment.NewLine, report.Lines);
+
                 row.AddErrorDetail = report.Lines.Count > 1 ? string.Join(" ", report.Lines.Skip(1)) : null;
                 row.AddError = report.Lines[0];
                 HookWriteFinished?.Invoke(error);
@@ -397,6 +412,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             _addedHookPath = addition.Before.Path;
             _hookAddedAt = _clock.Now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
             var script = addition.ShownPath;
+
             _commitHook = report.WorktreeRoot is { } root && IsWorktreePath(script)
                 ? new SetupNextStep(root, script, "so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
                     "Run CommitFence before each push", () => Clipboard)
@@ -424,11 +440,17 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private void OpenAction(DoctorAction action)
     {
         if(action.Kind == DoctorActionKind.OpenFile)
+        {
             OpenFileRequested?.Invoke(action.Value, action.Line);
+        }
         else if(action.Kind == DoctorActionKind.OpenFolder)
+        {
             OpenFolderRequested?.Invoke(action.Value);
+        }
         else if(action.Kind == DoctorActionKind.OpenWeb)
+        {
             OpenWebRequested?.Invoke(action.Value);
+        }
     }
 
     private DoctorTextPart CheckingSentence()
@@ -437,6 +459,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             return "Checking whether this machine is ready for pushes.";
 
         var groups = string.Join(", ", Groups.Select(group => group.Name).Distinct(StringComparer.Ordinal));
+
         return $"{CountText(_report.Checks.Count)}: {groups}.";
     }
 
@@ -448,6 +471,7 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
     private static string DurationText(TimeSpan duration)
     {
         var seconds = duration.TotalSeconds;
-        return seconds < _secondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
+
+        return seconds < SecondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
     }
 }

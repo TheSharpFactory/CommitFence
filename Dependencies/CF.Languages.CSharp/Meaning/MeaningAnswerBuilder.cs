@@ -16,7 +16,7 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal static class MeaningAnswerBuilder
 {
-    private const string _languageId = "csharp";
+    private static string LanguageId { get; } = "csharp";
 
     private static readonly string[] _typeKinds = { "class", "struct", "record", "interface", "enum", "delegate" };
 
@@ -24,23 +24,30 @@ internal static class MeaningAnswerBuilder
     {
         var declarations = new Dictionary<string, MeaningDeclaration>(StringComparer.Ordinal);
         var uses = new Dictionary<string, MeaningUse>(StringComparer.Ordinal);
+
         foreach(var unit in units)
         {
             foreach(var declaration in unit.Declarations)
+            {
                 declarations.TryAdd(DeclarationKey(declaration), declaration);
+            }
 
             foreach(var use in unit.Uses)
+            {
                 AddUse(uses, use);
+            }
         }
 
         var files = FindTypeFiles(declarations.Values);
         var parts = units.Select(unit => unit.PartKey).Distinct(StringComparer.Ordinal).ToList();
-        var answers = new MeaningAnswers(_languageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+        var answers = new MeaningAnswers(LanguageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+
         SwitchFacts.Keep(answers, new SwitchFacts(units));
         ConstructFacts.Keep(answers, new ConstructFacts(units));
         ConstFieldFacts.Keep(answers, new ConstFieldFacts(units));
         CompilerWarningFacts.Keep(answers, new CompilerWarningFacts(units));
         var projectFacts = ProjectFacts.CaptureFor(units);
+
         if(projectFacts != null)
             ProjectFacts.Keep(answers, projectFacts);
 
@@ -55,8 +62,11 @@ internal static class MeaningAnswerBuilder
     private static Dictionary<string, string> FindTypeFiles(IEnumerable<MeaningDeclaration> declarations)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach(var declaration in declarations.Where(candidate => _typeKinds.Contains(candidate.Kind)).OrderBy(candidate => candidate.File, StringComparer.Ordinal))
+        {
             files.TryAdd(TypeKey(declaration.Assembly, declaration.Name), declaration.File);
+        }
 
         return files;
     }
@@ -86,6 +96,7 @@ internal static class MeaningAnswerBuilder
     private static void AddUse(Dictionary<string, MeaningUse> uses, MeaningUse use)
     {
         var key = string.Join("\u001f", use.File, use.Member, use.Used, use.UsedType, use.UsedAssembly, use.MemberAssembly);
+
         if(!uses.TryGetValue(key, out var known))
         {
             uses[key] = use;
@@ -93,6 +104,7 @@ internal static class MeaningAnswerBuilder
         }
 
         var places = known.Places.Concat(use.Places).OrderByDescending(KnownDetails).DistinctBy(place => (place.Line, place.Column)).OrderBy(place => place.Line).ThenBy(place => place.Column).ToList();
+
         uses[key] = new MeaningUse(known.File, known.Member, known.MemberNamespace, known.MemberAssembly, known.Used, known.UsedType, known.UsedNamespace, known.UsedAssembly, known.UsedFile, places);
     }
 }

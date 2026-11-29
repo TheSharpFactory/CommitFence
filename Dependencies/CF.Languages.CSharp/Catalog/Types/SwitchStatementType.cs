@@ -11,13 +11,13 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class SwitchStatementType
 {
     /// <summary>The name of the switch statement artifact.</summary>
-    internal const string Name = "switch-statement";
+    public static string Name { get; } = "switch-statement";
 
     /// <summary>The number of switch sections.</summary>
-    internal const string Sections = "sections";
+    public static string Sections { get; } = "sections";
 
     /// <summary>The kind of the compiled expression type.</summary>
-    internal const string GoverningKind = "governingKind";
+    public static string GoverningKind { get; } = "governingKind";
 
     private static readonly string[] _governingKinds = { "enum", "integer", "string", "char", "boolean", "other" };
 

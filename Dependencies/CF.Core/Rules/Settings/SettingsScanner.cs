@@ -15,7 +15,7 @@ internal sealed class SettingsScanner
 {
     private readonly byte[] _bytes;
     private readonly LineIndex _lines;
-    private readonly Dictionary<string, TextPosition> _positions = new Dictionary<string, TextPosition>();
+    private readonly Dictionary<string, TextPosition> _positions = new Dictionary<string, TextPosition>(StringComparer.Ordinal);
     private readonly List<(string Path, TextPosition Position)> _nulls = new List<(string Path, TextPosition Position)>();
     private readonly Stack<ScanFrame> _frames = new Stack<ScanFrame>();
 
@@ -28,6 +28,7 @@ internal sealed class SettingsScanner
     public JsonPositions Scan()
     {
         var positions = new JsonPositions(_lines, _positions, _nulls);
+
         try
         {
             ReadAllTokens();
@@ -43,6 +44,7 @@ internal sealed class SettingsScanner
     private static string FirstSentence(string message)
     {
         var end = message.IndexOf(". ", StringComparison.Ordinal);
+
         if(end < 0)
             return message;
 
@@ -52,6 +54,7 @@ internal sealed class SettingsScanner
     private void ReadAllTokens()
     {
         var reader = new Utf8JsonReader(_bytes);
+
         while(reader.Read())
             HandleToken(ref reader);
     }
@@ -87,6 +90,7 @@ internal sealed class SettingsScanner
         var name = reader.GetString() ?? string.Empty;
         var frame = _frames.Peek();
         var position = _lines.PositionOfOffset(reader.TokenStartIndex);
+
         if(!frame.Keys.Add(name))
             throw new SettingsException($"The key '{name}' is given twice in the same object.", position.Line, position.Column);
 
@@ -97,6 +101,7 @@ internal sealed class SettingsScanner
     private string BeginValue(ref Utf8JsonReader reader)
     {
         var position = _lines.PositionOfOffset(reader.TokenStartIndex);
+
         if(_frames.Count == 0)
         {
             _positions[string.Empty] = position;
@@ -104,10 +109,12 @@ internal sealed class SettingsScanner
         }
 
         var frame = _frames.Peek();
+
         if(!frame.IsArray)
             return frame.CurrentPropertyPath;
 
         var path = frame.Path + "[" + frame.NextIndex + "]";
+
         frame.NextIndex++;
         _positions[path] = position;
         return path;

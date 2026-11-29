@@ -48,12 +48,14 @@ internal sealed class UpdateNotice
             return;
 
         var now = _clock.Now.UtcDateTime;
+
         if(!UpdateSchedule.IsCheckDue(_record.LastCheckUtc, now))
             return;
 
         // the day's check counts whatever it finds: offline, it is not asked again at every command
         _record.Save(now);
         var result = Check();
+
         if(result != null && result.Status == UpdateCheckStatus.Available && result.Release != null)
             _environment.Error.WriteLine($"CommitFence {result.Release.Version} is available: run commitfence update");
     }

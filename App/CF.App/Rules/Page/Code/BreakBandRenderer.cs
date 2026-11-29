@@ -30,12 +30,14 @@ internal sealed class BreakBandRenderer : IBackgroundRenderer
             return;
 
         var brush = ThemeBrushes.Find(textView, "diff-del");
+
         foreach(var line in textView.VisualLines)
         {
             if(!_lines.IsBreaking(line.FirstDocumentLine.LineNumber))
                 continue;
 
             var top = line.VisualTop - textView.VerticalOffset;
+
             drawingContext.DrawRectangle(brush, null, new Rect(0, top, textView.Bounds.Width, line.Height));
         }
     }

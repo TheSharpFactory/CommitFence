@@ -11,11 +11,11 @@ namespace CF.Tests.Toolchain.Support;
 /// </summary>
 internal static class TreeFiles
 {
-    public const string SourceText = "namespace N;\n\npublic class C\n{\n}\n";
+    public static string SourceText { get; } = "namespace N;\n\npublic class C\n{\n}\n";
 
-    public const string NoRules = /*lang=json,strict*/ "{ \"rules\": [] }\n";
+    public static string NoRules { get; } = /*lang=json,strict*/ "{ \"rules\": [] }\n";
 
-    public const string BracedIfRule = /*lang=json,strict*/ """
+    public static string BracedIfRule { get; } = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -35,6 +35,7 @@ internal static class TreeFiles
     public static void Write(string folder, string relativePath, string text)
     {
         var path = Path.Combine(folder, relativePath);
+
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllText(path, text, new UTF8Encoding(false));
     }
@@ -62,13 +63,19 @@ internal static class TreeFiles
     {
         var projectFolder = Path.GetDirectoryName(Path.Combine(folder, project.Path));
         var items = new XElement("ItemGroup");
+
         foreach(var reference in project.Units.SelectMany(unit => unit.References).Distinct())
+        {
             items.Add(new XElement("ProjectReference", new XAttribute("Include", Path.GetRelativePath(projectFolder, Path.Combine(folder, reference)))));
+        }
 
         foreach(var source in project.Units.SelectMany(unit => unit.Compiles).Distinct())
+        {
             items.Add(new XElement("Compile", new XAttribute("Include", Path.GetRelativePath(projectFolder, Path.Combine(folder, source)))));
+        }
 
         var document = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), items);
+
         Write(folder, project.Path, document.ToString());
     }
 }

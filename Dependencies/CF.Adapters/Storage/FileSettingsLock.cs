@@ -27,6 +27,7 @@ public sealed class FileSettingsLock : ISettingsLock
     public IDisposable Take(string settingsPath)
     {
         var folder = Path.Combine(_dataFolder.RootFolder, "settings-locks");
+
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, PathHash.Of(settingsPath) + ".lock");
 

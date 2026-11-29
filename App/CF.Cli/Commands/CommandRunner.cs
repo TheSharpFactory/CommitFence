@@ -18,15 +18,15 @@ internal sealed class CommandRunner
     /// <summary>
     /// The name of the command that reviews a change.
     /// </summary>
-    internal const string ReviewCommandName = "review";
+    public static string ReviewCommandName { get; } = "review";
 
     /// <summary>
     /// The name of the command that updates the program.
     /// </summary>
-    internal const string UpdateCommandName = "update";
+    public static string UpdateCommandName { get; } = "update";
 
     /// <summary>The name of the command that checks readiness for pushes.</summary>
-    internal const string DoctorCommandName = "doctor";
+    public static string DoctorCommandName { get; } = "doctor";
 
     private readonly IProductInfoService _productInfo;
     private readonly IRuleService _ruleService;
@@ -133,10 +133,12 @@ internal sealed class CommandRunner
     {
         var parsed = ReviewArguments.Parse(args);
         var arguments = parsed.Arguments;
+
         if(arguments == null)
             return Fail(parsed.Error + Environment.NewLine + UsageText.Text);
 
         var settingsPath = Path.GetFullPath(arguments.SettingsPath ?? SettingsFileName.Default, _currentFolder);
+
         try
         {
             return RunReviewCommand(arguments, settingsPath);
@@ -148,6 +150,7 @@ internal sealed class CommandRunner
         catch(SettingsException exception)
         {
             var shownPath = IsSettingsReadFromTree(arguments) ? SettingsFileName.Default + " (in the tree under review)" : settingsPath;
+
             return Fail(SettingsFileName.FormatError(shownPath, exception));
         }
     }
@@ -158,6 +161,7 @@ internal sealed class CommandRunner
             return new ReviewCommand(_reviewService, _environment, settingsPath, arguments, arguments.AsSarif ? _productInfo.Version : string.Empty).Run();
 
         var givenPath = arguments.SettingsPath == null ? null : settingsPath;
+
         return new ChangesReviewCommand(_productInfo, _reviewService, _environment, givenPath, arguments).Run();
     }
 
@@ -169,6 +173,7 @@ internal sealed class CommandRunner
     private ExitCode RunInstall(string[] args)
     {
         var arguments = InstallArguments.Parse(args);
+
         if(arguments.Options == null)
             return Fail(arguments.Error + Environment.NewLine + UsageText.Text);
 
@@ -176,12 +181,14 @@ internal sealed class CommandRunner
             return Fail($"install must be run from the commitfence program itself, not from {_programPath}.");
 
         var report = _setupService.Install(OperatingSystem.IsWindows() ? _programPath.Replace('\\', '/') : _programPath, arguments.Options);
+
         return new SetupCommand(_output, _error).Show(report);
     }
 
     private ExitCode RunUpdate(string[] args)
     {
         var checkOnly = args.Length == 2 && args[1] == "--check";
+
         if(args.Length > 2 || (args.Length == 2 && !checkOnly))
             return Fail("update takes only --check." + Environment.NewLine + UsageText.Text);
 

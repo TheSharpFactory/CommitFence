@@ -13,6 +13,7 @@ internal static class SyntaxRules
     public static List<Finding> Evaluate(IReadOnlyList<RuleDefinition> rules, ILanguage language, IReadOnlyList<Artifact> artifacts)
     {
         var findings = new List<Finding>();
+
         foreach(var rule in rules)
         {
             if(rule.Language == language.Id && !MeaningNeeds.Has(rule, language))

@@ -23,6 +23,7 @@ internal static class Signals
             return Task.CompletedTask;
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
         void Check(object sender, PropertyChangedEventArgs e)
         {
             if(!condition())
@@ -42,6 +43,7 @@ internal static class Signals
     public static Task FileRulesArrived(RulesViewModel rules)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
         void Arrived()
         {
             rules.FileRulesArrived -= Arrived;
@@ -58,6 +60,7 @@ internal static class Signals
     public static Task Shown(TryItViewModel tryIt)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
         void Showed()
         {
             tryIt.Shown -= Showed;

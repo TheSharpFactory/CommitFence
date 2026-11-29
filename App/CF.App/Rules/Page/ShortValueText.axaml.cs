@@ -12,8 +12,8 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal partial class ShortValueText : UserControl
 {
-    private const double _moreGap = 8;
-    private const double _morePadding = 14;
+    private static double MoreGap { get; } = 8;
+    private static double MorePadding { get; } = 14;
 
     public static readonly StyledProperty<IReadOnlyList<string>> ValuesProperty =
         AvaloniaProperty.Register<ShortValueText, IReadOnlyList<string>>(nameof(Values));
@@ -72,7 +72,7 @@ internal partial class ShortValueText : UserControl
     /// </summary>
     public string WholeText
     {
-        get { return ValueShortening.Whole(Values ?? [], IsList); }
+        get { return ValueShortening.Whole(Values ?? Array.Empty<string>(), IsList); }
     }
 
     /// <summary>
@@ -82,7 +82,8 @@ internal partial class ShortValueText : UserControl
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var values = Values ?? [];
+        var values = Values ?? Array.Empty<string>();
+
         if(values.Count == 0)
         {
             Text.Text = string.Empty;
@@ -92,6 +93,7 @@ internal partial class ShortValueText : UserControl
         }
 
         var shown = ValueShortening.Shorten(values, IsList, availableSize.Width, WidthOf, MoreWidth);
+
         Text.Text = shown.Text;
         MoreText.Text = "+" + shown.More;
         More.IsVisible = shown.More > 0;
@@ -123,6 +125,6 @@ internal partial class ShortValueText : UserControl
     {
         MoreText.Text = "+" + count;
         MoreText.Measure(Size.Infinity);
-        return _moreGap + _morePadding + MoreText.DesiredSize.Width;
+        return MoreGap + MorePadding + MoreText.DesiredSize.Width;
     }
 }

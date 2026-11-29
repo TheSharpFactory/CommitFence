@@ -19,6 +19,7 @@ internal sealed class EditorConfigSeverity(string treeFolder, IFileSystem files)
 
         var fullPath = ToolchainPaths.Combine(treeFolder, path);
         var folder = ToolchainPaths.FolderOf(fullPath);
+
         if(!_sets.TryGetValue(folder, out var configs))
         {
             configs = ReadConfigs(folder);
@@ -26,6 +27,7 @@ internal sealed class EditorConfigSeverity(string treeFolder, IFileSystem files)
         }
 
         var options = configs.GetOptionsForSourcePath(fullPath).TreeOptions;
+
         if(!options.TryGetValue(ruleId, out var severity))
             return null;
 
@@ -44,9 +46,11 @@ internal sealed class EditorConfigSeverity(string treeFolder, IFileSystem files)
     {
         var root = ToolchainPaths.Normalize(treeFolder);
         var configs = new List<AnalyzerConfig>();
+
         for(var current = folder; ToolchainPaths.IsUnder(root, current) || current.Equals(root, ToolchainPaths.Comparison); current = ToolchainPaths.FolderOf(current))
         {
             var path = Path.Combine(current, ".editorconfig");
+
             if(!_files.TryGetValue(path, out var config))
             {
                 config = files.FileExists(path) ? AnalyzerConfig.Parse(files.ReadAllText(path), path) : null;

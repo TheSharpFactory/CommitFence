@@ -34,9 +34,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         _folders = services.Folders;
         var opened = _folders.Open(folder);
+
         Folder = opened;
         VersionText = services.ProductInfo.Name + " " + services.ProductInfo.Version;
         var catalog = new RuleCatalog(services.Rules.ListCatalogs(null, null));
+
         Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")), services.Setup, services.Clock) { PathFiles = services.LanguageReports };
         Review = new ReviewViewModel(services.Review, services.Clock, opened, OpenRule, services.Fixes);
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
@@ -251,9 +253,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
             _ = Settings.ShownAsync();
 
         if(value == Screen.Exemptions)
+        {
             _ = Exemptions.ShownAsync();
+        }
         else
+        {
             Exemptions.Left();
+        }
 
         if(value != Screen.Review)
             return;
@@ -287,11 +293,17 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     private void OpenDashboardRule(string ruleId)
     {
         if(string.Equals(ruleId, StatsRule.LayerDirectionId, StringComparison.OrdinalIgnoreCase))
+        {
             CurrentScreen = Screen.Architecture;
+        }
         else if(string.Equals(ruleId, StatsRule.MissingExemptionReasonId, StringComparison.OrdinalIgnoreCase))
+        {
             CurrentScreen = Screen.Exemptions;
+        }
         else
+        {
             OpenRule(ruleId);
+        }
     }
 
     /// <summary>

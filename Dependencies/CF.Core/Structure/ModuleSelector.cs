@@ -59,12 +59,14 @@ public sealed class ModuleSelector
     {
         var patterns = new List<string> { Pattern };
         var candidate = namespaceName;
+
         while(candidate.Length > 0)
         {
             if(PathFilter.Matches(patterns, candidate))
                 return true;
 
             var dot = candidate.LastIndexOf('.');
+
             candidate = dot < 0 ? string.Empty : candidate.Substring(0, dot);
         }
 

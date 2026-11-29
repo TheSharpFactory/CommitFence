@@ -16,7 +16,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class FileRulePageViewModel : ObservableObject
 {
-    private const string _fileName = ".editorconfig";
+    private static string FileName { get; } = ".editorconfig";
 
     private readonly Action<int> _openFile;
 
@@ -136,6 +136,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         get
         {
             var count = Rule?.Exceptions.Count > 0 ? ", " + Rule.ExceptionCount : string.Empty;
+
             return $" for all {Rule?.Language} files{count}" + (Rule?.Main == null ? " in the file" : ", set in the file");
         }
     }
@@ -154,7 +155,8 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
                 1 => $" Line {lines[0]} sets it differently for some files.",
                 _ => $" Lines {string.Join(", ", lines.SkipLast(1))} and {lines[^1]} set it differently for some files."
             };
-            return $"{StateWord} for all {Rule.Language} files: {Rule.Setting}, on line {Rule.Line} of {_fileName}.{exceptions} Change it in the file.";
+
+            return $"{StateWord} for all {Rule.Language} files: {Rule.Setting}, on line {Rule.Line} of {FileName}.{exceptions} Change it in the file.";
         }
     }
 
@@ -168,6 +170,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
             var count = Places.Count;
             var scope = Rule?.Main == null ? ", for some files only" : string.Empty;
             var order = count > 1 ? " A later line overrides an earlier one." : string.Empty;
+
             return $"{count} {(count == 1 ? "line sets" : "lines set")} this rule{scope}.{order}";
         }
     }
@@ -187,7 +190,8 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         get
         {
             var order = Places.Count > 1 ? " A later line overrides an earlier one." : string.Empty;
-            return $"Lines of {_fileName} that set this rule, {Places.Count} {(Places.Count == 1 ? "place" : "places")}.{order}";
+
+            return $"Lines of {FileName} that set this rule, {Places.Count} {(Places.Count == 1 ? "place" : "places")}.{order}";
         }
     }
 
@@ -198,11 +202,11 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Places.Count > 0 ? Places[0].Lines : [];
+            return Places.Count > 0 ? Places[0].Lines : Array.Empty<FileLineViewModel>();
         }
     }
 
-    public IReadOnlyList<FilePlaceViewModel> Places { get; private set; } = [];
+    public IReadOnlyList<FilePlaceViewModel> Places { get; private set; } = Array.Empty<FilePlaceViewModel>();
 
     /// <summary>
     /// The rows of the table, up to three: the file's words that block a push, those that warn and those that are off, as the
@@ -223,6 +227,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         {
             row.IsCurrent = IsCurrent(rule, row);
             var patterns = rule.Exceptions.Where(place => place.Effect == row.EffectWord).Select(place => place.Pattern).ToList();
+
             row.Tag = row.IsCurrent && rule.Exceptions.Count > 0 ? $"For all {rule.Language} files" : string.Empty;
             if(patterns.Count > 0)
                 row.Tag += (row.IsCurrent ? ", and for " : "For ") + string.Join(", ", patterns);
@@ -240,9 +245,10 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         var words = new[] { "error", "warning", "suggestion" };
         var rows = new List<FileSettingRowViewModel>();
+
         AddRow(rows, words.Where(word => strictness.EffectOf(word) == Severity.Block), EffectKind.Block, "Blocks", "The push is refused.");
         AddRow(rows, words.Where(word => strictness.EffectOf(word) == Severity.Warn), EffectKind.Warn, "Warns", "The push goes through, with a warning.");
-        AddRow(rows, words.Where(word => strictness.EffectOf(word) == null).Concat(["silent", "none"]), EffectKind.Off, "Off", "The rule is not checked.");
+        AddRow(rows, words.Where(word => !strictness.EffectOf(word).HasValue).Concat(["silent", "none"]), EffectKind.Off, "Off", "The rule is not checked.");
 
         return rows;
     }
@@ -250,6 +256,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     private static void AddRow(List<FileSettingRowViewModel> rows, IEnumerable<string> words, EffectKind kind, string effectWord, string push)
     {
         var joined = string.Join(", ", words);
+
         if(joined.Length > 0)
             rows.Add(new FileSettingRowViewModel(joined, kind, effectWord, push));
     }

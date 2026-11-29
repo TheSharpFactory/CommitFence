@@ -41,10 +41,12 @@ internal static class ClassProperties
         var normalized = filePath.Replace('\\', '/');
         var span = normalized.AsSpan();
         var lastSlash = span.LastIndexOf('/');
+
         if(lastSlash <= 0)
             return "/";
 
         var folder = span.Slice(0, lastSlash).Trim('/');
+
         while(folder.StartsWith("./".AsSpan(), StringComparison.Ordinal))
         {
             folder = folder.Slice(2).TrimStart('/');
@@ -62,6 +64,7 @@ internal static class ClassProperties
             return string.Empty;
 
         var types = new string[baseList.Types.Count];
+
         for(var i = 0; i < baseList.Types.Count; i++)
         {
             types[i] = baseList.Types[i].Type.ToString();

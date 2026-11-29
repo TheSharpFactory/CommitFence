@@ -22,6 +22,7 @@ public sealed class StructureService : IStructureService
     public StructureService(IFileSystem files, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages, IGit git, IStructureJudgments judgments)
     {
         var reader = new SettingsReader(languages);
+
         _settingsLock = settingsLock;
         _file = new SettingsFile(files, reader);
         _saver = new SettingsSaver(files, reader);
@@ -48,6 +49,7 @@ public sealed class StructureService : IStructureService
             directions.HasAllowList ? directions.Allow.Select(pair => new StructureDirection(pair.From, pair.To)).ToList() : null,
             directions.HasForbidList ? directions.Forbid.Select(pair => new StructureDirection(pair.From, pair.To)).ToList() : null);
         var repository = _git.FindRepository(folder);
+
         return new StructureReport(modules, lists, pairs, repository == null ? null : _judgments.Read(repository));
     }
 
@@ -57,7 +59,7 @@ public sealed class StructureService : IStructureService
         return Edit(folder, $"Added module '{name}'.", (modules, directions) =>
         {
             CheckNewName(modules, name);
-            modules.Add(new ModuleDefinition(name, []));
+            modules.Add(new ModuleDefinition(name, Array.Empty<ModuleSelector>()));
             return directions;
         });
     }
@@ -68,6 +70,7 @@ public sealed class StructureService : IStructureService
         return Edit(folder, $"Renamed module '{name}' to '{newName}'.", (modules, directions) =>
         {
             var index = FindModule(modules, name);
+
             CheckNewName(modules, newName);
             modules[index] = new ModuleDefinition(newName, modules[index].Selectors);
             return WithPairs(directions, RenamePairs(directions.Allow, name, newName), RenamePairs(directions.Forbid, name, newName));
@@ -81,6 +84,7 @@ public sealed class StructureService : IStructureService
         {
             modules.RemoveAt(FindModule(modules, name));
             var allow = WithoutModule(directions.Allow, name);
+
             if(directions.HasForbidList && directions.Allow.Count > 0 && allow.Count == 0 && modules.Count > 1)
                 throw new RuleChangeException("Removing this module would remove the last allowed direction while both lists are present. Choose one direction list first.");
 
@@ -115,7 +119,7 @@ public sealed class StructureService : IStructureService
             if(allowed && !directions.HasAllowList && !directions.HasForbidList)
             {
                 initialized = true;
-                return new LayerDirections([new ModulePair(from, to)], [], true, false, directions.NoCycles);
+                return new LayerDirections(new ModulePair[] { new ModulePair(from, to) }, Array.Empty<ModulePair>(), true, false, directions.NoCycles);
             }
 
             if(directions.HasAllowList == directions.HasForbidList)
@@ -128,6 +132,7 @@ public sealed class StructureService : IStructureService
                 ? WithPairs(directions, ChangePair(directions.Allow, from, to, allowed), directions.Forbid)
                 : WithPairs(directions, directions.Allow, ChangePair(directions.Forbid, from, to, !allowed));
         });
+
         return initialized ? new StructureChange(change.Path, change.Before, change.After, message + " Every other use between modules is now a finding.") : change;
     }
 
@@ -135,30 +140,40 @@ public sealed class StructureService : IStructureService
     public void Undo(string folder, StructureChange change)
     {
         var path = SettingsFileName.PathIn(folder);
-        using var held = SettingsSaver.TakeLock(_settingsLock, path);
-        var text = _file.ReadText(path);
-        if(path != change.Path || text != change.After)
-            throw new RuleChangeException("The settings file changed after this edit. Nothing was undone.");
 
-        _saver.Restore(path, text, change.Before);
+        using(var held = SettingsSaver.TakeLock(_settingsLock, path))
+        {
+            var text = _file.ReadText(path);
+
+            if(path != change.Path || text != change.After)
+                throw new RuleChangeException("The settings file changed after this edit. Nothing was undone.");
+
+            _saver.Restore(path, text, change.Before);
+        }
     }
 
     private StructureChange EditPart(string folder, string name, string part, bool add)
     {
         var selector = StructureReader.ParseSelector(part);
         var message = add ? $"Added '{part}' to '{name}'." : $"Removed '{part}' from '{name}'.";
+
         return Edit(folder, message, (modules, directions) =>
         {
             var index = FindModule(modules, name);
             var parts = modules[index].Selectors.ToList();
             var matching = parts.FindIndex(candidate => candidate.Kind == selector.Kind && candidate.Pattern == selector.Pattern);
+
             if(add == (matching >= 0))
                 throw new RuleChangeException(add ? $"'{name}' already has the part '{part}'." : $"'{name}' does not have the part '{part}'.");
 
             if(add)
+            {
                 parts.Add(selector);
+            }
             else
+            {
                 parts.RemoveAt(matching);
+            }
 
             modules[index] = new ModuleDefinition(name, parts);
             return directions;
@@ -168,20 +183,25 @@ public sealed class StructureService : IStructureService
     private StructureChange Edit(string folder, string message, Func<List<ModuleDefinition>, LayerDirections, LayerDirections> edit)
     {
         var path = SettingsFileName.PathIn(folder);
-        using var held = SettingsSaver.TakeLock(_settingsLock, path);
-        var text = _file.ReadText(path);
-        var settings = _file.ParseAt(path, text);
-        var structure = settings.Structure;
-        var modules = structure.Modules.ToList();
-        var directions = edit(modules, structure.Directions);
-        var updated = new StructureRules(modules, directions, structure.References, structure.Layout);
-        var after = _saver.SaveStructure(path, text, settings.WithStructure(updated));
-        return new StructureChange(path, text, after, message);
+
+        using(var held = SettingsSaver.TakeLock(_settingsLock, path))
+        {
+            var text = _file.ReadText(path);
+            var settings = _file.ParseAt(path, text);
+            var structure = settings.Structure;
+            var modules = structure.Modules.ToList();
+            var directions = edit(modules, structure.Directions);
+            var updated = new StructureRules(modules, directions, structure.References, structure.Layout);
+            var after = _saver.SaveStructure(path, text, settings.WithStructure(updated));
+
+            return new StructureChange(path, text, after, message);
+        }
     }
 
     private static int FindModule(List<ModuleDefinition> modules, string name)
     {
         var index = modules.FindIndex(module => module.Name == name);
+
         return index >= 0 ? index : throw new RuleChangeException($"'{name}' is not a module.");
     }
 
@@ -212,6 +232,7 @@ public sealed class StructureService : IStructureService
     private static List<ModulePair> ChangePair(IReadOnlyList<ModulePair> pairs, string from, string to, bool add)
     {
         var updated = pairs.Where(pair => !pair.Is(from, to)).ToList();
+
         if(add)
             updated.Add(new ModulePair(from, to));
 

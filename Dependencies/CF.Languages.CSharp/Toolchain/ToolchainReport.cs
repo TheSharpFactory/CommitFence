@@ -68,9 +68,13 @@ internal sealed class ToolchainReport
     public void AddMeaning(string label, UnitOutcome outcome)
     {
         if(outcome.Facts != null)
+        {
             _facts.Add(outcome.Facts);
+        }
         else if(outcome.Status == CoverageStatus.Reviewed)
+        {
             AddGap($"{label}: {outcome.Reason}");
+        }
     }
 
     public ToolchainResult ToResult()

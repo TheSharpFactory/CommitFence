@@ -40,6 +40,7 @@ internal static class ReachFilter
     private static bool IsKept(Finding finding, IReadOnlyList<ChangedFile> changedFiles)
     {
         var file = FindFile(finding.File, changedFiles);
+
         if(finding.Reach == null)
             return finding.File == null || file != null || finding.IsCompileError;
 
@@ -67,6 +68,7 @@ internal static class ReachFilter
     private static ChangedFile FindByTheOnlySpellingThatDiffersInCase(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
         var candidates = changedFiles.Where(candidate => string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase)).ToList();
+
         return candidates.Count == 1 ? candidates[0] : null;
     }
 

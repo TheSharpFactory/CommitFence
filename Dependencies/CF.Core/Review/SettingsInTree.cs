@@ -37,6 +37,7 @@ public sealed class SettingsInTree
     {
         _settingsFile.CheckSharedFilesAvailable(settingsPath, workFolder);
         var refusal = VersionRequirement.Refusal(_settingsFile.ReadHighestRequires(settingsPath, workFolder), _programVersion);
+
         if(refusal == null)
             return false;
 
@@ -76,6 +77,8 @@ public sealed class SettingsInTree
             run.AddSharedNote("Shared rules read from " + string.Join(", ", settings.SharedFiles.Select(file => file.FullPath)) + ".");
 
         foreach(var note in settings.Notes)
+        {
             run.AddSharedNote(note);
+        }
     }
 }

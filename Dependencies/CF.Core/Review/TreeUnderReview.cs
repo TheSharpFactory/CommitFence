@@ -15,7 +15,7 @@ internal sealed class TreeUnderReview
     /// <summary>
     /// The name of the settings file at the root of a tree.
     /// </summary>
-    public const string DefaultSettingsFile = "commitfence.json";
+    public static string DefaultSettingsFile { get; } = "commitfence.json";
 
     public TreeUnderReview(RepositoryLocation repository, ChangeSet changeSet, string folder, string givenSettingsPath)
     {

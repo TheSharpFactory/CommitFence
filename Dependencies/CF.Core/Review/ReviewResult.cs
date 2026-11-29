@@ -21,7 +21,7 @@ public sealed class ReviewResult
         IReadOnlyList<string> skipped,
         string summary,
         TimeSpan duration)
-        : this(outcome, findings, coverage, skipped, summary, duration, new Dictionary<string, string>())
+        : this(outcome, findings, coverage, skipped, summary, duration, new Dictionary<string, string>(StringComparer.Ordinal))
     {
     }
 
@@ -86,13 +86,14 @@ public sealed class ReviewResult
     /// <summary>All distinct trees where the review reported this finding.</summary>
     public IReadOnlyList<string> TreesOf(Finding finding)
     {
-        return FindingTrees.GetValueOrDefault(finding) ?? [];
+        return FindingTrees.GetValueOrDefault(finding) ?? Array.Empty<string>();
     }
 
     /// <summary>The tree a finding was produced from, when the review reported it in just one tree.</summary>
     public string TreeOf(Finding finding)
     {
         var trees = TreesOf(finding);
+
         return trees.Count == 1 ? trees[0] : null;
     }
 
@@ -120,7 +121,7 @@ public sealed class ReviewResult
     }
 
     /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>
-    public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = [];
+    public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = Array.Empty<ExemptedFinding>();
 
     /// <summary>The completed judgment of layer directions, when the review judged them.</summary>
     public StructureJudgment StructureJudgment { get; internal init; }
@@ -147,7 +148,7 @@ public sealed class ReviewResult
     /// What the review noticed about the shared rule files it read, one plain sentence each: which files, and an on/off
     /// entry for a rule no shared file has. The plain report says them before any finding. Empty when the review read none.
     /// </summary>
-    public IReadOnlyList<string> SharedRuleNotes { get; init; } = [];
+    public IReadOnlyList<string> SharedRuleNotes { get; init; } = Array.Empty<string>();
 
     /// <summary>
     /// The summary without <see cref="SharedRuleNotes" />, for a report that has already said them; nothing when the result

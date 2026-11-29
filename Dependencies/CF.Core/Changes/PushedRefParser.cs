@@ -10,8 +10,8 @@ namespace CF.Core.Changes;
 /// </summary>
 public static class PushedRefParser
 {
-    private const int _fieldCount = 4;
-    private const int _shortestObjectId = 40;
+    private static int FieldCount { get; } = 4;
+    private static int ShortestObjectId { get; } = 40;
 
     /// <summary>
     /// Reads the whole standard input of the hook. Empty input gives no refs; a line that is cut off, has the wrong
@@ -26,10 +26,12 @@ public static class PushedRefParser
             return PushedRefs.Broken("the last ref line git gave the hook is cut off");
 
         var refs = new List<PushedRef>();
+
         foreach(var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var cleanLine = line.TrimEnd('\r');
             var pushedRef = ParseLine(cleanLine);
+
             if(pushedRef == null)
                 return PushedRefs.Broken($"git gave the hook a ref line that cannot be read: '{cleanLine}'");
 
@@ -42,7 +44,8 @@ public static class PushedRefParser
     private static PushedRef ParseLine(string line)
     {
         var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if(fields.Length != _fieldCount)
+
+        if(fields.Length != FieldCount)
             return null;
 
         if(!IsObjectId(fields[1]) || !IsObjectId(fields[3]))
@@ -53,6 +56,6 @@ public static class PushedRefParser
 
     private static bool IsObjectId(string text)
     {
-        return text.Length >= _shortestObjectId && text.All(Uri.IsHexDigit);
+        return text.Length >= ShortestObjectId && text.All(Uri.IsHexDigit);
     }
 }

@@ -13,6 +13,7 @@ internal static class MeaningNeeds
     public static bool Has(RuleDefinition rule, ILanguage language)
     {
         var artifactType = language.Catalog.FindArtifactType(rule.ArtifactType);
+
         if(artifactType == null)
             return false;
 

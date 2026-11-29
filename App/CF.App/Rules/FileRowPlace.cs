@@ -28,7 +28,7 @@ internal sealed partial class FileRowPlace(FileRulePlace place, bool isEverywher
 
     public string Where { get { return IsEverywhereElse ? "everywhere else" : "in"; } }
 
-    public IReadOnlyList<string> Pattern { get; } = [place.Pattern];
+    public IReadOnlyList<string> Pattern { get; } = new string[] { place.Pattern };
 
     public string LineText { get { return $"line {place.Line}"; } }
 

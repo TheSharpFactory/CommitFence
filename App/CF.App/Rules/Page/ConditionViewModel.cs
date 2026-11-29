@@ -15,8 +15,8 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ConditionViewModel : ObservableObject
 {
-    private const string _quickGroup = "Read from the file: runs in quick mode";
-    private const string _buildGroup = "Needs the build: full review only";
+    private static string QuickGroup { get; } = "Read from the file: runs in quick mode";
+    private static string BuildGroup { get; } = "Needs the build: full review only";
 
     private readonly RulePageViewModel _page;
 
@@ -276,6 +276,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
                 return $"between {RangeLow} and {RangeHigh}";
 
             var values = SentenceWords.Value(Values);
+
             return Comparison switch
             {
                 Comparison.AtMost => $"at most {values}",
@@ -313,6 +314,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
         get
         {
             var words = PropertyWords;
+
             if(words.EndsWith(" count", StringComparison.Ordinal))
                 return words[..^" count".Length] + "s";
 
@@ -398,10 +400,12 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void OpenPropertyPicker(bool byKeyboard)
     {
         var entries = new List<PickerEntryViewModel>();
+
         foreach(var property in _page.PropertiesOffered().OrderBy(property => property.Kind))
         {
-            var group = property.Kind == PropertyKind.Syntax ? _quickGroup : _buildGroup;
+            var group = property.Kind == PropertyKind.Syntax ? QuickGroup : BuildGroup;
             var full = property.Name != PropertyName && IsFullOn(property.Name);
+
             entries.Add(new PickerEntryViewModel(property.Name, RuleCatalog.Words(property.Name), full ? "already has its range here" : RuleCatalog.ValueKind(property), group, property.Name == PropertyName, full));
         }
 
@@ -414,6 +418,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     private bool IsFullOn(string propertyName)
     {
         var others = _page.OtherConditionsOn(this, propertyName);
+
         return others.Any(other => other.IsRange) || others.Count >= 2;
     }
 
@@ -466,6 +471,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
         var keepsMany = comparison is Comparison.IsOneOf or Comparison.IsNot;
         var keptEnd = IsRange && comparison == Comparison.AtMost && Values.Count > 1 ? 1 : 0;
+
         IsRange = false;
         Comparison = comparison;
         if(!keepsMany && Values.Count > 1)
@@ -501,6 +507,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
         var first = Values.Count > 0 && long.TryParse(Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? Values[0] : "0";
         var low = Comparison == Comparison.AtMost ? "0" : first;
+
         Comparison = Comparison.AtLeast;
         IsList = false;
         IsRange = true;
@@ -524,8 +531,10 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void SetProperty(string name)
     {
         var before = Descriptor;
+
         PropertyName = name;
         var after = Descriptor;
+
         if(before == null || after == null || before.ValueType != after.ValueType)
         {
             Comparison = Comparison.Is;
@@ -551,6 +560,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     private bool FitsKind(string value)
     {
         var property = Descriptor;
+
         if(property?.ValueType == PropertyValueType.Number)
             return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
 

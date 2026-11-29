@@ -47,6 +47,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(4, properties.Count);
 
         var maxCount = properties[0];
+
         Assert.Equal("MaxCount", Text(maxCount, "name"));
         Assert.Equal("public", Text(maxCount, "writtenAccess"));
         Assert.Equal("public static", Text(maxCount, "modifiers"));
@@ -60,6 +61,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(1, Number(maxCount, "lines"));
 
         var nameProperty = properties[1];
+
         Assert.Equal("Name", Text(nameProperty, "name"));
         Assert.Equal("public", Text(nameProperty, "writtenAccess"));
         Assert.Equal("public", Text(nameProperty, "modifiers"));
@@ -71,12 +73,14 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(2, Number(nameProperty, "lines"));
 
         var totalProperty = properties[2];
+
         Assert.Equal("Total", Text(totalProperty, "name"));
         Assert.Equal("none", Text(totalProperty, "setterAccess"));
         Assert.False(Flag(totalProperty, "hasInit"));
         Assert.Equal(7, Number(totalProperty, "lines"));
 
         var pointX = properties[3];
+
         Assert.Equal("X", Text(pointX, "name"));
         Assert.Equal("record", Text(pointX, "containingType"));
         Assert.Equal("internal", Text(pointX, "containingTypeWrittenAccess"));
@@ -109,6 +113,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(3, properties.Count);
 
         var overrideProperty = properties[0];
+
         Assert.Equal("Limit", Text(overrideProperty, "name"));
         Assert.Equal("protected", Text(overrideProperty, "writtenAccess"));
         Assert.Equal("protected override", Text(overrideProperty, "modifiers"));
@@ -117,6 +122,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("protected", Text(overrideProperty, "setterAccess"));
 
         var explicitGetOnly = properties[1];
+
         Assert.Equal("Current", Text(explicitGetOnly, "name"));
         Assert.Equal("none", Text(explicitGetOnly, "writtenAccess"));
         Assert.Equal(string.Empty, Text(explicitGetOnly, "modifiers"));
@@ -124,6 +130,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("none", Text(explicitGetOnly, "setterAccess"));
 
         var explicitWithSetter = properties[2];
+
         Assert.Equal("Value", Text(explicitWithSetter, "name"));
         Assert.Equal("none", Text(explicitWithSetter, "writtenAccess"));
         Assert.Equal("private", Text(explicitWithSetter, "setterAccess"));
@@ -233,6 +240,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(3, properties.Count);
 
         var publicIndexer = properties[0];
+
         Assert.Equal("this", Text(publicIndexer, "name"));
         Assert.Equal("public", Text(publicIndexer, "writtenAccess"));
         Assert.Equal("private", Text(publicIndexer, "setterAccess"));
@@ -243,6 +251,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(10, Number(publicIndexer, "lines"));
 
         var expressionIndexer = properties[1];
+
         Assert.Equal("this", Text(expressionIndexer, "name"));
         Assert.Equal("none", Text(expressionIndexer, "writtenAccess"));
         Assert.Equal("none", Text(expressionIndexer, "setterAccess"));
@@ -250,6 +259,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(1, Number(expressionIndexer, "lines"));
 
         var interfaceIndexer = properties[2];
+
         Assert.Equal("this", Text(interfaceIndexer, "name"));
         Assert.Equal("interface", Text(interfaceIndexer, "containingType"));
         Assert.Equal("none", Text(interfaceIndexer, "writtenAccess"));
@@ -277,11 +287,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(2, properties.Count);
 
         var firstHeader = Assert.Single(properties[0].Reach.DependsOn);
+
         Assert.Equal(1, firstHeader.StartLine);
         Assert.Equal(3, Assert.IsType<SourceSpan>(properties[0].Reach.Documentation).StartLine);
         Assert.True(Flag(properties[0], "documentationPresent"));
 
         var secondHeader = Assert.Single(properties[1].Reach.DependsOn);
+
         Assert.Equal(1, secondHeader.StartLine);
         Assert.Equal(8, Assert.IsType<SourceSpan>(properties[1].Reach.Documentation).StartLine);
         Assert.True(Flag(properties[1], "documentationPresent"));
@@ -629,6 +641,7 @@ public sealed class PropertyAndDocumentationTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, "commitfence.json", settings);
             TreeFiles.Write(tree, "src/Sample.cs", source);
 
@@ -704,6 +717,7 @@ public sealed class PropertyAndDocumentationTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, "commitfence.json", settings);
             TreeFiles.Write(tree, "src/Sample.cs", source);
 
@@ -719,6 +733,7 @@ public sealed class PropertyAndDocumentationTests
             Assert.Equal(ReviewOutcome.Blocked, review.Outcome);
             Assert.Empty(review.Skipped);
             var finding = Assert.Single(review.Findings);
+
             Assert.Equal("TEAM010", finding.RuleId);
             Assert.Equal("src/Sample.cs", finding.File);
         }
@@ -758,6 +773,7 @@ public sealed class PropertyAndDocumentationTests
     private static string Text(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Text;
     }
@@ -765,6 +781,7 @@ public sealed class PropertyAndDocumentationTests
     private static bool Flag(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Flag;
     }
@@ -772,6 +789,7 @@ public sealed class PropertyAndDocumentationTests
     private static long Number(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Number;
     }

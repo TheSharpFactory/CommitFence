@@ -58,6 +58,7 @@ public static class CompositionRoot
     private static string UpdateProgramName()
     {
         var name = Path.GetFileNameWithoutExtension(Environment.ProcessPath);
+
         return string.IsNullOrEmpty(name) ? "commitfence" : name;
     }
 

@@ -16,6 +16,7 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
         get
         {
             var modules = $"{Modules.Count} {(Modules.Count == 1 ? "module" : "modules")}";
+
             return Directions is { Allow: null, Forbid: null } ? modules + ", no directions set: every use is allowed" :
                 $"{modules}, {AllowedDirections.Count} allowed {(AllowedDirections.Count == 1 ? "direction" : "directions")}";
         }
@@ -27,10 +28,11 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
         get
         {
             if(LastJudgment == null || Directions is { Allow: null, Forbid: null })
-                return [];
+                return Array.Empty<StructureBreach>();
 
             var modules = Modules.Select(module => module.Name).ToHashSet(StringComparer.Ordinal);
             var allowed = AllowedDirections.ToHashSet();
+
             return LastJudgment.Breaches.Where(breach => breach.FromModule != breach.ToModule &&
                 modules.Contains(breach.FromModule) && modules.Contains(breach.ToModule) &&
                 !allowed.Contains(new StructureDirection(breach.FromModule, breach.ToModule))).ToList();
@@ -60,6 +62,7 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
     private static string TimeOf(DateTimeOffset ended, DateTimeOffset now)
     {
         var date = ended.Date == now.Date ? "today" : ended.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
         return date + " " + ended.ToString("HH:mm", CultureInfo.InvariantCulture);
     }
 }

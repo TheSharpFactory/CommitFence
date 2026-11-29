@@ -18,12 +18,14 @@ internal sealed class MeaningDoctorCheck(string language, IFileSystem files)
         var path = MeaningAnalyzerFile.PathBeside(Path.GetDirectoryName(programPath) ?? string.Empty);
         var name = CodeText(Path.GetFileName(path));
         var fix = new DoctorText("Unpack the complete ", CodeText("CommitFence"), " download again, then check again.");
+
         if(!files.FileExists(path))
             return Fail(new DoctorText(name, " is missing from ", CodeText(path), "."), fix);
 
         var version = context.Machine.ReadVersion(path);
         var component = version == null ? null : ProductVersion.TryParseOwn(version);
         var program = programVersion == null ? null : ProductVersion.TryParseOwn(programVersion);
+
         if(component == null || program == null)
             return Fail(new DoctorText("The version match between ", name, " and the program could not be verified."), fix);
 

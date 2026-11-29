@@ -30,6 +30,7 @@ internal sealed class FakeReviewService : IReviewService
     public void UseRules(IRuleService rules, string repository)
     {
         var path = Path.Combine(repository, "commitfence.json");
+
         _addRules = result =>
         {
             if(result.Findings.Count == 0)
@@ -37,6 +38,7 @@ internal sealed class FakeReviewService : IReviewService
 
             var team = rules.ListRules(path).ToDictionary(rule => rule.Id, StringComparer.Ordinal);
             var file = rules.ListFileRules(path).SelectMany(listing => listing.Rules).ToLookup(rule => rule.Id, StringComparer.Ordinal);
+
             result.ReviewedRules = result.Findings.ToDictionary(finding => finding, finding => finding.Source is FindingSource.CodeRule or FindingSource.StructureRule
                 ? new ReviewedRule(team.GetValueOrDefault(finding.RuleId), null)
                 : new ReviewedRule(null, file[finding.RuleId].FirstOrDefault()));
@@ -86,6 +88,7 @@ internal sealed class FakeReviewService : IReviewService
             throw Failure;
 
         var result = Result(scope);
+
         _addRules?.Invoke(result);
         return result;
     }

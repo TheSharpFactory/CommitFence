@@ -29,9 +29,11 @@ internal sealed partial class MeaningApplier
     {
         var result = new List<Artifact>();
         var replaced = new Dictionary<Artifact, Artifact>();
+
         foreach(var artifact in artifacts)
         {
             var enriched = Enrich(file, artifact, replaced);
+
             if(enriched.Count == 0)
                 continue;
 
@@ -49,8 +51,11 @@ internal sealed partial class MeaningApplier
     {
         var parent = artifact.Parent != null && replaced.TryGetValue(artifact.Parent, out var newParent) ? newParent : artifact.Parent;
         var enriched = new List<Artifact>();
+
         foreach(var extra in FindMeaningAnswers(file, artifact))
+        {
             enriched.Add(new Artifact(artifact.Type, artifact.Language, artifact.File, artifact.Span, parent, artifact.Properties.Concat(extra).ToList(), artifact.Reach));
+        }
 
         return enriched;
     }
@@ -66,6 +71,7 @@ internal sealed partial class MeaningApplier
 
         var answers = new List<List<Property>>();
         var only = FindMeaningProperties(file, artifact);
+
         if(only != null)
             answers.Add(only);
 
@@ -92,6 +98,7 @@ internal sealed partial class MeaningApplier
     private List<Property> FindClassProperties(CodeFile file, Artifact artifact)
     {
         var declaration = _index.FindDeclaration(file.Path, artifact.Span, "class");
+
         if(declaration == null)
             return null;
 
@@ -101,6 +108,7 @@ internal sealed partial class MeaningApplier
     private List<Property> FindMethodProperties(CodeFile file, Artifact artifact)
     {
         var declaration = _index.FindDeclaration(file.Path, artifact.Span, "method");
+
         if(declaration == null)
             return null;
 
@@ -114,10 +122,13 @@ internal sealed partial class MeaningApplier
     private List<Artifact> CreateUsages(CodeFile file)
     {
         var usages = new List<Artifact>();
+
         foreach(var use in _index.FindUses(file.Path))
         {
             foreach(var place in use.Places)
+            {
                 usages.Add(CreateUsage(file, use, place));
+            }
         }
 
         return usages;
@@ -126,8 +137,11 @@ internal sealed partial class MeaningApplier
     private List<List<Property>> FindSwitchAnswers(CodeFile file, Artifact artifact)
     {
         var answers = new List<List<Property>>();
+
         foreach(var kind in _index.FindSwitchKinds(file.Path, artifact.Span))
+        {
             answers.Add(new List<Property> { Text(SwitchStatementType.GoverningKind, kind) });
+        }
 
         return answers;
     }

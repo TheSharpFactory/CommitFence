@@ -20,35 +20,41 @@ public sealed class HookReviewTests
     [InlineData("--files")]
     public void QuickReviewReadsFilesAndLeavesTheBuildOut(string form)
     {
-        using var harness = new ReviewHarness();
-        var toolchain = new FakeToolchain();
-        harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
-        var contents = new Dictionary<string, string>
+        using(var harness = new ReviewHarness())
         {
-            ["Example.cs"] = "internal class Example {}",
-            ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010, ReviewSources.Team011)
-        };
-        harness.Fake.AddCommit("index", contents);
-        harness.Fake.StagedTree = FakeGit.TreeIdOf("index");
-        foreach(var (file, text) in contents)
-            File.WriteAllText(Path.Combine(harness.RepositoryFolder, file), text);
+            var toolchain = new FakeToolchain();
 
-        var result = form switch
-        {
-            "--hook" => harness.Run("review", form, "pre-commit", "--quick"),
-            "--files" => harness.Run("review", form, "Example.cs", "--quick"),
-            _ => harness.Run("review", form, "--quick")
-        };
+            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
+            var contents = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Example.cs"] = "internal class Example {}",
+                ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010, ReviewSources.Team011)
+            };
 
-        Assert.Equal(ExitCode.Passed, result.ExitCode);
-        Assert.Contains("1 of 1 files reviewed", result.Output, StringComparison.Ordinal);
-        Assert.Contains("Quick review left out the build", result.Output, StringComparison.Ordinal);
-        Assert.Empty(toolchain.Requests);
+            harness.Fake.AddCommit("index", contents);
+            harness.Fake.StagedTree = FakeGit.TreeIdOf("index");
+            foreach(var (file, text) in contents)
+            {
+                File.WriteAllText(Path.Combine(harness.RepositoryFolder, file), text);
+            }
+
+            var result = form switch
+            {
+                "--hook" => harness.Run("review", form, "pre-commit", "--quick"),
+                "--files" => harness.Run("review", form, "Example.cs", "--quick"),
+                _ => harness.Run("review", form, "--quick")
+            };
+
+            Assert.Equal(ExitCode.Passed, result.ExitCode);
+            Assert.Contains("1 of 1 files reviewed", result.Output, StringComparison.Ordinal);
+            Assert.Contains("Quick review left out the build", result.Output, StringComparison.Ordinal);
+            Assert.Empty(toolchain.Requests);
+        }
     }
 
-    private const string _remoteName = "origin";
+    private static string RemoteName { get; } = "origin";
 
-    private static readonly string[] _hookArguments = { "review", "--hook", "pre-push", _remoteName, "https://example.invalid/origin" };
+    private static readonly string[] _hookArguments = { "review", "--hook", "pre-push", RemoteName, "https://example.invalid/origin" };
 
     [Theory]
     [InlineData(/*lang=json,strict*/ "{ \"requires\": \"99.0.0.0\", \"unknownRootKey\": 1, \"rules\": [] }", "readme", ExitCode.Incomplete, "99.0.0.0", TestDisplayName = "a minimum the program does not meet is told before an unknown key is, and before a push of no code is skipped")]
@@ -64,10 +70,11 @@ public sealed class HookReviewTests
             "clean" => ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice),
             _ => before
         };
+
         using(var harness = new ReviewHarness())
         {
-            harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = settings, ["README.md"] = "first text\n", ["src/Core.cs"] = before });
-            harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = settings, ["README.md"] = change == "readme" ? "second text\n" : "first text\n", ["src/Core.cs"] = after }, "old");
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["README.md"] = "first text\n", ["src/Core.cs"] = before });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["README.md"] = change == "readme" ? "second text\n" : "first text\n", ["src/Core.cs"] = after }, "old");
             harness.Fake.RemoteTips.Add(FakeGit.IdOf("old"));
 
             var outcome = harness.RunWithInput(_hookArguments, PushLine("new", "old"));
@@ -85,48 +92,55 @@ public sealed class HookReviewTests
     [Fact]
     public void PromptUsesEachTreesRuleAndSourceForTheSameFile()
     {
-        using var harness = new ReviewHarness();
-        const string path = "src/Core.cs";
-        var firstRule = ReviewSources.Team010.Replace("No braces", "First rule: no braces", StringComparison.Ordinal);
-        var secondRule = ReviewSources.Team010.Replace("No braces", "Second rule: no braces", StringComparison.Ordinal);
-        var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
-        var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
-        harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010) });
-        harness.Fake.AddCommit("first", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(firstRule), [path] = firstSource }, "old");
-        harness.Fake.AddCommit("second", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(secondRule), [path] = secondSource }, "old");
+        using(var harness = new ReviewHarness())
+        {
+            const string path = "src/Core.cs";
+            var firstRule = ReviewSources.Team010.Replace("No braces", "First rule: no braces", StringComparison.Ordinal);
+            var secondRule = ReviewSources.Team010.Replace("No braces", "Second rule: no braces", StringComparison.Ordinal);
+            var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
+            var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
 
-        var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal));
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010) });
+            harness.Fake.AddCommit("first", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(firstRule), [path] = firstSource }, "old");
+            harness.Fake.AddCommit("second", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(secondRule), [path] = secondSource }, "old");
 
-        Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
-        var blocks = outcome.Output.Split("2 of 2", StringSplitOptions.None);
-        Assert.Equal(2, blocks.Length);
-        Assert.Contains("TEAM010: First rule: no braces", blocks[0], StringComparison.Ordinal);
-        Assert.Contains("x > 1", blocks[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("x > 2", blocks[0], StringComparison.Ordinal);
-        Assert.Contains("TEAM010: Second rule: no braces", blocks[1], StringComparison.Ordinal);
-        Assert.Contains("x > 2", blocks[1], StringComparison.Ordinal);
+            var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal));
+
+            Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
+            var blocks = outcome.Output.Split("2 of 2", StringSplitOptions.None);
+
+            Assert.Equal(2, blocks.Length);
+            Assert.Contains("TEAM010: First rule: no braces", blocks[0], StringComparison.Ordinal);
+            Assert.Contains("x > 1", blocks[0], StringComparison.Ordinal);
+            Assert.DoesNotContain("x > 2", blocks[0], StringComparison.Ordinal);
+            Assert.Contains("TEAM010: Second rule: no braces", blocks[1], StringComparison.Ordinal);
+            Assert.Contains("x > 2", blocks[1], StringComparison.Ordinal);
+        }
     }
 
     [Fact]
     public void FindingsOfDifferentTreesAreKeptWhenTheirSourceOrRuleDiffers()
     {
-        using var harness = new ReviewHarness();
-        const string path = "src/Core.cs";
-        var withMessage = ReviewSources.Team010.Replace("\"title\":", "\"message\": \"Remove the braces\", \"title\":", StringComparison.Ordinal);
-        var otherTitle = withMessage.Replace("No braces", "Braces are not allowed", StringComparison.Ordinal);
-        var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
-        var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
-        harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(withMessage) });
-        harness.Fake.AddCommit("first", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(withMessage), [path] = firstSource }, "old");
-        harness.Fake.AddCommit("second", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(withMessage), [path] = secondSource }, "old");
-        harness.Fake.AddCommit("third", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(otherTitle), [path] = firstSource }, "old");
-        var input = PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal)
-            + "\n" + PushLine("third", "old").Replace("refs/heads/main", "refs/heads/other", StringComparison.Ordinal);
+        using(var harness = new ReviewHarness())
+        {
+            const string path = "src/Core.cs";
+            var withMessage = ReviewSources.Team010.Replace("\"title\":", "\"message\": \"Remove the braces\", \"title\":", StringComparison.Ordinal);
+            var otherTitle = withMessage.Replace("No braces", "Braces are not allowed", StringComparison.Ordinal);
+            var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
+            var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
 
-        var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], input);
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(withMessage) });
+            harness.Fake.AddCommit("first", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(withMessage), [path] = firstSource }, "old");
+            harness.Fake.AddCommit("second", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(withMessage), [path] = secondSource }, "old");
+            harness.Fake.AddCommit("third", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(otherTitle), [path] = firstSource }, "old");
+            var input = PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal)
+                + "\n" + PushLine("third", "old").Replace("refs/heads/main", "refs/heads/other", StringComparison.Ordinal);
 
-        Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
-        Assert.Contains("3 of 3", outcome.Output, StringComparison.Ordinal);
+            var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], input);
+
+            Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
+            Assert.Contains("3 of 3", outcome.Output, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -136,8 +150,8 @@ public sealed class HookReviewTests
     {
         using(var harness = new ReviewHarness())
         {
-            harness.Fake.AddCommit("published", new Dictionary<string, string> { ["README.md"] = "text\n" });
-            harness.Fake.AddCommit("local", new Dictionary<string, string> { ["README.md"] = "more text\n" }, "published");
+            harness.Fake.AddCommit("published", new Dictionary<string, string>(StringComparer.Ordinal) { ["README.md"] = "text\n" });
+            harness.Fake.AddCommit("local", new Dictionary<string, string>(StringComparer.Ordinal) { ["README.md"] = "more text\n" }, "published");
             harness.Fake.RemoteTips.Add(FakeGit.IdOf("published"));
             harness.Fake.LocalTips.Add(FakeGit.IdOf(scenario == "KnownUpToDate" ? "published" : "local"));
 
@@ -163,11 +177,12 @@ public sealed class HookReviewTests
         var toolchain = new FakeToolchain();
         var source = ReviewSources.Class("Core", ReviewSources.Add);
         var newSettings = scenario == "Malformed" ? "{ \"rules\": [ \n" : ReviewSources.Settings(ReviewSources.Team011);
+
         using(var harness = new ReviewHarness())
         {
             harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
-            harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["src/Core.cs"] = source });
-            harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = newSettings, ["src/Core.cs"] = source }, "old");
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["src/Core.cs"] = source });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = newSettings, ["src/Core.cs"] = source }, "old");
 
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 

@@ -25,11 +25,13 @@ internal sealed class BuildWalker
 
     public void Walk(BuildPlan plan, IReadOnlyDictionary<string, string> restoreFailures, ToolchainReport report)
     {
-        var succeeded = new HashSet<string>();
+        var succeeded = new HashSet<string>(System.StringComparer.Ordinal);
+
         foreach(var unit in plan.Order)
         {
             var underReview = plan.ReviewedKeys.Contains(unit.Key);
             var outcome = FindReasonNotToBuild(unit, succeeded, restoreFailures) ?? _builder.Build(unit, underReview, plan.OwnerKeys.Contains(unit.Key));
+
             if(outcome.Succeeded)
                 succeeded.Add(unit.Key);
 
@@ -43,10 +45,12 @@ internal sealed class BuildWalker
             return UnitOutcome.NoEvidence(restoreReason);
 
         var unreadable = _graph.UnreadablePrerequisitesOf(unit).FirstOrDefault();
+
         if(unreadable != null)
             return UnitOutcome.NoEvidence($"its prerequisite {unreadable.Project.DisplayName} could not be evaluated, so nothing can be said about it");
 
         var failed = _graph.PrerequisitesOf(unit).FirstOrDefault(prerequisite => !succeeded.Contains(prerequisite.Key));
+
         if(failed != null)
             return UnitOutcome.NoEvidence($"its prerequisite {failed.Label} did not succeed in this review, so its result would rest on a stale copy");
 

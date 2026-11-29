@@ -31,14 +31,17 @@ internal sealed partial class SdkFolder
     public string Find(string repositoryFolder)
     {
         var check = new SdkCheck(_dotnet).Check(repositoryFolder);
+
         if(check.Problem != null)
             return null;
 
         var listing = _dotnet.Run(repositoryFolder, new List<string> { "--list-sdks" }, _timeLimit);
+
         if(listing.ExitCode != 0)
             return null;
 
         var match = listing.Output.Split('\n').Select(line => ListedSdk().Match(line.TrimEnd('\r'))).FirstOrDefault(candidate => candidate.Success && candidate.Groups["version"].Value == check.Version);
+
         return match == null ? null : Path.Combine(match.Groups["folder"].Value, check.Version);
     }
 }

@@ -37,7 +37,7 @@ internal sealed class ViewHost : IDisposable
     /// </summary>
     public void Pump()
     {
-        for(var round = 0; round < 4; round++)
+        for(var i = 0; i < 4; i++)
         {
             Dispatcher.UIThread.RunJobs();
             Window.UpdateLayout();
@@ -88,8 +88,10 @@ internal sealed class ViewHost : IDisposable
         // the first frame taken after a change can be the one before it, so it is taken and let go
         Window.CaptureRenderedFrame()?.Dispose();
         Pump();
-        using var frame = Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame was drawn");
-        frame.Save(Path.Combine(folder, name), PngBitmapEncoderOptions.Default);
+        using(var frame = Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame was drawn"))
+        {
+            frame.Save(Path.Combine(folder, name), PngBitmapEncoderOptions.Default);
+        }
     }
 
     public void Dispose()

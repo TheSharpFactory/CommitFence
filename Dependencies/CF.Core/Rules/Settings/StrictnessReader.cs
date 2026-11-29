@@ -15,7 +15,8 @@ internal sealed class StrictnessReader(JsonPositions positions)
             return ReadCustom(value);
 
         var preset = value.ValueKind == JsonValueKind.String ? Strictness.ReadPreset(value.GetString()) : null;
-        if(preset == null)
+
+        if(!preset.HasValue)
             throw positions.ErrorAt("strictness", "Strictness must be 'quiet', 'standard', 'strict', or a custom mapping.");
 
         return Strictness.For(preset.Value);

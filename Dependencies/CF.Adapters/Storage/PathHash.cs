@@ -11,13 +11,13 @@ namespace CF.Adapters.Storage;
 /// </summary>
 internal static class PathHash
 {
-    private const int _hashLength = 8;
+    private static int HashLength { get; } = 8;
 
     public static string Of(string path)
     {
         var normalized = Path.GetFullPath(path).TrimEnd('/', '\\').ToLowerInvariant();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized))).ToLowerInvariant();
 
-        return hash.Substring(0, _hashLength);
+        return hash.Substring(0, HashLength);
     }
 }

@@ -11,8 +11,8 @@ namespace CF.Tests.Meaning;
 /// <summary>Corrections to the checks from the build: generic consts, passed parameters and the size of a file.</summary>
 public sealed class BuildChecksCorrectionTests
 {
-    private const string _file = "Examples.cs";
-    private const string _genericConsts = """
+    private static string File { get; } = "Examples.cs";
+    private static string GenericConsts { get; } = """
         namespace Examples;
 
         internal sealed class Generic<T>
@@ -43,7 +43,7 @@ public sealed class BuildChecksCorrectionTests
             }
         }
         """;
-    private const string _calls = """
+    private static string Calls { get; } = """
         using System;
 
         namespace Examples;
@@ -83,9 +83,9 @@ public sealed class BuildChecksCorrectionTests
     [Fact]
     public void AConstOfAGenericTypeIsFoundThroughAConstructedTypeAndThroughAChain()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _genericConsts);
+        var artifacts = BuildChecksFixture.Read(File, GenericConsts);
 
-        var needed = new Dictionary<string, bool>
+        var needed = new Dictionary<string, bool>(StringComparer.Ordinal)
         {
             ["Direct"] = true,
             ["Base"] = true,
@@ -95,15 +95,18 @@ public sealed class BuildChecksCorrectionTests
             ["Last"] = true
         };
         var fields = BuildChecksFixture.OfType(artifacts, "field");
+
         Assert.Equal(needed.Count, fields.Count);
         foreach(var field in fields)
+        {
             Assert.Equal(needed[BuildChecksFixture.Text(field, "name")], BuildChecksFixture.Flag(field, "neededAsConstant"));
+        }
     }
 
     [Fact]
     public void PassedParametersAreListedByParameterWhateverTheOrderTheArgumentsWereWritten()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _calls);
+        var artifacts = BuildChecksFixture.Read(File, Calls);
 
         Assert.Equal("System.Int32, System.String", Passed(artifacts, "Mix(s:", "Mix"));
     }
@@ -111,7 +114,7 @@ public sealed class BuildChecksCorrectionTests
     [Fact]
     public void AParamsParameterCountsWhenAnArrayOrValuesWereWrittenForIt()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _calls);
+        var artifacts = BuildChecksFixture.Read(File, Calls);
 
         Assert.Equal("System.Int32, System.String, System.Boolean[]", Passed(artifacts, "Mix(1, \"x\", true", "Mix"));
         Assert.Equal("System.Int32, System.String, System.Boolean[]", Passed(artifacts, "Array.Empty<bool>()", "Mix"));
@@ -121,7 +124,7 @@ public sealed class BuildChecksCorrectionTests
     [Fact]
     public void TheReceiverOfAnExtensionMethodIsNotAPassedArgumentButAStaticCallsFirstArgumentIs()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _calls);
+        var artifacts = BuildChecksFixture.Read(File, Calls);
 
         Assert.Equal(string.Empty, Passed(artifacts, "text.Count();", "Count"));
         Assert.Equal("System.Int32", Passed(artifacts, "text.Count(2)", "Count"));
@@ -131,7 +134,7 @@ public sealed class BuildChecksCorrectionTests
     [Fact]
     public void ADefaultLiteralForAValueTypeParameterCounts()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _calls);
+        var artifacts = BuildChecksFixture.Read(File, Calls);
 
         Assert.Equal("System.Int32, System.Int32", Passed(artifacts, "Pair(1, default)", "Pair"));
     }
@@ -141,13 +144,14 @@ public sealed class BuildChecksCorrectionTests
     {
         const int methods = 4000;
         var builder = new StringBuilder();
+
         builder.AppendLine("namespace Examples;");
         builder.AppendLine("internal sealed class Big");
         builder.AppendLine("{");
         builder.AppendLine("    public int P { get; set; }");
-        for(var index = 0; index < methods; index++)
+        for(var i = 0; i < methods; i++)
         {
-            builder.AppendLine("    public int M" + index + "(int value)");
+            builder.AppendLine("    public int M" + i + "(int value)");
             builder.AppendLine("    {");
             builder.AppendLine("        switch(value)");
             builder.AppendLine("        {");
@@ -159,9 +163,10 @@ public sealed class BuildChecksCorrectionTests
 
         builder.AppendLine("}");
 
-        var artifacts = BuildChecksFixture.Read(_file, builder.ToString());
+        var artifacts = BuildChecksFixture.Read(File, builder.ToString());
 
         var accesses = BuildChecksFixture.Constructs(artifacts, "this-access");
+
         Assert.Equal(methods, accesses.Count);
         Assert.All(accesses, access => Assert.Equal("property", BuildChecksFixture.Text(access, "memberKind")));
         Assert.Equal(methods, BuildChecksFixture.OfType(artifacts, "switch-statement").Count);
@@ -169,7 +174,7 @@ public sealed class BuildChecksCorrectionTests
 
     private static string Passed(IReadOnlyList<Artifact> artifacts, string lineMarker, string targetPart)
     {
-        var line = LineOf(_calls, lineMarker);
+        var line = LineOf(Calls, lineMarker);
         var found = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => usage.Span.StartLine == line && BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "target").Contains(targetPart, StringComparison.Ordinal)).ToList();
 
         return BuildChecksFixture.Text(Assert.Single(found), "passedParameterTypes");
@@ -178,10 +183,11 @@ public sealed class BuildChecksCorrectionTests
     private static int LineOf(string source, string marker)
     {
         var lines = source.Split('\n');
-        for(var index = 0; index < lines.Length; index++)
+
+        for(var i = 0; i < lines.Length; i++)
         {
-            if(lines[index].Contains(marker, StringComparison.Ordinal))
-                return index + 1;
+            if(lines[i].Contains(marker, StringComparison.Ordinal))
+                return i + 1;
         }
 
         throw new InvalidOperationException("No line holds " + marker);

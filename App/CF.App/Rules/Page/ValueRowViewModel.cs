@@ -27,6 +27,7 @@ internal sealed partial class ValueRowViewModel : ObservableObject
         get
         {
             var rows = _picker.Rows;
+
             return $"Value {rows.IndexOf(this) + 1} of {rows.Count}: {Text}";
         }
     }

@@ -23,9 +23,11 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     {
         var first = 1;
         var last = 5;
+
         if((line ?? relatedLine) is int anchor)
         {
             var other = relatedLine ?? anchor;
+
             first = Math.Max(1, Math.Min(anchor, other) - 3);
             last = Math.Max(anchor, other) + 3;
         }
@@ -38,11 +40,13 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     {
         var last = Math.Min(lines.Count, hook + 3);
         var current = new DoctorExcerpt(path, hook, NumberedLines(lines, 1, last), cause);
+
         // Moving under line one would leave the command that caused the finding ahead of the hook.
         if(cause == 1)
             return (current, null);
 
         var reordered = lines.Take(last).ToList();
+
         reordered.RemoveAt(hook - 1);
         reordered.Insert(1, lines[hook - 1]);
 
@@ -52,6 +56,7 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     internal static HookAddition HookInsert(HookEdit edit)
     {
         var updated = ReadLines(edit.Updated);
+
         return new HookAddition(edit.Kind, edit.ShownPath, new DoctorExcerpt(edit.Path, null, NumberedLines(edit.Lines, 1, edit.Lines.Count)),
             new DoctorExcerpt(edit.Path, edit.InsertionLine, NumberedLines(updated, 1, updated.Count)));
     }
@@ -59,8 +64,11 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     private static List<FileLine> NumberedLines(IReadOnlyList<string> lines, int first, int last)
     {
         var excerpt = new List<FileLine>();
+
         for(var number = first; number <= last; number++)
+        {
             excerpt.Add(new FileLine(number, lines[number - 1]));
+        }
 
         return excerpt;
     }
@@ -69,6 +77,7 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     public static IReadOnlyList<string> ReadLines(string text)
     {
         var lines = text.ReplaceLineEndings("\n").Split('\n');
+
         return lines[^1].Length == 0 ? lines[..^1] : lines;
     }
 }

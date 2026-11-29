@@ -34,10 +34,12 @@ internal sealed class SegmentedList : ListBox
         }
 
         var step = e.Key == Key.Right ? 1 : e.Key == Key.Left ? -1 : 0;
+
         if(step == 0)
             return;
 
         var next = Math.Clamp(SelectedIndex + step, 0, ItemCount - 1);
+
         SelectedIndex = next;
         ContainerFromIndex(next)?.Focus(NavigationMethod.Directional);
         e.Handled = true;
@@ -46,18 +48,31 @@ internal sealed class SegmentedList : ListBox
     private void OnExplicitKey(KeyEventArgs e, ListBoxItem item)
     {
         var index = IndexFromContainer(item);
+
         if(e.Key is Key.Enter or Key.Space)
+        {
             SelectedIndex = index;
+        }
         else if(e.Key is Key.Left or Key.Up)
+        {
             FocusChoice(index - 1);
+        }
         else if(e.Key is Key.Right or Key.Down)
+        {
             FocusChoice(index + 1);
+        }
         else if(e.Key == Key.Home)
+        {
             FocusChoice(0);
+        }
         else if(e.Key == Key.End)
+        {
             FocusChoice(ItemCount - 1);
+        }
         else
+        {
             return;
+        }
 
         e.Handled = true;
     }

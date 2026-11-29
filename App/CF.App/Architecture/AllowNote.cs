@@ -14,7 +14,7 @@ namespace CF.App.Architecture;
 /// </summary>
 internal sealed class AllowNote : TextBlock
 {
-    private const string _wordJoiner = "⁠";
+    private static string WordJoiner { get; } = "⁠";
 
     public static readonly StyledProperty<StructureBreach> BreachProperty =
         AvaloniaProperty.Register<AllowNote, StructureBreach>(nameof(Breach));
@@ -55,6 +55,7 @@ internal sealed class AllowNote : TextBlock
 
         this.TryFindResource("code", out var resource);
         var code = resource as ControlTheme;
+
         Inlines.Add(new Run("Allowing it adds "));
         Inlines.Add(ModuleName(breach.FromModule, code));
         Inlines.Add(new Run(" may use "));
@@ -64,7 +65,8 @@ internal sealed class AllowNote : TextBlock
 
     private static Run ModuleName(string module, ControlTheme theme)
     {
-        var run = BreachText.Code(module.Replace("-", "-" + _wordJoiner, StringComparison.Ordinal), theme);
+        var run = BreachText.Code(module.Replace("-", "-" + WordJoiner, StringComparison.Ordinal), theme);
+
         run.Bind(TextElement.ForegroundProperty, run.GetResourceObservable("ink"));
         return run;
     }

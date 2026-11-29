@@ -45,11 +45,17 @@ internal sealed class ReviewReportWriter
     private void WriteReport(ReviewResult result, TextWriter writer)
     {
         if(_arguments.AsSarif)
+        {
             new SarifReporter(writer, _version, SarifPaths.Of(result, _repositoryFolder, _environment), NamesRevision()).Write(result);
+        }
         else if(_arguments.AsPrompt)
+        {
             new PromptReporter(writer).Write(result);
+        }
         else
+        {
             new PlainTextReporter(writer, _countByRule).Write(result);
+        }
     }
 
     // the head commit of a push or a range is the revision that an upload of the report must be associated with
@@ -61,11 +67,13 @@ internal sealed class ReviewReportWriter
     private bool WriteFile(ReviewResult result, string outputPath)
     {
         var report = new StringWriter();
+
         WriteReport(result, report);
         try
         {
             var fullPath = Path.GetFullPath(outputPath, _environment.CurrentFolder);
             var folder = Path.GetDirectoryName(fullPath);
+
             if(!string.IsNullOrEmpty(folder))
                 Directory.CreateDirectory(folder);
 

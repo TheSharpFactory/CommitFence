@@ -31,6 +31,7 @@ internal sealed class ProjectFinder
     private static string DisplayNameOf(string treeFolder, string path, Dictionary<string, int> nameCounts)
     {
         var name = Path.GetFileNameWithoutExtension(path);
+
         return nameCounts[name] == 1 ? name : ToolchainPaths.RelativeTo(treeFolder, path);
     }
 }

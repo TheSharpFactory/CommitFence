@@ -21,11 +21,13 @@ internal sealed partial class ExemptionRulesPanel : UserControl
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
         var step = e.Key == Key.Down ? 1 : e.Key == Key.Up ? -1 : 0;
+
         if(step == 0 || e.Handled)
             return;
 
         var stops = this.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("exrule") && button.IsEffectivelyVisible).ToList();
         var at = stops.FindIndex(button => button.IsFocused);
+
         if(at < 0)
             return;
 

@@ -20,8 +20,8 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class RulePageViewModel : ObservableObject
 {
-    private const string _requireKey = "require";
-    private const string _forbidKey = "forbid";
+    private static string RequireKey { get; } = "require";
+    private static string ForbidKey { get; } = "forbid";
 
     private readonly RuleCatalog _catalog;
     private readonly IRuleChanges _changes;
@@ -112,9 +112,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
         KindPicker = new PickerViewModel("Require or forbid", 340, "Find", "Nothing matches.");
         KindPicker.Chosen += OnKindChosen;
         if(rule == null)
+        {
             StartDraft();
+        }
         else
+        {
             Update(rule);
+        }
     }
 
     /// <summary>
@@ -247,7 +251,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         get
         {
-            return IsForbid ? _forbidKey : _requireKey;
+            return IsForbid ? ForbidKey : RequireKey;
         }
     }
 
@@ -357,10 +361,12 @@ internal sealed partial class RulePageViewModel : ObservableObject
         get
         {
             var path = Paths.FirstOrDefault(candidate => candidate.IsInvalid);
+
             if(path != null)
                 return path.InvalidText;
 
             var condition = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).FirstOrDefault(candidate => candidate.IsInvalid);
+
             if(condition != null)
                 return condition.InvalidText;
 
@@ -400,11 +406,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
                 return "Within";
 
             var condition = WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).FirstOrDefault(candidate => candidate.IsInvalid);
+
             if(condition != null)
                 return condition.IsWhereClause ? "Where" : "Require";
 
             var inWhere = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>()).Count > 0
                 || ClauseShape.Refusal(CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require") != null;
+
             return inWhere ? "Where" : "Require";
         }
     }
@@ -473,6 +481,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         TryIt.PathsChanged(rule.Paths);
         SetEffectFrom(rule.Enabled, rule.Severity);
         var signature = SignatureOf(rule);
+
         if(_justSaved || (!IsDirty && !signature.Equals(_baselineSignature)) || WhereFlow.Count == 0)
         {
             _justSaved = false;
@@ -495,6 +504,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         ErrorText = null;
         var dirty = IsDraft || !Signature().Equals(_baselineSignature);
         var changed = dirty != IsDirty;
+
         IsDirty = dirty;
         RefreshState();
         if(changed)
@@ -526,6 +536,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public void AddCondition()
     {
         var condition = new ConditionViewModel(this, ClauseKind.Where, null, Comparison.Is, new List<string>());
+
         WhereFlow.Insert(WhereFlow.Count - 1, condition);
         RefreshPositions();
         EditMade();
@@ -538,6 +549,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public IReadOnlyList<ConditionViewModel> OtherConditionsOn(ConditionViewModel condition, string propertyName)
     {
         var clause = RequireFlow.Contains(condition) ? RequireFlow.ToList() : WhereFlow.OfType<ConditionViewModel>().ToList();
+
         return clause.Where(other => !ReferenceEquals(other, condition) && other.PropertyName == propertyName).ToList();
     }
 
@@ -547,6 +559,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return;
 
         var wasRequirement = RequireFlow.Remove(condition);
+
         WhereFlow.Remove(condition);
         RefreshPositions();
         EditMade();
@@ -569,9 +582,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         RemovalStarting?.Invoke(item);
         if(item is ConditionViewModel condition)
+        {
             RemoveCondition(condition);
+        }
         else if(item is PathPieceViewModel path)
+        {
             RemovePath(path);
+        }
 
         RemovalDone?.Invoke();
     }
@@ -588,6 +605,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public void AddRequirement()
     {
         var condition = new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()) { IsJustAdded = true };
+
         RequireFlow.Add(condition);
         RefreshPositions();
         EditMade();
@@ -600,6 +618,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public void AddPath()
     {
         var path = new PathPieceViewModel(this, string.Empty);
+
         WithinFlow.Insert(WithinFlow.Count - 1, path);
         RefreshPaths();
         Dispatcher.UIThread.Post(() => path.Open(), DispatcherPriority.Loaded);
@@ -628,8 +647,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         var entries = new List<PickerEntryViewModel>();
         var language = _catalog.FindLanguage(LanguageId);
+
         foreach(var type in language?.ArtifactTypes ?? new List<ArtifactType>())
+        {
             entries.Add(new PickerEntryViewModel(type.Name, RuleCatalog.Words(type.Name), string.Empty, string.Empty, type.Name == ArtifactName, false));
+        }
 
         ArtifactPicker.Open(entries, byKeyboard);
     }
@@ -637,8 +659,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     public void OpenLanguagePicker(bool byKeyboard)
     {
         var entries = new List<PickerEntryViewModel>();
+
         foreach(var language in _catalog.Languages)
+        {
             entries.Add(new PickerEntryViewModel(language.Id, language.Name, string.Empty, string.Empty, language.Id == LanguageId, !IsDraft && language.Id != LanguageId));
+        }
 
         LanguagePicker.Open(entries, byKeyboard);
     }
@@ -647,8 +672,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         var entries = new List<PickerEntryViewModel>
         {
-            new PickerEntryViewModel(_requireKey, _requireKey, "what follows must hold", string.Empty, !IsForbid, false),
-            new PickerEntryViewModel(_forbidKey, _forbidKey, "what follows must not hold", string.Empty, IsForbid, false)
+            new PickerEntryViewModel(RequireKey, RequireKey, "what follows must hold", string.Empty, !IsForbid, false),
+            new PickerEntryViewModel(ForbidKey, ForbidKey, "what follows must not hold", string.Empty, IsForbid, false)
         };
 
         KindPicker.Open(entries, byKeyboard);
@@ -705,9 +730,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return;
 
         if(IsDraft)
+        {
             SetEffectFrom(IsOn, value.Severity);
+        }
         else
+        {
             _changes.SetSeverity(Id, value.Severity);
+        }
     }
 
     /// <summary>
@@ -780,9 +809,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
         CancelOpenPickers();
         if(IsDirty)
+        {
             LoadEdits(_baseline);
+        }
         else
+        {
             RefreshHead();
+        }
     }
 
     [RelayCommand]
@@ -792,9 +825,13 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return;
 
         if(CanSave)
+        {
             Save();
+        }
         else
+        {
             GoToBlocker();
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -808,6 +845,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
         _justSaved = true;
         var message = _baseline == null ? _changes.AddRule(ToDraft(), _copyOf) : _changes.ChangeRule(Id, ToChange());
+
         if(message != null)
         {
             _justSaved = false;
@@ -906,6 +944,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         RefreshPositions();
         Origin = null;
         var changed = IsDirty;
+
         IsDirty = false;
         ErrorText = null;
         RefreshState();
@@ -920,7 +959,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         WhereFlow.Clear();
         foreach(var condition in ConditionRanges.Merge(rule.Where))
+        {
             WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
+        }
 
         WhereFlow.Add(_addItem);
         RequireFlow.Clear();
@@ -930,7 +971,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
         WithinFlow.Clear();
         foreach(var pattern in rule.Paths)
+        {
             WithinFlow.Add(new PathPieceViewModel(this, pattern));
+        }
 
         WithinFlow.Add(_addPathItem);
         Message = rule.Message ?? string.Empty;
@@ -940,7 +983,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void FillRequire(RuleDefinition rule)
     {
         foreach(var condition in ConditionRanges.Merge(rule.Require))
+        {
             RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
+        }
 
         if(RequireFlow.Count == 0)
             RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
@@ -952,7 +997,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
         IsOn = enabled;
         Severity = severity;
         foreach(var entry in Effects)
+        {
             entry.IsCurrent = entry.Severity == severity;
+        }
 
         SelectedEffect = Effects.First(entry => entry.Severity == severity);
         _syncingEffect = false;
@@ -961,16 +1008,17 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void RefreshPositions()
     {
         var where = WhereFlow.OfType<ConditionViewModel>().ToList();
-        for(var index = 0; index < where.Count; index++)
+
+        for(var i = 0; i < where.Count; i++)
         {
-            where[index].CanRemove = true;
-            where[index].ShowsAnd = index < where.Count - 1;
+            where[i].CanRemove = true;
+            where[i].ShowsAnd = i < where.Count - 1;
         }
 
-        for(var index = 0; index < RequireFlow.Count; index++)
+        for(var i = 0; i < RequireFlow.Count; i++)
         {
-            RequireFlow[index].CanRemove = RequireFlow.Count > 1;
-            RequireFlow[index].ShowsAnd = index < RequireFlow.Count - 1;
+            RequireFlow[i].CanRemove = RequireFlow.Count > 1;
+            RequireFlow[i].ShowsAnd = i < RequireFlow.Count - 1;
         }
 
         _addItem.Text = where.Count == 0 ? "add a condition" : "and";
@@ -985,13 +1033,16 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void SyncRequireItems()
     {
         var wanted = new List<object>(RequireFlow);
+
         wanted.Add(_addRequirementItem);
         if(wanted.SequenceEqual(RequireItems))
             return;
 
         RequireItems.Clear();
         foreach(var item in wanted)
+        {
             RequireItems.Add(item);
+        }
     }
 
     /// <summary>
@@ -1002,6 +1053,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         var paths = Paths;
         var wanted = new List<object>();
+
         if(paths.Count == 0)
             wanted.Add(_everyFile);
 
@@ -1011,11 +1063,15 @@ internal sealed partial class RulePageViewModel : ObservableObject
         {
             WithinFlow.Clear();
             foreach(var item in wanted)
+            {
                 WithinFlow.Add(item);
+            }
         }
 
-        for(var index = 0; index < paths.Count; index++)
-            paths[index].ShowsOr = index < paths.Count - 1;
+        for(var i = 0; i < paths.Count; i++)
+        {
+            paths[i].ShowsOr = i < paths.Count - 1;
+        }
 
         _addPathItem.Text = paths.Count == 0 ? "add a path" : "or";
         _addPathItem.SpokenName = paths.Count == 0 ? "Files: every file. Add a path" : "Add a path";
@@ -1025,10 +1081,14 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void RefreshState()
     {
         foreach(var condition in WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow))
+        {
             condition.RefreshWords();
+        }
 
         foreach(var path in Paths)
+        {
             path.RefreshWords();
+        }
 
         MarkConflicts();
         OnPropertyChanged(nameof(IsComplete));
@@ -1055,8 +1115,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private void MarkConflicts()
     {
         var conflicting = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>()).Concat(ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow)).SelectMany(group => group).ToHashSet();
+
         foreach(var condition in WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).Concat(_stashedRequire))
+        {
             condition.IsConflicted = conflicting.Contains(condition);
+        }
     }
 
     /// <summary>
@@ -1066,10 +1129,12 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private string ConflictText()
     {
         var where = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
+
         if(where.Count > 0)
             return ConflictSentence(where[0], $"so no {ArtifactWords} would match and the rule would never apply.");
 
         var require = ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow);
+
         if(require.Count > 0)
             return ConflictSentence(require[0], $"so every {ArtifactWords} in these files would break the rule.");
 
@@ -1113,13 +1178,16 @@ internal sealed partial class RulePageViewModel : ObservableObject
     private TryPlan ToPlan()
     {
         var key = Signature();
+
         if(_baseline == null)
         {
             var draft = ToDraft();
+
             return new TryPlan((Id, key), code => _changes.TryNewRule(draft, code));
         }
 
         var change = ToChange();
+
         return new TryPlan(key, code => _changes.TryChangedRule(Id, change, code));
     }
 
@@ -1157,7 +1225,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private void OnKindChosen(PickerEntryViewModel entry)
     {
-        var forbid = entry.Key == _forbidKey;
+        var forbid = entry.Key == ForbidKey;
+
         if(forbid == IsForbid)
             return;
 
@@ -1183,7 +1252,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     {
         RequireFlow.Clear();
         foreach(var condition in _stashedRequire)
+        {
             RequireFlow.Add(condition);
+        }
 
         _stashedRequire = new List<ConditionViewModel>();
         if(RequireFlow.Count == 0)

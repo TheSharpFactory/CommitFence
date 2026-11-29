@@ -44,11 +44,13 @@ internal sealed class FakeSettingsService : ISettingsService
     {
         var current = Custom ?? _current;
         var mappings = new List<Strictness> { Strictness.For(StrictnessPreset.Quiet), Strictness.Standard, Strictness.For(StrictnessPreset.Strict) };
+
         if(Custom != null)
             mappings.Add(Custom);
 
         var rows = _words.Select(word => new StrictnessRow(word.Word, mappings.Select(mapping => mapping.EffectOf(word.Word)).ToList())).ToList();
         var counts = _words.ToLookup(word => current.EffectOf(word.Word), word => word.Count);
+
         return new StrictnessReport(current, mappings.Select(mapping => mapping.Preset).ToList(), rows,
             counts[Severity.Block].Sum(), counts[Severity.Warn].Sum(), counts[null].Sum());
     }
@@ -65,11 +67,13 @@ internal sealed class FakeSettingsService : ISettingsService
             throw SaveFailure;
 
         var previousRevision = _revision.ToString(CultureInfo.InvariantCulture);
+
         if(expectedRevision != null && previousRevision != expectedRevision)
             throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
 
         var before = Custom ?? _current;
         var after = change(before);
+
         Saved.Add(after.Preset);
         _current = after;
         Custom = after.Preset == StrictnessPreset.Custom ? after : null;
@@ -82,18 +86,19 @@ internal sealed class FakeSettingsService : ISettingsService
 /// </summary>
 internal sealed class FakeLanguageService : ILanguageService
 {
-    public IReadOnlyList<LanguageReport> Reports { get; set; } = [new LanguageReport("C#", [".cs"], 502, "A full review builds them with the repository's .NET SDK.")];
+    public IReadOnlyList<LanguageReport> Reports { get; set; } = new LanguageReport[] { new LanguageReport("C#", [".cs"], 502, "A full review builds them with the repository's .NET SDK.") };
 
     public IReadOnlyList<LanguageReport> Show(string folder)
     {
         return Reports;
     }
 
-    public IReadOnlyList<string> Tracked { get; set; } = [];
+    public IReadOnlyList<string> Tracked { get; set; } = Array.Empty<string>();
 
     public PathMatches FindFiles(string folder, string languageId, string pattern)
     {
         var start = pattern.Replace("**", "");
+
         return new PathMatches(Tracked.Where(path => path.StartsWith(start.TrimEnd('*'), StringComparison.Ordinal)).ToList());
     }
 }

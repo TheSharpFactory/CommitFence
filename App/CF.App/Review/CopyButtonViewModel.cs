@@ -67,6 +67,7 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
             return;
 
         var clipboard = _clipboard();
+
         if(clipboard == null)
             return;
 

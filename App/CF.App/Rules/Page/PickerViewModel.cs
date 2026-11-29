@@ -13,7 +13,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class PickerViewModel : ObservableObject
 {
-    private const int _findFrom = 9;
+    private static int FindFrom { get; } = 9;
 
     private readonly List<PickerEntryViewModel> _entries = new List<PickerEntryViewModel>();
 
@@ -65,10 +65,12 @@ internal sealed partial class PickerViewModel : ObservableObject
     {
         _entries.Clear();
         _entries.AddRange(entries);
-        HasFindRow = AlwaysFind || _entries.Count >= _findFrom;
+        HasFindRow = AlwaysFind || _entries.Count >= FindFrom;
         OnPropertyChanged(nameof(HasFindRow));
         foreach(var entry in _entries)
+        {
             entry.IsHighlighted = byKeyboard && entry.IsCurrent && !entry.IsDisabled;
+        }
 
         FindText = string.Empty;
         Refilter();
@@ -95,13 +97,17 @@ internal sealed partial class PickerViewModel : ObservableObject
     public void MoveHighlight(int step)
     {
         var shown = Items.OfType<PickerEntryViewModel>().Where(entry => !entry.IsDisabled).ToList();
+
         if(shown.Count == 0)
             return;
 
         var current = shown.FindIndex(entry => entry.IsHighlighted);
         var target = step == int.MinValue ? 0 : step == int.MaxValue ? shown.Count - 1 : Math.Clamp(current + step, 0, shown.Count - 1);
+
         foreach(var entry in _entries)
+        {
             entry.IsHighlighted = false;
+        }
 
         shown[target].IsHighlighted = true;
     }
@@ -109,10 +115,15 @@ internal sealed partial class PickerViewModel : ObservableObject
     public void ChooseHighlighted()
     {
         var entry = Items.OfType<PickerEntryViewModel>().FirstOrDefault(candidate => candidate.IsHighlighted);
+
         if(entry != null)
+        {
             Choose(entry);
+        }
         else if(Items.OfType<PickerEntryViewModel>().Count(candidate => !candidate.IsDisabled) == 1 && FindText.Length > 0)
+        {
             Choose(Items.OfType<PickerEntryViewModel>().First(candidate => !candidate.IsDisabled));
+        }
     }
 
     partial void OnFindTextChanged(string value)
@@ -135,6 +146,7 @@ internal sealed partial class PickerViewModel : ObservableObject
         Items.Clear();
         var text = FindText.Trim();
         var lastGroup = string.Empty;
+
         foreach(var entry in _entries.Where(candidate => text.Length == 0 || candidate.Name.Contains(text, StringComparison.OrdinalIgnoreCase)))
         {
             if(entry.Group.Length > 0 && entry.Group != lastGroup)

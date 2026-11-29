@@ -200,6 +200,7 @@ internal static class DocumentationCompleteness
         for(var i = 0; i < attributes.Count; i++)
         {
             var attribute = attributes[i];
+
             if(!IsPlainName(attribute.Name, NameAttribute))
                 continue;
 

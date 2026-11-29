@@ -33,9 +33,12 @@ internal sealed class RuleLayers
     public static RuleLayers Local(IReadOnlyList<RuleDefinition> rules)
     {
         var entries = new List<RuleEntry>();
-        foreach(var rule in rules)
-            entries.Add(RuleEntry.ForRule(rule));
 
-        return new RuleLayers([], [], entries, rules, []);
+        foreach(var rule in rules)
+        {
+            entries.Add(RuleEntry.ForRule(rule));
+        }
+
+        return new RuleLayers(System.Array.Empty<string>(), System.Array.Empty<SharedRuleFile>(), entries, rules, System.Array.Empty<string>());
     }
 }

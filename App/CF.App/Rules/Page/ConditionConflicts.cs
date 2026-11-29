@@ -31,9 +31,10 @@ internal static class ConditionConflicts
     private static bool CanHold(IReadOnlyList<ConditionViewModel> conditions)
     {
         HashSet<string> allowed = null;
-        var excluded = new HashSet<string>();
+        var excluded = new HashSet<string>(StringComparer.Ordinal);
         var low = long.MinValue;
         var high = long.MaxValue;
+
         foreach(var condition in conditions)
         {
             if(condition.IsRange)
@@ -82,6 +83,7 @@ internal static class ConditionConflicts
             return true;
 
         var inside = excluded.Count(value => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number >= low && number <= high);
+
         return high - low + 1 > inside;
     }
 

@@ -36,13 +36,14 @@ internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOn
 /// </summary>
 internal static class SourceCopy
 {
-    private const int _linesAround = 1;
+    private static int LinesAround { get; } = 1;
 
-    public const string ReviewedCopyMissing = "The reviewed copy is not available";
+    public static string ReviewedCopyMissing { get; } = "The reviewed copy is not available";
 
     public static SourceCopyAnswer Compare(string reviewed, string path, int line)
     {
         string disk;
+
         try
         {
             disk = File.ReadAllText(path);
@@ -64,6 +65,7 @@ internal static class SourceCopy
 
         var onDisk = Lines(disk);
         var found = FindAgain(Lines(reviewed), onDisk, line);
+
         return found.Kind switch
         {
             MatchKind.None => new SourceCopyAnswer(SourceCopyState.Lost, line),
@@ -106,22 +108,24 @@ internal static class SourceCopy
     /// </summary>
     private static Match FindAgain(string[] reviewed, string[] disk, int line)
     {
-        var first = Math.Max(0, line - 1 - _linesAround);
-        var last = Math.Min(reviewed.Length - 1, line - 1 + _linesAround);
+        var first = Math.Max(0, line - 1 - LinesAround);
+        var last = Math.Min(reviewed.Length - 1, line - 1 + LinesAround);
         var block = reviewed[first..(last + 1)];
+
         if(block.Length == 0 || block.All(text => text.Length == 0))
             return new Match(MatchKind.None);
 
         var found = new Match(MatchKind.None);
-        for(var start = 0; start + block.Length <= disk.Length; start++)
+
+        for(var i = 0; i + block.Length <= disk.Length; i++)
         {
-            if(!block.AsSpan().SequenceEqual(disk.AsSpan(start, block.Length)))
+            if(!block.AsSpan().SequenceEqual(disk.AsSpan(i, block.Length)))
                 continue;
 
             if(found.Kind == MatchKind.One)
                 return new Match(MatchKind.Several);
 
-            found = new Match(MatchKind.One, start + (line - 1 - first) + 1);
+            found = new Match(MatchKind.One, i + (line - 1 - first) + 1);
         }
 
         return found;

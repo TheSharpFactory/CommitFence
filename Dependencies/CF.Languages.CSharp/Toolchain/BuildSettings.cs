@@ -39,6 +39,7 @@ internal static class BuildSettings
     public static string Fingerprint()
     {
         var text = ToolchainTargets.TargetsText + "\n" + string.Join("\n", FixedArguments);
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     }
 }

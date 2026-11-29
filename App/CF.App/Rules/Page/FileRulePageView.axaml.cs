@@ -12,7 +12,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class FileRulePageView : UserControl
 {
-    private const double _contentMost = 900;
+    private static double ContentMost { get; } = 900;
 
     public FileRulePageView()
     {
@@ -35,8 +35,9 @@ internal sealed partial class FileRulePageView : UserControl
     {
         // as wide as the page of a team rule: the whole room up to 900
         var room = Sheet.Bounds.Width - Sheet.Padding.Left - Sheet.Padding.Right;
+
         if(room > 0)
-            SheetContent.Width = Math.Min(_contentMost, room);
+            SheetContent.Width = Math.Min(ContentMost, room);
     }
 
     /// <summary>
@@ -45,6 +46,7 @@ internal sealed partial class FileRulePageView : UserControl
     public void FocusEntry()
     {
         var back = this.FindControl<Button>("BackButton");
+
         (back is { IsEffectivelyVisible: true } ? back : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible))?.Focus(NavigationMethod.Tab);
     }
 }

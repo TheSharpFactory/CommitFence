@@ -11,14 +11,14 @@ namespace CF.Core.Review;
 /// </summary>
 internal static class RuleFingerprint
 {
-    private const char _separator = '\u001f';
+    private static char Separator { get; } = '\u001f';
 
     public static string Of(ReviewedRule rule)
     {
         if(rule == null)
             return string.Empty;
 
-        return Of(rule.Team) + _separator + Of(rule.File);
+        return Of(rule.Team) + Separator + Of(rule.File);
     }
 
     private static string Of(RuleDefinition rule)
@@ -32,7 +32,8 @@ internal static class RuleFingerprint
             rule.Message ?? string.Empty, rule.Why ?? string.Empty, string.Join(",", rule.Paths),
             Of(rule.Where), Of(rule.Require)
         };
-        return string.Join(_separator, parts);
+
+        return string.Join(Separator, parts);
     }
 
     private static string Of(IReadOnlyList<RuleCondition> conditions)
@@ -47,6 +48,7 @@ internal static class RuleFingerprint
             return string.Empty;
 
         var places = rule.Places.Select(place => $"{place.Pattern}={place.Setting}");
-        return rule.Id + _separator + rule.Title + _separator + string.Join(";", places);
+
+        return rule.Id + Separator + rule.Title + Separator + string.Join(";", places);
     }
 }

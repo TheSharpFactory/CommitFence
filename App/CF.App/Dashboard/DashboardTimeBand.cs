@@ -14,6 +14,7 @@ internal sealed record DashboardTimeBand(string Label, int Count, double Share)
     public static IReadOnlyList<DashboardTimeBand> Of(StatsTiming timing)
     {
         var maximum = timing.Bands.Select(band => band.Count).DefaultIfEmpty(0).Max();
+
         return timing.Bands.Select(band => new DashboardTimeBand(band.Label, band.Count,
             maximum == 0 ? 0 : (double)band.Count / maximum)).ToList();
     }
@@ -21,6 +22,7 @@ internal sealed record DashboardTimeBand(string Label, int Count, double Share)
     public static string Summary(StatsTiming timing)
     {
         var times = new List<string>();
+
         if(timing.TypicalMilliseconds is { } typical)
             times.Add($"**{StatsTiming.Seconds(typical)}** typical");
 

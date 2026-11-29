@@ -22,6 +22,7 @@ internal static class StatsTimings
             new StatsTimeBand("10 to 20 s", byBand[2].Count(), Notes(typical, 2, Middle(byBand[2], slowest))),
             new StatsTimeBand("Over 20 s", byBand[3].Count(), Notes(typical, 3, Slow(byBand[3], slowest)))
         };
+
         return new StatsTiming(typical, slowest, bands);
     }
 
@@ -31,6 +32,7 @@ internal static class StatsTimings
             return null;
 
         var middle = full.Count / 2;
+
         return full.Count % 2 == 0 ? (full[middle - 1] / 2.0) + (full[middle] / 2.0) : full[middle];
     }
 
@@ -45,13 +47,14 @@ internal static class StatsTimings
             return detail;
 
         var note = $"Typical: {StatsTiming.Seconds(median)}";
+
         return detail.Length == 0 ? note : detail + ". " + note;
     }
 
     private static string Middle(IEnumerable<StatsReviewTime> times, StatsReviewTime slowest)
     {
         var ordered = times.OrderBy(time => time.Milliseconds).ToList();
-        var seconds = ordered.Count > 3 ? [] : ordered.Where(time => !ReferenceEquals(time, slowest))
+        var seconds = ordered.Count > 3 ? new List<string>() : ordered.Where(time => !ReferenceEquals(time, slowest))
             .Select(time => StatsTiming.Seconds(time.Milliseconds)).ToList();
         var names = seconds.Count switch
         {
@@ -60,6 +63,7 @@ internal static class StatsTimings
             3 => $"{seconds[0]}, {seconds[1]} and {seconds[2]}",
             _ => string.Empty
         };
+
         return WithSlowest(names, ordered, slowest);
     }
 
@@ -67,6 +71,7 @@ internal static class StatsTimings
     {
         var slow = times.OrderBy(time => time.Milliseconds).ThenBy(time => time.EndedAt).ToList();
         var names = string.Join(", ", slow.Where(time => !ReferenceEquals(time, slowest)).Select(time => StatsTiming.Seconds(time.Milliseconds)));
+
         return WithSlowest(names, slow, slowest);
     }
 
@@ -76,6 +81,7 @@ internal static class StatsTimings
             return names;
 
         var details = $"slowest: {StatsTiming.Seconds(slowest.Milliseconds)}, {slowest.Details()}";
+
         return names.Length == 0 ? "The " + details : names + ", and the " + details;
     }
 }

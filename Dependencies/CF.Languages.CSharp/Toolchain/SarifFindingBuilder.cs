@@ -21,7 +21,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class SarifFindingBuilder
 {
-    private const string _languageId = "csharp";
+    private static string LanguageId { get; } = "csharp";
 
     private readonly string _treeFolder;
     private readonly EditorConfigSeverity _fileSettings;
@@ -36,6 +36,7 @@ internal sealed class SarifFindingBuilder
     {
         var rules = (run.Tool?.Driver?.Rules ?? new List<SarifRuleDto>()).Where(rule => rule.Id != null).GroupBy(rule => rule.Id).ToDictionary(group => group.Key, group => group.First());
         var findings = new List<Finding>();
+
         foreach(var result in run.Results ?? new List<SarifResultDto>())
         {
             if(IsFinding(result))
@@ -52,12 +53,14 @@ internal sealed class SarifFindingBuilder
     public IReadOnlyList<CompilerWarningFact> ReadCompilerWarnings(SarifRunDto run)
     {
         var warnings = new List<CompilerWarningFact>();
+
         if(run.Results == null)
             return warnings;
 
         foreach(var result in run.Results)
         {
             var warning = ToCompilerWarning(result);
+
             if(warning != null)
                 warnings.Add(warning);
         }
@@ -77,10 +80,12 @@ internal sealed class SarifFindingBuilder
             return null;
 
         var file = FindFile(result);
+
         if(file == null || Path.IsPathRooted(file))
             return null;
 
         var region = FirstRegion(result);
+
         if(region == null || region.StartLine < 1)
             return null;
 
@@ -99,6 +104,7 @@ internal sealed class SarifFindingBuilder
             return null;
 
         var physical = result.Locations[0].PhysicalLocation;
+
         return physical != null ? physical.Region : null;
     }
 
@@ -113,6 +119,7 @@ internal sealed class SarifFindingBuilder
     private Finding ToFinding(SarifResultDto result, Dictionary<string, SarifRuleDto> rules, ProjectUnit unit)
     {
         var ruleId = result.RuleId ?? string.Empty;
+
         rules.TryGetValue(ruleId, out var rule);
         var isCompilerRule = rule?.Properties?.Tags != null && rule.Properties.Tags.Contains("Compiler");
         var isCompileError = isCompilerRule && result.Level == "error" && rule?.DefaultConfiguration?.Level == "error";
@@ -124,7 +131,7 @@ internal sealed class SarifFindingBuilder
         var source = isCompilerRule && configured == null ? FindingSource.Compiler : FindingSource.EditorConfig;
         var reach = place && !isCompileError ? ArtifactReach.OfSpan(new SourceSpan(region.StartLine, region.StartColumn, Math.Max(region.EndLine, region.StartLine), region.EndColumn)) : null;
 
-        return new Finding(ruleId, source, severity, _languageId, unit.Project.DisplayName, unit.Framework, file, place ? region.StartLine : null, place ? region.StartColumn : null, result.Message?.Text ?? string.Empty, null, reach)
+        return new Finding(ruleId, source, severity, LanguageId, unit.Project.DisplayName, unit.Framework, file, place ? region.StartLine : null, place ? region.StartColumn : null, result.Message?.Text ?? string.Empty, null, reach)
         {
             ProjectFile = ToolchainPaths.RelativeTo(_treeFolder, unit.Project.Path),
             BuildFramework = unit.Framework,
@@ -140,6 +147,7 @@ internal sealed class SarifFindingBuilder
     private string FindFile(SarifResultDto result)
     {
         var uri = result.Locations?.FirstOrDefault()?.PhysicalLocation?.ArtifactLocation?.Uri;
+
         if(string.IsNullOrEmpty(uri) || !Uri.TryCreate(uri, UriKind.Absolute, out var parsed) || !parsed.IsFile)
             return null;
 

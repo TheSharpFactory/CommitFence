@@ -47,6 +47,7 @@ public sealed class ReleaseUpdater : IUpdater
     public Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
         var packageName = UpdateChecker.GetPackageName(RuntimeInformation.RuntimeIdentifier, _location.Kind);
+
         return new UpdateChecker(_http, _feed, CurrentVersion, packageName).CheckAsync(cancellationToken);
     }
 
@@ -63,6 +64,7 @@ public sealed class ReleaseUpdater : IUpdater
     public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         var installer = new UpdateInstaller(_http, release, _location, CurrentVersion, progress, cancellation) { TrustedKey = _trustedKey };
+
         return installer.RunAsync();
     }
 

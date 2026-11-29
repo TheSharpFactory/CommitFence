@@ -44,6 +44,7 @@ public sealed class ChangeResolver
     private IReadOnlyList<ChangeSet> ResolveScope(RepositoryLocation repository, ReviewScope scope)
     {
         var builder = new ChangeSetBuilder(_git, repository, _languages);
+
         switch(scope.Kind)
         {
             case ScopeKind.Push:

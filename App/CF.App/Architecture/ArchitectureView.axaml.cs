@@ -103,10 +103,12 @@ internal sealed partial class ArchitectureView : UserControl
     private void WriteCount(ArchitectureViewModel model)
     {
         var text = model.Count.Split(' ');
+
         CountText.Inlines.Clear();
         for(var i = 0; i < text.Length; i++)
         {
             var run = new Run((i == 0 ? string.Empty : " ") + text[i]);
+
             if(i == 0 || i == 2)
             {
                 run.FontWeight = FontWeight.SemiBold;
@@ -138,6 +140,7 @@ internal sealed partial class ArchitectureView : UserControl
 
         var onePane = Frame.IsOnePane;
         var showsList = Mode.SelectedIndex == 1;
+
         DiagramLabel.Text = onePane ? "One module" : "Diagram";
         SwitchModule.IsVisible = onePane && !showsList;
         Every.IsVisible = showsList;
@@ -153,6 +156,7 @@ internal sealed partial class ArchitectureView : UserControl
     {
         Legend.Children.Clear();
         var name = model.SelectedName;
+
         if(showsList)
         {
             WriteListLegend(model, name);
@@ -173,6 +177,7 @@ internal sealed partial class ArchitectureView : UserControl
         AddKey(NotLinkedSample(), "Not linked");
         var rows = model.Layers.Rows.Count;
         var layers = rows == 1 ? "The row is layer 1" : $"The rows are the layers 1 to {rows}";
+
         Foot.Text = $"{layers} of Every direction: each module stands above the ones it may use. The lines of {name} are drawn; choose any module to see its own.";
     }
 
@@ -189,13 +194,16 @@ internal sealed partial class ArchitectureView : UserControl
     private static Border KeyToken(string text, bool breaks)
     {
         var token = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0) };
+
         if(breaks)
         {
             token.Bind(Border.BackgroundProperty, token.GetResourceObservable("block"));
             var mark = new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, VerticalAlignment = VerticalAlignment.Center };
+
             mark.Bind(EffectMark.ShapeProperty, mark.GetResourceObservable("on-block"));
             mark.Bind(EffectMark.SignProperty, mark.GetResourceObservable("block"));
             var word = ArchitectureVisuals.Text(text, "type-label", "on-block");
+
             token.Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { mark, word } };
             return token;
         }
@@ -211,9 +219,11 @@ internal sealed partial class ArchitectureView : UserControl
     private static Border NotLinkedSample()
     {
         var sample = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0), BorderThickness = new Thickness(1) };
+
         sample.Bind(Border.BackgroundProperty, sample.GetResourceObservable("page"));
         sample.Bind(Border.BorderBrushProperty, sample.GetResourceObservable("line-control"));
         var word = ArchitectureVisuals.Text("module", "code", "ink");
+
         word.LineHeight = 18;
         sample.Child = word;
         return sample;
@@ -222,6 +232,7 @@ internal sealed partial class ArchitectureView : UserControl
     private void AddKey(Control mark, string text)
     {
         var item = new StackPanel { Classes = { "arch-key" }, Orientation = Orientation.Horizontal, Spacing = 6 };
+
         mark.VerticalAlignment = VerticalAlignment.Center;
         item.Children.Add(mark);
         item.Children.Add(new TextBlock { Text = text });
@@ -231,6 +242,7 @@ internal sealed partial class ArchitectureView : UserControl
     private static Avalonia.Controls.Shapes.Path LineSample(string brush, double width, bool dashed = false)
     {
         var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0 4h22"), Width = 22, Height = 8, StrokeThickness = width };
+
         path.Bind(Shape.StrokeProperty, path.GetResourceObservable(brush));
         if(dashed)
             path.StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 6 / width, 3 / width };
@@ -241,16 +253,19 @@ internal sealed partial class ArchitectureView : UserControl
     private static EmptyBlock MakeEmpty()
     {
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+
         foreach(var name in new List<string> { "web", "app", "domain" })
         {
             if(stack.Children.Count != 0)
             {
                 var arrow = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M5 0h2v13h4l-5 7-5-7h4z"), Width = 12, Height = 20, HorizontalAlignment = HorizontalAlignment.Center };
+
                 arrow.Bind(Shape.FillProperty, arrow.GetResourceObservable("ink-3"));
                 stack.Children.Add(arrow);
             }
 
             var box = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center };
+
             box.Bind(Border.BackgroundProperty, box.GetResourceObservable("page"));
             box.Bind(Border.BorderBrushProperty, box.GetResourceObservable("ink-3"));
             box.Child = ArchitectureVisuals.Text(name, "code-strong", "ink");
@@ -258,6 +273,7 @@ internal sealed partial class ArchitectureView : UserControl
         }
 
         var specimen = new Border { Child = stack, Padding = new Thickness(20, 16), CornerRadius = new CornerRadius(16) };
+
         specimen.Bind(Border.BackgroundProperty, specimen.GetResourceObservable("well"));
         var block = new EmptyBlock
         {
@@ -266,6 +282,7 @@ internal sealed partial class ArchitectureView : UserControl
             ButtonText = "New module",
             Lead = "Name the parts of CommitFence as modules, then say which may use which. A push that makes a part use one it may not is refused."
         };
+
         block.Bind(EmptyBlock.ButtonIconProperty, block.GetResourceObservable("i-plus"));
         return block;
     }
@@ -279,8 +296,10 @@ internal sealed partial class ArchitectureView : UserControl
         var entries = _model.Layers.Order.Select(name =>
         {
             var module = modules[name];
+
             return Entry(name, name, $"uses {module.MayUse.Count}, used by {module.UsedBy.Count}", name == _model.SelectedName);
         }).ToList();
+
         OpenPicker(button, "Modules", entries, true, _model.Choose);
     }
 
@@ -291,6 +310,7 @@ internal sealed partial class ArchitectureView : UserControl
 
         var order = _model.Layers.Order.ToList();
         var index = Math.Clamp(order.IndexOf(_model.SelectedName) + (e.Key == Key.Up ? -1 : 1), 0, order.Count - 1);
+
         _model.Choose(order[index]);
         e.Handled = true;
     }
@@ -300,7 +320,7 @@ internal sealed partial class ArchitectureView : UserControl
         if(sender is not Button button || _model == null)
             return;
 
-        OpenPicker(button, "Add a part", [Entry("namespace", "A namespace"), Entry("project", "A project"), Entry("folder", "A folder")],
+        OpenPicker(button, "Add a part", new PickerEntryViewModel[] { Entry("namespace", "A namespace"), Entry("project", "A project"), Entry("folder", "A folder") },
             false, OpenPart);
     }
 
@@ -312,6 +332,7 @@ internal sealed partial class ArchitectureView : UserControl
         var from = model.SelectedName;
         var entries = model.Layers.Order.Where(name => !model.IsAllowed(from, name) && model.DirectionRefusal(from, name) == null)
             .Select(name => Entry(name, name)).ToList();
+
         OpenPicker(button, "Allow another module", entries, false, to => model.SetDirection(from, to, true));
     }
 
@@ -329,6 +350,7 @@ internal sealed partial class ArchitectureView : UserControl
         }
 
         var picker = new PickerViewModel(title, 340, "Find a module", "No matching modules.") { AlwaysFind = find };
+
         PickerPopup.PlacementTarget = button;
         PickerPopup.Child = new PickerPanel { DataContext = picker, Classes = { "arch-picker" } };
         picker.PropertyChanged += (_, args) =>
@@ -392,11 +414,17 @@ internal sealed partial class ArchitectureView : UserControl
     private void OnNameKey(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Enter)
+        {
             _model?.FinishName(NameField.Text ?? string.Empty);
+        }
         else if(e.Key == Key.Escape)
+        {
             _model?.CancelName();
+        }
         else
+        {
             return;
+        }
 
         e.Handled = true;
     }

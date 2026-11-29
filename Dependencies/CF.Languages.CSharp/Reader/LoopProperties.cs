@@ -77,6 +77,7 @@ internal static class LoopProperties
     private static int ForDepthOf(SyntaxNode node)
     {
         var depth = 0;
+
         for(var current = node.Parent; current != null; current = current.Parent)
         {
             if(current is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax or AccessorDeclarationSyntax)

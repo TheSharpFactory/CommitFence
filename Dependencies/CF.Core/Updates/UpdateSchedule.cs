@@ -17,10 +17,11 @@ public static class UpdateSchedule
     /// </summary>
     public static bool IsCheckDue(DateTime? lastCheckUtc, DateTime nowUtc)
     {
-        if(lastCheckUtc == null)
+        if(!lastCheckUtc.HasValue)
             return true;
 
         var since = nowUtc - lastCheckUtc.Value;
+
         return since >= CheckInterval || since < TimeSpan.Zero;
     }
 }

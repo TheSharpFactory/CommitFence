@@ -11,7 +11,7 @@ public static class SettingsFileName
     /// <summary>
     /// The name of the settings file at the root of a team's repository.
     /// </summary>
-    public const string Default = "commitfence.json";
+    public static string Default { get; } = "commitfence.json";
 
     /// <summary>
     /// The full path of the settings file of a folder: the file of that name in the folder itself.
@@ -26,7 +26,7 @@ public static class SettingsFileName
     /// </summary>
     public static string FormatError(string settingsPath, SettingsException exception)
     {
-        if(exception.Line == null)
+        if(!exception.Line.HasValue)
             return $"{settingsPath}: {exception.Message}";
 
         return $"{settingsPath}({exception.Line},{exception.Column}): {exception.Message}";

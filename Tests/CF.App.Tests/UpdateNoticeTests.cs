@@ -32,13 +32,19 @@ public sealed class UpdateNoticeTests
     public async Task NoticeDistinguishesManualAndAutomaticChecks(string answer)
     {
         if(answer == "available")
+        {
             _updater.Result = FakeUpdater.Available("9.0.0.0", "The **best** version.\n\n### Fixes\n\n- One.\n\n### Downloads\n\n| a | b |");
+        }
         else if(answer == "unavailable")
+        {
             _updater.Result = new UpdateCheckResult { Status = UpdateCheckStatus.Failed, Problem = "GitHub could not be reached." };
+        }
 
         var automatic = Create();
+
         await automatic.CheckAsync(false);
         var manual = Create();
+
         await manual.CheckAsync(true);
 
         if(answer == "current")
@@ -51,6 +57,7 @@ public sealed class UpdateNoticeTests
 
             // the automatic check follows the clock: once a day
             var later = Create();
+
             await later.CheckIfDueAsync();
             await later.CheckIfDueAsync();
             Assert.Equal(2, _updater.Checks);
@@ -93,9 +100,11 @@ public sealed class UpdateNoticeTests
     {
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         var updates = Create();
+
         await updates.CheckAsync(false);
 
         updates.DismissCommand.Execute(null);
+
         Assert.False(updates.IsNoticeVisible);
 
         // an automatic check does not bring the same version back
@@ -123,6 +132,7 @@ public sealed class UpdateNoticeTests
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         var updates = Create();
         ProcessStartInfo started = null;
+
         updates.StartAndExit = info =>
         {
             started = info;
@@ -147,6 +157,7 @@ public sealed class UpdateNoticeTests
 
         // an app that cannot start itself again says so, and stays usable
         var other = Create();
+
         _updater.Delivery = ProgressDelivery.Never;
         other.StartAndExit = _ => false;
         await other.CheckAsync(false);
@@ -169,6 +180,7 @@ public sealed class UpdateNoticeTests
         _updater.Result = FakeUpdater.Available("9.0.0.0");
         var updates = Create();
         var restarted = false;
+
         updates.StartAndExit = _ =>
         {
             restarted = true;
@@ -180,8 +192,10 @@ public sealed class UpdateNoticeTests
         {
             _updater.HoldInstall = new TaskCompletionSource();
             var install = updates.InstallAsync();
+
             await _updater.InstallStarted.Task;
             Dispatcher.UIThread.RunJobs();
+
             Assert.True(updates.CanCancel);
             Assert.False(updates.CanDismiss);
 
@@ -208,6 +222,7 @@ public sealed class UpdateNoticeTests
         Dispatcher.UIThread.RunJobs();
         var shown = updates.NoticeState;
         var percent = updates.DownloadPercent;
+
         _updater.DeliverHeld();
         _updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 90 });
         _updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
@@ -230,6 +245,7 @@ public sealed class UpdateNoticeTests
         _updater.Problem = "This copy is not a release download, so it cannot update itself.";
         var updates = Create();
         Uri opened = null;
+
         updates.OpenUri = uri =>
         {
             opened = uri;
@@ -265,6 +281,7 @@ public sealed class UpdateNoticeTests
     {
         var state = Enum.Parse<UpdateNoticeState>(stateName);
         var updates = Create();
+
         await Reach(updates, state);
 
         // the title, the line, the bar (its percent, or a piece that moves, or none) and the buttons, as the table of the notice gives them
@@ -282,116 +299,138 @@ public sealed class UpdateNoticeTests
     public async Task FailedNoticeMakesTryAgainItsMainActionAndEscapeClosesIt()
     {
         var updates = Create();
+
         await Reach(updates, UpdateNoticeState.Failed);
-        using var host = new ViewHost(new UpdateNoticeView { DataContext = updates }, 1440, 200);
-        var buttons = host.FindAll<Button>(button => button.IsEffectivelyVisible);
 
-        Assert.Collection(buttons,
-            close => Assert.Contains("outlined", close.Classes),
-            releasePage => Assert.Contains("outlined", releasePage.Classes),
-            tryAgain =>
-            {
-                Assert.Equal("TryAgainButton", tryAgain.Name);
-                Assert.Contains("main", tryAgain.Classes);
-            });
+        using(var host = new ViewHost(new UpdateNoticeView { DataContext = updates }, 1440, 200))
+        {
+            var buttons = host.FindAll<Button>(button => button.IsEffectivelyVisible);
 
-        Assert.True(buttons[2].Focus(NavigationMethod.Tab));
-        host.Press(PhysicalKey.Escape);
-        Assert.False(updates.IsNoticeVisible);
+            Assert.Collection(buttons,
+                close => Assert.Contains("outlined", close.Classes),
+                releasePage => Assert.Contains("outlined", releasePage.Classes),
+                tryAgain =>
+                {
+                    Assert.Equal("TryAgainButton", tryAgain.Name);
+                    Assert.Contains("main", tryAgain.Classes);
+                });
+
+            Assert.True(buttons[2].Focus(NavigationMethod.Tab));
+            host.Press(PhysicalKey.Escape);
+            Assert.False(updates.IsNoticeVisible);
+        }
     }
 
     [AvaloniaFact]
     public async Task WhatsNewFocusesUpdateNowInSettingsAndTheNoticeReturnsOnOtherScreens()
     {
-        using var shell = new ShellHost();
-        shell.Updater.Result = FakeUpdater.Available("9.0.0.0");
-        using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
-        await shell.Model.Updates.CheckAsync(false);
-        host.Pump();
-        var notice = host.Find<UpdateNoticeView>(_ => true);
-        Assert.True(notice.IsVisible);
-
-        // F6 reaches the notice, after the rail and the screen's regions
-        var reached = false;
-        for(var press = 0; press < 6 && !reached; press++)
+        using(var shell = new ShellHost())
         {
-            host.Press(PhysicalKey.F6);
-            reached = host.HasFocusWithin(notice);
+            shell.Updater.Result = FakeUpdater.Available("9.0.0.0");
+            using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
+            {
+                await shell.Model.Updates.CheckAsync(false);
+                host.Pump();
+                var notice = host.Find<UpdateNoticeView>(_ => true);
+
+                Assert.True(notice.IsVisible);
+
+                // F6 reaches the notice, after the rail and the screen's regions
+                var reached = false;
+
+                for(var i = 0; i < 6 && !reached; i++)
+                {
+                    host.Press(PhysicalKey.F6);
+                    reached = host.HasFocusWithin(notice);
+                }
+
+                Assert.True(reached);
+
+                // "What's new" opens Settings and shows the notes with the keyboard on its update button.
+                var whatsNew = host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible);
+
+                Assert.True(whatsNew.Focus(NavigationMethod.Tab));
+                host.Press(PhysicalKey.Enter);
+                Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
+                Assert.True(shell.Model.Settings.ShowsNotes);
+                Assert.False(notice.IsEffectivelyVisible);
+                var updateNow = Assert.Single(host.FindAll<Button>(button => button.Name == "UpdateNowButton" && button.IsEffectivelyVisible));
+
+                Assert.Same(updateNow, host.Window.FocusManager?.GetFocusedElement());
+
+                host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
+                Assert.Equal(Screen.Dashboard, shell.Model.CurrentScreen);
+                Assert.True(notice.IsEffectivelyVisible);
+                var rail = host.Find<ListBox>(list => list.Name == "Rail");
+
+                Assert.True(host.HasFocusWithin(rail));
+
+                Assert.True(whatsNew.Focus(NavigationMethod.Tab));
+                host.Press(PhysicalKey.Digit6, RawInputModifiers.Control);
+                Assert.False(notice.IsEffectivelyVisible);
+                Assert.True(host.HasFocusWithin(rail));
+
+                host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
+                Assert.True(notice.IsEffectivelyVisible);
+
+                // "Later" sends the version away: the notice leaves, and the same version does not come back by itself
+                host.Find<Button>(button => button.Name == "LaterButton" && button.IsEffectivelyVisible).Command.Execute(null);
+                host.Pump();
+                Assert.False(shell.Model.Updates.IsNoticeVisible);
+                Assert.False(notice.IsVisible);
+                await shell.Model.Updates.CheckAsync(false);
+                host.Pump();
+                Assert.False(notice.IsVisible);
+            }
         }
-
-        Assert.True(reached);
-
-        // "What's new" opens Settings and shows the notes with the keyboard on its update button.
-        var whatsNew = host.Find<Button>(button => button.Name == "WhatsNewButton" && button.IsEffectivelyVisible);
-        Assert.True(whatsNew.Focus(NavigationMethod.Tab));
-        host.Press(PhysicalKey.Enter);
-        Assert.Equal(Screen.Settings, shell.Model.CurrentScreen);
-        Assert.True(shell.Model.Settings.ShowsNotes);
-        Assert.False(notice.IsEffectivelyVisible);
-        var updateNow = Assert.Single(host.FindAll<Button>(button => button.Name == "UpdateNowButton" && button.IsEffectivelyVisible));
-        Assert.Same(updateNow, host.Window.FocusManager?.GetFocusedElement());
-
-        host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
-        Assert.Equal(Screen.Dashboard, shell.Model.CurrentScreen);
-        Assert.True(notice.IsEffectivelyVisible);
-        var rail = host.Find<ListBox>(list => list.Name == "Rail");
-        Assert.True(host.HasFocusWithin(rail));
-
-        Assert.True(whatsNew.Focus(NavigationMethod.Tab));
-        host.Press(PhysicalKey.Digit6, RawInputModifiers.Control);
-        Assert.False(notice.IsEffectivelyVisible);
-        Assert.True(host.HasFocusWithin(rail));
-
-        host.Press(PhysicalKey.Digit3, RawInputModifiers.Control);
-        Assert.True(notice.IsEffectivelyVisible);
-
-        // "Later" sends the version away: the notice leaves, and the same version does not come back by itself
-        host.Find<Button>(button => button.Name == "LaterButton" && button.IsEffectivelyVisible).Command.Execute(null);
-        host.Pump();
-        Assert.False(shell.Model.Updates.IsNoticeVisible);
-        Assert.False(notice.IsVisible);
-        await shell.Model.Updates.CheckAsync(false);
-        host.Pump();
-        Assert.False(notice.IsVisible);
     }
 
     [AvaloniaFact]
     public async Task DownloadDoesNotRestartTheArrivalAndANewerReleaseReplacesAnOldOutcome()
     {
         var motion = Motion.Reduced;
+
         Motion.Reduced = () => false;
+
         try
         {
-            using var shell = new ShellHost();
-            shell.Updater.Result = FakeUpdater.Available("9.0.0.0");
-            shell.Updater.HoldInstall = new TaskCompletionSource();
-            using var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 });
-            var updates = shell.Model.Updates;
-            await updates.CheckAsync(false);
-            host.Pump();
-            var notice = host.Find<UpdateNoticeView>(_ => true);
-            Assert.Equal(1, notice.Arrivals);
-
-            // every percent of a download raises the notice's properties: it stays as it is, with no new arrival
-            var install = updates.InstallAsync();
-            await shell.Updater.InstallStarted.Task;
-            foreach(var percent in new[] { 10, 40, 70 })
+            using(var shell = new ShellHost())
             {
-                shell.Updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
-                host.Pump();
-                Assert.Equal($"{percent}%", updates.PercentText);
+                shell.Updater.Result = FakeUpdater.Available("9.0.0.0");
+                shell.Updater.HoldInstall = new TaskCompletionSource();
+                using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
+                {
+                    var updates = shell.Model.Updates;
+
+                    await updates.CheckAsync(false);
+                    host.Pump();
+                    var notice = host.Find<UpdateNoticeView>(_ => true);
+
+                    Assert.Equal(1, notice.Arrivals);
+
+                    // every percent of a download raises the notice's properties: it stays as it is, with no new arrival
+                    var install = updates.InstallAsync();
+
+                    await shell.Updater.InstallStarted.Task;
+                    foreach(var percent in new[] { 10, 40, 70 })
+                    {
+                        shell.Updater.LastProgress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = percent });
+                        host.Pump();
+                        Assert.Equal($"{percent}%", updates.PercentText);
+                    }
+
+                    Assert.Equal(1, notice.Arrivals);
+
+                    // an update that was cancelled, still shown, gives way to the newer version found since
+                    updates.CancelUpdateCommand.Execute(null);
+                    await install;
+                    Assert.Equal(UpdateNoticeState.Cancelled, updates.NoticeState);
+                    shell.Updater.Result = FakeUpdater.Available("9.1.0.0");
+                    await updates.CheckAsync(false);
+                    Assert.Equal(UpdateNoticeState.Available, updates.NoticeState);
+                    Assert.Equal("CommitFence 9.1.0.0 is available.", updates.Title);
+                }
             }
-
-            Assert.Equal(1, notice.Arrivals);
-
-            // an update that was cancelled, still shown, gives way to the newer version found since
-            updates.CancelUpdateCommand.Execute(null);
-            await install;
-            Assert.Equal(UpdateNoticeState.Cancelled, updates.NoticeState);
-            shell.Updater.Result = FakeUpdater.Available("9.1.0.0");
-            await updates.CheckAsync(false);
-            Assert.Equal(UpdateNoticeState.Available, updates.NoticeState);
-            Assert.Equal("CommitFence 9.1.0.0 is available.", updates.Title);
         }
         finally
         {
@@ -459,6 +498,7 @@ public sealed class UpdateNoticeTests
         }
 
         var report = state == UpdateNoticeState.Replacing ? new UpdateProgress { Stage = UpdateStage.Replacing } : new UpdateProgress { Stage = UpdateStage.Downloading, Percent = state == UpdateNoticeState.SizeNotKnown ? -1 : 64 };
+
         _updater.LastProgress.Report(report);
         Dispatcher.UIThread.RunJobs();
     }

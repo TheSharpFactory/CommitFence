@@ -13,7 +13,7 @@ namespace CF.Tests;
 /// </summary>
 public sealed class UpdateReadingTests
 {
-    private const string _package = "CommitFence-win-x64.zip";
+    private static string Package { get; } = "CommitFence-win-x64.zip";
 
     [Theory]
     [InlineData("a newer release", "v9.0.0.0", "1.2.0.3", true, true, "Available", true)]
@@ -25,11 +25,12 @@ public sealed class UpdateReadingTests
     [InlineData("no signature", "v9.0.0.0", "1.0", true, false, "Available", false)]
     public void ReleaseSelectionRequiresCompatibleTrustedAssets(string why, string tag, string running, bool withChecksums, bool withSignature, string status, bool installable)
     {
-        var json = ReleaseFixtures.ComposeReleaseJson(tag, _package, withChecksums);
+        var json = ReleaseFixtures.ComposeReleaseJson(tag, Package, withChecksums);
+
         if(!withSignature)
             json = json.Replace("SHA256SUMS.txt.sig", "notes.txt", StringComparison.Ordinal);
 
-        var result = UpdateChecker.ReadRelease(json, Version.Parse(running), _package);
+        var result = UpdateChecker.ReadRelease(json, Version.Parse(running), Package);
 
         Assert.True(Enum.TryParse<UpdateCheckStatus>(status, out var expected), why);
         Assert.Equal(expected, result.Status);
@@ -39,21 +40,23 @@ public sealed class UpdateReadingTests
             Assert.Equal(installable, result.Release.CanInstall);
             Assert.True(UpdateChecker.TryParseVersion(tag, out var version));
             Assert.Equal(version, result.Release.Version);
-            Assert.Equal(new Uri(LocalFeed.Address + _package), result.Release.PackageUri);
+            Assert.Equal(new Uri(LocalFeed.Address + Package), result.Release.PackageUri);
             Assert.Equal("https://github.com/TheSharpFactory/CommitFence/releases/tag/" + tag, result.Release.PageUri?.ToString());
             Assert.Equal(withChecksums, result.Release.ChecksumsUri is not null);
             Assert.Equal(withChecksums && withSignature, result.Release.SignatureUri is not null);
         }
 
         // a feed that is not one, a release of another kind of folder, and a download that is not https are not taken
-        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease(/*lang=json,strict*/ "{\"message\":\"Not Found\"}", new Version(1, 0), _package).Status);
-        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("<html>", new Version(1, 0), _package).Status);
-        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("[]", new Version(1, 0), _package).Status);
-        var otherKind = UpdateChecker.ReadRelease(ReleaseFixtures.ComposeReleaseJson("v9.0.0.0", _package, true), new Version(1, 0), "commitfence-cli-win-x64.zip");
+        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease(/*lang=json,strict*/ "{\"message\":\"Not Found\"}", new Version(1, 0), Package).Status);
+        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("<html>", new Version(1, 0), Package).Status);
+        Assert.Equal(UpdateCheckStatus.Failed, UpdateChecker.ReadRelease("[]", new Version(1, 0), Package).Status);
+        var otherKind = UpdateChecker.ReadRelease(ReleaseFixtures.ComposeReleaseJson("v9.0.0.0", Package, true), new Version(1, 0), "commitfence-cli-win-x64.zip");
+
         Assert.Null(otherKind.Release?.PackageUri);
         Assert.False(otherKind.Release?.CanInstall);
-        var plain = ReleaseFixtures.ComposeReleaseJson("v9.0.0.0", _package, true).Replace(LocalFeed.Address, "http://example.com/x/", StringComparison.Ordinal);
-        var insecure = UpdateChecker.ReadRelease(plain, new Version(1, 0), _package);
+        var plain = ReleaseFixtures.ComposeReleaseJson("v9.0.0.0", Package, true).Replace(LocalFeed.Address, "http://example.com/x/", StringComparison.Ordinal);
+        var insecure = UpdateChecker.ReadRelease(plain, new Version(1, 0), Package);
+
         Assert.Null(insecure.Release?.PackageUri);
         Assert.Null(insecure.Release?.ChecksumsUri);
         Assert.Null(insecure.Release?.SignatureUri);
@@ -88,6 +91,7 @@ public sealed class UpdateReadingTests
         using(var folder = new TestFolder())
         {
             var feed = new LocalFeed(folder.Path) { Status = status, ThrowNetworkError = noNetwork };
+
             if(dropped)
                 feed.DropWhileReading = LocalFeed.FeedUri.ToString();
 

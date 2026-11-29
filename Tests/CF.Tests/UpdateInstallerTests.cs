@@ -37,6 +37,7 @@ public sealed class UpdateInstallerTests
 
         // the same signature does not hold for other data, for a signature that is not one, or for none
         var changed = (byte[])checksums.Clone();
+
         changed[0] = (byte)'1';
         Assert.False(UpdateSignature.IsValid(changed, signature, publicKey));
         Assert.False(UpdateSignature.IsValid(checksums, Encoding.UTF8.GetBytes("not a signature"), publicKey));
@@ -48,15 +49,18 @@ public sealed class UpdateInstallerTests
     {
         // an installer that was not given a key trusts the one built into the program, and that is the key CommitFence releases with
         var installer = new UpdateInstaller(new HttpClient(), new ReleaseInfo { Version = new Version(1, 0) }, new InstallLocation(), new Version(1, 0), null, null);
+
         using(var key = ECDsa.Create())
         {
             key.ImportFromPem(installer.TrustedKey);
+
             Assert.Equal(256, key.KeySize);
             Assert.Equal("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdAF38ZXsmQZFsN2qojcLUpeG+RYX2kKxAV7mX8iIBP1Ak74cR9CP9eKFpDwNTwdimBkzkLpGyGBRZ67Q3EYlDg==", Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()));
         }
 
         // so a manifest signed with the test key is not one of ours
         var manifest = Encoding.UTF8.GetBytes("x");
+
         Assert.False(UpdateSignature.IsValid(manifest, TestSigning.Sign(manifest), installer.TrustedKey));
     }
 
@@ -67,6 +71,7 @@ public sealed class UpdateInstallerTests
         {
             var install = ReleaseFixtures.CreateInstall(Path.Combine(folder.Path, "program"), PackageKind.App);
             var staging = Path.Combine(install.Folder, UpdateInstaller.StagingFolderName);
+
             Directory.CreateDirectory(staging);
             File.WriteAllText(Path.Combine(staging, "CommitFence-test.zip"), "half a download");
             File.WriteAllText(Path.Combine(install.Folder, _appName + UpdateInstaller.OldSuffix), "left over");
@@ -85,6 +90,7 @@ public sealed class UpdateInstallerTests
 
                 // ... and its own update stops without touching anything or asking the feed
                 var error = await Assert.ThrowsAsync<UpdateException>(ReleaseFixtures.CreateInstaller(feed, release, install, null, null).RunAsync);
+
                 Assert.StartsWith("Another copy of the program is updating", error.Message, StringComparison.Ordinal);
                 Assert.Equal(before, ReleaseFixtures.Snapshot(install.Folder));
                 Assert.Empty(feed.Requests);
@@ -125,6 +131,7 @@ public sealed class UpdateInstallerTests
 
             // Cancel during the download: nothing is replaced
             var steps = new RecordingProgress();
+
             using(var cancellation = new UpdateCancellation())
             {
                 var progress = new ReactingProgress(value =>
@@ -132,6 +139,7 @@ public sealed class UpdateInstallerTests
                     steps.Report(value);
                     cancellation.TryCancel();
                 });
+
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(ReleaseFixtures.CreateInstaller(feed, release, install, progress, cancellation).RunAsync);
             }
 
@@ -140,6 +148,7 @@ public sealed class UpdateInstallerTests
 
             // Cancel pressed at the moment the files are reported as being replaced is refused, and the update goes through
             var refused = new List<bool>();
+
             using(var cancellation = new UpdateCancellation())
             {
                 var progress = new ReactingProgress(value =>
@@ -147,6 +156,7 @@ public sealed class UpdateInstallerTests
                     if(value.Stage == UpdateStage.Replacing)
                         refused.Add(!cancellation.TryCancel());
                 });
+
                 await ReleaseFixtures.CreateInstaller(feed, release, install, progress, cancellation).RunAsync();
             }
 
@@ -169,6 +179,7 @@ public sealed class UpdateInstallerTests
             // the swap moves the entries of the package one by one: the move of "licenses" fails, after the others were done on any system
             var moved = new List<string>();
             var installer = ReleaseFixtures.CreateInstaller(feed, release, install, null, null);
+
             installer.FailsMoveOf = name =>
             {
                 moved.Add(name);
@@ -183,6 +194,7 @@ public sealed class UpdateInstallerTests
 
             // every file that had been replaced is back, and nothing of the update is left
             var after = ReleaseFixtures.Snapshot(install.Folder);
+
             Assert.Equal(before.Keys.Append(ProgramLockFile.FileName).Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal));
             Assert.All(before, file => Assert.Equal(file.Value, after[file.Key]));
 
@@ -210,11 +222,13 @@ public sealed class UpdateInstallerTests
             // a disposable program that waits half a minute: a copy of cmd.exe pinging itself
             File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), program, true);
             var start = new ProcessStartInfo(program, "/c ping -n 30 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true };
+
             using(var running = Process.Start(start) ?? throw new InvalidOperationException("the program did not start"))
             {
                 try
                 {
                     var deleteError = Record.Exception(() => File.Delete(program));
+
                     Assert.True(deleteError is IOException || deleteError is UnauthorizedAccessException);
 
                     await ReleaseFixtures.CreateInstaller(feed, release, install, null, null).RunAsync();

@@ -8,7 +8,7 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class PushedRef
 {
-    private const char _zeroDigit = '0';
+    private static char ZeroDigit { get; } = '0';
 
     /// <summary>
     /// Creates a pushed ref.
@@ -59,6 +59,6 @@ public sealed class PushedRef
 
     private static bool IsZero(string objectId)
     {
-        return objectId.All(digit => digit == _zeroDigit);
+        return objectId.All(digit => digit == ZeroDigit);
     }
 }

@@ -25,7 +25,7 @@ namespace CF.Meaning;
 /// </remarks>
 internal sealed class UseFactWriter
 {
-    private const int _deepestTypeArgument = 8;
+    private static int DeepestTypeArgument { get; } = 8;
 
     private readonly SemanticModel _model;
     private readonly CancellationToken _cancellation;
@@ -46,6 +46,7 @@ internal sealed class UseFactWriter
             return;
 
         var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
+
         AddTarget(TargetOf(symbol), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
     }
 
@@ -120,19 +121,23 @@ internal sealed class UseFactWriter
         AddTarget(TargetOf(method), scope, position, place);
         AddTypeArguments(method.ContainingType, scope, position, 0);
         foreach(var argument in method.TypeArguments)
+        {
             AddType(argument, scope, position, 0);
+        }
 
         if(method.MethodKind != MethodKind.AnonymousFunction)
             return;
 
         AddType(method.ReturnType, scope, position, 0);
         foreach(var parameter in method.Parameters)
+        {
             AddType(parameter.Type, scope, position, 0);
+        }
     }
 
     private void AddType(ITypeSymbol type, SyntaxNode scope, int position, int depth)
     {
-        if(type == null || depth > _deepestTypeArgument)
+        if(type == null || depth > DeepestTypeArgument)
             return;
 
         switch(type)
@@ -163,7 +168,9 @@ internal sealed class UseFactWriter
             return;
 
         foreach(var argument in type.TypeArguments)
+        {
             AddType(argument, scope, position, depth + 1);
+        }
 
         AddTypeArguments(type.ContainingType, scope, position, depth);
     }
@@ -182,6 +189,7 @@ internal sealed class UseFactWriter
             return known;
 
         var target = UseTarget.From(symbol);
+
         _targets[symbol] = target;
         return target;
     }
@@ -202,6 +210,7 @@ internal sealed class UseFactWriter
             target.Namespace,
             target.Assembly,
             target.File);
+
         if(!_uses.TryGetValue(key, out var places))
         {
             places = new UsePlaces();

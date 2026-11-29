@@ -15,7 +15,7 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 {
-    private const int _initialActions = 6;
+    private static int InitialActions { get; } = 6;
     private readonly IReadOnlyList<ExemptionEntry> _entries;
     private readonly List<ExemptionEntry> _lines;
     private readonly Action<ExemptionEntry> _openLine;
@@ -109,6 +109,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
                 return ExemptionWords.FormOf(_entries[0].Form);
 
             var forms = string.Join(", ", _entries.Select(entry => ExemptionWords.FormOf(entry.Form)).OfType<string>().Distinct(StringComparer.Ordinal));
+
             return forms.Length == 0 ? null : forms;
         }
     }
@@ -142,7 +143,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     {
         get
         {
-            if(_lines.Count > _initialActions)
+            if(_lines.Count > InitialActions)
                 return $"{string.Join(", ", _lines.Take(3).Select(LineNumber))} and {(_lines.Count - 3).ToString(CultureInfo.InvariantCulture)} more";
 
             return $"{string.Join(", ", _lines.Take(_lines.Count - 1).Select(LineNumber))} and {LineNumber(_lines[^1])}";
@@ -155,6 +156,7 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
         {
             var reason = IsFinding ? $"{ExemptionWords.NoReason}, a finding" : ExemptionWords.ReasonOf(_entries[0]);
             var lines = HasMultipleLines ? $"{LineText}: {LineNumbers}" : LineText;
+
             return $"{RuleId}, {reason}, {lines}, {(IsOpen ? "expanded" : "folded")}";
         }
     }
@@ -166,10 +168,11 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
 
     private List<ExemptionRowAction> MakeActions()
     {
-        var showMore = !_showsAllLines && _lines.Count > _initialActions;
-        var entries = showMore ? _lines.Take(_initialActions) : _lines;
+        var showMore = !_showsAllLines && _lines.Count > InitialActions;
+        var entries = showMore ? _lines.Take(InitialActions) : _lines;
         var actions = entries.Select(entry => new ExemptionRowAction(
             "Open at line " + LineNumber(entry), new RelayCommand(() => _openLine(entry)), OpensLine: true)).ToList();
+
         if(showMore)
             actions.Add(new ExemptionRowAction($"Show all {CountText} lines", ShowAllLinesCommand));
         if(Rule.IsKnown)

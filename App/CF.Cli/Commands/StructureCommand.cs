@@ -12,6 +12,7 @@ internal sealed class StructureCommand(IStructureService structure, IClock clock
     public ExitCode Run(string[] args)
     {
         var folder = environment.CurrentFolder;
+
         try
         {
             if(args is [_, "show"])
@@ -21,6 +22,7 @@ internal sealed class StructureCommand(IStructureService structure, IClock clock
             }
 
             var change = Edit(folder, args);
+
             if(change == null)
                 return Fail(UsageText.Text);
 
@@ -55,22 +57,29 @@ internal sealed class StructureCommand(IStructureService structure, IClock clock
     private void Show(StructureReport report)
     {
         var output = environment.Output;
+
         output.WriteLine("Modules");
         foreach(var module in report.Modules)
         {
             output.WriteLine($"  {module.Name}");
             foreach(var part in module.Parts)
+            {
                 output.WriteLine($"    {part}");
+            }
         }
 
         output.WriteLine("Allowed directions");
         foreach(var direction in report.AllowedDirections)
+        {
             output.WriteLine($"  {direction}");
+        }
 
         output.WriteLine(report.CountSentence);
         output.WriteLine(report.JudgmentSentence(clock.Now));
         foreach(var breach in report.ActiveBreaches)
+        {
             output.WriteLine($"  {breach.Sentence}");
+        }
     }
 
     private ExitCode Fail(string message)

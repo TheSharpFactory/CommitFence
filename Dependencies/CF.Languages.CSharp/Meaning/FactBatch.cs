@@ -70,6 +70,7 @@ internal sealed class FactBatch
     {
         var needed = new HashSet<string>(_needed, StringComparer.Ordinal);
         var pending = new Queue<string>(_needed);
+
         while(pending.Count > 0)
         {
             if(!_chains.TryGetValue(pending.Dequeue(), out var named))
@@ -83,8 +84,11 @@ internal sealed class FactBatch
         }
 
         var facts = new List<ConstFieldFact>();
+
         foreach(var declaration in _constDeclarations)
+        {
             facts.Add(new ConstFieldFact(declaration.File, declaration.Start, IsAnyNeeded(declaration, needed)));
+        }
 
         return facts;
     }

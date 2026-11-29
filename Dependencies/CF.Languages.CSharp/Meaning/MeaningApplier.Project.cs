@@ -12,6 +12,7 @@ internal sealed partial class MeaningApplier
     private List<Property> FindProjectProperties(CodeFile file)
     {
         var project = _index.FindProject(file.Path);
+
         if(project == null)
             return null;
 

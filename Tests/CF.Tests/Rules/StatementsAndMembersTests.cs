@@ -37,6 +37,7 @@ public sealed class StatementsAndMembersTests
         Assert.Equal(2, loops.Count);
         var outer = loops[0];
         var inner = loops[1];
+
         Assert.Equal("foreach", Text(outer, "kind"));
         Assert.Equal("for", Text(inner, "kind"));
         Assert.Equal("i", Text(inner, "counter"));
@@ -102,6 +103,7 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
+
         var loop = Assert.Single(Read(source), artifact => artifact.Type == "loop");
 
         Assert.Equal("line", Text(loop, "counter"));
@@ -123,6 +125,7 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
+
         var loop = Assert.Single(Read(source), artifact => artifact.Type == "loop");
 
         Assert.Equal("foreach", Text(loop, "kind"));
@@ -147,6 +150,7 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
+
         var loop = Assert.Single(Read(source), artifact => artifact.Type == "loop");
 
         Assert.Equal(kind, Text(loop, "kind"));
@@ -193,6 +197,7 @@ public sealed class StatementsAndMembersTests
         Assert.Equal("statement", Text(ifs[2], "elseBody"));
 
         var noElse = Assert.Single(Read("class C { void M(bool a) { if(a) { } } }"), artifact => artifact.Type == "if-statement");
+
         Assert.Equal("none", Text(noElse, "elseBody"));
     }
 
@@ -287,12 +292,14 @@ public sealed class StatementsAndMembersTests
     [InlineData("constructor", "parameterCount<=4")]
     public void RulesUsingNewTypesOrPropertiesAskForVersion1008(string type, string condition)
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
 
-        var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
+            var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
 
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+        }
     }
 
     [Fact]
@@ -313,14 +320,17 @@ public sealed class StatementsAndMembersTests
             }
             """;
         var artifacts = Read(source);
+
         var field = Assert.Single(artifacts, artifact => artifact.Type == "field");
         var constructor = Assert.Single(artifacts, artifact => artifact.Type == "constructor");
 
         var fieldHeader = Assert.Single(field.Reach.DependsOn);
+
         Assert.Equal(1, fieldHeader.StartLine);
         Assert.Equal(3, Assert.IsType<SourceSpan>(field.Reach.Documentation).StartLine);
 
         var ctorHeader = Assert.Single(constructor.Reach.DependsOn);
+
         Assert.Equal(1, ctorHeader.StartLine);
         Assert.Equal(7, Assert.IsType<SourceSpan>(constructor.Reach.Documentation).StartLine);
         Assert.True(Flag(constructor, "documentationPresent"));
@@ -339,6 +349,7 @@ public sealed class StatementsAndMembersTests
     private static bool Flag(Artifact artifact, string property)
     {
         var value = artifact.FindProperty(property)?.Value;
+
         Assert.NotNull(value);
         return value.Flag;
     }
@@ -346,6 +357,7 @@ public sealed class StatementsAndMembersTests
     private static long Number(Artifact artifact, string property)
     {
         var value = artifact.FindProperty(property)?.Value;
+
         Assert.NotNull(value);
         return value.Number;
     }

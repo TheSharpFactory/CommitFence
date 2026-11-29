@@ -29,12 +29,17 @@ internal sealed class RulesListCommand
     {
         var settings = _ruleService.ReadSettings(_settingsPath);
         var fileListings = _ruleService.ListFileRules(_settingsPath);
+
         WriteTeamRules(settings.Rules);
         foreach(var note in settings.Notes)
+        {
             _output.WriteLine("note: " + note);
+        }
 
         foreach(var line in fileListings.SelectMany(FileRuleTextFormatter.FormatListing))
+        {
             _output.WriteLine(line);
+        }
 
         return ExitCode.Passed;
     }
@@ -45,7 +50,10 @@ internal sealed class RulesListCommand
             _output.WriteLine("The settings file has no rules.");
 
         var idWidth = rules.Count == 0 ? 0 : rules.Max(rule => rule.Id.Length);
+
         foreach(var rule in rules)
+        {
             _output.WriteLine(RuleTextFormatter.FormatListLine(rule, idWidth) + (rule.SharedFrom == null ? string.Empty : "  (from " + rule.SharedFrom + ")"));
+        }
     }
 }

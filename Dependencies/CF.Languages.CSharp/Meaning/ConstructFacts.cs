@@ -50,6 +50,7 @@ internal sealed class ConstructFacts
             return _none;
 
         var values = new List<string>();
+
         foreach(var fact in facts)
         {
             if(fact.Kind == kind && !values.Contains(fact.Value))
@@ -69,6 +70,7 @@ internal sealed class ConstructFacts
         }
 
         var key = KeyOf(fact.Start.Line, fact.Start.Column);
+
         if(!inFile.TryGetValue(key, out var facts))
         {
             facts = new List<ConstructFact>();

@@ -16,7 +16,8 @@ internal sealed class SetupNextStep
             && !path.StartsWith('-');
         var pathArgument = plainPath ? path : $"'{path.Replace("'", "'\"'\"'", StringComparison.Ordinal)}'";
         var rootArgument = $"\"{EscapeRoot(worktreeRoot)}\"";
-        IReadOnlyList<string> git = plainPath ? ["git", "-C", rootArgument] : ["git", "-C", rootArgument, "--literal-pathspecs"];
+        IReadOnlyList<string> git = plainPath ? new string[] { "git", "-C", rootArgument } : new string[] { "git", "-C", rootArgument, "--literal-pathspecs" };
+
         AddWords = plainPath ? [.. git, "add", pathArgument] : [.. git, "add", "--", pathArgument];
         CommitWords = [.. git, "commit", "-m", .. $"\"{message}\"".Split(' '), "--", pathArgument];
         Command = $"{string.Join(' ', AddWords)} && {string.Join(' ', CommitWords)}";

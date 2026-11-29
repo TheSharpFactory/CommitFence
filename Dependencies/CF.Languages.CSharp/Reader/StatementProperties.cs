@@ -170,10 +170,12 @@ internal sealed class StatementProperties
             return false;
 
         var declarations = DeclarationScope(_previous.AsNode());
+
         if(declarations == null)
             return false;
 
         var names = DeclaredNames(declarations);
+
         if(names.Count == 0)
             return false;
 
@@ -190,8 +192,10 @@ internal sealed class StatementProperties
     {
         if(previous is LocalDeclarationStatementSyntax local)
             return local.Declaration;
+
         if(previous is ExpressionStatementSyntax expression)
             return expression.Expression;
+
         if(previous is IfStatementSyntax previousIf)
             return previousIf.Condition;
 

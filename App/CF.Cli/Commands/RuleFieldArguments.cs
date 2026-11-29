@@ -40,7 +40,7 @@ internal sealed class RuleFieldArguments
 
     public bool IsEmpty
     {
-        get { return Language == null && ArtifactType == null && Severity == null && Title == null && Where == null && Require == null && !Forbid && Paths == null && Message == null && Why == null && !NoWhere && !NoPaths && !NoMessage && !NoWhy; }
+        get { return Language == null && ArtifactType == null && !Severity.HasValue && Title == null && Where == null && Require == null && !Forbid && Paths == null && Message == null && Why == null && !NoWhere && !NoPaths && !NoMessage && !NoWhy; }
     }
 
     public RuleDraft ToDraft(string ruleId)

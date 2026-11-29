@@ -17,11 +17,13 @@ public sealed record VersionNotes(string Markdown, DateOnly? Released)
     {
         var lines = changelog.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var start = Array.FindIndex(lines, line => IsHeadingOf(line, version));
+
         if(start < 0)
             return null;
 
         var end = Array.FindIndex(lines, start + 1, line => line.StartsWith("## ", StringComparison.Ordinal));
         var body = string.Join('\n', lines.Skip(start + 1).Take((end < 0 ? lines.Length : end) - start - 1)).Trim();
+
         return body.Length == 0 ? null : new VersionNotes(body, DateOf(lines[start]));
     }
 
@@ -31,12 +33,14 @@ public sealed record VersionNotes(string Markdown, DateOnly? Released)
             return false;
 
         var words = line.Substring(3).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
         return words.Length > 0 && words[0] == version;
     }
 
     private static DateOnly? DateOf(string heading)
     {
         var last = heading.Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1];
+
         return DateOnly.TryParseExact(last, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
     }
 }

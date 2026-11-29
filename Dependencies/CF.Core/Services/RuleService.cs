@@ -15,7 +15,7 @@ namespace CF.Core.Services;
 /// </summary>
 public sealed class RuleService : IRuleService
 {
-    private const string _pastedCodeName = "(pasted code)";
+    private static string PastedCodeName { get; } = "(pasted code)";
 
     private readonly ISettingsLock _settingsLock;
     private readonly IReadOnlyList<ILanguage> _languages;
@@ -85,6 +85,7 @@ public sealed class RuleService : IRuleService
     public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)
     {
         var languages = _languages.Where(language => languageId == null || language.Id == languageId).ToList();
+
         if(languages.Count == 0)
             throw new RuleChangeException($"'{languageId}' is not a language the product has. Known languages: {string.Join(", ", _languages.Select(language => language.Id))}.");
 
@@ -102,10 +103,15 @@ public sealed class RuleService : IRuleService
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var rule = FindExistingRule(settingsPath, settings, ruleId);
+
         if(rule.SharedFrom == null)
+        {
             Save(settingsPath, text, settings, ChangedEntries(settings, ruleId, rule.WithEnabled(enabled)));
+        }
         else
+        {
             Save(settingsPath, text, settings, SwitchedEntries(settings, rule, enabled));
+        }
     }
 
     /// <summary>
@@ -116,6 +122,7 @@ public sealed class RuleService : IRuleService
     {
         var entries = settings.Entries.ToList();
         var at = entries.FindIndex(entry => entry.Id == rule.Id);
+
         if(at >= 0)
             entries.RemoveAt(at);
 
@@ -156,6 +163,7 @@ public sealed class RuleService : IRuleService
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
+
         CheckIdAvailable(draft.Id, settings);
         var entries = settings.Entries.Append(RuleEntry.ForRule(_ruleEditor.Create(draft))).ToList();
 
@@ -193,6 +201,7 @@ public sealed class RuleService : IRuleService
     private static void CheckIdAvailable(string id, RuleSettings settings)
     {
         var existing = RuleId.FindTaken(id, settings.Rules);
+
         if(existing != null)
             throw new RuleChangeException($"The rule id '{id}' is already used by “{existing.Title}”.");
 
@@ -218,6 +227,7 @@ public sealed class RuleService : IRuleService
         var anchor = FindExistingRule(settingsPath, settings, anchorId);
         var entries = settings.Entries.ToList();
         var added = build(anchor);
+
         CheckIdAvailable(added.Id, settings);
         entries.Insert(PlaceNextTo(entries, anchor, after), RuleEntry.ForRule(added));
 
@@ -256,6 +266,7 @@ public sealed class RuleService : IRuleService
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
+
         RefuseSharedRule(FindExistingRule(settingsPath, settings, ruleId));
         var entries = settings.Entries.Where(entry => entry.Id != ruleId).ToList();
 
@@ -268,6 +279,7 @@ public sealed class RuleService : IRuleService
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var rule = FindExistingRule(settingsPath, settings, ruleId);
+
         RefuseSharedRule(rule);
         var changed = _ruleEditor.Change(rule, change);
 
@@ -279,6 +291,7 @@ public sealed class RuleService : IRuleService
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
+
         CheckIdAvailable(draft.Id, settings);
         var created = _ruleEditor.Create(draft);
         var entries = settings.Entries.Append(RuleEntry.ForRule(created)).ToList();
@@ -290,6 +303,7 @@ public sealed class RuleService : IRuleService
     public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
     {
         var rule = FindExistingRule(settingsPath, LoadSettings(settingsPath), ruleId);
+
         return Try(rule, sourceText, fileName);
     }
 
@@ -303,15 +317,17 @@ public sealed class RuleService : IRuleService
     private RuleTryResult Try(RuleDefinition rule, string sourceText, string fileName)
     {
         var language = _languages.First(candidate => candidate.Id == rule.Language);
+
         if(string.IsNullOrEmpty(fileName) && ReadsFileName(rule, language))
-            return new RuleTryResult(TryStatus.NeedsFileName, [], $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>.", null, null);
+            return new RuleTryResult(TryStatus.NeedsFileName, Array.Empty<ArtifactVerdict>(), $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>.", null, null);
 
         if(MeaningNeeds.Has(rule, language))
             return new RuleTryResult(TryStatus.NeedsBuild, new List<ArtifactVerdict>(), "the rule needs what the compiler knows about the code, so it cannot be tried without a build", null, null);
 
         try
         {
-            var artifacts = language.Reader.ReadPiece(new CodeFile(fileName ?? _pastedCodeName, language.Id, sourceText));
+            var artifacts = language.Reader.ReadPiece(new CodeFile(fileName ?? PastedCodeName, language.Id, sourceText));
+
             return new RuleTryResult(TryStatus.Tried, RuleTrial.Judge(rule, artifacts, fileName), string.Empty, null, null);
         }
         catch(CodeReadException exception)
@@ -323,12 +339,14 @@ public sealed class RuleService : IRuleService
     private static bool ReadsFileName(RuleDefinition rule, ILanguage language)
     {
         var artifactType = language.Catalog.FindArtifactType(rule.ArtifactType);
+
         return artifactType != null && rule.Where.Concat(rule.Require).Any(condition => artifactType.FindProperty(condition.PropertyName)?.ReadsFileName == true);
     }
 
     private static LanguageCatalog CreateCatalog(ILanguage language, string artifactTypeName)
     {
         var types = language.Catalog.ArtifactTypes.Where(type => artifactTypeName == null || type.Name == artifactTypeName).ToList();
+
         if(types.Count == 0)
             throw new RuleChangeException($"'{artifactTypeName}' is not an artifact type of {language.Id}. Known types: {string.Join(", ", language.Catalog.ArtifactTypes.Select(type => type.Name))}.");
 
@@ -337,8 +355,10 @@ public sealed class RuleService : IRuleService
 
     private void WhileHoldingLock(string settingsPath, Action change)
     {
-        using var held = SettingsSaver.TakeLock(_settingsLock, settingsPath);
-        change();
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            change();
+        }
     }
 
     private void Change(string settingsPath, string ruleId, Func<RuleDefinition, RuleDefinition> change)
@@ -351,6 +371,7 @@ public sealed class RuleService : IRuleService
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var rule = FindExistingRule(settingsPath, settings, ruleId);
+
         RefuseSharedRule(rule);
 
         Save(settingsPath, text, settings, ChangedEntries(settings, ruleId, change(rule)));
@@ -362,8 +383,11 @@ public sealed class RuleService : IRuleService
     private static List<RuleEntry> ChangedEntries(RuleSettings settings, string ruleId, RuleDefinition changed)
     {
         var entries = new List<RuleEntry>();
+
         foreach(var entry in settings.Entries)
+        {
             entries.Add(entry.Id == ruleId && !entry.IsSwitch ? RuleEntry.ForRule(changed) : entry);
+        }
 
         return entries;
     }

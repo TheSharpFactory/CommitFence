@@ -37,10 +37,12 @@ public sealed class TokenColorizer : DocumentColorizingTransformer
     protected override void ColorizeLine(DocumentLine line)
     {
         var first = FirstEndingAfter(line.Offset);
+
         for(var index = first; index < _tokens.Count && _tokens[index].Start < line.EndOffset; index++)
         {
             var token = _tokens[index];
             var brush = BrushOf(token.Kind);
+
             ChangeLinePart(Math.Max(token.Start, line.Offset), Math.Min(token.End, line.EndOffset), element => element.TextRunProperties.SetForegroundBrush(brush));
         }
     }
@@ -49,13 +51,19 @@ public sealed class TokenColorizer : DocumentColorizingTransformer
     {
         var low = 0;
         var high = _tokens.Count;
+
         while(low < high)
         {
             var middle = (low + high) / 2;
+
             if(_tokens[middle].End > offset)
+            {
                 high = middle;
+            }
             else
+            {
                 low = middle + 1;
+            }
         }
 
         return low;

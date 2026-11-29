@@ -19,7 +19,7 @@ namespace CF.Integration.Tests;
 /// <summary>A shared preview and real file writer for command-line and headless desktop tests.</summary>
 internal sealed class FixReviewFixture : IFixService
 {
-    public const string Source = "InvoiceTotals.cs";
+    public static string Source { get; } = "InvoiceTotals.cs";
     private const string _before = """
         namespace Billing;
         public static class InvoiceTotals
@@ -52,7 +52,7 @@ internal sealed class FixReviewFixture : IFixService
             }
         }
         """;
-    private const string _patch = """
+    private static string Patch { get; } = """
         diff --git a/InvoiceTotals.cs b/InvoiceTotals.cs
         --- a/InvoiceTotals.cs
         +++ b/InvoiceTotals.cs
@@ -84,8 +84,9 @@ internal sealed class FixReviewFixture : IFixService
     {
         var data = new FixedDataFolder(Path.Combine(scratch, "data"));
         var folder = Path.Combine(scratch, "invoicing");
+
         _repository = new RepositoryLocation(folder, Path.Combine(folder, ".git"));
-        _apply = new FixService([], new GitSnapshotStore(new NoProcessRunner(), data), new FileReviewLock(data), new SystemFileSystem());
+        _apply = new FixService(Array.Empty<Core.Code.ILanguage>(), new GitSnapshotStore(new NoProcessRunner(), data), new FileReviewLock(data), new SystemFileSystem());
     }
 
     public ManualResetEventSlim Gate { get; init; }
@@ -110,10 +111,10 @@ internal sealed class FixReviewFixture : IFixService
     }
 
     public static IReadOnlyList<Core.Code.FileRule> FileRules { get; } =
-        [
+        new Core.Code.FileRule[] {
             RulesHost.FileRule("IDE0011", "Add braces", Core.Code.FileRuleState.On, Severity.Block, 4),
             RulesHost.FileRule("IDE0055", "Fix formatting", Core.Code.FileRuleState.On, Severity.Warn, 5)
-        ];
+        };
 
     public ReviewResult Result(bool multipleTrees = false)
     {
@@ -123,19 +124,21 @@ internal sealed class FixReviewFixture : IFixService
         var team = Samples.Finding(Source, 4, "TEAM002", Severity.Warn, "A method needs a documentation comment.");
         var findings = new List<Finding> { first, second, formatting, team };
         var run = new ReviewRun { Tree = "tree" };
+
         run.AddFindings(findings);
         run.ApplyPolicies(Strictness.Standard);
         if(multipleTrees)
         {
             var other = Samples.Finding(Source, 10, "IDE0011", Severity.Warn, "Add braces on the other ref.", FindingSource.EditorConfig);
+
             findings.Add(other);
             run.Tree = "other tree";
-            run.AddFindings([first, other]);
+            run.AddFindings(new Finding[] { first, other });
             run.ApplyPolicies(Strictness.Standard);
         }
 
-        return new ReviewResult(ReviewOutcome.Blocked, findings, [Samples.Reviewed(Source)], [], string.Empty, TimeSpan.FromSeconds(1),
-            new Dictionary<string, string> { [Source] = _before })
+        return new ReviewResult(ReviewOutcome.Blocked, findings, new Coverage[] { Samples.Reviewed(Source) }, Array.Empty<string>(), string.Empty, TimeSpan.FromSeconds(1),
+            new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = _before })
         {
             Repository = _repository,
             FindingTrees = run.ToResult(TimeSpan.Zero).FindingTrees
@@ -147,7 +150,7 @@ internal sealed class FixReviewFixture : IFixService
         Interlocked.Increment(ref _previews);
         Gate?.Wait();
         return request.Finding.RuleId == "IDE0011"
-            ? new FixAnswer(new Fix(request.Repository, Source, "IDE0011", Before, After, _patch))
+            ? new FixAnswer(new Fix(request.Repository, Source, "IDE0011", Before, After, Patch))
             : new FixAnswer();
     }
 

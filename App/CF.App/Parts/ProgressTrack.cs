@@ -16,8 +16,8 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class ProgressTrack : Control
 {
-    private const double _pieceShare = 0.28;
-    private const double _pieceCycleSeconds = 1.4;
+    private static double PieceShare { get; } = 0.28;
+    private static double PieceCycleSeconds { get; } = 1.4;
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<ProgressTrack, double>(nameof(Fraction));
 
@@ -98,6 +98,7 @@ internal sealed class ProgressTrack : Control
     public override void Render(DrawingContext context)
     {
         var radius = Bounds.Height / 2;
+
         context.DrawRectangle(Track, null, new RoundedRect(new Rect(Bounds.Size), radius));
         if(Fraction < 0)
         {
@@ -106,14 +107,16 @@ internal sealed class ProgressTrack : Control
         }
 
         var width = Math.Clamp(GetValue(_shownProperty), 0, 1) * Bounds.Width;
+
         if(width > 0)
             context.DrawRectangle(Fill, null, new RoundedRect(new Rect(0, 0, Math.Max(width, Bounds.Height), Bounds.Height), radius));
     }
 
     private void DrawPiece(DrawingContext context, double radius)
     {
-        var width = Bounds.Width * _pieceShare;
+        var width = Bounds.Width * PieceShare;
         var left = Motion.IsReduced ? (Bounds.Width - width) / 2 : (GetValue(_phaseProperty) * (Bounds.Width + width)) - width;
+
         using(context.PushClip(new RoundedRect(new Rect(Bounds.Size), radius)))
         {
             context.DrawRectangle(Fill, null, new RoundedRect(new Rect(left, 0, width, Bounds.Height), radius));
@@ -165,7 +168,7 @@ internal sealed class ProgressTrack : Control
         _moving = new CancellationTokenSource();
         _ = new Animation
         {
-            Duration = TimeSpan.FromSeconds(_pieceCycleSeconds),
+            Duration = TimeSpan.FromSeconds(PieceCycleSeconds),
             IterationCount = IterationCount.Infinite,
             Easing = new LinearEasing(),
             Children =

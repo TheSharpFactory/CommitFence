@@ -12,9 +12,9 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class ValueShortening
 {
-    private const string _ellipsis = "…";
+    private static string Ellipsis { get; } = "…";
 
-    private static readonly char[] _separators = ['/', '\\'];
+    private static readonly char[] _separators = new char[] { '/', '\\' };
 
     /// <summary>
     /// The value as it is drawn: the text, and how many more values the list holds that are not drawn (0 when none is left out).
@@ -36,6 +36,7 @@ internal static class ValueShortening
     public static Shown Shorten(IReadOnlyList<string> values, bool isList, double room, Func<string, double> measure, Func<int, double> moreWidth)
     {
         var whole = Whole(values, isList);
+
         if(measure(whole) <= room)
             return new Shown(whole, 0);
 
@@ -55,11 +56,13 @@ internal static class ValueShortening
         var more = values.Count - 1;
         var badge = moreWidth(more);
         var first = values[0];
+
         if(measure(first) + badge <= room)
             return new Shown(first, more);
 
         var cut = first.IndexOfAny(_separators) >= 0 ? CutMiddle(first, room - badge, measure) : CutEnd(first, room - badge, measure);
-        return measure(cut) + badge <= room ? new Shown(cut, more) : new Shown(_ellipsis, 0);
+
+        return measure(cut) + badge <= room ? new Shown(cut, more) : new Shown(Ellipsis, 0);
     }
 
     /// <summary>
@@ -71,14 +74,16 @@ internal static class ValueShortening
             return text;
 
         var elements = StringInfo.ParseCombiningCharacters(text);
+
         for(var kept = elements.Length - 1; kept > 0; kept--)
         {
-            var cut = text[..elements[kept]] + _ellipsis;
+            var cut = text[..elements[kept]] + Ellipsis;
+
             if(measure(cut) <= room)
                 return cut;
         }
 
-        return _ellipsis;
+        return Ellipsis;
     }
 
     /// <summary>
@@ -93,9 +98,11 @@ internal static class ValueShortening
         var elements = StringInfo.ParseCombiningCharacters(text);
         var headEnd = FirstFolderEnd(text);
         var tailStart = text.LastIndexOfAny(_separators);
+
         if(headEnd > 0 && headEnd < tailStart && Array.BinarySearch(elements, headEnd) >= 0 && Array.BinarySearch(elements, tailStart) >= 0)
         {
-            var path = text[..headEnd] + _ellipsis + text[tailStart..];
+            var path = text[..headEnd] + Ellipsis + text[tailStart..];
+
             if(measure(path) <= room)
                 return path;
         }
@@ -103,11 +110,12 @@ internal static class ValueShortening
         for(var kept = elements.Length - 1; kept > 0; kept--)
         {
             var cut = Join(text, elements, kept);
+
             if(measure(cut) <= room)
                 return cut;
         }
 
-        return _ellipsis;
+        return Ellipsis;
     }
 
     private static string Join(string text, int[] elements, int kept)
@@ -115,12 +123,14 @@ internal static class ValueShortening
         var front = (kept + 1) / 2;
         var back = kept / 2;
         var tailStart = back == 0 ? text.Length : elements[^back];
-        return text[..elements[front]] + _ellipsis + text[tailStart..];
+
+        return text[..elements[front]] + Ellipsis + text[tailStart..];
     }
 
     private static int FirstFolderEnd(string text)
     {
         var start = text.Length > 2 && text[1] == ':' ? 3 : 0;
+
         return text.IndexOfAny(_separators, start) + 1;
     }
 }

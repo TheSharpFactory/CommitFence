@@ -37,9 +37,10 @@ internal sealed class GitSandbox : IDisposable
         }
 
         var home = Path.Combine(Root, "home");
+
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(Root, "gitconfig"), "[user]\n\tname = Check Runner\n\temail = check@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tlongpaths = true\n[advice]\n\tdetachedHead = false\n");
-        _environment = new Dictionary<string, string>
+        _environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["GIT_CONFIG_GLOBAL"] = Path.Combine(Root, "gitconfig"),
             ["GIT_CONFIG_NOSYSTEM"] = "1",
@@ -132,6 +133,7 @@ internal sealed class GitSandbox : IDisposable
     public string Git(string folder, params string[] arguments)
     {
         var result = Run("git", folder, arguments);
+
         Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} ended with {result.ExitCode}: {result.Error}");
 
         return result.Output.TrimEnd('\r', '\n');
@@ -156,6 +158,7 @@ internal sealed class GitSandbox : IDisposable
     {
         var remote = Path.Combine(Root, "remotes", name + ".git");
         var folder = Path.Combine(Root, "repositories", name);
+
         Directory.CreateDirectory(remote);
         Directory.CreateDirectory(folder);
         Git(remote, "init", "--bare");
@@ -167,9 +170,12 @@ internal sealed class GitSandbox : IDisposable
 
     private Dictionary<string, string> WithSandbox(IReadOnlyDictionary<string, string> extra)
     {
-        var environment = new Dictionary<string, string>(_environment);
-        foreach(var variable in extra ?? new Dictionary<string, string>())
+        var environment = new Dictionary<string, string>(_environment, comparer: StringComparer.Ordinal);
+
+        foreach(var variable in extra ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        {
             environment[variable.Key] = variable.Value;
+        }
 
         return environment;
     }
@@ -184,7 +190,9 @@ internal sealed class GitSandbox : IDisposable
 
         // git keeps its objects read-only, which a plain delete does not remove on Windows
         foreach(var entry in Directory.EnumerateFileSystemEntries(_real, "*", SearchOption.AllDirectories))
+        {
             File.SetAttributes(entry, FileAttributes.Normal);
+        }
 
         Directory.Delete(_real, true);
     }
@@ -229,6 +237,7 @@ internal sealed class SandboxRepository
     public void Write(string path, string text)
     {
         var full = Path.Combine(Folder, path);
+
         Directory.CreateDirectory(Path.GetDirectoryName(full));
         File.WriteAllText(full, text);
     }
@@ -261,8 +270,10 @@ internal sealed class SandboxRepository
     public void InstallTeamHook()
     {
         var init = _sandbox.RunProgram(Folder, "init");
+
         Assert.True(init.ExitCode == 0, "init ended with " + init.ExitCode + ": " + init.Error);
         var hook = Path.Combine(Folder, ".git", "hooks", "pre-push");
+
         Assert.StartsWith("#!/bin/sh\n" + HookLine.PrePush + "\n", File.ReadAllText(hook), StringComparison.Ordinal);
         File.AppendAllText(hook, "exit 0\n");
     }
@@ -277,7 +288,9 @@ internal sealed class SandboxRepository
         Write("README.txt", "readme\n");
         Write("commitfence.json", rules);
         foreach(var file in files)
+        {
             Write(file.Path, file.Text);
+        }
     }
 
     /// <summary>
@@ -287,6 +300,7 @@ internal sealed class SandboxRepository
     public string CaptureDeveloperState()
     {
         var state = new StringBuilder();
+
         state.AppendLine("index " + HashOf(Path.Combine(Folder, ".git", "index")));
         state.AppendLine("config " + HashOf(Path.Combine(Folder, ".git", "config")));
         AppendFiles(state, "hook", Path.Combine(Folder, ".git", "hooks"));
@@ -317,8 +331,11 @@ internal sealed class SandboxRepository
             return;
 
         var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/')).Where(path => skippedFolder == null || !path.StartsWith(skippedFolder + "/", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
+
         foreach(var file in files)
+        {
             state.AppendLine($"{label} {file} {HashOf(Path.Combine(folder, file))}");
+        }
     }
 
     private static string HashOf(string path)

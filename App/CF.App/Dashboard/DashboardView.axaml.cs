@@ -70,6 +70,7 @@ internal sealed partial class DashboardView : UserControl
     private void Present()
     {
         var panel = _model?.HasReviews == true ? SideColumn : null;
+
         if(!ReferenceEquals(Frame.Panel, panel))
             Frame.Panel = panel;
 
@@ -79,9 +80,13 @@ internal sealed partial class DashboardView : UserControl
         SizeMainColumn();
 
         if(_model?.IsEmpty == true)
+        {
             Frame.Empty = _empty;
+        }
         else
+        {
             Frame.Empty = _model?.BusyRing == true ? _busy : null;
+        }
 
         Frame.Sheet.IsVisible = Frame.Empty == null || _model is { IsEmpty: true, HasNotice: true };
     }
@@ -93,6 +98,7 @@ internal sealed partial class DashboardView : UserControl
     private void FlattenPanelSurface()
     {
         var surface = SideColumn.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("panelsurface"));
+
         if(surface == null || surface.Padding == default)
             return;
 
@@ -132,6 +138,7 @@ internal sealed partial class DashboardView : UserControl
             return null;
 
         var item = control as ListBoxItem ?? control.FindAncestorOfType<ListBoxItem>();
+
         return item?.Content as DashboardRuleRow ?? item?.DataContext as DashboardRuleRow;
     }
 

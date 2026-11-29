@@ -17,9 +17,9 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class ProjectEvaluator
 {
-    private const int _parallelEvaluations = 4;
-    private const string _implicitSymbolsTarget = "AddImplicitDefineConstants";
-    private const string _missingTargetError = "MSB4057";
+    private static int ParallelEvaluations { get; } = 4;
+    private static string ImplicitSymbolsTarget { get; } = "AddImplicitDefineConstants";
+    private static string MissingTargetError { get; } = "MSB4057";
 
     // the compiler's build task takes a semicolon, a comma or a space between two symbols
     private static readonly char[] _symbolSeparators = new[] { ';', ',', ' ' };
@@ -34,7 +34,8 @@ internal sealed class ProjectEvaluator
     public IReadOnlyList<ProjectEvaluation> EvaluateAll(IReadOnlyList<ProjectFile> projects, string treeFolder)
     {
         var facts = new ConcurrentDictionary<string, ProjectFact>(ToolchainPaths.Comparer);
-        var evaluations = projects.AsParallel().AsOrdered().WithDegreeOfParallelism(_parallelEvaluations).Select(project => Evaluate(project, treeFolder, facts)).ToList();
+        var evaluations = projects.AsParallel().AsOrdered().WithDegreeOfParallelism(ParallelEvaluations).Select(project => Evaluate(project, treeFolder, facts)).ToList();
+
         if(!facts.IsEmpty)
             ProjectFacts.RecordEvaluated(treeFolder, facts.Values);
 
@@ -49,8 +50,11 @@ internal sealed class ProjectEvaluator
             var relativeFile = ToolchainPaths.RelativeTo(treeFolder, project.Path);
             var factBuilder = new ProjectFactBuilder(relativeFile, targetFramework);
             var units = new List<ProjectUnit>();
+
             foreach(var framework in frameworks)
+            {
                 units.Add(ReadUnit(project, framework, treeFolder, factBuilder));
+            }
 
             facts[relativeFile] = factBuilder.Build();
             return ProjectEvaluation.Succeeded(project, units);
@@ -71,8 +75,10 @@ internal sealed class ProjectEvaluator
         var answer = Ask(project, treeFolder, new List<string> { "-getProperty:TargetFramework", "-getProperty:TargetFrameworks" });
         var single = ReadProperty(answer, "TargetFramework");
         var several = ReadProperty(answer, "TargetFrameworks");
+
         targetFramework = !string.IsNullOrWhiteSpace(single) ? single.Trim() : several.Trim();
         var names = string.IsNullOrEmpty(single) ? several.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : new[] { single };
+
         if(names.Length == 0)
             throw new InvalidOperationException("the project has no target framework");
 
@@ -121,37 +127,43 @@ internal sealed class ProjectEvaluator
             && answer.Properties.TryGetValue("ManagePackageVersionsCentrally", out var central)
             && central != null
             && string.Equals(central.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
         ReadPackages(result.Output, manageCentrally, factBuilder);
         return new ProjectUnit(project, framework, compile, references, assembly, symbols, ReadProperty(answer, "CustomAfterDirectoryBuildTargets"));
     }
 
     private static void ReadPackages(string output, bool manageCentrally, ProjectFactBuilder factBuilder)
     {
-        using var document = JsonDocument.Parse(output);
-        if(!document.RootElement.TryGetProperty("Items", out var items) || items.ValueKind != JsonValueKind.Object)
-            return;
-
-        var centralPins = manageCentrally ? ReadCentralPins(items) : null;
-        if(!items.TryGetProperty("PackageReference", out var references) || references.ValueKind != JsonValueKind.Array)
-            return;
-
-        foreach(var item in references.EnumerateArray())
+        using(var document = JsonDocument.Parse(output))
         {
-            if(item.ValueKind != JsonValueKind.Object)
-                continue;
+            if(!document.RootElement.TryGetProperty("Items", out var items) || items.ValueKind != JsonValueKind.Object)
+                return;
 
-            var identity = ReadJsonString(item, "Identity");
-            if(identity == null)
-                continue;
+            var centralPins = manageCentrally ? ReadCentralPins(items) : null;
 
-            var version = ReadJsonString(item, "Version");
-            var versionOverride = ReadJsonString(item, "VersionOverride");
-            var trimmed = identity.Trim();
-            var centrallyPinned = centralPins != null
-                && string.IsNullOrWhiteSpace(versionOverride)
-                && centralPins.TryGetValue(trimmed, out var pinned)
-                && pinned;
-            factBuilder.AddPackage(identity, version, versionOverride, centrallyPinned);
+            if(!items.TryGetProperty("PackageReference", out var references) || references.ValueKind != JsonValueKind.Array)
+                return;
+
+            foreach(var item in references.EnumerateArray())
+            {
+                if(item.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                var identity = ReadJsonString(item, "Identity");
+
+                if(identity == null)
+                    continue;
+
+                var version = ReadJsonString(item, "Version");
+                var versionOverride = ReadJsonString(item, "VersionOverride");
+                var trimmed = identity.Trim();
+                var centrallyPinned = centralPins != null
+                    && string.IsNullOrWhiteSpace(versionOverride)
+                    && centralPins.TryGetValue(trimmed, out var pinned)
+                    && pinned;
+
+                factBuilder.AddPackage(identity, version, versionOverride, centrallyPinned);
+            }
         }
     }
 
@@ -159,6 +171,7 @@ internal sealed class ProjectEvaluator
     {
         // NuGet package IDs are case-insensitive across PackageReference and PackageVersion.
         var centralPins = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
         if(!items.TryGetProperty("PackageVersion", out var versions) || versions.ValueKind != JsonValueKind.Array)
             return centralPins;
 
@@ -168,10 +181,12 @@ internal sealed class ProjectEvaluator
                 continue;
 
             var identity = ReadJsonString(item, "Identity");
+
             if(identity == null)
                 continue;
 
             var trimmed = identity.Trim();
+
             if(trimmed.Length == 0)
                 continue;
 
@@ -200,7 +215,7 @@ internal sealed class ProjectEvaluator
     private static List<string> ReadFullPaths(Dictionary<string, List<MsBuildItemDto>> items, string name)
     {
         if(!items.TryGetValue(name, out var list))
-            return [];
+            return new List<string>();
 
         if(list == null || list.Any(item => string.IsNullOrEmpty(item?.FullPath)))
             throw new JsonException($"the build's '{name}' items must each have a full path");
@@ -219,9 +234,11 @@ internal sealed class ProjectEvaluator
     /// </remarks>
     private ProcessResult RunWithImplicitSymbols(ProjectFile project, string treeFolder, List<string> questions)
     {
-        var withTarget = new List<string> { "-t:" + _implicitSymbolsTarget };
+        var withTarget = new List<string> { "-t:" + ImplicitSymbolsTarget };
+
         withTarget.AddRange(questions);
         var result = Run(project, treeFolder, withTarget);
+
         if(HasNoSuchTarget(result))
             result = Run(project, treeFolder, questions);
 
@@ -236,6 +253,7 @@ internal sealed class ProjectEvaluator
     private ProcessResult Run(ProjectFile project, string treeFolder, List<string> questions)
     {
         var arguments = new List<string> { "msbuild", project.Path, "-nologo" };
+
         arguments.AddRange(questions);
 
         return _dotnet.Run(treeFolder, arguments, DotnetTimeLimits.ProjectEvaluation);
@@ -243,7 +261,7 @@ internal sealed class ProjectEvaluator
 
     private static bool HasNoSuchTarget(ProcessResult result)
     {
-        return result.ExitCode != 0 && !result.TimedOut && (result.Output + result.Error).Contains(_missingTargetError, StringComparison.Ordinal);
+        return result.ExitCode != 0 && !result.TimedOut && (result.Output + result.Error).Contains(MissingTargetError, StringComparison.Ordinal);
     }
 
     private static MsBuildAnswerDto ReadAnswer(ProcessResult result)

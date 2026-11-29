@@ -35,7 +35,8 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         get
         {
             var running = RunningKind();
-            if(running != null)
+
+            if(running.HasValue)
                 return running.Value;
 
             if(Updates.IsChecking)
@@ -50,7 +51,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
             if(Updates.HasAnswered)
                 return UpdateStatusKind.UpToDate;
 
-            return _record.LastCheckUtc == null ? UpdateStatusKind.NeverChecked : UpdateStatusKind.LastChecked;
+            return !_record.LastCheckUtc.HasValue ? UpdateStatusKind.NeverChecked : UpdateStatusKind.LastChecked;
         }
     }
 
@@ -62,6 +63,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         get
         {
             var version = Updates.AvailableRelease?.Version;
+
             return Kind switch
             {
                 UpdateStatusKind.Available or UpdateStatusKind.CannotUpdate => $"{version} is available.",
@@ -255,15 +257,16 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         get
         {
             var page = Updates.AvailableRelease?.PageUri != null;
+
             return Kind switch
             {
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Cancelled => [UpdateStatusButton.CheckNow],
-                UpdateStatusKind.CouldNotCheck => [UpdateStatusButton.TryCheckAgain],
-                UpdateStatusKind.Available => [UpdateStatusButton.UpdateNow],
-                UpdateStatusKind.CannotUpdate => page ? [UpdateStatusButton.OpenReleasePage] : [],
-                UpdateStatusKind.Downloading or UpdateStatusKind.SizeNotKnown => [UpdateStatusButton.Cancel],
-                UpdateStatusKind.Failed => page ? [UpdateStatusButton.OpenReleasePage, UpdateStatusButton.TryUpdateAgain] : [UpdateStatusButton.TryUpdateAgain],
-                UpdateStatusKind.Checking or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing or UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => [],
+                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Cancelled => new UpdateStatusButton[] { UpdateStatusButton.CheckNow },
+                UpdateStatusKind.CouldNotCheck => new UpdateStatusButton[] { UpdateStatusButton.TryCheckAgain },
+                UpdateStatusKind.Available => new UpdateStatusButton[] { UpdateStatusButton.UpdateNow },
+                UpdateStatusKind.CannotUpdate => page ? new UpdateStatusButton[] { UpdateStatusButton.OpenReleasePage } : Array.Empty<UpdateStatusButton>(),
+                UpdateStatusKind.Downloading or UpdateStatusKind.SizeNotKnown => new UpdateStatusButton[] { UpdateStatusButton.Cancel },
+                UpdateStatusKind.Failed => page ? new UpdateStatusButton[] { UpdateStatusButton.OpenReleasePage, UpdateStatusButton.TryUpdateAgain } : new UpdateStatusButton[] { UpdateStatusButton.TryUpdateAgain },
+                UpdateStatusKind.Checking or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing or UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => Array.Empty<UpdateStatusButton>(),
                 _ => throw new ArgumentOutOfRangeException(nameof(Kind))
             };
         }
@@ -350,6 +353,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
 
             var at = DateTime.SpecifyKind(last, DateTimeKind.Utc).ToLocalTime();
             var day = at.Date == _clock.Now.ToLocalTime().Date ? "today" : at.ToString("d MMM", CultureInfo.InvariantCulture);
+
             return $"{day}, {at.ToString("HH:mm", CultureInfo.InvariantCulture)}";
         }
     }

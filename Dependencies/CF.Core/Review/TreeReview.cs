@@ -49,9 +49,11 @@ public sealed class TreeReview
     public ReviewResult Review(string folder, ReviewScope scope, string settingsPath)
     {
         var started = _clock.Now;
+
         try
         {
             var repository = _git.FindRepository(folder);
+
             if(repository == null)
                 return CreateIncompleteResult("the current folder is not inside a git repository", started);
 
@@ -75,6 +77,7 @@ public sealed class TreeReview
         var run = new ReviewRun(scope.Quick);
         ReviewResult result;
         DateTimeOffset ended;
+
         try
         {
             result = ReviewLocked(repository, scope, settingsPath, started, run, out ended);
@@ -106,6 +109,7 @@ public sealed class TreeReview
                 ReviewOutcome.Incomplete => RecordedReviewOutcome.Incomplete,
                 _ => throw new ArgumentOutOfRangeException(nameof(result))
             };
+
             _history.Append(repository, new ReviewRecord(ReviewRecord.CurrentFormat, ended.ToUniversalTime(), source, outcome,
                 Math.Max(0, (long)result.Duration.TotalMilliseconds), full, files, counts));
         }
@@ -119,6 +123,7 @@ public sealed class TreeReview
     {
         string wholeFolder = null;
         var changeSets = _changeResolver.Resolve(repository, scope);
+
         foreach(var changeSet in changeSets)
         {
             run.Tree = changeSet.Tree;
@@ -129,6 +134,7 @@ public sealed class TreeReview
         ended = _clock.Now;
         var folder = wholeFolder == string.Empty ? Path.GetFileName(repository.WorkFolder) : wholeFolder;
         var judgment = run.StructureJudgedAt(ended, folder);
+
         if(judgment != null)
             _structureJudgments?.Save(repository, judgment);
 
@@ -143,6 +149,7 @@ public sealed class TreeReview
             var names = _git.RemoteNames(repository);
             var name = scope.Kind == ScopeKind.Push && names.Contains(scope.RemoteName) ? scope.RemoteName : names.Contains("origin") ? "origin" : names.Count > 0 ? names[0] : null;
             var address = name == null ? null : _git.RemoteUrl(repository, name);
+
             return RemoteAddress.PublicOf(string.IsNullOrEmpty(address) && scope.Kind == ScopeKind.Push ? scope.RemoteUrl : address);
         }
         catch(Exception)
@@ -155,6 +162,7 @@ public sealed class TreeReview
     private ReviewResult CreateIncompleteResult(string reason, DateTimeOffset started, DateTimeOffset? ended = null)
     {
         var coverage = new List<Coverage> { new Coverage("review scope", CoverageStatus.Failed, string.IsNullOrWhiteSpace(reason) ? "no reason was given" : reason) };
+
         return new ReviewResult(ReviewOutcome.Incomplete, new List<Finding>(), coverage, new List<string>(), "The review is incomplete.", (ended ?? _clock.Now) - started);
     }
 }

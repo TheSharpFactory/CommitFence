@@ -10,7 +10,7 @@ namespace CF.Adapters.Machine;
 /// </summary>
 public sealed class FileMachineSettings : IMachineSettings
 {
-    private const string _fileName = "machine.json";
+    private static string FileName { get; } = "machine.json";
 
     private readonly IDataFolder _dataFolder;
 
@@ -62,6 +62,6 @@ public sealed class FileMachineSettings : IMachineSettings
 
     private string PathOfFile()
     {
-        return Path.Combine(_dataFolder.RootFolder, _fileName);
+        return Path.Combine(_dataFolder.RootFolder, FileName);
     }
 }

@@ -34,6 +34,7 @@ internal static class ToolchainPaths
     public static bool IsUnder(string folder, string path)
     {
         var prefix = folder.TrimEnd('/') + "/";
+
         return path.StartsWith(prefix, Comparison);
     }
 
@@ -41,6 +42,7 @@ internal static class ToolchainPaths
     {
         var normalizedFolder = Normalize(folder).TrimEnd('/');
         var normalizedPath = Normalize(path);
+
         return IsUnder(normalizedFolder, normalizedPath) ? normalizedPath.Substring(normalizedFolder.Length + 1) : normalizedPath;
     }
 }

@@ -43,6 +43,7 @@ internal sealed class ChangesReviewCommand
             _output.WriteLine($"{_productInfo.Name} {_productInfo.Version} ({_programFolder})");
 
         var scope = CreateScope();
+
         if(scope == null)
             return ExitCode.BadSettingsOrUsage;
 
@@ -76,6 +77,7 @@ internal sealed class ChangesReviewCommand
     private ReviewScope FindPushScope()
     {
         var answer = _reviewService.FindPushScope(_currentFolder);
+
         if(!answer.HasPush)
             (_arguments.ReplacesConsoleText ? _error : _output).WriteLine("No push to review: " + answer.Reason);
 

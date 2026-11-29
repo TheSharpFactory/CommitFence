@@ -58,6 +58,7 @@ internal sealed class FakeSnapshots : ISnapshotStore
     public string MoveTo(RepositoryLocation repository, string tree)
     {
         var files = _git.FilesOf(tree);
+
         if(Directory.Exists(_folder))
             Directory.Delete(_folder, true);
 
@@ -65,6 +66,7 @@ internal sealed class FakeSnapshots : ISnapshotStore
         foreach(var file in files)
         {
             var path = Path.Combine(_folder, file.Key);
+
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, file.Value);
         }

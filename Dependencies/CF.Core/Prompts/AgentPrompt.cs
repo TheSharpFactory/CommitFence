@@ -13,11 +13,11 @@ namespace CF.Core.Prompts;
 /// </summary>
 public static class AgentPrompt
 {
-    private const int _linesAround = 2;
+    private static int LinesAround { get; } = 2;
     private const string _opening = "CommitFence, the code review that runs before a push in this repository, found ";
-    private const string _closing = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json.";
-    private const string _nothing = "CommitFence found nothing to fix.";
-    private const string _nothingButIncomplete = "CommitFence found nothing to fix, but it could not check everything.";
+    private static string Closing { get; } = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json.";
+    private static string Nothing { get; } = "CommitFence found nothing to fix.";
+    private static string NothingButIncomplete { get; } = "CommitFence found nothing to fix, but it could not check everything.";
 
     /// <summary>
     /// The block of one finding: the rule, what it does to a push, where the finding is, what was found and the code around it.
@@ -28,6 +28,7 @@ public static class AgentPrompt
     public static string Block(Finding finding, PromptRule rule, string source)
     {
         var lines = new List<string> { Heading(finding, rule) };
+
         if(rule?.Sentence != null)
             lines.Add("The rule: " + rule.Sentence);
 
@@ -37,6 +38,7 @@ public static class AgentPrompt
 
         lines.Add("What was found: " + finding.Message);
         var code = Code(finding, source);
+
         return code.Count == 0 ? string.Join("\n", lines) : string.Join("\n", lines) + "\n\nThe code (the line is marked):\n" + string.Join("\n", code);
     }
 
@@ -45,7 +47,7 @@ public static class AgentPrompt
     /// </summary>
     public static string ForFinding(Finding finding, PromptRule rule, string source)
     {
-        return _opening + "this. Fix it.\n\n" + Block(finding, rule, source) + "\n\n" + _closing;
+        return _opening + "this. Fix it.\n\n" + Block(finding, rule, source) + "\n\n" + Closing;
     }
 
     /// <summary>
@@ -64,19 +66,22 @@ public static class AgentPrompt
     /// <summary>Writes the findings with the rule and source that each finding was judged with.</summary>
     public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string> sourceOf, Func<Finding, PromptRule> ruleOf, bool isIncomplete, IReadOnlyList<Coverage> coverage = null)
     {
-        var problems = coverage?.Where(entry => entry.Status != CoverageStatus.Reviewed).ToList() ?? [];
+        var problems = coverage?.Where(entry => entry.Status != CoverageStatus.Reviewed).ToList() ?? new List<Coverage>();
+
         if(findings.Count == 0)
-            return AddCoverage(new StringBuilder(isIncomplete || problems.Count > 0 ? _nothingButIncomplete : _nothing), problems);
+            return AddCoverage(new StringBuilder(isIncomplete || problems.Count > 0 ? NothingButIncomplete : Nothing), problems);
 
         var builder = new StringBuilder();
+
         builder.Append(Opening(findings)).Append("\n\n");
-        for(var index = 0; index < findings.Count; index++)
+        for(var i = 0; i < findings.Count; i++)
         {
-            var finding = findings[index];
-            builder.Append($"{index + 1} of {findings.Count}\n").Append(Block(finding, ruleOf(finding), sourceOf(finding))).Append("\n\n");
+            var finding = findings[i];
+
+            builder.Append($"{i + 1} of {findings.Count}\n").Append(Block(finding, ruleOf(finding), sourceOf(finding))).Append("\n\n");
         }
 
-        return AddCoverage(builder.Append(_closing), problems);
+        return AddCoverage(builder.Append(Closing), problems);
     }
 
     private static string AddCoverage(StringBuilder builder, List<Coverage> problems)
@@ -95,6 +100,7 @@ public static class AgentPrompt
         var files = findings.Where(finding => finding.File != null).Select(finding => finding.File).Distinct(StringComparer.Ordinal).Count();
         var things = findings.Count == 1 ? "1 thing" : $"{findings.Count} things";
         var inFiles = files == 1 ? "1 file" : $"{files} files";
+
         return $"{_opening}{things} in {inFiles}. Fix {(findings.Count == 1 ? "it" : "them")}.";
     }
 
@@ -106,25 +112,29 @@ public static class AgentPrompt
     private static string Where(Finding finding)
     {
         var path = finding.File.Replace('\\', '/');
-        return finding.Line == null ? $"Where: {path}" : $"Where: {path}, line {finding.Line.Value}";
+
+        return !finding.Line.HasValue ? $"Where: {path}" : $"Where: {path}, line {finding.Line.Value}";
     }
 
     private static List<string> Code(Finding finding, string source)
     {
-        if(source == null || finding.File == null || finding.Line == null)
+        if(source == null || finding.File == null || !finding.Line.HasValue)
             return new List<string>();
 
-        var lines = Excerpt.Around(source, finding.Line.Value, _linesAround);
+        var lines = Excerpt.Around(source, finding.Line.Value, LinesAround);
+
         if(lines.Count == 0)
             return new List<string>();
 
         var width = lines[^1].Number.ToString().Length;
+
         return lines.Select(line => FormatLine(line, source, width, line.Number == finding.Line.Value)).ToList();
     }
 
     private static string FormatLine(ExcerptLine line, string source, int width, bool isMarked)
     {
         var marker = isMarked ? ">" : " ";
+
         return $"{marker}   {line.Number.ToString().PadLeft(width)} | {source.Substring(line.Start, line.End - line.Start)}";
     }
 }

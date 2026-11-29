@@ -11,7 +11,7 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed class FractionBar : Control
 {
-    private const double _least = 8;
+    private static double Least { get; } = 8;
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<FractionBar, double>(nameof(Fraction));
 
@@ -65,8 +65,9 @@ internal sealed class FractionBar : Control
 
     public override void Render(DrawingContext context)
     {
-        var width = Math.Max(_least, Math.Clamp(Fraction, 0, 1) * Bounds.Width);
+        var width = Math.Max(Least, Math.Clamp(Fraction, 0, 1) * Bounds.Width);
         var top = (Bounds.Height - Thickness) / 2;
+
         context.DrawRectangle(Fill, null, new RoundedRect(new Rect(0, top, Math.Min(width, Bounds.Width), Thickness), Thickness / 2));
     }
 }

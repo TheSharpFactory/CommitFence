@@ -27,7 +27,7 @@ public sealed class LayoutCheckoutUpgradeTests
             var sourcePath = Path.Combine(copy, "Sample.cs");
             var buildOutput = Path.Combine(copy, "obj", "kept.txt");
             var index = Path.Combine(folder, "index");
-            var environment = new Dictionary<string, string>
+            var environment = new Dictionary<string, string>(System.StringComparer.Ordinal)
             {
                 ["GIT_INDEX_FILE"] = index,
                 ["GIT_WORK_TREE"] = copy
@@ -56,12 +56,14 @@ public sealed class LayoutCheckoutUpgradeTests
 
             repository.Git("config", "--local", "core.autocrlf", "true");
             var checkout = sandbox.RunGitWith(repository.Folder, environment, "read-tree", "-u", "--reset", tree);
+
             Assert.Equal(0, checkout.ExitCode);
             Assert.Equal("public class Sample { }\r\n", File.ReadAllText(sourcePath));
 
             // Give the index a later time so Git trusts the checkout's cached file stats.
             File.SetLastWriteTimeUtc(index, File.GetLastWriteTimeUtc(sourcePath).AddSeconds(5));
             var changes = sandbox.RunGitWith(repository.Folder, environment, "-c", "core.autocrlf=false", "diff-files", "--name-only");
+
             Assert.Equal(0, changes.ExitCode);
             Assert.Empty(changes.Output);
 

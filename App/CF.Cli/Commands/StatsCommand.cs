@@ -15,6 +15,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
     public ExitCode Run(string[] args)
     {
         var showAll = args is [_, "--all"];
+
         if(args.Length != 1 && !showAll)
         {
             environment.Error.WriteLine(UsageText.Text);
@@ -22,6 +23,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
         }
 
         var report = stats.Read(environment.CurrentFolder);
+
         if(report == null)
         {
             environment.Error.WriteLine("The current folder is not inside a git repository.");
@@ -29,13 +31,14 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
         }
 
         var output = environment.Output;
+
         if(report.ReadErrorNotice is { } readError)
             output.WriteLine(readError);
 
         if(report.UnreadableNotice is { } notice)
             output.WriteLine(notice);
 
-        if(report.Oldest == null)
+        if(!report.Oldest.HasValue)
         {
             if(report.ReadError == null)
             {
@@ -50,7 +53,9 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
         WriteRules(output, report, showAll);
         output.WriteLine("Time per review");
         foreach(var band in report.Timing.Bands)
+        {
             output.WriteLine($"  {band.Label}: {band.Count}{(band.Note.Length == 0 ? string.Empty : " - " + band.Note)}");
+        }
 
         return ExitCode.Passed;
     }
@@ -66,6 +71,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
             output.WriteLine(report.Totals.CountsText());
 
         var times = new List<string>();
+
         if(report.Timing.TypicalMilliseconds is { } typical)
             times.Add(StatsTiming.Seconds(typical) + " typical");
 
@@ -76,7 +82,9 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
             output.WriteLine(string.Join(", ", times));
 
         foreach(var day in report.Days.Where(day => day.Total > 0))
+        {
             output.WriteLine($"  {day.Label(day.Date == report.Days[^1].Date)}: {day.ReviewsText}, {day.CountsText()}");
+        }
     }
 
     private static string DescribeSource(StatsSourceCount count)
@@ -96,13 +104,18 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
         output.WriteLine(report.MostBroken.Count == 0 ? "No findings in 30 days." :
             $"{report.MostBroken.Count} {(report.MostBroken.Count == 1 ? "rule had" : "rules had")} findings");
         foreach(var row in report.MostBroken)
+        {
             output.WriteLine($"  {Describe(row.Id, row.Rule)}: {row.Count}");
+        }
 
         output.WriteLine("Rules that never fired");
         output.WriteLine(report.NeverFiredSentence);
         var shown = showAll ? report.NeverFired.Count : 3;
+
         foreach(var rule in report.NeverFired.Take(shown))
+        {
             output.WriteLine("  " + Describe(rule.Id, rule));
+        }
 
         if(report.NeverFired.Count > shown)
             output.WriteLine($"  and {report.NeverFired.Count - shown} more: commitfence stats --all");
@@ -111,6 +124,7 @@ internal sealed class StatsCommand(IStatsService stats, CommandEnvironment envir
     private static string Describe(string id, StatsRule rule)
     {
         var title = rule?.Title is { Length: > 0 } name ? id + " " + name : id;
+
         return rule?.Effect switch
         {
             Severity.Block => title + " (Blocks)",

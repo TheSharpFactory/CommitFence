@@ -15,8 +15,8 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed class MarkedText : TextBlock
 {
-    private const string _boldMark = "**";
-    private const char _codeMark = '`';
+    private static string BoldMark { get; } = "**";
+    private static char CodeMark { get; } = '`';
 
     public static readonly StyledProperty<string> MarkedProperty = AvaloniaProperty.Register<MarkedText, string>(nameof(Marked), string.Empty);
 
@@ -61,24 +61,26 @@ internal sealed class MarkedText : TextBlock
         var isCode = false;
         var text = Marked;
         var start = 0;
-        for(var at = 0; at < text.Length; at++)
+
+        for(var i = 0; i < text.Length; i++)
         {
-            var boldMark = string.CompareOrdinal(text, at, _boldMark, 0, _boldMark.Length) == 0;
-            if(!boldMark && text[at] != _codeMark)
+            var boldMark = string.CompareOrdinal(text, i, BoldMark, 0, BoldMark.Length) == 0;
+
+            if(!boldMark && text[i] != CodeMark)
                 continue;
 
-            AddRun(text.Substring(start, at - start), bold, isCode, code, ink);
+            AddRun(text.Substring(start, i - start), bold, isCode, code, ink);
             if(boldMark)
             {
                 bold = !bold;
-                at++;
+                i++;
             }
             else
             {
                 isCode = !isCode;
             }
 
-            start = at + 1;
+            start = i + 1;
         }
 
         AddRun(text.Substring(start), bold, isCode, code, ink);
@@ -90,6 +92,7 @@ internal sealed class MarkedText : TextBlock
             return;
 
         var run = new Run(isCode ? Parts.PathBreaks.After(text) : text);
+
         if(bold || isCode)
         {
             run.FontWeight = FontWeight.SemiBold;
@@ -101,7 +104,7 @@ internal sealed class MarkedText : TextBlock
             if(code.Family != null)
                 run.FontFamily = code.Family;
 
-            if(code.Size != null)
+            if(code.Size.HasValue)
                 run.FontSize = code.Size.Value;
         }
 
@@ -118,12 +121,17 @@ internal sealed class MarkedText : TextBlock
 
         FontFamily family = null;
         double? size = null;
+
         foreach(var setter in theme.Setters.OfType<Setter>())
         {
             if(setter.Property == FontFamilyProperty && setter.Value is FontFamily setFamily)
+            {
                 family = setFamily;
+            }
             else if(setter.Property == FontSizeProperty && setter.Value is double setSize)
+            {
                 size = setSize;
+            }
         }
 
         return (family, size);

@@ -11,17 +11,17 @@ namespace CF.Core.Changes;
 /// </summary>
 public static class UnifiedDiffParser
 {
-    private const string _filePrefix = "diff --git ";
-    private const string _hunkPrefix = "@@ ";
-    private const string _newFilePrefix = "+++ ";
-    private const string _oldFilePrefix = "--- ";
-    private const string _renameFromPrefix = "rename from ";
-    private const string _renameToPrefix = "rename to ";
-    private const string _newFileModePrefix = "new file mode";
-    private const string _deletedFileModePrefix = "deleted file mode";
-    private const string _noFile = "/dev/null";
-    private const string _binaryPrefix = "Binary files ";
-    private const char _backslash = '\\';
+    private static string FilePrefix { get; } = "diff --git ";
+    private static string HunkPrefix { get; } = "@@ ";
+    private static string NewFilePrefix { get; } = "+++ ";
+    private static string OldFilePrefix { get; } = "--- ";
+    private static string RenameFromPrefix { get; } = "rename from ";
+    private static string RenameToPrefix { get; } = "rename to ";
+    private static string NewFileModePrefix { get; } = "new file mode";
+    private static string DeletedFileModePrefix { get; } = "deleted file mode";
+    private static string NoFile { get; } = "/dev/null";
+    private static string BinaryPrefix { get; } = "Binary files ";
+    private static char Backslash { get; } = '\\';
 
     private static readonly Regex _hunkPattern = new Regex(@"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", RegexOptions.CultureInvariant);
 
@@ -32,10 +32,12 @@ public static class UnifiedDiffParser
     {
         var files = new List<ChangedFile>();
         DiffFileBuilder current = null;
+
         foreach(var rawLine in diff.Split('\n'))
         {
             var line = rawLine.TrimEnd('\r');
-            if(line.StartsWith(_filePrefix, StringComparison.Ordinal))
+
+            if(line.StartsWith(FilePrefix, StringComparison.Ordinal))
             {
                 AddFinished(files, current, languageOf);
                 current = new DiffFileBuilder(ReadPathOfHeader(line));
@@ -58,22 +60,38 @@ public static class UnifiedDiffParser
             return;
         }
 
-        if(line.StartsWith(_newFileModePrefix, StringComparison.Ordinal))
+        if(line.StartsWith(NewFileModePrefix, StringComparison.Ordinal))
+        {
             current.Status = ChangeStatus.Added;
-        else if(line.StartsWith(_deletedFileModePrefix, StringComparison.Ordinal))
+        }
+        else if(line.StartsWith(DeletedFileModePrefix, StringComparison.Ordinal))
+        {
             current.Status = ChangeStatus.Deleted;
-        else if(line.StartsWith(_renameFromPrefix, StringComparison.Ordinal))
-            current.RenamedFrom = UnquotePath(line.Substring(_renameFromPrefix.Length));
-        else if(line.StartsWith(_renameToPrefix, StringComparison.Ordinal))
+        }
+        else if(line.StartsWith(RenameFromPrefix, StringComparison.Ordinal))
+        {
+            current.RenamedFrom = UnquotePath(line.Substring(RenameFromPrefix.Length));
+        }
+        else if(line.StartsWith(RenameToPrefix, StringComparison.Ordinal))
+        {
             ReadRename(current, line);
-        else if(line.StartsWith(_oldFilePrefix, StringComparison.Ordinal))
+        }
+        else if(line.StartsWith(OldFilePrefix, StringComparison.Ordinal))
+        {
             ReadOldFile(current, line);
-        else if(line.StartsWith(_newFilePrefix, StringComparison.Ordinal))
+        }
+        else if(line.StartsWith(NewFilePrefix, StringComparison.Ordinal))
+        {
             ReadNewFile(current, line);
-        else if(line.StartsWith(_hunkPrefix, StringComparison.Ordinal))
+        }
+        else if(line.StartsWith(HunkPrefix, StringComparison.Ordinal))
+        {
             ReadHunk(current, line);
-        else if(line.StartsWith(_binaryPrefix, StringComparison.Ordinal))
+        }
+        else if(line.StartsWith(BinaryPrefix, StringComparison.Ordinal))
+        {
             current.IsWithoutLines = true;
+        }
     }
 
     private static void CountHunkLine(DiffFileBuilder current, string line)
@@ -91,20 +109,22 @@ public static class UnifiedDiffParser
     private static void ReadRename(DiffFileBuilder current, string line)
     {
         current.Status = ChangeStatus.Renamed;
-        current.Path = UnquotePath(line.Substring(_renameToPrefix.Length));
+        current.Path = UnquotePath(line.Substring(RenameToPrefix.Length));
     }
 
     private static void ReadOldFile(DiffFileBuilder current, string line)
     {
-        var text = ReadPathText(line.Substring(_oldFilePrefix.Length));
-        if(text != _noFile)
+        var text = ReadPathText(line.Substring(OldFilePrefix.Length));
+
+        if(text != NoFile)
             current.OldPath = StripPrefix(UnquotePath(text));
     }
 
     private static void ReadNewFile(DiffFileBuilder current, string line)
     {
-        var text = ReadPathText(line.Substring(_newFilePrefix.Length));
-        if(text == _noFile)
+        var text = ReadPathText(line.Substring(NewFilePrefix.Length));
+
+        if(text == NoFile)
         {
             current.Status = ChangeStatus.Deleted;
             current.Path = current.OldPath ?? current.Path;
@@ -117,17 +137,23 @@ public static class UnifiedDiffParser
     private static void ReadHunk(DiffFileBuilder current, string line)
     {
         var match = _hunkPattern.Match(line);
+
         if(!match.Success)
             return;
 
         current.OldLinesLeft = match.Groups[2].Success ? int.Parse(match.Groups[2].Value) : 1;
         var newStart = int.Parse(match.Groups[3].Value);
         var newCount = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 1;
+
         current.NewLinesLeft = newCount;
         if(newCount == 0)
+        {
             current.ChangedLines.Add(LineRange.ForRemovalAfter(newStart));
+        }
         else
+        {
             current.ChangedLines.Add(LineRange.ForLines(newStart, newStart + newCount - 1));
+        }
     }
 
     private static void AddFinished(List<ChangedFile> files, DiffFileBuilder current, Func<string, string> languageOf)
@@ -136,6 +162,7 @@ public static class UnifiedDiffParser
             return;
 
         var previousPath = current.Status == ChangeStatus.Renamed ? current.RenamedFrom : null;
+
         if(current.IsWithoutLines && current.Status != ChangeStatus.Deleted)
             current.ChangedLines.Add(LineRange.ForWholeFile());
 
@@ -144,8 +171,9 @@ public static class UnifiedDiffParser
 
     private static string ReadPathOfHeader(string line)
     {
-        var text = line.Substring(_filePrefix.Length);
+        var text = line.Substring(FilePrefix.Length);
         var separator = text.LastIndexOf(" b/", StringComparison.Ordinal);
+
         if(text.StartsWith('"') || separator < 0)
             return text;
 
@@ -169,16 +197,19 @@ public static class UnifiedDiffParser
     private static string ReadPathNamedTwice(string text)
     {
         var half = text.Length / 2;
+
         if(text.Length % 2 == 0 || text[half] != ' ' || !text.StartsWith("a/", StringComparison.Ordinal))
             return null;
 
         var first = text.Substring(2, half - 2);
+
         return text.Substring(half + 1) == "b/" + first ? first : null;
     }
 
     private static string ReadPathText(string text)
     {
         var tab = text.IndexOf('\t');
+
         return tab < 0 ? text : text.Substring(0, tab);
     }
 
@@ -195,6 +226,7 @@ public static class UnifiedDiffParser
         var bytes = new List<byte>();
         var inner = text.Substring(1, text.Length - 2);
         var index = 0;
+
         while(index < inner.Length)
             index = AppendUnquoted(bytes, inner, index);
 
@@ -203,15 +235,17 @@ public static class UnifiedDiffParser
 
     private static int AppendUnquoted(List<byte> bytes, string inner, int index)
     {
-        if(inner[index] != _backslash || index + 1 >= inner.Length)
+        if(inner[index] != Backslash || index + 1 >= inner.Length)
         {
-            var runEnd = inner.IndexOf(_backslash, index + 1);
+            var runEnd = inner.IndexOf(Backslash, index + 1);
             var length = (runEnd < 0 ? inner.Length : runEnd) - index;
+
             bytes.AddRange(Encoding.UTF8.GetBytes(inner.Substring(index, length)));
             return index + length;
         }
 
         var escaped = inner[index + 1];
+
         if(char.IsAsciiDigit(escaped) && index + 3 < inner.Length)
         {
             bytes.Add(Convert.ToByte(inner.Substring(index + 1, 3), 8));

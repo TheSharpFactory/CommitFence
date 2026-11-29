@@ -28,6 +28,7 @@ public sealed class PushRangeTests
         using(var folder = new TestFolder())
         {
             var git = new FakeGit(folder.Path);
+
             BuildHistory(git);
             var row = Describe(git, scenario);
             var languages = new List<ILanguage> { new TestLanguage() };
@@ -36,6 +37,7 @@ public sealed class PushRangeTests
             var changeSets = new ChangeResolver(git, languages).Resolve(git.Repository, scope);
 
             var changeSet = Assert.Single(changeSets);
+
             if(row.ExpectedBefore == null)
             {
                 Assert.Empty(git.Diffs);
@@ -44,6 +46,7 @@ public sealed class PushRangeTests
             }
 
             var comparison = Assert.Single(git.Diffs);
+
             Assert.Equal(row.ExpectedBefore, comparison.Before);
             Assert.Equal(FakeGit.TreeIdOf(row.TipName), comparison.After);
             Assert.Equal(FakeGit.TreeIdOf(row.TipName), changeSet.Tree);
@@ -75,7 +78,7 @@ public sealed class PushRangeTests
 
     private static Dictionary<string, string> Files(string name)
     {
-        return new Dictionary<string, string> { ["state.txt"] = name + "\n" };
+        return new Dictionary<string, string>(StringComparer.Ordinal) { ["state.txt"] = name + "\n" };
     }
 
     private static Row Describe(FakeGit git, string scenario)

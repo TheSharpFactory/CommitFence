@@ -110,6 +110,7 @@ internal sealed partial class ScreenHead : UserControl
     private void Fit()
     {
         var side = PageLayout.Side(!IsOnePane);
+
         Hairline.Padding = new Thickness(side, 4, side, 12);
         Row.MaxWidth = PageLayout.FrameMost(!IsOnePane);
     }

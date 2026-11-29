@@ -14,7 +14,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class TryLabel : UserControl
 {
-    private const int _appearMilliseconds = 180;
+    private static int AppearMilliseconds { get; } = 180;
 
     public static readonly StyledProperty<TryKind> KindProperty = AvaloniaProperty.Register<TryLabel, TryKind>(nameof(Kind));
 
@@ -113,14 +113,18 @@ internal sealed partial class TryLabel : UserControl
     public void Appear()
     {
         var scale = new ScaleTransform(0, 1);
+
         RenderTransformOrigin = new RelativePoint(0, 0.5, RelativeUnit.Relative);
         RenderTransform = scale;
         var started = DateTime.UtcNow;
+
         _appearing?.Stop();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(8) };
+
         timer.Tick += (_, _) =>
         {
-            var progress = (DateTime.UtcNow - started).TotalMilliseconds / _appearMilliseconds;
+            var progress = (DateTime.UtcNow - started).TotalMilliseconds / AppearMilliseconds;
+
             scale.ScaleX = CubicBezierEasing.Spring.Ease(Math.Min(1, progress));
             if(progress < 1)
                 return;

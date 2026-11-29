@@ -12,8 +12,8 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class SarifMeaningNotes
 {
-    private const string _factRuleId = "CFM001";
-    private const string _closingRuleId = "CFM999";
+    private static string FactRuleId { get; } = "CFM001";
+    private static string ClosingRuleId { get; } = "CFM999";
 
     private SarifMeaningNotes(IReadOnlyList<string> facts, IReadOnlyList<string> closings)
     {
@@ -30,14 +30,14 @@ internal sealed class SarifMeaningNotes
     /// </summary>
     public static bool IsMeaningRule(string ruleId)
     {
-        return ruleId == _factRuleId || ruleId == _closingRuleId;
+        return ruleId == FactRuleId || ruleId == ClosingRuleId;
     }
 
     public static SarifMeaningNotes From(SarifRunDto run)
     {
         var results = run.Results ?? new List<SarifResultDto>();
-        var facts = results.Where(result => result.RuleId == _factRuleId).Select(result => result.Message?.Text ?? string.Empty).ToList();
-        var closings = results.Where(result => result.RuleId == _closingRuleId).Select(result => result.Message?.Text ?? string.Empty).ToList();
+        var facts = results.Where(result => result.RuleId == FactRuleId).Select(result => result.Message?.Text ?? string.Empty).ToList();
+        var closings = results.Where(result => result.RuleId == ClosingRuleId).Select(result => result.Message?.Text ?? string.Empty).ToList();
 
         return new SarifMeaningNotes(facts, closings);
     }

@@ -13,10 +13,10 @@ namespace CF.Adapters.Git;
 /// </summary>
 public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
 {
-    private const string _endOfOptions = "--end-of-options";
-    private const int _filesPerTextReading = 50;
+    private static string EndOfOptions { get; } = "--end-of-options";
+    private static int FilesPerTextReading { get; } = 50;
 
-    private static readonly IReadOnlyDictionary<string, string> _literalPaths = new Dictionary<string, string> { ["GIT_LITERAL_PATHSPECS"] = "1" };
+    private static readonly IReadOnlyDictionary<string, string> _literalPaths = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_LITERAL_PATHSPECS"] = "1" };
 
     private readonly GitRunner _git;
     private readonly IDataFolder _dataFolder;
@@ -35,10 +35,12 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public RepositoryLocation FindRepository(string folder)
     {
         var result = _git.RunOutsideRepository(folder, new List<string> { "rev-parse", "--show-toplevel", "--absolute-git-dir" });
+
         if(result.ExitCode == -1)
             throw new GitException(string.IsNullOrWhiteSpace(result.Error) ? GitRunner.Describe(new List<string> { "rev-parse" }, result) : result.Error);
 
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
         if(result.ExitCode != 0 || lines.Length != 2)
             return null;
 
@@ -49,6 +51,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public bool IsShallow(RepositoryLocation repository)
     {
         var output = _git.RunChecked(repository, new List<string> { "rev-parse", "--is-shallow-repository" });
+
         return output.Trim() == "true";
     }
 
@@ -67,7 +70,8 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public string EmptyTree(RepositoryLocation repository)
     {
-        var output = _git.RunChecked(repository, new List<string> { "hash-object", "-t", "tree", "--stdin" }, new Dictionary<string, string>(), string.Empty);
+        var output = _git.RunChecked(repository, new List<string> { "hash-object", "-t", "tree", "--stdin" }, new Dictionary<string, string>(StringComparer.Ordinal), string.Empty);
+
         return output.Trim();
     }
 
@@ -75,6 +79,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public IReadOnlyList<string> RemoteTrackingTips(RepositoryLocation repository, string remoteName)
     {
         var output = _git.RunChecked(repository, new List<string> { "for-each-ref", "--format=%(objectname)", $"refs/remotes/{remoteName}/" });
+
         return SplitLines(output);
     }
 
@@ -85,8 +90,10 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
             return commits[0];
 
         var arguments = new List<string> { "merge-base", "--octopus" };
+
         arguments.AddRange(commits);
         var result = _git.Run(repository, arguments);
+
         if(result.ExitCode == 1)
             return null;
 
@@ -100,6 +107,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public bool HasCommitsOutside(RepositoryLocation repository, string tip, IReadOnlyList<string> excluded)
     {
         var arguments = new List<string> { "rev-list", "--max-count=1", tip };
+
         if(excluded.Count > 0)
         {
             arguments.Add("--not");
@@ -113,6 +121,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public bool HasUnpublishedLocalCommits(RepositoryLocation repository, string remoteName)
     {
         var arguments = new List<string> { "rev-list", "--max-count=1", "--branches", "--tags", "--not", $"--remotes={remoteName}" };
+
         return _git.RunChecked(repository, arguments).Trim().Length > 0;
     }
 
@@ -121,12 +130,14 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     {
         var dataFolder = RepositoryDataFolder.For(_dataFolder.RootFolder, repository);
         var copyPath = Path.Combine(dataFolder, "commitfence-index-" + Guid.NewGuid().ToString("N"));
+
         try
         {
             Directory.CreateDirectory(dataFolder);
             CopyIndex(repository, copyPath);
-            var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = copyPath };
+            var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_INDEX_FILE"] = copyPath };
             var result = _git.Run(repository, new List<string> { "write-tree" }, environment, null);
+
             if(result.ExitCode != 0)
                 throw new GitException("what is staged cannot be read: " + result.Error.Trim());
 
@@ -164,6 +175,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         // developer's index stays byte for byte as it was
         var named = Environment.GetEnvironmentVariable("GIT_INDEX_FILE");
         var source = string.IsNullOrEmpty(named) ? Path.Combine(repository.GitDirectory, "index") : Path.GetFullPath(named, repository.WorkFolder);
+
         if(File.Exists(source))
             File.Copy(source, copyPath);
     }
@@ -182,10 +194,12 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         // git itself says whether the path is in the tree (a listing that is empty when it is not); a git that fails
         // here throws, so a failure is never read as "no such file"
         var listing = _git.RunChecked(repository, new List<string> { "ls-tree", "--full-tree", "-z", tree, "--", path }, _literalPaths, null);
+
         foreach(var entry in listing.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
             var tab = entry.IndexOf('\t');
             var isFile = entry.AsSpan(0, Math.Max(tab, 0)).Contains(" blob ", StringComparison.Ordinal);
+
             if(isFile && entry.Substring(tab + 1) == path)
                 return true;
         }
@@ -205,9 +219,11 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         // the command line of the system has a limit on its length: the files are read in batches, and the two names of
         // a renamed file stay in the one batch so that git still sees the rename
         var diff = new StringBuilder();
-        foreach(var batch in namesOfEachFile.Chunk(_filesPerTextReading))
+
+        foreach(var batch in namesOfEachFile.Chunk(FilesPerTextReading))
         {
             var arguments = DiffArguments(before, after, true);
+
             arguments.AddRange(batch.SelectMany(names => names));
             diff.Append(_git.RunChecked(repository, arguments, _literalPaths, null));
         }
@@ -218,6 +234,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     private static List<string> DiffArguments(string before, string after, bool asText)
     {
         var arguments = new List<string> { "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--unified=0" };
+
         if(asText)
             arguments.Add("--text");
 
@@ -229,6 +246,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public IReadOnlyList<string> ListFiles(RepositoryLocation repository, string tree, string folder)
     {
         var arguments = new List<string> { "ls-tree", "-r", "-z", "--full-tree", tree };
+
         if(folder.Length > 0)
         {
             arguments.Add("--");
@@ -236,12 +254,14 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         }
 
         var listing = _git.RunChecked(repository, arguments, _literalPaths, null);
+
         return listing.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(IsBlobEntry).Select(PathOfEntry).ToList();
     }
 
     private static bool IsBlobEntry(string entry)
     {
         var tab = entry.IndexOf('\t');
+
         return tab > 0 && entry.AsSpan(0, tab).Contains(" blob ", StringComparison.Ordinal);
     }
 
@@ -254,10 +274,12 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public string CurrentBranch(RepositoryLocation repository)
     {
         var branch = _git.Run(repository, new List<string> { "symbolic-ref", "--short", "--quiet", "HEAD" });
+
         if(branch.ExitCode == 0 && branch.Output.Trim().Length > 0)
             return branch.Output.Trim();
 
         var commit = _git.Run(repository, new List<string> { "rev-parse", "--short", "--verify", "--quiet", "HEAD" });
+
         if(commit.ExitCode == 0 && commit.Output.Trim().Length > 0)
             return commit.Output.Trim();
 
@@ -268,6 +290,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public string CheckedOutBranch(RepositoryLocation repository)
     {
         var result = _git.Run(repository, new List<string> { "symbolic-ref", "--short", "--quiet", "HEAD" });
+
         return result.ExitCode == 0 && result.Output.Trim().Length > 0 ? result.Output.Trim() : null;
     }
 
@@ -280,7 +303,8 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public string RemoteUrl(RepositoryLocation repository, string remoteName)
     {
-        var result = _git.Run(repository, new List<string> { "remote", "get-url", "--push", _endOfOptions, remoteName });
+        var result = _git.Run(repository, new List<string> { "remote", "get-url", "--push", EndOfOptions, remoteName });
+
         return result.ExitCode == 0 && result.Output.Trim().Length > 0 ? result.Output.Trim() : null;
     }
 
@@ -289,6 +313,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     {
         var remote = ReadConfig(repository, $"branch.{branch}.remote");
         var merge = ReadConfig(repository, $"branch.{branch}.merge");
+
         if(remote == null || merge == null)
             return null;
 
@@ -312,6 +337,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     private string ReadConfig(RepositoryLocation repository, string key)
     {
         var result = _git.Run(repository, new List<string> { "config", "--get", key });
+
         return result.ExitCode == 0 && result.Output.Trim().Length > 0 ? result.Output.Trim() : null;
     }
 
@@ -320,6 +346,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     {
         // no lock and no refresh of the index, and no file system monitor started by the status
         var arguments = new List<string> { "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--" };
+
         if(folder.Length > 0)
             arguments.Add(Pathspec(folder));
 
@@ -334,13 +361,16 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
         var fields = _git.RunChecked(repository, arguments).Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var staged = new List<string>();
         var unstaged = new List<string>();
-        for(var index = 0; index < fields.Length; index++)
+
+        for(var i = 0; i < fields.Length; i++)
         {
-            var entry = fields[index];
+            var entry = fields[i];
+
             if(entry.Length < 4)
                 continue;
 
             var path = entry[3..];
+
             if(entry[0] != ' ' && entry[0] != '?')
                 staged.Add(path);
 
@@ -349,7 +379,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
 
             // a rename or a copy is followed by the name it came from
             if(entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
-                index++;
+                i++;
         }
 
         return new WorkingStatus(staged, unstaged);
@@ -365,7 +395,8 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
 
     private string Resolve(RepositoryLocation repository, string expression)
     {
-        var result = _git.Run(repository, new List<string> { "rev-parse", "--verify", "--quiet", _endOfOptions, expression });
+        var result = _git.Run(repository, new List<string> { "rev-parse", "--verify", "--quiet", EndOfOptions, expression });
+
         if(result.ExitCode == 0)
             return result.Output.Trim();
 
@@ -385,6 +416,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     public string FindHook(RepositoryLocation repository, string hook)
     {
         var path = _git.RunChecked(repository, new List<string> { "rev-parse", "--path-format=absolute", "--git-path", "hooks/" + hook });
+
         return Path.GetFullPath(path.TrimEnd('\r', '\n'), repository.WorkFolder);
     }
 
@@ -393,6 +425,7 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     {
         var arguments = new List<string> { "config", "--get", key };
         var result = _git.Run(repository, arguments);
+
         return result.ExitCode switch
         {
             0 => result.Output.TrimEnd('\r', '\n'),

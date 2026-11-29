@@ -23,6 +23,7 @@ public sealed class ToolchainSelectionTests
     {
         const string all = "Library (net9.0);Consumer (net9.0);Consumer (net11.0);Tool (net11.0);Other (net11.0)";
         const string downstream = "Consumer (net9.0);Consumer (net11.0);Tool (net11.0)";
+
         return new TheoryData<bool, string, string, string, string>
         {
             Row("owned source: its owner and everything that depends on it", false, "M:Library/Greeter.cs", "Library (net9.0);" + downstream, string.Empty, string.Empty),
@@ -53,12 +54,14 @@ public sealed class ToolchainSelectionTests
 
         var reviewedLabels = plan.Order.Where(unit => plan.ReviewedKeys.Contains(unit.Key)).Select(unit => unit.Label).Order(StringComparer.Ordinal).ToList();
         var builtOnlyLabels = plan.Order.Where(unit => !plan.ReviewedKeys.Contains(unit.Key)).Select(unit => unit.Label).Order(StringComparer.Ordinal).ToList();
+
         Assert.Equal(Split(reviewed), reviewedLabels);
         Assert.Equal(Split(builtOnly), builtOnlyLabels);
         Assert.Empty(plan.NotCovered);
         foreach(var concern in Split(concerns))
         {
             var parts = concern.Split('=');
+
             Assert.Equal(bool.Parse(parts[1]), ChangeSelector.IsConcern(ToolchainPaths.Combine(graph.Tree, parts[0]), graph.ProjectFolders));
         }
     }
@@ -66,42 +69,46 @@ public sealed class ToolchainSelectionTests
     [Fact]
     public void SarifPreservesSeverityLocationAndSuppression()
     {
-        using var folder = new TestFolder();
-        var graph = new SelectorGraph(folder.Path);
-        TreeFiles.Write(graph.Tree, ".editorconfig", "[*.cs]\ndotnet_diagnostic.IDE0044.severity = warning\ndotnet_diagnostic.IDE0051.severity = suggestion\n");
-        var unit = graph.Graph.Units.First(candidate => candidate.Label == "Consumer (net11.0)");
-        var use = ToolchainPaths.Combine(graph.Tree, "Consumer/Use.cs");
-        var text = new SarifLogText()
-            .Rule("CS0103", "error", true)
-            .Rule("IDE0044", "suggestion", false)
-            .Result("CS0103", "error", "The name 'x' does not exist.", use, 7, 9)
-            .Result("IDE0044", "error", "Make field readonly.", use, 3, 5)
-            .Result("CA1050", "warning", "Declare types in namespaces.", use, 1, 1)
-            .Result("IDE0051", "note", "Remove the unused member.", use, 5, 5)
-            .Result("IDE0060", "warning", "Remove the unused parameter.", null, 0, 0)
-            .Result("CA1822", "warning", "Mark members as static.", use, 9, 9, true)
-            .Closing("Consumer", 1)
-            .ToString();
-        var run = JsonSerializer.Deserialize(text, SarifJsonContext.Default.SarifLogDto).Runs[0];
+        using(var folder = new TestFolder())
+        {
+            var graph = new SelectorGraph(folder.Path);
 
-        var findings = new SarifFindingBuilder(graph.Tree, new SystemFileSystem()).Build(run, unit);
+            TreeFiles.Write(graph.Tree, ".editorconfig", "[*.cs]\ndotnet_diagnostic.IDE0044.severity = warning\ndotnet_diagnostic.IDE0051.severity = suggestion\n");
+            var unit = graph.Graph.Units.First(candidate => candidate.Label == "Consumer (net11.0)");
+            var use = ToolchainPaths.Combine(graph.Tree, "Consumer/Use.cs");
+            var text = new SarifLogText()
+                .Rule("CS0103", "error", true)
+                .Rule("IDE0044", "suggestion", false)
+                .Result("CS0103", "error", "The name 'x' does not exist.", use, 7, 9)
+                .Result("IDE0044", "error", "Make field readonly.", use, 3, 5)
+                .Result("CA1050", "warning", "Declare types in namespaces.", use, 1, 1)
+                .Result("IDE0051", "note", "Remove the unused member.", use, 5, 5)
+                .Result("IDE0060", "warning", "Remove the unused parameter.", null, 0, 0)
+                .Result("CA1822", "warning", "Mark members as static.", use, 9, 9, true)
+                .Closing("Consumer", 1)
+                .ToString();
+            var run = JsonSerializer.Deserialize(text, SarifJsonContext.Default.SarifLogDto).Runs[0];
 
-        Assert.Equal(new[] { "CS0103", "IDE0044", "CA1050", "IDE0051", "IDE0060" }, findings.Select(finding => finding.RuleId));
-        Assert.Equal(new[] { Severity.Block, Severity.Block, Severity.Warn, Severity.Warn, Severity.Warn }, findings.Select(finding => finding.Severity));
-        Assert.Equal(new List<string> { null, "error", null, "suggestion", null }, findings.Select(finding => finding.FileSeverity));
-        Assert.All(findings, finding => Assert.Equal("Consumer", finding.Project));
-        Assert.All(findings, finding => Assert.Equal("net11.0", finding.TargetFramework));
-        var expectedLines = new[] { 7, 3, 1, 5 };
-        Assert.Equal(expectedLines, findings.Where(finding => finding.File != null).Select(finding => finding.Line.Value));
-        Assert.All(findings.Where(finding => finding.File != null), finding => Assert.Equal("Consumer/Use.cs", finding.File));
-        Assert.Null(findings[4].File);
-        Assert.Null(findings[4].Line);
+            var findings = new SarifFindingBuilder(graph.Tree, new SystemFileSystem()).Build(run, unit);
 
-        // a compiler error that is an error by default belongs to the build as a whole: no changed line is needed to keep it
-        Assert.Equal(FindingSource.Compiler, findings[0].Source);
-        Assert.Null(findings[0].Reach);
-        Assert.Equal(FindingSource.EditorConfig, findings[1].Source);
-        Assert.NotNull(findings[1].Reach);
+            Assert.Equal(new[] { "CS0103", "IDE0044", "CA1050", "IDE0051", "IDE0060" }, findings.Select(finding => finding.RuleId));
+            Assert.Equal(new[] { Severity.Block, Severity.Block, Severity.Warn, Severity.Warn, Severity.Warn }, findings.Select(finding => finding.Severity));
+            Assert.Equal(new List<string> { null, "error", null, "suggestion", null }, findings.Select(finding => finding.FileSeverity));
+            Assert.All(findings, finding => Assert.Equal("Consumer", finding.Project));
+            Assert.All(findings, finding => Assert.Equal("net11.0", finding.TargetFramework));
+            var expectedLines = new[] { 7, 3, 1, 5 };
+
+            Assert.Equal(expectedLines, findings.Where(finding => finding.File != null).Select(finding => finding.Line.Value));
+            Assert.All(findings.Where(finding => finding.File != null), finding => Assert.Equal("Consumer/Use.cs", finding.File));
+            Assert.Null(findings[4].File);
+            Assert.Null(findings[4].Line);
+
+            // a compiler error that is an error by default belongs to the build as a whole: no changed line is needed to keep it
+            Assert.Equal(FindingSource.Compiler, findings[0].Source);
+            Assert.Null(findings[0].Reach);
+            Assert.Equal(FindingSource.EditorConfig, findings[1].Source);
+            Assert.NotNull(findings[1].Reach);
+        }
     }
 
     private static List<string> Split(string text)

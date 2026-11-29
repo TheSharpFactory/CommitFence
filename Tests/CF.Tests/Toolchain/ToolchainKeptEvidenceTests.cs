@@ -59,12 +59,14 @@ public sealed class ToolchainKeptEvidenceTests
         using(var scenario = new Scenario())
         {
             var first = scenario.Run("Library/Greeter.cs");
+
             scenario.Skipped.Add("Consumer");
             scenario.Calls.Clear();
 
             var second = scenario.Run("Library/Greeter.cs");
 
             var consumerCall = Assert.Single(scenario.Calls, call => call.Project == "Consumer");
+
             Assert.True(consumerCall.OutputExisted, "the build was not made to compile again");
             Assert.NotEmpty(first.Findings);
             Assert.Equal(Summary(first.Findings), Summary(second.Findings));
@@ -88,8 +90,10 @@ public sealed class ToolchainKeptEvidenceTests
             var second = scenario.Run(fileSystem, "Library/Greeter.cs");
 
             var consumerCall = scenario.Calls.Last(call => call.Project == "Consumer");
+
             Assert.False(consumerCall.OutputExisted, "the build was made to compile again");
             var entry = second.Coverage.Single(candidate => candidate.What.StartsWith("Consumer", StringComparison.Ordinal));
+
             Assert.DoesNotContain("kept", entry.Reason, StringComparison.Ordinal);
             Assert.Equal(CoverageStatus.Failed, entry.Status);
         }
@@ -119,6 +123,7 @@ public sealed class ToolchainKeptEvidenceTests
 
             Assert.Equal(consumerBuilds, scenario.Calls.Count(call => call.Project == "Consumer"));
             var entry = second.Coverage.Single(candidate => candidate.What == "Consumer (net9.0)");
+
             Assert.Equal(CoverageStatus.Failed, entry.Status);
             Assert.DoesNotContain("kept", entry.Reason, StringComparison.Ordinal);
             Assert.DoesNotContain(second.Findings, finding => finding.RuleId == "IDE0044");
@@ -136,8 +141,10 @@ public sealed class ToolchainKeptEvidenceTests
             var second = scenario.Run("Consumer/Use.cs");
 
             var consumerCall = Assert.Single(scenario.Calls, call => call.Project == "Consumer");
+
             Assert.False(consumerCall.OutputExisted, "the build was made to compile again");
             var entry = second.Coverage.Single(candidate => candidate.What == "Consumer (net9.0)");
+
             Assert.Equal(CoverageStatus.Reviewed, entry.Status);
             Assert.Equal(string.Empty, entry.Reason);
         }
@@ -148,7 +155,7 @@ public sealed class ToolchainKeptEvidenceTests
     private sealed class Scenario : IDisposable
     {
         private readonly FakeBuildFixture _fixture;
-        private readonly Dictionary<string, string> _assemblies = new Dictionary<string, string> { ["Library"] = "library surface", ["Consumer"] = "consumer surface" };
+        private readonly Dictionary<string, string> _assemblies = new Dictionary<string, string>(StringComparer.Ordinal) { ["Library"] = "library surface", ["Consumer"] = "consumer surface" };
         private string _nullable = "enable";
         private bool _hasRuleSet;
 
@@ -156,6 +163,7 @@ public sealed class ToolchainKeptEvidenceTests
         {
             var library = Project("Library", "net9.0", "Library/Greeter.cs");
             var consumer = Project("Consumer", "net9.0", "Consumer/Use.cs", "Library");
+
             _fixture = new FakeBuildFixture(TreeFiles.NoRules, library, consumer);
             _fixture.Dotnet.BuildAnswerFor = Answer;
             _fixture.Dotnet.ManifestAdditions = ManifestOf;
@@ -167,13 +175,13 @@ public sealed class ToolchainKeptEvidenceTests
             Answers["Consumer"] = new BuildAnswer(0, new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "warning", "Make field readonly.", _fixture.FullPath("Consumer/Use.cs"), 3, 5).Closing("Consumer", 1).ToString());
         }
 
-        public HashSet<string> Skipped { get; } = new HashSet<string>();
+        public HashSet<string> Skipped { get; } = new HashSet<string>(StringComparer.Ordinal);
 
-        public HashSet<string> LogElsewhere { get; } = new HashSet<string>();
+        public HashSet<string> LogElsewhere { get; } = new HashSet<string>(StringComparer.Ordinal);
 
-        public HashSet<string> CutShort { get; } = new HashSet<string>();
+        public HashSet<string> CutShort { get; } = new HashSet<string>(StringComparer.Ordinal);
 
-        public Dictionary<string, BuildAnswer> Answers { get; } = new Dictionary<string, BuildAnswer>();
+        public Dictionary<string, BuildAnswer> Answers { get; } = new Dictionary<string, BuildAnswer>(StringComparer.Ordinal);
 
         public List<Call> Calls { get; } = new List<Call>();
 
@@ -190,6 +198,7 @@ public sealed class ToolchainKeptEvidenceTests
         public BuildAnswer CompileError(string file)
         {
             var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", _fixture.FullPath(file), 7, 5).Closing("Consumer", 1);
+
             return new BuildAnswer(1, log.ToString());
         }
 
@@ -242,13 +251,21 @@ public sealed class ToolchainKeptEvidenceTests
             foreach(var path in Directory.GetFiles(Path.Combine(_fixture.Data, "csharp", "evidence"), "*", SearchOption.AllDirectories))
             {
                 if(damage == "unreadable log" && path.EndsWith(".sarif", StringComparison.Ordinal))
+                {
                     File.WriteAllText(path, "{ not a log");
+                }
                 else if(damage == "log without its closing entry" && path.EndsWith(".sarif", StringComparison.Ordinal))
+                {
                     File.WriteAllText(path, new SarifLogText().ToString());
+                }
                 else if(damage == "a kept log whose bytes changed" && path.EndsWith(".sarif", StringComparison.Ordinal))
+                {
                     File.AppendAllText(path, "\n");
+                }
                 else if(damage == "unreadable key" && path.EndsWith(".key.json", StringComparison.Ordinal))
+                {
                     File.WriteAllText(path, "not json");
+                }
             }
         }
 
@@ -264,6 +281,7 @@ public sealed class ToolchainKeptEvidenceTests
         private List<string> ManifestOf(BuildCall call)
         {
             var lines = new List<string> { "prop|Nullable=" + _nullable };
+
             if(_hasRuleSet)
                 lines.Add("nokey|ruleset");
 
@@ -285,6 +303,7 @@ public sealed class ToolchainKeptEvidenceTests
         private BuildAnswer Answer(BuildCall call)
         {
             var output = _fixture.FullPath(call.Project + "/obj/Debug/" + call.Framework + "/" + call.Project + ".dll");
+
             Calls.Add(new Call(call.Project, File.Exists(output)));
             if(Skipped.Contains(call.Project))
                 return new BuildAnswer(0, null);

@@ -62,7 +62,7 @@ internal static class TestSigning
 /// </summary>
 internal sealed class LocalFeed : HttpMessageHandler
 {
-    public const string Address = "http://127.0.0.1:8123/";
+    public static string Address { get; } = "http://127.0.0.1:8123/";
 
     private readonly Lock _syncRoot = new Lock();
 
@@ -120,6 +120,7 @@ internal sealed class LocalFeed : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri.ToString();
+
         lock(_syncRoot)
         {
             Requests.Add(uri);
@@ -139,6 +140,7 @@ internal sealed class LocalFeed : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new DroppedContent() };
 
         var path = Path.Combine(Folder, uri.Substring(Address.Length));
+
         if(!uri.StartsWith(Address, StringComparison.Ordinal) || !File.Exists(path))
             return new HttpResponseMessage(HttpStatusCode.NotFound);
 
@@ -350,6 +352,7 @@ internal sealed class FakeUpdater : IUpdater
     {
         StartArgument = argument;
         var startInfo = new ProcessStartInfo("commitfenceapp");
+
         if(argument != null)
             startInfo.ArgumentList.Add(argument);
 
@@ -368,6 +371,7 @@ internal sealed class FakeUpdater : IUpdater
             ChecksumsUri = new Uri("https://example.com/SHA256SUMS.txt"),
             SignatureUri = new Uri("https://example.com/SHA256SUMS.txt.sig")
         };
+
         return new UpdateCheckResult { Status = UpdateCheckStatus.Available, Release = release };
     }
 }
@@ -377,7 +381,7 @@ internal sealed class FakeUpdater : IUpdater
 /// </summary>
 internal static class ReleaseFixtures
 {
-    public const string NewVersionTag = "v9.0.0.0";
+    public static string NewVersionTag { get; } = "v9.0.0.0";
 
     public static string Program(string name)
     {
@@ -401,6 +405,7 @@ internal static class ReleaseFixtures
             File.WriteAllText(Path.Combine(folder, Program("commitfenceapp")), "old app");
 
         var running = Program(kind == PackageKind.App ? "commitfenceapp" : "commitfence");
+
         return new InstallLocation { Folder = folder, Executable = Path.Combine(folder, running), Kind = kind };
     }
 
@@ -414,6 +419,7 @@ internal static class ReleaseFixtures
             new ReleaseAssetWire(packageName, LocalFeed.Address + packageName),
             new ReleaseAssetWire("other-download.zip", LocalFeed.Address + "other-download.zip")
         };
+
         if(withChecksums)
         {
             assets.Add(new ReleaseAssetWire("SHA256SUMS.txt", LocalFeed.Address + "SHA256SUMS.txt"));
@@ -421,6 +427,7 @@ internal static class ReleaseFixtures
         }
 
         var release = new ReleaseWire(tag, "https://github.com/TheSharpFactory/CommitFence/releases/tag/" + tag, body, assets);
+
         return JsonSerializer.Serialize(release, WireJsonContext.Default.ReleaseWire);
     }
 
@@ -432,6 +439,7 @@ internal static class ReleaseFixtures
     public static ReleaseInfo PublishPackage(LocalFeed feed, string packageName, PackageKind kind, string wrongHash)
     {
         var source = Path.Combine(feed.Folder, "package-source-" + Guid.NewGuid().ToString("N"));
+
         Directory.CreateDirectory(Path.Combine(source, "licenses"));
         Directory.CreateDirectory(Path.Combine(source, "analyzers"));
         File.WriteAllText(Path.Combine(source, Program("commitfence")), "new cli");
@@ -443,14 +451,18 @@ internal static class ReleaseFixtures
             File.WriteAllText(Path.Combine(source, Program("commitfenceapp")), "new app");
 
         var package = Path.Combine(feed.Folder, "package-" + Guid.NewGuid().ToString("N"));
+
         Pack(source, package, packageName);
         Directory.Delete(source, true);
 
         var bytes = File.ReadAllBytes(package);
+
         File.Delete(package);
         var hash = wrongHash ?? Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
         feed.Write(packageName, bytes);
         var checksums = Encoding.UTF8.GetBytes($"{new string('c', 64)}  other-download.zip\n{hash}  {packageName}\n");
+
         feed.Write("SHA256SUMS.txt", checksums);
         feed.Write("SHA256SUMS.txt.sig", TestSigning.Sign(checksums));
         feed.Write("latest.json", ComposeReleaseJson(NewVersionTag, packageName, true));
@@ -495,8 +507,11 @@ internal static class ReleaseFixtures
     public static Dictionary<string, string> Snapshot(string folder)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach(var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
             files[Path.GetRelativePath(folder, file).Replace(Path.DirectorySeparatorChar, '/')] = Convert.ToHexString(HashOf(file));
+        }
 
         return files;
     }
@@ -518,8 +533,11 @@ internal static class ReleaseFixtures
     public static List<string> ListFolder(string folder)
     {
         var names = new List<string>();
+
         foreach(var entry in Directory.EnumerateFileSystemEntries(folder))
+        {
             names.Add(Path.GetFileName(entry));
+        }
 
         names.Sort(StringComparer.Ordinal);
         return names;

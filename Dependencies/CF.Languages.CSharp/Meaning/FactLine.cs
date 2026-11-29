@@ -34,6 +34,7 @@ internal static class FactLine
 
         var builder = new StringBuilder();
         var index = 0;
+
         while(index < field.Length)
             index += AppendNext(builder, field, index);
 

@@ -19,7 +19,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class FileRulesTests
 {
-    private const string _editorConfig = """
+    private static string EditorConfig { get; } = """
         root = true
 
         [*.vb]
@@ -62,7 +62,8 @@ public sealed class FileRulesTests
     private static RulesFixture CreateFixture(FakeSdk sdk, bool isSdkAvailable)
     {
         var fixture = new RulesFixture(_settings, sdk.Runner(isSdkAvailable));
-        fixture.Write(".editorconfig", _editorConfig);
+
+        fixture.Write(".editorconfig", EditorConfig);
         fixture.Write("src/x.cs", "class X { }\n");
         fixture.Write("sub/.editorconfig", "root = false\n");
 
@@ -71,7 +72,8 @@ public sealed class FileRulesTests
 
     private static int LineOf(string marker, int occurrence = 1)
     {
-        var lines = _editorConfig.Split('\n');
+        var lines = EditorConfig.Split('\n');
+
         return Enumerable.Range(0, lines.Length).Where(index => lines[index].Contains(marker, StringComparison.Ordinal)).Skip(occurrence - 1).First() + 1;
     }
 
@@ -83,8 +85,11 @@ public sealed class FileRulesTests
     private static void AssertLine(string output, string id, params string[] parts)
     {
         var line = ListLine(output, id);
+
         foreach(var part in parts)
+        {
             Assert.Contains(part, line, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -95,38 +100,47 @@ public sealed class FileRulesTests
     [InlineData("*.cs:error,tests/*.cs:error", 2, "")]
     public void ScopedSettingsKeepTheMainAndApplicableExceptions(string settings, int? main, string exceptions)
     {
-        using var fixture = new RulesFixture(_settings);
-        var rule = ScopedRule(fixture, settings);
-        Assert.Equal(main, rule.Line);
-        Assert.Equal(exceptions, string.Join(",", rule.Exceptions.Select(place => place.Line)));
+        using(var fixture = new RulesFixture(_settings))
+        {
+            var rule = ScopedRule(fixture, settings);
+
+            Assert.Equal(main, rule.Line);
+            Assert.Equal(exceptions, string.Join(",", rule.Exceptions.Select(place => place.Line)));
+        }
     }
 
     [Fact]
     public void LastMatchingPlaceDecidesThePath()
     {
-        using var fixture = new RulesFixture(_settings);
-        var rule = ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:error");
-        Assert.Equal(2, rule.ForPath("src/C.cs")?.Line);
-        Assert.Equal(4, rule.ForPath("tests/C.cs")?.Line);
-        Assert.Equal(6, rule.ForPath("tests/C.g.cs")?.Line);
+        using(var fixture = new RulesFixture(_settings))
+        {
+            var rule = ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:error");
+
+            Assert.Equal(2, rule.ForPath("src/C.cs")?.Line);
+            Assert.Equal(4, rule.ForPath("tests/C.cs")?.Line);
+            Assert.Equal(6, rule.ForPath("tests/C.g.cs")?.Line);
+        }
     }
 
     [Fact]
     public void CommandsDescribeEachPlaceInTheFile()
     {
-        using var sdk = new FakeSdk();
-        using var fixture = new RulesFixture(_settings, sdk.Runner(true));
-        ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
-        var list = fixture.Commands.Run("rules", "list");
-        var detail = fixture.Commands.Run("rules", "show", "ZZ1000");
-        Assert.Equal(ExitCode.Passed, list.ExitCode);
-        Assert.Equal(ExitCode.Passed, detail.ExitCode);
-        Assert.Equal(new List<string>
+        using(var sdk = new FakeSdk())
+        {
+            using(var fixture = new RulesFixture(_settings, sdk.Runner(true)))
+            {
+                ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
+                var list = fixture.Commands.Run("rules", "list");
+                var detail = fixture.Commands.Run("rules", "show", "ZZ1000");
+
+                Assert.Equal(ExitCode.Passed, list.ExitCode);
+                Assert.Equal(ExitCode.Passed, detail.ExitCode);
+                Assert.Equal(new List<string>
         {
             ".editorconfig: 1 rules", "ZZ1000  on              blocks  Test analyzer  line 2",
             "        warns for tests/*.cs, line 4", "        off for *.g.cs, line 6"
         }, list.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).TakeLast(4));
-        Assert.Equal(new List<string>
+                Assert.Equal(new List<string>
         {
             "ZZ1000  Test analyzer", "  setting:  'error'", "  severity: block",
             "  status:   blocks for all C# files, 2 exceptions, applied by the build",
@@ -137,21 +151,27 @@ public sealed class FileRulesTests
             "            warns for tests/*.cs, line 4 ('warning')",
             "            off for *.g.cs, line 6 ('none')"
         }, detail.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
     }
 
     [Fact]
     public void ListMapsTheMainSettingAndEachException()
     {
-        using var sdk = new FakeSdk();
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"strictness":"strict","rules":[]}""", sdk.Runner(true));
-        ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
+        using(var sdk = new FakeSdk())
+        {
+            using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"strictness":"strict","rules":[]}""", sdk.Runner(true)))
+            {
+                ScopedRule(fixture, "*.cs:error,tests/*.cs:warning,*.g.cs:none");
 
-        var result = fixture.Commands.Run("rules", "list");
+                var result = fixture.Commands.Run("rules", "list");
 
-        Assert.Equal(ExitCode.Passed, result.ExitCode);
-        AssertLine(result.Output, "ZZ1000", "on", "blocks", "line 2");
-        Assert.Contains("blocks for tests/*.cs, line 4", result.Output, StringComparison.Ordinal);
-        Assert.Contains("off for *.g.cs, line 6", result.Output, StringComparison.Ordinal);
+                Assert.Equal(ExitCode.Passed, result.ExitCode);
+                AssertLine(result.Output, "ZZ1000", "on", "blocks", "line 2");
+                Assert.Contains("blocks for tests/*.cs, line 4", result.Output, StringComparison.Ordinal);
+                Assert.Contains("off for *.g.cs, line 6", result.Output, StringComparison.Ordinal);
+            }
+        }
     }
 
     private static FileRule ScopedRule(RulesFixture fixture, string settings)
@@ -160,6 +180,7 @@ public sealed class FileRulesTests
         fixture.Write("tests/C.g.cs", string.Empty);
         fixture.Write("tests/C.old.cs", string.Empty);
         var reader = new EditorConfigRules(new SystemFileSystem(), new DotnetTool(new FakeDotnet(TestPaths.Temp)));
+
         return Assert.Single(reader.Read(fixture.Folder).Rules);
     }
 
@@ -176,9 +197,11 @@ public sealed class FileRulesTests
 
             // the team's rule first, then the file's rules, in the order of their ids as plain character codes
             var lines = result.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+
             Assert.StartsWith("TEAM010", lines[0], StringComparison.Ordinal);
             Assert.Contains(".editorconfig: 9 rules", lines);
             var ids = lines.Where(line => line.Length > 0 && char.IsLetter(line[0]) && !line.StartsWith("TEAM010", StringComparison.Ordinal)).Select(line => line.Split(' ')[0]).ToList();
+
             Assert.Equal(new[] { "CA1000", "CA1052", "IDE0005", "ZZ1002", "ZZ1003", "ZZ1004", "ZZ1005", "ZZ1007", "ca1050" }, ids);
 
             // a section that matches no file, or no file of the repository, lists nothing; the later of two sections and of two lines wins, with its own line
@@ -194,6 +217,7 @@ public sealed class FileRulesTests
             // an ID with no SDK title keeps its effect and says that CommitFence has no description of it
             Assert.Contains(FileRule.UndescribedIdNote, result.Output, StringComparison.Ordinal);
             var undescribed = fixture.Commands.Run("rules", "show", "ZZ1004");
+
             Assert.Contains("on, applied by the build", undescribed.Output, StringComparison.Ordinal);
             Assert.Contains("note:     " + FileRule.UndescribedIdNote, undescribed.Output, StringComparison.Ordinal);
 
@@ -216,16 +240,20 @@ public sealed class FileRulesTests
     [InlineData("CA1000", false)]
     public void OnlyAnIdWithNoTitleThatTheBuildMayNotReportIsUndescribed(string id, bool undescribed)
     {
-        using var sdk = new FakeSdk();
-        using var fixture = new RulesFixture(_settings, sdk.Runner(true));
-        fixture.Write(".editorconfig", $"[*.cs]\ndotnet_diagnostic.{id}.severity = error\n");
-        fixture.Write("src/x.cs", "class X { }\n");
+        using(var sdk = new FakeSdk())
+        {
+            using(var fixture = new RulesFixture(_settings, sdk.Runner(true)))
+            {
+                fixture.Write(".editorconfig", $"[*.cs]\ndotnet_diagnostic.{id}.severity = error\n");
+                fixture.Write("src/x.cs", "class X { }\n");
 
-        var shown = fixture.Commands.Run("rules", "show", id);
+                var shown = fixture.Commands.Run("rules", "show", id);
 
-        Assert.Equal(ExitCode.Passed, shown.ExitCode);
-        Assert.Contains("on, applied by the build", shown.Output, StringComparison.Ordinal);
-        Assert.Equal(undescribed, shown.Output.Contains(FileRule.UndescribedIdNote, StringComparison.Ordinal));
+                Assert.Equal(ExitCode.Passed, shown.ExitCode);
+                Assert.Contains("on, applied by the build", shown.Output, StringComparison.Ordinal);
+                Assert.Equal(undescribed, shown.Output.Contains(FileRule.UndescribedIdNote, StringComparison.Ordinal));
+            }
+        }
     }
 
     [Fact]
@@ -234,6 +262,7 @@ public sealed class FileRulesTests
         var described = new[] { "error", "Warning", "suggestion", "none", "silent", "default", "bogus", string.Empty }.Select(word =>
         {
             var effect = Strictness.Standard.EffectOf(word);
+
             return $"{word}:{FileRulePlace.StateOf(word)}:{effect}";
         }).ToList();
 
@@ -297,6 +326,7 @@ public sealed class FileRulesTests
                 new[] { "rules", "copy", "CA1000", "TEAM099" },
                 new[] { "rules", "try", "CA1000" }
             };
+
             foreach(var attempt in attempts)
             {
                 var refused = fixture.Commands.Run(attempt);

@@ -57,6 +57,7 @@ internal sealed class ChangeSetBuilder
     private IReadOnlyList<ChangedFile> ReadAsTextWhatGitGaveNoLinesFor(IReadOnlyList<ChangedFile> files, string before, string after)
     {
         var withoutLines = files.Where(file => file.Language != null && file.Status != ChangeStatus.Deleted && file.ChangedLines.Any(range => range.IsWholeFile)).ToList();
+
         if(withoutLines.Count == 0)
             return files;
 
@@ -71,6 +72,7 @@ internal sealed class ChangeSetBuilder
     private static ChangedFile WithLinesOf(ChangedFile file, IReadOnlyList<ChangedFile> read)
     {
         var found = read.FirstOrDefault(candidate => string.Equals(candidate.Path, file.Path, StringComparison.Ordinal));
+
         if(found == null || found.ChangedLines.Count == 0 || found.ChangedLines.Any(range => range.IsWholeFile))
             return file;
 
@@ -90,6 +92,7 @@ internal sealed class ChangeSetBuilder
     private static bool IsRuleFile(string path)
     {
         var name = path.Substring(path.LastIndexOf('/') + 1);
+
         return _ruleFileNames.Contains(name, StringComparer.OrdinalIgnoreCase);
     }
 }

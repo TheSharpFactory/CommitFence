@@ -7,10 +7,10 @@ namespace CF.Core.Services;
 public sealed record StatsRule(string Id, string Title, bool FromFile, Severity? Effect)
 {
     /// <summary>The finding for a use that breaks a module direction.</summary>
-    public const string LayerDirectionId = StructureRuleInfo.LayerDirectionId;
+    public static string LayerDirectionId { get; } = StructureRuleInfo.LayerDirectionId;
 
     /// <summary>The finding for an exemption without a reason.</summary>
-    public const string MissingExemptionReasonId = "ALLOW001";
+    public static string MissingExemptionReasonId { get; } = "ALLOW001";
 }
 
 /// <summary>The period's findings for a rule, with its current description if it still exists.</summary>

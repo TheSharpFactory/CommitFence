@@ -21,6 +21,7 @@ internal static class FactCollector
         foreach(var node in model.SyntaxTree.GetRoot(cancellation).DescendantNodes())
         {
             var declaration = DeclarationFactWriter.Write(model, node, cancellation);
+
             if(declaration != null)
                 facts.Add(declaration);
 
@@ -51,6 +52,7 @@ internal static class FactCollector
     private static void AddConstructFacts(SemanticModel model, SyntaxNode node, ConstFactWriter constants, List<string> facts, CancellationToken cancellation)
     {
         var fact = (string)null;
+
         if(node is BinaryExpressionSyntax comparison)
             fact = ConstructFactWriter.WriteNullComparison(model, comparison, cancellation);
 

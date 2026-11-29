@@ -15,19 +15,19 @@ namespace CF.App.Rules;
 /// </summary>
 internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
 {
-    private const string _fileName = ".editorconfig";
+    private static string FileName { get; } = ".editorconfig";
 
     private readonly Action<int> _openFile;
     private FileRulePlace _displayed;
 
-    public IReadOnlyList<FileEffectScope> OtherEffects { get; private set; } = [];
+    public IReadOnlyList<FileEffectScope> OtherEffects { get; private set; } = Array.Empty<FileEffectScope>();
     public bool IsScopedOnly { get { return OtherEffects.Count > 0; } }
     public bool HasDetails { get { return IsScopedOnly || HasPlaces; } }
     public bool Varies { get; private set; }
     public bool HasPlaces { get { return _places.Count > 1; } }
     public string ElsewhereText { get { return HasPlaces && !Varies && Rule.Main == null ? "not set elsewhere" : null; } }
-    public IReadOnlyList<FileRowPlace> VisiblePlaces { get; private set; } = [];
-    private List<FileRowPlace> _places = [];
+    public IReadOnlyList<FileRowPlace> VisiblePlaces { get; private set; } = Array.Empty<FileRowPlace>();
+    private List<FileRowPlace> _places = new List<FileRowPlace>();
     private int _placeFocus = -1;
 
     public int HiddenPlaces { get { return _places.Count - VisiblePlaces.Count; } }
@@ -77,7 +77,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return $"Not set for all {Rule.Language} files in {_fileName}, so the rule's own default holds for them. Change it in the file.";
+            return $"Not set for all {Rule.Language} files in {FileName}, so the rule's own default holds for them. Change it in the file.";
         }
     }
 
@@ -186,7 +186,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return !HasPlaces && Line != null;
+            return !HasPlaces && Line.HasValue;
         }
     }
 
@@ -210,7 +210,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     {
         get
         {
-            return $"Set on line {Line} of {_fileName}. Open the file there.";
+            return $"Set on line {Line} of {FileName}. Open the file there.";
         }
     }
 
@@ -225,9 +225,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
                 return string.Empty;
 
             if(_displayed.IsOffByStrictness)
-                return $"Off under the current strictness. {_fileName} sets it to {_displayed.Setting} on line {Line}.";
+                return $"Off under the current strictness. {FileName} sets it to {_displayed.Setting} on line {Line}.";
 
-            return $"Off for {Rule.Scope(_displayed)}: {_displayed.Setting}, on line {Line} of {_fileName}. Change it in the file.";
+            return $"Off for {Rule.Scope(_displayed)}: {_displayed.Setting}, on line {Line} of {FileName}. Change it in the file.";
         }
     }
 
@@ -236,8 +236,8 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         get
         {
             return _displayed?.State == FileRuleState.OwnDefault
-                ? $"{_fileName} sets this rule to default, on line {Line}: the rule's own default applies, and what it does to a push is not known here."
-                : $"{_fileName} sets this rule to '{_displayed?.Setting}', on line {Line}, and the build does not understand that word, so it has no effect the product can state.";
+                ? $"{FileName} sets this rule to default, on line {Line}: the rule's own default applies, and what it does to a push is not known here."
+                : $"{FileName} sets this rule to '{_displayed?.Setting}', on line {Line}, and the build does not understand that word, so it has no effect the product can state.";
         }
     }
 
@@ -265,19 +265,20 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         get
         {
             var title = Rule.Title == null ? string.Empty : $", {Rule.Title}";
+
             if(IsUnset)
-                return $"{Id}{title}. From {_fileName}, on and off set in the file. Not set for all {Rule.Language} files.";
+                return $"{Id}{title}. From {FileName}, on and off set in the file. Not set for all {Rule.Language} files.";
 
             if(_displayed?.IsOffByStrictness == true)
-                return $"{Id}{title}. From {_fileName}. Off under the current strictness.";
+                return $"{Id}{title}. From {FileName}. Off under the current strictness.";
 
             if(IsOffInFile)
-                return $"{Id}{title}. From {_fileName}, on and off set in the file. Off in the file.";
+                return $"{Id}{title}. From {FileName}, on and off set in the file. Off in the file.";
 
             if(ShowsStateWord)
-                return $"{Id}{title}. From {_fileName}, on and off set in the file. {StateWord}. Set on line {Line} of {_fileName}.";
+                return $"{Id}{title}. From {FileName}, on and off set in the file. {StateWord}. Set on line {Line} of {FileName}.";
 
-            return $"{Id}{title}. From {_fileName}, on and off set in the file. On. {(_displayed?.Severity == Severity.Block ? "Blocks a push" : "Only warns")}. Set on line {Line} of {_fileName}.";
+            return $"{Id}{title}. From {FileName}, on and off set in the file. On. {(_displayed?.Severity == Severity.Block ? "Blocks a push" : "Only warns")}. Set on line {Line} of {FileName}.";
         }
     }
 
@@ -299,6 +300,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
                 var matching = string.Join("; ", _places.Where(place => !place.IsDimmed).Select(place => place.SpokenName));
                 var others = string.Join("; ", _places.Where(place => place.IsDimmed).Select(place => place.SpokenName));
                 var effect = IsOffInFile ? "Off" : ShowsStateWord ? StateWord : EffectWord;
+
                 return $"{label}. {effect}. {matching}." + (others.Length == 0 ? "" : $" Also: {others}.")
                     + (ElsewhereText is { } elsewhere ? $" {elsewhere}." : "");
             }
@@ -312,6 +314,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
             var summary = Rule.ExceptionLines().Select(line => line.Replace("Blocks for ", "it blocks a push for ", StringComparison.Ordinal)
                 .Replace("Warns for ", "it only warns for ", StringComparison.Ordinal).Replace("Off for ", "it is off for ", StringComparison.Ordinal));
             var count = Rule.Exceptions.Count;
+
             return $"{MainSpokenName} Set {(IsUnset ? "only" : "differently")} for {count} {(count == 1 ? "pattern" : "patterns")}: {string.Join("; ", summary)}.";
         }
     }
@@ -324,13 +327,14 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         Rule = rule;
         _displayed = rule.ListedPlace;
         var places = rule.Places.ToList();
+
         Varies = places.Select(place => place.Effect).Distinct().Skip(1).Any();
         _places = places.Count > 1
             ? places.OrderBy(place => place == rule.Main).ThenBy(place => place.Line)
                 .Select(place => new FileRowPlace(place, place == rule.Main, _openFile)).ToList()
-            : [];
+            : new List<FileRowPlace>();
         VisiblePlaces = _places.Count <= 4 ? _places : _places.Take(2).Concat(_places.Where(place => place.IsEverywhereElse)).ToList();
-        OtherEffects = rule.Main == null && places.Count == 1 ? [DescribeScope(places[0])] : [];
+        OtherEffects = rule.Main == null && places.Count == 1 ? new FileEffectScope[] { DescribeScope(places[0]) } : Array.Empty<FileEffectScope>();
         ResetPart();
         OnPropertyChanged(string.Empty);
     }
@@ -338,7 +342,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public void ApplyFilter(RuleFilter filter)
     {
         foreach(var place in _places)
+        {
             place.ApplyFilter(filter);
+        }
 
         OnPropertyChanged(nameof(SpokenName));
     }
@@ -364,17 +370,25 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     public void MoveRight()
     {
         if(HasPlaces)
+        {
             FocusPlace(Math.Min(_placeFocus + 1, VisiblePlaces.Count - (ShowsMorePlaces ? 0 : 1)));
+        }
         else if(ShowsLine)
+        {
             Part = RowPart.Line;
+        }
     }
 
     public void MoveLeft()
     {
         if(HasPlaces)
+        {
             FocusPlace(Math.Max(-1, _placeFocus - 1));
+        }
         else
+        {
             Part = RowPart.Row;
+        }
     }
 
     public void ResetPart()
@@ -396,8 +410,10 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
 
     private void UpdatePlaceRings()
     {
-        for(var index = 0; index < VisiblePlaces.Count; index++)
-            VisiblePlaces[index].IsFocused = IsRingVisible && _placeFocus == index;
+        for(var i = 0; i < VisiblePlaces.Count; i++)
+        {
+            VisiblePlaces[i].IsFocused = IsRingVisible && _placeFocus == i;
+        }
 
         OnPropertyChanged(nameof(RingOnMorePlaces));
     }
@@ -406,11 +422,17 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     private void OpenFile()
     {
         if(HasPlaces && _placeFocus == VisiblePlaces.Count)
+        {
             OpenPage();
+        }
         else if(HasPlaces && _placeFocus >= 0)
+        {
             VisiblePlaces[_placeFocus].OpenCommand.Execute(null);
+        }
         else if(Line is int line)
+        {
             _openFile(line);
+        }
     }
 
     [RelayCommand]
@@ -422,6 +444,7 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
     private static (string Family, string Number) SplitId(string id)
     {
         var letters = id.TakeWhile(char.IsLetter).Count();
+
         return (id.Substring(0, letters), id.Substring(letters));
     }
 }

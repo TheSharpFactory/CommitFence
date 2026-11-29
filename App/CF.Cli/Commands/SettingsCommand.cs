@@ -15,14 +15,21 @@ internal sealed class SettingsCommand(ISettingsService settings, CommandEnvironm
     public ExitCode Run(string[] args)
     {
         var folder = environment.CurrentFolder;
+
         try
         {
             if(args is [_, "show"])
+            {
                 Show(settings.Show(folder));
+            }
             else if(args is [_, "set", "strictness", var word] && Strictness.ReadPreset(word) is { } preset)
+            {
                 environment.Output.WriteLine($"Strictness set to {settings.SetStrictness(folder, preset).Preset}.");
+            }
             else
+            {
                 return Fail(UsageText.Text);
+            }
         }
         catch(SettingsException exception)
         {
@@ -40,10 +47,13 @@ internal sealed class SettingsCommand(ISettingsService settings, CommandEnvironm
     {
         var headings = report.Columns.Select(preset => preset == report.Current.Preset ? $"{preset} (in force)" : preset.ToString()).Prepend("The file says").ToList();
         var widths = headings.Select(heading => Math.Max(heading.Length, "silent, none".Length)).ToList();
+
         environment.Output.WriteLine($"Strictness: {report.Current.Preset}");
         WriteRow(headings, widths);
         foreach(var row in report.Rows)
+        {
             WriteRow(row.Effects.Select(EffectWord).Prepend(row.Word), widths);
+        }
 
         environment.Output.WriteLine(report.CountSentence);
     }

@@ -14,6 +14,7 @@ internal sealed class PrivateCopyDoctorCheck(ISnapshotInspector snapshots)
     {
         var status = snapshots.Inspect(context.Repository);
         var folder = CodeText(status.Folder);
+
         return status.State switch
         {
             PrivateCopyState.Absent => Pass(new DoctorText("No private copy yet. The first full review creates it in ", folder, ".")),
@@ -31,8 +32,9 @@ internal sealed class PrivateCopyDoctorCheck(ISnapshotInspector snapshots)
     private DoctorCheckResult IndexLocked(string folder)
     {
         var path = Path.Combine(folder, "index.lock");
+
         return Fail(new DoctorText("The private copy's index is locked by a review that stopped."),
             new DoctorText("Once no review is running, delete ", CodeText(path), ", then check again."),
-            actions: [new DoctorAction(DoctorActionKind.CopyText, "Copy the lock file path", path)]);
+            actions: new DoctorAction[] { new DoctorAction(DoctorActionKind.CopyText, "Copy the lock file path", path) });
     }
 }

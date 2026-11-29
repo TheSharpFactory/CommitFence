@@ -21,14 +21,14 @@ namespace CF.Adapters.Updates;
 /// </summary>
 internal sealed class UpdateInstaller
 {
-    public const string OldSuffix = ".cf-old";
-    public const string StagingFolderName = ".commitfence-update";
+    public static string OldSuffix { get; } = ".cf-old";
+    public static string StagingFolderName { get; } = ".commitfence-update";
 
     /// <summary>
     /// Held open, unshared, in the download folder while an update runs: another copy of the program (its clean-up
     /// when it starts, or its own update) leaves that folder alone.
     /// </summary>
-    public const string LockFileName = ".lock";
+    public static string LockFileName { get; } = ".lock";
 
     private static readonly TimeSpan _checksumsTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _downloadTimeout = TimeSpan.FromMinutes(30);
@@ -80,11 +80,14 @@ internal sealed class UpdateInstaller
 
         // outside the try: when another copy is updating, its download folder must not be deleted here
         var stagingLock = CreateStaging(staging);
+
         try
         {
             var package = Path.Combine(staging, _release.PackageName ?? string.Empty);
+
             await DownloadAsync(package);
             var unpacked = Path.Combine(staging, "package");
+
             Unpack(package, unpacked);
             CheckPackage(unpacked);
 
@@ -115,6 +118,7 @@ internal sealed class UpdateInstaller
         try
         {
             var held = await ProgramLockFile.TryHoldAloneAsync(_location.Folder, ReviewsWaitLimit, _cancellationToken);
+
             if(held == null)
                 throw new UpdateException("A review is still running, so the program was not replaced. Try again when it has ended. Nothing was changed.");
 
@@ -137,6 +141,7 @@ internal sealed class UpdateInstaller
         {
             var expectedHash = await DownloadExpectedHashAsync();
             var actualHash = await DownloadPackageAsync(package);
+
             if(!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
                 throw new UpdateException($"The download of version {_release.Version} is damaged (its SHA-256 does not match the release's). Nothing was changed.");
         }
@@ -182,6 +187,7 @@ internal sealed class UpdateInstaller
     public static bool IsStagingInUse(string staging)
     {
         var lockFile = Path.Combine(staging, LockFileName);
+
         if(!File.Exists(lockFile))
             return false;
 
@@ -209,10 +215,12 @@ internal sealed class UpdateInstaller
             timeout.CancelAfter(_checksumsTimeout);
             var checksums = await DownloadSmallFileAsync(_release.ChecksumsUri, timeout.Token);
             var signature = await DownloadSmallFileAsync(_release.SignatureUri, timeout.Token);
+
             if(!UpdateSignature.IsValid(checksums, signature, TrustedKey))
                 throw new UpdateException($"The download of version {_release.Version} is not signed by CommitFence, so it was not installed. Nothing was changed.");
 
             var hash = FindHash(Encoding.UTF8.GetString(checksums), _release.PackageName ?? string.Empty);
+
             if(hash == null)
                 throw new UpdateException($"The release has no checksum for {_release.PackageName}. Nothing was changed.");
 
@@ -242,11 +250,13 @@ internal sealed class UpdateInstaller
         foreach(var line in checksums.Split('\n'))
         {
             var parts = line.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
             if(parts.Length != 2)
                 continue;
 
             // "*name" is sha256sum's binary mode
             var name = parts[1].TrimStart('*');
+
             if(string.Equals(name, fileName, StringComparison.Ordinal) && parts[0].Length == 64)
                 return parts[0];
         }
@@ -267,6 +277,7 @@ internal sealed class UpdateInstaller
                 using(var response = await SendAsync(request, timeout.Token))
                 {
                     var length = response.Content.Headers.ContentLength;
+
                     using(var source = await response.Content.ReadAsStreamAsync(timeout.Token))
                     {
                         using(var target = new FileStream(package, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -287,6 +298,7 @@ internal sealed class UpdateInstaller
             var total = 0L;
             var lastPercent = -1;
             int read;
+
             while((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
             {
                 await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
@@ -294,6 +306,7 @@ internal sealed class UpdateInstaller
                 total += read;
 
                 var percent = length > 0 ? (int)(total * 100 / length.Value) : -1;
+
                 if(percent != lastPercent)
                 {
                     lastPercent = percent;
@@ -308,9 +321,11 @@ internal sealed class UpdateInstaller
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
         if(!response.IsSuccessStatusCode)
         {
             var status = (int)response.StatusCode;
+
             response.Dispose();
             throw new UpdateException($"The download failed: {request.RequestUri} answered {status}. Nothing was changed.");
         }
@@ -354,6 +369,7 @@ internal sealed class UpdateInstaller
     private void CheckPackage(string unpacked)
     {
         var program = Path.Combine(unpacked, _location.RelativeExecutable);
+
         if(!File.Exists(program))
             throw new UpdateException($"The download has no {_location.RelativeExecutable}. Nothing was changed.");
 
@@ -366,6 +382,7 @@ internal sealed class UpdateInstaller
             foreach(var name in new[] { InstallLocation.CommandLineName, InstallLocation.AppName })
             {
                 var other = Path.Combine(folder, name);
+
                 if(File.Exists(other))
                     MakeExecutable(other);
             }
@@ -376,6 +393,7 @@ internal sealed class UpdateInstaller
     private static void MakeExecutable(string file)
     {
         var mode = File.GetUnixFileMode(file);
+
         File.SetUnixFileMode(file, mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
     }
 
@@ -386,6 +404,7 @@ internal sealed class UpdateInstaller
     private void Swap(string unpacked)
     {
         var done = new List<SwapStep>();
+
         try
         {
             // the list is taken first: the loop moves the entries out of the folder
@@ -424,9 +443,11 @@ internal sealed class UpdateInstaller
     private static bool Undo(List<SwapStep> done)
     {
         var restored = true;
+
         for(var i = done.Count - 1; i >= 0; i--)
         {
             var step = done[i];
+
             try
             {
                 if(step.MovedNew)
@@ -454,12 +475,12 @@ internal sealed class UpdateInstaller
         if(string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             return;
 
-        for(var attempt = 0; attempt < attempts; attempt++)
+        for(var i = 0; i < attempts; i++)
         {
             if(TryCleanUp(folder))
                 return;
 
-            if(attempt + 1 < attempts)
+            if(i + 1 < attempts)
                 await Task.Delay(TimeSpan.FromSeconds(1));
         }
     }
@@ -474,6 +495,7 @@ internal sealed class UpdateInstaller
             return true;
 
         var clean = true;
+
         try
         {
             // the list is taken first: the loop deletes entries from the folder
@@ -481,6 +503,7 @@ internal sealed class UpdateInstaller
             {
                 var name = Path.GetFileName(entry);
                 var isStaging = string.Equals(name, StagingFolderName, StringComparison.Ordinal);
+
                 if(!name.EndsWith(OldSuffix, StringComparison.Ordinal) && !isStaging)
                     continue;
 
@@ -511,17 +534,25 @@ internal sealed class UpdateInstaller
     private static void MoveEntry(string from, string to)
     {
         if(Directory.Exists(from))
+        {
             Directory.Move(from, to);
+        }
         else
+        {
             File.Move(from, to);
+        }
     }
 
     private static void DeleteEntry(string path)
     {
         if(Directory.Exists(path))
+        {
             Directory.Delete(path, true);
+        }
         else if(File.Exists(path))
+        {
             File.Delete(path);
+        }
     }
 
     private static void DeleteQuietly(string path)

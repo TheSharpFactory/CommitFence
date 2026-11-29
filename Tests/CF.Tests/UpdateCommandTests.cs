@@ -35,17 +35,28 @@ public sealed class UpdateCommandTests
     public void CommandHonorsCheckOnlyAndInstallOutcome(string row)
     {
         var args = row.StartsWith("check", StringComparison.Ordinal) ? new[] { "update", "--check" } : new[] { "update" };
+
         if(row is "check, newer version" or "update, fails" or "update, copy cannot update itself")
+        {
             _updater.Result = FakeUpdater.Available("9.0.0.0");
+        }
         else if(row == "check, cannot be answered")
+        {
             _updater.Result = new UpdateCheckResult { Status = UpdateCheckStatus.Failed, Problem = "GitHub could not be reached (No such host is known.)." };
+        }
         else if(row == "update, unknown option")
+        {
             args = new[] { "update", "--now" };
+        }
 
         if(row == "update, fails")
+        {
             _updater.InstallFailure = new UpdateException("The download of version 9.0.0.0 is damaged. Nothing was changed.");
+        }
         else if(row == "update, copy cannot update itself")
+        {
             _updater.Problem = "This copy is not a release download, so it cannot update itself.";
+        }
 
         var exitCode = CreateRunner().Run(args);
 
@@ -95,6 +106,7 @@ public sealed class UpdateCommandTests
     public void PassiveNoticeObservesTerminalAndSchedule(string context)
     {
         _updater.Result = FakeUpdater.Available("9.0.0.0");
+
         if(context != "a terminal")
         {
             // the places the program never asks the network in: a hook, a pipe or file, CI, and the command that asks by itself
@@ -115,6 +127,7 @@ public sealed class UpdateCommandTests
         }
 
         var notice = CreateNotice();
+
         notice.ShowIfDue(new[] { "catalog" });
 
         // at a terminal a newer release is one line on the error stream, after the command's own output
@@ -136,6 +149,7 @@ public sealed class UpdateCommandTests
         var failing = new FakeUpdater { Result = new UpdateCheckResult { Status = UpdateCheckStatus.Failed, Problem = "GitHub answered 403 (Forbidden)." } };
         var failingRecord = new MemoryCheckRecord();
         var failingNotice = new UpdateNotice(failing, failingRecord, _clock, new CommandEnvironment("/work", "/program", "/program/commitfence", TextReader.Null, _output, quiet, false, true, false));
+
         failingNotice.ShowIfDue(new[] { "catalog" });
         failingNotice.ShowIfDue(new[] { "catalog" });
         Assert.Equal(string.Empty, quiet.ToString());
@@ -144,6 +158,7 @@ public sealed class UpdateCommandTests
 
         // a check is due when nothing was recorded, and after a day or when the clock went back
         var due = new DateTime(2026, 11, 12, 12, 0, 0, DateTimeKind.Utc);
+
         Assert.True(UpdateSchedule.IsCheckDue(null, due));
         Assert.False(UpdateSchedule.IsCheckDue(due.AddHours(-23), due));
         Assert.True(UpdateSchedule.IsCheckDue(due.AddHours(-24), due));
@@ -156,6 +171,7 @@ public sealed class UpdateCommandTests
         using(var folder = new TestFolder())
         {
             var dataFolder = new FixedDataFolder(folder.Path);
+
             Assert.Null(new FileUpdateCheckRecord(dataFolder, "commitfence").LastCheckUtc);
 
             new FileUpdateCheckRecord(dataFolder, "commitfence").Save(_now.UtcDateTime);
@@ -176,10 +192,12 @@ public sealed class UpdateCommandTests
     public async Task SignedPackageUpdatesOnlyOwnedFiles(bool fullDownload, string packageName)
     {
         var kind = fullDownload ? PackageKind.App : PackageKind.CommandLine;
+
         using(var folder = new TestFolder())
         {
             var install = ReleaseFixtures.CreateInstall(Path.Combine(folder.Path, "program"), kind);
             var feed = new LocalFeed(Path.Combine(folder.Path, "feed"));
+
             ReleaseFixtures.PublishPackage(feed, packageName, kind, null);
             var runner = CreateRunner(new FeedUpdater(feed, packageName, install));
             var before = ReleaseFixtures.Snapshot(install.Folder);
@@ -202,10 +220,15 @@ public sealed class UpdateCommandTests
             // what is not the program's is left alone, and the app is there only for the download that has it
             Assert.Equal("mine", File.ReadAllText(Path.Combine(install.Folder, "notes.txt")));
             var appPath = Path.Combine(install.Folder, ReleaseFixtures.Program("commitfenceapp"));
+
             if(kind == PackageKind.App)
+            {
                 Assert.Equal("new app", File.ReadAllText(appPath));
+            }
             else
+            {
                 Assert.False(File.Exists(appPath));
+            }
 
             // the download folder is gone, and the old files are what the next start deletes
             Assert.False(Directory.Exists(Path.Combine(install.Folder, UpdateInstaller.StagingFolderName)));
@@ -230,10 +253,12 @@ public sealed class UpdateCommandTests
             var feed = new LocalFeed(Path.Combine(folder.Path, "feed"));
             var release = ReleaseFixtures.PublishPackage(feed, packageName, PackageKind.App, null);
             string trustedKey = null;
+
             switch(row)
             {
                 case "a package changed after it was signed":
                     var bytes = feed.Read(packageName);
+
                     bytes[bytes.Length / 2] ^= 0xFF;
                     feed.Write(packageName, bytes);
                     break;

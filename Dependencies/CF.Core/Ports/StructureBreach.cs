@@ -9,6 +9,7 @@ public sealed record StructureBreach(string FromModule, string ToModule, string 
         get
         {
             var user = Member.Length == 0 ? "Code outside any member" : Member;
+
             return $"{FromModule} may not use {ToModule}. {user} uses {UsedType}, in {File}, line {Line}.";
         }
     }

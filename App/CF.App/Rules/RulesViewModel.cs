@@ -26,24 +26,24 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 {
     private static readonly TimeSpan _undoTime = TimeSpan.FromSeconds(10);
 
-    private const int _longestCountedNumber = 15;
-    private const string _customName = "Custom";
-    private const string _customNote = "Written here, kept in commitfence.json";
+    private static int LongestCountedNumber { get; } = 15;
+    private static string CustomName { get; } = "Custom";
+    private static string CustomNote { get; } = "Written here, kept in commitfence.json";
     private const string _fileGroupName = ".editorconfig";
-    private const string _fileNote = "On and off are set in the file";
-    private const string _readingNote = "Reading .editorconfig";
+    private static string FileNote { get; } = "On and off are set in the file";
+    private static string ReadingNote { get; } = "Reading .editorconfig";
 
     private readonly IRuleService _rules;
     private readonly OpenedFolder _folder;
     private readonly RuleCatalog _catalog;
     private readonly DispatcherTimer _undoTimer;
-    private readonly Dictionary<string, RulePageViewModel> _pages = new Dictionary<string, RulePageViewModel>();
+    private readonly Dictionary<string, RulePageViewModel> _pages = new Dictionary<string, RulePageViewModel>(StringComparer.Ordinal);
     private readonly ISettingsChangeSource _watcher;
-    private readonly Dictionary<string, TeamRuleRowViewModel> _rows = new Dictionary<string, TeamRuleRowViewModel>();
+    private readonly Dictionary<string, TeamRuleRowViewModel> _rows = new Dictionary<string, TeamRuleRowViewModel>(StringComparer.Ordinal);
     private readonly GroupHeadingViewModel _customHeading;
     private readonly GroupHeadingViewModel _fileHeading;
     private readonly ISettingsChangeSource _fileWatcher;
-    private readonly Dictionary<string, FileRuleRowViewModel> _fileRows = new Dictionary<string, FileRuleRowViewModel>();
+    private readonly Dictionary<string, FileRuleRowViewModel> _fileRows = new Dictionary<string, FileRuleRowViewModel>(StringComparer.Ordinal);
     private IReadOnlyList<RuleDefinition> _definitions = new List<RuleDefinition>();
     private RulePageViewModel _draft;
     private DraftRuleRowViewModel _draftRow;
@@ -89,7 +89,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public partial string BannerText { get; set; }
 
     /// <summary>The banner's words when Duplicate finds a new rule begun and not saved.</summary>
-    public const string UnfinishedDraftText = "Save or discard the new rule you began before duplicating another.";
+    public static string UnfinishedDraftText { get; } = "Save or discard the new rule you began before duplicating another.";
 
     [ObservableProperty]
     public partial bool CanOpenSettingsFile { get; set; }
@@ -105,7 +105,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public partial string NoMatchText { get; set; } = string.Empty;
 
     private readonly IClock _clock;
-    private readonly Dictionary<string, DateTimeOffset> _savedAt = new Dictionary<string, DateTimeOffset>();
+    private readonly Dictionary<string, DateTimeOffset> _savedAt = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
 
     public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource watcher, ISettingsChangeSource fileWatcher = null, ISetupService setup = null, IClock clock = null)
     {
@@ -118,8 +118,8 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _catalog = catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;
-        _customHeading = new GroupHeadingViewModel(GroupSource.Custom, _customName, _customNote, "written here", Rebuild);
-        _fileHeading = new GroupHeadingViewModel(GroupSource.EditorConfig, _fileGroupName, _readingNote, "on and off set in the file", Rebuild, OpenEditorConfig) { ShowsCount = false };
+        _customHeading = new GroupHeadingViewModel(GroupSource.Custom, CustomName, CustomNote, "written here", Rebuild);
+        _fileHeading = new GroupHeadingViewModel(GroupSource.EditorConfig, _fileGroupName, ReadingNote, "on and off set in the file", Rebuild, OpenEditorConfig) { ShowsCount = false };
         FilePage = new FileRulePageViewModel(OpenEditorConfigLine);
         Filters = new List<FilterSegmentViewModel>
         {
@@ -363,6 +363,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
 
         var rows = Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList();
+
         if(open != null && StillExists(open))
         {
             if(SelectedItem != null)
@@ -400,6 +401,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         var open = OpenItem;
         var position = open == null ? -1 : Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList().IndexOf(open);
+
         KeepOrOpenRule(open, position);
     }
 
@@ -465,6 +467,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         var code = _draft?.TryIt.Code ?? string.Empty;
         var message = Written(draft.Id, () => Attempt(() => AddAt(draft, afterRuleId)));
+
         if(message == null)
         {
             if(_pages.TryGetValue(draft.Id, out var saved))
@@ -499,6 +502,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var next = _definitions.SkipWhile(rule => rule.Id != ruleId).Skip(1).FirstOrDefault();
         var rows = Items.OfType<TeamRuleRowViewModel>().ToList();
         var position = rows.FindIndex(row => row.Id == ruleId);
+
         if(removed == null || !Apply(ruleId, () => _rules.RemoveRule(_folder.SettingsPath, ruleId)))
             return;
 
@@ -510,6 +514,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _undoTimer.Start();
         IsPageOpen = false;
         var remaining = Items.OfType<TeamRuleRowViewModel>().ToList();
+
         SelectedItem = remaining.Count == 0 ? null : remaining[Math.Clamp(position, 0, remaining.Count - 1)];
     }
 
@@ -523,6 +528,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             return "An ID uses letters, digits, - and _ only.";
 
         var taken = TakenRule(id);
+
         return taken == null ? null : $"{taken.Id} is taken by “{taken.Title}”.";
     }
 
@@ -538,6 +544,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
         var cleaned = new string(id.Where(letter => IsIdCharacter(letter) || char.IsWhiteSpace(letter))
             .Select(letter => char.IsWhiteSpace(letter) ? '-' : letter).ToArray());
+
         if(cleaned.Length == 0)
             return NextId();
 
@@ -545,6 +552,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             return cleaned;
 
         var numberStart = cleaned.Length;
+
         while(numberStart > 0 && char.IsAsciiDigit(cleaned[numberStart - 1]))
             numberStart--;
 
@@ -553,6 +561,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var number = digits.Length == 0 ? System.Numerics.BigInteger.Zero : System.Numerics.BigInteger.Parse(digits, CultureInfo.InvariantCulture);
         var width = digits.Length == 0 ? 3 : digits.Length;
         string next;
+
         do
         {
             number++;
@@ -572,6 +581,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public void DuplicateRule(string ruleId)
     {
         var source = _definitions.FirstOrDefault(rule => rule.Id == ruleId);
+
         if(source == null)
             return;
 
@@ -614,6 +624,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         IsPageOpen = false;
         Rebuild();
         var previous = _beforeDraft;
+
         _beforeDraft = null;
         SelectedItem = previous != null && Items.Contains(previous) ? previous
             : Items.FirstOrDefault(item => item is TeamRuleRowViewModel or FileRuleRowViewModel);
@@ -646,6 +657,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
 
         var row = _draftRow;
+
         IsDraftOpen = true;
         Rebuild();
         SelectedItem = Items.Contains(row) ? row : null;
@@ -661,8 +673,11 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void RefreshIdClash()
     {
         var taken = _draft == null ? null : TakenRule(_draft.Id);
+
         foreach(var row in _rows.Values)
+        {
             row.HasIdClash = row.Id == taken?.Id;
+        }
     }
 
     private void ReleaseDraft()
@@ -698,12 +713,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public void Reload()
     {
         var missing = MissingSettings();
+
         if(!missing)
             SetupError = null;
 
         try
         {
-            _definitions = missing ? [] : _rules.ListRules(_folder.SettingsPath);
+            _definitions = missing ? Array.Empty<RuleDefinition>() : _rules.ListRules(_folder.SettingsPath);
             _hasLoaded = true;
             BannerText = null;
             CanOpenSettingsFile = false;
@@ -751,9 +767,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     partial void OnSelectedItemChanged(RuleListItemViewModel oldValue, RuleListItemViewModel newValue)
     {
         if(newValue is TeamRuleRowViewModel or FileRuleRowViewModel)
+        {
             HiddenOpen = null;
+        }
         else if(newValue != null && oldValue is TeamRuleRowViewModel or FileRuleRowViewModel)
+        {
             HiddenOpen = oldValue;
+        }
     }
 
     partial void OnIsOnePaneChanged(bool value)
@@ -790,11 +810,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void UndoRemove()
     {
         var removed = _removed;
+
         if(removed == null)
             return;
 
         var draft = new RuleDraft(removed.Id, removed.Language, removed.ArtifactType, removed.Severity, removed.Title, DraftsOf(removed.Where), DraftsOf(removed.Require), removed.Forbid, removed.Paths, removed.Message, removed.Why);
         var restored = Apply(removed.Id, () => BringBack(draft, removed.Enabled));
+
         ClearUndo();
         if(restored)
             OpenSaved(removed.Id);
@@ -814,17 +836,25 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void AddAt(RuleDraft draft, string afterRuleId)
     {
         if(afterRuleId == null)
+        {
             _rules.AddRule(_folder.SettingsPath, draft);
+        }
         else
+        {
             _rules.AddRuleAfter(_folder.SettingsPath, draft, afterRuleId);
+        }
     }
 
     private void BringBack(RuleDraft draft, bool enabled)
     {
         if(_removedBefore == null)
+        {
             _rules.AddRule(_folder.SettingsPath, draft);
+        }
         else
+        {
             _rules.AddRuleBefore(_folder.SettingsPath, draft, _removedBefore);
+        }
 
         if(!enabled)
             _rules.SetEnabled(_folder.SettingsPath, draft.Id, false);
@@ -865,6 +895,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var then = _clock.ToLocalTime(at);
         var now = _clock.ToLocalTime(_clock.Now);
         var time = then.ToString("HH:mm", CultureInfo.InvariantCulture);
+
         return then.Date == now.Date ? $"today at {time}" : $"on {then.ToString("d MMMM", CultureInfo.InvariantCulture)} at {time}";
     }
 
@@ -875,16 +906,22 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private string Written(string ruleId, Func<string> write)
     {
         var before = _savedAt.TryGetValue(ruleId, out var earlier) ? earlier : (DateTimeOffset?)null;
+
         if(_clock != null)
             _savedAt[ruleId] = _clock.Now;
 
         var message = write();
+
         if(message != null)
         {
-            if(before == null)
+            if(!before.HasValue)
+            {
                 _savedAt.Remove(ruleId);
+            }
             else
+            {
                 _savedAt[ruleId] = before.Value;
+            }
         }
 
         return message;
@@ -930,6 +967,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void OpenSaved(string ruleId)
     {
         var savedDraft = _draft?.Id == ruleId;
+
         if(savedDraft)
         {
             ReleaseDraft();
@@ -944,6 +982,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             if(savedDraft)
             {
                 var definition = _definitions.First(rule => rule.Id == ruleId);
+
                 if(!MatchesSearch(definition))
                     SearchText = string.Empty;
 
@@ -974,7 +1013,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void RefreshBeside()
     {
         foreach(var row in _rows.Values)
+        {
             row.PageIsBeside = !IsOnePane && ReferenceEquals(row, SelectedItem);
+        }
     }
 
     /// <summary>
@@ -987,13 +1028,14 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private string NextId()
     {
         // a number with more digits than this is not one the next id could follow, so it is left out
-        var numbers = _definitions.Select(rule => TeamId().Match(rule.Id)).Where(match => match.Success && match.Groups["number"].Length <= _longestCountedNumber).ToList();
+        var numbers = _definitions.Select(rule => TeamId().Match(rule.Id)).Where(match => match.Success && match.Groups["number"].Length <= LongestCountedNumber).ToList();
         var highest = numbers.Count == 0 ? 0 : numbers.Max(match => long.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture));
         var width = Math.Max(3, numbers.Count == 0 ? 3 : numbers.Max(match => match.Groups["number"].Value.Length));
 
         // an id that is left out of the count above, for its length, can still be the one that follows: no id is proposed twice
         var taken = new HashSet<string>(_definitions.Select(rule => rule.Id), StringComparer.OrdinalIgnoreCase);
         string next;
+
         do
         {
             highest++;
@@ -1035,6 +1077,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         RefreshIdClash();
         UpdateCounts();
         var desired = new List<RuleListItemViewModel>();
+
         if(_hasLoaded)
         {
             desired.AddRange(CreateGroupItems());
@@ -1043,6 +1086,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
         var open = OpenItem;
         var position = open == null ? -1 : Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList().IndexOf(open);
+
         SyncItems(desired);
         UpdateNoMatch(desired);
         KeepOrOpenRule(open, position);
@@ -1050,7 +1094,8 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private void UpdateRows()
     {
-        var ids = new HashSet<string>(_definitions.Select(rule => rule.Id));
+        var ids = new HashSet<string>(_definitions.Select(rule => rule.Id), comparer: StringComparer.Ordinal);
+
         foreach(var stale in _rows.Keys.Where(id => !ids.Contains(id)).ToList())
         {
             _rows.Remove(stale);
@@ -1077,6 +1122,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         var row = new TeamRuleRowViewModel(rule, _catalog.LanguageName(rule.Language), this);
         var page = new RulePageViewModel(_catalog, this, rule.Id, rule) { IsSetupWriting = IsStarting };
+
         page.DirtyChanged += () => row.HasUnsavedEdits = page.IsDirty;
         _rows[rule.Id] = row;
         _pages[rule.Id] = page;
@@ -1085,7 +1131,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private void UpdateCounts()
     {
         foreach(var segment in Filters)
+        {
             segment.Count = _definitions.Count(rule => Passes(segment.Filter, rule)) + _fileRules.Count(rule => PassesFile(segment.Filter, rule));
+        }
 
         _customHeading.TotalCount = _definitions.Count;
         _customHeading.IsFiltered = IsListFiltered;
@@ -1109,6 +1157,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private bool MatchesSearch(RuleDefinition rule)
     {
         var text = SearchText.Trim();
+
         if(text.Length == 0)
             return true;
 
@@ -1119,6 +1168,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule))
             .OrderBy(rule => rule.Id, StringComparer.OrdinalIgnoreCase).ToList();
+
         _customHeading.Count = shown.Count;
         yield return _customHeading;
         if(!_customHeading.IsExpanded)
@@ -1128,12 +1178,18 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             yield return _draftRow;
 
         if(NeedsSetup || (_startedHere && _definitions.Count == 0 && SelectedFilter.Filter == RuleFilter.All && SearchText.Trim().Length == 0))
+        {
             yield return _setupNote;
+        }
         else if(shown.Count == 0 && _draftRow == null && SearchText.Trim().Length == 0)
+        {
             yield return new GroupNoteViewModel(EmptyGroupText(), SelectedFilter.Filter != RuleFilter.All);
+        }
 
         foreach(var rule in shown)
+        {
             yield return _rows[rule.Id];
+        }
     }
 
     private string EmptyGroupText()
@@ -1150,16 +1206,21 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private void SyncItems(List<RuleListItemViewModel> desired)
     {
-        for(var index = 0; index < desired.Count; index++)
+        for(var i = 0; i < desired.Count; i++)
         {
-            if(index < Items.Count && ReferenceEquals(Items[index], desired[index]))
+            if(i < Items.Count && ReferenceEquals(Items[i], desired[i]))
                 continue;
 
-            var existing = IndexOfFrom(desired[index], index + 1);
-            if(existing > index)
-                Items.Move(existing, index);
+            var existing = IndexOfFrom(desired[i], i + 1);
+
+            if(existing > i)
+            {
+                Items.Move(existing, i);
+            }
             else
-                Items.Insert(index, desired[index]);
+            {
+                Items.Insert(i, desired[i]);
+            }
         }
 
         while(Items.Count > desired.Count)
@@ -1182,6 +1243,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var searching = SearchText.Trim().Length > 0;
         var anyRow = desired.Any(item => item is TeamRuleRowViewModel or DraftRuleRowViewModel);
         var anyFileRow = desired.Any(item => item is FileRuleRowViewModel);
+
         HasNoMatch = _hasLoaded && !NeedsSetup && searching && !anyRow && !anyFileRow && _customHeading.IsExpanded && _fileHeading.IsExpanded && FileRulesAreRead;
         NoMatchText = HasNoMatch ? $"No rule matches “{SearchText.Trim()}”" : string.Empty;
     }

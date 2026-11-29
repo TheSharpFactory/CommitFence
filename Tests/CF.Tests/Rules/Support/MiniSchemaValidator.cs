@@ -30,8 +30,10 @@ internal sealed class MiniSchemaValidator
 
     public bool IsValid(string text)
     {
-        using var document = JsonDocument.Parse(text);
-        return Check(_root, document.RootElement);
+        using(var document = JsonDocument.Parse(text))
+        {
+            return Check(_root, document.RootElement);
+        }
     }
 
     private bool Check(JsonElement schema, JsonElement value)
@@ -42,6 +44,7 @@ internal sealed class MiniSchemaValidator
     private bool Holds(JsonProperty keyword, JsonElement schema, JsonElement value)
     {
         var argument = keyword.Value;
+
         switch(keyword.Name)
         {
             case "$ref":
@@ -90,12 +93,14 @@ internal sealed class MiniSchemaValidator
     private JsonElement Resolve(string reference)
     {
         const string prefix = "#/$defs/";
+
         return _root.GetProperty("$defs").GetProperty(reference[prefix.Length..]);
     }
 
     private static bool TypeHolds(JsonElement argument, JsonElement value)
     {
-        var names = argument.ValueKind == JsonValueKind.Array ? argument.EnumerateArray().Select(name => name.GetString()) : [argument.GetString()];
+        var names = argument.ValueKind == JsonValueKind.Array ? argument.EnumerateArray().Select(name => name.GetString()) : new string[] { argument.GetString() };
+
         return names.Any(name => IsOfType(name, value));
     }
 
@@ -122,6 +127,7 @@ internal sealed class MiniSchemaValidator
     private static decimal NumberOf(JsonElement number)
     {
         var text = number.GetRawText();
+
         if(decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
             return value;
 
@@ -159,15 +165,23 @@ internal sealed class MiniSchemaValidator
     private static string WithStrictEnd(string pattern)
     {
         var strict = new StringBuilder();
-        for(var index = 0; index < pattern.Length; index++)
+
+        for(var i = 0; i < pattern.Length; i++)
         {
-            var letter = pattern[index];
-            if(letter == '\\' && index + 1 < pattern.Length)
-                strict.Append(letter).Append(pattern[++index]);
+            var letter = pattern[i];
+
+            if(letter == '\\' && i + 1 < pattern.Length)
+            {
+                strict.Append(letter).Append(pattern[++i]);
+            }
             else if(letter == '$')
+            {
                 strict.Append("(?![\\s\\S])");
+            }
             else
+            {
                 strict.Append(letter);
+            }
         }
 
         return strict.ToString();
@@ -181,6 +195,7 @@ internal sealed class MiniSchemaValidator
     private bool OthersHold(JsonElement argument, JsonElement schema, JsonElement value)
     {
         var others = value.EnumerateObject().Where(property => !schema.TryGetProperty("properties", out var declared) || !declared.TryGetProperty(property.Name, out _));
+
         if(argument.ValueKind == JsonValueKind.False)
             return !others.Any();
 

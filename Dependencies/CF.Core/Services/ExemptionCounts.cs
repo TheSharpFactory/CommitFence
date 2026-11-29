@@ -71,6 +71,7 @@ public sealed class ExemptionCounts
         get
         {
             var verb = Lines == 1 ? "sets" : "set";
+
             return $"{Number(Lines)} {Plural(Lines, "line")} {verb} {Number(Rules.Count)} {Plural(Rules.Count, "rule")} aside, in {Number(Files.Count)} {Plural(Files.Count, "file")}";
         }
     }
@@ -79,6 +80,7 @@ public sealed class ExemptionCounts
     public string SummaryOfRule(string ruleId)
     {
         var verb = Lines == 1 ? "sets" : "set";
+
         return $"{Number(Lines)} {Plural(Lines, "line")} {verb} {ruleId} aside, in {Number(Files.Count)} {Plural(Files.Count, "file")}";
     }
 
@@ -88,6 +90,7 @@ public sealed class ExemptionCounts
         get
         {
             var count = WithoutReason;
+
             return count == 0 ? string.Empty : $"{Number(count)} {(count == 1 ? "has" : "have")} no reason";
         }
     }
@@ -98,6 +101,7 @@ public sealed class ExemptionCounts
         get
         {
             var count = WithoutReason;
+
             return $"{Number(count)} {Plural(count, "exemption")} {(count == 1 ? "has" : "have")} no reason";
         }
     }
@@ -111,11 +115,13 @@ public sealed class ExemptionCounts
         var count = LinesOf(ofOneRule);
         var sentence = $"{Number(count)} {Plural(count, "line")} {(count == 1 ? "sets" : "set")} {subject} aside";
         var folder = namesFolder && count > 1 ? DeepestMajorityFolder(ofOneRule) : null;
+
         if(folder == null)
             return sentence + ".";
 
         var inside = LinesOf(ofOneRule.Where(entry => entry.File.StartsWith(folder + "/", StringComparison.Ordinal)));
         var of = inside == count ? "all of them" : $"{Number(inside)} of them";
+
         return $"{sentence}, {of} in {folder}.";
     }
 
@@ -125,10 +131,13 @@ public sealed class ExemptionCounts
     public static string DeepestMajorityFolder(IReadOnlyList<ExemptionEntry> exemptions)
     {
         var holding = new Dictionary<string, int>(StringComparer.Ordinal);
+
         foreach(var entry in exemptions)
         {
             foreach(var folder in FoldersAbove(entry.File))
+            {
                 holding[folder] = holding.GetValueOrDefault(folder) + 1;
+            }
         }
 
         return holding.Where(pair => pair.Value * 2 > exemptions.Count)
@@ -143,6 +152,7 @@ public sealed class ExemptionCounts
     private static IEnumerable<string> FoldersAbove(string path)
     {
         var at = path.IndexOf('/', StringComparison.Ordinal);
+
         while(at > 0)
         {
             yield return path[..at];

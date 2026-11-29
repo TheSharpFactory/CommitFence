@@ -22,5 +22,5 @@ internal sealed class ScanFrame
 
     public string CurrentPropertyPath { get; set; }
 
-    public HashSet<string> Keys { get; } = new HashSet<string>();
+    public HashSet<string> Keys { get; } = new HashSet<string>(System.StringComparer.Ordinal);
 }

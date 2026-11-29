@@ -20,9 +20,9 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class PickerRoom
 {
-    private const double _under = 6;
-    private const double _edge = 8;
-    private const double _clauseFromTop = 16;
+    private static double Under { get; } = 6;
+    private static double Edge { get; } = 8;
+    private static double ClauseFromTop { get; } = 16;
 
     public static readonly AttachedProperty<bool> FitsProperty = AvaloniaProperty.RegisterAttached<Popup, bool>("Fits", typeof(PickerRoom));
 
@@ -43,9 +43,13 @@ internal static class PickerRoom
         FitsProperty.Changed.AddClassHandler<Popup>((popup, args) =>
         {
             if(args.NewValue is true)
+            {
                 popup.Opened += OnOpened;
+            }
             else
+            {
                 popup.Opened -= OnOpened;
+            }
         });
     }
 
@@ -105,7 +109,8 @@ internal static class PickerRoom
             return;
 
         child.ClearValue(Avalonia.Layout.Layoutable.MaxHeightProperty);
-        var available = Math.Max(0, window.Bounds.Width - (2 * _edge));
+        var available = Math.Max(0, window.Bounds.Width - (2 * Edge));
+
         child.MaxWidth = available;
         foreach(var surface in child.GetVisualDescendants().OfType<Border>().Prepend(child as Border).OfType<Border>().Where(candidate => candidate.Classes.Contains("picker")))
         {
@@ -117,6 +122,7 @@ internal static class PickerRoom
         KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;
         var scroller = target.FindAncestorOfType<ScrollViewer>();
+
         if(scroller != null)
         {
             ReleaseRoom(scroller);
@@ -124,6 +130,7 @@ internal static class PickerRoom
         }
 
         var room = RoomBelow(target, window);
+
         if(wanted > room && scroller != null)
         {
             room += ScrollUp(scroller, target);
@@ -149,16 +156,18 @@ internal static class PickerRoom
         var left = target.TranslatePoint(default, window)?.X ?? 0;
         var wide = child.DesiredSize.Width;
         var offset = 0.0;
-        if(left + wide > window.Bounds.Width - _edge)
-            offset = window.Bounds.Width - _edge - wide - left;
 
-        popup.HorizontalOffset = Math.Max(offset, _edge - left);
+        if(left + wide > window.Bounds.Width - Edge)
+            offset = window.Bounds.Width - Edge - wide - left;
+
+        popup.HorizontalOffset = Math.Max(offset, Edge - left);
     }
 
     private static double RoomBelow(Control target, TopLevel window)
     {
         var bottom = target.TranslatePoint(new Point(0, target.Bounds.Height), window)?.Y ?? 0;
-        return window.Bounds.Height - _edge - bottom - _under;
+
+        return window.Bounds.Height - Edge - bottom - Under;
     }
 
     /// <summary>
@@ -167,11 +176,13 @@ internal static class PickerRoom
     private static void ScrollIntoView(ScrollViewer scroller, Control target)
     {
         var top = target.TranslatePoint(default, scroller)?.Y ?? 0;
+
         if(top >= 0 && top + target.Bounds.Height <= scroller.Viewport.Height)
             return;
 
         var most = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
-        var offset = Math.Clamp(scroller.Offset.Y + top - _clauseFromTop, 0, most);
+        var offset = Math.Clamp(scroller.Offset.Y + top - ClauseFromTop, 0, most);
+
         scroller.Offset = new Vector(scroller.Offset.X, offset);
         scroller.UpdateLayout();
     }
@@ -185,7 +196,8 @@ internal static class PickerRoom
         var anchor = target.GetVisualAncestors().OfType<Grid>().FirstOrDefault(candidate => candidate.Classes.Contains("clause")) ?? target;
         var anchorTop = anchor.TranslatePoint(default, scroller)?.Y ?? 0;
         var canScroll = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height - scroller.Offset.Y);
-        var by = Math.Clamp(anchorTop - _clauseFromTop, 0, canScroll);
+        var by = Math.Clamp(anchorTop - ClauseFromTop, 0, canScroll);
+
         if(by <= 0)
             return 0;
 
@@ -204,6 +216,7 @@ internal static class PickerRoom
             return;
 
         var margin = content.Margin;
+
         content.SetValue(_keptMarginProperty, margin);
         content.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + missing);
         scroller.UpdateLayout();

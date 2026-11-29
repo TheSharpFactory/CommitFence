@@ -14,10 +14,10 @@ namespace CF.App.Rules;
 /// <summary>Fits a rule's other effects on one line, shortening paths in the middle.</summary>
 internal sealed class FileEffectText : TextBlock
 {
-    private const double _pathSize = 12;
+    private static double PathSize { get; } = 12;
 
     public static readonly StyledProperty<IReadOnlyList<FileEffectScope>> ScopesProperty =
-        AvaloniaProperty.Register<FileEffectText, IReadOnlyList<FileEffectScope>>(nameof(Scopes), []);
+        AvaloniaProperty.Register<FileEffectText, IReadOnlyList<FileEffectScope>>(nameof(Scopes), Array.Empty<FileEffectScope>());
 
     static FileEffectText()
     {
@@ -40,18 +40,20 @@ internal sealed class FileEffectText : TextBlock
         var room = Math.Max(0, availableSize.Width - labels.Sum(label => MeasureWidth(label, body, FontSize))
             - Scopes.Sum(scope => MeasureWidth(scope.Suffix, body, FontSize)));
         var remaining = Scopes.Count(scope => scope.Pattern != null);
-        for(var index = 0; index < Scopes.Count; index++)
+
+        for(var i = 0; i < Scopes.Count; i++)
         {
-            Inlines.Add(new Run(labels[index]));
-            if(Scopes[index].Pattern is not { } path)
+            Inlines.Add(new Run(labels[i]));
+            if(Scopes[i].Pattern is not { } path)
                 continue;
 
-            var cut = ValueShortening.CutMiddle(path, room / remaining, value => MeasureWidth(value, mono, _pathSize));
-            room = Math.Max(0, room - MeasureWidth(cut, mono, _pathSize));
+            var cut = ValueShortening.CutMiddle(path, room / remaining, value => MeasureWidth(value, mono, PathSize));
+
+            room = Math.Max(0, room - MeasureWidth(cut, mono, PathSize));
             remaining--;
-            Inlines.Add(new Run(cut) { FontFamily = family, FontSize = _pathSize, Foreground = ThemeBrushes.Find(this, "ink") });
-            if(Scopes[index].Suffix.Length > 0)
-                Inlines.Add(new Run(Scopes[index].Suffix));
+            Inlines.Add(new Run(cut) { FontFamily = family, FontSize = PathSize, Foreground = ThemeBrushes.Find(this, "ink") });
+            if(Scopes[i].Suffix.Length > 0)
+                Inlines.Add(new Run(Scopes[i].Suffix));
         }
 
         return base.MeasureOverride(availableSize);

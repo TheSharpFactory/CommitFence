@@ -29,6 +29,7 @@ internal sealed class SourceLines
     public SourceSpan SpanBetween(TextSpan span)
     {
         var lineSpan = _tree.GetLineSpan(span);
+
         return new SourceSpan(
             lineSpan.StartLinePosition.Line + 1,
             lineSpan.StartLinePosition.Character + 1,
@@ -43,12 +44,14 @@ internal sealed class SourceLines
     public SourceSpan EmptyZoneAbove(SyntaxNode node)
     {
         var span = SpanOf(node);
+
         return new SourceSpan(span.StartLine, 1, span.StartLine - 1, 1);
     }
 
     public int LineCount(SyntaxNode node)
     {
         var span = SpanOf(node);
+
         return span.EndLine - span.StartLine + 1;
     }
 
@@ -60,6 +63,7 @@ internal sealed class SourceLines
     public bool TokensFitOnOneLine(SyntaxToken first, SyntaxToken last)
     {
         var lineSpan = _tree.GetLineSpan(TextSpan.FromBounds(first.SpanStart, last.Span.End));
+
         return lineSpan.StartLinePosition.Line == lineSpan.EndLinePosition.Line;
     }
 }

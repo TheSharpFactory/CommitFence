@@ -22,8 +22,11 @@ internal sealed class FileRules
     {
         var repositoryFolder = Path.GetDirectoryName(settingsPath) ?? string.Empty;
         var listings = new List<FileRuleListing>();
+
         foreach(var source in _languages.Select(language => language.RepositoryRules).OfType<IRepositoryRules>())
+        {
             listings.Add(Read(source, repositoryFolder, strictness ?? Strictness.Standard));
+        }
 
         return listings;
     }
@@ -42,7 +45,8 @@ internal sealed class FileRules
         try
         {
             var rule = Find(settingsPath, ruleId);
-            var location = rule?.Line == null ? string.Empty : $", line {rule.Line}";
+            var location = !(rule?.Line).HasValue ? string.Empty : $", line {rule.Line}";
+
             return rule == null ? null : new RuleChangeException($"{rule.Id} is set in {rule.File}{location}; the product does not change that file.");
         }
         catch(RuleChangeException)
@@ -57,6 +61,7 @@ internal sealed class FileRules
         {
             var listing = source.Read(repositoryFolder);
             var rules = listing.Rules.Select(rule => WithEffects(rule, strictness)).ToList();
+
             return new FileRuleListing(listing.LanguageId, listing.File, rules, listing.Notes);
         }
         catch(RepositoryRulesException exception)
@@ -69,6 +74,7 @@ internal sealed class FileRules
     {
         var main = rule.Main == null ? null : WithEffect(rule.Main, strictness);
         var exceptions = rule.Exceptions.Select(place => WithEffect(place, strictness)).ToList();
+
         return new FileRule(rule.Id, rule.Title, rule.File, rule.Language, main, exceptions) { IsUndescribed = rule.IsUndescribed };
     }
 
@@ -78,6 +84,7 @@ internal sealed class FileRules
             return place;
 
         var effect = strictness.EffectOf(place.Setting);
-        return place with { Severity = effect, State = effect == null ? FileRuleState.Off : FileRuleState.On };
+
+        return place with { Severity = effect, State = !effect.HasValue ? FileRuleState.Off : FileRuleState.On };
     }
 }

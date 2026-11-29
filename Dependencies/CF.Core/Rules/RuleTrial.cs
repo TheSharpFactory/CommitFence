@@ -13,6 +13,7 @@ internal static class RuleTrial
     public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string fileName)
     {
         var verdicts = new List<ArtifactVerdict>();
+
         foreach(var artifact in artifacts)
         {
             if(artifact.Type == rule.ArtifactType)
@@ -28,6 +29,7 @@ internal static class RuleTrial
             return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, "the file is outside the paths of the rule");
 
         var leftOut = FindFailure(rule.Where, artifact, "the rule looks only at");
+
         if(leftOut != null)
             return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, leftOut);
 
@@ -35,6 +37,7 @@ internal static class RuleTrial
             return new ArtifactVerdict(TryOutcome.BreaksIt, artifact.Span, "the rule forbids this " + rule.ArtifactType);
 
         var broken = FindFailure(rule.Require, artifact, "the rule requires");
+
         if(broken != null)
             return new ArtifactVerdict(TryOutcome.BreaksIt, artifact.Span, broken);
 
@@ -46,6 +49,7 @@ internal static class RuleTrial
         foreach(var condition in conditions)
         {
             var actual = RuleEvaluator.ValueOf(condition.PropertyName, artifact);
+
             if(!condition.IsMetBy(actual))
                 return $"{condition.PropertyName} is {actual}, {verb} {Describe(condition)}";
         }
@@ -56,6 +60,7 @@ internal static class RuleTrial
     private static string Describe(RuleCondition condition)
     {
         var values = string.Join(", ", condition.ExpectedValues);
+
         return condition.Comparison switch
         {
             Comparison.Is => values,

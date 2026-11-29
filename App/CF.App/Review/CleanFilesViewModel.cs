@@ -73,7 +73,7 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FilterCountText), nameof(ClosingText), nameof(HasRowsShown))]
-    public partial IReadOnlyList<PanelFileViewModel> VisibleRows { get; set; } = [];
+    public partial IReadOnlyList<PanelFileViewModel> VisibleRows { get; set; } = Array.Empty<PanelFileViewModel>();
 
     /// <summary>
     /// Whether the list has more files than the panel can show. The view sets it from the room it has; the filter shows only then,
@@ -118,6 +118,7 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
     partial void OnFilterTextChanged(string value)
     {
         var query = value.Trim();
+
         VisibleRows = query.Length == 0 ? Rows : Rows.Where(row => row.Path.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         OnPropertyChanged(nameof(FilterShown));
     }

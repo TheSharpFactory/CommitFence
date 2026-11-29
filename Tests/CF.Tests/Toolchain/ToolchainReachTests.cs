@@ -23,12 +23,17 @@ public sealed class ToolchainReachTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             WriteProject(tree, "Good/Good.csproj");
             TreeFiles.Write(tree, "Good/Good.cs", TreeFiles.SourceText);
             if(malformed)
+            {
                 TreeFiles.Write(tree, "Broken/Broken.csproj", "<Project>");
+            }
             else
+            {
                 WriteProject(tree, "Broken/Broken.csproj", """<Import Project="missing/does-not-exist.props" />""");
+            }
 
             var review = Review(folder.Path, tree, ReviewHarness.Changed("Good/Good.cs"));
 
@@ -57,6 +62,7 @@ public sealed class ToolchainReachTests
         {
             var tree = Path.Combine(folder.Path, "tree");
             const string redirect = "<PropertyGroup><_DirectoryBuildTargetsFile>Repo.Build.targets</_DirectoryBuildTargetsFile></PropertyGroup>";
+
             if(imported)
                 TreeFiles.Write(tree, "build/redirect.props", $"<Project>{redirect}</Project>");
 
@@ -76,20 +82,25 @@ public sealed class ToolchainReachTests
     {
         var projects = new List<FakeProject>();
         var changedProduct = new List<string>();
+
         for(var index = 1; index <= 4; index++)
         {
             var product = $"Product{index}";
             var core = $"{product}/P{index}Core/P{index}Core";
+
             projects.Add(new FakeProject(core + ".csproj", new FakeUnit("net11.0", new List<string> { core + ".cs" }, new List<string>())));
             var libraries = new List<string>();
+
             for(var number = 1; number <= 8; number++)
             {
                 var library = $"{product}/P{index}Lib{number}/P{index}Lib{number}";
+
                 libraries.Add(library + ".csproj");
                 projects.Add(new FakeProject(library + ".csproj", new FakeUnit("net11.0", new List<string> { library + ".cs" }, new List<string> { core + ".csproj" })));
             }
 
             var app = $"{product}/P{index}App/P{index}App";
+
             projects.Add(new FakeProject(app + ".csproj", new FakeUnit("net11.0", new List<string> { app + ".cs" }, libraries)));
             if(index == 1)
                 changedProduct.AddRange(projects.Select(project => project.Name));
@@ -103,6 +114,7 @@ public sealed class ToolchainReachTests
                 .Where(request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal))
                 .Select(request => Path.GetFileNameWithoutExtension(request.Arguments[1]))
                 .Order(StringComparer.Ordinal);
+
             Assert.Equal(changedProduct.Order(StringComparer.Ordinal), evaluated);
             Assert.Contains("30 projects the change cannot reach were not loaded.", review.Summary, StringComparison.Ordinal);
             Assert.Equal(ExitCode.Passed, review.ExitCode);
@@ -118,20 +130,23 @@ public sealed class ToolchainReachTests
     public void NonCSharpProjectReferenceKeepsItsDependentInTheReview(string extension)
     {
         var bridge = "Bridge/Bridge." + extension;
-        var app = new FakeProject("App/App.csproj", new FakeUnit("net11.0", ["App/Use.cs"], [bridge]));
-        var core = new FakeProject("Core/Core.csproj", new FakeUnit("net11.0", ["Core/Api.cs"], []));
-        using var fixture = new FakeBuildFixture(TreeFiles.NoRules, app, core);
-        TreeFiles.Write(fixture.Tree, bridge, """
+        var app = new FakeProject("App/App.csproj", new FakeUnit("net11.0", ["App/Use.cs"], new string[] { bridge }));
+        var core = new FakeProject("Core/Core.csproj", new FakeUnit("net11.0", ["Core/Api.cs"], Array.Empty<string>()));
+
+        using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, app, core))
+        {
+            TreeFiles.Write(fixture.Tree, bridge, """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
               <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
             </Project>
             """);
 
-        fixture.Review(ReviewHarness.Changed("Core/Api.cs"));
+            fixture.Review(ReviewHarness.Changed("Core/Api.cs"));
 
-        Assert.Contains(fixture.Dotnet.Requests, request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal)
-            && Path.GetFileName(request.Arguments[1]) == "App.csproj");
+            Assert.Contains(fixture.Dotnet.Requests, request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal)
+                && Path.GetFileName(request.Arguments[1]) == "App.csproj");
+        }
     }
 
     [Fact]
@@ -140,6 +155,7 @@ public sealed class ToolchainReachTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             WriteProject(tree, "First/First.csproj", """<Import Project="../build/common.props" />""");
             WriteProject(tree, "Second/Second.csproj", """<Import Project="../build/common.props" />""");
             TreeFiles.Write(tree, "build/common.props", """<Project><Import Project="items/shared.props" /></Project>""");
@@ -159,6 +175,7 @@ public sealed class ToolchainReachTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             WriteProject(tree, "Library/Library.csproj");
             TreeFiles.Write(tree, "Library/Source.cs", TreeFiles.SourceText);
             WriteProject(tree, "Consumer/Consumer.csproj", """
@@ -180,6 +197,7 @@ public sealed class ToolchainReachTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             WriteProject(tree, "Product/First/First.csproj");
             WriteProject(tree, "Product/Second/Second.csproj");
             TreeFiles.Write(tree, "Product/First/Source.cs", TreeFiles.SourceText);
@@ -201,6 +219,7 @@ public sealed class ToolchainReachTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             WriteProject(tree, "Library/Library.csproj", """
                 <ItemGroup><Compile Include="Local.cs;../Shared/Linked.cs" Link="Linked.cs" /></ItemGroup>
                 <PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
@@ -229,12 +248,14 @@ public sealed class ToolchainReachTests
         TreeFiles.Write(tree, "commitfence.json", TreeFiles.NoRules);
         var runner = new IsolatedProcessRunner(Path.Combine(root, "home"), Path.Combine(root, "packages"));
         var harness = ReviewHarness.ForCSharp(runner, Path.Combine(root, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+
         return harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", new List<ChangedFile> { change }, new List<string>(), string.Empty));
     }
 
     private static void AssertReviewed(ReviewResult review, string project)
     {
         var entry = Assert.Single(review.Coverage, candidate => candidate.What == project + " (net11.0)");
+
         Assert.Equal(CoverageStatus.Reviewed, entry.Status);
     }
 }

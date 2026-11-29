@@ -25,6 +25,7 @@ internal static class ConstContext
     {
         variable = null;
         SyntaxNode child = name;
+
         foreach(var ancestor in name.Ancestors())
         {
             if(IsNameOfOrTypeOf(ancestor, model, cancellation))

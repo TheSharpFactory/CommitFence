@@ -19,10 +19,10 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed partial class SettingsView : UserControl
 {
-    private const double _columnGap = 48;
-    private const double _statusGap = 20;
-    private const double _statusLeadGap = 28;
-    private const double _sectionGap = 24;
+    private static double ColumnGap { get; } = 48;
+    private static double StatusGap { get; } = 20;
+    private static double StatusLeadGap { get; } = 28;
+    private static double SectionGap { get; } = 24;
 
     private SettingsViewModel _model;
     private string _arranged = string.Empty;
@@ -79,6 +79,7 @@ internal sealed partial class SettingsView : UserControl
         var twoPanes = PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Frame.Bounds.Width));
         var appFirst = !twoPanes && _model?.Status.LeadsOnePane == true;
         var key = $"{twoPanes}|{appFirst}";
+
         if(key == _arranged)
             return;
 
@@ -95,7 +96,7 @@ internal sealed partial class SettingsView : UserControl
         if(twoPanes)
         {
             Columns.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            Columns.ColumnDefinitions.Add(new ColumnDefinition(_columnGap, GridUnitType.Pixel));
+            Columns.ColumnDefinitions.Add(new ColumnDefinition(ColumnGap, GridUnitType.Pixel));
             Columns.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
             Place(RepositoryColumn, 0, 0);
             Place(AppColumn, 0, 2);
@@ -104,7 +105,7 @@ internal sealed partial class SettingsView : UserControl
 
         Columns.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
         Columns.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        Columns.RowDefinitions.Add(new RowDefinition(_columnGap, GridUnitType.Pixel));
+        Columns.RowDefinitions.Add(new RowDefinition(ColumnGap, GridUnitType.Pixel));
         Columns.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Place(appFirst ? AppColumn : RepositoryColumn, 0, 0);
         Place(appFirst ? RepositoryColumn : AppColumn, 2, 0);
@@ -119,17 +120,18 @@ internal sealed partial class SettingsView : UserControl
         var order = statusLeads
             ? new Control[] { StatusRow, AppHead, VersionRow, FactsBox, NotesBox }
             : new Control[] { AppHead, VersionRow, StatusRow, FactsBox, NotesBox };
-        for(var row = 0; row < order.Length; row++)
+
+        for(var i = 0; i < order.Length; i++)
         {
-            Grid.SetRow(order[row], row);
-            AppColumn.Children.Add(order[row]);
+            Grid.SetRow(order[i], i);
+            AppColumn.Children.Add(order[i]);
         }
 
-        AppHead.Margin = new Thickness(0, statusLeads ? _statusLeadGap : 0, 0, 0);
-        VersionRow.Margin = new Thickness(0, _sectionGap, 0, 0);
-        StatusRow.Margin = new Thickness(0, statusLeads ? 0 : _statusGap, 0, 0);
-        FactsBox.Margin = new Thickness(0, _statusGap, 0, 0);
-        NotesBox.Margin = new Thickness(0, _sectionGap, 0, 0);
+        AppHead.Margin = new Thickness(0, statusLeads ? StatusLeadGap : 0, 0, 0);
+        VersionRow.Margin = new Thickness(0, SectionGap, 0, 0);
+        StatusRow.Margin = new Thickness(0, statusLeads ? 0 : StatusGap, 0, 0);
+        FactsBox.Margin = new Thickness(0, StatusGap, 0, 0);
+        NotesBox.Margin = new Thickness(0, SectionGap, 0, 0);
     }
 
     private void Place(Control column, int row, int columnIndex)
@@ -158,6 +160,7 @@ internal sealed partial class SettingsView : UserControl
     private async void OnOpenFileRequested(string path)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
     }

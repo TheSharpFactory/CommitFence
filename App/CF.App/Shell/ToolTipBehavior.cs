@@ -27,9 +27,13 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         LineLinkProperty.Changed.AddClassHandler<Control>((control, change) =>
         {
             if(change.NewValue is true)
+            {
                 ToolTip.AddToolTipOpeningHandler(control, FitLineTip);
+            }
             else
+            {
                 ToolTip.RemoveToolTipOpeningHandler(control, FitLineTip);
+            }
         });
         ToolTip.TipProperty.Changed.AddClassHandler<Control>((control, _) =>
         {
@@ -60,9 +64,13 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         RowFocusProperty.Changed.AddClassHandler<Control>((control, change) =>
         {
             if(change.NewValue is true)
+            {
                 StartFocus(control);
+            }
             else
+            {
                 EndFocus(control);
+            }
         });
         InputElement.KeyDownEvent.AddClassHandler<TopLevel>((window, args) =>
         {
@@ -104,13 +112,16 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         var bounds = placement.AnchorRectangle;
         var size = placement.PopupSize;
         var gap = GetRowFocus(target) || target.IsKeyboardFocusWithin ? 12 : 8;
+
         if(window == null)
             return;
 
         var limit = window.ClientSize;
+
         if(GetLineLink(target))
         {
             var area = LineTipArea(target, gap);
+
             placement.Anchor = PopupAnchor.TopLeft;
             placement.Gravity = PopupGravity.BottomLeft;
             placement.Offset = new Point(area.Right, Math.Clamp(0, area.Top, Math.Max(area.Top, area.Bottom - size.Height)));
@@ -120,6 +131,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         else
         {
             var below = bounds.Bottom + gap + size.Height <= limit.Height - 8 || bounds.Y < limit.Height - bounds.Bottom;
+
             placement.Anchor = below ? PopupAnchor.BottomLeft : PopupAnchor.TopLeft;
             placement.Gravity = below ? PopupGravity.BottomRight : PopupGravity.TopRight;
             placement.Offset = new Point(Fit(bounds.X, size.Width, limit.Width), below ? gap : -gap);
@@ -135,6 +147,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
 
         var gap = GetRowFocus(target) || target.IsKeyboardFocusWithin ? 12 : 8;
         var area = LineTipArea(target, gap);
+
         if(area.Width < 1 || area.Height < 1)
         {
             args.Cancel = true;
@@ -142,6 +155,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         }
 
         var room = LineTipRoom(target, -area.Right);
+
         tip.MaxWidth = Math.Min(area.Width, room >= 160 ? Math.Min(room, 280) : 280);
         tip.MaxHeight = area.Height;
     }
@@ -149,6 +163,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
     private static Rect LineTipArea(Control target, double gap)
     {
         var viewport = target.FindAncestorOfType<ScrollContentPresenter>();
+
         if(viewport == null || target.TranslatePoint(default, viewport) is not { } origin)
             return default;
 
@@ -158,6 +173,7 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         var columnLeft = origin.X + target.Bounds.Width + target.Margin.Right - linkColumn;
         var right = Math.Min(origin.X - gap, columnLeft);
         var rules = target.FindAncestorOfType<RulesView>();
+
         var (top, bottom) = rules.LineTipVerticalBounds(viewport, origin.Y, viewport.Bounds.Height);
         return new Rect(8 - origin.X, top - origin.Y, Math.Max(0, right - 8), Math.Max(0, bottom - top));
     }
@@ -168,15 +184,18 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         {
             var right = words.Children.Where(child => child.IsVisible)
                 .Max(child => child.TranslatePoint(new Point(child.Bounds.Width, 0), target)?.X ?? 0);
+
             return -right - gap - 8;
         }
 
         var row = target.FindAncestorOfType<Grid>();
+
         if(row == null)
             return 0;
 
         var title = row.Children.OfType<TextBlock>().First(child => Grid.GetColumn(child) == 1);
         var rightOfTitle = title.TranslatePoint(new Point(title.TextLayout.Width, 0), target)?.X ?? 0;
+
         return -rightOfTitle - gap - 8;
     }
 

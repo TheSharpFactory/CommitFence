@@ -15,8 +15,8 @@ namespace CF.Cli.Console;
 /// </summary>
 internal sealed class SarifReporter
 {
-    private const string _schema = "https://json.schemastore.org/sarif-2.1.0.json";
-    private const string _sourceRoot = "%SRCROOT%";
+    private static string Schema { get; } = "https://json.schemastore.org/sarif-2.1.0.json";
+    private static string SourceRoot { get; } = "%SRCROOT%";
 
     private readonly TextWriter _output;
     private readonly string _version;
@@ -46,12 +46,13 @@ internal sealed class SarifReporter
         var rules = all.Select(entry => entry.Finding.RuleId).Distinct(StringComparer.Ordinal).ToList();
         var run = new SarifRun(
             new SarifTool(new SarifDriver("CommitFence", _version, rules.Select(id => DescribeRule(result, all.First(entry => entry.Finding.RuleId == id).Finding)).ToList())),
-            [CreateInvocation(result)],
+            new SarifInvocation[] { CreateInvocation(result) },
             all.Select(entry => CreateResult(entry.Finding, entry.Exempted, rules.IndexOf(entry.Finding.RuleId))).ToList(),
             CreateProperties(result),
             CreateProvenance(result));
 
-        var json = JsonSerializer.Serialize(new SarifLog(_schema, "2.1.0", [run]), SarifJsonContext.Default.SarifLog);
+        var json = JsonSerializer.Serialize(new SarifLog(Schema, "2.1.0", new SarifRun[] { run }), SarifJsonContext.Default.SarifLog);
+
         _output.Write(json.Replace("\n", Environment.NewLine, StringComparison.Ordinal) + Environment.NewLine);
     }
 
@@ -59,6 +60,7 @@ internal sealed class SarifReporter
     {
         var reviewed = result.RuleOf(finding);
         var title = reviewed?.Team?.Title ?? reviewed?.File?.Title ?? finding.RuleId;
+
         return new SarifRule(finding.RuleId, new SarifText(_paths.CleanAuthored(title)), new SarifRuleProperties(SourceOf(finding.Source)));
     }
 
@@ -81,7 +83,7 @@ internal sealed class SarifReporter
         var location = CreateLocation(finding.File, finding.Line, finding.Column);
         var suppressions = exempted == null ? null : CreateSuppressions(finding, exempted);
 
-        return new SarifResult(finding.RuleId, ruleIndex, level, new SarifText(CleanMessage(finding)), location == null ? null : [location], suppressions);
+        return new SarifResult(finding.RuleId, ruleIndex, level, new SarifText(CleanMessage(finding)), location == null ? null : new SarifLocation[] { location }, suppressions);
     }
 
     // the build's own words may carry a path of the machine it ran on; a rule's message is the team's
@@ -94,17 +96,20 @@ internal sealed class SarifReporter
     private IReadOnlyList<SarifSuppression> CreateSuppressions(Finding finding, ExemptedFinding exempted)
     {
         var comment = CreateLocation(finding.File, exempted.CommentLine, null);
+
         return [new SarifSuppression("inSource", "accepted", _paths.CleanAuthored(exempted.Reason), comment)];
     }
 
     private static SarifLocation CreateLocation(string file, int? line, int? column)
     {
         var uri = file == null ? null : SarifPaths.RelativeUri(file);
+
         if(uri == null)
             return null;
 
         var region = line is > 0 ? new SarifRegion(line.Value, column is > 0 ? column : null) : null;
-        return new SarifLocation(new SarifPhysicalLocation(new SarifArtifactLocation(uri, _sourceRoot), region));
+
+        return new SarifLocation(new SarifPhysicalLocation(new SarifArtifactLocation(uri, SourceRoot), region));
     }
 
     private SarifInvocation CreateInvocation(ReviewResult result)
@@ -118,6 +123,7 @@ internal sealed class SarifReporter
     private SarifNotification CreateNotification(Coverage entry)
     {
         var level = entry.Status == CoverageStatus.Failed ? "error" : "warning";
+
         return new SarifNotification(level, new SarifText(_paths.Clean($"{entry.What}: {entry.Reason}")));
     }
 

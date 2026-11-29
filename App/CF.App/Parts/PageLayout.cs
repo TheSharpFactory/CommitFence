@@ -9,19 +9,19 @@ namespace CF.App.Parts;
 /// </summary>
 internal static class PageLayout
 {
-    public const double RailWidth = 88;
-    public const double TwoPanesFrom = 1304;
-    public const double TwoColumnsMost = 1292;
-    public const double OneColumnMost = 760;
-    public const double PanelWidth = 340;
-    public const double ColumnGap = 32;
-    public const double SheetTop = 24;
-    public const double SheetBottom = 32;
-    public const double ScrollBarWidth = 12;
-    public const double WheelStep = 50;
+    public static double RailWidth { get; } = 88;
+    public static double TwoPanesFrom { get; } = 1304;
+    public static double TwoColumnsMost { get; } = 1292;
+    public static double OneColumnMost { get; } = 760;
+    public static double PanelWidth { get; } = 340;
+    public static double ColumnGap { get; } = 32;
+    public static double SheetTop { get; } = 24;
+    public static double SheetBottom { get; } = 32;
+    public static double ScrollBarWidth { get; } = 12;
+    public static double WheelStep { get; } = 50;
 
-    private const double _blockMiddleAt = 0.4;
-    private const double _blockTopLeast = 32;
+    private static double BlockMiddleAt { get; } = 0.4;
+    private static double BlockTopLeast { get; } = 32;
 
     /// <summary>
     /// Whether a window of this width shows two columns: from 1304 wide, counting the rail.
@@ -62,6 +62,7 @@ internal static class PageLayout
     public static double PanelShift(double offset, double extentHeight, double panelHeight)
     {
         var most = Math.Max(0, extentHeight - SheetTop - SheetBottom - panelHeight);
+
         return -Math.Max(0, offset - most);
     }
 
@@ -71,7 +72,7 @@ internal static class PageLayout
     /// </summary>
     public static double EmptyBlockTop(double roomHeight, double blockHeight)
     {
-        return Math.Max(_blockTopLeast, (roomHeight * _blockMiddleAt) - (blockHeight / 2));
+        return Math.Max(BlockTopLeast, (roomHeight * BlockMiddleAt) - (blockHeight / 2));
     }
 
     /// <summary>
@@ -80,6 +81,7 @@ internal static class PageLayout
     public static Thickness SheetPadding(bool twoPanes)
     {
         var side = Side(twoPanes);
+
         return new Thickness(side, 0, side - ScrollBarWidth, 0);
     }
 }

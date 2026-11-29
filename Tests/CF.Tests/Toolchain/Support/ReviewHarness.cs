@@ -84,6 +84,7 @@ internal sealed class FolderLogs : IReviewLogs
     {
         _count++;
         var folder = Path.Combine(_root, "logs", _count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
         Directory.CreateDirectory(folder);
         return folder;
     }
@@ -95,7 +96,7 @@ internal sealed class FolderLogs : IReviewLogs
 /// </summary>
 internal sealed class EmptyTreeGit : IGit
 {
-    public const string EmptyTreeName = "4b825dc642cb";
+    public static string EmptyTreeName { get; } = "4b825dc642cb";
 
     public Dictionary<string, string> Files { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -223,6 +224,7 @@ internal sealed class ReviewHarness
         var fileSystem = new SystemFileSystem();
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
         var logs = new FolderLogs(dataFolder);
+
         _review = new ChangeSetReview(languages, snapshots, new SettingsInTree(fileSystem, settingsFile, "1.0.0.0"), new FileReviewer(fileSystem, languages), new ToolchainStage(languages, logs), new StructureReview(git, snapshots, logs, settingsFile), git);
     }
 
@@ -232,18 +234,21 @@ internal sealed class ReviewHarness
     public static ReviewHarness ForCSharp(IProcessRunner processRunner, string dataFolder, FolderSnapshots snapshots, EmptyTreeGit git)
     {
         var language = new CSharpLanguage(processRunner, new SystemFileSystem(), new TestDataFolder(dataFolder));
+
         return new ReviewHarness(new List<ILanguage> { language }, dataFolder, snapshots, git);
     }
 
     public static ChangedFile Changed(string path, ChangeStatus status = ChangeStatus.Modified, int firstLine = 1, int lastLine = int.MaxValue)
     {
         var language = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" : null;
+
         return new ChangedFile(path, language, status, new List<LineRange> { LineRange.ForLines(firstLine, lastLine) });
     }
 
     public ReviewResult Review(ChangeSet changeSet)
     {
         var run = new ReviewRun();
+
         _review.Review(new RepositoryLocation("/work", "/work/.git"), changeSet, null, run);
 
         return run.ToResult(TimeSpan.Zero);

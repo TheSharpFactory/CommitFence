@@ -19,13 +19,15 @@ internal sealed class CSharpFixer(DotnetTool dotnet) : IFixer
 
         var command = CommandFor(finding.RuleId);
         var arguments = new List<string> { "format", command, finding.ProjectFile, "--no-restore", "--include", finding.File };
+
         if(command != "whitespace")
-            arguments.AddRange(["--diagnostics", finding.RuleId, "--severity", "info"]);
+            arguments.AddRange(new string[] { "--diagnostics", finding.RuleId, "--severity", "info" });
 
         if(finding.BuildFramework != null)
-            arguments.AddRange(["--framework", finding.BuildFramework]);
+            arguments.AddRange(new string[] { "--framework", finding.BuildFramework });
 
         var result = dotnet.Run(treeFolder, arguments, _timeLimit);
+
         if(result.TimedOut)
             return new FixAttempt(true, "The formatter did not finish within 60 seconds.");
 

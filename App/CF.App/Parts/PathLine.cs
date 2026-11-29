@@ -13,7 +13,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class PathLine : Control
 {
-    private const double _lineHeight = 20;
+    private static double LineHeight { get; } = 20;
 
     public static readonly StyledProperty<string> PathProperty = AvaloniaProperty.Register<PathLine, string>(nameof(Path), string.Empty);
 
@@ -65,7 +65,8 @@ internal sealed class PathLine : Control
     {
         var whole = Measure(Path, false);
         var width = double.IsInfinity(availableSize.Width) ? whole : Math.Min(whole, availableSize.Width);
-        return new Size(width, _lineHeight);
+
+        return new Size(width, LineHeight);
     }
 
     public override void Render(DrawingContext context)
@@ -73,6 +74,7 @@ internal sealed class PathLine : Control
         var parts = PathCut.Fit(Path, Bounds.Width, Measure);
         var top = (Bounds.Height - Text(parts.Name, true, Brushes.Black).Height) / 2;
         var folders = Text(parts.Folders, false, FolderBrush);
+
         context.DrawText(folders, new Point(0, top));
         context.DrawText(Text(parts.Name, true, NameBrush), new Point(folders.WidthIncludingTrailingWhitespace, top));
     }
@@ -85,6 +87,7 @@ internal sealed class PathLine : Control
     private FormattedText Text(string text, bool bold, IBrush brush)
     {
         var typeface = new Typeface(FontFamily, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal);
+
         return new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
     }
 }

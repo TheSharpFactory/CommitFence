@@ -53,6 +53,7 @@ public sealed class DoctorService : IDoctorService
             1 => "1 check fails",
             _ => $"{failed.Count} checks fail"
         };
+
         return new DoctorReport(checks, machine, checkedAt, checkedAt >= startTime ? checkedAt - startTime : TimeSpan.Zero, heading, Verdict(failed, checks.All(check => check.Outcome == DoctorOutcome.Passes), beforeCommit));
     }
 
@@ -73,6 +74,7 @@ public sealed class DoctorService : IDoctorService
     {
         gitVersion = null;
         RepositoryLocation repository;
+
         try
         {
             gitVersion = _git.ReadVersion();
@@ -97,6 +99,7 @@ public sealed class DoctorService : IDoctorService
 
         var context = new DoctorContext(repository, program, version, _machine, _git);
         var results = new List<DoctorCheckResult>();
+
         started?.Report(1);
         foreach(var check in _checks)
         {
@@ -112,12 +115,14 @@ public sealed class DoctorService : IDoctorService
         var first = _checks[0];
         var results = new List<DoctorCheckResult>
         {
-            new DoctorCheckResult(first.Group, first.Title, DoctorOutcome.Fails, found, new DoctorFix(fix, []))
+            new DoctorCheckResult(first.Group, first.Title, DoctorOutcome.Fails, found, new DoctorFix(fix, Array.Empty<DoctorAction>()))
         };
+
         foreach(var check in _checks.Skip(1))
         {
             var reason = needsGit ? new DoctorText("Not checked: it needs ", CodeText("git"), " to ", check.NeedsGit, ".")
                 : new DoctorText("Not checked: it needs a Git repository.");
+
             results.Add(new DoctorCheckResult(check.Group, check.Title, DoctorOutcome.NotChecked, reason));
         }
 

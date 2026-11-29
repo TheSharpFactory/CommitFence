@@ -20,8 +20,8 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class ReviewView : UserControl
 {
-    private const double _folderButtonLeast = 180;
-    private const double _folderButtonMost = 320;
+    private static double FolderButtonLeast { get; } = 180;
+    private static double FolderButtonMost { get; } = 320;
 
     private ReviewViewModel _model;
 
@@ -50,11 +50,17 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         if(e.Key == Key.Right)
+        {
             group.IsOpen = true;
+        }
         else if(e.Key == Key.Left)
+        {
             group.IsOpen = false;
+        }
         else
+        {
             return;
+        }
 
         e.Handled = true;
     }
@@ -125,11 +131,13 @@ internal sealed partial class ReviewView : UserControl
     private void ApplyLayout(double windowWidth)
     {
         var twoPanes = PageLayout.IsTwoPanes(windowWidth);
+
         Classes.Set("onepane", !twoPanes);
         if(_model != null)
             _model.IsOnePane = !twoPanes;
 
         var side = PageLayout.Side(twoPanes);
+
         ((Border)Bar.Parent).Padding = new Thickness(side, 4, side, 12);
         Bar.MaxWidth = PageLayout.FrameMost(twoPanes);
         PlaceFolderButton(twoPanes);
@@ -142,11 +150,12 @@ internal sealed partial class ReviewView : UserControl
     {
         // in two panes the button takes the room left on the line, at least 180 and at most 320; in one pane it is as wide as its content
         var column = BarGrid.ColumnDefinitions[4];
-        column.MinWidth = twoPanes ? _folderButtonLeast : 0;
-        column.MaxWidth = twoPanes ? _folderButtonMost : double.PositiveInfinity;
+
+        column.MinWidth = twoPanes ? FolderButtonLeast : 0;
+        column.MaxWidth = twoPanes ? FolderButtonMost : double.PositiveInfinity;
         column.Width = twoPanes ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        FolderButton.MinWidth = _folderButtonLeast;
-        FolderButton.MaxWidth = _folderButtonMost;
+        FolderButton.MinWidth = FolderButtonLeast;
+        FolderButton.MaxWidth = FolderButtonMost;
         Grid.SetRow(FolderButton, twoPanes ? 0 : 1);
         Grid.SetColumn(FolderButton, twoPanes ? 4 : 0);
         Grid.SetColumnSpan(FolderButton, twoPanes ? 1 : 7);
@@ -181,6 +190,7 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var shift = PageLayout.PanelShift(Scroller.Offset.Y, Scroller.Extent.Height, SidePanel.Bounds.Height);
+
         SidePanel.RenderTransform = new TranslateTransform(0, shift);
     }
 
@@ -193,6 +203,7 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var furthest = Math.Max(0, Scroller.Extent.Height - Scroller.Viewport.Height);
+
         Scroller.Offset = new Vector(Scroller.Offset.X, Math.Clamp(Scroller.Offset.Y - (e.Delta.Y * PageLayout.WheelStep), 0, furthest));
         e.Handled = true;
     }
@@ -208,6 +219,7 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var index = _model.Items.IndexOf(group);
+
         if(index < 0)
             return;
 
@@ -217,7 +229,8 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var top = container.TranslatePoint(new Point(0, 0), Scroller);
-        if(top != null)
+
+        if(top.HasValue)
             Scroller.Offset = new Vector(0, Math.Max(0, Scroller.Offset.Y + top.Value.Y));
     }
 
@@ -226,6 +239,7 @@ internal sealed partial class ReviewView : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             var index = _model?.Items.IndexOf(finding) ?? -1;
+
             if(index < 0 || !IsEffectivelyVisible)
                 return;
 
@@ -234,6 +248,7 @@ internal sealed partial class ReviewView : UserControl
             if(Rows.ContainerFromIndex(index) is Control container)
             {
                 var button = container.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate => candidate.Classes.Contains("findinghead"));
+
                 button?.Focus(NavigationMethod.Tab);
             }
         }, DispatcherPriority.Loaded);
@@ -242,6 +257,7 @@ internal sealed partial class ReviewView : UserControl
     private async void OnOpenLineRequested(string path, int line)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await SourceFileLauncher.OpenAsync(launcher, path, line);
     }
@@ -249,6 +265,7 @@ internal sealed partial class ReviewView : UserControl
     private async void OnOpenFileRequested(string path)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
     }
@@ -260,20 +277,24 @@ internal sealed partial class ReviewView : UserControl
     private async void OnChooseRequested(bool folder)
     {
         var top = TopLevel.GetTopLevel(this);
+
         if(top == null || _model == null)
             return;
 
         var start = await top.StorageProvider.TryGetFolderFromPathAsync(_model.FolderRoot);
         string path;
+
         if(folder)
         {
             var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder", AllowMultiple = false, SuggestedStartLocation = start });
+
             path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
         }
         else
         {
             var projects = new FilePickerFileType("Project files") { Patterns = new[] { "*.csproj" } };
             var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose a project file", AllowMultiple = false, SuggestedStartLocation = start, FileTypeFilter = new[] { projects } });
+
             path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
         }
 
@@ -284,15 +305,20 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// "Check again" read the index again: the button that was pressed may be gone, so the keyboard goes to the action that leads now.
     /// </summary>
-    private const double _stagedTile = 58;
+    private static double StagedTile { get; } = 58;
 
     private void OnCheckedAgain(VerdictKind kind)
     {
         var target = StagedCheckAgainButton;
+
         if(kind == VerdictKind.StagedReady)
+        {
             target = StagedRunButton;
+        }
         else if(kind == VerdictKind.StagedUnreadable)
+        {
             target = TryAgainButton;
+        }
 
         // by the time the focus runs another lookup may have replaced the answer: the target is only taken while that answer still stands
         Dispatcher.UIThread.Post(() =>
@@ -308,6 +334,7 @@ internal sealed partial class ReviewView : UserControl
     public void FocusRunButton()
     {
         var button = new[] { RunButton, BlockRunButton, StagedRunButton }.FirstOrDefault(candidate => candidate.IsEffectivelyVisible) ?? BlockRunButton;
+
         button.Focus(NavigationMethod.Tab);
     }
 
@@ -324,8 +351,9 @@ internal sealed partial class ReviewView : UserControl
         StagedTitle.Measure(Size.Infinity);
         var slot = StatusSlot.IsVisible ? StatusSlot.Width + 8 : 0;
         var buttons = StagedActions.DesiredSize.Width - (StatusSlot.Parent == StagedActions ? slot : 0);
-        var need = _stagedTile + StagedTitle.DesiredSize.Width + buttons + slot;
+        var need = StagedTile + StagedTitle.DesiredSize.Width + buttons + slot;
         var inline = need <= StagedHead.Bounds.Width;
+
         if(inline && StatusSlot.Parent != StagedActions)
         {
             StatusRow.Child = null;
@@ -350,6 +378,7 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var top = PageLayout.EmptyBlockTop(EmptyBlock.Bounds.Height, EmptyBlockBody.Bounds.Height);
+
         if(Math.Abs(EmptyBlockBody.Margin.Top - top) > 0.5)
             EmptyBlockBody.Margin = new Thickness(32, top, 32, 0);
     }

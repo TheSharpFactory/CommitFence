@@ -79,6 +79,7 @@ internal static class ChangeSelector
     {
         var projectFolders = evaluations.Where(evaluation => evaluation.Units.Count > 0)
             .Select(evaluation => ToolchainPaths.FolderOf(evaluation.Project.Path)).ToList();
+
         return files.Any(file => (file.Status == ChangeStatus.Deleted && IsOutsideSource(file.Path, treeFolder, projectFolders))
             || (file.PreviousPath != null && IsOutsideSource(file.PreviousPath, treeFolder, projectFolders)));
     }
@@ -110,12 +111,13 @@ internal static class ChangeSelector
         var notCovered = new List<string>();
         var seeds = FindSeeds(graph, treeFolder, files.Where(file => !IsImportableFile(file.Path)).ToList(), notCovered);
 
-        return CreatePlan(graph, seeds, new HashSet<string>(), notCovered);
+        return CreatePlan(graph, seeds, new HashSet<string>(StringComparer.Ordinal), notCovered);
     }
 
     private static Dictionary<string, ProjectUnit> FindSeeds(UnitGraph graph, string treeFolder, IReadOnlyList<ChangedFile> files, List<string> notCovered)
     {
-        var seeds = new Dictionary<string, ProjectUnit>();
+        var seeds = new Dictionary<string, ProjectUnit>(StringComparer.Ordinal);
+
         foreach(var file in files)
         {
             AddSeeds(graph, treeFolder, file, seeds, notCovered);
@@ -129,22 +131,34 @@ internal static class ChangeSelector
     private static BuildPlan CreatePlan(UnitGraph graph, Dictionary<string, ProjectUnit> reviewed, IReadOnlySet<string> ownerKeys, List<string> notCovered)
     {
         var needed = Close(reviewed.Values, graph.PrerequisitesOf);
+
         return new BuildPlan(reviewed.Keys.ToHashSet(), ownerKeys, OrderForBuild(needed.Values, graph), notCovered);
     }
 
     private static void AddSeeds(UnitGraph graph, string treeFolder, ChangedFile file, Dictionary<string, ProjectUnit> seeds, List<string> notCovered)
     {
         var fullPath = ToolchainPaths.Combine(treeFolder, file.Path);
+
         if(IsSourceFile(file.Path))
+        {
             AddSourceFile(graph, file, fullPath, seeds, notCovered);
+        }
         else if(IsProjectFile(file.Path))
+        {
             AddProjectFile(graph, file, fullPath, seeds);
+        }
         else if(IsImportableFile(file.Path))
+        {
             AddAll(graph.Units, seeds);
+        }
         else if(IsBuildWideFile(file.Path))
+        {
             AddAll(graph.Units.Where(unit => ToolchainPaths.IsUnder(ToolchainPaths.FolderOf(fullPath), unit.Project.Path)), seeds);
+        }
         else
+        {
             AddAll(graph.Units.Where(unit => ToolchainPaths.IsUnder(ToolchainPaths.FolderOf(unit.Project.Path), fullPath)), seeds);
+        }
     }
 
     /// <summary>
@@ -158,9 +172,13 @@ internal static class ChangeSelector
     private static void AddProjectFile(UnitGraph graph, ChangedFile file, string fullPath, Dictionary<string, ProjectUnit> seeds)
     {
         if(file.Status == ChangeStatus.Deleted || file.Status == ChangeStatus.Renamed)
+        {
             AddAll(graph.Units, seeds);
+        }
         else
+        {
             AddAll(graph.UnitsOf(fullPath), seeds);
+        }
     }
 
     private static void AddSourceFile(UnitGraph graph, ChangedFile file, string fullPath, Dictionary<string, ProjectUnit> seeds, List<string> notCovered)
@@ -168,11 +186,13 @@ internal static class ChangeSelector
         if(file.Status == ChangeStatus.Deleted)
         {
             var inside = graph.Units.Where(unit => ToolchainPaths.IsUnder(ToolchainPaths.FolderOf(unit.Project.Path), fullPath)).ToList();
+
             AddAll(inside.Count > 0 ? inside : graph.Units, seeds);
             return;
         }
 
         var owners = graph.Units.Where(unit => unit.CompileFiles.Contains(fullPath)).ToList();
+
         if(owners.Count == 0)
             notCovered.Add(file.Path);
 
@@ -182,13 +202,16 @@ internal static class ChangeSelector
     private static void AddAll(IEnumerable<ProjectUnit> units, Dictionary<string, ProjectUnit> seeds)
     {
         foreach(var unit in units)
+        {
             seeds[unit.Key] = unit;
+        }
     }
 
     private static Dictionary<string, ProjectUnit> Close(IEnumerable<ProjectUnit> start, Func<ProjectUnit, IReadOnlyList<ProjectUnit>> next)
     {
         var found = start.ToDictionary(unit => unit.Key);
         var pending = new Stack<ProjectUnit>(found.Values);
+
         while(pending.Count > 0)
         {
             foreach(var unit in next(pending.Pop()))
@@ -205,9 +228,12 @@ internal static class ChangeSelector
     {
         var members = units.ToDictionary(unit => unit.Key);
         var ordered = new List<ProjectUnit>();
-        var visited = new HashSet<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+
         foreach(var unit in members.Values.OrderBy(candidate => candidate.Label, StringComparer.Ordinal))
+        {
             Visit(unit, members, graph, visited, ordered);
+        }
 
         return ordered;
     }
@@ -225,7 +251,7 @@ internal static class ChangeSelector
         var seeds = graph.Units.Where(unit => wanted.Contains(unit.PartKeyIn(treeFolder))).ToDictionary(unit => unit.Key);
         var needed = Close(seeds.Values, graph.PrerequisitesOf);
 
-        return new BuildPlan(seeds.Keys.ToHashSet(), new HashSet<string>(), OrderForBuild(needed.Values, graph), new List<string>());
+        return new BuildPlan(seeds.Keys.ToHashSet(), new HashSet<string>(StringComparer.Ordinal), OrderForBuild(needed.Values, graph), new List<string>());
     }
 
     private static void Visit(ProjectUnit unit, Dictionary<string, ProjectUnit> members, UnitGraph graph, HashSet<string> visited, List<ProjectUnit> ordered)
@@ -234,7 +260,9 @@ internal static class ChangeSelector
             return;
 
         foreach(var prerequisite in graph.PrerequisitesOf(unit).Where(candidate => members.ContainsKey(candidate.Key)).OrderBy(candidate => candidate.Label, StringComparer.Ordinal))
+        {
             Visit(prerequisite, members, graph, visited, ordered);
+        }
 
         ordered.Add(unit);
     }

@@ -11,7 +11,7 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class FindingViewModel
 {
-    private const string _noEditorTip = "No editor that opens at a line was found.";
+    private static string NoEditorTip { get; } = "No editor that opens at a line was found.";
 
     private SourceCopyAnswer _copy;
 
@@ -22,7 +22,7 @@ internal sealed partial class FindingViewModel
 
     public bool HasCodeHead
     {
-        get { return Origin != null && _finding.File != null && _finding.Line != null; }
+        get { return Origin != null && _finding.File != null && _finding.Line.HasValue; }
     }
 
     private bool IsStagedOrigin
@@ -95,7 +95,7 @@ internal sealed partial class FindingViewModel
         get
         {
             if(!HasEditor)
-                return _noEditorTip;
+                return NoEditorTip;
 
             return OpensAtTop ? $"Open {_finding.File} at its top in {EditorName} (Ctrl+O)" : $"Open {_finding.File} at line {OpenLineNumber} in {EditorName} (Ctrl+O)";
         }
@@ -106,6 +106,7 @@ internal sealed partial class FindingViewModel
         get
         {
             var name = Path.GetFileName(_finding.File ?? string.Empty);
+
             if(!HasEditor)
                 return $"Open {name}";
 
@@ -228,6 +229,7 @@ internal sealed partial class FindingViewModel
     {
         var commit = Origin?.Commit ?? string.Empty;
         var hasCommit = commit.Length > 0;
+
         return Origin?.Kind switch
         {
             ReviewKind.Staged => hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.",
@@ -240,6 +242,7 @@ internal sealed partial class FindingViewModel
     private string OnDisk()
     {
         var changed = IsStagedOrigin ? "has changed since you staged it" : "has changed since";
+
         return CopyState switch
         {
             SourceCopyState.Found => $" Your copy on disk {changed}.",
@@ -255,12 +258,14 @@ internal sealed partial class FindingViewModel
     private string NotComparedReason()
     {
         var reason = (_copy?.Reason ?? SourceCopy.ReviewedCopyMissing).Trim().TrimEnd('.');
+
         return reason.Length == 0 ? SourceCopy.ReviewedCopyMissing : reason;
     }
 
     private string WhenGone()
     {
         var name = Path.GetFileName(_finding.File ?? string.Empty);
+
         return IsStagedOrigin
             ? $"`{name}` is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again."
             : $"`{name}` is not on disk now. If you renamed or deleted it, commit that, then review again.";
@@ -273,11 +278,12 @@ internal sealed partial class FindingViewModel
     /// </summary>
     private int? DiskNumberOf(int number)
     {
-        if(_copy?.Disk == null || _content == null || _finding.Line == null)
+        if(_copy?.Disk == null || _content == null || !_finding.Line.HasValue)
             return null;
 
         var onDisk = number + _copy.Line - _finding.Line.Value;
         var reviewed = _content.Split('\n');
+
         if(number < 1 || number > reviewed.Length || onDisk < 1 || onDisk > _copy.Disk.Count)
             return null;
 
@@ -286,7 +292,7 @@ internal sealed partial class FindingViewModel
 
     private void BuildLines()
     {
-        if(_content == null || _finding.Line == null)
+        if(_content == null || !_finding.Line.HasValue)
             return;
 
         Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock, HasTwoNumbers ? DiskNumberOf : null, FirstNumberHead);
@@ -302,10 +308,13 @@ internal sealed partial class FindingViewModel
             return;
 
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File.Replace('/', Path.DirectorySeparatorChar));
+
         _copy = SourceCopy.Compare(_content, path, _finding.Line.Value);
         BuildLines();
         foreach(var name in new[] { nameof(OpenLineNumber), nameof(OpenSourceText), nameof(CanOpenSource), nameof(ShowsOpenSource), nameof(ShowsReviewAgain), nameof(OpenSourceTip), nameof(OpenSourceSpokenName), nameof(CopyTag), nameof(TagIsSame), nameof(TagIsMoved), nameof(TagIsGone), nameof(TagIsLost), nameof(TagIsAmbiguous), nameof(TagIsNotCompared), nameof(GoneText), nameof(HasGoneText), nameof(HeadText), nameof(CopyNote), nameof(HasTwoNumbers), nameof(HasEditor) })
+        {
             OnPropertyChanged(name);
+        }
 
         OpenSourceCommand.NotifyCanExecuteChanged();
     }
@@ -321,6 +330,7 @@ internal sealed partial class FindingViewModel
             return;
 
         var path = Path.Combine(Origin.RepositoryRoot, _finding.File.Replace('/', Path.DirectorySeparatorChar));
+
         Origin.OpenSource(path, OpenLineNumber);
     }
 }

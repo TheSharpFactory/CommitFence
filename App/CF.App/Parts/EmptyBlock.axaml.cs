@@ -214,6 +214,7 @@ internal sealed partial class EmptyBlock : UserControl
             return;
 
         var top = PageLayout.EmptyBlockTop(Room.Bounds.Height, Body.Bounds.Height);
+
         if(Math.Abs(Body.Margin.Top - top) > 0.5)
             Body.Margin = new Thickness(32, top, 32, 0);
     }

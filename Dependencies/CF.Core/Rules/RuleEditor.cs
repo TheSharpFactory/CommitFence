@@ -26,7 +26,7 @@ internal sealed class RuleEditor
     /// </summary>
     public static void CheckNewId(string id)
     {
-        if(RuleId.NewRuleProblem(id, []) != null)
+        if(RuleId.NewRuleProblem(id, System.Array.Empty<RuleDefinition>()) != null)
             throw new RuleChangeException($"'{id}' is not a rule id. An id is letters, digits, '-', '_' and '.', with no space.");
     }
 
@@ -45,6 +45,7 @@ internal sealed class RuleEditor
         var artifactType = change.ArtifactType ?? rule.ArtifactType;
         var where = change.Where == null ? rule.Where : ToConditions(change.Where, rule.Language, artifactType, "require");
         var require = change.Require == null ? rule.Require : ToConditions(change.Require, rule.Language, artifactType, "where");
+
         (var forbid, require) = ReconcileForbidAndRequire(rule, change, require);
 
         return new RuleDefinition(rule.Id, rule.Language, artifactType, rule.Severity, change.Title ?? rule.Title, where, require, forbid, change.Paths ?? rule.Paths, Replace(rule.Message, change.Message), Replace(rule.Why, change.Why), rule.Enabled);
@@ -61,6 +62,7 @@ internal sealed class RuleEditor
     private static (bool Forbid, IReadOnlyList<RuleCondition> Require) ReconcileForbidAndRequire(RuleDefinition rule, RuleChange change, IReadOnlyList<RuleCondition> require)
     {
         var forbid = change.Forbid ?? (change.Require == null && rule.Forbid);
+
         if(change.Forbid == true && change.Require == null)
             return (forbid, new List<RuleCondition>());
 
@@ -91,10 +93,12 @@ internal sealed class RuleEditor
     private List<RuleCondition> ToConditions(IReadOnlyList<ConditionDraft> drafts, string languageId, string artifactTypeName, string otherClause)
     {
         var refusal = ClauseShape.Refusal(drafts, otherClause);
+
         if(refusal != null)
             throw new RuleChangeException(refusal);
 
         var artifactType = _languages.FirstOrDefault(language => language.Id == languageId)?.Catalog.FindArtifactType(artifactTypeName);
+
         return drafts.Select(draft => ToCondition(draft, artifactType)).ToList();
     }
 

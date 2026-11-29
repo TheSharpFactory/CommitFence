@@ -10,8 +10,8 @@ public sealed class StagedAnswer
 {
     private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize> sizes = null, IReadOnlyList<UnstagedFile> unstagedFiles = null)
     {
-        Sizes = sizes ?? [];
-        UnstagedFiles = unstagedFiles ?? [];
+        Sizes = sizes ?? System.Array.Empty<StagedFileSize>();
+        UnstagedFiles = unstagedFiles ?? System.Array.Empty<UnstagedFile>();
         IndexTree = indexTree;
         BaseTree = baseTree;
         Staged = staged;

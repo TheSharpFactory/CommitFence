@@ -15,7 +15,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal sealed class FakeGit : IGit
 {
-    public const string EmptyTreeId = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    public static string EmptyTreeId { get; } = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
     private readonly Lock _syncRoot = new Lock();
     private readonly Dictionary<string, Dictionary<string, string>> _trees = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -133,6 +133,7 @@ internal sealed class FakeGit : IGit
     public string AddCommit(string name, IReadOnlyDictionary<string, string> files, params string[] parents)
     {
         var id = IdOf(name);
+
         _treeOfCommit[id] = TreeIdOf(name);
         _trees[TreeIdOf(name)] = new Dictionary<string, string>(files, StringComparer.Ordinal);
         _parents[id] = parents.Select(IdOf).ToList();
@@ -158,6 +159,7 @@ internal sealed class FakeGit : IGit
         var full = Path.GetFullPath(folder);
         var relative = Path.GetRelativePath(Repository.WorkFolder, full);
         var outside = relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative);
+
         return outside ? null : Repository;
     }
 
@@ -172,6 +174,7 @@ internal sealed class FakeGit : IGit
         {
             HeadReads++;
             var head = _revisions.GetValueOrDefault(revision);
+
             AfterHeadRead?.Invoke();
             return head;
         }
@@ -185,6 +188,7 @@ internal sealed class FakeGit : IGit
     public string ResolveTree(RepositoryLocation repository, string revision)
     {
         var commit = ResolveCommit(repository, revision);
+
         if(commit != null)
             return _treeOfCommit[commit];
 
@@ -204,19 +208,26 @@ internal sealed class FakeGit : IGit
     public string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
     {
         var common = AncestorsOf(commits[0]);
+
         foreach(var commit in commits.Skip(1))
+        {
             common.IntersectWith(AncestorsOf(commit));
+        }
 
         // the best ones are those that no other common ancestor descends from
         var best = common.Where(candidate => !common.Any(other => other != candidate && AncestorsOf(other).Contains(candidate))).Order(StringComparer.Ordinal).ToList();
+
         return best.Count == 0 ? null : best[0];
     }
 
     public bool HasCommitsOutside(RepositoryLocation repository, string tip, IReadOnlyList<string> excluded)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
+
         foreach(var commit in excluded)
+        {
             known.UnionWith(AncestorsOf(commit));
+        }
 
         return AncestorsOf(tip).Any(commit => !known.Contains(commit));
     }
@@ -224,8 +235,11 @@ internal sealed class FakeGit : IGit
     public bool HasUnpublishedLocalCommits(RepositoryLocation repository, string remoteName)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
+
         foreach(var commit in RemoteTips)
+        {
             known.UnionWith(AncestorsOf(commit));
+        }
 
         return LocalTips.Any(tip => AncestorsOf(tip).Any(commit => !known.Contains(commit)));
     }
@@ -266,6 +280,7 @@ internal sealed class FakeGit : IGit
     public IReadOnlyList<string> ListFiles(RepositoryLocation repository, string tree, string folder)
     {
         var prefix = folder + "/";
+
         return FilesOf(tree).Keys.Where(path => folder.Length == 0 || path == folder || path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
     }
 
@@ -318,15 +333,19 @@ internal sealed class FakeGit : IGit
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<string>();
+
         pending.Push(commit);
         while(pending.Count > 0)
         {
             var next = pending.Pop();
+
             if(!found.Add(next) || !_parents.TryGetValue(next, out var parents))
                 continue;
 
             foreach(var parent in parents)
+            {
                 pending.Push(parent);
+            }
         }
 
         return found;

@@ -42,6 +42,7 @@ internal sealed class ObservedFileSystem : IFileSystem
     {
         _beforeRead(path);
         var text = _inner.ReadAllText(path);
+
         _afterRead(path, text);
 
         return text;

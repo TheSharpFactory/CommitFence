@@ -48,6 +48,7 @@ public sealed class FileUpdateCheckRecord : IUpdateCheckRecord
         try
         {
             var text = File.ReadAllText(PathOfFile());
+
             if(DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time))
                 return time.ToUniversalTime();
 

@@ -29,18 +29,18 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class ReviewViewModel : ObservableObject
 {
-    private const int _startOpenUpTo = 20;
-    private const int _cleanFilesNamed = 8;
-    private const string _cleanLine = "No findings in the reviewed changes. Every file is in the Files panel.";
-    private const int _recentFolders = 5;
-    private const int _reasonsFirst = 5;
-    private const double _secondsWithDecimal = 10;
+    private static int StartOpenUpTo { get; } = 20;
+    private static int CleanFilesNamed { get; } = 8;
+    private static string CleanLine { get; } = "No findings in the reviewed changes. Every file is in the Files panel.";
+    private static int RecentFolders { get; } = 5;
+    private static int ReasonsFirst { get; } = 5;
+    private static double SecondsWithDecimal { get; } = 10;
     private const int _shortCommit = 7;
-    private const string _stagedNothingBlocks = "No blocking findings in the staged changes";
-    private const int _mostStagedFilesListed = 8;
-    private const string _noFileGroup = "(no file)";
+    private static string StagedNothingBlocks { get; } = "No blocking findings in the staged changes";
+    private static int MostStagedFilesListed { get; } = 8;
+    private static string NoFileGroup { get; } = "(no file)";
     private const string _noFolderYet = "No folder reviewed yet";
-    private const string _noFolderLead = "It is read as the last commit holds it, old findings included.";
+    private static string NoFolderLead { get; } = "It is read as the last commit holds it, old findings included.";
 
     private readonly ReviewHeadViewModel _head;
     private readonly ReviewTailViewModel _tail;
@@ -48,7 +48,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private readonly IReviewService _review;
     private readonly ReviewFixQueue _fixes;
-    private readonly ConditionalWeakTable<ReviewResult, ReviewFixSession> _fixSessions = new();
+    private readonly ConditionalWeakTable<ReviewResult, ReviewFixSession> _fixSessions = new ConditionalWeakTable<ReviewResult, ReviewFixSession>();
     private readonly IClock _clock;
     private readonly OpenedFolder _folder;
     private readonly Action<string> _showRule;
@@ -93,6 +93,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             var findings = _fixedFindings == 1 ? "finding" : "findings";
+
             return AppliedFixes == 1
                 ? string.Create(CultureInfo.InvariantCulture, $"1 fix applied to your files, covering {_fixedFindings} {findings}. It is not committed yet: review again to update this verdict.")
                 : string.Create(CultureInfo.InvariantCulture, $"{AppliedFixes} fixes applied to your files, covering {_fixedFindings} {findings}. They are not committed yet: review again to update this verdict.");
@@ -259,6 +260,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void OpenConfigLine(int line)
     {
         var folder = Path.GetDirectoryName(_folder.SettingsPath) ?? string.Empty;
+
         OpenLineRequested?.Invoke(Path.Combine(folder, ".editorconfig"), line);
     }
 
@@ -419,7 +421,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return AllReasonsShown ? Reasons : Reasons.Take(_reasonsFirst).ToList();
+            return AllReasonsShown ? Reasons : Reasons.Take(ReasonsFirst).ToList();
         }
     }
 
@@ -427,7 +429,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         get
         {
-            return !AllReasonsShown && Reasons.Count > _reasonsFirst;
+            return !AllReasonsShown && Reasons.Count > ReasonsFirst;
         }
     }
 
@@ -475,6 +477,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
             var total = RulesCounts.Blocks + RulesCounts.Warns;
             var parts = new List<string>();
+
             if(RulesCounts.Blocks > 0)
                 parts.Add(RulesCounts.Blocks == 1 ? "1 blocks a push" : $"{RulesCounts.Blocks} block a push");
 
@@ -535,6 +538,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             var count = RulesCounts?.Blocks ?? 0;
+
             return count == 1 ? "1 rule blocks a push" : $"{count} rules block a push";
         }
     }
@@ -544,6 +548,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             var count = RulesCounts?.Warns ?? 0;
+
             return count == 1 ? "1 only warns" : $"{count} only warn";
         }
     }
@@ -698,6 +703,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         var generation = ++_generation;
         var answer = await Task.Run(() => _review.FindPushScope(_folder.FolderPath));
+
         if(generation != _generation || _running || IsFolderChosen || HasResult)
             return null;
 
@@ -713,6 +719,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         var generation = ++_generation;
         var answer = await Task.Run(() => _review.FindStaged(_folder.FolderPath));
+
         if(generation != _generation || _running || !IsStagedChosen)
             return null;
 
@@ -739,12 +746,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
 
         var commitFact = answer.HasCommit ? new FactViewModel("commit", "On top of commit ", answer.HeadCommit) : new FactViewModel("commit", "For the first commit");
+
         if(answer.NothingStaged)
         {
             var none = answer.HasCommit ? "No file has changed since the last commit." : "No changes are staged for the first commit.";
             var content = answer.UnstagedCount == 0 ? none : answer.UnstagedCount == 1 ? "1 file changed, none staged" : $"{answer.UnstagedCount} files changed, none staged";
             var rows = answer.UnstagedFiles.Select(file => new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed")).ToList();
             var more = answer.UnstagedCount - rows.Count;
+
             return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, to review before you commit.", new List<CountPieceViewModel>(),
                 new List<FactViewModel> { new FactViewModel("commit", commitFact.Text, commitFact.Code), new FactViewModel("file", content) })
             {
@@ -762,14 +771,15 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var total = sizes.Values.Sum();
         var files = count == 1 ? "1 file" : $"{count} files";
         var filesFact = knowsLines ? $"{files}, {total} {(total == 1 ? "line" : "lines")}" : files;
-        var listed = answer.Staged.Take(_mostStagedFilesListed).Select(path => new ListedFile(new PathFileLine(path), sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty)).ToList();
+        var listed = answer.Staged.Take(MostStagedFilesListed).Select(path => new ListedFile(new PathFileLine(path), sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty)).ToList();
+
         return new VerdictViewModel(VerdictKind.StagedReady, count == 1 ? "1 file staged" : $"{count} files staged", "Not reviewed yet. Review them to see what the next commit would meet.", new List<CountPieceViewModel>(),
             new List<FactViewModel> { commitFact, new FactViewModel("file", filesFact) })
         {
-            StagedFiles = answer.Staged.Take(_mostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
+            StagedFiles = answer.Staged.Take(MostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
             FileRows = listed,
             FileListHeading = $"{count} staged, not reviewed",
-            MoreFiles = count > _mostStagedFilesListed ? $"and {count - _mostStagedFilesListed} more" : string.Empty
+            MoreFiles = count > MostStagedFilesListed ? $"and {count - MostStagedFilesListed} more" : string.Empty
         };
     }
 
@@ -800,9 +810,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private async Task CheckAgainAsync()
     {
         var before = Verdict.Kind;
+
         CheckNote = string.Empty;
         IsChecking = true;
         VerdictKind? applied;
+
         try
         {
             applied = await LookAgainAsync();
@@ -816,7 +828,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         // only the check whose answer is on the screen moves the keyboard; one that was superseded or changed nothing leaves it where it is,
         // and the answer that changes nothing is announced where it stands
-        if(applied != null && (before != VerdictKind.NothingStaged || applied != VerdictKind.NothingStaged))
+        if(applied.HasValue && (before != VerdictKind.NothingStaged || applied != VerdictKind.NothingStaged))
             CheckedAgain?.Invoke(applied.Value);
     }
 
@@ -849,9 +861,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(!MatchesJudgment(_result, judgment))
         {
             if(MatchesJudgment(_changesState?.Result, judgment))
+            {
                 SelectedChoice = Choices[0];
+            }
             else
+            {
                 SelectedChoice = MatchesJudgment(_stagedState?.Result, judgment) ? Choices[1] : Choices[2];
+            }
         }
 
         return true;
@@ -881,16 +897,24 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
 
         var saved = Capture();
+
         if(ReferenceEquals(oldValue, Choices[2]))
+        {
             _folderState = saved;
+        }
         else if(ReferenceEquals(oldValue, Choices[1]))
+        {
             _stagedState = saved;
+        }
         else
+        {
             _changesState = saved;
+        }
 
         PickerOpen = false;
         CheckNote = string.Empty;
         var kind = KindOf(newValue);
+
         Restore(kind == ReviewKind.Folder ? _folderState : kind == ReviewKind.Staged ? _stagedState : _changesState, kind);
         NotifyRunButton();
         OnPropertyChanged(nameof(ShowsStagedChanged));
@@ -948,12 +972,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var before = Verdict;
         var kind = KindOf(SelectedChoice);
         var target = FolderPath;
+
         BannerText = null;
         PickerOpen = false;
         Verdict = VerdictViewModel.Running();
         try
         {
             var ran = await Task.Run(() => Execute(kind, target));
+
             Show(ran, before, target);
         }
         catch(Exception exception)
@@ -974,9 +1000,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void ToggleAll()
     {
         var open = !FileGroups.Any(group => group.IsOpen);
+
         _itemsPaused = true;
         foreach(var group in FileGroups)
+        {
             group.IsOpen = open;
+        }
 
         _itemsPaused = false;
         SyncItems();
@@ -1044,7 +1073,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private static VerdictViewModel NoFolderYet()
     {
-        return VerdictViewModel.Blank(VerdictKind.NoReview, _noFolderYet, _noFolderLead);
+        return VerdictViewModel.Blank(VerdictKind.NoReview, _noFolderYet, NoFolderLead);
     }
 
     private static VerdictViewModel NoPush(PushScopeAnswer answer)
@@ -1059,6 +1088,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         var relative = Path.GetRelativePath(_folder.FolderPath, path);
         var outside = relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative);
+
         return outside ? path : relative.Replace(Path.DirectorySeparatorChar, '/');
     }
 
@@ -1066,15 +1096,18 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         _recent.RemoveAll(candidate => string.Equals(candidate, path, StringComparison.Ordinal));
         _recent.Insert(0, path);
-        if(_recent.Count > _recentFolders)
-            _recent.RemoveRange(_recentFolders, _recent.Count - _recentFolders);
+        if(_recent.Count > RecentFolders)
+            _recent.RemoveRange(RecentFolders, _recent.Count - RecentFolders);
     }
 
     private List<FolderPickerEntryViewModel> BuildPicker()
     {
         var entries = new List<FolderPickerEntryViewModel> { new FolderPickerEntryViewModel(FolderPickerEntryKind.Whole, _folder.Name, string.Empty, string.Empty, FolderPath.Length == 0) };
+
         foreach(var path in _recent)
+        {
             entries.Add(new FolderPickerEntryViewModel(FolderPickerEntryKind.Recent, LabelOf(path), File.Exists(path) ? "project" : "folder", path, string.Equals(path, FolderPath, StringComparison.Ordinal)));
+        }
 
         entries.Add(new FolderPickerEntryViewModel(FolderPickerEntryKind.ChooseFolder, "Choose a folder...", string.Empty, string.Empty, false));
         entries.Add(new FolderPickerEntryViewModel(FolderPickerEntryKind.ChooseProject, "Choose a project file...", string.Empty, string.Empty, false));
@@ -1211,6 +1244,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         var isFolder = kind == ReviewKind.Folder;
         var answer = isFolder ? null : _review.FindPushScope(_folder.FolderPath);
+
         if(answer != null && answer.Scope == null)
             return new Ran(answer, null, null, new Dictionary<Finding, RuleInfo>());
 
@@ -1219,11 +1253,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
         try
         {
             var result = _review.ReviewChanges(_folder.FolderPath, scope, null);
+
             return new Ran(answer, result, null, RulesBehind(result));
         }
         catch(SettingsException exception)
         {
             var shown = SettingsFileName.Default + " (in the tree under review)";
+
             return new Ran(answer, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
         }
         catch(ReviewTargetException exception)
@@ -1235,14 +1271,17 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private Ran ExecuteStaged()
     {
         var staged = _review.FindStaged(_folder.FolderPath);
+
         try
         {
             var result = _review.ReviewChanges(_folder.FolderPath, ReviewScope.ForStaged().WithSource(ReviewSource.App), null);
+
             return new Ran(null, result, null, RulesBehind(result)) { Staged = staged };
         }
         catch(SettingsException exception)
         {
             var shown = SettingsFileName.Default + " (in the tree under review)";
+
             return new Ran(null, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
         }
         catch(ReviewTargetException exception)
@@ -1257,21 +1296,30 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private static string ShortCommit(ReviewResult result)
     {
         var commit = result.CommitReviewed;
+
         return commit.Length > _shortCommit ? commit[.._shortCommit] : commit;
     }
 
     private static Dictionary<Finding, RuleInfo> RulesBehind(ReviewResult result)
     {
         var infos = new Dictionary<Finding, RuleInfo>();
+
         foreach(var finding in result.Findings)
         {
             var rule = result.RuleOf(finding);
+
             if(rule?.Team is { } definition)
+            {
                 infos[finding] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition), PromptRule.Of(definition), null, definition.Why);
+            }
             else if(rule?.File is { } fileRule)
+            {
                 infos[finding] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule), fileRule);
+            }
             else
+            {
                 infos[finding] = new RuleInfo(finding.Source, string.Empty, false, null);
+            }
         }
 
         return infos;
@@ -1303,11 +1351,17 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
 
         if(KindOf(SelectedChoice) == ReviewKind.Staged)
+        {
             ShowStagedResult(ran.Result, ran.Rules, ran.Staged);
+        }
         else if(ran.Scope == null)
+        {
             ShowFolderResult(ran.Result, ran.Rules, target);
+        }
         else
+        {
             ShowResult(ran.Result, ran.Rules, ran.Scope);
+        }
     }
 
     private void ShowResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, PushScopeAnswer scope)
@@ -1316,9 +1370,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _ruleInfos = rules;
         var refs = scope.Scope?.PushedRefs.Refs;
         var commit = refs is { Count: > 0 } ? refs[0].LocalObject : string.Empty;
+
         _pushCommit = commit.Length > _shortCommit ? commit[.._shortCommit] : commit;
-        _startsOpen = result.Findings.Count <= _startOpenUpTo;
+        _startsOpen = result.Findings.Count <= StartOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Push);
+
         SetFiles(groups);
         BuildFileLists(result, groups, ReviewKind.Push);
         BuildReasons(result);
@@ -1337,8 +1393,9 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _stagedBaseAtRun = result.BaseTreeReviewed;
         _stagedCommit = ShortCommit(result);
         StagedChanged = false;
-        _startsOpen = result.Findings.Count <= _startOpenUpTo;
+        _startsOpen = result.Findings.Count <= StartOpenUpTo;
         var groups = BuildGroups(result, rules, null, ReviewKind.Staged);
+
         SetFiles(groups);
         BuildFileLists(result, groups, ReviewKind.Staged);
         BuildReasons(result);
@@ -1382,7 +1439,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(target.Length > 0)
             Remember(target);
 
-        _startsOpen = result.Findings.Count <= _startOpenUpTo;
+        _startsOpen = result.Findings.Count <= StartOpenUpTo;
         ChosenRule = null;
         BuildRuleRows(result, rules);
         BuildReasons(result);
@@ -1414,10 +1471,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private List<FileGroupViewModel> BuildGroups(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string onlyRule, ReviewKind kind)
     {
         var groups = new List<FileGroupViewModel>();
-        foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? _noFileGroup, StringComparer.Ordinal))
+
+        foreach(var byFile in result.Findings.GroupBy(finding => finding.File ?? NoFileGroup, StringComparer.Ordinal))
         {
             var models = byFile.Where(finding => onlyRule == null || finding.RuleId == onlyRule)
                 .Select(finding => FindingModel(result, finding, byFile, rules[finding], kind)).ToList();
+
             if(models.Count > 0)
                 groups.Add(new FileGroupViewModel(byFile.Key, models, _startsOpen));
         }
@@ -1428,14 +1487,17 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private FindingViewModel FindingModel(ReviewResult result, Finding finding, IEnumerable<Finding> fileFindings, RuleInfo rule, ReviewKind kind)
     {
         var session = _fixSessions.GetOrCreateValue(result);
+
         if(session.Models.TryGetValue(finding, out var model))
             return model;
 
         Func<Task<FixAnswer>> prepare = null;
         var tree = result.TreeOf(finding);
+
         if(_fixes != null && result.Repository != null && tree != null && finding.Source == FindingSource.EditorConfig)
         {
             var request = new FixRequest(result.Repository, tree, finding);
+
             prepare = () => session.PrepareAsync(_fixes, request);
         }
 
@@ -1450,13 +1512,16 @@ internal sealed partial class ReviewViewModel : ObservableObject
         model.FixFinished += (completed, fix) =>
         {
             var covered = session.RecordFix(fix, tree, result);
+
             if(!ReferenceEquals(_result, result) || _running)
                 return;
 
             _fixedFindings += covered;
             AppliedFixes++;
             foreach(var group in FileGroups)
+            {
                 group.RefreshFixedCount();
+            }
 
             FocusNextFinding(completed);
         };
@@ -1469,6 +1534,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var rows = FileGroups.SelectMany(group => group.Findings.Select(finding => (Group: group, Finding: finding))).ToList();
         var index = rows.FindIndex(row => ReferenceEquals(row.Finding, completed));
         var next = rows.Skip(index + 1).FirstOrDefault(row => !row.Finding.IsFixed);
+
         if(next.Finding == null)
             next = rows.Take(index).FirstOrDefault(row => !row.Finding.IsFixed);
 
@@ -1506,9 +1572,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var files = PanelRows(result, paths, groups);
 
         var allClean = result.Outcome == ReviewOutcome.Clean && files.All(file => file.IsClean);
-        CleanPushLine = allClean && files.Count > 0 ? _cleanLine : string.Empty;
+
+        CleanPushLine = allClean && files.Count > 0 ? CleanLine : string.Empty;
         var clean = files.Where(file => file.IsClean).Select(file => file.Path).ToList();
-        var collapse = clean.Count > _cleanFilesNamed;
+        var collapse = clean.Count > CleanFilesNamed;
+
         SetPanelRows(files, paths.Count, groups, kind, collapse);
         PanelClean = collapse ? new CleanFilesViewModel(clean, clean.Count < paths.Count) : null;
     }
@@ -1530,11 +1598,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     private List<PanelFileViewModel> PanelRows(ReviewResult result, List<string> paths, IReadOnlyList<FileGroupViewModel> groups)
     {
-        var byPath = groups.Where(group => group.Path != _noFileGroup).ToDictionary(group => group.Path, StringComparer.Ordinal);
+        var byPath = groups.Where(group => group.Path != NoFileGroup).ToDictionary(group => group.Path, StringComparer.Ordinal);
         var withFindings = result.Findings.Where(finding => finding.File != null).Select(finding => finding.File).ToHashSet(StringComparer.Ordinal);
         var failures = result.Coverage.Where(entry => entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
             .GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
-        var rank = groups.Select((group, index) => (group.Path, index)).Where(entry => entry.Path != _noFileGroup).ToDictionary(entry => entry.Path, entry => entry.index, StringComparer.Ordinal);
+        var rank = groups.Select((group, index) => (group.Path, index)).Where(entry => entry.Path != NoFileGroup).ToDictionary(entry => entry.Path, entry => entry.index, StringComparer.Ordinal);
+
         return paths.Select(path =>
         {
             byPath.TryGetValue(path, out var group);
@@ -1551,6 +1620,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         PanelFiles = files.Where(file => (!collapse || !file.IsClean) && (kind != ReviewKind.Folder || !file.HasFindings)).ToList();
         var count = FilesOf(groups);
         var withFindings = count == 0 ? "none with findings" : $"{count} with findings";
+
         PanelHead = kind switch
         {
             ReviewKind.Staged => $"{total} staged, {withFindings}",
@@ -1571,18 +1641,20 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         var paths = FilePaths(_result);
         var files = PanelRows(_result, paths, FileGroups);
+
         SetPanelRows(files, paths.Count, FileGroups, ReviewKind.Folder, PanelClean != null);
     }
 
     private static int FilesOf(IReadOnlyList<FileGroupViewModel> groups)
     {
-        return groups.Count(group => group.Path != _noFileGroup);
+        return groups.Count(group => group.Path != NoFileGroup);
     }
 
     private static string FilesWithFindingsLine(List<FileGroupViewModel> groups)
     {
         var files = FilesOf(groups);
         var fileLine = files == 1 ? "1 file with findings" : $"{files} files with findings, most findings first";
+
         if(files == groups.Count)
             return fileLine;
 
@@ -1598,6 +1670,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var reasons = entries.Select((entry, index) => ReasonViewModel.Parse(entry.What, entry.Reason, index == 0, () => OpenDoctorRequested?.Invoke())).ToList();
         var hasBuild = entries.Any(entry => entry.Kind == CoverageKind.Build);
         var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons") + (hasBuild ? ", the build first" : string.Empty);
+
         SetReasons(reasons, line, false);
     }
 
@@ -1607,11 +1680,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var most = counts.Count == 0 ? 1 : counts.Max(count => count.Count);
         var hasBars = counts.Select(count => count.Count).Distinct().Count() > 1;
         var rows = new List<RuleRowViewModel>();
+
         foreach(var count in counts)
         {
             var isBlock = result.Findings.Any(finding => finding.RuleId == count.RuleId && finding.Severity == Severity.Block);
             var title = rules.Where(entry => entry.Key.RuleId == count.RuleId).Select(entry => entry.Value.Title)
                 .FirstOrDefault(text => text.Length > 0) ?? count.RuleId;
+
             rows.Add(new RuleRowViewModel(count.RuleId, title, count.Count, isBlock, (double)count.Count / most, hasBars, ChooseRule));
         }
 
@@ -1634,14 +1709,20 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
 
         var groups = BuildGroups(_result, _ruleInfos, ChosenRule, ReviewKind.Folder);
+
         SetFiles(groups);
         var total = _result.Findings.Count;
+
         ShowAllText = $"Show all {total}";
         RulesHead = ChosenRule == null ? (RuleRows.Count == 1 ? "1 rule has findings" : $"{RuleRows.Count} rules have findings") : $"1 of {RuleRows.Count} rules shown";
         if(ChosenRule == null)
+        {
             FilesLine = FilesWithFindingsLine(groups);
+        }
         else
+        {
             FilesLine = $"{FilesOf(groups)} {(FilesOf(groups) == 1 ? "file" : "files")} with findings of {ChosenRule}, most findings first";
+        }
 
         Verdict = DescribeFolder(_result, FilesOf(groups));
     }
@@ -1673,6 +1754,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void SyncItems()
     {
         var desired = new List<ReviewListItemViewModel>(FileGroups.Count + 2) { _head };
+
         foreach(var group in FileGroups)
         {
             desired.Add(group);
@@ -1682,16 +1764,21 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         desired.Add(_tail);
 
-        for(var index = 0; index < desired.Count; index++)
+        for(var i = 0; i < desired.Count; i++)
         {
-            if(index < Items.Count && ReferenceEquals(Items[index], desired[index]))
+            if(i < Items.Count && ReferenceEquals(Items[i], desired[i]))
                 continue;
 
-            var existing = IndexOfFrom(desired[index], index + 1);
-            if(existing > index)
-                Items.Move(existing, index);
+            var existing = IndexOfFrom(desired[i], i + 1);
+
+            if(existing > i)
+            {
+                Items.Move(existing, i);
+            }
             else
-                Items.Insert(index, desired[index]);
+            {
+                Items.Insert(i, desired[i]);
+            }
         }
 
         while(Items.Count > desired.Count)
@@ -1720,6 +1807,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var warn = result.Findings.Count - block;
         var counts = new List<CountPieceViewModel>();
         var facts = Facts(result, filesWithFindings, null, _clock.Now);
+
         switch(result.Outcome)
         {
             case ReviewOutcome.Blocked:
@@ -1752,6 +1840,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var unstaged = staged?.StagedFileHasUnstagedChanges ?? false;
         var unstagedLine = UnstagedLine(staged?.UnstagedCount ?? 0);
         var counts = new List<CountPieceViewModel>();
+
         if(result.Outcome == ReviewOutcome.Incomplete)
         {
             counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
@@ -1761,18 +1850,23 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(findings.Count == 0)
         {
             counts.Add(new CountPieceViewModel("No findings", CountPieceKind.Allow));
-            return new VerdictViewModel(VerdictKind.StagedClean, _stagedNothingBlocks, string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+            return new VerdictViewModel(VerdictKind.StagedClean, StagedNothingBlocks, string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
         }
 
         if(block > 0)
             counts.Add(new CountPieceViewModel(block == 1 ? "1 finding would block it" : $"{block} findings would block it", CountPieceKind.Block));
 
         if(block > 0)
+        {
             AddWarnings(counts, warn, "would only warn", "would only warn");
+        }
         else
+        {
             counts.Add(new CountPieceViewModel($"{warn} {(warn == 1 ? "finding" : "findings")} would only warn", CountPieceKind.Warn));
+        }
 
-        var heading = block == 0 ? _stagedNothingBlocks : block == 1 ? "1 blocking finding in the staged changes" : $"{block} blocking findings in the staged changes";
+        var heading = block == 0 ? StagedNothingBlocks : block == 1 ? "1 blocking finding in the staged changes" : $"{block} blocking findings in the staged changes";
+
         return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
     }
 
@@ -1793,6 +1887,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         var facts = Facts(result, filesShown, ChosenRule == null ? null : filesShown, _clock.Now, ReviewKind.Folder);
         var tail = "in " + _resultLabel;
         var counts = new List<CountPieceViewModel>();
+
         if(result.Outcome == ReviewOutcome.Incomplete)
         {
             counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
@@ -1810,6 +1905,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             counts.Add(new CountPieceViewModel(ChosenRule, CountPieceKind.Filter) { Clear = ClearRuleCommand, ClearName = $"Show all {result.Findings.Count} findings" });
 
         var heading = findings.Count == 1 ? "1 finding" : $"{findings.Count} findings";
+
         return new VerdictViewModel(VerdictKind.FolderFindings, heading, string.Empty, counts, facts) { HeadingTail = tail, LeavesOutUncommitted = result.LeavesOutUncommittedWork };
     }
 
@@ -1828,20 +1924,27 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         var isFolder = kind == ReviewKind.Folder;
         var facts = new List<FactViewModel>();
+
         if(kind == ReviewKind.Staged)
             facts.Add(headCommit.Length > 0 ? new FactViewModel("commit", "On top of commit ", headCommit) : new FactViewModel("commit", "The first commit"));
 
         var files = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What).Distinct(StringComparer.Ordinal).Count();
+
         if(isFolder)
             facts.Add(new FactViewModel("commit", "As of the last commit"));
 
         if(files > 0)
         {
             var noun = files == 1 ? "file" : "files";
-            if(filesOfRule != null)
+
+            if(filesOfRule.HasValue)
+            {
                 facts.Add(new FactViewModel("file", $"{filesOfRule} of {files} files"));
+            }
             else
+            {
                 facts.Add(new FactViewModel("file", isFolder ? $"{files} {noun}, {filesWithFindings} with findings" : $"{files} {noun}"));
+            }
         }
 
         facts.Add(new FactViewModel("time", DurationText(result.Duration) + ", " + now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)));
@@ -1851,7 +1954,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private static string DurationText(TimeSpan duration)
     {
         var seconds = duration.TotalSeconds;
-        return seconds < _secondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
+
+        return seconds < SecondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
     }
 
     private sealed record Ran(PushScopeAnswer Scope, ReviewResult Result, string Problem, Dictionary<Finding, RuleInfo> Rules)

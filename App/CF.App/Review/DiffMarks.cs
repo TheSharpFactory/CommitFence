@@ -37,17 +37,22 @@ internal sealed class DiffMarks : Control
             return;
 
         var layout = Code.TextLayout;
-        for(var index = 0; index < Math.Min(Lines.Count, layout.TextLines.Count); index++)
+
+        for(var i = 0; i < Math.Min(Lines.Count, layout.TextLines.Count); i++)
         {
-            var line = Lines[index];
+            var line = Lines[i];
+
             if(line.MarkLength == 0)
                 continue;
 
-            var start = layout.TextLines[index].FirstTextSourceIndex + line.MarkStart;
+            var start = layout.TextLines[i].FirstTextSourceIndex + line.MarkStart;
             var mark = ThemeBrushes.Find(this, line.IsAdded ? "diff-add-mark" : "diff-del-mark");
             Rect? markBounds = null;
+
             foreach(var bounds in layout.HitTestTextRange(start, line.MarkLength))
+            {
                 markBounds = markBounds?.Union(bounds) ?? bounds;
+            }
 
             if(markBounds is { } rectangle)
                 context.DrawRectangle(mark, null, rectangle.Deflate(new Thickness(0, 1)), 4, 4);

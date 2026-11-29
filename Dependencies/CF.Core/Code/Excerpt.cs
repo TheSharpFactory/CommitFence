@@ -27,10 +27,12 @@ public static class Excerpt
         var first = Math.Max(1, line - linesAround);
         var last = Math.Min(starts.Count, line + linesAround);
         var lines = new List<ExcerptLine>();
+
         for(var number = first; number <= last; number++)
         {
             var start = starts[number - 1];
             var end = number < starts.Count ? starts[number] : content.Length;
+
             lines.Add(new ExcerptLine(number, start, TrimEnd(content, start, end)));
         }
 
@@ -43,10 +45,11 @@ public static class Excerpt
     public static IReadOnlyList<int> LineStarts(string content)
     {
         var starts = new List<int> { 0 };
-        for(var index = 0; index < content.Length; index++)
+
+        for(var i = 0; i < content.Length; i++)
         {
-            if(content[index] == '\n')
-                starts.Add(index + 1);
+            if(content[i] == '\n')
+                starts.Add(i + 1);
         }
 
         return starts;

@@ -17,8 +17,11 @@ internal sealed class ModuleLayers
         var lower = report.AllowedDirections.Select(edge => (From: groups[edge.From], To: groups[edge.To]))
             .Where(edge => edge.From != edge.To).ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);
         var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+
         foreach(var group in groups.Values.Distinct(StringComparer.Ordinal))
+        {
             Height(group, lower, levels);
+        }
 
         Level = names.ToDictionary(name => name, name => levels[groups[name]], StringComparer.Ordinal);
         Cycles = names.GroupBy(name => groups[name]).Where(group => group.Count() > 1).Select(group => (IReadOnlyList<string>)group.Order(StringComparer.Ordinal).ToList())
@@ -28,6 +31,7 @@ internal sealed class ModuleLayers
         var linked = report.AllowedDirections.Where(edge => edge.From != edge.To && Level.ContainsKey(edge.From) && Level.ContainsKey(edge.To))
             .SelectMany(edge => new List<(string Name, string Other)> { (edge.From, edge.To), (edge.To, edge.From) })
             .ToLookup(pair => pair.Name, pair => pair.Other, StringComparer.Ordinal);
+
         OrderRows(rows, linked);
         Rows = rows;
         Order = rows.SelectMany(row => row).ToList();
@@ -46,6 +50,7 @@ internal sealed class ModuleLayers
     {
         var seen = new HashSet<string>(StringComparer.Ordinal) { start };
         var queue = new Queue<string>();
+
         queue.Enqueue(start);
         while(queue.TryDequeue(out var name))
         {
@@ -78,15 +83,20 @@ internal sealed class ModuleLayers
     private static void OrderRows(List<List<string>> rows, ILookup<string, string> linked)
     {
         var place = new Dictionary<string, double>(StringComparer.Ordinal);
-        foreach(var row in rows)
-            SavePlaces(row, place);
 
-        for(var pass = 0; pass < 4; pass++)
+        foreach(var row in rows)
         {
-            var sequence = pass % 2 == 0 ? Enumerable.Range(0, rows.Count) : Enumerable.Range(0, rows.Count).Reverse();
+            SavePlaces(row, place);
+        }
+
+        for(var i = 0; i < 4; i++)
+        {
+            var sequence = i % 2 == 0 ? Enumerable.Range(0, rows.Count) : Enumerable.Range(0, rows.Count).Reverse();
+
             foreach(var index in sequence)
             {
                 var row = rows[index].OrderBy(name => KeyOf(name, linked, place)).ThenBy(name => place[name]).ToList();
+
                 rows[index] = row;
                 SavePlaces(row, place);
             }
@@ -96,12 +106,15 @@ internal sealed class ModuleLayers
     private static double KeyOf(string name, ILookup<string, string> linked, Dictionary<string, double> place)
     {
         var others = linked[name].Select(other => place[other]).ToList();
+
         return others.Count == 0 ? place[name] : others.Sum() / others.Count;
     }
 
     private static void SavePlaces(List<string> row, Dictionary<string, double> place)
     {
         for(var i = 0; i < row.Count; i++)
+        {
             place[row[i]] = (i + 0.5) / row.Count;
+        }
     }
 }

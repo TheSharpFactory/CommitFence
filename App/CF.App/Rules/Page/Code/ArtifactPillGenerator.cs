@@ -19,8 +19,8 @@ namespace CF.App.Rules.Page.Code;
 /// </summary>
 internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
 {
-    private const double _gap = 24;
-    private const double _slotHeight = 4;
+    private static double Gap { get; } = 24;
+    private static double SlotHeight { get; } = 4;
 
     private readonly VerdictLines _lines;
     private readonly Func<string, string> _inPageWords;
@@ -39,6 +39,7 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     public void Shown(IReadOnlyList<ArtifactVerdict> verdicts)
     {
         var now = verdicts.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+
         _fresh.Clear();
         _fresh.UnionWith(now.Where(key => !_seen.Contains(key)));
         _seen.Clear();
@@ -48,6 +49,7 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     public override int GetFirstInterestedOffset(int startOffset)
     {
         var line = CurrentContext.Document.GetLineByOffset(startOffset);
+
         return _lines.StartingAt(line.LineNumber) != null && line.EndOffset >= startOffset ? line.EndOffset : -1;
     }
 
@@ -55,6 +57,7 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     {
         var line = CurrentContext.Document.GetLineByOffset(offset);
         var verdict = _lines.StartingAt(line.LineNumber);
+
         if(verdict == null)
             return null;
 
@@ -65,15 +68,16 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
             Reason = verdict.Outcome == TryOutcome.FollowsIt ? string.Empty : FirstClause(_inPageWords(verdict.Reason)),
             InCode = true,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(_gap, 0, 0, 0)
+            Margin = new Thickness(Gap, 0, 0, 0)
         };
         var spoken = $"{WordOf(verdict.Outcome)}: {_inPageWords(verdict.Reason)}";
+
         ToolTip.SetTip(label, spoken);
         AutomationProperties.SetName(label, spoken);
         if(_fresh.Remove(KeyOf(verdict)))
             label.Appear();
 
-        return new InlineObjectElement(0, new Border { Height = _slotHeight, Child = label });
+        return new InlineObjectElement(0, new Border { Height = SlotHeight, Child = label });
     }
 
     /// <summary>
@@ -83,6 +87,7 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     private static string FirstClause(string reason)
     {
         var comma = reason.IndexOf(',', StringComparison.Ordinal);
+
         return comma < 0 ? reason : reason[..comma];
     }
 

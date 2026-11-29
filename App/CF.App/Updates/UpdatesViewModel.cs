@@ -18,17 +18,17 @@ namespace CF.App.Updates;
 /// </summary>
 internal sealed partial class UpdatesViewModel : ObservableObject
 {
-    private const int _notesLength = 1500;
+    private static int NotesLength { get; } = 1500;
     private static readonly TimeSpan _timerInterval = TimeSpan.FromHours(1);
 
     private static readonly string[] _noticeProperties =
-    [
+    new string[] {
         nameof(NoticeState), nameof(IsNoticeVisible), nameof(Title), nameof(Line), nameof(Mark), nameof(ShowsBar), nameof(ShowsPercent), nameof(PercentText),
         nameof(BarFraction), nameof(Buttons), nameof(ShowsLater), nameof(ShowsWhatsNew), nameof(ShowsCancel), nameof(ShowsClose),
         nameof(ShowsReleasePage), nameof(ShowsTryAgain), nameof(ShowsUpdateNow), nameof(IsFinished), nameof(IsRunning), nameof(CanDismiss),
         nameof(CanUpdate), nameof(CanOpenReleasePage), nameof(HasUpdate), nameof(ProblemText), nameof(HasProblem), nameof(NotesLines), nameof(HasNotes),
         nameof(IsBusyMark), nameof(IsLogoMark), nameof(IsTickMark), nameof(IsFailureMark)
-    ];
+    };
 
     private readonly IUpdater _updater;
     private readonly IUpdateCheckRecord _record;
@@ -185,6 +185,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         get
         {
             var version = AvailableRelease?.Version;
+
             return NoticeState switch
             {
                 UpdateNoticeState.Available or UpdateNoticeState.CannotUpdate => $"CommitFence {version} is available.",
@@ -296,6 +297,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         get
         {
             var buttons = new List<UpdateButton>();
+
             AddIf(buttons, ShowsLater, UpdateButton.Later);
             AddIf(buttons, ShowsWhatsNew, UpdateButton.WhatsNew);
             AddIf(buttons, ShowsCancel, UpdateButton.Cancel);
@@ -363,7 +365,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<ReleaseNoteLine> NotesLines
     {
-        get { return AvailableRelease == null ? new List<ReleaseNoteLine>() : ReleaseNotes.Lines(AvailableRelease.Notes, _notesLength); }
+        get { return AvailableRelease == null ? new List<ReleaseNoteLine>() : ReleaseNotes.Lines(AvailableRelease.Notes, NotesLength); }
     }
 
     public bool HasNotes
@@ -513,6 +515,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             StatusText = "Checking for updates…";
 
         UpdateCheckResult result;
+
         try
         {
             result = await _updater.CheckAsync(CancellationToken.None);
@@ -551,6 +554,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     public async Task InstallAsync()
     {
         var release = AvailableRelease;
+
         if(release == null || !IsIdle || _updater.FindProblem(release) != null)
             return;
 
@@ -564,6 +568,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
             // Progress posts its reports to this thread, so one can arrive after the install has returned: it must change nothing
             var ended = false;
+
             try
             {
                 var progress = new Progress<UpdateProgress>(report =>
@@ -571,6 +576,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
                     if(!ended)
                         OnInstallProgress(report);
                 });
+
                 await Task.Run(() => _updater.InstallAsync(release, progress, cancellation));
             }
             catch(OperationCanceledException) when(cancellation.IsCancelled)
@@ -650,6 +656,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     private async Task OpenReleasePageAsync()
     {
         var page = AvailableRelease?.PageUri;
+
         if(page != null && OpenUri != null)
             await OpenUri(page);
     }

@@ -19,7 +19,7 @@ internal sealed partial class RulesViewModel
     private readonly GroupNoteViewModel _setupNote;
     private bool _startedHere;
     private int _setupVisit;
-    private const string _settingsName = "commitfence.json";
+    private static string SettingsName { get; } = "commitfence.json";
 
     /// <summary>
     /// Raised when a start finds that the settings file was made meanwhile and loads it instead of writing one, so the
@@ -44,7 +44,9 @@ internal sealed partial class RulesViewModel
             _draft.IsSetupWriting = value;
 
         foreach(var page in _pages.Values)
+        {
             page.IsSetupWriting = value;
+        }
     }
 
     [ObservableProperty]
@@ -70,7 +72,7 @@ internal sealed partial class RulesViewModel
 
     public IReadOnlyList<DoctorTextPart> SetupErrorParts
     {
-        get { return SetupError == null ? null : SetupMessage.WithFileName(SetupError, _settingsName); }
+        get { return SetupError == null ? null : SetupMessage.WithFileName(SetupError, SettingsName); }
     }
 
     public string SetupHeading { get { return SetupWrittenAt == null ? $"CommitFence is not set up in {_folder.Name}" : $"CommitFence is set up in {_folder.Name}"; } }
@@ -133,10 +135,12 @@ internal sealed partial class RulesViewModel
         }
 
         var visit = _setupVisit;
+
         IsStarting = true;
         try
         {
             var result = await Task.Run(() => _setup.StartSettings(_folder.FolderPath));
+
             if(result.Failed && MissingSettings())
             {
                 SetupErrorDetail = result.Lines.Count > 1 ? string.Join(" ", result.Lines.Skip(1)) : null;
@@ -151,8 +155,9 @@ internal sealed partial class RulesViewModel
             if(result.SettingsCreated && !NeedsSetup && _definitions.Count == 0 && visit == _setupVisit && _clock != null)
             {
                 var at = _clock.ToLocalTime(_clock.Now).ToString("HH:mm", CultureInfo.InvariantCulture);
+
                 CommitSettings = result.WorktreeRoot is { } root
-                    ? new SetupNextStep(root, _settingsName, "so the team gets the same rules.", "Add CommitFence settings", () => Clipboard)
+                    ? new SetupNextStep(root, SettingsName, "so the team gets the same rules.", "Add CommitFence settings", () => Clipboard)
                     : null;
                 SetupWrittenAt = $"Today, {at}";
             }
@@ -166,13 +171,15 @@ internal sealed partial class RulesViewModel
     private static List<FileLineViewModel> MakeStarterLines()
     {
         var models = new List<FileLineViewModel>();
+
         foreach(var text in DoctorExcerpt.ReadLines(SetupService.StarterSettings))
         {
             var model = new FileLineViewModel();
+
             model.Take(new FileLine(models.Count + 1, text), false);
             model.Segments = text.Contains("\"rules\"", StringComparison.Ordinal)
-                ? [new CodeSegment("    ", null), new CodeSegment("\"rules\"", "code-string"), new CodeSegment(": []", null)]
-                : [new CodeSegment(text, null)];
+                ? new CodeSegment[] { new CodeSegment("    ", null), new CodeSegment("\"rules\"", "code-string"), new CodeSegment(": []", null) }
+                : new CodeSegment[] { new CodeSegment(text, null) };
             models.Add(model);
         }
 

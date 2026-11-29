@@ -18,8 +18,8 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed partial class DoctorView : UserControl
 {
-    private const double _paneGap = 40;
-    private const string _addingStatus = "Adding";
+    private static double PaneGap { get; } = 40;
+    private static string AddingStatus { get; } = "Adding";
 
     private DoctorViewModel _model;
     private (Button Button, DoctorCheckViewModel Check, DoctorActionViewModel Action)? _focusBeforeCheck;
@@ -73,21 +73,27 @@ internal sealed partial class DoctorView : UserControl
             return;
 
         if(_model?.IsAdding == true)
-            AnnounceHookStatus(_addingStatus);
-        else if(AutomationProperties.GetName(GroupList) == _addingStatus)
+        {
+            AnnounceHookStatus(AddingStatus);
+        }
+        else if(AutomationProperties.GetName(GroupList) == AddingStatus)
+        {
             GroupList.ClearValue(AutomationProperties.NameProperty);
+        }
     }
 
     private void Fit()
     {
         Frame.Panel = _model?.HasReport == true ? MachinePanel : null;
         var onePane = !PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Frame.Bounds.Width));
-        MachinePlace.Margin = new Avalonia.Thickness(0, onePane && _model?.HasReport == true ? _paneGap : 0, 0, 0);
+
+        MachinePlace.Margin = new Avalonia.Thickness(0, onePane && _model?.HasReport == true ? PaneGap : 0, 0, 0);
     }
 
     private void OnChecksStarting()
     {
         var button = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Button;
+
         _focusBeforeCheck = button != null && (button == CheckAgainButton || GroupList.IsKeyboardFocusWithin)
             ? (button, ContextOf<DoctorCheckViewModel>(button), ContextOf<DoctorActionViewModel>(button))
             : null;
@@ -96,9 +102,11 @@ internal sealed partial class DoctorView : UserControl
     private void OnChecksFinished()
     {
         var previous = _focusBeforeCheck;
+
         _focusBeforeCheck = null;
 
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+
         if(previous is not { } saved || !IsEffectivelyVisible || (focused != null && focused != saved.Button))
             return;
 
@@ -108,6 +116,7 @@ internal sealed partial class DoctorView : UserControl
             var replacement = GroupList.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
                 button.IsEffectivelyVisible && ContextOf<DoctorCheckViewModel>(button) is { } row && row.Group == check.Group && row.Title == check.Title
                 && ContextOf<DoctorActionViewModel>(button) is { } fix && fix.Kind == action.Kind && fix.Label == action.Label);
+
             if(replacement?.Focus(NavigationMethod.Tab) == true)
                 return;
         }
@@ -138,18 +147,24 @@ internal sealed partial class DoctorView : UserControl
     private async void OnOpenFileRequested(string path, int? line)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher == null)
             return;
 
-        if(line == null)
+        if(!line.HasValue)
+        {
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
+        }
         else
+        {
             await SourceFileLauncher.OpenAsync(launcher, path, line.Value);
+        }
     }
 
     private async void OnOpenWebRequested(string address)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null && Uri.TryCreate(address, UriKind.Absolute, out var uri))
             await launcher.LaunchUriAsync(uri);
     }
@@ -157,6 +172,7 @@ internal sealed partial class DoctorView : UserControl
     private async void OnOpenFolderRequested(string path)
     {
         var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+
         if(launcher != null)
             await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
     }

@@ -103,6 +103,7 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
         get
         {
             var reviewed = $"{Tally(BlockCount, "blocking")}, {Tally(WarnCount, "warning")}";
+
             return HasFixedFindings ? $"{reviewed}, {FixedText}" : reviewed;
         }
     }

@@ -18,7 +18,9 @@ internal static class OperationSymbols
     {
         yield return operation.Type;
         foreach(var symbol in Resolved(operation))
+        {
             yield return symbol;
+        }
     }
 
     private static ISymbol[] Resolved(IOperation operation)

@@ -11,9 +11,9 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedScopeFinder
 {
-    private const int _shortCommit = 7;
-    private const int _mostFilesRead = 60;
-    private const int _mostUnstagedListed = 8;
+    private static int ShortCommit { get; } = 7;
+    private static int MostFilesRead { get; } = 60;
+    private static int MostUnstagedListed { get; } = 8;
 
     private readonly IGit _git;
     private readonly IWorkingStatus _status;
@@ -35,6 +35,7 @@ public sealed class StagedScopeFinder
         try
         {
             var repository = _git.FindRepository(folder);
+
             if(repository == null)
                 return StagedAnswer.Unknown("The folder is not inside a git repository.");
 
@@ -44,7 +45,8 @@ public sealed class StagedScopeFinder
             var baseTree = _git.ResolveTree(repository, "HEAD") ?? _git.EmptyTree(repository);
             var sizes = SizesOf(repository, indexTree, status.Staged);
             var unstaged = UnstagedOf(repository, baseTree, status);
-            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, head == null ? string.Empty : head[.._shortCommit], indexTree, baseTree, sizes, unstaged);
+
+            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, head == null ? string.Empty : head[..ShortCommit], indexTree, baseTree, sizes, unstaged);
         }
         catch(GitException exception)
         {
@@ -58,13 +60,15 @@ public sealed class StagedScopeFinder
     /// </summary>
     private List<StagedFileSize> SizesOf(RepositoryLocation repository, string indexTree, IReadOnlyList<string> staged)
     {
-        if(staged.Count == 0 || staged.Count > _mostFilesRead)
-            return [];
+        if(staged.Count == 0 || staged.Count > MostFilesRead)
+            return new List<StagedFileSize>();
 
         var sizes = new List<StagedFileSize>();
+
         foreach(var path in staged)
         {
             var text = _git.ReadFile(repository, indexTree, path);
+
             sizes.Add(new StagedFileSize(path, text == null ? 0 : CountLines(text)));
         }
 
@@ -76,12 +80,13 @@ public sealed class StagedScopeFinder
     /// </summary>
     private List<UnstagedFile> UnstagedOf(RepositoryLocation repository, string baseTree, WorkingStatus status)
     {
-        return status.Unstaged.Take(_mostUnstagedListed).Select(path => new UnstagedFile(path, _git.ReadFile(repository, baseTree, path) == null)).ToList();
+        return status.Unstaged.Take(MostUnstagedListed).Select(path => new UnstagedFile(path, _git.ReadFile(repository, baseTree, path) == null)).ToList();
     }
 
     private static int CountLines(string text)
     {
         var lines = text.Count(character => character == '\n');
+
         return text.Length > 0 && !text.EndsWith('\n') ? lines + 1 : lines;
     }
 }

@@ -22,14 +22,21 @@ internal sealed class InstallArguments
     {
         var dryRun = false;
         var changePath = true;
+
         foreach(var argument in args.Skip(1))
         {
             if(argument == "--print")
+            {
                 dryRun = true;
+            }
             else if(argument == "--no-path")
+            {
                 changePath = false;
+            }
             else
+            {
                 return new InstallArguments(null, $"'{argument}' is not understood here.");
+            }
         }
 
         return new InstallArguments(new InstallOptions(dryRun, changePath), null);

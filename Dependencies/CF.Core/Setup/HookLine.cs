@@ -34,5 +34,5 @@ public static class HookLine
     /// <summary>
     /// The name of the user's git setting that holds the full path of the program.
     /// </summary>
-    public const string PathSetting = "commitfence.path";
+    public static string PathSetting { get; } = "commitfence.path";
 }

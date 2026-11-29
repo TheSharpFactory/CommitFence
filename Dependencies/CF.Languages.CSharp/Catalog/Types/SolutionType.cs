@@ -10,10 +10,10 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class SolutionType
 {
     /// <summary>The name of the solution artifact.</summary>
-    public const string Name = "solution";
+    public static string Name { get; } = "solution";
 
     /// <summary>The solution format property name.</summary>
-    public const string Format = "format";
+    public static string Format { get; } = "format";
 
     private static readonly string[] _formats = { "slnx", "sln" };
 

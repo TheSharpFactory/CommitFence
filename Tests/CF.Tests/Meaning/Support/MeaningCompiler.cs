@@ -56,8 +56,11 @@ internal sealed class MeaningAnalysis
     public string LogText(bool withClosing)
     {
         var log = new SarifLogText();
+
         foreach(var fact in Facts)
+        {
             log.Result("CFM001", "note", fact, null, 0, 0);
+        }
 
         return (withClosing ? log.Result("CFM999", "note", Closing, null, 0, 0) : log).ToString();
     }
@@ -91,6 +94,7 @@ internal static class MeaningCompiler
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: settings.AllowUnsafe);
         var compilation = CSharpCompilation.Create(assembly, trees, metadata, options);
         var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToList();
+
         if(errors.Count > 0)
             throw new InvalidOperationException("the fixture does not compile: " + string.Join("; ", errors));
 
@@ -108,12 +112,14 @@ internal static class MeaningCompiler
     public static MeaningAnswers Answers(params MeaningAnalysis[] analyses)
     {
         var units = analyses.Select(analysis => new MeaningFactReader(analysis.TreeFolder).Read(analysis.Facts, new[] { analysis.Closing }, analysis.PartKey, analysis.Sources.Count)).ToList();
+
         return MeaningAnswerBuilder.Build(units, new List<string>(), analyses.Select(analysis => analysis.Assembly).ToList());
     }
 
     private static List<MetadataReference> FindRuntimeReferences()
     {
         var platform = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
+
         return platform.Split(Path.PathSeparator).Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(path) == "mscorlib.dll" || Path.GetFileName(path) == "netstandard.dll").Select(path => (MetadataReference)MetadataReference.CreateFromFile(path)).ToList();
     }
 }

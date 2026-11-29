@@ -37,12 +37,14 @@ internal static class CodeText
         block.ActualThemeVariantChanged += OnThemeChanged;
         block.Inlines?.Clear();
         var segments = GetSegments(block);
+
         if(segments == null || block.Inlines == null)
             return;
 
         foreach(var segment in segments)
         {
             var run = new Run(segment.Text);
+
             if(segment.BrushName != null)
                 run.Foreground = ThemeBrushes.Find(block, segment.BrushName);
 

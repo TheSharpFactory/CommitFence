@@ -49,6 +49,7 @@ internal sealed class BreachText : TextBlock
 
         this.TryFindResource("code-strong", out var resource);
         var code = resource as ControlTheme;
+
         Inlines.Add(Code(breach.FromModule, code));
         Inlines.Add(new Run(" may not use "));
         Inlines.Add(Code(breach.ToModule, code));
@@ -64,17 +65,24 @@ internal sealed class BreachText : TextBlock
     public static Run Code(string text, ControlTheme theme)
     {
         var run = new Run(text);
+
         if(theme == null)
             return run;
 
         foreach(var setter in theme.Setters.OfType<Setter>())
         {
             if(setter.Property == FontFamilyProperty && setter.Value is FontFamily family)
+            {
                 run.FontFamily = family;
+            }
             else if(setter.Property == FontSizeProperty && setter.Value is double size)
+            {
                 run.FontSize = size;
+            }
             else if(setter.Property == FontWeightProperty && setter.Value is FontWeight weight)
+            {
                 run.FontWeight = weight;
+            }
         }
 
         return run;

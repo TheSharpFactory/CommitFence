@@ -12,7 +12,7 @@ namespace CF.Core.Services;
 /// <summary>Turns a repository's local history into the numbers for Dashboard and stats.</summary>
 public sealed class StatsService(IGit git, IClock clock, IReviewHistory history, IRuleService rules) : IStatsService
 {
-    private const int _days = 30;
+    private static int Days { get; } = 30;
     private static readonly Dictionary<string, StatsRule> _productFindings = new Dictionary<string, StatsRule>(StringComparer.OrdinalIgnoreCase)
     {
         [StatsRule.LayerDirectionId] = new StatsRule(StatsRule.LayerDirectionId, "A use breaks a direction", false, Severity.Block),
@@ -26,7 +26,7 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
             return null;
 
         var today = DateOnly.FromDateTime(clock.Now.Date);
-        var first = today.AddDays(1 - _days);
+        var first = today.AddDays(1 - Days);
         var stored = history.Read(repository);
         var local = stored.Records.Select(record => new LocalReview(record, clock.ToLocalTime(record.EndedAt))).ToList();
         var recent = local.Where(review => review.Date >= first && review.Date <= today).ToList();
@@ -40,7 +40,7 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
         var broken = recorded.Select(pair => new StatsFindingCount(pair.Key, pair.Value,
                 _productFindings.TryGetValue(pair.Key, out var productRule) ? productRule : byId[pair.Key].FirstOrDefault()))
             .OrderByDescending(row => row.Count).ThenBy(row => row.Id, StringComparer.Ordinal).ToList();
-        var active = known.Where(rule => rule.Effect != null).ToList();
+        var active = known.Where(rule => rule.Effect.HasValue).ToList();
         var never = active.Where(rule => !recorded.ContainsKey(rule.Id)).ToList();
 
         return new StatsReport(days, oldest, stored.UnreadableLines, StatsTimings.From(recent.Select(review =>
@@ -56,9 +56,11 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
     private static List<StatsDay> DaysFrom(DateOnly first, List<LocalReview> recent)
     {
         var byDay = recent.ToLookup(review => review.Date, review => review.Record.Outcome);
-        return Enumerable.Range(0, _days).Select(first.AddDays).Select(day =>
+
+        return Enumerable.Range(0, Days).Select(first.AddDays).Select(day =>
         {
             var totals = byDay[day].ToLookup(outcome => outcome);
+
             return new StatsDay(day, totals[RecordedReviewOutcome.Blocked].Count(), totals[RecordedReviewOutcome.Incomplete].Count(),
                 totals[RecordedReviewOutcome.Warned].Count() + totals[RecordedReviewOutcome.Clean].Count());
         }).ToList();
@@ -67,6 +69,7 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
     private List<StatsRule> CurrentRules(string settingsPath)
     {
         var current = new List<StatsRule>();
+
         try
         {
             current.AddRange(rules.ListRules(settingsPath).Select(rule =>

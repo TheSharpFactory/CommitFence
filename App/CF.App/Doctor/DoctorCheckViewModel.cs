@@ -33,13 +33,15 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         _result = result;
         _addHookLine = addHookLine;
         var fix = result.Fix;
+
         Addition = fix?.Addition;
         Lines = LinesOf(fix?.Excerpt, false);
         AfterMoveLines = LinesOf(Addition?.After ?? fix?.AfterMove, true, Addition != null);
         EntryHeading = fix?.EntryHeading?.Parts;
         EntryHint = fix?.EntryHint?.Parts;
-        EntryLines = EntryHeading == null ? [] : LinesOfEntry(fix.Actions[0].Value);
-        var actions = fix?.Actions ?? [];
+        EntryLines = EntryHeading == null ? new List<FileLineViewModel>() : LinesOfEntry(fix.Actions[0].Value);
+        var actions = fix?.Actions ?? Array.Empty<DoctorAction>();
+
         if(Addition != null)
             actions = actions.OrderBy(action => action.Kind != DoctorActionKind.CopyText).ToList();
 
@@ -48,11 +50,13 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
             var copiesEntry = HasEntry && action.Kind == DoctorActionKind.CopyText;
             var isPrimary = copiesEntry || (index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
                 && result.Title != "The pre-push hook runs CommitFence first");
+
             return new DoctorActionViewModel(action, isPrimary, open, clipboard,
                 copyName: copiesEntry ? $"{action.Label}, {EntryLines.Count(line => line.ShowsPlus)} lines for lefthook.yml" : null,
                 isQuiet: (HasEntry && !copiesEntry) || (Addition != null && action.Kind == DoctorActionKind.OpenFile));
         }).ToList();
         var justAdded = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes;
+
         Found = justAdded ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
         CommitHook = justAdded ? commitHook : null;
     }
@@ -70,9 +74,13 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         foreach(var action in Actions)
         {
             if(action.Copy is { } copy)
+            {
                 copy.IsAvailable = !value;
+            }
             else if(action.Kind == DoctorActionKind.OpenFile)
+            {
                 action.IsAvailable = !value;
+            }
         }
     }
 
@@ -121,9 +129,9 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     public IReadOnlyList<DoctorTextPart> EntryHint { get; }
 
-    public IReadOnlyList<DoctorTextPart> EntryLineNote { get; } = ["The ", DoctorTextPart.CodeText("run:"),
+    public IReadOnlyList<DoctorTextPart> EntryLineNote { get; } = new DoctorTextPart[] { "The ", DoctorTextPart.CodeText("run:"),
         " line is one line in the file, shown broken at ", DoctorTextPart.CodeText(";"), " and ", DoctorTextPart.CodeText("||"),
-        " to read. Copy the lefthook entry gives it as one line."];
+        " to read. Copy the lefthook entry gives it as one line." };
 
     public IReadOnlyList<FileLineViewModel> EntryLines { get; }
 
@@ -133,8 +141,8 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     {
         get
         {
-            return Addition == null ? null : [$"Line {Addition.After.Line} is one line in the file, shown broken at ",
-                DoctorTextPart.CodeText(";"), " and ", DoctorTextPart.CodeText("||"), " to read. Copy the hook line gives it as one line."];
+            return Addition == null ? null : new DoctorTextPart[] { $"Line {Addition.After.Line} is one line in the file, shown broken at ",
+                DoctorTextPart.CodeText(";"), " and ", DoctorTextPart.CodeText("||"), " to read. Copy the hook line gives it as one line." };
         }
     }
 
@@ -278,6 +286,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
                 DoctorOutcome.NotChecked => "not checked",
                 _ => throw new ArgumentOutOfRangeException(nameof(Outcome))
             };
+
             return $"{Title}, {ended}. {_result.Found}";
         }
     }
@@ -285,12 +294,14 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     private static List<FileLineViewModel> LinesOf(DoctorExcerpt excerpt, bool preview, bool adding = false)
     {
         var lines = new List<FileLineViewModel>();
+
         if(excerpt == null)
             return lines;
 
         foreach(var line in excerpt.Lines)
         {
             var marked = excerpt.Marks(line.Number);
+
             if(marked && adding)
             {
                 lines.AddRange(HookDisplayRows.For(line).Select(row => AddedLine(row)));
@@ -298,10 +309,11 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
             }
 
             var model = new FileLineViewModel { IsFinding = marked && !preview, IsMoved = marked && preview };
+
             model.Take(line, false);
 
             if(!model.IsComment || line.Text.StartsWith("#!", StringComparison.Ordinal))
-                model.Segments = [new CodeSegment(line.Text, null)];
+                model.Segments = new CodeSegment[] { new CodeSegment(line.Text, null) };
             lines.Add(model);
         }
 
@@ -312,13 +324,16 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     {
         var lines = new List<FileLineViewModel>();
         const string run = "run: '";
+
         foreach(var text in DoctorExcerpt.ReadLines(entry))
         {
             var line = new Core.Code.FileLine(1, text);
             var trimmed = text.AsSpan().TrimStart(' ');
+
             if(trimmed.StartsWith(run, StringComparison.Ordinal))
             {
                 var prefixLength = text.Length - trimmed.Length + run.Length;
+
                 lines.AddRange(HookDisplayRows.For(line, text[..prefixLength]).Select(row => AddedLine(row, fragment: true)));
             }
             else
@@ -333,6 +348,7 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     private static FileLineViewModel AddedLine(Core.Code.FileLine line, bool fragment = false)
     {
         var model = new FileLineViewModel { IsAdded = true, IsContinuation = line.Number == 0 };
+
         model.Take(fragment ? new Core.Code.FileLine(0, line.Text) : line, false);
         model.Segments = HookSegments(line.Text);
         return model;
@@ -342,10 +358,12 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
     {
         var segments = new List<CodeSegment>();
         var start = 0;
+
         while(start < text.Length)
         {
             var quoted = text.IndexOf('"', start);
             var end = quoted < 0 ? -1 : text.IndexOf('"', quoted + 1);
+
             if(end < 0)
             {
                 segments.Add(new CodeSegment(text[start..], null));

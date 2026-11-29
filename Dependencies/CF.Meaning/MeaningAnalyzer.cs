@@ -81,6 +81,7 @@ public sealed class MeaningAnalyzer : DiagnosticAnalyzer
     private static void ReportClosing(CompilationAnalysisContext context, ConcurrentBag<string> facts, ConcurrentBag<string> analyzedTrees)
     {
         var text = ClosingEntry.Create(facts, context.Compilation.AssemblyName ?? string.Empty, analyzedTrees.Count);
+
         context.ReportDiagnostic(Diagnostic.Create(_closing, Location.None, text));
     }
 }

@@ -16,7 +16,7 @@ internal sealed class IsolatedProcessRunner : IProcessRunner
 
     public IsolatedProcessRunner(string home, string packages)
     {
-        _variables = new Dictionary<string, string>
+        _variables = new Dictionary<string, string>(System.StringComparer.Ordinal)
         {
             ["DOTNET_CLI_HOME"] = home,
             ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
@@ -32,9 +32,12 @@ internal sealed class IsolatedProcessRunner : IProcessRunner
 
     public ProcessResult Run(ProcessRequest request)
     {
-        var environment = new Dictionary<string, string>(request.Environment);
+        var environment = new Dictionary<string, string>(request.Environment, comparer: System.StringComparer.Ordinal);
+
         foreach(var variable in _variables)
+        {
             environment[variable.Key] = variable.Value;
+        }
 
         return _inner.Run(new ProcessRequest(request.FileName, request.Arguments, request.WorkingFolder, environment, request.StandardInput, request.TimeLimit));
     }

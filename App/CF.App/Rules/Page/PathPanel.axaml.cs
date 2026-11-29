@@ -37,6 +37,7 @@ internal sealed partial class PathPanel : UserControl
     private void GiveKeyboardBack()
     {
         var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
+
         target?.Focus(NavigationMethod.Directional);
     }
 

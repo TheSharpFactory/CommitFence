@@ -24,7 +24,7 @@ namespace CF.Tests.Toolchain;
 /// </summary>
 public sealed class ToolchainBuildTests
 {
-    private const string _sourceWithConditionalBreaches = """
+    private static string SourceWithConditionalBreaches { get; } = """
         namespace N;
 
         public class C
@@ -71,6 +71,7 @@ public sealed class ToolchainBuildTests
     private static BuildAnswer CompileError(FakeBuildFixture fixture, string file, int line)
     {
         var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", fixture.FullPath(file), line, 5).Closing("any", 1);
+
         return new BuildAnswer(1, log.ToString());
     }
 
@@ -78,6 +79,7 @@ public sealed class ToolchainBuildTests
     {
         var foreign = Path.Combine(TestPaths.Temp, "cf-elsewhere", "Library", "Greeter.cs");
         var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", foreign, 3, 5).Closing("any", 1);
+
         return new BuildAnswer(1, log.ToString());
     }
 
@@ -90,6 +92,7 @@ public sealed class ToolchainBuildTests
     public void BuildFailureStopsOnlyDependentFrameworks()
     {
         var consumer = new FakeProject("Consumer/Consumer.csproj", new FakeUnit("net9.0", new[] { "Consumer/Use.cs", "Consumer/Common.cs" }, new[] { "Library/Library.csproj" }), new FakeUnit("net11.0", new[] { "Consumer/Use.cs", "Consumer/Common.cs" }, new[] { "Library/Library.csproj" }));
+
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, Project("Library", "net9.0", new[] { "Library/Greeter.cs" }), consumer, Project("Tool", "net11.0", new[] { "Tool/Runner.cs" }, "Consumer"), Project("Branch", "net11.0", new[] { "Branch/Branch.cs" }), Project("Broken", "net11.0", new[] { "Broken/Broken.cs" })))
         {
             // an error in a source nobody touched, which both frameworks of the consumer compile: it is one finding for both
@@ -97,9 +100,11 @@ public sealed class ToolchainBuildTests
             var common = fixture.RunToolchain(ReviewHarness.Changed("Library/Greeter.cs"));
 
             var finding = Assert.Single(common.Findings);
+
             Assert.Equal("Consumer/Common.cs", finding.File);
             Assert.Equal("Consumer", finding.Project);
             var expectedFrameworks = new[] { "net11.0", "net9.0" };
+
             Assert.Equal(expectedFrameworks, finding.TargetFramework.Split(", ").Order(StringComparer.Ordinal));
             Assert.Equal(new[] { "Tool (net11.0)" }, FailedBuilds(common.Coverage));
 
@@ -137,6 +142,7 @@ public sealed class ToolchainBuildTests
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             var entry = Assert.Single(review.Coverage, candidate => candidate.Status == CoverageStatus.Failed);
+
             Assert.Equal("Stray/Stray.cs", entry.What);
             Assert.Contains("no project compiles this file", entry.Reason, StringComparison.Ordinal);
             Assert.Empty(review.Findings);
@@ -162,6 +168,7 @@ public sealed class ToolchainBuildTests
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             var reason = Assert.Single(review.Coverage, entry => entry.Status == CoverageStatus.Failed).Reason;
+
             Assert.Contains(mustSay, reason, StringComparison.Ordinal);
             Assert.DoesNotContain(mustNotSay, reason, StringComparison.Ordinal);
             Assert.Contains("Install", reason, StringComparison.Ordinal);
@@ -174,6 +181,7 @@ public sealed class ToolchainBuildTests
     public void ExternalIntermediateAssemblyIsUntouched()
     {
         string decoy = null;
+
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, root =>
         {
             // a sibling of the tree whose name starts with the tree's name: it is not inside the tree
@@ -186,6 +194,7 @@ public sealed class ToolchainBuildTests
             var result = fixture.RunToolchain(ReviewHarness.Changed("Library/Greeter.cs"));
 
             var entry = Assert.Single(result.Coverage);
+
             Assert.Equal(CoverageStatus.Failed, entry.Status);
             Assert.Contains("outside the private copy", entry.Reason, StringComparison.Ordinal);
             Assert.Contains("Library.dll", entry.Reason, StringComparison.Ordinal);
@@ -206,6 +215,7 @@ public sealed class ToolchainBuildTests
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             var entry = Assert.Single(review.Coverage, candidate => candidate.Status == CoverageStatus.Failed);
+
             Assert.Equal("Library (net9.0)", entry.What);
             Assert.Contains(mustSay, entry.Reason, StringComparison.Ordinal);
             Assert.Contains(mustAlsoSay, entry.Reason, StringComparison.Ordinal);
@@ -218,9 +228,11 @@ public sealed class ToolchainBuildTests
     {
         // a source file that a package adds to the compile lies in the user's package folder, not in the tree
         var foreign = Path.Combine(TestPaths.Temp, "cf-packages", "runner", "Reporters.cs");
+
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, Project("Library", "net9.0", new[] { "Library/Greeter.cs" })))
         {
             var log = new SarifLogText().Rule("CA1822", "warning", false).Result("CA1822", "warning", "Member can be static.", foreign, 3, 5).Closing("any", 1);
+
             fixture.Dotnet.BuildAnswerFor = _ => new BuildAnswer(0, log.ToString());
 
             var review = fixture.Review(ReviewHarness.Changed("Library/Greeter.cs"));
@@ -237,6 +249,7 @@ public sealed class ToolchainBuildTests
 
             Assert.Equal("Library/Greeter.cs", Assert.Single(facts.Declarations).File.Replace(Path.DirectorySeparatorChar, '/'));
             var refusal = Assert.Throws<MeaningLogException>(() => reader.Read(new[] { packaged }, new[] { ClosingOf(packaged) }, "Library", 1));
+
             Assert.Contains("no file inside the private copy", refusal.Message, StringComparison.Ordinal);
         }
     }
@@ -253,15 +266,17 @@ public sealed class ToolchainBuildTests
     public void ConditionalRuleUsesOnlyActualFileReadings()
     {
         var library = new FakeProject("Library/Library.csproj", new FakeUnit("net9.0", new[] { "Library/Greeter.cs" }, new List<string>(), new[] { "NET9_0", "FEATURE_X" }), new FakeUnit("net11.0", new[] { "Library/Greeter.cs" }, new List<string>(), new[] { "NET11_0" }));
+
         using(var fixture = new FakeBuildFixture(TreeFiles.BracedIfRule, library))
         {
             fixture.Dotnet.SymbolSeparator = ",";
-            TreeFiles.Write(fixture.Tree, "Library/Greeter.cs", _sourceWithConditionalBreaches);
+            TreeFiles.Write(fixture.Tree, "Library/Greeter.cs", SourceWithConditionalBreaches);
 
             var review = fixture.Review(ReviewHarness.Changed("Library/Greeter.cs"));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
             var found = review.Findings.OrderBy(finding => finding.Line).ToList();
+
             Assert.Equal(new int?[] { 8, 11, 14 }, found.Select(finding => finding.Line));
             Assert.All(found, finding => Assert.Equal("TEAM010", finding.RuleId));
             Assert.Equal(new string[] { "net9.0", "net11.0", null }, found.Select(finding => finding.TargetFramework));
@@ -269,6 +284,7 @@ public sealed class ToolchainBuildTests
 
             // the source parses for every reading, the inactive #error included, and the file counts as reviewed
             var file = review.Coverage.Single(entry => entry.What == "Library/Greeter.cs");
+
             Assert.Equal(CoverageStatus.Reviewed, file.Status);
         }
     }
@@ -279,11 +295,13 @@ public sealed class ToolchainBuildTests
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, Project("Library", "net9.0", new[] { "Library/Greeter.cs" })))
         {
             var greeter = fixture.FullPath("Library/Greeter.cs");
+
             fixture.Dotnet.BuildAnswerFor = call =>
             {
                 if(call.LetThrough.Count == 0)
                 {
                     var first = new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "error", "Make field readonly.", greeter, 5, 5).Result("IDE0044", "error", "Make field readonly.", greeter, 12, 5).Closing("Library", 1);
+
                     return new BuildAnswer(1, first.ToString());
                 }
 
@@ -315,6 +333,7 @@ public sealed class ToolchainBuildTests
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             Assert.Empty(review.Findings);
             var entry = Assert.Single(review.Coverage, candidate => candidate.Status == CoverageStatus.Failed);
+
             Assert.Equal(CoverageKind.Build, entry.Kind);
             Assert.Contains("the build could not be run", entry.Reason, StringComparison.Ordinal);
         }

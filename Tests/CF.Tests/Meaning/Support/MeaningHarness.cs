@@ -18,7 +18,7 @@ namespace CF.Tests.Meaning.Support;
 /// </summary>
 internal static class MeaningSettings
 {
-    public const string MethodAccessRule = /*lang=json,strict*/ """
+    public static string MethodAccessRule { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM011",
             "language": "csharp",
@@ -30,7 +30,7 @@ internal static class MeaningSettings
         }
         """;
 
-    public const string ClockRule = /*lang=json,strict*/ """
+    public static string ClockRule { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM012",
             "language": "csharp",
@@ -42,7 +42,7 @@ internal static class MeaningSettings
         }
         """;
 
-    public const string FileApiRule = /*lang=json,strict*/ """
+    public static string FileApiRule { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM013",
             "language": "csharp",
@@ -68,6 +68,7 @@ internal static class MeaningSettings
     {
         var listed = modules.Select(module => $"\"{module.Key}\": [ {string.Join(", ", module.Value.Select(selector => $"\"{selector}\""))} ]");
         var allow = allowed.Select(direction => $"\"{direction}\"");
+
         return "{ \"structure\": { \"modules\": { " + string.Join(", ", listed) + " }, \"directions\": { \"allow\": [ " + string.Join(", ", allow) + " ] } } }";
     }
 }
@@ -156,6 +157,7 @@ internal sealed class MeaningHarness
     public MeaningHarness()
     {
         var fileSystem = new SystemFileSystem();
+
         _csharp = new CSharpLanguage(new FakeDotnet(TestPaths.Temp), fileSystem, new TestDataFolder(TestPaths.Temp));
         _settingsFile = new SettingsFile(fileSystem, new SettingsReader(new List<ILanguage> { _csharp }));
     }
@@ -181,6 +183,7 @@ internal sealed class MeaningHarness
         var languages = new List<ILanguage> { _csharp };
         var sources = analyses[0].Sources.Select(source => ReadSource(source.Key, source.Value)).ToList();
         var run = new ReviewRun();
+
         MeaningRulePass.Run(_settingsFile.Parse(settingsJson).ActiveRules, sources, new[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analyses.ToArray())) }, languages, run);
 
         return run.ToResult(TimeSpan.Zero).Findings;
@@ -209,7 +212,8 @@ internal sealed class MeaningHarness
         var file = new CodeFile(path, _csharp.Id, text);
         var ways = new List<ReadWay> { new ReadWay(new List<FileReading>(), _csharp.Reader.Read(file)) };
 
-        var change = new ChangedFile(file.Path, file.Language, ChangeStatus.Added, [LineRange.ForWholeFile()]);
+        var change = new ChangedFile(file.Path, file.Language, ChangeStatus.Added, new LineRange[] { LineRange.ForWholeFile() });
+
         return new ReadSource(_csharp, file, ways, change);
     }
 }

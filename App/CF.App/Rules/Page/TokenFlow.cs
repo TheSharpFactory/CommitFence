@@ -98,6 +98,7 @@ internal sealed class TokenFlow : Panel
         var flow = Flow(availableSize.Width);
         var width = flow.Lines.Count == 0 ? 0 : flow.Lines.Max(line => line.Width);
         var height = flow.Lines.Sum(line => line.Height) + (LineSpacing * Math.Max(0, flow.Lines.Count - 1));
+
         if(flow.Outside is { } outside && flow.Lines.Count == 1)
             height += LineSpacing + outside.DesiredSize.Height;
 
@@ -109,9 +110,11 @@ internal sealed class TokenFlow : Panel
         var flow = Flow(finalSize.Width);
         var top = 0.0;
         var lastTop = 0.0;
+
         foreach(var line in flow.Lines)
         {
             var left = 0.0;
+
             foreach(var item in line.Items)
             {
                 item.Arrange(new Rect(left, top, item.DesiredSize.Width, line.Height));
@@ -136,14 +139,15 @@ internal sealed class TokenFlow : Panel
     private static void FollowTheEye(FlowResult flow)
     {
         var seen = flow.Lines.SelectMany(line => line.Items).ToList();
+
         if(flow.Outside is { } outside)
             seen.Insert(flow.Lines.Count > 1 ? seen.Count - flow.Lines[^1].Items.Count : seen.Count, outside);
 
-        for(var position = 0; position < seen.Count; position++)
+        for(var i = 0; i < seen.Count; i++)
         {
             // an item is a presenter that only holds the focusable controls, and an index reaches those only when the presenter is its own scope
-            KeyboardNavigation.SetTabNavigation(seen[position], KeyboardNavigationMode.Local);
-            KeyboardNavigation.SetTabIndex(seen[position], position);
+            KeyboardNavigation.SetTabNavigation(seen[i], KeyboardNavigationMode.Local);
+            KeyboardNavigation.SetTabIndex(seen[i], i);
         }
     }
 
@@ -155,6 +159,7 @@ internal sealed class TokenFlow : Panel
     {
         var size = add.DesiredSize;
         var top = lines.Count > 1 ? lastTop + lines[^1].Height - size.Height : lines[0].Height + LineSpacing;
+
         add.Arrange(new Rect(-KeywordGap - size.Width, top, size.Width, size.Height));
     }
 
@@ -162,6 +167,7 @@ internal sealed class TokenFlow : Panel
     {
         var items = Children.Where(child => child.IsVisible).ToList();
         var add = items.Count >= 2 && IsAdd(items[^1]) && IsCondition(items[^2]) ? items[^1] : null;
+
         if(add == null)
             return Lay(items, null, width, false);
 
@@ -179,14 +185,18 @@ internal sealed class TokenFlow : Panel
         var lines = new List<FlowLine>();
         var line = new FlowLine();
         var joined = false;
+
         foreach(var item in items)
         {
             var isLast = add != null && ReferenceEquals(item, items[^1]);
             var reserved = isLast ? ItemSpacing + add.DesiredSize.Width : 0;
+
             item.Measure(new Size(reflowLast && isLast ? Math.Max(0, width - reserved) : width, double.PositiveInfinity));
             var size = item.DesiredSize;
+
             joined = isLast && (reflowLast || size.Width + reserved <= width);
             var needed = joined ? size.Width + reserved : size.Width;
+
             if(line.Items.Count > 0 && line.Width + ItemSpacing + needed > width)
             {
                 lines.Add(line);

@@ -7,7 +7,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class PathPiece : UserControl
 {
-    private const string _plainTip = "Files the rule applies to";
+    private static string PlainTip { get; } = "Files the rule applies to";
 
     public PathPiece()
     {
@@ -18,6 +18,6 @@ internal sealed partial class PathPiece : UserControl
 
     private void ShowWholePattern()
     {
-        ToolTip.SetTip(PathButton, Value.IsShortened ? Value.WholeText : _plainTip);
+        ToolTip.SetTip(PathButton, Value.IsShortened ? Value.WholeText : PlainTip);
     }
 }

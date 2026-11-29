@@ -14,7 +14,7 @@ namespace CF.Core.Rules.Settings;
 public sealed class SettingsFile
 {
     private static readonly Encoding[] _markedEncodings =
-        [Encoding.UTF32, new UTF32Encoding(true, true), Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode];
+        new Encoding[] { Encoding.UTF32, new UTF32Encoding(true, true), Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode };
 
     private readonly IFileSystem _fileSystem;
     private readonly SettingsReader _reader;
@@ -74,12 +74,17 @@ public sealed class SettingsFile
     {
         return ReadFrom(settingsPath, path =>
         {
-            using var file = _fileSystem.OpenRead(path);
-            using var snapshot = new MemoryStream();
-            file.CopyTo(snapshot);
-            snapshot.Position = 0;
-            var revision = RevisionOf(snapshot);
-            return (Decode(snapshot.GetBuffer().AsSpan(0, (int)snapshot.Length)), revision);
+            using(var file = _fileSystem.OpenRead(path))
+            {
+                using(var snapshot = new MemoryStream())
+                {
+                    file.CopyTo(snapshot);
+                    snapshot.Position = 0;
+                    var revision = RevisionOf(snapshot);
+
+                    return (Decode(snapshot.GetBuffer().AsSpan(0, (int)snapshot.Length)), revision);
+                }
+            }
         });
     }
 
@@ -152,6 +157,7 @@ public sealed class SettingsFile
             return null;
 
         string text;
+
         try
         {
             text = _fileSystem.ReadAllText(settingsPath);
@@ -163,8 +169,11 @@ public sealed class SettingsFile
 
         var highest = SettingsReader.ReadRequires(text);
         var loader = new SharedFileLoader(_fileSystem, _reader, settingsPath, workFolder);
+
         foreach(var path in SettingsReader.ReadExtends(text))
+        {
             highest = Higher(highest, loader.TryReadRequires(path));
+        }
 
         return highest;
     }
@@ -181,6 +190,7 @@ public sealed class SettingsFile
             return;
 
         string text;
+
         try
         {
             text = _fileSystem.ReadAllText(settingsPath);
@@ -191,8 +201,11 @@ public sealed class SettingsFile
         }
 
         var loader = new SharedFileLoader(_fileSystem, _reader, settingsPath, workFolder);
+
         foreach(var path in SettingsReader.ReadExtends(text))
+        {
             loader.CheckAvailable(path);
+        }
     }
 
     private static string Higher(string first, string second)

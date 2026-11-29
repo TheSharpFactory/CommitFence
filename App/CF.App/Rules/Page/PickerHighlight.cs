@@ -16,6 +16,7 @@ internal static class PickerHighlight
         Dispatcher.UIThread.Post(() =>
         {
             var highlighted = panel.GetVisualDescendants().OfType<Button>().FirstOrDefault(entry => entry.Classes.Contains("highlight"));
+
             highlighted?.BringIntoView();
         }, DispatcherPriority.Loaded);
     }

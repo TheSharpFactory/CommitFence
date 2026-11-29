@@ -44,6 +44,7 @@ internal sealed class SwitchFacts
     public IReadOnlyList<string> FindKinds(string file, SourceSpan span)
     {
         var kinds = new List<string>();
+
         if(!_files.TryGetValue(file, out var inFile) || !inFile.TryGetValue(KeyOf(span.StartLine, span.StartColumn), out var found))
             return kinds;
 
@@ -61,6 +62,7 @@ internal sealed class SwitchFacts
         }
 
         var key = KeyOf(fact.Start.Line, fact.Start.Column);
+
         if(!inFile.TryGetValue(key, out var kinds))
         {
             kinds = new List<string>();

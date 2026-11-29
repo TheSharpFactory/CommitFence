@@ -11,14 +11,14 @@ namespace CF.Core.Setup;
 /// <summary>Reads hooks and plans edits without executing their contents.</summary>
 internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
 {
-    private const string _gitLfsReason = "This hook also runs Git LFS, which reads the same input as CommitFence, so CommitFence does not change it.";
-    private const string _outsideReason = "This hooks folder is outside the repository, so CommitFence leaves it to you.";
-    private const string _wrapperReason = "The active hook is not a recognised Husky dispatcher, so CommitFence leaves it to you.";
-    private const string _linkedReason = "The hook path goes through a link, so CommitFence leaves it to you.";
-    private const string _huskyDispatcher = ". \"$(dirname \"$0\")/h\"";
+    private static string GitLfsReason { get; } = "This hook also runs Git LFS, which reads the same input as CommitFence, so CommitFence does not change it.";
+    private static string OutsideReason { get; } = "This hooks folder is outside the repository, so CommitFence leaves it to you.";
+    private static string WrapperReason { get; } = "The active hook is not a recognised Husky dispatcher, so CommitFence leaves it to you.";
+    private static string LinkedReason { get; } = "The hook path goes through a link, so CommitFence leaves it to you.";
+    private static string HuskyDispatcher { get; } = ". \"$(dirname \"$0\")/h\"";
     private static readonly UTF8Encoding _utf8 = new UTF8Encoding(false, true);
-    private static readonly string[] _shells = ["#!/bin/sh", "#!/usr/bin/env sh", "#!/bin/bash", "#!/usr/bin/env bash"];
-    private static readonly string[] _huskySources = [""". "$(dirname "$0")/_/husky.sh" """.TrimEnd(), """. "$(dirname "$0")/husky.sh" """.TrimEnd()];
+    private static readonly string[] _shells = new string[] { "#!/bin/sh", "#!/usr/bin/env sh", "#!/bin/bash", "#!/usr/bin/env bash" };
+    private static readonly string[] _huskySources = new string[] { """. "$(dirname "$0")/_/husky.sh" """.TrimEnd(), """. "$(dirname "$0")/husky.sh" """.TrimEnd() };
 
     [GeneratedRegex("""^"\$\(\s*git[ \t]+config[ \t]+--get[ \t]+commitfence\.path\s*\)"[ \t]+review[ \t]+--hook[ \t]+pre-push[ \t]+"\$@"(?=$|[ \t;&|<>])""")]
     private static partial Regex EarlierPushLine();
@@ -40,12 +40,18 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         var path = followsWrapper ? Path.Combine(huskyFolder, hook) : active;
         var husky = followsWrapper || SamePath(path, Path.Combine(huskyFolder, hook));
         var shown = Path.GetRelativePath(repository.WorkFolder, path).Replace('\\', '/');
+
         if(followsWrapper)
+        {
             reason = ManualReason(repository, path);
+        }
         else if(isWrapperPath)
-            reason ??= _wrapperReason;
+        {
+            reason ??= WrapperReason;
+        }
 
         var edit = new HookEdit(active, path, shown, kind, husky) { ManualReason = reason };
+
         if(files.IsLink(path))
             return edit;
 
@@ -54,6 +60,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
             if(reason == null && (husky || git.ReadHookSetting(repository, "core.hooksPath") == null))
             {
                 var prefix = husky ? string.Empty : "#!/bin/sh\n";
+
                 return edit with { Updated = prefix + HookLine.For(kind) + "\n", InsertionLine = husky ? 1 : 2 };
             }
 
@@ -61,6 +68,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         }
 
         var original = ReadBytes(path);
+
         edit = edit with { Original = original };
         try
         {
@@ -75,13 +83,14 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
     private string ManualReason(RepositoryLocation repository, string path)
     {
         var root = IsInside(repository.WorkFolder, path) ? repository.WorkFolder : repository.GitDirectory;
+
         if(!IsInside(root, path))
-            return _outsideReason;
+            return OutsideReason;
 
         for(var entry = path; !SamePath(entry, root); entry = Path.GetDirectoryName(entry))
         {
             if(files.IsLink(entry))
-                return _linkedReason;
+                return LinkedReason;
         }
 
         return null;
@@ -90,6 +99,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
     private static bool IsInside(string folder, string path)
     {
         var relative = Path.GetRelativePath(folder, path);
+
         return relative != "." && relative != ".." && !Path.IsPathRooted(relative)
             && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
@@ -102,15 +112,18 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         try
         {
             var lines = DoctorExcerpt.ReadLines(_utf8.GetString(ReadBytes(path)));
+
             if(lines.Count == 0 || !_shells.Contains(lines[0], StringComparer.Ordinal))
                 return false;
 
             var command = FindLine(lines, IsCommand);
+
             if(command < 0 || FindLine(lines, IsCommand, command + 1) >= 0)
                 return false;
 
             var source = lines[command].Trim();
-            return source == _huskyDispatcher || source == _huskySources[1];
+
+            return source == HuskyDispatcher || source == _huskySources[1];
         }
         catch(DecoderFallbackException)
         {
@@ -120,10 +133,14 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
 
     private byte[] ReadBytes(string path)
     {
-        using var file = files.OpenRead(path);
-        using var buffer = new MemoryStream();
-        file.CopyTo(buffer);
-        return buffer.ToArray();
+        using(var file = files.OpenRead(path))
+        {
+            using(var buffer = new MemoryStream())
+            {
+                file.CopyTo(buffer);
+                return buffer.ToArray();
+            }
+        }
     }
 
     private static HookEdit PlanExisting(HookEdit edit, string original)
@@ -133,9 +150,10 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         var review = FindLine(lines, line => ArgumentsEnd(line, edit.Kind) > 0);
         var continued = original[mark..].Replace("\\\r\n", "", StringComparison.Ordinal).Replace("\\\n", "", StringComparison.Ordinal);
         var runsLfs = FindLine(DoctorExcerpt.ReadLines(continued), line => IsCommand(line) && GitLfs().IsMatch(line)) >= 0;
+
         edit = edit with { Lines = lines, ReviewIndex = review, Manager = ManagerOf(lines), RunsGitLfs = runsLfs };
         if(runsLfs)
-            edit = edit with { ManualReason = _gitLfsReason };
+            edit = edit with { ManualReason = GitLfsReason };
 
         if(review >= 0 || edit.ManualReason != null || edit.Manager != null || original.AsSpan().ContainsAny("\0\u0085\u2028\u2029\f") || mark != 0)
             return edit;
@@ -143,10 +161,12 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         var hasShell = lines.Count > 0 && _shells.Contains(lines[0], StringComparer.Ordinal);
         var first = FindLine(lines, IsCommand);
         var hasHuskySource = first >= 0 && hasShell && _huskySources.Contains(lines[first].Trim(), StringComparer.Ordinal);
+
         if(!hasHuskySource && first >= 0 && lines[first].Contains("husky.sh", StringComparison.Ordinal))
             return edit;
 
         var hasOtherShebang = lines.Count > 0 && lines[0].StartsWith("#!", StringComparison.Ordinal) && !hasShell;
+
         if(hasOtherShebang || (!hasShell && !edit.IsHusky))
             return edit;
 
@@ -156,7 +176,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
             first = FindLine(lines, IsCommand, first + 1);
         }
 
-        if(lines.Any(line => line.Trim() == _huskyDispatcher))
+        if(lines.Any(line => line.Trim() == HuskyDispatcher))
             return edit;
 
         return Insert(edit, original, first < 0 ? lines.Count : first);
@@ -165,9 +185,10 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
     private static HookEdit Insert(HookEdit edit, string original, int index)
     {
         var offset = 0;
-        for(var line = 0; line < index; line++)
+
+        for(var i = 0; i < index; i++)
         {
-            offset += edit.Lines[line].Length;
+            offset += edit.Lines[i].Length;
             if(offset == original.Length)
                 break;
 
@@ -176,6 +197,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
 
         var separator = offset > 0 && original[offset - 1] is not ('\n' or '\r') ? "\n" : string.Empty;
         var updated = original.Insert(offset, separator + HookLine.For(edit.Kind) + "\n");
+
         return edit with { Updated = updated, InsertionLine = index + 1 };
     }
 
@@ -198,9 +220,11 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
     public static int ArgumentsEnd(string line, HookKind kind)
     {
         var command = kind == HookKind.PrePush ? HookLine.PrePushCommand : HookLine.PreCommitCommand;
+
         if(line.StartsWith(command, StringComparison.Ordinal))
         {
             var endsArguments = line.Length == command.Length || " \t;&|<>".Contains(line[command.Length], StringComparison.Ordinal);
+
             if(endsArguments)
                 return command.Length;
         }
@@ -211,6 +235,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
     public static int FirstCommand(IReadOnlyList<string> lines)
     {
         var first = FindLine(lines, IsCommand);
+
         return first >= 0 && _huskySources.Contains(lines[first].Trim(), StringComparer.Ordinal)
             ? FindLine(lines, IsCommand, first + 1) : first;
     }
@@ -236,6 +261,7 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
         foreach(var line in lines)
         {
             var text = line.Trim();
+
             if(text.Contains("lefthook", StringComparison.OrdinalIgnoreCase))
                 return "lefthook";
 
@@ -267,7 +293,7 @@ internal sealed record HookEdit(string GitPath, string Path, string ShownPath, H
 
     public int InsertionLine { get; init; }
 
-    public IReadOnlyList<string> Lines { get; init; } = [];
+    public IReadOnlyList<string> Lines { get; init; } = Array.Empty<string>();
 
     public int ReviewIndex { get; init; } = -1;
 
@@ -285,6 +311,7 @@ internal sealed record HookEdit(string GitPath, string Path, string ShownPath, H
                 return false;
 
             var command = Lines[ReviewIndex].Trim();
+
             return HookScript.StopsHook(command, HookScript.ArgumentsEnd(command, Kind));
         }
     }

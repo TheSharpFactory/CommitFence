@@ -122,7 +122,9 @@ internal sealed class FakeUpdater : IUpdater
     public void DeliverHeld()
     {
         foreach(var report in _held)
+        {
             LastProgress?.Report(report);
+        }
 
         _held.Clear();
     }
@@ -132,9 +134,13 @@ internal sealed class FakeUpdater : IUpdater
     private void Report(UpdateProgress report)
     {
         if(Delivery == ProgressDelivery.Before)
+        {
             LastProgress?.Report(report);
+        }
         else if(Delivery == ProgressDelivery.After)
+        {
             _held.Add(report);
+        }
     }
 
     public int Installs { get; private set; }
@@ -197,6 +203,7 @@ internal sealed class FakeUpdater : IUpdater
     {
         StartArgument = argument;
         var startInfo = new ProcessStartInfo("commitfenceapp");
+
         if(argument != null)
             startInfo.ArgumentList.Add(argument);
 
@@ -220,6 +227,7 @@ internal sealed class FakeUpdater : IUpdater
             ChecksumsUri = new Uri("https://example.com/SHA256SUMS.txt"),
             SignatureUri = new Uri("https://example.com/SHA256SUMS.txt.sig")
         };
+
         return new UpdateCheckResult { Status = UpdateCheckStatus.Available, Release = release };
     }
 }

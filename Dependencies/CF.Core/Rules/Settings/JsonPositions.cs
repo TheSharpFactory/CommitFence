@@ -31,6 +31,7 @@ internal sealed class JsonPositions
     public static string Join(string parentPath, string key)
     {
         var escaped = key.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(".", "\\.", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
         if(parentPath.Length == 0)
             return escaped;
 
@@ -44,7 +45,9 @@ internal sealed class JsonPositions
     public void RejectNulls()
     {
         foreach(var item in _nulls.Where(candidate => candidate.Path.Length > 0))
+        {
             throw new SettingsException($"The value at '{item.Path}' is null. Give it a value, or leave it out.", item.Position.Line, item.Position.Column);
+        }
     }
 
     public SettingsException ErrorAt(string path, string message)
@@ -58,6 +61,7 @@ internal sealed class JsonPositions
     public SettingsException ErrorAtLine(long zeroBasedLine, long bytePositionInLine, string message)
     {
         var position = _lines.PositionOfLine(zeroBasedLine, bytePositionInLine);
+
         return new SettingsException(message, position.Line, position.Column);
     }
 }

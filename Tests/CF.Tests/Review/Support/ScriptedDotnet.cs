@@ -14,7 +14,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal static class ScriptedDotnet
 {
-    public const string BuildErrorOfLib = "Lib.cs(4,9): error CS1002: ; expected";
+    public static string BuildErrorOfLib { get; } = "Lib.cs(4,9): error CS1002: ; expected";
 
     public static ScriptedProcessRunner Create(bool appCannotBeEvaluated)
     {
@@ -31,7 +31,7 @@ internal static class ScriptedDotnet
         if(appCannotBeEvaluated && NameOf(request) == "App")
             return ScriptedProcessRunner.Failure(1, "error MSB4025: The project file could not be loaded.");
 
-        var properties = new Dictionary<string, string>
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["TargetFramework"] = "net11.0",
             ["TargetFrameworks"] = string.Empty
@@ -47,19 +47,19 @@ internal static class ScriptedDotnet
         var folder = Path.GetDirectoryName(request.Arguments[1]);
         var source = Path.Combine(folder, name == "App" ? "Program.cs" : "Lib.cs");
         var assembly = Path.Combine(folder, "obj", "Debug", "net11.0", name + ".dll");
-        List<MsBuildItemWire> references = name == "App"
-            ? [new MsBuildItemWire(Path.GetFullPath(Path.Combine(folder, "..", "Lib", "Lib.csproj")))]
-            : [];
-        var properties = new Dictionary<string, string>
+        var references = name == "App"
+            ? new List<MsBuildItemWire> { new MsBuildItemWire(Path.GetFullPath(Path.Combine(folder, "..", "Lib", "Lib.csproj"))) }
+            : new List<MsBuildItemWire>();
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["DefineConstants"] = string.Empty,
             ["CustomAfterDirectoryBuildTargets"] = string.Empty
         };
-        var items = new Dictionary<string, List<MsBuildItemWire>>
+        var items = new Dictionary<string, List<MsBuildItemWire>>(StringComparer.Ordinal)
         {
-            ["Compile"] = [new MsBuildItemWire(source)],
+            ["Compile"] = new List<MsBuildItemWire> { new MsBuildItemWire(source) },
             ["ProjectReference"] = references,
-            ["IntermediateAssembly"] = [new MsBuildItemWire(assembly)]
+            ["IntermediateAssembly"] = new List<MsBuildItemWire> { new MsBuildItemWire(assembly) }
         };
         var answer = new MsBuildWire(properties, items);
 

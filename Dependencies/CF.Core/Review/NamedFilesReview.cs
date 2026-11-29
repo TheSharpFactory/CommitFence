@@ -42,13 +42,17 @@ public sealed class NamedFilesReview
     {
         var started = _clock.Now;
         var run = new ReviewRun(quick);
+
         if(_settings.RefusesOlderProgram(settingsPath, run))
             return run.ToResult(_clock.Now - started);
 
         var settings = _settings.Read(settingsPath);
+
         SettingsInTree.NoteSharedRules(settings, run);
         foreach(var file in files)
+        {
             ReviewOne(file, settings.ActiveRules, run);
+        }
 
         if(!quick)
             ReportNotRun(settings, run);
@@ -83,11 +87,13 @@ public sealed class NamedFilesReview
     private static void AdviseHowToRunThem(ReviewRun run)
     {
         var count = run.CountNotRun();
+
         if(count == 0)
             return;
 
         var rules = count == 1 ? "1 rule needs" : $"{count} rules need";
         var theyWereNotRun = count == 1 ? "it was not run" : "they were not run";
+
         run.AddAdvice($"{rules} a build, and a review of named files does not run a build, so {theyWereNotRun}: commitfence review --staged or a push runs {(count == 1 ? "it" : "them")}.");
     }
 }

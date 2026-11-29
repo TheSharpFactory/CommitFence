@@ -25,7 +25,7 @@ internal sealed class ToolchainTargets
     /// log is still the one the review asked for, a mark that no key can be made (a rule set file can include files, and a
     /// response file can name files, that the build does not list), or, last, the end of the manifest.
     /// </remarks>
-    internal const string TargetsText = """
+    public static string TargetsText { get; } = """
         <Project>
           <!-- Handed to the build of CommitFence's private copy from outside. Nothing in the reviewed repository is edited. -->
           <!-- The file the repository itself names in this slot is imported first, under the condition the SDK itself uses, so that taking the slot does not change what is compiled. -->
@@ -146,8 +146,10 @@ internal sealed class ToolchainTargets
     public string EnsureTargetsFile()
     {
         var folder = Path.Combine(_dataFolder.RootFolder, "csharp");
+
         _fileSystem.CreateFolder(folder);
         var path = ToolchainPaths.Combine(folder, "commitfence.targets");
+
         if(!_fileSystem.FileExists(path) || _fileSystem.ReadAllText(path) != TargetsText)
             _fileSystem.WriteAllText(path, TargetsText);
 
@@ -160,6 +162,7 @@ internal sealed class ToolchainTargets
     public string EnsureEmptyPackageSource()
     {
         var path = ToolchainPaths.Combine(Path.Combine(_dataFolder.RootFolder, "csharp"), "no-network-packages");
+
         _fileSystem.CreateFolder(path);
 
         return path;

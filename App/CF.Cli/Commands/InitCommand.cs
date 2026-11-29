@@ -11,6 +11,7 @@ internal sealed class InitCommand(ISetupService setup, CommandEnvironment enviro
     {
         HookKind? hook = null;
         var print = false;
+
         for(var index = 1; index < args.Length; index++)
         {
             if(args[index] == "--print" && !print)
@@ -19,7 +20,7 @@ internal sealed class InitCommand(ISetupService setup, CommandEnvironment enviro
                 continue;
             }
 
-            if(args[index] != "--hook" || hook != null || index + 1 == args.Length)
+            if(args[index] != "--hook" || hook.HasValue || index + 1 == args.Length)
                 return WrongUsage();
 
             hook = args[++index] switch
@@ -29,7 +30,7 @@ internal sealed class InitCommand(ISetupService setup, CommandEnvironment enviro
                 _ => null
             };
 
-            if(hook == null)
+            if(!hook.HasValue)
                 return WrongUsage();
         }
 

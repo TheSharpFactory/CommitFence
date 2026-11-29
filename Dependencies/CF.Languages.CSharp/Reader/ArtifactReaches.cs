@@ -33,6 +33,7 @@ internal static class ArtifactReaches
     {
         var spans = new List<SourceSpan>();
         var header = HeaderOf(DeclarationFacts.ContainingType(node), lines);
+
         if(header != null)
             spans.Add(header);
 
@@ -52,6 +53,7 @@ internal static class ArtifactReaches
     public static ArtifactReach ForIfStatement(IfStatementSyntax node, SourceLines lines)
     {
         var spans = new List<SourceSpan>();
+
         if(node.Parent is ElseClauseSyntax elseClause)
             spans.Add(lines.SpanOf(elseClause.ElseKeyword));
 
@@ -68,6 +70,7 @@ internal static class ArtifactReaches
             return null;
 
         var first = type.Modifiers.Count > 0 ? type.Modifiers[0] : type.Keyword;
+
         return lines.SpanBetween(TextSpan.FromBounds(first.SpanStart, type.Identifier.Span.End));
     }
 
@@ -78,11 +81,13 @@ internal static class ArtifactReaches
     private static SourceSpan DocumentationZoneOf(MemberDeclarationSyntax node, SourceLines lines)
     {
         var comments = DeclarationFacts.DocumentationComments(node);
+
         if(comments.Count == 0)
             return lines.EmptyZoneAbove(node);
 
         var start = comments[0].SpanStart;
         var end = Math.Max(start, comments[comments.Count - 1].Span.End - 1);
+
         return lines.SpanBetween(TextSpan.FromBounds(start, end));
     }
 }

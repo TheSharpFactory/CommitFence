@@ -19,7 +19,7 @@ namespace CF.Tests.Rules;
 public sealed class StrictnessTests
 {
     private const string _custom = /*lang=json,strict*/ """{"error":"off","warning":"block","suggestion":"warn"}""";
-    private const string _structure = """
+    private static string Structure { get; } = """
         "structure": { "modules": { "app": ["folder:App"], "core": ["folder:Core"] },
                        "directions": { "allow": ["app -> core"] } }
         """;
@@ -59,6 +59,7 @@ public sealed class StrictnessTests
         }
 
         var error = Assert.Throws<SettingsException>(() => RulesFixture.Parse(text));
+
         Assert.Contains(message, error.Message, StringComparison.Ordinal);
         Assert.Equal(line, error.Line);
         Assert.Equal(column, error.Column);
@@ -67,62 +68,79 @@ public sealed class StrictnessTests
     [Fact]
     public void EachEditorKeepsTheSettingsItDidNotChange()
     {
-        var text = "{ \"requires\": \"1.0\", \"strictness\": " + _custom + ", \"rules\": [" + RulesFixture.BracedIfRule + "], " + _structure + " }";
-        using var fixture = new RulesFixture(text);
-        var before = fixture.Settings();
+        var text = "{ \"requires\": \"1.0\", \"strictness\": " + _custom + ", \"rules\": [" + RulesFixture.BracedIfRule + "], " + Structure + " }";
 
-        Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "set", "TEAM010", "--title", "Changed title").ExitCode);
-        var afterRule = fixture.Settings();
-        Assert.Equal(before.ConfiguredStrictness, afterRule.ConfiguredStrictness);
-        Assert.Equal(before.Structure.Describe(), afterRule.Structure.Describe());
+        using(var fixture = new RulesFixture(text))
+        {
+            var before = fixture.Settings();
 
-        Assert.Equal(ExitCode.Passed, fixture.Commands.Run("settings", "set", "strictness", "strict").ExitCode);
-        var afterSetting = fixture.Settings();
-        Assert.Equal(StrictnessPreset.Strict, afterSetting.Strictness.Preset);
-        Assert.Equal("Changed title", Assert.Single(afterSetting.Rules).Title);
-        Assert.Equal(afterRule.Structure.Describe(), afterSetting.Structure.Describe());
-        Assert.Equal(before.Requires, afterSetting.Requires);
+            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "set", "TEAM010", "--title", "Changed title").ExitCode);
+            var afterRule = fixture.Settings();
+
+            Assert.Equal(before.ConfiguredStrictness, afterRule.ConfiguredStrictness);
+            Assert.Equal(before.Structure.Describe(), afterRule.Structure.Describe());
+
+            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("settings", "set", "strictness", "strict").ExitCode);
+            var afterSetting = fixture.Settings();
+
+            Assert.Equal(StrictnessPreset.Strict, afterSetting.Strictness.Preset);
+            Assert.Equal("Changed title", Assert.Single(afterSetting.Rules).Title);
+            Assert.Equal(afterRule.Structure.Describe(), afterSetting.Structure.Describe());
+            Assert.Equal(before.Requires, afterSetting.Requires);
+        }
     }
 
     [Fact]
     public void OwnMappingReadsBackAndAChangedFileRefusesItsUndo()
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"$schema":"https://example.org/schema.json","strictness":"quiet","rules":[]}""");
-        var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), []);
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"$schema":"https://example.org/schema.json","strictness":"quiet","rules":[]}"""))
+        {
+            var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), Array.Empty<Core.Code.ILanguage>());
 
-        service.ChangeStrictness(fixture.Folder, current => current with { Preset = StrictnessPreset.Custom });
-        Assert.Equal(new Strictness(StrictnessPreset.Custom, Severity.Block, Severity.Warn, null), fixture.Settings().Strictness);
-        var edited = service.ChangeStrictness(fixture.Folder, current => current with { Error = null }).After;
-        Assert.Equal(edited, fixture.Settings().Strictness);
-        var saved = fixture.SettingsText();
-        Assert.StartsWith("""{"$schema":"https://example.org/schema.json",""", saved, StringComparison.Ordinal);
-        Assert.Contains("\"strictness\":{ \"error\": \"off\"", saved, StringComparison.Ordinal);
-        Assert.EndsWith(""","rules":[]}""", saved, StringComparison.Ordinal);
+            service.ChangeStrictness(fixture.Folder, current => current with { Preset = StrictnessPreset.Custom });
 
-        var replacement = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
-        service.ChangeStrictness(fixture.Folder, _ => replacement.Before, replacement.Revision);
-        Assert.Equal(edited, fixture.Settings().Strictness);
+            Assert.Equal(new Strictness(StrictnessPreset.Custom, Severity.Block, Severity.Warn, null), fixture.Settings().Strictness);
+            var edited = service.ChangeStrictness(fixture.Folder, current => current with { Error = null }).After;
 
-        var second = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
-        var newer = fixture.SettingsText() + " ";
-        fixture.Write(SettingsFileName.Default, newer);
-        var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => second.Before, second.Revision));
-        Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
-        Assert.Equal(newer, fixture.SettingsText());
+            Assert.Equal(edited, fixture.Settings().Strictness);
+            var saved = fixture.SettingsText();
+
+            Assert.StartsWith("""{"$schema":"https://example.org/schema.json",""", saved, StringComparison.Ordinal);
+            Assert.Contains("\"strictness\":{ \"error\": \"off\"", saved, StringComparison.Ordinal);
+            Assert.EndsWith(""","rules":[]}""", saved, StringComparison.Ordinal);
+
+            var replacement = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
+
+            service.ChangeStrictness(fixture.Folder, _ => replacement.Before, replacement.Revision);
+            Assert.Equal(edited, fixture.Settings().Strictness);
+
+            var second = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
+            var newer = fixture.SettingsText() + " ";
+
+            fixture.Write(SettingsFileName.Default, newer);
+            var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => second.Before, second.Revision));
+
+            Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
+            Assert.Equal(newer, fixture.SettingsText());
+        }
     }
 
     [Fact]
     public void UndoRefusesAByteOrderMarkAddedAfterSaving()
     {
-        using var fixture = new RulesFixture(Settings("\"quiet\""));
-        var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), []);
-        var saved = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
-        File.WriteAllText(fixture.SettingsPath, fixture.SettingsText(), Encoding.UTF8);
-        var withMark = fixture.SettingsBytes();
+        using(var fixture = new RulesFixture(Settings("\"quiet\"")))
+        {
+            var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), Array.Empty<Core.Code.ILanguage>());
+            var saved = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
 
-        var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => saved.Before, saved.Revision));
-        Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
-        Assert.Equal(withMark, fixture.SettingsBytes());
+            File.WriteAllText(fixture.SettingsPath, fixture.SettingsText(), Encoding.UTF8);
+            var withMark = fixture.SettingsBytes();
+
+            var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => saved.Before, saved.Revision));
+
+            Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
+            Assert.Equal(withMark, fixture.SettingsBytes());
+        }
     }
 
     [Fact]
@@ -135,16 +153,21 @@ public sealed class StrictnessTests
                 return;
 
             var settingsPath = Path.Combine(Path.GetDirectoryName(path), SettingsFileName.Default);
+
             File.WriteAllText(settingsPath, File.ReadAllText(settingsPath), Encoding.UTF8);
             withMark = File.ReadAllBytes(settingsPath);
         });
-        using var fixture = new RulesFixture(Settings("\"quiet\""), fileSystem: files);
-        var service = new SettingsService(files, new FileSettingsLock(new TestDataFolder(fixture.Folder)), []);
 
-        var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard));
-        Assert.Contains("changed while this command was working", refused.Message, StringComparison.Ordinal);
-        Assert.NotNull(withMark);
-        Assert.Equal(withMark, fixture.SettingsBytes());
+        using(var fixture = new RulesFixture(Settings("\"quiet\""), fileSystem: files))
+        {
+            var service = new SettingsService(files, new FileSettingsLock(new TestDataFolder(fixture.Folder)), Array.Empty<Core.Code.ILanguage>());
+
+            var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard));
+
+            Assert.Contains("changed while this command was working", refused.Message, StringComparison.Ordinal);
+            Assert.NotNull(withMark);
+            Assert.Equal(withMark, fixture.SettingsBytes());
+        }
     }
 
     [Fact]
@@ -160,33 +183,43 @@ public sealed class StrictnessTests
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(path), SettingsFileName.Default), newer);
             }
         });
-        using var sdk = new FakeSdk();
-        using var fixture = new RulesFixture(Settings(_custom), sdk.Runner(true), fileSystem: files);
-        fixture.Write("Program.cs", "class Program { }");
-        fixture.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = warning\ndotnet_diagnostic.CA1001.severity = suggestion\ndotnet_diagnostic.CA1002.severity = error\n");
 
-        var show = fixture.Commands.Run("settings", "show");
-        Assert.Equal(ExitCode.Passed, show.ExitCode);
-        Assert.Contains("Strictness: Custom", show.Output, StringComparison.Ordinal);
-        Assert.Contains("Custom (in force)", show.Output, StringComparison.Ordinal);
-        Assert.Contains("With Custom, 1 rules of the file block a push, 1 only warn and 1 are off.", show.Output, StringComparison.Ordinal);
+        using(var sdk = new FakeSdk())
+        {
+            using(var fixture = new RulesFixture(Settings(_custom), sdk.Runner(true), fileSystem: files))
+            {
+                fixture.Write("Program.cs", "class Program { }");
+                fixture.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = warning\ndotnet_diagnostic.CA1001.severity = suggestion\ndotnet_diagnostic.CA1002.severity = error\n");
 
-        var stale = fixture.Commands.Run("settings", "set", "strictness", "strict");
-        Assert.Equal(ExitCode.BadSettingsOrUsage, stale.ExitCode);
-        Assert.Contains("changed while this command was working", stale.Error, StringComparison.Ordinal);
-        Assert.Equal(newer, fixture.SettingsText());
+                var show = fixture.Commands.Run("settings", "show");
 
-        var set = fixture.Commands.Run("settings", "set", "strictness", "strict");
-        Assert.Equal(ExitCode.Passed, set.ExitCode);
-        Assert.Equal("Strictness set to Strict." + Environment.NewLine, set.Output);
-        Assert.Equal(StrictnessPreset.Strict, fixture.Settings().Strictness.Preset);
+                Assert.Equal(ExitCode.Passed, show.ExitCode);
+                Assert.Contains("Strictness: Custom", show.Output, StringComparison.Ordinal);
+                Assert.Contains("Custom (in force)", show.Output, StringComparison.Ordinal);
+                Assert.Contains("With Custom, 1 rules of the file block a push, 1 only warn and 1 are off.", show.Output, StringComparison.Ordinal);
 
-        var invalid = Settings("\"loud\"");
-        fixture.Write(SettingsFileName.Default, invalid);
-        var refused = fixture.Commands.Run("settings", "set", "strictness", "strict");
-        Assert.Equal(ExitCode.BadSettingsOrUsage, refused.ExitCode);
-        Assert.Contains("Strictness must be", refused.Error, StringComparison.Ordinal);
-        Assert.Equal(invalid, fixture.SettingsText());
+                var stale = fixture.Commands.Run("settings", "set", "strictness", "strict");
+
+                Assert.Equal(ExitCode.BadSettingsOrUsage, stale.ExitCode);
+                Assert.Contains("changed while this command was working", stale.Error, StringComparison.Ordinal);
+                Assert.Equal(newer, fixture.SettingsText());
+
+                var set = fixture.Commands.Run("settings", "set", "strictness", "strict");
+
+                Assert.Equal(ExitCode.Passed, set.ExitCode);
+                Assert.Equal("Strictness set to Strict." + Environment.NewLine, set.Output);
+                Assert.Equal(StrictnessPreset.Strict, fixture.Settings().Strictness.Preset);
+
+                var invalid = Settings("\"loud\"");
+
+                fixture.Write(SettingsFileName.Default, invalid);
+                var refused = fixture.Commands.Run("settings", "set", "strictness", "strict");
+
+                Assert.Equal(ExitCode.BadSettingsOrUsage, refused.ExitCode);
+                Assert.Contains("Strictness must be", refused.Error, StringComparison.Ordinal);
+                Assert.Equal(invalid, fixture.SettingsText());
+            }
+        }
     }
 
     private static string Settings(string strictness)

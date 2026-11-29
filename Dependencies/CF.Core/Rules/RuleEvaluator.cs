@@ -19,6 +19,7 @@ public static class RuleEvaluator
     public static IReadOnlyList<Finding> Evaluate(RuleDefinition rule, IReadOnlyList<Artifact> artifacts)
     {
         var findings = new List<Finding>();
+
         foreach(var artifact in artifacts)
         {
             if(IsLookedAt(rule, artifact) && IsBroken(rule, artifact))
@@ -61,6 +62,7 @@ public static class RuleEvaluator
     internal static PropertyValue ValueOf(string propertyName, Artifact artifact)
     {
         var property = artifact.FindProperty(propertyName);
+
         if(property == null)
             throw new InvalidOperationException($"The {artifact.Type} at {artifact.File}({artifact.Span.StartLine},{artifact.Span.StartColumn}) has no property '{propertyName}'; its reader must supply every property of its catalog.");
 
@@ -70,6 +72,7 @@ public static class RuleEvaluator
     private static Finding CreateFinding(RuleDefinition rule, Artifact artifact)
     {
         var message = rule.Message ?? rule.Title;
+
         return new Finding(
             rule.Id,
             FindingSource.CodeRule,

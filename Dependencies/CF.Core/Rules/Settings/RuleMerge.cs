@@ -17,15 +17,23 @@ internal static class RuleMerge
         var rules = SharedRules(sharedFiles);
         var notes = new List<string>();
         var sharedFilesAreRead = sharedFiles.Count == extends.Count;
+
         foreach(var entry in entries)
         {
             var index = rules.FindIndex(rule => rule.Id == entry.Id);
+
             if(!entry.IsSwitch)
+            {
                 Place(rules, index, entry.Rule);
+            }
             else if(index >= 0)
+            {
                 rules[index] = rules[index].WithEnabled(entry.SwitchedOn);
+            }
             else if(sharedFilesAreRead)
+            {
                 notes.Add($"commitfence.json switches {entry.Id} on or off, but no shared file has a rule with that id.");
+            }
         }
 
         return new RuleLayers(extends, sharedFiles, entries, rules, notes);
@@ -35,6 +43,7 @@ internal static class RuleMerge
     {
         var rules = new List<RuleDefinition>();
         var owners = new Dictionary<string, SharedRuleFile>(StringComparer.Ordinal);
+
         foreach(var file in sharedFiles)
         {
             foreach(var rule in file.Rules)
@@ -53,8 +62,12 @@ internal static class RuleMerge
     private static void Place(List<RuleDefinition> rules, int index, RuleDefinition rule)
     {
         if(index >= 0)
+        {
             rules[index] = rule;
+        }
         else
+        {
             rules.Add(rule);
+        }
     }
 }

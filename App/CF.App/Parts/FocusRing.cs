@@ -96,6 +96,7 @@ internal sealed class FocusRing : Control
     public override void Render(DrawingContext context)
     {
         var edge = new Rect(Bounds.Size);
+
         DrawBand(context, GapBrush, edge, 0, GapThickness);
         DrawBand(context, LineBrush, edge, GapThickness, LineThickness);
     }
@@ -107,6 +108,7 @@ internal sealed class FocusRing : Control
 
         var middle = distance + (thickness / 2);
         var radius = ControlRadius + middle;
+
         context.DrawRectangle(null, new Pen(brush, thickness), edge.Inflate(middle), radius, radius);
     }
 }

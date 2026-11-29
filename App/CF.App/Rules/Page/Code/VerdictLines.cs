@@ -23,7 +23,9 @@ internal sealed class VerdictLines
                 continue;
 
             for(var line = verdict.Span.StartLine; line <= verdict.Span.EndLine; line++)
+            {
                 _breaking.Add(line);
+            }
         }
     }
 

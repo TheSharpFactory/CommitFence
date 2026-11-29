@@ -57,7 +57,7 @@ public sealed class MeaningReviewTests
     private static string LayerSettings()
     {
         return MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["reports"] = new[] { "namespace:Shop.Reports" }, ["infrastructure"] = new[] { "namespace:Shop.Infrastructure" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["reports"] = new[] { "namespace:Shop.Reports" }, ["infrastructure"] = new[] { "namespace:Shop.Infrastructure" } },
             "infrastructure -> reports");
     }
 
@@ -66,6 +66,7 @@ public sealed class MeaningReviewTests
     {
         var good = new FakeProject("Good/Good.csproj", new FakeUnit("net11.0", new[] { "Good/Secret.cs", "Good/Report.cs" }, new List<string>()));
         var bad = new FakeProject("Bad/Bad.csproj", new FakeUnit("net11.0", new[] { "Bad/Other.cs" }, new List<string>()));
+
         using(var fixture = new FakeBuildFixture(LayerSettings(), good, bad))
         {
             // the project Good breaks a layer direction; the project Bad has facts in its log and no closing entry of the analyzer
@@ -73,9 +74,10 @@ public sealed class MeaningReviewTests
             {
                 var isGood = call.Project == "Good";
                 var sources = isGood
-                    ? new Dictionary<string, string> { ["Good/Secret.cs"] = "namespace Shop.Infrastructure;\n\npublic class Secret\n{\n    public int Value()\n    {\n        return 1;\n    }\n}\n", ["Good/Report.cs"] = "namespace Shop.Reports;\n\npublic class Report\n{\n    public int Run()\n    {\n        return new Shop.Infrastructure.Secret().Value();\n    }\n}\n" }
-                    : new Dictionary<string, string> { ["Bad/Other.cs"] = "namespace Shop.Other;\n\npublic class Other\n{\n    public int Value()\n    {\n        return 2;\n    }\n}\n" };
+                    ? new Dictionary<string, string>(StringComparer.Ordinal) { ["Good/Secret.cs"] = "namespace Shop.Infrastructure;\n\npublic class Secret\n{\n    public int Value()\n    {\n        return 1;\n    }\n}\n", ["Good/Report.cs"] = "namespace Shop.Reports;\n\npublic class Report\n{\n    public int Run()\n    {\n        return new Shop.Infrastructure.Secret().Value();\n    }\n}\n" }
+                    : new Dictionary<string, string>(StringComparer.Ordinal) { ["Bad/Other.cs"] = "namespace Shop.Other;\n\npublic class Other\n{\n    public int Value()\n    {\n        return 2;\n    }\n}\n" };
                 var analysis = MeaningCompiler.Analyze(call.Project, fixture.Tree, sources);
+
                 Assert.NotEmpty(analysis.Facts);
 
                 return new BuildAnswer(0, analysis.LogText(isGood));
@@ -85,6 +87,7 @@ public sealed class MeaningReviewTests
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             var entry = Assert.Single(review.Coverage, candidate => candidate.Kind == CoverageKind.Build && candidate.Status == CoverageStatus.Failed);
+
             Assert.Equal("Bad (net11.0)", entry.What);
             Assert.Contains("closing entry", entry.Reason, StringComparison.Ordinal);
             Assert.Contains(review.Skipped, sentence => sentence.StartsWith("ARCH001 was not run", StringComparison.Ordinal));
@@ -111,7 +114,9 @@ public sealed class MeaningReviewTests
             foreach(var output in new[] { clean.Output, braced.Output })
             {
                 foreach(var unrun in new[] { "TEAM011", "TEAM012", "ARCH001" })
+                {
                     Assert.Contains($"not run: {unrun}", output, StringComparison.Ordinal);
+                }
             }
 
             // a finding that blocks outweighs the rules that were not run

@@ -41,9 +41,10 @@ public sealed class ConcurrentReviewTests
         using(var harness = new ReviewHarness())
         {
             var settings = ReviewSources.Settings(ReviewSources.Team010);
-            harness.Fake.AddCommit("base", new Dictionary<string, string> { ["commitfence.json"] = settings, ["src/Core.cs"] = "// tree base\n" });
-            harness.Fake.AddCommit("headA", new Dictionary<string, string> { ["commitfence.json"] = settings, ["src/Core.cs"] = "// tree A\n" + ReviewSources.Class("Core", ReviewSources.SignBad) }, "base");
-            harness.Fake.AddCommit("headB", new Dictionary<string, string> { ["commitfence.json"] = settings, ["src/Core.cs"] = "// tree B\n" + ReviewSources.Class("Core", ReviewSources.SignOk) }, "base");
+
+            harness.Fake.AddCommit("base", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Core.cs"] = "// tree base\n" });
+            harness.Fake.AddCommit("headA", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Core.cs"] = "// tree A\n" + ReviewSources.Class("Core", ReviewSources.SignBad) }, "base");
+            harness.Fake.AddCommit("headB", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Core.cs"] = "// tree B\n" + ReviewSources.Class("Core", ReviewSources.SignOk) }, "base");
             harness.FileSystem = new ObservedFileSystem(
                 path =>
                 {
@@ -71,8 +72,10 @@ public sealed class ConcurrentReviewTests
             });
 
             var first = Task.Run(() => harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("base", "headA"), null));
+
             await firstIsReading.Task;
             var second = Task.Run(() => harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("base", "headB"), null));
+
             await secondIsWaiting.Task;
 
             // The second review has asked for the lock. It is held back when its thread sleeps in the lock's wait; a lock

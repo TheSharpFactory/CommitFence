@@ -13,6 +13,7 @@ internal sealed partial class MeaningApplier
     {
         var warnings = _index.FindCompilerWarnings(file.Path);
         var artifacts = new List<Artifact>(warnings.Count);
+
         foreach(var warning in warnings)
         {
             var properties = new List<Property>
@@ -20,6 +21,7 @@ internal sealed partial class MeaningApplier
                 Text(CompilerWarningType.Id, warning.Id),
                 Text(CompilerWarningType.Message, warning.Message)
             };
+
             artifacts.Add(new Artifact(CompilerWarningType.Name, file.Language, file.Path, warning.Span, null, properties)
             {
                 CoveredRuleId = warning.Id,

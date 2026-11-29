@@ -35,15 +35,18 @@ internal sealed class KeptAnswers
     public IReadOnlyList<UnitFacts> Find(string key, IReadOnlyList<string> parts)
     {
         var file = ReadFile(key);
+
         if(file?.Parts == null || file.TreeFolder == null)
             return null;
 
         var reader = new MeaningFactReader(file.TreeFolder);
         var found = new List<UnitFacts>();
+
         foreach(var part in parts)
         {
             var kept = file.Parts.FirstOrDefault(candidate => candidate.Part == part);
             var facts = kept == null ? null : TryRead(reader, kept);
+
             if(facts == null)
                 return null;
 
@@ -60,6 +63,7 @@ internal sealed class KeptAnswers
     {
         var existing = ReadFile(key);
         var parts = existing?.TreeFolder == treeFolder && existing.Parts != null ? existing.Parts : new List<KeptPartDto>();
+
         parts.RemoveAll(part => units.Any(unit => unit.PartKey == part.Part));
         parts.AddRange(units.Select(ToDto));
 
@@ -70,6 +74,7 @@ internal sealed class KeptAnswers
     private static KeptPartDto ToDto(UnitFacts unit)
     {
         var warnings = new List<KeptWarningDto>(unit.CompilerWarnings.Count);
+
         foreach(var warning in unit.CompilerWarnings)
         {
             warnings.Add(new KeptWarningDto
@@ -93,12 +98,14 @@ internal sealed class KeptAnswers
             return null;
 
         var warnings = ReadWarnings(kept.Warnings);
+
         if(warnings == null)
             return null;
 
         try
         {
             var facts = reader.Read(kept.Facts, new List<string> { kept.Closing }, kept.Part, 0);
+
             facts.CompilerWarnings = warnings;
             return facts;
         }
@@ -111,6 +118,7 @@ internal sealed class KeptAnswers
     private static List<CompilerWarningFact> ReadWarnings(List<KeptWarningDto> dtos)
     {
         var warnings = new List<CompilerWarningFact>(dtos.Count);
+
         foreach(var dto in dtos)
         {
             if(dto.File == null || Path.IsPathRooted(dto.File) || dto.Id == null || dto.Message == null)
@@ -120,6 +128,7 @@ internal sealed class KeptAnswers
                 return null;
 
             var span = new SourceSpan(dto.StartLine, dto.StartColumn, dto.EndLine, dto.EndColumn);
+
             warnings.Add(new CompilerWarningFact(dto.File, span, dto.Id, dto.Message));
         }
 

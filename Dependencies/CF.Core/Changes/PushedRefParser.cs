@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CF.Core.Texts;
 
 namespace CF.Core.Changes;
 
@@ -30,10 +31,7 @@ public static class PushedRefParser
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var line = TextPieces.TakeNext(ref remaining, '\n');
 
             if(line.Length == 0)
                 continue;

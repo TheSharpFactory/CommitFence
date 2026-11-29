@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using CF.Core.Texts;
 
 namespace CF.Languages.CSharp.Meaning;
 
@@ -16,24 +16,15 @@ internal static class FactLine
 {
     public static string[] Split(string line)
     {
-        var fields = new List<string>();
-        var remaining = line.AsSpan();
+        var pieces = TextPieces.PiecesOf(line, '|');
+        var fields = new string[pieces.Count];
 
-        while(true)
+        for(var i = 0; i < pieces.Count; i++)
         {
-            var bar = remaining.IndexOf('|');
-
-            if(bar < 0)
-            {
-                fields.Add(Unescape(remaining));
-                break;
-            }
-
-            fields.Add(Unescape(remaining.Slice(0, bar)));
-            remaining = remaining.Slice(bar + 1);
+            fields[i] = pieces[i].Contains('%') ? Unescape(pieces[i]) : pieces[i];
         }
 
-        return fields.ToArray();
+        return fields;
     }
 
     public static int ReadNumber(string text, string what)

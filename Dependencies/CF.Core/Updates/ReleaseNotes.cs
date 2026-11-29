@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
+using CF.Core.Texts;
 
 namespace CF.Core.Updates;
 
@@ -101,10 +102,7 @@ public static partial class ReleaseNotes
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('\n');
-            var rawLine = end < 0 ? remaining : remaining.Slice(0, end);
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var rawLine = TextPieces.TakeNext(ref remaining, '\n');
 
             var line = rawLine.Trim();
 

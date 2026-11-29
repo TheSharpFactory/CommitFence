@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using CF.Core.Ports;
+using CF.Core.Texts;
 
 namespace CF.Core.Fixes;
 
@@ -64,10 +65,7 @@ public sealed class Fix
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var line = TextPieces.TakeNext(ref remaining, '\n');
 
             if(line.StartsWith('\\'))
                 continue;

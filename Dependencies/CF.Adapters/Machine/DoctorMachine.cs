@@ -105,17 +105,10 @@ public sealed class DoctorMachine : IDoctorMachine
         }
 
         var suffixes = new List<string>();
-        var remaining = extensions.AsSpan();
-        var more = true;
 
-        while(more)
+        foreach(var entry in TextPieces.PiecesOf(extensions, ';'))
         {
-            var end = remaining.IndexOf(';');
-            var entry = end < 0 ? remaining : remaining.Slice(0, end);
-
-            more = end >= 0;
-            remaining = more ? remaining.Slice(end + 1) : ReadOnlySpan<char>.Empty;
-            suffixes.Add(entry.Trim().ToString());
+            suffixes.Add(entry.Trim());
         }
 
         return suffixes;

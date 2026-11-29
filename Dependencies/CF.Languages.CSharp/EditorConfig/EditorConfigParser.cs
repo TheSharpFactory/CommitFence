@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using CF.Core.Texts;
 
 namespace CF.Languages.CSharp.EditorConfig;
 
@@ -29,16 +30,12 @@ internal static partial class EditorConfigParser
         EditorConfigSection section = null;
         string commentAbove = null;
         var lineNumber = 0;
-        var remaining = text.AsSpan();
 
-        while(true)
+        foreach(var raw in TextPieces.PiecesOf(text, '\n'))
         {
-            var end = remaining.IndexOf('\n');
-            var raw = end < 0 ? remaining : remaining.Slice(0, end);
-
             lineNumber++;
 
-            var line = raw.TrimEnd('\r').ToString();
+            var line = raw.TrimEnd('\r');
             var header = SectionHeader().Match(line);
 
             if(header.Success)
@@ -50,11 +47,6 @@ internal static partial class EditorConfigParser
                 settings.Add(setting);
 
             commentAbove = ReadComment(line);
-
-            if(end < 0)
-                break;
-
-            remaining = remaining.Slice(end + 1);
         }
 
         return settings;

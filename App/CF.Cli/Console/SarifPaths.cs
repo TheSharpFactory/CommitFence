@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using CF.Cli.Commands;
 using CF.Core.Collections;
 using CF.Core.Review;
+using CF.Core.Texts;
 
 namespace CF.Cli.Console;
 
@@ -95,10 +96,7 @@ internal sealed partial class SarifPaths
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('/');
-            var part = end < 0 ? remaining : remaining.Slice(0, end);
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var part = TextPieces.TakeNext(ref remaining, '/');
 
             if(part.Length > 0 && !part.SequenceEqual("."))
                 parts.Add(part.ToString());

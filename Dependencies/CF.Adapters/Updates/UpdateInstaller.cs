@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using CF.Core.Texts;
 using CF.Core.Updates;
 
 namespace CF.Adapters.Updates;
@@ -265,10 +266,7 @@ internal sealed class UpdateInstaller
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('\n');
-            var line = (end < 0 ? remaining : remaining.Slice(0, end)).Trim();
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var line = TextPieces.TakeNext(ref remaining, '\n').Trim();
 
             var space = line.IndexOf(' ');
 

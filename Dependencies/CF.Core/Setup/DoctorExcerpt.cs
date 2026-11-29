@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CF.Core.Code;
+using CF.Core.Texts;
 
 namespace CF.Core.Setup;
 
@@ -118,10 +119,7 @@ public sealed record DoctorExcerpt
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var line = TextPieces.TakeNext(ref remaining, '\n');
             lines.Add(line.ToString());
         }
 

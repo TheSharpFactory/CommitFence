@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Core.Ports;
+using CF.Core.Texts;
 
 namespace CF.Languages.CSharp.Toolchain;
 
@@ -148,10 +149,7 @@ internal sealed class PackageRestorer
 
         while(remaining.Length > 0)
         {
-            var end = remaining.IndexOf('\n');
-            var line = (end < 0 ? remaining : remaining.Slice(0, end)).Trim();
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var line = TextPieces.TakeNext(ref remaining, '\n').Trim();
 
             if(!line.StartsWith(PackagesFolderLabel.AsSpan(), StringComparison.Ordinal))
                 continue;
@@ -200,10 +198,7 @@ internal sealed class PackageRestorer
 
         while(remaining.Length > 0 && problems.Count < MaxReportedProblems)
         {
-            var end = remaining.IndexOf('\n');
-            var rawLine = end < 0 ? remaining : remaining.Slice(0, end);
-
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+            var rawLine = TextPieces.TakeNext(ref remaining, '\n');
 
             var line = rawLine.Trim();
 

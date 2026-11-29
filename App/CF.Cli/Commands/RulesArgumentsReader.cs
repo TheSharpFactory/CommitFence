@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CF.Core.Findings;
 using CF.Core.Rules;
+using CF.Core.Texts;
 
 namespace CF.Cli.Commands;
 
@@ -217,7 +218,7 @@ internal sealed class RulesArgumentsReader
         var values = new List<string> { operand };
 
         if(comparison == Comparison.Is || comparison == Comparison.IsNot)
-            values = AllPiecesOf(operand, ',');
+            values = TextPieces.PiecesOf(operand, ',');
 
         if(string.IsNullOrWhiteSpace(property) || HasBlankValue(values))
             return $"{option} '{value}' has an empty property or an empty value. Write property=value, or property=a,b.";
@@ -257,35 +258,13 @@ internal sealed class RulesArgumentsReader
     }
 
     /// <summary>
-    /// Every piece of the text between the separator, empty ones too, as string.Split gives them.
-    /// </summary>
-    private static List<string> AllPiecesOf(string text, char separator)
-    {
-        var pieces = new List<string>();
-        var remaining = text.AsSpan();
-        var more = true;
-
-        while(more)
-        {
-            var end = remaining.IndexOf(separator);
-            var piece = end < 0 ? remaining : remaining.Slice(0, end);
-
-            more = end >= 0;
-            remaining = more ? remaining.Slice(end + 1) : ReadOnlySpan<char>.Empty;
-            pieces.Add(piece.ToString());
-        }
-
-        return pieces;
-    }
-
-    /// <summary>
     /// The pieces of the text between the separator, each without the blanks around it, those that are not empty.
     /// </summary>
     private static List<string> TrimmedNonEmptyPiecesOf(string text, char separator)
     {
         var pieces = new List<string>();
 
-        foreach(var piece in AllPiecesOf(text, separator))
+        foreach(var piece in TextPieces.PiecesOf(text, separator))
         {
             var trimmed = piece.Trim();
 

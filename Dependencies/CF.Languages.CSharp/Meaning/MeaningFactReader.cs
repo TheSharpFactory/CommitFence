@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
+using CF.Core.Texts;
 using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
@@ -323,20 +324,10 @@ internal sealed class MeaningFactReader
     private static List<SourcePoint> ReadPlaces(string text)
     {
         var places = new List<SourcePoint>();
-        var remaining = text.AsSpan();
 
-        while(true)
+        foreach(var place in TextPieces.PiecesOf(text, ','))
         {
-            var comma = remaining.IndexOf(',');
-
-            if(comma < 0)
-            {
-                places.Add(ReadPlace(remaining));
-                break;
-            }
-
-            places.Add(ReadPlace(remaining.Slice(0, comma)));
-            remaining = remaining.Slice(comma + 1);
+            places.Add(ReadPlace(place));
         }
 
         return places;
@@ -354,24 +345,7 @@ internal sealed class MeaningFactReader
 
     private static string[] SplitBy(string text, char separator)
     {
-        var parts = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var index = remaining.IndexOf(separator);
-
-            if(index < 0)
-            {
-                parts.Add(remaining.ToString());
-                break;
-            }
-
-            parts.Add(remaining.Slice(0, index).ToString());
-            remaining = remaining.Slice(index + 1);
-        }
-
-        return parts.ToArray();
+        return TextPieces.PiecesOf(text, separator).ToArray();
     }
 
     /// <summary>

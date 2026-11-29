@@ -124,6 +124,13 @@
     ],
     "structure": {
         "modules": {
+            "app-tests": [
+                "namespace:CF.App.Tests",
+                "project:CF.App.Tests"
+            ],
+            "core-prompts": [
+                "namespace:CF.Core.Prompts"
+            ],
             "core-structure": [
                 "namespace:CF.Core.Structure"
             ],
@@ -194,7 +201,22 @@
                 "app -> core",
                 "app -> core-review",
                 "app -> core-rules",
-                "app -> core-services"
+                "app -> core-services",
+                "core-prompts -> core",
+                "core-prompts -> core-rules",
+                "cli -> core-prompts",
+                "app -> core-prompts",
+                "app-tests -> app",
+                "app-tests -> cli",
+                "app-tests -> composition",
+                "app-tests -> core",
+                "app-tests -> core-rules",
+                "app-tests -> core-review",
+                "app-tests -> core-services",
+                "app-tests -> core-structure",
+                "app-tests -> core-prompts",
+                "app-tests -> adapters",
+                "app-tests -> csharp"
             ]
         }
     }

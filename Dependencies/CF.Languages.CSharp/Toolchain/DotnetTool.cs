@@ -78,7 +78,7 @@ internal sealed class DotnetTool
 
         var errors = new List<string>();
         var seenErrors = new HashSet<string>(StringComparer.Ordinal);
-        string first = null;
+        var first = (string)null;
 
         CollectLines(result.Output, errors, seenErrors, ref first);
         CollectLines(result.Error, errors, seenErrors, ref first);

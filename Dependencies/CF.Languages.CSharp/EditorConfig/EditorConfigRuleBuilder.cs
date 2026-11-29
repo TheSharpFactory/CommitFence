@@ -28,7 +28,7 @@ internal sealed class EditorConfigRuleBuilder
 
     public FileRule Build(IReadOnlyList<EditorConfigSetting> settings, string fileName)
     {
-        FileRulePlace main = null;
+        var main = (FileRulePlace)null;
         var exceptions = new List<FileRulePlace>();
         var primary = FindPrimary(settings);
 
@@ -78,7 +78,7 @@ internal sealed class EditorConfigRuleBuilder
 
     private EditorConfigSetting FindPrimary(IReadOnlyList<EditorConfigSetting> settings)
     {
-        EditorConfigSetting primary = null;
+        var primary = (EditorConfigSetting)null;
 
         foreach(var setting in settings)
         {

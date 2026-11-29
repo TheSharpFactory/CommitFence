@@ -27,8 +27,8 @@ internal static partial class EditorConfigParser
     public static IReadOnlyList<EditorConfigSetting> Parse(string text)
     {
         var settings = new List<EditorConfigSetting>();
-        EditorConfigSection section = null;
-        string commentAbove = null;
+        var section = (EditorConfigSection)null;
+        var commentAbove = (string)null;
         var lineNumber = 0;
 
         foreach(var raw in TextPieces.PiecesOf(text, '\n'))

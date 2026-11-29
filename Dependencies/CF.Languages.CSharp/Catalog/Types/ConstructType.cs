@@ -54,7 +54,7 @@ internal static class ConstructType
     /// <summary>Describes each allowed kind in the catalog's description of the kind property.</summary>
     private static PropertyDescriptor CreateKindProperty()
     {
-        var kinds = new[]
+        var kinds = new KeyValuePair<string, string>[]
         {
             KeyValuePair.Create(ConstructKinds.ConditionalAccess, "Conditional member or element access (a?.b or a?[0])."),
             KeyValuePair.Create(ConstructKinds.Coalesce, "Null-coalescing (a ?? b)."),

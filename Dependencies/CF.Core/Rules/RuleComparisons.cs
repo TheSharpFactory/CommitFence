@@ -12,9 +12,9 @@ public static class RuleComparisons
     private static string AtLeastKey { get; } = "atLeast";
     private static string MatchesKey { get; } = "matches";
 
-    private static readonly IReadOnlyList<Comparison> _number = Array.AsReadOnly(new[] { Comparison.Is, Comparison.IsOneOf, Comparison.IsNot, Comparison.AtMost, Comparison.AtLeast });
-    private static readonly IReadOnlyList<Comparison> _text = Array.AsReadOnly(new[] { Comparison.Is, Comparison.IsOneOf, Comparison.IsNot, Comparison.Matches });
-    private static readonly IReadOnlyList<Comparison> _boolean = Array.AsReadOnly(new[] { Comparison.Is });
+    private static readonly IReadOnlyList<Comparison> _number = Array.AsReadOnly(new Comparison[] { Comparison.Is, Comparison.IsOneOf, Comparison.IsNot, Comparison.AtMost, Comparison.AtLeast });
+    private static readonly IReadOnlyList<Comparison> _text = Array.AsReadOnly(new Comparison[] { Comparison.Is, Comparison.IsOneOf, Comparison.IsNot, Comparison.Matches });
+    private static readonly IReadOnlyList<Comparison> _boolean = Array.AsReadOnly(new Comparison[] { Comparison.Is });
 
     /// <summary>The comparisons offered when writing a condition on a property of this type.</summary>
     /// <param name="type">The property value type.</param>

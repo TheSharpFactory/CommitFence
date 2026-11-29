@@ -116,7 +116,7 @@ internal sealed class CSharpCodeReader : ICodeReader
 
     private static void RejectSyntaxErrors(SyntaxTree tree)
     {
-        Diagnostic error = null;
+        var error = (Diagnostic)null;
 
         foreach(var diagnostic in tree.GetDiagnostics())
         {

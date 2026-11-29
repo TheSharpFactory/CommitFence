@@ -44,7 +44,7 @@ internal static class IfStatementProperties
         if(body is BlockSyntax block)
             return block.Statements;
 
-        return new[] { body };
+        return new StatementSyntax[] { body };
     }
 
     private static bool BodyFitsOnOneLine(IReadOnlyList<StatementSyntax> statements, SourceLines lines)

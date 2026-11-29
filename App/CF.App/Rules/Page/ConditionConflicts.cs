@@ -77,7 +77,7 @@ internal static class ConditionConflicts
 
     private static bool CanHold(IReadOnlyList<ConditionViewModel> conditions)
     {
-        HashSet<string> allowed = null;
+        var allowed = (HashSet<string>)null;
         var excluded = new HashSet<string>(StringComparer.Ordinal);
         var low = long.MinValue;
         var high = long.MaxValue;

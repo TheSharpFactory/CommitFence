@@ -51,7 +51,7 @@ internal sealed partial class DiagnosticTitles
     {
         try
         {
-            string bestFile = null;
+            var bestFile = (string)null;
             var bestLevel = int.MinValue;
 
             foreach(var path in fileSystem.FindFiles(configFolder, ".globalconfig", new List<string>()))

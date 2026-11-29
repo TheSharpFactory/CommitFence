@@ -158,9 +158,9 @@ internal sealed class UpdateChecker
 
     private static ReleaseInfo ReadAssets(GitHubReleaseDto answer, Version version, string packageName)
     {
-        Uri packageUri = null;
-        Uri checksumsUri = null;
-        Uri signatureUri = null;
+        var packageUri = (Uri)null;
+        var checksumsUri = (Uri)null;
+        var signatureUri = (Uri)null;
 
         if(answer.Assets != null)
         {

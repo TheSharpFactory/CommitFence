@@ -301,7 +301,7 @@ public sealed class StructureEditingTests
 
     private static ModuleDefinition FindModule(IReadOnlyList<ModuleDefinition> modules, string name)
     {
-        ModuleDefinition match = null;
+        var match = (ModuleDefinition)null;
 
         foreach(var module in modules)
         {
@@ -329,7 +329,7 @@ public sealed class StructureEditingTests
 
     private static StructureModuleReport FindModuleReport(IReadOnlyList<StructureModuleReport> modules, string name)
     {
-        StructureModuleReport match = null;
+        var match = (StructureModuleReport)null;
 
         foreach(var module in modules)
         {

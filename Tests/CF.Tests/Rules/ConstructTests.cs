@@ -52,7 +52,7 @@ public sealed class ConstructTests
                 int Value { get; }
             }
             """;
-        var expected = new[]
+        var expected = new string[]
         {
             "nullable-directive 1:1-1",
             "primary-constructor 2:8-2",

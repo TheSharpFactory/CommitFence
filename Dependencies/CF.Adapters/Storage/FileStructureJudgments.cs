@@ -47,7 +47,7 @@ public sealed class FileStructureJudgments : IStructureJudgments
     /// <inheritdoc />
     public void Save(RepositoryLocation repository, StructureJudgment judgment)
     {
-        string temporary = null;
+        var temporary = (string)null;
 
         try
         {

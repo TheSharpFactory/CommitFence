@@ -223,7 +223,7 @@ public sealed class CompilerWarningTests
                 Uses = Array.Empty<MeaningUse>(),
                 CompilerWarnings = warnings
             };
-            var answers = MeaningAnswerBuilder.Build(new[] { unit }, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unit }, Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
             var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 
@@ -252,7 +252,7 @@ public sealed class CompilerWarningTests
             ClosingLine = string.Empty,
             Declarations = Array.Empty<MeaningDeclaration>(),
             Uses = Array.Empty<MeaningUse>(),
-            CompilerWarnings = new[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
+            CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
         var second = new UnitFacts
@@ -262,10 +262,10 @@ public sealed class CompilerWarningTests
             ClosingLine = string.Empty,
             Declarations = Array.Empty<MeaningDeclaration>(),
             Uses = Array.Empty<MeaningUse>(),
-            CompilerWarnings = new[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
+            CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
-        var answers = MeaningAnswerBuilder.Build(new[] { first, second }, Array.Empty<string>(), Array.Empty<string>());
+        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, Array.Empty<string>(), Array.Empty<string>());
         var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
         var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 
@@ -316,14 +316,14 @@ public sealed class CompilerWarningTests
                 Path = "App/App.csproj",
                 Language = "csharp",
                 Status = ChangeStatus.Added,
-                ChangedLines = new[] { LineRange.ForWholeFile() }
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
             },
             new ChangedFile
             {
                 Path = "App/Sample.cs",
                 Language = "csharp",
                 Status = ChangeStatus.Added,
-                ChangedLines = new[] { LineRange.ForWholeFile() }
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
             }
         };
 
@@ -419,12 +419,12 @@ public sealed class CompilerWarningTests
                 Uses = Array.Empty<MeaningUse>()
             };
 
-            kept.Save("empty-key", tree, new[] { emptyUnit });
+            kept.Save("empty-key", tree, new UnitFacts[] { emptyUnit });
             var emptyJson = File.ReadAllText(Path.Combine(data, "csharp", "answers", "empty-key.json"));
 
             Assert.Contains("\"warnings\":[]", emptyJson, StringComparison.Ordinal);
 
-            var reloadedEmpty = kept.Find("empty-key", new[] { part });
+            var reloadedEmpty = kept.Find("empty-key", new string[] { part });
 
             Assert.NotNull(reloadedEmpty);
             Assert.Empty(reloadedEmpty[0].CompilerWarnings);
@@ -436,12 +436,12 @@ public sealed class CompilerWarningTests
                 ClosingLine = closing,
                 Declarations = Array.Empty<MeaningDeclaration>(),
                 Uses = Array.Empty<MeaningUse>(),
-                CompilerWarnings = new[] { new CompilerWarningFact("App/Sample.cs", new SourceSpan(5, 9, 5, 19), "CS0162", "Unreachable code detected") }
+                CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("App/Sample.cs", new SourceSpan(5, 9, 5, 19), "CS0162", "Unreachable code detected") }
             };
 
-            kept.Save("warned-key", tree, new[] { warnedUnit });
+            kept.Save("warned-key", tree, new UnitFacts[] { warnedUnit });
 
-            var reloadedWarned = kept.Find("warned-key", new[] { part });
+            var reloadedWarned = kept.Find("warned-key", new string[] { part });
 
             Assert.NotNull(reloadedWarned);
             var restored = Assert.Single(reloadedWarned[0].CompilerWarnings);
@@ -472,7 +472,7 @@ public sealed class CompilerWarningTests
 
             File.WriteAllText(Path.Combine(data, "csharp", "answers", "legacy-key.json"), JsonSerializer.Serialize(legacyFile, KeptJsonContext.Default.KeptFileDto));
 
-            Assert.Null(kept.Find("legacy-key", new[] { part }));
+            Assert.Null(kept.Find("legacy-key", new string[] { part }));
         }
     }
 }

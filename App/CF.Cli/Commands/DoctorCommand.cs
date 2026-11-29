@@ -36,7 +36,7 @@ internal sealed class DoctorCommand
 
     private void ShowChecks(IReadOnlyList<DoctorCheckResult> checks)
     {
-        string group = null;
+        var group = (string)null;
 
         foreach(var check in checks)
         {

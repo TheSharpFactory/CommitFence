@@ -94,7 +94,7 @@ public sealed class ExtensionBlockMemberTests
     private static Artifact Single(string type)
     {
         var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", Source));
-        Artifact found = null;
+        var found = (Artifact)null;
 
         foreach(var artifact in artifacts)
         {

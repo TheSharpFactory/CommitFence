@@ -46,7 +46,7 @@ internal sealed partial class ArtifactWalker
                 dependencyStart = _lines.SpanOf(method);
 
             var dependency = new SourceSpan(dependencyStart.StartLine, dependencyStart.StartColumn, own.StartLine, own.StartColumn);
-            var reach = new ArtifactReach(own, new[] { dependency }, null);
+            var reach = new ArtifactReach(own, new SourceSpan[] { dependency }, null);
             var properties = new StatementProperties(statement, previous, openingDeclarations).Create(own, gap, firstAssert);
 
             AddLeaf(StatementType.Name, statement, properties, reach);

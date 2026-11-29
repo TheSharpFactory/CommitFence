@@ -262,7 +262,7 @@ public sealed class UpdateCommandTests
             var feed = new LocalFeed(Path.Combine(folder.Path, "feed"));
             var release = ReleaseFixtures.PublishPackage(feed, packageName, PackageKind.App, null);
             var packageAddress = release.PackageUri == null ? null : release.PackageUri.ToString();
-            string trustedKey = null;
+            var trustedKey = (string)null;
 
             if(string.CompareOrdinal(row, "a package changed after it was signed") == 0)
             {

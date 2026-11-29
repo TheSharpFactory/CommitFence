@@ -73,7 +73,7 @@ internal static class ProjectFileReader
     public static IReadOnlyList<Artifact> ReadSolution(CodeFile file)
     {
         var isSlnx = IsSlnxFile(file.Path);
-        XElement root = null;
+        var root = (XElement)null;
 
         if(isSlnx)
             root = ParseXml(file.Content).Root;

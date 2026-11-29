@@ -152,7 +152,7 @@ jobs:
 
 The job needs the history of the branch the pull request targets (`fetch-depth: 0` fetches it) and the permission to
 upload. A private repository also needs `actions: read`, and GitHub Code Security for code scanning. On a Windows
-runner the install step uses `scripts/install-commitfence.ps1`, which needs PowerShell 7 (`shell: pwsh`):
+runner the install step uses `scripts/install-commitfence.ps1`, which needs PowerShell 7.1 or later (`shell: pwsh`):
 
 ```yaml
       - name: Install CommitFence

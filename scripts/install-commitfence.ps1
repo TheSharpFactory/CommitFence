@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.1
 <#
 .SYNOPSIS
 Installs the CommitFence command-line tool from GitHub Releases.

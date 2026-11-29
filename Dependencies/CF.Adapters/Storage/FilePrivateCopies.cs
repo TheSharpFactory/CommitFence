@@ -12,6 +12,7 @@ namespace CF.Adapters.Storage;
 public sealed class FilePrivateCopies : IPrivateCopies
 {
     private readonly IDataFolder _dataFolder;
+    private readonly HashSet<string> _mountedFolders;
 
     /// <summary>
     /// Creates the cleaner for the machine's data folder.
@@ -21,6 +22,15 @@ public sealed class FilePrivateCopies : IPrivateCopies
     {
         ArgumentNullException.ThrowIfNull(dataFolder);
         _dataFolder = dataFolder;
+    }
+
+    /// <summary>
+    /// Creates the cleaner with the mounted folders given, in place of the list the system keeps.
+    /// </summary>
+    internal FilePrivateCopies(IDataFolder dataFolder, HashSet<string> mountedFolders)
+    {
+        _dataFolder = dataFolder;
+        _mountedFolders = mountedFolders;
     }
 
     private static string LockFileName { get; } = "lock";
@@ -35,13 +45,25 @@ public sealed class FilePrivateCopies : IPrivateCopies
         if(string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
             return FrozenDictionary<string, RepositoryLocation>.Empty;
 
+        var mountedFolders = _mountedFolders;
+
+        if(mountedFolders == null)
+            mountedFolders = MountedFolders.TryRead();
+
+        if(mountedFolders == null)
+            return FrozenDictionary<string, RepositoryLocation>.Empty;
+
         var normalizedRoot = NormalizeFolder(rootFolder);
         var candidates = ReadDirectFolders(normalizedRoot);
         var removed = new Dictionary<string, RepositoryLocation>(StringComparer.Ordinal);
 
         foreach(var candidate in candidates)
         {
-            TryRemoveCandidate(normalizedRoot, candidate, removed);
+            var normalizedFolder = NormalizeFolder(candidate);
+            var isInTheRoot = IsDirectChild(normalizedRoot, normalizedFolder);
+
+            if(isInTheRoot)
+                TryRemoveCandidate(normalizedFolder, mountedFolders, removed);
         }
 
         return removed.ToFrozenDictionary(StringComparer.Ordinal);
@@ -66,14 +88,9 @@ public sealed class FilePrivateCopies : IPrivateCopies
         return folders;
     }
 
-    private static void TryRemoveCandidate(string normalizedRoot, string candidate, Dictionary<string, RepositoryLocation> removed)
+    private static void TryRemoveCandidate(string normalizedFolder, HashSet<string> mountedFolders, Dictionary<string, RepositoryLocation> removed)
     {
-        var normalizedFolder = NormalizeFolder(candidate);
-
-        if(!IsDirectChild(normalizedRoot, normalizedFolder))
-            return;
-
-        if(FolderRemoval.IsLinkOrInaccessible(normalizedFolder))
+        if(FolderRemoval.IsLinkOrInaccessible(normalizedFolder) || mountedFolders.Contains(normalizedFolder))
             return;
 
         var owner = PrivateCopyOwner.TryRead(normalizedFolder);
@@ -94,27 +111,26 @@ public sealed class FilePrivateCopies : IPrivateCopies
 
         using(lockHandle)
         {
-            contentsRemoved = RemoveLockedContents(normalizedFolder, owner);
+            contentsRemoved = RemoveLockedContents(normalizedFolder, mountedFolders, owner);
         }
 
         if(!contentsRemoved)
             return;
 
-        if(!FolderRemoval.TryDeleteFile(lockPath))
-            return;
-
+        // the lock file went when its handle closed; a lock a review has made since then is not this code's to delete,
+        // and it keeps the folder from being removed
         if(!FolderRemoval.TryDeleteEmptyDirectory(normalizedFolder))
             return;
 
         removed[Path.Combine(normalizedFolder, TreeFolderName)] = owner;
     }
 
-    private static bool RemoveLockedContents(string normalizedFolder, RepositoryLocation owner)
+    private static bool RemoveLockedContents(string normalizedFolder, HashSet<string> mountedFolders, RepositoryLocation owner)
     {
         if(!IsRepositoryGone(owner.GitDirectory))
             return false;
 
-        if(!FolderRemoval.TryDeleteContentsExcept(normalizedFolder, LockFileName, PrivateCopyOwner.FileName))
+        if(!FolderRemoval.TryDeleteContentsExcept(normalizedFolder, mountedFolders, LockFileName, PrivateCopyOwner.FileName))
             return false;
 
         return FolderRemoval.TryDeleteFile(Path.Combine(normalizedFolder, PrivateCopyOwner.FileName));
@@ -130,10 +146,7 @@ public sealed class FilePrivateCopies : IPrivateCopies
         if(string.IsNullOrEmpty(root) || !Directory.Exists(root))
             return false;
 
-        if(Directory.Exists(gitDirectory) || File.Exists(gitDirectory))
-            return false;
-
-        return true;
+        return FolderRemoval.IsConfirmedMissing(gitDirectory);
     }
 
     private static string NormalizeFolder(string path)

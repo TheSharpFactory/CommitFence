@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace CF.Adapters.Storage;
@@ -44,7 +45,37 @@ internal static class FolderRemoval
         }
     }
 
-    public static bool TryDeleteContentsExcept(string folder, string preservedFileOne, string preservedFileTwo)
+    /// <summary>
+    /// Whether nothing is at the path, for certain. A path that cannot be asked about (no permission to look below one
+    /// of its folders, a device that does not answer) may still be there, and is not missing.
+    /// </summary>
+    public static bool IsConfirmedMissing(string path)
+    {
+        try
+        {
+            File.GetAttributes(path);
+
+            return false;
+        }
+        catch(FileNotFoundException)
+        {
+            return true;
+        }
+        catch(DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Deletes what the folder holds except the two named files. It stops, and says false, at the first thing it cannot
+    /// delete and at a folder where another file system is mounted: that one is not the copy's to delete.
+    /// </summary>
+    public static bool TryDeleteContentsExcept(string folder, HashSet<string> mountedFolders, string preservedFileOne, string preservedFileTwo)
     {
         try
         {
@@ -57,7 +88,7 @@ internal static class FolderRemoval
                 if(IsSameEntryName(name, preservedFileOne) || IsSameEntryName(name, preservedFileTwo))
                     continue;
 
-                DeleteEntry(entry);
+                DeleteEntry(entry, mountedFolders);
             }
 
             return true;
@@ -129,7 +160,7 @@ internal static class FolderRemoval
         }
     }
 
-    private static void DeleteEntry(string path)
+    private static void DeleteEntry(string path, HashSet<string> mountedFolders)
     {
         var attributes = File.GetAttributes(path);
         var isDirectory = (attributes & FileAttributes.Directory) != 0;
@@ -143,7 +174,7 @@ internal static class FolderRemoval
 
         if(isDirectory)
         {
-            DeleteDirectory(path, attributes);
+            DeleteDirectory(path, attributes, mountedFolders);
             return;
         }
 
@@ -165,13 +196,16 @@ internal static class FolderRemoval
         }
     }
 
-    private static void DeleteDirectory(string path, FileAttributes attributes)
+    private static void DeleteDirectory(string path, FileAttributes attributes, HashSet<string> mountedFolders)
     {
+        if(mountedFolders.Contains(Path.TrimEndingDirectorySeparator(path)))
+            throw new IOException("Another file system is mounted inside the private copy: " + path);
+
         ClearReadOnlyIfNeeded(path, attributes, false);
 
         foreach(var entry in Directory.EnumerateFileSystemEntries(path))
         {
-            DeleteEntry(entry);
+            DeleteEntry(entry, mountedFolders);
         }
 
         Directory.Delete(path, false);

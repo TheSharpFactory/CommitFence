@@ -337,6 +337,74 @@ public sealed class PrivateCopiesTests
         }
     }
 
+    /// <summary>
+    /// Proves that a copy with a folder where another file system is mounted is kept, and what is mounted there untouched.
+    /// </summary>
+    [Fact]
+    public void KeepsCopyThatHoldsAMountedFolder()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var data = new FolderOfTest(sandbox.DataFolder);
+            var goneWork = Path.Combine(sandbox.Root, "gone-with-mount");
+            var location = new RepositoryLocation(goneWork, Path.Combine(goneWork, ".git"));
+            var dataFolder = RepositoryDataFolder.For(data.RootFolder, location);
+            var mounted = Path.GetFullPath(Path.Combine(dataFolder, "tree", "mounted"));
+            var mountedFile = Path.Combine(mounted, "theirs.txt");
+            var mountedFolders = new HashSet<string>(StringComparer.Ordinal) { mounted };
+            var copies = new FilePrivateCopies(data, mountedFolders);
+
+            SeedRecordedCopy(dataFolder, location);
+            Directory.CreateDirectory(mounted);
+            File.WriteAllText(mountedFile, "not the copy's");
+
+            var removed = copies.RemoveGone();
+
+            Assert.Empty(removed);
+            Assert.True(File.Exists(mountedFile));
+            Assert.True(File.Exists(Path.Combine(dataFolder, PrivateCopyOwner.FileName)));
+        }
+    }
+
+    /// <summary>
+    /// Proves that a repository that cannot be looked at (no permission below one of its folders) is not taken for gone.
+    /// Windows lets a user reach a known path below a closed folder, so the test is for the other systems, and not for
+    /// root, whom no permission stops.
+    /// </summary>
+    [Fact]
+    public void KeepsCopyWhenTheRepositoryCannotBeLookedAt()
+    {
+        if(OperatingSystem.IsWindows() || string.Equals(Environment.UserName, "root", StringComparison.Ordinal))
+            return;
+
+        using(var sandbox = new GitSandbox())
+        {
+            var data = new FolderOfTest(sandbox.DataFolder);
+            var closed = Path.Combine(sandbox.Root, "closed");
+            var work = Path.Combine(closed, "repo");
+            var gitDirectory = Path.Combine(work, ".git");
+            var location = new RepositoryLocation(work, gitDirectory);
+            var dataFolder = RepositoryDataFolder.For(data.RootFolder, location);
+            var copies = new FilePrivateCopies(data);
+
+            Directory.CreateDirectory(gitDirectory);
+            SeedRecordedCopy(dataFolder, location);
+            File.SetUnixFileMode(closed, UnixFileMode.None);
+
+            try
+            {
+                var removed = copies.RemoveGone();
+
+                Assert.Empty(removed);
+                Assert.True(Directory.Exists(dataFolder));
+            }
+            finally
+            {
+                File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+    }
+
     private static void SeedRecordedCopy(string dataFolder, RepositoryLocation location)
     {
         var treeFolder = Path.Combine(dataFolder, "tree");

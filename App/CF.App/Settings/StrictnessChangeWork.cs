@@ -9,9 +9,9 @@ internal sealed class StrictnessChangeWork
 {
     private readonly ISettingsService _settings;
     private readonly string _folderPath;
-    private readonly StrictnessWrite _write;
+    private readonly IStrictnessWrite _write;
 
-    public StrictnessChangeWork(ISettingsService settings, string folderPath, StrictnessWrite write)
+    public StrictnessChangeWork(ISettingsService settings, string folderPath, IStrictnessWrite write)
     {
         _settings = settings;
         _folderPath = folderPath;

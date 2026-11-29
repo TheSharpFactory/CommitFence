@@ -39,7 +39,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     private StrictnessChange _undo;
     private StrictnessReport _report;
-    private StrictnessWrite _refusedWrite;
+    private IStrictnessWrite _refusedWrite;
 
     public SettingsViewModel(SettingsParts parts)
     {
@@ -285,12 +285,12 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         if(_showingChoice || value == null)
             return;
 
-        QueueWrite(StrictnessWrite.ForPreset(value.Preset));
+        QueueWrite(new PresetStrictnessWrite(value.Preset));
     }
 
     private void ChangeEffect(string word, Severity? effect)
     {
-        QueueWrite(StrictnessWrite.ForEffect(word, effect));
+        QueueWrite(new EffectStrictnessWrite(word, effect));
     }
 
     [RelayCommand]
@@ -311,7 +311,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         _choosing = WriteAfterAsync(_choosing, write);
     }
 
-    private void QueueWrite(StrictnessWrite write)
+    private void QueueWrite(IStrictnessWrite write)
     {
         _choosing = WriteAfterAsync(_choosing, write);
     }
@@ -320,10 +320,10 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     {
         await previous;
         if(_undo != null)
-            await WriteAfterAsync(Task.CompletedTask, StrictnessWrite.ForUndo(_undo.Before, _undo.Revision));
+            await WriteAfterAsync(Task.CompletedTask, new UndoStrictnessWrite(_undo.Before, _undo.Revision));
     }
 
-    private async Task WriteAfterAsync(Task previous, StrictnessWrite write)
+    private async Task WriteAfterAsync(Task previous, IStrictnessWrite write)
     {
         await previous;
         var failure = (string)null;

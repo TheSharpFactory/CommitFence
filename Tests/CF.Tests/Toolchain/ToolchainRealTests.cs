@@ -282,6 +282,60 @@ public sealed class ToolchainRealTests
         }
     }
 
+    /// <summary>
+    /// A package that is only in a fallback folder the repository's configuration names is found when no feed can be asked.
+    /// </summary>
+    [Fact]
+    public void OfflineRestoreFindsPackageInFallbackFolderOfTheRepository()
+    {
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+            var feed = Path.Combine(folder.Path, "feed");
+            var shared = Path.Combine(folder.Path, "shared");
+            var packages = Path.Combine(folder.Path, "packages");
+            var home = Path.Combine(folder.Path, "home");
+            var packageProject = Path.Combine(folder.Path, "package", "Sample.Shared.csproj");
+            var library = Path.Combine(tree, "Library", "Library.csproj");
+            var filler = new IsolatedProcessRunner(home, shared);
+
+            TreeFiles.Write(folder.Path, "package/Sample.Shared.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <Version>1.0.3</Version>\n  </PropertyGroup>\n</Project>\n");
+            TreeFiles.Write(folder.Path, "package/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(tree, "NuGet.config", $"<configuration>\n  <packageSources>\n    <clear />\n    <add key=\"team\" value=\"{feed}\" />\n  </packageSources>\n</configuration>\n");
+            TreeFiles.Write(tree, "Library/Library.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <NuGetAudit>false</NuGetAudit>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Sample.Shared\" Version=\"1.0.3\" />\n  </ItemGroup>\n</Project>\n");
+            TreeFiles.Write(tree, "Library/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(tree, "commitfence.json", TreeFiles.NoRules);
+
+            // the package reaches the shared folder the way an image of a machine fills one: a restore whose packages folder it is
+            var packed = RunDotnet(filler, folder.Path, new string[] { "pack", packageProject, "-o", feed, "-nologo" });
+            var filled = RunDotnet(filler, tree, new string[] { "restore", library, "-nologo" });
+
+            Assert.True(packed.ExitCode == 0, "the package was not made: " + packed.Output + packed.Error);
+            Assert.True(filled.ExitCode == 0, "the shared folder was not filled: " + filled.Output + filled.Error);
+
+            // then the feed is gone, the repository names the shared folder as a fallback, and the machine's own packages folder is empty
+            Directory.Delete(feed, true);
+            Directory.CreateDirectory(packages);
+            TreeFiles.Write(tree, "NuGet.config", $"<configuration>\n  <packageSources>\n    <clear />\n    <add key=\"team\" value=\"{feed}\" />\n  </packageSources>\n  <fallbackPackageFolders>\n    <add key=\"shared\" value=\"{shared}\" />\n  </fallbackPackageFolders>\n</configuration>\n");
+            var harness = ReviewHarness.ForCSharp(new IsolatedProcessRunner(home, packages), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the change",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new ChangedFile[] { ReviewHarness.Changed("Library/Greeter.cs") },
+                Note = string.Empty
+            }, new List<string>()));
+            var entry = SingleBuildCoverage(review);
+
+            Assert.Equal("Library (net11.0)", entry.What);
+            Assert.True(entry.Status == CoverageStatus.Reviewed, "the build was not reviewed: " + entry.Reason);
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+            Assert.False(Directory.Exists(Path.Combine(packages, "sample.shared")), "the package was copied to the machine's packages folder, so it did not come from the fallback folder");
+        }
+    }
+
     private static bool HasOldOrSuppressedFinding(IReadOnlyList<Finding> findings)
     {
         foreach(var finding in findings)

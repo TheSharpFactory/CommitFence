@@ -116,18 +116,31 @@ internal sealed class PackageRestorer
         }
     }
 
+    /// <summary>
+    /// Restores one project without the network: under the repository's own configuration first, then, when packages
+    /// are still missing, under the configuration of ours.
+    /// </summary>
+    /// <remarks>
+    /// The repository's configuration may name fallback folders that hold a package. The configuration of ours has the
+    /// machine's packages folder as its only source, which a package source mapping of the repository would leave out.
+    /// </remarks>
     private ProcessResult Run(string project, bool alone, PackageRestoreState state)
     {
         var arguments = new List<string> { "restore", project, "-nologo", "-v:q", "-p:RestoreSources=" + state.Source.Folder, "-p:RestoreAdditionalProjectSources=", "-p:NuGetAudit=false" };
 
-        if(state.Source.ConfigurationFile != null)
-        {
-            arguments.Add("--configfile");
-            arguments.Add(state.Source.ConfigurationFile);
-        }
-
         if(alone)
             arguments.Add("--no-dependencies");
+
+        var result = _dotnet.Run(state.TreeFolder, arguments, DotnetTimeLimits.PackageRestore);
+
+        if(result.ExitCode == 0 || result.TimedOut || state.Source.ConfigurationFile == null)
+            return result;
+
+        if(ListPackageProblems(result).Count == 0)
+            return result;
+
+        arguments.Add("--configfile");
+        arguments.Add(state.Source.ConfigurationFile);
 
         return _dotnet.Run(state.TreeFolder, arguments, DotnetTimeLimits.PackageRestore);
     }

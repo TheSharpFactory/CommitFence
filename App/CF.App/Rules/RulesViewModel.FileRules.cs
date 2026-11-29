@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using CF.App.Shell;
 using CF.Core.Code;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -52,6 +53,10 @@ internal sealed partial class RulesViewModel
         catch(SettingsException exception)
         {
             return new FileAnswer(null, SettingsFileName.FormatError(_folder.SettingsPath, exception));
+        }
+        catch(Exception exception)
+        {
+            return new FileAnswer(null, UnexpectedErrors.Report.Record(exception, "The rules of .editorconfig could not be listed."));
         }
     }
 

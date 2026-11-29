@@ -59,6 +59,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     public OpenedFolder Folder { get; private set; }
 
+    /// <summary>
+    /// The notice of an error nobody expected, above the update notice.
+    /// </summary>
+    public ErrorNoticeViewModel ErrorNotice { get; } = new ErrorNoticeViewModel();
+
     public ReviewViewModel Review { get; }
 
     public UpdatesViewModel Updates { get; }

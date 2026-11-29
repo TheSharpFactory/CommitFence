@@ -527,12 +527,13 @@
               <Border Classes="pagecolumn">
                 <StackPanel DataContext="{Binding Model}" x:DataType="review:ReviewViewModel" Spacing="0">
 
-                  <!-- A problem that concerns the whole page: the settings file cannot be read. -->
+                  <!-- A problem that concerns the whole page: the settings file cannot be read (the banner then offers to open it), or
+                       the review failed in a way nobody expected. -->
                   <Border IsVisible="{Binding HasBanner}" Background="{DynamicResource warn-tint}" CornerRadius="12" Padding="16,12" Margin="0,0,0,16">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                       <parts:EffectMark Classes="warn" Kind="Warn" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0"/>
                       <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding BannerText}"/>
-                      <Button Grid.Column="2" Classes="cf quiet small" Command="{Binding OpenSettingsFileCommand}" AutomationProperties.Name="Open the file">
+                      <Button Grid.Column="2" Classes="cf quiet small" IsVisible="{Binding BannerOffersSettingsFile}" Command="{Binding OpenSettingsFileCommand}" AutomationProperties.Name="Open the file">
                         <TextBlock Theme="{StaticResource type-meta-strong}" Text="Open the file"/>
                       </Button>
                     </Grid>

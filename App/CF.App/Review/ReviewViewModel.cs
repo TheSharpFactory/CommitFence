@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using CF.App.Rules.Page;
+using CF.App.Shell;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -117,6 +118,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBanner), nameof(ShowsEmptyBlock), nameof(ShowsResultEmpty), nameof(ShowsHeroEmpty), nameof(ShowsRulesLine), nameof(ShowsBarRun))]
     public partial string BannerText { get; set; }
+
+    /// <summary>
+    /// Whether the banner is about the settings file, so that it offers to open that file. An error nobody expected is not.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool BannerOffersSettingsFile { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<ReasonViewModel> Reasons { get; set; } = new List<ReasonViewModel>();
@@ -949,6 +956,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
             var ran = await Task.Run(() => Execute(kind, target));
             Show(ran, before, target);
         }
+        catch(Exception exception)
+        {
+            BannerText = UnexpectedErrors.Report.Record(exception, "The review failed unexpectedly.");
+            BannerOffersSettingsFile = false;
+            Verdict = before;
+        }
         finally
         {
             _running = false;
@@ -1269,6 +1282,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         if(ran.Problem != null)
         {
             BannerText = ran.Problem;
+            BannerOffersSettingsFile = true;
             Verdict = before;
             return;
         }

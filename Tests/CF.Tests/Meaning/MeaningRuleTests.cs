@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using CF.Core.Collections;
+using CF.Core.Findings;
+using CF.Core.Texts;
 using CF.Tests.Meaning.Support;
 using Xunit;
 
@@ -167,18 +169,19 @@ public sealed class MeaningRuleTests
 
     private static List<string> HitsOf(string path, string text, string marker, bool withColumn)
     {
-        var lines = text.Split('\n');
+        var lines = TextPieces.PiecesOf(text, '\n');
         var hits = new List<string>();
 
-        for(var i = 0; i < lines.Length; i++)
+        for(var i = 0; i < lines.Count; i++)
         {
             if(lines[i].EndsWith("// hit", StringComparison.Ordinal))
-                hits.Add(path + ":" + (i + 1) + (withColumn ? ":" + (lines[i].IndexOf(marker, StringComparison.Ordinal) + 1) : string.Empty));
+                hits.Add(path + ":" + (i + 1) + (withColumn ? ":" + (lines[i].AsSpan().IndexOf(marker, StringComparison.Ordinal) + 1) : string.Empty));
         }
 
         return hits;
     }
 
+    /// <summary>Usage rules match resolved members and types only within their scope.</summary>
     [Fact]
     public void UsageRulesMatchResolvedMembersAndTypesWithinScope()
     {
@@ -194,16 +197,20 @@ public sealed class MeaningRuleTests
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(MeaningSettings.ClockRule, MeaningSettings.FileApiRule), analysis);
 
         // each use of Now is one finding, at the member and not at the type before it; the type of the same name that is the team's own is not the clock
-        var clock = findings.Where(finding => finding.RuleId == "TEAM012").Select(finding => $"{finding.File}:{finding.Line}:{finding.Column}").Order(StringComparer.Ordinal).ToList();
+        var clock = ClockFindings(findings);
+        var expectedClock = HitsOf("Domain/Clock.cs", Clock, "Now", true);
 
-        Assert.Equal(HitsOf("Domain/Clock.cs", Clock, "Now", true).Order(StringComparer.Ordinal), clock);
+        StableSort.Sort(expectedClock, string.CompareOrdinal);
+
+        Assert.Equal(expectedClock, clock);
 
         // the file API is forbidden inside the path of the rule and nowhere else
-        var fileApi = findings.Where(finding => finding.RuleId == "TEAM013").Select(finding => $"{finding.File}:{finding.Line}").Distinct().ToList();
+        var fileApi = FileApiFindings(findings);
 
         Assert.Equal(HitsOf("Core/Reader.cs", FileUse, "File", false), fileApi);
     }
 
+    /// <summary>Method rules use the combined accessibility of partial types and respect overrides.</summary>
     [Fact]
     public void MethodRuleUsesCombinedPartialAccessibilityAndRespectsOverrides()
     {
@@ -221,9 +228,50 @@ public sealed class MeaningRuleTests
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(MeaningSettings.MethodAccessRule), analysis);
 
         // read from one file alone, the second part of Wide looks internal and its method protected; only the whole type is public
-        var expected = HitsOf("Domain/HiddenB.cs", PartialInternalB, string.Empty, false).Concat(HitsOf("Domain/Keys.cs", Keys, string.Empty, false)).Order(StringComparer.Ordinal);
+        var expected = HitsOf("Domain/HiddenB.cs", PartialInternalB, string.Empty, false);
 
-        Assert.Equal(expected, findings.Select(finding => $"{finding.File}:{finding.Line}").Order(StringComparer.Ordinal));
-        Assert.All(findings, finding => Assert.Equal("TEAM011", finding.RuleId));
+        expected.AddRange(HitsOf("Domain/Keys.cs", Keys, string.Empty, false));
+        StableSort.Sort(expected, string.CompareOrdinal);
+
+        Assert.Equal(expected, MeaningFindingLocations.OrderedLines(findings));
+
+        foreach(var finding in findings)
+        {
+            Assert.Equal("TEAM011", finding.RuleId);
+        }
+    }
+
+    private static List<string> ClockFindings(IReadOnlyList<Finding> findings)
+    {
+        var locations = new List<string>();
+
+        foreach(var finding in findings)
+        {
+            if(string.CompareOrdinal(finding.RuleId, "TEAM012") == 0)
+                locations.Add($"{finding.File}:{finding.Line}:{finding.Column}");
+        }
+
+        StableSort.Sort(locations, string.CompareOrdinal);
+
+        return locations;
+    }
+
+    private static List<string> FileApiFindings(IReadOnlyList<Finding> findings)
+    {
+        var locations = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var finding in findings)
+        {
+            if(string.CompareOrdinal(finding.RuleId, "TEAM013") != 0)
+                continue;
+
+            var location = $"{finding.File}:{finding.Line}";
+
+            if(seen.Add(location))
+                locations.Add(location);
+        }
+
+        return locations;
     }
 }

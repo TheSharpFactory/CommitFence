@@ -48,6 +48,7 @@ internal sealed class ReviewHarness
 
     public static ChangedFile Changed(string path, ChangeStatus status = ChangeStatus.Modified, int firstLine = 1, int lastLine = int.MaxValue)
     {
+        // Windows paths can spell the same extension with different capitalization.
         var language = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" : null;
 
         return new ChangedFile

@@ -21,7 +21,7 @@ internal sealed class FakeBuildFixture : IDisposable
     private int _runs;
 
     public FakeBuildFixture(string settings, params FakeProject[] projects)
-        : this(settings, _ => projects)
+        : this(settings, new FixedProjects(projects).Describe)
     {
     }
 

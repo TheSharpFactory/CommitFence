@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Changes;
+using CF.Core.Collections;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Tests.Toolchain.Support;
 using Xunit;
+using RequestWithArgument = CF.Tests.Review.Support.RequestWithArgument;
 
 namespace CF.Tests.Toolchain;
 
@@ -15,6 +17,14 @@ namespace CF.Tests.Toolchain;
 /// </summary>
 public sealed class ToolchainReachTests
 {
+    private static readonly string[] _appSources = new string[] { "App/Use.cs" };
+    private static readonly string[] _coreSources = new string[] { "Core/Api.cs" };
+    private static readonly RequestWithArgument _frameworksRequest = new RequestWithArgument("-getProperty:TargetFrameworks");
+
+    private static string RedirectTargets { get; } = "<PropertyGroup><_DirectoryBuildTargetsFile>Repo.Build.targets</_DirectoryBuildTargetsFile></PropertyGroup>";
+
+    /// <summary>The review skips an unrelated project only when its project file can be read.</summary>
+    /// <param name="malformed">Whether the unrelated project file contains malformed XML.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -41,18 +51,20 @@ public sealed class ToolchainReachTests
             if(malformed)
             {
                 Assert.Equal(ExitCode.Incomplete, review.ExitCode);
-                Assert.Contains(review.Coverage, entry => entry.What == "Broken" && entry.Status == CoverageStatus.Failed);
+                Assert.True(BuildCoverage.HasNamed(review.Coverage, "Broken", CoverageStatus.Failed));
                 Assert.DoesNotContain("were not loaded", review.Summary, StringComparison.Ordinal);
             }
             else
             {
                 Assert.Equal(ExitCode.Passed, review.ExitCode);
-                Assert.DoesNotContain(review.Coverage, entry => entry.What == "Broken");
+                Assert.False(BuildCoverage.HasNamed(review.Coverage, "Broken"));
                 Assert.Contains("1 projects the change cannot reach were not loaded.", review.Summary, StringComparison.Ordinal);
             }
         }
     }
 
+    /// <summary>A redirected build targets file keeps the owner of a linked source in the review.</summary>
+    /// <param name="imported">Whether the redirection is declared in an imported project file.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -61,12 +73,11 @@ public sealed class ToolchainReachTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
-            const string redirect = "<PropertyGroup><_DirectoryBuildTargetsFile>Repo.Build.targets</_DirectoryBuildTargetsFile></PropertyGroup>";
 
             if(imported)
-                TreeFiles.Write(tree, "build/redirect.props", $"<Project>{redirect}</Project>");
+                TreeFiles.Write(tree, "build/redirect.props", $"<Project>{RedirectTargets}</Project>");
 
-            WriteProject(tree, "App/App.csproj", imported ? """<Import Project="../build/redirect.props" />""" : redirect);
+            WriteProject(tree, "App/App.csproj", imported ? """<Import Project="../build/redirect.props" />""" : RedirectTargets);
             TreeFiles.Write(tree, "Repo.Build.targets", """<Project><ItemGroup><Compile Include="../Shared/Changed.cs" /></ItemGroup></Project>""");
             TreeFiles.Write(tree, "Shared/Changed.cs", TreeFiles.SourceText);
 
@@ -77,45 +88,57 @@ public sealed class ToolchainReachTests
         }
     }
 
+    /// <summary>Sibling references limit evaluation to the projects in the changed product.</summary>
     [Fact]
     public void SiblingProjectReferencesKeepEvaluationWithinTheChangedProduct()
     {
         var projects = new List<FakeProject>();
         var changedProduct = new List<string>();
 
-        for(var index = 1; index <= 4; index++)
+        for(var i = 1; i <= 4; i++)
         {
-            var product = $"Product{index}";
-            var core = $"{product}/P{index}Core/P{index}Core";
+            var product = $"Product{i}";
+            var core = $"{product}/P{i}Core/P{i}Core";
 
             projects.Add(new FakeProject(core + ".csproj", new FakeUnit("net11.0", new List<string> { core + ".cs" }, new List<string>())));
             var libraries = new List<string>();
 
-            for(var number = 1; number <= 8; number++)
+            for(var j = 1; j <= 8; j++)
             {
-                var library = $"{product}/P{index}Lib{number}/P{index}Lib{number}";
+                var library = $"{product}/P{i}Lib{j}/P{i}Lib{j}";
 
                 libraries.Add(library + ".csproj");
                 projects.Add(new FakeProject(library + ".csproj", new FakeUnit("net11.0", new List<string> { library + ".cs" }, new List<string> { core + ".csproj" })));
             }
 
-            var app = $"{product}/P{index}App/P{index}App";
+            var app = $"{product}/P{i}App/P{i}App";
 
             projects.Add(new FakeProject(app + ".csproj", new FakeUnit("net11.0", new List<string> { app + ".cs" }, libraries)));
-            if(index == 1)
-                changedProduct.AddRange(projects.Select(project => project.Name));
+            if(i != 1)
+                continue;
+
+            foreach(var project in projects)
+            {
+                changedProduct.Add(project.Name);
+            }
         }
 
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, projects.ToArray()))
         {
             var review = fixture.Review(ReviewHarness.Changed("Product1/P1Lib3/P1Lib3.cs"));
 
-            var evaluated = fixture.Dotnet.Requests
-                .Where(request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal))
-                .Select(request => Path.GetFileNameWithoutExtension(request.Arguments[1]))
-                .Order(StringComparer.Ordinal);
+            var evaluated = new List<string>();
 
-            Assert.Equal(changedProduct.Order(StringComparer.Ordinal), evaluated);
+            foreach(var request in fixture.Dotnet.Requests)
+            {
+                if(_frameworksRequest.Matches(request))
+                    evaluated.Add(Path.GetFileNameWithoutExtension(request.Arguments[1]));
+            }
+
+            StableSort.Sort(changedProduct, string.CompareOrdinal);
+            StableSort.Sort(evaluated, string.CompareOrdinal);
+
+            Assert.Equal(changedProduct, evaluated);
             Assert.Contains("30 projects the change cannot reach were not loaded.", review.Summary, StringComparison.Ordinal);
             Assert.Equal(ExitCode.Passed, review.ExitCode);
             AssertReviewed(review, "P1Lib3");
@@ -123,6 +146,8 @@ public sealed class ToolchainReachTests
         }
     }
 
+    /// <summary>A reference through a non-C# project keeps its dependent in the review.</summary>
+    /// <param name="extension">The extension of the non-C# project file.</param>
     [Theory]
     [InlineData("vbproj")]
     [InlineData("fsproj")]
@@ -130,8 +155,8 @@ public sealed class ToolchainReachTests
     public void NonCSharpProjectReferenceKeepsItsDependentInTheReview(string extension)
     {
         var bridge = "Bridge/Bridge." + extension;
-        var app = new FakeProject("App/App.csproj", new FakeUnit("net11.0", ["App/Use.cs"], new string[] { bridge }));
-        var core = new FakeProject("Core/Core.csproj", new FakeUnit("net11.0", ["Core/Api.cs"], Array.Empty<string>()));
+        var app = new FakeProject("App/App.csproj", new FakeUnit("net11.0", _appSources, new string[] { bridge }));
+        var core = new FakeProject("Core/Core.csproj", new FakeUnit("net11.0", _coreSources, Array.Empty<string>()));
 
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, app, core))
         {
@@ -144,11 +169,11 @@ public sealed class ToolchainReachTests
 
             fixture.Review(ReviewHarness.Changed("Core/Api.cs"));
 
-            Assert.Contains(fixture.Dotnet.Requests, request => request.Arguments.Contains("-getProperty:TargetFrameworks", StringComparer.Ordinal)
-                && Path.GetFileName(request.Arguments[1]) == "App.csproj");
+            Assert.True(WasEvaluated(fixture.Dotnet.Requests, "App.csproj"));
         }
     }
 
+    /// <summary>A wildcard in an imported file keeps both owners of the changed source in the review.</summary>
     [Fact]
     public void ImportWildcardRetainsBothOwnersOfTheChangedSource()
     {
@@ -169,6 +194,7 @@ public sealed class ToolchainReachTests
         }
     }
 
+    /// <summary>A project reference written with a property keeps its dependent in the review.</summary>
     [Fact]
     public void PropertyInReferenceRetainsTheDependent()
     {
@@ -191,6 +217,7 @@ public sealed class ToolchainReachTests
         }
     }
 
+    /// <summary>A change to Directory.Build.props keeps the projects beneath it in the review.</summary>
     [Fact]
     public void DirectoryBuildPropsChangeRetainsTheProjectsUnderIt()
     {
@@ -213,6 +240,7 @@ public sealed class ToolchainReachTests
         }
     }
 
+    /// <summary>A changed source linked from outside a project keeps its owner in the review.</summary>
     [Fact]
     public void LinkOutsideTheProjectRetainsItsOwner()
     {
@@ -261,8 +289,20 @@ public sealed class ToolchainReachTests
 
     private static void AssertReviewed(ReviewResult review, string project)
     {
-        var entry = Assert.Single(review.Coverage, candidate => candidate.What == project + " (net11.0)");
+        var label = project + " (net11.0)";
+        var reviewed = BuildCoverage.SingleNamed(review.Coverage, label);
 
-        Assert.Equal(CoverageStatus.Reviewed, entry.Status);
+        Assert.Equal(CoverageStatus.Reviewed, reviewed.Status);
+    }
+
+    private static bool WasEvaluated(IReadOnlyList<ProcessRequest> requests, string projectFile)
+    {
+        foreach(var request in requests)
+        {
+            if(_frameworksRequest.Matches(request) && string.CompareOrdinal(Path.GetFileName(request.Arguments[1]), projectFile) == 0)
+                return true;
+        }
+
+        return false;
     }
 }

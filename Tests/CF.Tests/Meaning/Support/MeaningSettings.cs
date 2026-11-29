@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CF.Tests.Meaning.Support;
 
@@ -56,9 +55,25 @@ internal static class MeaningSettings
     /// </summary>
     public static string Layers(IReadOnlyDictionary<string, string[]> modules, params string[] allowed)
     {
-        var listed = modules.Select(module => $"\"{module.Key}\": [ {string.Join(", ", module.Value.Select(selector => $"\"{selector}\""))} ]");
-        var allow = allowed.Select(direction => $"\"{direction}\"");
+        var listed = new List<string>(modules.Count);
 
-        return "{ \"structure\": { \"modules\": { " + string.Join(", ", listed) + " }, \"directions\": { \"allow\": [ " + string.Join(", ", allow) + " ] } } }";
+        foreach(var module in modules)
+        {
+            listed.Add($"\"{module.Key}\": [ {Quoted(module.Value)} ]");
+        }
+
+        return "{ \"structure\": { \"modules\": { " + string.Join(", ", listed) + " }, \"directions\": { \"allow\": [ " + Quoted(allowed) + " ] } } }";
+    }
+
+    private static string Quoted(string[] values)
+    {
+        var quoted = new List<string>(values.Length);
+
+        foreach(var value in values)
+        {
+            quoted.Add($"\"{value}\"");
+        }
+
+        return string.Join(", ", quoted);
     }
 }

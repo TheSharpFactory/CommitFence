@@ -30,10 +30,10 @@ internal sealed class CommandHarness
     public CommandHarness(string folder, IProcessRunner processRunner = null, ISettingsLock settingsLock = null, IFileSystem fileSystem = null)
     {
         _folder = folder;
-        _fileSystem = fileSystem ?? new SystemFileSystem();
-        _processRunner = processRunner ?? new FakeDotnet(folder);
+        _fileSystem = fileSystem == null ? new SystemFileSystem() : fileSystem;
+        _processRunner = processRunner == null ? new FakeDotnet(folder) : processRunner;
         DataFolder = new TestDataFolder(Path.Combine(folder, "data"));
-        _settingsLock = settingsLock ?? new FileSettingsLock(DataFolder);
+        _settingsLock = settingsLock == null ? new FileSettingsLock(DataFolder) : settingsLock;
     }
 
     public TestDataFolder DataFolder { get; }

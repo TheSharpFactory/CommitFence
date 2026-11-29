@@ -31,7 +31,7 @@ internal static class BuildChecksFixture
     {
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, TreeName), sources, build);
 
-        return Read(sources, path, new[] { analysis }, Array.Empty<string>());
+        return Read(sources, path, new MeaningAnalysis[] { analysis }, Array.Empty<string>());
     }
 
     /// <summary>
@@ -54,7 +54,7 @@ internal static class BuildChecksFixture
 
         foreach(var artifact in artifacts)
         {
-            if(artifact.Type == type)
+            if(string.CompareOrdinal(artifact.Type, type) == 0)
                 found.Add(artifact);
         }
 
@@ -68,11 +68,41 @@ internal static class BuildChecksFixture
 
         foreach(var artifact in OfType(artifacts, "construct"))
         {
-            if(Text(artifact, "kind") == kind)
+            if(string.CompareOrdinal(Text(artifact, "kind"), kind) == 0)
                 found.Add(artifact);
         }
 
         return found;
+    }
+
+    /// <summary>The one call on a line whose target contains the given part.</summary>
+    public static Artifact CallAt(IReadOnlyList<Artifact> artifacts, int line, string targetPart)
+    {
+        var matches = new List<Artifact>();
+
+        foreach(var usage in OfType(artifacts, "usage"))
+        {
+            if(usage.Span.StartLine != line || !Flag(usage, "isCall"))
+                continue;
+
+            if(Text(usage, "target").Contains(targetPart, StringComparison.Ordinal))
+                matches.Add(usage);
+        }
+
+        return Assert.Single(matches);
+    }
+
+    /// <summary>The text of one property of every artifact, in their order.</summary>
+    public static List<string> Texts(IReadOnlyList<Artifact> artifacts, string name)
+    {
+        var values = new List<string>(artifacts.Count);
+
+        foreach(var artifact in artifacts)
+        {
+            values.Add(Text(artifact, name));
+        }
+
+        return values;
     }
 
     /// <summary>The text of a property the artifact must have.</summary>

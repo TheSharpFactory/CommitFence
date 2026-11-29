@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Changes;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Review;
+using CF.Tests.Meaning.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
 
@@ -15,6 +16,8 @@ namespace CF.Tests.Meaning;
 /// </summary>
 public sealed class MeaningRealTests
 {
+    private static readonly string[] _builtUnits = new string[] { "Shop (net11.0)", "Shop.Reports (net11.0)" };
+
     private static string Settings { get; } = /*lang=json,strict*/ """
         {
             "rules": [],
@@ -64,11 +67,7 @@ public sealed class MeaningRealTests
         TreeFiles.Write(tree, "commitfence.json", Settings);
     }
 
-    private static int LineOf(string text, string marker)
-    {
-        return Array.FindIndex(text.Split('\n'), line => line.Contains(marker, StringComparison.Ordinal)) + 1;
-    }
-
+    /// <summary>Moving a type to a forbidden layer produces blocking findings on untouched callers.</summary>
     [Fact]
     public void MovingTypeAcrossFolderBoundaryBlocksUntouchedCallers()
     {
@@ -101,37 +100,81 @@ public sealed class MeaningRealTests
                 Label = "the move",
                 BeforeTree = "tree-before",
                 Tree = "tree-after",
-                Files = new[] { moved },
+                Files = new ChangedFile[] { moved },
                 Note = string.Empty
             }, new List<string>()));
 
             // nothing but the callers' own lines: the field, the call and the inferred local of one class, the return type of the factory, the local of the other project
             // a wrong verdict says what the review saw: on another system that is the only evidence there is
-            Assert.True(review.ExitCode == ExitCode.Blocked, $"the review ended {review.ExitCode}: " + string.Join("; ", review.Coverage.Select(entry => $"{entry.What}: {entry.Status} {entry.Reason}")) + " | " + string.Join("; ", review.Findings.Select(finding => $"{finding.RuleId} {finding.Severity} {finding.File}:{finding.Line}")));
-            var found = review.Findings.Select(finding => $"{finding.File}:{finding.Line}").Order(StringComparer.Ordinal).ToList();
-            var expected = new[]
+            Assert.True(review.ExitCode == ExitCode.Blocked, BuildCoverage.ReviewEvidence(review));
+            var found = MeaningFindingLocations.OrderedLines(review.Findings);
+            var expected = new List<string>
             {
-                "src/Shop/Domain/OrderService.cs:" + LineOf(Orders, "private readonly PriceCalculator"),
-                "src/Shop/Domain/OrderService.cs:" + LineOf(Orders, "_calculator.Total"),
-                "src/Shop/Domain/OrderService.cs:" + LineOf(Orders, "var calculator = PriceFactory"),
-                "src/Shop/Domain/PriceFactory.cs:" + LineOf(Factory, "public static PriceCalculator"),
-                "src/Shop.Reports/MonthlyReport.cs:" + LineOf(Monthly, "var calculator")
+                "src/Shop/Domain/OrderService.cs:" + MeaningSourceLines.FirstContaining(Orders, "private readonly PriceCalculator"),
+                "src/Shop/Domain/OrderService.cs:" + MeaningSourceLines.FirstContaining(Orders, "_calculator.Total"),
+                "src/Shop/Domain/OrderService.cs:" + MeaningSourceLines.FirstContaining(Orders, "var calculator = PriceFactory"),
+                "src/Shop/Domain/PriceFactory.cs:" + MeaningSourceLines.FirstContaining(Factory, "public static PriceCalculator"),
+                "src/Shop.Reports/MonthlyReport.cs:" + MeaningSourceLines.FirstContaining(Monthly, "var calculator")
             };
 
-            Assert.Equal(expected.Order(StringComparer.Ordinal), found);
-            Assert.All(review.Findings, finding => Assert.Equal("ARCH001", finding.RuleId));
-            Assert.Contains(review.Findings, finding => finding.Message.Contains("domain must not use infrastructure", StringComparison.Ordinal));
+            StableSort.Sort(expected, string.CompareOrdinal);
+
+            Assert.Equal(expected, found);
+
+            foreach(var finding in review.Findings)
+            {
+                Assert.Equal("ARCH001", finding.RuleId);
+            }
+
+            Assert.True(HasDomainViolation(review.Findings));
 
             // the violation that was already there is not the push's, and no rule was left unrun
-            Assert.DoesNotContain(review.Findings, finding => finding.File.EndsWith("LegacyReport.cs", StringComparison.Ordinal));
+            Assert.False(HasLegacyFinding(review.Findings));
             Assert.Empty(review.Skipped);
-            Assert.DoesNotContain(review.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
-            Assert.Equal(new[] { "Shop (net11.0)", "Shop.Reports (net11.0)" }, review.Coverage.Where(entry => entry.Kind == CoverageKind.Build).Select(entry => entry.What).Order(StringComparer.Ordinal));
+            Assert.False(BuildCoverage.HasUnreviewed(review.Coverage));
+            Assert.Equal(_builtUnits, BuildLabels(review.Coverage));
 
             // both trees are left as they were, and the private copy ends on the tree under review
             Assert.Equal(beforeContents, TreeContents.OutsideBuildOutputs(before));
             Assert.Equal(afterContents, TreeContents.OutsideBuildOutputs(after));
-            Assert.Equal("tree-after", snapshots.Moves[^1]);
+            Assert.Equal("tree-after", snapshots.Moves[snapshots.Moves.Count - 1]);
         }
+    }
+
+    private static bool HasDomainViolation(IReadOnlyList<Finding> findings)
+    {
+        foreach(var finding in findings)
+        {
+            if(finding.Message.Contains("domain must not use infrastructure", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasLegacyFinding(IReadOnlyList<Finding> findings)
+    {
+        foreach(var finding in findings)
+        {
+            if(finding.File.EndsWith("LegacyReport.cs", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<string> BuildLabels(IReadOnlyList<Coverage> coverage)
+    {
+        var labels = new List<string>();
+
+        foreach(var entry in coverage)
+        {
+            if(entry.Kind == CoverageKind.Build)
+                labels.Add(entry.What);
+        }
+
+        StableSort.Sort(labels, string.CompareOrdinal);
+
+        return labels;
     }
 }

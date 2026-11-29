@@ -16,7 +16,7 @@ internal sealed class FixedMeaningSource : IMeaningSource
     public MeaningAnswers Collect(MeaningRequest request)
     {
         Requests.Add(request);
-        return Before ?? MeaningAnswers.Missing("csharp", "the test gave no answers for the tree before");
+        return Before == null ? MeaningAnswers.Missing("csharp", "the test gave no answers for the tree before") : Before;
     }
 
     public IReadOnlyList<Artifact> Apply(CodeFile file, IReadOnlyList<Artifact> artifacts, MeaningAnswers answers)

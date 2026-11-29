@@ -13,6 +13,9 @@ namespace CF.Tests.Toolchain.Support;
 /// </summary>
 internal sealed class SarifLogText
 {
+    private static readonly string[] _compilerTags = new string[] { "Compiler" };
+    private static readonly string[] _styleTags = new string[] { "Style" };
+
     private readonly List<object> _rules = new List<object>();
     private readonly List<object> _results = new List<object>();
 
@@ -40,7 +43,7 @@ internal sealed class SarifLogText
     /// </summary>
     public SarifLogText Rule(string id, string defaultLevel, bool isCompilerRule)
     {
-        _rules.Add(new { id, defaultConfiguration = new { level = defaultLevel }, properties = new { tags = isCompilerRule ? new[] { "Compiler" } : new[] { "Style" } } });
+        _rules.Add(new { id, defaultConfiguration = new { level = defaultLevel }, properties = new { tags = isCompilerRule ? _compilerTags : _styleTags } });
         return this;
     }
 
@@ -57,8 +60,8 @@ internal sealed class SarifLogText
     /// </summary>
     public SarifLogText Result(string ruleId, string level, string message, SarifResultPlace place)
     {
-        var locations = place == null ? null : new[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(place.FullPath).AbsoluteUri }, region = new { startLine = place.Line, startColumn = place.Column, endLine = place.Line, endColumn = place.Column + 1 } } } };
-        var suppressions = place != null && place.Suppressed ? new[] { new { kind = "inSource" } } : null;
+        var locations = place == null ? null : new object[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(place.FullPath).AbsoluteUri }, region = new { startLine = place.Line, startColumn = place.Column, endLine = place.Line, endColumn = place.Column + 1 } } } };
+        var suppressions = place != null && place.Suppressed ? new object[] { new { kind = "inSource" } } : null;
 
         _results.Add(new { ruleId, level, message = new { text = message }, locations, suppressions });
         return this;
@@ -72,6 +75,6 @@ internal sealed class SarifLogText
 
     public override string ToString()
     {
-        return JsonSerializer.Serialize(new { version = "2.1.0", runs = new[] { new { tool = new { driver = new { rules = _rules } }, results = _results } } });
+        return JsonSerializer.Serialize(new { version = "2.1.0", runs = new object[] { new { tool = new { driver = new { rules = _rules } }, results = _results } } });
     }
 }

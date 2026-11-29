@@ -11,7 +11,7 @@ namespace CF.Tests.Meaning;
 /// <summary>Reads the new meaning properties through the analyzer, fact log and artifact applier.</summary>
 public sealed class MeaningCoverageTests
 {
-    private const string _file = "Examples.cs";
+    private static string ExampleFile { get; } = "Examples.cs";
     private static string Uses { get; } = """
         using System;
         using System.Collections.Generic;
@@ -32,7 +32,8 @@ public sealed class MeaningCoverageTests
             }
         }
         """;
-    private const string _switches = """
+
+    private static string SwitchSource { get; } = """
         namespace Examples;
 
         internal enum Choice
@@ -57,7 +58,7 @@ public sealed class MeaningCoverageTests
         }
         """;
 
-    private static readonly string[] _extraSymbols = { "EXTRA" };
+    private static readonly string[] _extraSymbols = new string[] { "EXTRA" };
 
     /// <summary>Uses retain the written name of each occurrence, including inferred types and unnamed uses.</summary>
     [Fact]
@@ -77,7 +78,7 @@ public sealed class MeaningCoverageTests
 
         foreach(var artifact in artifacts)
         {
-            if(artifact.Type == "usage" && artifact.Span.StartLine == 16 && Text(artifact, "target") == "System.Int32")
+            if(string.CompareOrdinal(artifact.Type, "usage") == 0 && artifact.Span.StartLine == 16 && string.CompareOrdinal(Text(artifact, "target"), "System.Int32") == 0)
                 Assert.Equal("var", Text(artifact, "writtenName"));
         }
     }
@@ -86,13 +87,13 @@ public sealed class MeaningCoverageTests
     [Fact]
     public void SwitchesHaveSectionsAndGoverningKinds()
     {
-        var file = new CodeFile(_file, "csharp", _switches);
+        var file = new CodeFile(ExampleFile, "csharp", SwitchSource);
         var syntax = new CSharpCodeReader().Read(file, _extraSymbols);
         var artifacts = Apply(file, syntax);
 
-        Assert.Equal(6, Switches(syntax).Count);
+        Assert.Equal(6, BuildChecksFixture.OfType(syntax, "switch-statement").Count);
 
-        var compiled = Switches(artifacts);
+        var compiled = BuildChecksFixture.OfType(artifacts, "switch-statement");
 
         Assert.Equal(5, compiled.Count);
         Assert.Equal(2, compiled[0].FindProperty("sections").Value.Number);
@@ -105,7 +106,7 @@ public sealed class MeaningCoverageTests
 
     private static IReadOnlyList<Artifact> Read(string source)
     {
-        var file = new CodeFile(_file, "csharp", source);
+        var file = new CodeFile(ExampleFile, "csharp", source);
 
         return Apply(file, new CSharpCodeReader().Read(file));
     }
@@ -123,28 +124,17 @@ public sealed class MeaningCoverageTests
     {
         foreach(var artifact in artifacts)
         {
-            if(artifact.Type == "usage" && artifact.Span.StartLine == line && Text(artifact, "target") == target && Text(artifact, "writtenName") == name)
+            if(string.CompareOrdinal(artifact.Type, "usage") == 0 && artifact.Span.StartLine == line && string.CompareOrdinal(Text(artifact, "target"), target) == 0 && string.CompareOrdinal(Text(artifact, "writtenName"), name) == 0)
                 return;
         }
 
         Assert.Fail($"Expected {target} written as '{name}' on line {line}.");
     }
 
-    private static List<Artifact> Switches(IReadOnlyList<Artifact> artifacts)
-    {
-        var switches = new List<Artifact>();
-
-        foreach(var artifact in artifacts)
-        {
-            if(artifact.Type == "switch-statement")
-                switches.Add(artifact);
-        }
-
-        return switches;
-    }
-
     private static string Text(Artifact artifact, string property)
     {
-        return artifact.FindProperty(property)?.Value.Text;
+        var found = artifact.FindProperty(property);
+
+        return found == null ? null : found.Value.Text;
     }
 }

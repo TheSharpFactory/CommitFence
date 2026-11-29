@@ -19,7 +19,7 @@ namespace CF.Tests.Meaning.Support;
 /// </summary>
 internal sealed class MeaningHarness
 {
-    private readonly ILanguage _csharp;
+    private readonly CSharpLanguage _csharp;
     private readonly SettingsFile _settingsFile;
 
     public MeaningHarness()
@@ -39,7 +39,7 @@ internal sealed class MeaningHarness
     /// </summary>
     public IReadOnlyList<Finding> RuleFindings(string settingsJson, MeaningAnalysis analysis)
     {
-        return RuleFindings(settingsJson, new[] { analysis });
+        return RuleFindings(settingsJson, new MeaningAnalysis[] { analysis });
     }
 
     /// <summary>
@@ -49,14 +49,19 @@ internal sealed class MeaningHarness
     public IReadOnlyList<Finding> RuleFindings(string settingsJson, IReadOnlyList<MeaningAnalysis> analyses)
     {
         var languages = new List<ILanguage> { _csharp };
-        var sources = analyses[0].Sources.Select(source => ReadSource(source.Key, source.Value)).ToList();
+        var sources = new List<ReadSource>();
         var run = new ReviewRun();
+
+        foreach(var source in analyses[0].Sources)
+        {
+            sources.Add(ReadSource(source.Key, source.Value));
+        }
 
         var request = new MeaningRulePassRequest
         {
             Rules = _settingsFile.Parse(settingsJson).ActiveRules,
             Sources = sources,
-            Answers = new[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analyses.ToArray())) },
+            Answers = new LanguageAnswers[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analyses.ToArray())) },
             Languages = languages
         };
 
@@ -85,7 +90,7 @@ internal sealed class MeaningHarness
         var tree = new TreeUnderReview(new RepositoryLocation("/work", "/work/.git"), changeSet, "/private-copy", null);
         var run = new ReviewRun();
 
-        review.Run(tree, _settingsFile.Parse(settingsJson), new[] { new LanguageAnswers(language, after) }, run);
+        review.Run(tree, _settingsFile.Parse(settingsJson), new LanguageAnswers[] { new LanguageAnswers(language, after) }, run);
 
         return run.ToResult(TimeSpan.Zero);
     }

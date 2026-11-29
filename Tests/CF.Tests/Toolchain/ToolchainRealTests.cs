@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Core.Changes;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Tests.Toolchain.Support;
 using Xunit;
+using ReviewResults = CF.Tests.Review.Support.ReviewResults;
 
 namespace CF.Tests.Toolchain;
 
@@ -17,6 +19,8 @@ namespace CF.Tests.Toolchain;
 /// </summary>
 public sealed class ToolchainRealTests
 {
+    private static string ConsumerUnit { get; } = "Consumer (net11.0)";
+
     private static string OldBreach { get; } = """
         namespace Consumer;
 
@@ -66,6 +70,7 @@ public sealed class ToolchainRealTests
 
         """;
 
+    /// <summary>The build preserves repository imports and suppressions and reports a meaning breach.</summary>
     [Fact]
     public void TeamBuildPreservesImportsSuppressionsAndMeaning()
     {
@@ -93,25 +98,25 @@ public sealed class ToolchainRealTests
                 Label = "the change",
                 BeforeTree = "tree-before",
                 Tree = "tree-after",
-                Files = new[] { ReviewHarness.Changed("Consumer/Gate.cs", ChangeStatus.Added), ReviewHarness.Changed("Consumer/Bad.cs", ChangeStatus.Added) },
+                Files = new ChangedFile[] { ReviewHarness.Changed("Consumer/Gate.cs", ChangeStatus.Added), ReviewHarness.Changed("Consumer/Bad.cs", ChangeStatus.Added) },
                 Note = string.Empty
             }, new List<string>()));
 
             // a wrong verdict says what the review saw: on another system that is the only evidence there is
-            Assert.True(review.ExitCode == ExitCode.Blocked, $"the review ended {review.ExitCode}: " + string.Join("; ", review.Coverage.Select(entry => $"{entry.What}: {entry.Status} {entry.Reason}")) + " | " + string.Join("; ", review.Findings.Select(finding => $"{finding.RuleId} {finding.Severity} {finding.File}:{finding.Line}")));
-            Assert.Equal(CoverageStatus.Reviewed, Assert.Single(review.Coverage, entry => entry.What == "Consumer (net11.0)").Status);
-            Assert.DoesNotContain(review.Coverage, entry => entry.Status != CoverageStatus.Reviewed);
+            Assert.True(review.ExitCode == ExitCode.Blocked, BuildCoverage.ReviewEvidence(review));
+            Assert.Equal(CoverageStatus.Reviewed, BuildCoverage.SingleNamed(review.Coverage, ConsumerUnit).Status);
+            Assert.False(BuildCoverage.HasUnreviewed(review.Coverage));
 
             // the symbol comes from the repository's own targets, the analyzer from CommitFence: together they make the breach visible
-            var clock = Assert.Single(review.Findings, finding => finding.RuleId == "TEAM012");
+            var clock = ReviewResults.SingleFinding(review.Findings, "TEAM012");
 
             Assert.Equal("Consumer/Gate.cs", clock.File);
-            Assert.Equal(Array.IndexOf(Gate.Split('\n'), "        return System.DateTime.Now;") + 1, clock.Line);
+            Assert.Equal(TextPieces.PiecesOf(Gate, '\n').IndexOf("        return System.DateTime.Now;") + 1, clock.Line);
             Assert.Equal(Severity.Block, clock.Severity);
 
             // the old breaches and the suppressed warning stay out, a suggestion of the compiler arrives as a warning
-            Assert.DoesNotContain(review.Findings, finding => finding.RuleId == "IDE0044" || finding.RuleId == "CS1591");
-            var suggestion = Assert.Single(review.Findings, finding => finding.RuleId == "CA1050");
+            Assert.False(HasOldOrSuppressedFinding(review.Findings));
+            var suggestion = ReviewResults.SingleFinding(review.Findings, "CA1050");
 
             Assert.Equal(Severity.Warn, suggestion.Severity);
             Assert.Equal("Consumer/Bad.cs", suggestion.File);
@@ -133,6 +138,7 @@ public sealed class ToolchainRealTests
         }));
     }
 
+    /// <summary>A whole review reuses evidence for an unchanged dependent until its editorconfig changes.</summary>
     [Fact]
     public void WholeReviewTakesAnUnchangedDependentFromWhatWasKeptUntilAnEditorConfigChangesIt()
     {
@@ -146,7 +152,14 @@ public sealed class ToolchainRealTests
             TreeFiles.Write(tree, "Consumer/Use.cs", "namespace Consumer;\n\npublic static class Use\n{\n    public static int Go()\n    {\n        return Library.Greeter.One();\n    }\n}\n");
             TreeFiles.Write(tree, "Consumer/Sub/Hidden.cs", "namespace Consumer;\n\nclass Hidden\n{\n}\n");
             TreeFiles.Write(tree, "commitfence.json", TreeFiles.NoRules);
-            var files = new List<string> { "Library/Greeter.cs", "Consumer/Use.cs", "Consumer/Sub/Hidden.cs", "Library/Library.csproj", "Consumer/Consumer.csproj" }.Select(path => ReviewHarness.Changed(path)).ToList();
+            var files = new List<ChangedFile>
+            {
+                ReviewHarness.Changed("Library/Greeter.cs"),
+                ReviewHarness.Changed("Consumer/Use.cs"),
+                ReviewHarness.Changed("Consumer/Sub/Hidden.cs"),
+                ReviewHarness.Changed("Library/Library.csproj"),
+                ReviewHarness.Changed("Consumer/Consumer.csproj")
+            };
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
 
@@ -156,20 +169,21 @@ public sealed class ToolchainRealTests
             TreeFiles.Write(tree, "Consumer/Sub/.editorconfig", "[*.cs]\ndotnet_diagnostic.IDE0040.severity = warning\n");
             var third = WholeReview(harness, files);
 
-            Assert.Equal(CoverageStatus.Reviewed, Assert.Single(first.Coverage, entry => entry.What == "Consumer (net11.0)").Status);
-            Assert.DoesNotContain(first.Coverage, entry => entry.Reason.Contains("kept", StringComparison.Ordinal));
-            Assert.Contains("kept", Assert.Single(second.Coverage, entry => entry.What == "Consumer (net11.0)").Reason, StringComparison.Ordinal);
-            Assert.Equal(first.Findings.Select(finding => finding.RuleId + "@" + finding.File).Order(StringComparer.Ordinal), second.Findings.Select(finding => finding.RuleId + "@" + finding.File).Order(StringComparer.Ordinal));
-            Assert.DoesNotContain(first.Findings, finding => finding.RuleId == "IDE0040");
+            Assert.Equal(CoverageStatus.Reviewed, BuildCoverage.SingleNamed(first.Coverage, ConsumerUnit).Status);
+            Assert.False(HasKeptCoverage(first.Coverage));
+            Assert.Contains("kept", BuildCoverage.SingleNamed(second.Coverage, ConsumerUnit).Reason, StringComparison.Ordinal);
+            Assert.Equal(FindingFiles(first.Findings), FindingFiles(second.Findings));
+            Assert.False(ReviewResults.HasFinding(first.Findings, "IDE0040"));
 
             // the file the compiler was given changed, so the project was compiled again and the new warning is there
-            Assert.Equal(string.Empty, Assert.Single(third.Coverage, entry => entry.What == "Consumer (net11.0)").Reason);
-            var warning = Assert.Single(third.Findings, finding => finding.RuleId == "IDE0040");
+            Assert.Equal(string.Empty, BuildCoverage.SingleNamed(third.Coverage, ConsumerUnit).Reason);
+            var warning = ReviewResults.SingleFinding(third.Findings, "IDE0040");
 
             Assert.Equal("Consumer/Sub/Hidden.cs", warning.File);
         }
     }
 
+    /// <summary>Offline restore ignores both configured and additional feeds.</summary>
     [Fact]
     public void OfflineRestoreIgnoresConfiguredAndAdditionalFeeds()
     {
@@ -189,7 +203,7 @@ public sealed class ToolchainRealTests
             var ordinary = runner.Run(new ProcessRequest
             {
                 FileName = "dotnet",
-                Arguments = new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" },
+                Arguments = new string[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" },
                 WorkingFolder = tree,
                 Environment = new Dictionary<string, string>(StringComparer.Ordinal),
                 TimeLimit = TimeSpan.FromMinutes(5)
@@ -207,14 +221,14 @@ public sealed class ToolchainRealTests
                 Label = "the change",
                 BeforeTree = "tree-before",
                 Tree = "tree-after",
-                Files = new[] { ReviewHarness.Changed("Library/Greeter.cs") },
+                Files = new ChangedFile[] { ReviewHarness.Changed("Library/Greeter.cs") },
                 Note = string.Empty
             }, new List<string>()));
 
             Assert.Equal(0, configured.Connections);
             Assert.Equal(0, additional.Connections);
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
-            var entry = Assert.Single(review.Coverage, candidate => candidate.Status == CoverageStatus.Failed);
+            var entry = ReviewResults.SingleFailedCoverage(review.Coverage);
 
             Assert.Equal("Library (net11.0)", entry.What);
             Assert.Contains("Missing.Package", entry.Reason, StringComparison.Ordinal);
@@ -266,6 +280,42 @@ public sealed class ToolchainRealTests
             Assert.True(entry.Status == CoverageStatus.Reviewed, "the build was not reviewed: " + entry.Reason);
             Assert.Equal(ExitCode.Passed, review.ExitCode);
         }
+    }
+
+    private static bool HasOldOrSuppressedFinding(IReadOnlyList<Finding> findings)
+    {
+        foreach(var finding in findings)
+        {
+            if(string.CompareOrdinal(finding.RuleId, "IDE0044") == 0 || string.CompareOrdinal(finding.RuleId, "CS1591") == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasKeptCoverage(IReadOnlyList<Coverage> coverage)
+    {
+        foreach(var entry in coverage)
+        {
+            if(entry.Reason.Contains("kept", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<string> FindingFiles(IReadOnlyList<Finding> findings)
+    {
+        var files = new List<string>(findings.Count);
+
+        foreach(var finding in findings)
+        {
+            files.Add(finding.RuleId + "@" + finding.File);
+        }
+
+        StableSort.Sort(files, string.CompareOrdinal);
+
+        return files;
     }
 
     private static Coverage SingleBuildCoverage(ReviewResult review)

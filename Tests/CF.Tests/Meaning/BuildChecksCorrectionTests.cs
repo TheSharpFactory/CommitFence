@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using CF.Core.Code;
 using CF.Tests.Meaning.Support;
@@ -43,6 +42,7 @@ public sealed class BuildChecksCorrectionTests
             }
         }
         """;
+
     private static string Calls { get; } = """
         using System;
 
@@ -80,6 +80,7 @@ public sealed class BuildChecksCorrectionTests
         }
         """;
 
+    /// <summary>A const on a generic type is found through a constructed type and through a chain of constants.</summary>
     [Fact]
     public void AConstOfAGenericTypeIsFoundThroughAConstructedTypeAndThroughAChain()
     {
@@ -97,12 +98,14 @@ public sealed class BuildChecksCorrectionTests
         var fields = BuildChecksFixture.OfType(artifacts, "field");
 
         Assert.Equal(needed.Count, fields.Count);
+
         foreach(var field in fields)
         {
             Assert.Equal(needed[BuildChecksFixture.Text(field, "name")], BuildChecksFixture.Flag(field, "neededAsConstant"));
         }
     }
 
+    /// <summary>Passed parameters are reported in parameter order even when named arguments appear in a different order.</summary>
     [Fact]
     public void PassedParametersAreListedByParameterWhateverTheOrderTheArgumentsWereWritten()
     {
@@ -111,6 +114,7 @@ public sealed class BuildChecksCorrectionTests
         Assert.Equal("System.Int32, System.String", Passed(artifacts, "Mix(s:", "Mix"));
     }
 
+    /// <summary>A params parameter counts when an array or explicit values are passed.</summary>
     [Fact]
     public void AParamsParameterCountsWhenAnArrayOrValuesWereWrittenForIt()
     {
@@ -121,6 +125,7 @@ public sealed class BuildChecksCorrectionTests
         Assert.Equal("System.Int32, System.String", Passed(artifacts, "Mix(1, \"x\");", "Mix"));
     }
 
+    /// <summary>An extension method receiver is excluded from the passed arguments and the first argument of a static call is included.</summary>
     [Fact]
     public void TheReceiverOfAnExtensionMethodIsNotAPassedArgumentButAStaticCallsFirstArgumentIs()
     {
@@ -131,6 +136,7 @@ public sealed class BuildChecksCorrectionTests
         Assert.Equal("System.String", Passed(artifacts, "Helpers.Count(text)", "Count"));
     }
 
+    /// <summary>An explicit default literal counts as an argument to a value type parameter.</summary>
     [Fact]
     public void ADefaultLiteralForAValueTypeParameterCounts()
     {
@@ -139,10 +145,11 @@ public sealed class BuildChecksCorrectionTests
         Assert.Equal("System.Int32, System.Int32", Passed(artifacts, "Pair(1, default)", "Pair"));
     }
 
+    /// <summary>The build supplies meaning for every construct in a file with thousands of constructs.</summary>
     [Fact]
     public void AFileWithThousandsOfConstructsIsEnrichedAndEveryOneIsAnswered()
     {
-        const int methods = 4000;
+        var methods = 4000;
         var builder = new StringBuilder();
 
         builder.AppendLine("namespace Examples;");
@@ -168,28 +175,22 @@ public sealed class BuildChecksCorrectionTests
         var accesses = BuildChecksFixture.Constructs(artifacts, "this-access");
 
         Assert.Equal(methods, accesses.Count);
-        Assert.All(accesses, access => Assert.Equal("property", BuildChecksFixture.Text(access, "memberKind")));
+
+        foreach(var access in accesses)
+        {
+            Assert.Equal("property", BuildChecksFixture.Text(access, "memberKind"));
+        }
+
         Assert.Equal(methods, BuildChecksFixture.OfType(artifacts, "switch-statement").Count);
     }
 
     private static string Passed(IReadOnlyList<Artifact> artifacts, string lineMarker, string targetPart)
     {
-        var line = LineOf(Calls, lineMarker);
-        var found = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => usage.Span.StartLine == line && BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "target").Contains(targetPart, StringComparison.Ordinal)).ToList();
+        var line = MeaningSourceLines.FirstContaining(Calls, lineMarker);
 
-        return BuildChecksFixture.Text(Assert.Single(found), "passedParameterTypes");
-    }
+        if(line == 0)
+            throw new InvalidOperationException("No line holds " + lineMarker);
 
-    private static int LineOf(string source, string marker)
-    {
-        var lines = source.Split('\n');
-
-        for(var i = 0; i < lines.Length; i++)
-        {
-            if(lines[i].Contains(marker, StringComparison.Ordinal))
-                return i + 1;
-        }
-
-        throw new InvalidOperationException("No line holds " + marker);
+        return BuildChecksFixture.Text(BuildChecksFixture.CallAt(artifacts, line, targetPart), "passedParameterTypes");
     }
 }

@@ -9,17 +9,17 @@ namespace CF.Core.Services;
 public sealed class SetupServiceParts
 {
     /// <summary>The user's global git settings.</summary>
-    public IUserGitSettings GitSettings { get; set; }
+    public IUserGitSettings GitSettings { get; init; }
 
     /// <summary>The user's PATH.</summary>
-    public IUserPath UserPath { get; set; }
+    public IUserPath UserPath { get; init; }
 
     /// <summary>Reads the repository.</summary>
-    public IGit Git { get; set; }
+    public IGit Git { get; init; }
 
     /// <summary>The file system.</summary>
-    public IFileSystem FileSystem { get; set; }
+    public IFileSystem FileSystem { get; init; }
 
     /// <summary>Git, as the hook scripts of a repository are found through it.</summary>
-    public IDoctorGit HookGit { get; set; }
+    public IDoctorGit HookGit { get; init; }
 }

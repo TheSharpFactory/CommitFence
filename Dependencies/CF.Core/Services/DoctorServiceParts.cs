@@ -12,29 +12,29 @@ namespace CF.Core.Services;
 public sealed class DoctorServiceParts
 {
     /// <summary>The clock, which dates the report.</summary>
-    public IClock Clock { get; set; }
+    public IClock Clock { get; init; }
 
     /// <summary>The name and the version of the product.</summary>
-    public IProductInfoService Product { get; set; }
+    public IProductInfoService Product { get; init; }
 
     /// <summary>Git, as the checks ask it about hooks and settings.</summary>
-    public IDoctorGit Git { get; set; }
+    public IDoctorGit Git { get; init; }
 
     /// <summary>This machine, as the checks ask it about the program and its path.</summary>
-    public IDoctorMachine Machine { get; set; }
+    public IDoctorMachine Machine { get; init; }
 
     /// <summary>The folder the program keeps its data in.</summary>
-    public IDataFolder DataFolder { get; set; }
+    public IDataFolder DataFolder { get; init; }
 
     /// <summary>The file system.</summary>
-    public IFileSystem Files { get; set; }
+    public IFileSystem Files { get; init; }
 
     /// <summary>Tells what the private copies of the repositories hold.</summary>
-    public ISnapshotInspector Snapshots { get; set; }
+    public ISnapshotInspector Snapshots { get; init; }
 
     /// <summary>Reads the settings file of a repository.</summary>
-    public SettingsFile Settings { get; set; }
+    public SettingsFile Settings { get; init; }
 
     /// <summary>Every language the product can review; each brings its own checks.</summary>
-    public IReadOnlyList<ILanguage> Languages { get; set; }
+    public IReadOnlyList<ILanguage> Languages { get; init; }
 }

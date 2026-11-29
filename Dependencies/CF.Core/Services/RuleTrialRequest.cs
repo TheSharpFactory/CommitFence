@@ -9,17 +9,17 @@ namespace CF.Core.Services;
 public sealed class RuleTrialRequest
 {
     /// <summary>The path of the settings file that holds the rule.</summary>
-    public string SettingsPath { get; set; }
+    public string SettingsPath { get; init; }
 
     /// <summary>The id of the rule.</summary>
-    public string RuleId { get; set; }
+    public string RuleId { get; init; }
 
     /// <summary>The change, applied as a save would apply it but not saved.</summary>
-    public RuleChange Change { get; set; }
+    public RuleChange Change { get; init; }
 
     /// <summary>The source text the rule is tried on.</summary>
-    public string SourceText { get; set; }
+    public string SourceText { get; init; }
 
     /// <summary>The name the source is reported under; null when it has none, as for a snippet.</summary>
-    public string FileName { get; set; }
+    public string FileName { get; init; }
 }

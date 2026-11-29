@@ -11,17 +11,17 @@ namespace CF.Core.Prompts;
 public sealed class ReviewPromptRequest
 {
     /// <summary>The findings, in the order the prompt lists them.</summary>
-    public IReadOnlyList<Finding> Findings { get; set; }
+    public IReadOnlyList<Finding> Findings { get; init; }
 
     /// <summary>The text of a finding's file as the review read it; null when it is not known.</summary>
-    public Func<Finding, string> SourceOf { get; set; }
+    public Func<Finding, string> SourceOf { get; init; }
 
     /// <summary>What is known of the rule of a finding; null when nothing is.</summary>
-    public Func<Finding, PromptRule> RuleOf { get; set; }
+    public Func<Finding, PromptRule> RuleOf { get; init; }
 
     /// <summary>Whether the review could not check everything.</summary>
-    public bool IsIncomplete { get; set; }
+    public bool IsIncomplete { get; init; }
 
     /// <summary>What the review covered; null when that is not told.</summary>
-    public IReadOnlyList<Coverage> Coverage { get; set; }
+    public IReadOnlyList<Coverage> Coverage { get; init; }
 }

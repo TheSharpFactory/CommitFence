@@ -10,26 +10,26 @@ namespace CF.Core.Review;
 public sealed class TreeReviewParts
 {
     /// <summary>The clock.</summary>
-    public IClock Clock { get; set; }
+    public IClock Clock { get; init; }
 
     /// <summary>Reads the repository.</summary>
-    public IGit Git { get; set; }
+    public IGit Git { get; init; }
 
     /// <summary>Keeps two reviews of one repository from running at once.</summary>
-    public IReviewLock ReviewLock { get; set; }
+    public IReviewLock ReviewLock { get; init; }
 
     /// <summary>Keeps an update from replacing the program while a review runs.</summary>
-    public IProgramLock ProgramLock { get; set; }
+    public IProgramLock ProgramLock { get; init; }
 
     /// <summary>Finds what each pushed ref, the staged content or a range changed.</summary>
-    public ChangeResolver ChangeResolver { get; set; }
+    public ChangeResolver ChangeResolver { get; init; }
 
     /// <summary>Reviews one change set.</summary>
-    public ChangeSetReview ChangeSetReview { get; set; }
+    public ChangeSetReview ChangeSetReview { get; init; }
 
     /// <summary>Keeps a repository's last judgment of layer directions; null keeps none.</summary>
-    public IStructureJudgments StructureJudgments { get; set; }
+    public IStructureJudgments StructureJudgments { get; init; }
 
     /// <summary>Keeps the history of the reviews of pushes; null keeps none.</summary>
-    public IReviewHistory History { get; set; }
+    public IReviewHistory History { get; init; }
 }

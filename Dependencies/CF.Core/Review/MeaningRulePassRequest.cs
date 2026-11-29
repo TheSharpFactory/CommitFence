@@ -10,11 +10,11 @@ namespace CF.Core.Review;
 /// </summary>
 internal sealed class MeaningRulePassRequest
 {
-    public IReadOnlyList<RuleDefinition> Rules { get; set; }
+    public IReadOnlyList<RuleDefinition> Rules { get; init; }
 
-    public IReadOnlyList<ReadSource> Sources { get; set; }
+    public IReadOnlyList<ReadSource> Sources { get; init; }
 
-    public IReadOnlyList<LanguageAnswers> Answers { get; set; }
+    public IReadOnlyList<LanguageAnswers> Answers { get; init; }
 
-    public IReadOnlyList<ILanguage> Languages { get; set; }
+    public IReadOnlyList<ILanguage> Languages { get; init; }
 }

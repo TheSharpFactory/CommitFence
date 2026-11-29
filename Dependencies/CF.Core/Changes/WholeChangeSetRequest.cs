@@ -9,17 +9,17 @@ namespace CF.Core.Changes;
 internal sealed class WholeChangeSetRequest
 {
     /// <summary>What is reviewed, as the result says it.</summary>
-    public string Label { get; set; }
+    public string Label { get; init; }
 
     /// <summary>The full id of the commit the files are read from.</summary>
-    public string Commit { get; set; }
+    public string Commit { get; init; }
 
     /// <summary>The tree of that commit.</summary>
-    public string Tree { get; set; }
+    public string Tree { get; init; }
 
     /// <summary>The folder reviewed, from the top of the repository; empty for all of it.</summary>
-    public string Folder { get; set; }
+    public string Folder { get; init; }
 
     /// <summary>The paths of the files under the folder, from the top of the repository.</summary>
-    public IReadOnlyList<string> Paths { get; set; }
+    public IReadOnlyList<string> Paths { get; init; }
 }

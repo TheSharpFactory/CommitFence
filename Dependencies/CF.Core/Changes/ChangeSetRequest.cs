@@ -9,17 +9,17 @@ namespace CF.Core.Changes;
 public sealed class ChangeSetRequest
 {
     /// <summary>What this is, such as the ref: used when the result says what was looked at.</summary>
-    public string Label { get; set; }
+    public string Label { get; init; }
 
     /// <summary>The tree before the change, as git names it.</summary>
-    public string BeforeTree { get; set; }
+    public string BeforeTree { get; init; }
 
     /// <summary>The tree under review, as git names it; empty when there is nothing to review.</summary>
-    public string Tree { get; set; }
+    public string Tree { get; init; }
 
     /// <summary>The files that changed.</summary>
-    public IReadOnlyList<ChangedFile> Files { get; set; }
+    public IReadOnlyList<ChangedFile> Files { get; init; }
 
     /// <summary>A line that says what was compared and what was found.</summary>
-    public string Note { get; set; }
+    public string Note { get; init; }
 }

@@ -157,9 +157,9 @@
         <Border Width="1" Height="24" Margin="6,0,0,0" Background="{DynamicResource line}"/>
         <StackPanel Name="SwitchGroup" Orientation="Horizontal" Spacing="12" Margin="6,0,0,0" VerticalAlignment="Center">
           <TextBlock Classes="switchword" Classes.draftword="{Binding IsDraft}" Theme="{StaticResource type-body}" FontWeight="Medium" Foreground="{DynamicResource ink-2}"
-                     VerticalAlignment="Center" Text="{Binding SwitchWord}"/>
+                     VerticalAlignment="Center" Text="{Binding Words.SwitchWord}"/>
           <ToggleButton Classes="cfswitch" Classes.draft="{Binding IsDraft}" Focusable="True" IsEnabled="{Binding IsSaved}" IsChecked="{Binding IsOn, Mode=OneWay}"
-                        Command="{Binding ToggleSwitchCommand}" AutomationProperties.Name="{Binding SwitchSpokenName}"/>
+                        Command="{Binding ToggleSwitchCommand}" AutomationProperties.Name="{Binding Words.SwitchSpokenName}"/>
         </StackPanel>
       </StackPanel>
 
@@ -192,7 +192,7 @@
 
         <Panel>
           <Button Name="MoreButton" Classes="cf quiet rule-more" Classes.open="{Binding IsMoreOpen}" Width="36" Padding="0" IsEnabled="{Binding IsSaved}" Command="{Binding OpenMoreCommand}"
-                  AutomationProperties.Name="{Binding MoreSpokenName}">
+                  AutomationProperties.Name="{Binding Words.MoreSpokenName}">
             <parts:Icon Data="{StaticResource i-more}" Width="16" Height="16" StrokeThickness="2.4"
                         Stroke="{Binding $parent[Button].Foreground}"/>
           </Button>
@@ -318,9 +318,9 @@
                 <Panel>
                   <Button Name="ArtifactButton" Classes="token for" Classes.empty="{Binding ArtifactIsEmpty}"
                           Classes.open="{Binding ArtifactPicker.IsOpen}" Command="{Binding OpenArtifactCommand}"
-                          ToolTip.Tip="What the rule is about" AutomationProperties.Name="{Binding ArtifactSpokenName}">
+                          ToolTip.Tip="What the rule is about" AutomationProperties.Name="{Binding Words.ArtifactSpokenName}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Classes="word" Theme="{StaticResource type-token}" Text="{Binding ArtifactTokenText}"/>
+                      <TextBlock Classes="word" Theme="{StaticResource type-token}" Text="{Binding Words.ArtifactTokenText}"/>
                       <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
                                   Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center"/>
                     </StackPanel>
@@ -335,7 +335,7 @@
                 <Panel>
                   <Button Name="LanguageButton" Classes="token for" Classes.open="{Binding LanguagePicker.IsOpen}"
                           Command="{Binding OpenLanguageCommand}" ToolTip.Tip="Language"
-                          AutomationProperties.Name="{Binding LanguageSpokenName}">
+                          AutomationProperties.Name="{Binding Words.LanguageSpokenName}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <TextBlock Classes="word" Theme="{StaticResource type-token}" Text="{Binding LanguageText}"/>
                       <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
@@ -438,9 +438,9 @@
             <Grid Classes="clause" ColumnDefinitions="90,12,*">
               <Panel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-8,0,-6,0">
                 <Button Name="KindButton" Classes="kw" Classes.open="{Binding KindPicker.IsOpen}" Command="{Binding OpenKindCommand}"
-                        ToolTip.Tip="Require or forbid" AutomationProperties.Name="{Binding KindSpokenName}">
+                        ToolTip.Tip="Require or forbid" AutomationProperties.Name="{Binding Words.KindSpokenName}">
                   <StackPanel Orientation="Horizontal" Spacing="5">
-                    <TextBlock Theme="{StaticResource type-sentence}" Text="{Binding KindWord}"/>
+                    <TextBlock Theme="{StaticResource type-sentence}" Text="{Binding Words.KindWord}"/>
                     <parts:Icon Data="{StaticResource i-down}" Width="13" Height="13" StrokeThickness="1.8"
                                 Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
                   </StackPanel>

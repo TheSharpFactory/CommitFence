@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
 
@@ -31,6 +32,17 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
         _require = require;
     }
 
+    /// <summary>
+    /// The signature of a rule as the settings file holds it, its conditions merged into ranges as the page shows them.
+    /// </summary>
+    public static RuleSignature Of(RuleDefinition rule)
+    {
+        var where = ConditionRanges.Merge(rule.Where).Select(ConditionSignatureOf).ToList();
+        var require = rule.Forbid ? new List<ConditionSignature>() : ConditionRanges.Merge(rule.Require).Select(ConditionSignatureOf).ToList();
+
+        return new RuleSignature(rule.Title, rule.ArtifactType, rule.Forbid, rule.Message ?? string.Empty, rule.Why ?? string.Empty, rule.Paths, where, require);
+    }
+
     public bool Equals(RuleSignature other)
     {
         return other != null
@@ -52,5 +64,10 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     public override int GetHashCode()
     {
         return HashCode.Combine(_title, _artifactType, _forbid, _paths.Count, _where.Count, _require.Count);
+    }
+
+    private static ConditionSignature ConditionSignatureOf(ConditionShape condition)
+    {
+        return new ConditionSignature(condition.PropertyName, condition.Comparison, condition.IsList, condition.Values);
     }
 }

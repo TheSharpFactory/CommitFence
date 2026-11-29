@@ -20,16 +20,9 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class RulePageViewModel : ObservableObject
 {
-    private static string RequireKey { get; } = "require";
-    private static string ForbidKey { get; } = "forbid";
-
     private readonly RuleCatalog _catalog;
     private readonly IRuleChanges _changes;
-    private readonly AddConditionItem _addItem;
-    private readonly AddPathItem _addPathItem;
-    private readonly EveryFileItem _everyFile = new EveryFileItem();
-    private readonly AddRequirementItem _addRequirementItem;
-    private List<ConditionViewModel> _stashedRequire = new List<ConditionViewModel>();
+    private readonly RuleClauseFlows _flows;
     private bool _loading;
     private bool _justSaved;
     private bool _syncingEffect;
@@ -101,9 +94,8 @@ internal sealed partial class RulePageViewModel : ObservableObject
         _changes = changes;
         _id = id;
         IsDraft = rule == null;
-        _addItem = new AddConditionItem(this);
-        _addPathItem = new AddPathItem(this);
-        _addRequirementItem = new AddRequirementItem(this);
+        _flows = new RuleClauseFlows(this);
+        Words = new RuleTokenWordsViewModel(this);
         Effects = new List<EffectMenuEntry> { new EffectMenuEntry(Severity.Block), new EffectMenuEntry(Severity.Warn) };
         ArtifactPicker = new PickerViewModel("The rule is for", 340, "Find an artifact", "No artifact matches.");
         ArtifactPicker.Chosen += OnArtifactChosen;
@@ -239,27 +231,16 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     public PickerViewModel KindPicker { get; }
 
+    /// <summary>
+    /// The words of the head and of the sentence's first tokens.
+    /// </summary>
+    public RuleTokenWordsViewModel Words { get; }
+
     public bool IsRequire
     {
         get
         {
             return !IsForbid;
-        }
-    }
-
-    public string KindWord
-    {
-        get
-        {
-            return IsForbid ? ForbidKey : RequireKey;
-        }
-    }
-
-    public string KindSpokenName
-    {
-        get
-        {
-            return IsForbid ? "The rule forbids. Choose require or forbid" : "The rule requires. Choose require or forbid";
         }
     }
 
@@ -279,59 +260,11 @@ internal sealed partial class RulePageViewModel : ObservableObject
         }
     }
 
-    public string ArtifactTokenText
-    {
-        get
-        {
-            return ArtifactName == null ? "choose an artifact" : ArtifactWords;
-        }
-    }
-
-    public string ArtifactSpokenName
-    {
-        get
-        {
-            return $"The rule is for: {(ArtifactName == null ? "not chosen" : ArtifactWords)}";
-        }
-    }
-
     public string LanguageText
     {
         get
         {
             return _catalog.LanguageName(LanguageId);
-        }
-    }
-
-    public string LanguageSpokenName
-    {
-        get
-        {
-            return $"Language: {LanguageText}";
-        }
-    }
-
-    public string SwitchWord
-    {
-        get
-        {
-            return IsOn ? "On" : "Off";
-        }
-    }
-
-    public string SwitchSpokenName
-    {
-        get
-        {
-            return $"{Id}, {Title}";
-        }
-    }
-
-    public string MoreSpokenName
-    {
-        get
-        {
-            return $"More for {Id}";
         }
     }
 
@@ -370,7 +303,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
             if(condition != null)
                 return condition.InvalidText;
 
-            return ConflictText() ?? ShapeText();
+            return _flows.ConflictText() ?? _flows.ShapeText();
         }
     }
 
@@ -411,7 +344,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
                 return condition.IsWhereClause ? "Where" : "Require";
 
             var inWhere = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>()).Count > 0
-                || ClauseShape.Refusal(CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require") != null;
+                || ClauseShape.Refusal(RuleClauseFlows.CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require") != null;
 
             return inWhere ? "Where" : "Require";
         }
@@ -480,7 +413,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         _baseline = rule;
         TryIt.PathsChanged(rule.Paths);
         SetEffectFrom(rule.Enabled, rule.Severity);
-        var signature = SignatureOf(rule);
+        var signature = RuleSignature.Of(rule);
 
         if(_justSaved || (!IsDirty && !signature.Equals(_baselineSignature)) || WhereFlow.Count == 0)
         {
@@ -502,7 +435,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
             return;
 
         ErrorText = null;
-        var dirty = IsDraft || !Signature().Equals(_baselineSignature);
+        var dirty = IsDraft || !RuleOfPage.Signature(this).Equals(_baselineSignature);
         var changed = dirty != IsDirty;
 
         IsDirty = dirty;
@@ -645,45 +578,24 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// </summary>
     public void OpenArtifactPicker(bool byKeyboard)
     {
-        var entries = new List<PickerEntryViewModel>();
-        var language = _catalog.FindLanguage(LanguageId);
-
-        foreach(var type in language?.ArtifactTypes ?? new List<ArtifactType>())
-        {
-            entries.Add(new PickerEntryViewModel(type.Name, RuleCatalog.Words(type.Name), string.Empty, string.Empty, type.Name == ArtifactName, false));
-        }
-
-        ArtifactPicker.Open(entries, byKeyboard);
+        ArtifactPicker.Open(RulePickerEntries.Artifacts(_catalog, LanguageId, ArtifactName), byKeyboard);
     }
 
     public void OpenLanguagePicker(bool byKeyboard)
     {
-        var entries = new List<PickerEntryViewModel>();
-
-        foreach(var language in _catalog.Languages)
-        {
-            entries.Add(new PickerEntryViewModel(language.Id, language.Name, string.Empty, string.Empty, language.Id == LanguageId, !IsDraft && language.Id != LanguageId));
-        }
-
-        LanguagePicker.Open(entries, byKeyboard);
+        LanguagePicker.Open(RulePickerEntries.Languages(_catalog, LanguageId, IsDraft), byKeyboard);
     }
 
     public void OpenKindPicker(bool byKeyboard)
     {
-        var entries = new List<PickerEntryViewModel>
-        {
-            new PickerEntryViewModel(RequireKey, RequireKey, "what follows must hold", string.Empty, !IsForbid, false),
-            new PickerEntryViewModel(ForbidKey, ForbidKey, "what follows must not hold", string.Empty, IsForbid, false)
-        };
-
-        KindPicker.Open(entries, byKeyboard);
+        KindPicker.Open(RulePickerEntries.Kinds(IsForbid), byKeyboard);
     }
 
     partial void OnTitleChanged(string value)
     {
         OnPropertyChanged(nameof(HasTitle));
         OnPropertyChanged(nameof(DraftSpokenName));
-        OnPropertyChanged(nameof(SwitchSpokenName));
+        Words.Refresh();
         OnPropertyChanged(nameof(MessagePlaceholder));
         EditMade();
     }
@@ -700,28 +612,26 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     partial void OnIsOnChanged(bool value)
     {
-        OnPropertyChanged(nameof(SwitchWord));
+        Words.Refresh();
     }
 
     partial void OnIsForbidChanged(bool value)
     {
         OnPropertyChanged(nameof(IsRequire));
-        OnPropertyChanged(nameof(KindWord));
-        OnPropertyChanged(nameof(KindSpokenName));
+        Words.Refresh();
     }
 
     partial void OnArtifactNameChanged(string value)
     {
         OnPropertyChanged(nameof(ArtifactWords));
         OnPropertyChanged(nameof(ArtifactIsEmpty));
-        OnPropertyChanged(nameof(ArtifactTokenText));
-        OnPropertyChanged(nameof(ArtifactSpokenName));
+        Words.Refresh();
     }
 
     partial void OnLanguageIdChanged(string value)
     {
         OnPropertyChanged(nameof(LanguageText));
-        OnPropertyChanged(nameof(LanguageSpokenName));
+        Words.Refresh();
     }
 
     partial void OnSelectedEffectChanged(EffectMenuEntry value)
@@ -844,7 +754,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         }
 
         _justSaved = true;
-        var message = _baseline == null ? _changes.AddRule(ToDraft(), _copyOf) : _changes.ChangeRule(Id, ToChange());
+        var message = _baseline == null ? _changes.AddRule(RuleOfPage.Draft(this), _copyOf) : _changes.ChangeRule(Id, RuleOfPage.Change(this));
 
         if(message != null)
         {
@@ -860,40 +770,6 @@ internal sealed partial class RulePageViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasError));
             }
         }
-    }
-
-    private static RuleSignature SignatureOf(RuleDefinition rule)
-    {
-        var where = ConditionRanges.Merge(rule.Where).Select(ConditionSignatureOf).ToList();
-        var require = rule.Forbid ? new List<ConditionSignature>() : ConditionRanges.Merge(rule.Require).Select(ConditionSignatureOf).ToList();
-
-        return new RuleSignature(rule.Title, rule.ArtifactType, rule.Forbid, rule.Message ?? string.Empty, rule.Why ?? string.Empty, rule.Paths, where, require);
-    }
-
-    private static ConditionSignature ConditionSignatureOf(ConditionShape condition)
-    {
-        return new ConditionSignature(condition.PropertyName, condition.Comparison, condition.IsList, condition.Values);
-    }
-
-    private RuleSignature Signature()
-    {
-        var where = WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.Signature()).ToList();
-        var require = IsForbid ? new List<ConditionSignature>() : RequireFlow.Select(condition => condition.Signature()).ToList();
-
-        return new RuleSignature(Title, ArtifactName, IsForbid, MessageToSave(), WhyToSave(), PathPatterns, where, require);
-    }
-
-    /// <summary>
-    /// The message as it is written: spaces at either end are taken off, and a field of spaces is empty.
-    /// </summary>
-    private string MessageToSave()
-    {
-        return Message.Trim();
-    }
-
-    private string WhyToSave()
-    {
-        return Why.Trim();
     }
 
     /// <summary>
@@ -922,9 +798,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         IsOn = true;
         SetEffectFrom(true, Severity.Block);
         _loading = true;
-        WhereFlow.Add(_addItem);
-        WithinFlow.Add(_addPathItem);
-        RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
+        _flows.Start();
         _loading = false;
         RefreshPositions();
         IsDirty = true;
@@ -940,7 +814,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         IsForbid = rule.Forbid;
         FillWords(rule);
         _loading = false;
-        _baselineSignature = Signature();
+        _baselineSignature = RuleOfPage.Signature(this);
         RefreshPositions();
         Origin = null;
         var changed = IsDirty;
@@ -957,38 +831,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// </summary>
     private void FillWords(RuleDefinition rule)
     {
-        WhereFlow.Clear();
-        foreach(var condition in ConditionRanges.Merge(rule.Where))
-        {
-            WhereFlow.Add(new ConditionViewModel(this, ClauseKind.Where, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
-        }
-
-        WhereFlow.Add(_addItem);
-        RequireFlow.Clear();
-        _stashedRequire = new List<ConditionViewModel>();
-        if(!rule.Forbid)
-            FillRequire(rule);
-
-        WithinFlow.Clear();
-        foreach(var pattern in rule.Paths)
-        {
-            WithinFlow.Add(new PathPieceViewModel(this, pattern));
-        }
-
-        WithinFlow.Add(_addPathItem);
+        _flows.Fill(rule);
         Message = rule.Message ?? string.Empty;
         Why = rule.Why ?? string.Empty;
-    }
-
-    private void FillRequire(RuleDefinition rule)
-    {
-        foreach(var condition in ConditionRanges.Merge(rule.Require))
-        {
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
-        }
-
-        if(RequireFlow.Count == 0)
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
     }
 
     private void SetEffectFrom(bool enabled, Severity severity)
@@ -1007,42 +852,9 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private void RefreshPositions()
     {
-        var where = WhereFlow.OfType<ConditionViewModel>().ToList();
-
-        for(var i = 0; i < where.Count; i++)
-        {
-            where[i].CanRemove = true;
-            where[i].ShowsAnd = i < where.Count - 1;
-        }
-
-        for(var i = 0; i < RequireFlow.Count; i++)
-        {
-            RequireFlow[i].CanRemove = RequireFlow.Count > 1;
-            RequireFlow[i].ShowsAnd = i < RequireFlow.Count - 1;
-        }
-
-        _addItem.Text = where.Count == 0 ? "add a condition" : "and";
-        SyncRequireItems();
-        RefreshPaths();
+        _flows.RefreshPositions();
+        OnPropertyChanged(nameof(PathPatterns));
         OnPropertyChanged(nameof(NoCondition));
-    }
-
-    /// <summary>
-    /// Puts the require clause's flow in step with its conditions: they, then the add button. Nothing is rebuilt when it already is.
-    /// </summary>
-    private void SyncRequireItems()
-    {
-        var wanted = new List<object>(RequireFlow);
-
-        wanted.Add(_addRequirementItem);
-        if(wanted.SequenceEqual(RequireItems))
-            return;
-
-        RequireItems.Clear();
-        foreach(var item in wanted)
-        {
-            RequireItems.Add(item);
-        }
     }
 
     /// <summary>
@@ -1051,30 +863,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// </summary>
     private void RefreshPaths()
     {
-        var paths = Paths;
-        var wanted = new List<object>();
-
-        if(paths.Count == 0)
-            wanted.Add(_everyFile);
-
-        wanted.AddRange(paths);
-        wanted.Add(_addPathItem);
-        if(!wanted.SequenceEqual(WithinFlow))
-        {
-            WithinFlow.Clear();
-            foreach(var item in wanted)
-            {
-                WithinFlow.Add(item);
-            }
-        }
-
-        for(var i = 0; i < paths.Count; i++)
-        {
-            paths[i].ShowsOr = i < paths.Count - 1;
-        }
-
-        _addPathItem.Text = paths.Count == 0 ? "add a path" : "or";
-        _addPathItem.SpokenName = paths.Count == 0 ? "Files: every file. Add a path" : "Add a path";
+        _flows.RefreshPaths();
         OnPropertyChanged(nameof(PathPatterns));
     }
 
@@ -1090,7 +879,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
             path.RefreshWords();
         }
 
-        MarkConflicts();
+        _flows.MarkConflicts();
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SaveTip));
@@ -1110,125 +899,22 @@ internal sealed partial class RulePageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Marks the conditions that no code can meet together, so that their tokens are drawn invalid.
-    /// </summary>
-    private void MarkConflicts()
-    {
-        var conflicting = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>()).Concat(ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow)).SelectMany(group => group).ToHashSet();
-
-        foreach(var condition in WhereFlow.OfType<ConditionViewModel>().Concat(RequireFlow).Concat(_stashedRequire))
-        {
-            condition.IsConflicted = conflicting.Contains(condition);
-        }
-    }
-
-    /// <summary>
-    /// The reason under the clauses for conditions on one property that no code can meet: for a requirement, every artifact would
-    /// break the rule; for a where condition, the rule would check none.
-    /// </summary>
-    private string ConflictText()
-    {
-        var where = ConditionConflicts.Find(WhereFlow.OfType<ConditionViewModel>());
-
-        if(where.Count > 0)
-            return ConflictSentence(where[0], $"so no {ArtifactWords} would match and the rule would never apply.");
-
-        var require = ConditionConflicts.Find(IsForbid ? new List<ConditionViewModel>() : RequireFlow);
-
-        if(require.Count > 0)
-            return ConflictSentence(require[0], $"so every {ArtifactWords} in these files would break the rule.");
-
-        return null;
-    }
-
-    /// <summary>
-    /// The reason under the clauses when a clause holds conditions on one property that the settings file cannot hold together.
-    /// </summary>
-    private string ShapeText()
-    {
-        return ClauseShape.Refusal(CompleteDrafts(WhereFlow.OfType<ConditionViewModel>()), "require")
-            ?? ClauseShape.Refusal(CompleteDrafts(IsForbid ? new List<ConditionViewModel>() : RequireFlow), "where");
-    }
-
-    private static List<ConditionDraft> CompleteDrafts(IEnumerable<ConditionViewModel> clause)
-    {
-        return clause.Where(condition => condition.IsComplete && !condition.IsInvalid).SelectMany(condition => condition.ToDrafts()).ToList();
-    }
-
-    /// <summary>
-    /// What the page says of conditions on one property that cannot hold together: what no artifact can have, and what follows from it.
-    /// A range whose lower end is above its upper end says only what is known, and how to mend it.
-    /// </summary>
-    private string ConflictSentence(IReadOnlyList<ConditionViewModel> group, string consequence)
-    {
-        if(group.Count == 1 && group[0].IsRange)
-            return $"\"{group[0].PropertyWords} is between {group[0].RangeLow} and {group[0].RangeHigh}\" cannot be met: the lower end is above the upper end. Change either number to save the rule.";
-
-        return $"No {ArtifactWords} can have {ConflictWords(group)}, {consequence}";
-    }
-
-    private static string ConflictWords(IReadOnlyList<ConditionViewModel> group)
-    {
-        return $"{group[0].PropertyWords} {string.Join(" and ", group.Select(condition => condition.ConflictPart))}";
-    }
-
-    /// <summary>
     /// The rule as the page holds it, with its edits and its switch and effect as saved, ready to be tried on code.
     /// </summary>
     private TryPlan ToPlan()
     {
-        var key = Signature();
+        var key = RuleOfPage.Signature(this);
 
         if(_baseline == null)
         {
-            var draft = ToDraft();
+            var draft = RuleOfPage.Draft(this);
 
             return new TryPlan((Id, key), code => _changes.TryNewRule(draft, code));
         }
 
-        var change = ToChange();
+        var change = RuleOfPage.Change(this);
 
         return new TryPlan(key, code => _changes.TryChangedRule(Id, change, code));
-    }
-
-    private RuleChange ToChange()
-    {
-        var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
-        IReadOnlyList<ConditionDraft> require = IsForbid ? null : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
-
-        return new RuleChange
-        {
-            Title = Title,
-            ArtifactType = ArtifactName,
-            Where = where,
-            Require = require,
-            Forbid = IsForbid ? true : null,
-            Paths = PathPatterns,
-            Message = MessageToSave(),
-            Why = WhyToSave()
-        };
-    }
-
-    private RuleDraft ToDraft()
-    {
-        var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
-        var require = IsForbid ? new List<ConditionDraft>() : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
-
-        return new RuleDraft
-        {
-            Id = Id,
-            Language = LanguageId,
-            ArtifactType = ArtifactName ?? string.Empty,
-            Severity = Severity,
-            Title = Title,
-            Where = where,
-            Require = require,
-            Forbid = IsForbid,
-            Paths = PathPatterns,
-            Message = MessageToSave(),
-            Why = WhyToSave(),
-            Enabled = IsOn
-        };
     }
 
     private void OnArtifactChosen(PickerEntryViewModel entry)
@@ -1249,7 +935,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     private void OnKindChosen(PickerEntryViewModel entry)
     {
-        var forbid = entry.Key == ForbidKey;
+        var forbid = entry.Key == RulePickerEntries.ForbidKey;
 
         if(forbid == IsForbid)
             return;
@@ -1257,31 +943,16 @@ internal sealed partial class RulePageViewModel : ObservableObject
         IsForbid = forbid;
         if(forbid)
         {
-            // what was required is kept, out of sight, until the rule is saved: turning back brings it back
-            _stashedRequire = RequireFlow.ToList();
-            RequireFlow.Clear();
+            _flows.StashRequire();
         }
         else
         {
-            RestoreRequire();
+            _flows.RestoreRequire();
         }
 
         RefreshPositions();
         EditMade();
         if(!forbid && RequireFlow.Count == 1 && RequireFlow[0].IsEmpty)
             Dispatcher.UIThread.Post(() => RequireFlow[0].OpenPropertyPicker(false), DispatcherPriority.Loaded);
-    }
-
-    private void RestoreRequire()
-    {
-        RequireFlow.Clear();
-        foreach(var condition in _stashedRequire)
-        {
-            RequireFlow.Add(condition);
-        }
-
-        _stashedRequire = new List<ConditionViewModel>();
-        if(RequireFlow.Count == 0)
-            RequireFlow.Add(new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()));
     }
 }

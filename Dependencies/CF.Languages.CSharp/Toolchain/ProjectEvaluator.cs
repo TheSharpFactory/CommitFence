@@ -20,8 +20,9 @@ internal sealed class ProjectEvaluator
     private static int ParallelEvaluations { get; } = 4;
     private static string ImplicitSymbolsTarget { get; } = "AddImplicitDefineConstants";
     private static string MissingTargetError { get; } = "MSB4057";
-    private static string PackagePropsFolderProperty { get; } = "MSBuildProjectExtensionsPath";
+    private static string PackageImportsFolderProperty { get; } = "MSBuildProjectExtensionsPath";
     private static string PackagePropsSuffix { get; } = ".nuget.g.props";
+    private static string PackageTargetsSuffix { get; } = ".nuget.g.targets";
 
     // the compiler's build task takes a semicolon, a comma or a space between two symbols
     private static readonly SearchValues<char> _symbolSeparators = SearchValues.Create(";, ");
@@ -165,7 +166,7 @@ internal sealed class ProjectEvaluator
             "-getProperty:UseWPF",
             "-getProperty:UseWindowsForms",
             "-getProperty:UseMaui",
-            "-getProperty:" + PackagePropsFolderProperty
+            "-getProperty:" + PackageImportsFolderProperty
         };
         var result = RunWithImplicitSymbols(project, treeFolder, arguments);
         var answer = ReadAnswer(result);
@@ -198,29 +199,35 @@ internal sealed class ProjectEvaluator
             IntermediateAssembly = assembly,
             DefineConstants = symbols,
             RepositoryAfterTargets = ReadProperty(answer, "CustomAfterDirectoryBuildTargets"),
-            PackagePropsFile = ReadPackagePropsFile(answer, project)
+            PackageImportFiles = ReadPackageImportFiles(answer, project)
         };
     }
 
     /// <summary>
-    /// The file a restore writes in the folder the build names for it, called after the project file: the build imports
-    /// it before the project's own lines, so what a package sets is part of an evaluation only once the file is there.
+    /// The two files a restore writes in the folder the build names for them, called after the project file: the build
+    /// imports one before the project's own lines and one after, so what a package sets is part of an evaluation only
+    /// once they are there.
     /// </summary>
     /// <returns>
-    /// The full path of the file, or an empty text when the build names no folder.
+    /// The full paths of the files, or none when the build names no folder.
     /// </returns>
-    private static string ReadPackagePropsFile(MsBuildAnswerDto answer, ProjectFile project)
+    private static List<string> ReadPackageImportFiles(MsBuildAnswerDto answer, ProjectFile project)
     {
-        if(answer.Properties == null || !answer.Properties.TryGetValue(PackagePropsFolderProperty, out var folder) || string.IsNullOrWhiteSpace(folder))
-            return string.Empty;
+        var files = new List<string>();
 
-        var fileName = Path.GetFileName(project.Path) + PackagePropsSuffix;
+        if(answer.Properties == null || !answer.Properties.TryGetValue(PackageImportsFolderProperty, out var folder) || string.IsNullOrWhiteSpace(folder))
+            return files;
+
+        var fileName = Path.GetFileName(project.Path);
         var trimmed = folder.Trim();
 
         if(!Path.IsPathRooted(trimmed))
             trimmed = Path.Combine(ToolchainPaths.FolderOf(project.Path), trimmed);
 
-        return ToolchainPaths.Normalize(Path.Combine(trimmed, fileName));
+        files.Add(ToolchainPaths.Normalize(Path.Combine(trimmed, fileName + PackagePropsSuffix)));
+        files.Add(ToolchainPaths.Normalize(Path.Combine(trimmed, fileName + PackageTargetsSuffix)));
+
+        return files;
     }
 
     private static HashSet<string> ReadFullPathSet(Dictionary<string, List<MsBuildItemDto>> items, string name)

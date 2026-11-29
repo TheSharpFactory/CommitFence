@@ -387,10 +387,10 @@ internal sealed class CSharpToolchain : IToolchain
     {
         var targetsPath = _targets.EnsureTargetsFile();
         var restorer = new PackageRestorer(_dotnet, _targets);
-        var packageProps = new RestoredPackageProps(_fileSystem, run.Plan);
+        var packageImports = new RestoredPackageImports(_fileSystem, run.Plan);
         var restoreFailures = restorer.Restore(run.Plan, run.Graph, run.TreeFolder);
 
-        EvaluateAgainAfterRestore(packageProps, run.TreeFolder);
+        EvaluateAgainAfterRestore(packageImports, run.TreeFolder);
 
         var evidenceKey = new EvidenceKey(_fileSystem, run.TreeFolder, run.SdkVersion, _analyzer.Hash());
         var builder = new UnitBuilder(new UnitBuilderParts
@@ -423,9 +423,9 @@ internal sealed class CSharpToolchain : IToolchain
     /// <remarks>
     /// Only the facts of the project are taken from this second evaluation; the plan stays the one the restore followed.
     /// </remarks>
-    private void EvaluateAgainAfterRestore(RestoredPackageProps packageProps, string treeFolder)
+    private void EvaluateAgainAfterRestore(RestoredPackageImports packageImports, string treeFolder)
     {
-        var changed = packageProps.FindChanged();
+        var changed = packageImports.FindChanged();
 
         if(changed.Count > 0)
             _evaluator.EvaluateAll(changed, treeFolder);

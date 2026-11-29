@@ -69,6 +69,9 @@ public sealed class ProcessRunner : IProcessRunner
         if(request.WorkingFolder != null)
             startInfo.WorkingDirectory = request.WorkingFolder;
 
+        if(request.Environment == null)
+            return startInfo;
+
         foreach(var variable in request.Environment)
         {
             ApplyVariable(startInfo, variable.Key, variable.Value);

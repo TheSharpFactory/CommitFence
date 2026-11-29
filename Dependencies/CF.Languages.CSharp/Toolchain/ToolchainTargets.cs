@@ -157,8 +157,8 @@ internal sealed class ToolchainTargets
         _fileSystem.CreateFolder(folder);
         var path = ToolchainPaths.Combine(folder, "commitfence.targets");
 
-        if(!_fileSystem.FileExists(path) || _fileSystem.ReadAllText(path) != TargetsText)
-            _fileSystem.WriteAllText(path, TargetsText);
+        if(!_fileSystem.FileExists(path) || string.CompareOrdinal(_fileSystem.ReadAllText(path), TargetsText) != 0)
+            new OneStepFile(_fileSystem).Put(path, TargetsText);
 
         return path;
     }
@@ -189,7 +189,7 @@ internal sealed class ToolchainTargets
         _fileSystem.CreateFolder(folder);
 
         if(!_fileSystem.FileExists(path) || string.CompareOrdinal(_fileSystem.ReadAllText(path), text) != 0)
-            _fileSystem.WriteAllText(path, text);
+            new OneStepFile(_fileSystem).Put(path, text);
 
         return new OfflinePackageSource(packagesFolder, path);
     }

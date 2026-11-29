@@ -85,7 +85,7 @@ internal sealed class KeptAnswers
         }
 
         _fileSystem.CreateFolder(_folder);
-        _fileSystem.WriteAllText(PathOf(key), JsonSerializer.Serialize(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }, KeptJsonContext.Default.KeptFileDto));
+        new OneStepFile(_fileSystem).Put(PathOf(key), JsonSerializer.Serialize(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }, KeptJsonContext.Default.KeptFileDto));
     }
 
     private static KeptPartDto FindPart(List<KeptPartDto> parts, string partKey)

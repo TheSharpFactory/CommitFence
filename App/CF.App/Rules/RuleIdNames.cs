@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using CF.Core.Rules;
 
@@ -21,7 +21,7 @@ internal static partial class RuleIdNames
         if(id.Length == 0)
             return "A rule needs an ID.";
 
-        if(!id.All(IsIdCharacter))
+        if(!IsMadeOfIdCharacters(id))
             return "An ID uses letters, digits, - and _ only.";
 
         var taken = Taken(id, definitions);
@@ -32,7 +32,7 @@ internal static partial class RuleIdNames
     /// <summary>The rule that already has this identifier; null when none has.</summary>
     public static RuleDefinition Taken(string id, IReadOnlyList<RuleDefinition> definitions)
     {
-        return id.Length > 0 && id.All(IsIdCharacter) ? RuleId.FindTaken(id, definitions) : null;
+        return id.Length > 0 && IsMadeOfIdCharacters(id) ? RuleId.FindTaken(id, definitions) : null;
     }
 
     /// <summary>An identifier to suggest in place of one that has a problem; null when it has none.</summary>
@@ -41,8 +41,7 @@ internal static partial class RuleIdNames
         if(Problem(id, definitions) == null)
             return null;
 
-        var cleaned = new string(id.Where(letter => IsIdCharacter(letter) || char.IsWhiteSpace(letter))
-            .Select(letter => char.IsWhiteSpace(letter) ? '-' : letter).ToArray());
+        var cleaned = Cleaned(id);
 
         if(cleaned.Length == 0)
             return Next(definitions);
@@ -55,8 +54,8 @@ internal static partial class RuleIdNames
         while(numberStart > 0 && char.IsAsciiDigit(cleaned[numberStart - 1]))
             numberStart--;
 
-        var family = cleaned[..numberStart];
-        var digits = cleaned[numberStart..];
+        var family = cleaned.AsSpan(0, numberStart).ToString();
+        var digits = cleaned.AsSpan(numberStart);
         var number = digits.Length == 0 ? System.Numerics.BigInteger.Zero : System.Numerics.BigInteger.Parse(digits, CultureInfo.InvariantCulture);
         var width = digits.Length == 0 ? 3 : digits.Length;
         string next;
@@ -77,13 +76,12 @@ internal static partial class RuleIdNames
     /// </summary>
     public static string Next(IReadOnlyList<RuleDefinition> definitions)
     {
-        // a number with more digits than this is not one the next id could follow, so it is left out
-        var numbers = definitions.Select(rule => TeamId().Match(rule.Id)).Where(match => match.Success && match.Groups["number"].Length <= LongestCountedNumber).ToList();
-        var highest = numbers.Count == 0 ? 0 : numbers.Max(match => long.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture));
-        var width = Math.Max(3, numbers.Count == 0 ? 3 : numbers.Max(match => match.Groups["number"].Value.Length));
+        var highest = HighestCountedNumber(definitions);
+        var width = WidestCountedNumber(definitions);
 
-        // an id that is left out of the count above, for its length, can still be the one that follows: no id is proposed twice
-        var taken = new HashSet<string>(definitions.Select(rule => rule.Id), StringComparer.OrdinalIgnoreCase);
+        // an id that is left out of the count, for its length, can still be the one that follows: no id is proposed twice;
+        // ids are compared without regard to case, as when a typed id is checked against the rules that exist
+        var taken = IdsOf(definitions);
         string next;
 
         do
@@ -98,7 +96,95 @@ internal static partial class RuleIdNames
 
     private static bool IsIdCharacter(char letter)
     {
-        return char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_';
+        return char.IsAsciiLetterOrDigit(letter) || letter == '-' || letter == '_';
+    }
+
+    private static bool IsMadeOfIdCharacters(string id)
+    {
+        foreach(var letter in id)
+        {
+            if(!IsIdCharacter(letter))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static string Cleaned(string id)
+    {
+        var cleaned = new StringBuilder();
+
+        foreach(var letter in id)
+        {
+            if(char.IsWhiteSpace(letter))
+            {
+                cleaned.Append('-');
+                continue;
+            }
+
+            if(IsIdCharacter(letter))
+                cleaned.Append(letter);
+        }
+
+        return cleaned.ToString();
+    }
+
+    // a number with more digits than this is not one the next id could follow, so it is left out
+    private static string CountedNumberOf(string id)
+    {
+        var match = TeamId().Match(id);
+
+        if(!match.Success)
+            return null;
+
+        var number = match.Groups["number"];
+
+        if(number.Length > LongestCountedNumber)
+            return null;
+
+        return number.Value;
+    }
+
+    private static long HighestCountedNumber(IReadOnlyList<RuleDefinition> definitions)
+    {
+        var highest = 0L;
+
+        foreach(var rule in definitions)
+        {
+            var number = CountedNumberOf(rule.Id);
+
+            if(number != null)
+                highest = Math.Max(highest, long.Parse(number, CultureInfo.InvariantCulture));
+        }
+
+        return highest;
+    }
+
+    private static int WidestCountedNumber(IReadOnlyList<RuleDefinition> definitions)
+    {
+        var width = 3;
+
+        foreach(var rule in definitions)
+        {
+            var number = CountedNumberOf(rule.Id);
+
+            if(number != null)
+                width = Math.Max(width, number.Length);
+        }
+
+        return width;
+    }
+
+    private static HashSet<string> IdsOf(IReadOnlyList<RuleDefinition> definitions)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach(var rule in definitions)
+        {
+            ids.Add(rule.Id);
+        }
+
+        return ids;
     }
 
     [GeneratedRegex("^TEAM(?<number>[0-9]+)$")]

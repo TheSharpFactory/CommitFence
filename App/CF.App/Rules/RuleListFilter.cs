@@ -12,14 +12,19 @@ internal static class RuleListFilter
 {
     public static bool Passes(RuleFilter filter, RuleDefinition rule)
     {
-        return filter switch
+        switch(filter)
         {
-            RuleFilter.All => true,
-            RuleFilter.Blocks => rule.Enabled && rule.Severity == Severity.Block,
-            RuleFilter.Warns => rule.Enabled && rule.Severity == Severity.Warn,
-            RuleFilter.Off => !rule.Enabled,
-            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, null)
-        };
+            case RuleFilter.All:
+                return true;
+            case RuleFilter.Blocks:
+                return rule.Enabled && rule.Severity == Severity.Block;
+            case RuleFilter.Warns:
+                return rule.Enabled && rule.Severity == Severity.Warn;
+            case RuleFilter.Off:
+                return !rule.Enabled;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(filter), filter, null);
+        }
     }
 
     /// <summary>Whether the rule's id or title holds the search text; every rule does while the search is empty.</summary>
@@ -36,13 +41,18 @@ internal static class RuleListFilter
     /// <summary>What the group of the team's rules says when the filter leaves none of them.</summary>
     public static string EmptyGroupText(RuleFilter filter)
     {
-        return filter switch
+        switch(filter)
         {
-            RuleFilter.All => "No custom rules yet.",
-            RuleFilter.Blocks => "No custom rule blocks.",
-            RuleFilter.Warns => "No custom rule warns.",
-            RuleFilter.Off => "No custom rule is off.",
-            _ => throw new ArgumentOutOfRangeException(nameof(filter))
-        };
+            case RuleFilter.All:
+                return "No custom rules yet.";
+            case RuleFilter.Blocks:
+                return "No custom rule blocks.";
+            case RuleFilter.Warns:
+                return "No custom rule warns.";
+            case RuleFilter.Off:
+                return "No custom rule is off.";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(filter));
+        }
     }
 }

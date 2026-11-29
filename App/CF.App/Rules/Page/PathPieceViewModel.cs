@@ -85,7 +85,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
 
     public string InvalidText
     {
-        get { return PathPattern.Problem(Pattern, _page.RepositoryName) ?? string.Empty; }
+        get { return TextOrEmpty.Of(PathPattern.Problem(Pattern, _page.RepositoryName)); }
     }
 
     /// <summary>
@@ -118,7 +118,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     /// </summary>
     public string InvalidReasonSpoken
     {
-        get { return HasInvalidDraft ? Problem ?? string.Empty : IsInvalid ? InvalidText : string.Empty; }
+        get { return HasInvalidDraft ? TextOrEmpty.Of(Problem) : IsInvalid ? InvalidText : string.Empty; }
     }
 
     public string TokenText
@@ -176,7 +176,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     /// </summary>
     public void Open(string typed = null)
     {
-        FieldText = typed ?? Pattern;
+        FieldText = typed == null ? Pattern : typed;
         Refresh();
         IsOpen = true;
     }
@@ -192,7 +192,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         if(typed.Length == 0)
         {
             IsOpen = false;
-            _page.RemovePath(this);
+            _page.Edits.RemovePath(this);
             return true;
         }
 
@@ -206,8 +206,9 @@ internal sealed partial class PathPieceViewModel : ObservableObject
 
         Pattern = typed;
         IsOpen = false;
+
         if(changed)
-            _page.PathsChanged();
+            _page.Edits.PathsChanged();
 
         return true;
     }
@@ -218,8 +219,9 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     public void Cancel()
     {
         IsOpen = false;
+
         if(IsNew)
-            _page.RemovePath(this);
+            _page.Edits.RemovePath(this);
     }
 
     public void RefreshWords()
@@ -297,7 +299,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
     [RelayCommand]
     private void Remove()
     {
-        _page.RemoveByButton(this);
+        _page.Edits.RemoveByButton(this);
     }
 
     private void Refresh()
@@ -305,6 +307,7 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         var typed = FieldText.Trim();
 
         Problem = typed.Length == 0 ? null : PathPattern.Problem(typed, _page.RepositoryName);
+
         if(typed.Length == 0 || Problem != null)
         {
             ShowNothing();
@@ -346,7 +349,19 @@ internal sealed partial class PathPieceViewModel : ObservableObject
         MatchesBefore = "Matches ";
         MatchesCount = matches.Count.ToString(CultureInfo.InvariantCulture);
         MatchesAfter = matches.Count == 1 ? $" {_page.LanguageText} file" : $" {_page.LanguageText} files";
-        FilesShown = matches.Files.Take(FilesListed).Select(path => new PathFileLine(path)).ToList();
+        FilesShown = FileLinesOf(matches);
         MoreText = matches.Count > FilesListed ? $"and {(matches.Count - FilesListed).ToString(CultureInfo.InvariantCulture)} more" : string.Empty;
+    }
+
+    private static List<PathFileLine> FileLinesOf(PathMatches matches)
+    {
+        var lines = new List<PathFileLine>();
+
+        foreach(var path in matches.Files.Take(FilesListed))
+        {
+            lines.Add(new PathFileLine(path));
+        }
+
+        return lines;
     }
 }

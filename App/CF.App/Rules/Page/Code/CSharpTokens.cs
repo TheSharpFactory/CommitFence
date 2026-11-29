@@ -111,9 +111,9 @@ internal static class CSharpTokens
 
     private static int EndOfBlockComment(string text, int index)
     {
-        var close = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
+        var close = text.AsSpan(index + 2).IndexOf("*/", StringComparison.Ordinal);
 
-        return close < 0 ? text.Length : close + 2;
+        return close < 0 ? text.Length : index + 2 + close + 2;
     }
 
     private static int EndOfString(string text, int index)

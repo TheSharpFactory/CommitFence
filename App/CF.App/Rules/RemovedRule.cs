@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Rules;
 
 namespace CF.App.Rules;
@@ -43,6 +42,13 @@ internal sealed class RemovedRule
 
     private static List<ConditionDraft> DraftsOf(IReadOnlyList<RuleCondition> conditions)
     {
-        return conditions.Select(condition => new ConditionDraft(condition.PropertyName, condition.ExpectedValues.Select(value => value.ToString()).ToList(), condition.Comparison, condition.IsList)).ToList();
+        var drafts = new List<ConditionDraft>();
+
+        foreach(var condition in conditions)
+        {
+            drafts.Add(new ConditionDraft(condition.PropertyName, ConditionValueTexts.Of(condition), condition.Comparison, condition.IsList));
+        }
+
+        return drafts;
     }
 }

@@ -18,7 +18,7 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
 
     public SettingsFileWatcher(string settingsPath)
     {
-        _timer = new Timer(_ => Dispatcher.UIThread.Post(RaiseChanged), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer = new Timer(OnQuietTimeOver, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         var folder = Path.GetDirectoryName(settingsPath);
 
         if(folder == null || !Directory.Exists(folder))
@@ -28,10 +28,10 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
         {
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
         };
-        _watcher.Changed += (_, _) => Restart();
-        _watcher.Created += (_, _) => Restart();
-        _watcher.Deleted += (_, _) => Restart();
-        _watcher.Renamed += (_, _) => Restart();
+        _watcher.Changed += OnFileEvent;
+        _watcher.Created += OnFileEvent;
+        _watcher.Deleted += OnFileEvent;
+        _watcher.Renamed += OnFileEvent;
         _watcher.EnableRaisingEvents = true;
     }
 
@@ -42,8 +42,20 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
 
     public void Dispose()
     {
-        _watcher?.Dispose();
+        if(_watcher != null)
+            _watcher.Dispose();
+
         _timer.Dispose();
+    }
+
+    private void OnQuietTimeOver(object state)
+    {
+        Dispatcher.UIThread.Post(RaiseChanged);
+    }
+
+    private void OnFileEvent(object sender, FileSystemEventArgs e)
+    {
+        Restart();
     }
 
     private void Restart()
@@ -53,6 +65,7 @@ internal sealed class SettingsFileWatcher : ISettingsChangeSource
 
     private void RaiseChanged()
     {
-        Changed?.Invoke();
+        if(Changed != null)
+            Changed();
     }
 }

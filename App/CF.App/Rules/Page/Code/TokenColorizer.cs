@@ -41,9 +41,9 @@ public sealed class TokenColorizer : DocumentColorizingTransformer
         for(var index = first; index < _tokens.Count && _tokens[index].Start < line.EndOffset; index++)
         {
             var token = _tokens[index];
-            var brush = BrushOf(token.Kind);
+            var colouring = new ForegroundChange(BrushOf(token.Kind));
 
-            ChangeLinePart(Math.Max(token.Start, line.Offset), Math.Min(token.End, line.EndOffset), element => element.TextRunProperties.SetForegroundBrush(brush));
+            ChangeLinePart(Math.Max(token.Start, line.Offset), Math.Min(token.End, line.EndOffset), colouring.Apply);
         }
     }
 

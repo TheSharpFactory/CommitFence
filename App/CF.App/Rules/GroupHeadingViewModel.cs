@@ -123,7 +123,8 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
     [RelayCommand]
     private void OpenFile()
     {
-        _openFile?.Invoke();
+        if(_openFile != null)
+            _openFile.Invoke();
     }
 
     [RelayCommand]

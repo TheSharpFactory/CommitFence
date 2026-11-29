@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CF.App.Review;
+using CF.Core.Collections;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -71,10 +72,10 @@ internal sealed partial class TryItViewModel : ObservableObject
         Copy = new CopyButtonViewModel(new CopyButtonParts
         {
             Label = "Copy",
-            Text = () => Command,
-            Clipboard = () => Clipboard
+            Text = CommandText,
+            Clipboard = CurrentClipboard
         });
-        Copy.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CopySpokenName));
+        Copy.PropertyChanged += OnCopyChanged;
     }
 
     /// <summary>
@@ -251,7 +252,9 @@ internal sealed partial class TryItViewModel : ObservableObject
             return;
 
         Code = example;
-        ExampleLoaded?.Invoke();
+
+        if(ExampleLoaded != null)
+            ExampleLoaded();
     }
 
     /// <summary>
@@ -279,7 +282,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         get
         {
-            return Phase is TryPhase.Unfinished or TryPhase.Refused or TryPhase.NeedsBuild or TryPhase.NoArtifact;
+            return Phase == TryPhase.Unfinished || Phase == TryPhase.Refused || Phase == TryPhase.NeedsBuild || Phase == TryPhase.NoArtifact;
         }
     }
 
@@ -357,6 +360,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     public void SentenceChanged(string artifactWords, IReadOnlyList<string> propertyNames, TryPlan plan)
     {
         _propertyNames = propertyNames;
+
         if(artifactWords != _artifactWords)
         {
             _artifactWords = artifactWords;
@@ -366,7 +370,7 @@ internal sealed partial class TryItViewModel : ObservableObject
             OnPropertyChanged(nameof(HasExample));
         }
 
-        if(Equals(plan?.Key, _plan?.Key) && (plan == null) == (_plan == null))
+        if(IsSamePlan(plan, _plan))
             return;
 
         _plan = plan;
@@ -409,7 +413,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         var said = reason;
 
-        foreach(var name in _propertyNames.OrderByDescending(name => name.Length))
+        foreach(var name in LongestFirst(_propertyNames))
         {
             said = Regex.Replace(said, $@"\b{Regex.Escape(name)}\b", RuleCatalog.Words(name));
         }
@@ -424,7 +428,47 @@ internal sealed partial class TryItViewModel : ObservableObject
 
         var article = Article(artifactWords);
 
-        return $"{char.ToUpperInvariant(article[0])}{article[1..]} {artifactWords}, or the {Around(artifactWords)} around it";
+        return $"{char.ToUpperInvariant(article[0])}{article.AsSpan(1)} {artifactWords}, or the {Around(artifactWords)} around it";
+    }
+
+    private static bool IsSamePlan(TryPlan plan, TryPlan current)
+    {
+        if(plan == null || current == null)
+            return plan == null && current == null;
+
+        return Equals(plan.Key, current.Key);
+    }
+
+    /// <summary>
+    /// The names longest first, so that a name that holds another is replaced whole; names of the same length keep their order.
+    /// </summary>
+    private static List<string> LongestFirst(IReadOnlyList<string> names)
+    {
+        var longestFirst = new List<string>(names);
+
+        StableSort.Sort(longestFirst, CompareLength);
+
+        return longestFirst;
+    }
+
+    private static int CompareLength(string left, string right)
+    {
+        return right.Length.CompareTo(left.Length);
+    }
+
+    private string CommandText()
+    {
+        return Command;
+    }
+
+    private ITextClipboard CurrentClipboard()
+    {
+        return Clipboard;
+    }
+
+    private void OnCopyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(CopySpokenName));
     }
 
     private static string Article(string artifactWords)
@@ -440,6 +484,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     private void Request()
     {
         _wanted++;
+
         if(IsBusy)
             return;
 
@@ -452,6 +497,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         IsBusy = true;
         OnPropertyChanged(nameof(IsBusy));
+
         try
         {
             while(true)
@@ -459,10 +505,10 @@ internal sealed partial class TryItViewModel : ObservableObject
                 var wanted = _wanted;
                 var plan = _plan;
                 var code = Code;
-                TryAnswer answer = null;
+                var answer = (TryAnswer)null;
 
                 if(plan != null && !string.IsNullOrWhiteSpace(code))
-                    answer = await Task.Run(() => plan.Run(code));
+                    answer = await Task.Run(new TryWork(plan, code).Run);
 
                 if(wanted == _wanted)
                 {
@@ -487,7 +533,9 @@ internal sealed partial class TryItViewModel : ObservableObject
         Message = string.Empty;
         ParseText = string.Empty;
         Describe(plan, code, answer);
-        Shown?.Invoke();
+
+        if(Shown != null)
+            Shown();
     }
 
     private void Describe(TryPlan plan, string code, TryAnswer answer)
@@ -518,7 +566,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         if(answer.Result == null)
         {
-            Message = answer.Refusal ?? string.Empty;
+            Message = TextOrEmpty.Of(answer.Refusal);
             Phase = TryPhase.Refused;
             return;
         }
@@ -559,6 +607,6 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         var text = reason.Trim().TrimEnd('.');
 
-        return text.Length == 0 ? text : $"{char.ToUpperInvariant(text[0])}{text[1..]}.";
+        return text.Length == 0 ? text : $"{char.ToUpperInvariant(text[0])}{text.AsSpan(1)}.";
     }
 }

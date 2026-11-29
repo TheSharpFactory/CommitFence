@@ -169,7 +169,10 @@ internal sealed class RuleClauseFlows
     /// </summary>
     public void MarkConflicts()
     {
-        var conflicting = ConditionConflicts.Find(_page.WhereFlow.OfType<ConditionViewModel>()).Concat(ConditionConflicts.Find(_page.IsForbid ? new List<ConditionViewModel>() : _page.RequireFlow)).SelectMany(group => group).ToHashSet();
+        var conflicting = new HashSet<ConditionViewModel>();
+
+        AddMembers(conflicting, ConditionConflicts.Find(_page.WhereFlow.OfType<ConditionViewModel>()));
+        AddMembers(conflicting, ConditionConflicts.Find(_page.IsForbid ? new List<ConditionViewModel>() : _page.RequireFlow));
 
         foreach(var condition in _page.WhereFlow.OfType<ConditionViewModel>().Concat(_page.RequireFlow).Concat(_stashedRequire))
         {
@@ -201,13 +204,50 @@ internal sealed class RuleClauseFlows
     /// </summary>
     public string ShapeText()
     {
-        return ClauseShape.Refusal(CompleteDrafts(_page.WhereFlow.OfType<ConditionViewModel>()), "require")
-            ?? ClauseShape.Refusal(CompleteDrafts(_page.IsForbid ? new List<ConditionViewModel>() : _page.RequireFlow), "where");
+        var refusal = ClauseShape.Refusal(CompleteDrafts(_page.WhereFlow.OfType<ConditionViewModel>()), "require");
+
+        if(refusal != null)
+            return refusal;
+
+        return ClauseShape.Refusal(CompleteDrafts(_page.IsForbid ? new List<ConditionViewModel>() : _page.RequireFlow), "where");
+    }
+
+    /// <summary>
+    /// Whether every condition of a clause has its property and its value.
+    /// </summary>
+    public static bool AllComplete(IEnumerable<ConditionViewModel> conditions)
+    {
+        foreach(var condition in conditions)
+        {
+            if(!condition.IsComplete)
+                return false;
+        }
+
+        return true;
     }
 
     public static List<ConditionDraft> CompleteDrafts(IEnumerable<ConditionViewModel> clause)
     {
-        return clause.Where(condition => condition.IsComplete && !condition.IsInvalid).SelectMany(condition => condition.ToDrafts()).ToList();
+        var drafts = new List<ConditionDraft>();
+
+        foreach(var condition in clause)
+        {
+            if(condition.IsComplete && !condition.IsInvalid)
+                drafts.AddRange(condition.ToDrafts());
+        }
+
+        return drafts;
+    }
+
+    private static void AddMembers(HashSet<ConditionViewModel> conflicting, IReadOnlyList<IReadOnlyList<ConditionViewModel>> groups)
+    {
+        foreach(var group in groups)
+        {
+            foreach(var condition in group)
+            {
+                conflicting.Add(condition);
+            }
+        }
     }
 
     private void FillRequire(RuleDefinition rule)
@@ -271,6 +311,13 @@ internal sealed class RuleClauseFlows
 
     private static string ConflictWords(IReadOnlyList<ConditionViewModel> group)
     {
-        return $"{group[0].PropertyWords} {string.Join(" and ", group.Select(condition => condition.ConflictPart))}";
+        var parts = new List<string>();
+
+        foreach(var condition in group)
+        {
+            parts.Add(condition.ConflictPart);
+        }
+
+        return $"{group[0].PropertyWords} {string.Join(" and ", parts)}";
     }
 }

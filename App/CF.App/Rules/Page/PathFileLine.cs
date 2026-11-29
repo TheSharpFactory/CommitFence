@@ -11,8 +11,8 @@ internal sealed class PathFileLine
     {
         var cut = path.LastIndexOf('/') + 1;
 
-        Folders = Breakable(path[..cut]);
-        Name = path[cut..];
+        Folders = Breakable(path.AsSpan(0, cut).ToString());
+        Name = path.AsSpan(cut).ToString();
     }
 
     public string Folders { get; }

@@ -66,17 +66,17 @@ public sealed class ScreenshotTests
             "Nothing was written. Make the folder writable and try again, or copy the three lines and create the file yourself."], true);
 
             setup.Start = _ => failedStart;
-            await rules.StartSettingsCommand.ExecuteAsync(null);
+            await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
             host.Save(folder, $"rules-startfail-{theme}-1440.png");
 
             setup.Start = _ => new SetupReport(["Could not write commitfence.json: a folder named commitfence.json already exists there.",
             "Nothing was written. Move or rename the commitfence.json folder, then try again."], true);
-            await rules.StartSettingsCommand.ExecuteAsync(null);
+            await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
             host.Save(folder, $"rules-startfail-folder-{theme}-1440.png");
 
             setup.Start = _ => new SetupReport(["Could not write commitfence.json: the folder is not in a Git repository.",
             "Nothing was written. Open a Git repository, then try again."], true);
-            await rules.StartSettingsCommand.ExecuteAsync(null);
+            await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
             host.Save(folder, $"rules-startfail-no-repository-{theme}-1440.png");
 
             using(var startHeld = new ManualResetEventSlim())
@@ -89,7 +89,7 @@ public sealed class ScreenshotTests
                     startHeld.Wait();
                     return failedStart;
                 };
-                var starting = rules.StartSettingsCommand.ExecuteAsync(null);
+                var starting = rules.Setup.StartSettingsCommand.ExecuteAsync(null);
 
                 try
                 {
@@ -103,7 +103,7 @@ public sealed class ScreenshotTests
                 }
 
                 setup.Start = null;
-                await rules.StartSettingsCommand.ExecuteAsync(null);
+                await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
                 host.Pump();
                 host.Window.FocusManager?.Focus(null);
                 host.Save(folder, $"rules-started-{theme}-1440.png");

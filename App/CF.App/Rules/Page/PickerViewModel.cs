@@ -67,6 +67,7 @@ internal sealed partial class PickerViewModel : ObservableObject
         _entries.AddRange(entries);
         HasFindRow = AlwaysFind || _entries.Count >= FindFrom;
         OnPropertyChanged(nameof(HasFindRow));
+
         foreach(var entry in _entries)
         {
             entry.IsHighlighted = byKeyboard && entry.IsCurrent && !entry.IsDisabled;
@@ -88,7 +89,8 @@ internal sealed partial class PickerViewModel : ObservableObject
     public void Escape()
     {
         IsOpen = false;
-        Dismissed?.Invoke();
+        if(Dismissed != null)
+            Dismissed();
     }
 
     /// <summary>
@@ -96,12 +98,12 @@ internal sealed partial class PickerViewModel : ObservableObject
     /// </summary>
     public void MoveHighlight(int step)
     {
-        var shown = Items.OfType<PickerEntryViewModel>().Where(entry => !entry.IsDisabled).ToList();
+        var shown = ChoosableEntries();
 
         if(shown.Count == 0)
             return;
 
-        var current = shown.FindIndex(entry => entry.IsHighlighted);
+        var current = IndexOfHighlighted(shown);
         var target = step == int.MinValue ? 0 : step == int.MaxValue ? shown.Count - 1 : Math.Clamp(current + step, 0, shown.Count - 1);
 
         foreach(var entry in _entries)
@@ -114,15 +116,16 @@ internal sealed partial class PickerViewModel : ObservableObject
 
     public void ChooseHighlighted()
     {
-        var entry = Items.OfType<PickerEntryViewModel>().FirstOrDefault(candidate => candidate.IsHighlighted);
+        var entry = HighlightedEntry();
+        var choosable = ChoosableEntries();
 
         if(entry != null)
         {
             Choose(entry);
         }
-        else if(Items.OfType<PickerEntryViewModel>().Count(candidate => !candidate.IsDisabled) == 1 && FindText.Length > 0)
+        else if(choosable.Count == 1 && FindText.Length > 0)
         {
-            Choose(Items.OfType<PickerEntryViewModel>().First(candidate => !candidate.IsDisabled));
+            Choose(choosable[0]);
         }
     }
 
@@ -138,7 +141,43 @@ internal sealed partial class PickerViewModel : ObservableObject
             return;
 
         IsOpen = false;
-        Chosen?.Invoke(entry);
+        if(Chosen != null)
+            Chosen(entry);
+    }
+
+    private List<PickerEntryViewModel> ChoosableEntries()
+    {
+        var choosable = new List<PickerEntryViewModel>();
+
+        foreach(var entry in Items.OfType<PickerEntryViewModel>())
+        {
+            if(!entry.IsDisabled)
+                choosable.Add(entry);
+        }
+
+        return choosable;
+    }
+
+    private PickerEntryViewModel HighlightedEntry()
+    {
+        foreach(var entry in Items.OfType<PickerEntryViewModel>())
+        {
+            if(entry.IsHighlighted)
+                return entry;
+        }
+
+        return null;
+    }
+
+    private static int IndexOfHighlighted(List<PickerEntryViewModel> entries)
+    {
+        for(var i = 0; i < entries.Count; i++)
+        {
+            if(entries[i].IsHighlighted)
+                return i;
+        }
+
+        return -1;
     }
 
     private void Refilter()
@@ -147,8 +186,12 @@ internal sealed partial class PickerViewModel : ObservableObject
         var text = FindText.Trim();
         var lastGroup = string.Empty;
 
-        foreach(var entry in _entries.Where(candidate => text.Length == 0 || candidate.Name.Contains(text, StringComparison.OrdinalIgnoreCase)))
+        foreach(var entry in _entries)
         {
+            // what is typed to find an entry matches without regard to case
+            if(text.Length > 0 && !entry.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                continue;
+
             if(entry.Group.Length > 0 && entry.Group != lastGroup)
                 Items.Add(new PickerGroupLabel(entry.Group));
 

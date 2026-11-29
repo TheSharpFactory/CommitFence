@@ -13,8 +13,8 @@ internal static class RuleOfPage
     /// <summary>What the page's sentence says, field by field, to compare with the rule as saved.</summary>
     public static RuleSignature Signature(RulePageViewModel page)
     {
-        var where = page.WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.Signature()).ToList();
-        var require = page.IsForbid ? new List<ConditionSignature>() : page.RequireFlow.Select(condition => condition.Signature()).ToList();
+        var where = SignaturesOf(page.WhereFlow.OfType<ConditionViewModel>());
+        var require = page.IsForbid ? new List<ConditionSignature>() : SignaturesOf(page.RequireFlow);
 
         return new RuleSignature(new RuleSignatureParts
         {
@@ -32,8 +32,8 @@ internal static class RuleOfPage
     /// <summary>The page's edits as a change to the saved rule.</summary>
     public static RuleChange Change(RulePageViewModel page)
     {
-        var where = page.WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
-        IReadOnlyList<ConditionDraft> require = page.IsForbid ? null : page.RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
+        var where = DraftsOf(page.WhereFlow.OfType<ConditionViewModel>());
+        IReadOnlyList<ConditionDraft> require = page.IsForbid ? null : DraftsOf(page.RequireFlow);
 
         return new RuleChange
         {
@@ -51,14 +51,14 @@ internal static class RuleOfPage
     /// <summary>The page's new rule as a draft to add, with its switch and its effect.</summary>
     public static RuleDraft Draft(RulePageViewModel page)
     {
-        var where = page.WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
-        var require = page.IsForbid ? new List<ConditionDraft>() : page.RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
+        var where = DraftsOf(page.WhereFlow.OfType<ConditionViewModel>());
+        var require = page.IsForbid ? new List<ConditionDraft>() : DraftsOf(page.RequireFlow);
 
         return new RuleDraft
         {
             Id = page.Id,
             Language = page.LanguageId,
-            ArtifactType = page.ArtifactName ?? string.Empty,
+            ArtifactType = TextOrEmpty.Of(page.ArtifactName),
             Severity = page.Severity,
             Title = page.Title,
             Where = where,
@@ -82,5 +82,29 @@ internal static class RuleOfPage
     private static string WhyToSave(RulePageViewModel page)
     {
         return page.Why.Trim();
+    }
+
+    private static List<ConditionSignature> SignaturesOf(IEnumerable<ConditionViewModel> conditions)
+    {
+        var signatures = new List<ConditionSignature>();
+
+        foreach(var condition in conditions)
+        {
+            signatures.Add(condition.Signature());
+        }
+
+        return signatures;
+    }
+
+    private static List<ConditionDraft> DraftsOf(IEnumerable<ConditionViewModel> conditions)
+    {
+        var drafts = new List<ConditionDraft>();
+
+        foreach(var condition in conditions)
+        {
+            drafts.AddRange(condition.ToDrafts());
+        }
+
+        return drafts;
     }
 }

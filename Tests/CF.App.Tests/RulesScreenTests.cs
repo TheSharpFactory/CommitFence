@@ -120,7 +120,7 @@ public sealed class RulesScreenTests
             Assert.Equal("False", stored.Require.Single(condition => condition.PropertyName == "braces").ExpectedValues.Single().ToString(), ignoreCase: true);
 
             // an edit that is not finished: Save is off, and leaving the rule and coming back finds the edit still there
-            page.AddCondition();
+            page.Edits.AddCondition();
             Assert.True(page.IsDirty);
             Assert.False(page.SaveCommand.CanExecute(null));
             host.Model.SelectedItem = host.Row("TEAM002");
@@ -241,8 +241,8 @@ public sealed class RulesScreenTests
             page.OpenArtifactPicker(false);
             page.ArtifactPicker.ChooseCommand.Execute(page.ArtifactPicker.Items.OfType<PickerEntryViewModel>().First(entry => entry.Key == "method"));
 
-            Assert.True(page.HasInvalidCondition);
-            Assert.Contains("statements in body", page.InvalidText, StringComparison.Ordinal);
+            Assert.True(page.Reasons.HasInvalidCondition);
+            Assert.Contains("statements in body", page.Reasons.InvalidText, StringComparison.Ordinal);
             Assert.False(page.SaveCommand.CanExecute(null));
             Assert.Equal("Fix the sentence to save it.", page.SaveTip);
 
@@ -348,21 +348,21 @@ public sealed class RulesScreenTests
                 Assert.True(field.IsFocused);
                 Assert.Equal(page.Id, field.SelectedText);
                 window.Type("team001");
-                Assert.Equal("Save adds it to commitfence.json. Until then it checks nothing.", page.HeadLine);
-                Assert.Empty(page.SaveBlockerText);
+                Assert.Equal("Save adds it to commitfence.json. Until then it checks nothing.", page.Head.HeadLine);
+                Assert.Empty(page.Head.SaveBlockerText);
                 Assert.Null(page.SaveTip);
                 Assert.Null(window.Find<TextBlock>(text => text.Name == "IdText" && text.IsEffectivelyVisible));
-                Assert.Contains("TEAM001 is taken by", page.IdLine, StringComparison.Ordinal);
+                Assert.Contains("TEAM001 is taken by", page.Head.IdLine, StringComparison.Ordinal);
                 Assert.Contains("TEAM001", AutomationProperties.GetHelpText(field), StringComparison.Ordinal);
                 Assert.False(page.SaveCommand.CanExecute(null));
                 Assert.True(field.IsFocused);
 
                 page.Id = "";
-                Assert.Equal("A rule needs an ID.", page.IdLine);
+                Assert.Equal("A rule needs an ID.", page.Head.IdLine);
                 page.Id = "SEC 004";
-                Assert.Equal("An ID uses letters, digits, - and _ only.", page.IdLine);
+                Assert.Equal("An ID uses letters, digits, - and _ only.", page.Head.IdLine);
                 page.Id = "SEC/004";
-                Assert.Equal("An ID uses letters, digits, - and _ only.", page.IdLine);
+                Assert.Equal("An ID uses letters, digits, - and _ only.", page.Head.IdLine);
 
                 page.Id = "SEC_004-v2";
                 Assert.True(page.SaveCommand.CanExecute(null));
@@ -372,7 +372,7 @@ public sealed class RulesScreenTests
                 page.SaveCommand.Execute(null);
 
                 Assert.Same(page, model.CurrentPage);
-                Assert.Equal("sec_004-v2 is taken by “Copy of Methods are documented”.", page.IdLine);
+                Assert.Equal("sec_004-v2 is taken by “Copy of Methods are documented”.", page.Head.IdLine);
                 Assert.False(page.SaveCommand.CanExecute(null));
                 Assert.Equal(before, host.SettingsBytes());
 
@@ -429,7 +429,7 @@ public sealed class RulesScreenTests
                 page.Id = "TEAM001";
                 window.Pump();
                 Assert.True(host.Row("TEAM001").HasIdClash);
-                Assert.Equal("Use TEAM005", page.IdFixLabel);
+                Assert.Equal("Use TEAM005", page.Head.IdFixLabel);
                 Assert.True(field.Focus(NavigationMethod.Tab));
                 window.Press(PhysicalKey.Tab);
                 fix = window.Find<Button>(button => button.Name == "IdFix" && button.IsEffectivelyVisible);
@@ -547,9 +547,9 @@ public sealed class RulesScreenTests
             model.RemoveRule("TEAM002");
 
             Assert.Equal(new[] { "TEAM001", "TEAM003", "TEAM004" }, host.StoredRules().Select(rule => rule.Id));
-            Assert.True(model.HasUndo);
+            Assert.True(model.Undo.IsShown);
 
-            model.UndoRemoveCommand.Execute(null);
+            model.Undo.UndoCommand.Execute(null);
 
             var stored = host.StoredRules();
 
@@ -561,12 +561,12 @@ public sealed class RulesScreenTests
             Assert.Equal(original.Message, restored.Message);
             Assert.Equal(original.Enabled, restored.Enabled);
             Assert.Equal(Conditions(original), Conditions(restored));
-            Assert.False(model.HasUndo);
+            Assert.False(model.Undo.IsShown);
 
             // the undo was used up: another press changes nothing
             var before = host.SettingsBytes();
 
-            model.UndoRemoveCommand.Execute(null);
+            model.Undo.UndoCommand.Execute(null);
             Assert.Equal(before, host.SettingsBytes());
         }
     }
@@ -650,7 +650,7 @@ public sealed class RulesScreenTests
                 {
                     await Task.Run(() => host.Service.FileListingStarted.Wait(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
 
-                    Assert.False(model.FileRulesAreRead);
+                    Assert.False(model.FileRules.IsRead);
 
                     model.SearchText = "TEAM00";
                     var page = host.Open("TEAM002");
@@ -660,7 +660,7 @@ public sealed class RulesScreenTests
                     gate.Set();
                     await host.Loaded;
 
-                    Assert.True(model.FileRulesAreRead);
+                    Assert.True(model.FileRules.IsRead);
                     Assert.Equal(new[] { "TEAM001", "TEAM002", "TEAM003", "TEAM004" }, host.RowIds());
                     model.SearchText = string.Empty;
                     Assert.Contains("CA1000", host.RowIds());

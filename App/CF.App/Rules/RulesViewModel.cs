@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
-using System.Linq;
-using Avalonia.Threading;
 using CF.App.Parts;
 using CF.App.Rules.Page;
-using CF.App.Shell;
 using CF.Core.Findings;
-using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -19,33 +16,16 @@ namespace CF.App.Rules;
 
 /// <summary>
 /// The Rules screen: the list of the team's rules with its search and its filter, and the banner for a settings file that
-/// cannot be read or written. It holds no logic of the product: it asks the rule service and shows the answer.
+/// cannot be read or written. It holds no logic of the product: it asks the rule service and shows the answer. What belongs to
+/// one region of the screen is a part of its own: the setup, the two groups of the list, the new rule being written, which rule
+/// is open, and the strip that offers to bring a removed rule back.
 /// </summary>
 internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, IDisposable
 {
-    private static readonly TimeSpan _undoTime = TimeSpan.FromSeconds(10);
-
-    private static string CustomName { get; } = "Custom";
-    private static string CustomNote { get; } = "Written here, kept in commitfence.json";
-
     private readonly IRuleService _rules;
     private readonly OpenedFolder _folder;
-    private readonly RuleCatalog _catalog;
-    private readonly DispatcherTimer _undoTimer;
-    private readonly Dictionary<string, RulePageViewModel> _pages = new Dictionary<string, RulePageViewModel>(StringComparer.Ordinal);
+    private readonly RuleWrites _writes;
     private readonly ISettingsChangeSource _watcher;
-    private readonly Dictionary<string, TeamRuleRowViewModel> _rows = new Dictionary<string, TeamRuleRowViewModel>(StringComparer.Ordinal);
-    private readonly GroupHeadingViewModel _customHeading;
-    private IReadOnlyList<RuleDefinition> _definitions = new List<RuleDefinition>();
-    private RulePageViewModel _draft;
-    private DraftRuleRowViewModel _draftRow;
-    private RuleListItemViewModel _beforeDraft;
-
-    // the page of the rule that was sent here from another screen to be narrowed, while its strip stands
-    private RulePageViewModel _narrowed;
-    private RemovedRule _removed;
-    private bool _hasLoaded;
-    private RuleListItemViewModel HiddenOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearchText), nameof(ShowsSearchHint))]
@@ -67,14 +47,8 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public partial bool IsPageOpen { get; set; }
 
     [ObservableProperty]
-    public partial string UndoText { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBanner))]
     public partial string BannerText { get; set; }
-
-    /// <summary>The banner's words when Duplicate finds a new rule begun and not saved.</summary>
-    public static string UnfinishedDraftText { get; } = "Save or discard the new rule you began before duplicating another.";
 
     [ObservableProperty]
     public partial bool CanOpenSettingsFile { get; set; }
@@ -89,33 +63,19 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     [ObservableProperty]
     public partial string NoMatchText { get; set; } = string.Empty;
 
-    private readonly IClock _clock;
-    private readonly RuleWrites _writes;
-    private readonly ErrorReport _errors;
-
     public RulesViewModel(RulesParts parts)
     {
-        _errors = parts.Errors;
         _rules = parts.Rules;
         _folder = parts.Folder;
-        _setup = parts.Setup;
-        _clock = parts.Clock;
         _writes = new RuleWrites(parts.Rules, parts.Folder, parts.Clock, Reload);
-        _setupNote = new GroupNoteViewModel($"No commitfence.json in {parts.Folder.Name} yet.", false, this);
-        CopyStarter = CreateCopyStarter();
-        _catalog = parts.Catalog;
-        _undoTimer = new DispatcherTimer { Interval = _undoTime };
-        _undoTimer.Tick += OnUndoTimeUp;
-        _customHeading = new GroupHeadingViewModel(new GroupHeadingParts
-        {
-            Source = GroupSource.Custom,
-            Name = CustomName,
-            Note = CustomNote,
-            SpokenSource = "written here",
-            Changed = Rebuild
-        });
-        _fileHeading = CreateFileHeading();
-        FilePage = new FileRulePageViewModel(OpenEditorConfigLine);
+        Opening = new RuleOpening(this);
+        Undo = new RulesUndoViewModel(this);
+        Draft = new NewRuleDraft(this, parts.Catalog);
+        Setup = new RulesSetupViewModel(this, parts);
+        Setup.PropertyChanged += OnSetupChanged;
+        Team = new TeamRulesGroup(this, parts);
+        FileRules = new FileRulesGroup(this, parts);
+        FileRules.Arrived += OnFileRulesArrived;
         Filters = new List<FilterSegmentViewModel>
         {
             new FilterSegmentViewModel(RuleFilter.All, "All"),
@@ -125,21 +85,61 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         };
         SelectedFilter = Filters[0];
         _watcher = parts.SettingsChanges;
+
         if(_watcher != null)
             _watcher.Changed += ReloadSettings;
 
-        _fileWatcher = parts.EditorConfigChanges;
-        if(_fileWatcher != null)
-            _fileWatcher.Changed += ReloadFileRules;
-
         Reload();
-        ReloadFileRules();
+        FileRules.Reload();
     }
 
     /// <summary>
     /// Raised when a person asks to open the settings file in the program the system uses for it.
     /// </summary>
     public event Action<string> OpenFileRequested;
+
+    /// <summary>
+    /// Raised on the interface's thread each time the rules of .editorconfig have been listed and are in the list.
+    /// </summary>
+    public event Action FileRulesArrived;
+
+    /// <summary>
+    /// Raised when a rule that was new is saved and the list shows it beside its page.
+    /// </summary>
+    public event Action<TeamRuleRowViewModel> DraftSaved;
+
+    /// <summary>The banner's words when Duplicate finds a new rule begun and not saved.</summary>
+    public static string UnfinishedDraftText { get; } = "Save or discard the new rule you began before duplicating another.";
+
+    /// <summary>
+    /// What the screen says while the repository has no settings file, and the button that writes one.
+    /// </summary>
+    public RulesSetupViewModel Setup { get; }
+
+    /// <summary>
+    /// The first group of the list: the team's own rules, as the settings file holds them.
+    /// </summary>
+    public TeamRulesGroup Team { get; }
+
+    /// <summary>
+    /// The second group of the list: the rules the repository's own .editorconfig sets, and the one page that shows them.
+    /// </summary>
+    public FileRulesGroup FileRules { get; }
+
+    /// <summary>
+    /// The new rule that is being written.
+    /// </summary>
+    public NewRuleDraft Draft { get; }
+
+    /// <summary>
+    /// Which rule is open, and how another screen sends a person to one.
+    /// </summary>
+    public RuleOpening Opening { get; }
+
+    /// <summary>
+    /// The strip that offers to bring a removed rule back.
+    /// </summary>
+    public RulesUndoViewModel Undo { get; }
 
     /// <summary>
     /// Everything in the list, in the order it is drawn: headings, rows and the lines of words between them.
@@ -152,22 +152,51 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public IReadOnlyList<FilterSegmentViewModel> Filters { get; }
 
     /// <summary>
+    /// The picture of a rule that the block shows: the sample first rule.
+    /// </summary>
+    public RuleSpecimenViewModel Specimen { get; } = new RuleSpecimenViewModel();
+
+    /// <summary>
+    /// What names the files of a pattern in the picker of a path. Left out, a path picker lists no file.
+    /// </summary>
+    public ILanguageService PathFiles { get; set; }
+
+    /// <summary>
+    /// Whether the settings file has been read once, so that what the list shows is not a guess.
+    /// </summary>
+    public bool HasLoaded { get; private set; }
+
+    /// <summary>
     /// Whether both groups have been read, so that the counts of the filter are not a guess.
     /// </summary>
     public bool RuleCountsAreKnown
     {
         get
         {
-            return _hasLoaded && FileRulesAreRead;
+            return HasLoaded && FileRules.IsRead;
         }
     }
 
     /// <summary>
-    /// The number the filter shows for one of its choices: the rules of both groups that pass it.
+    /// How many rules the settings file holds.
     /// </summary>
-    public int CountOf(RuleFilter filter)
+    public int TeamRuleCount
     {
-        return Filters.First(segment => segment.Filter == filter).Count;
+        get
+        {
+            return Team.Definitions.Count;
+        }
+    }
+
+    /// <summary>
+    /// Whether the search or the filter narrows the list.
+    /// </summary>
+    public bool IsListFiltered
+    {
+        get
+        {
+            return SelectedFilter.Filter != RuleFilter.All || SearchText.Trim().Length > 0;
+        }
     }
 
     public bool HasSearchText
@@ -201,15 +230,18 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         get
         {
-            return OpenItem as TeamRuleRowViewModel;
+            return Opening.OpenItem as TeamRuleRowViewModel;
         }
     }
 
-    public bool HasUndo
+    /// <summary>
+    /// The rule of .editorconfig that is selected, or nothing.
+    /// </summary>
+    public FileRuleRowViewModel SelectedFileRule
     {
         get
         {
-            return UndoText != null;
+            return Opening.OpenItem as FileRuleRowViewModel;
         }
     }
 
@@ -221,9 +253,12 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         get
         {
             if(IsDraftOpen)
-                return _draft;
+                return Draft.Page;
 
-            return SelectedRule != null && _pages.TryGetValue(SelectedRule.Id, out var page) ? page : null;
+            if(SelectedRule == null)
+                return null;
+
+            return Team.PageOf(SelectedRule.Id);
         }
     }
 
@@ -239,6 +274,17 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <summary>
+    /// Whether the page of a rule of .editorconfig is the one drawn.
+    /// </summary>
+    public bool ShowsFilePage
+    {
+        get
+        {
+            return !IsDraftOpen && SelectedFileRule != null && (!IsOnePane || IsPageOpen);
+        }
+    }
+
+    /// <summary>
     /// Whether the list is drawn: always in two panes, and in one pane except while the page is over it.
     /// </summary>
     public bool ShowsList
@@ -250,17 +296,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <summary>
-    /// The rule whose page is open: the row selected in the list, or a rule that a search or the filter now hides, whose page stays open.
-    /// </summary>
-    private RuleListItemViewModel OpenItem
-    {
-        get
-        {
-            return SelectedItem ?? HiddenOpen;
-        }
-    }
-
-    /// <summary>
     /// Whether the right pane holds the block that says there is no rule to open: two panes, the rules read, the list with no row to
     /// open. It is what is left when a rule is always opened by itself.
     /// </summary>
@@ -268,7 +303,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         get
         {
-            return !IsOnePane && (NeedsSetup || RuleCountsAreKnown) && CurrentPage == null && SelectedFileRule == null;
+            return !IsOnePane && (Setup.NeedsSetup || RuleCountsAreKnown) && CurrentPage == null && SelectedFileRule == null;
         }
     }
 
@@ -279,20 +314,26 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         get
         {
-            return _definitions.Count == 0 && _fileRules.Count == 0;
+            return TeamRuleCount == 0 && FileRules.RuleCount == 0;
         }
     }
 
     public bool ShowsEmptyRules
     {
-        get { return HasNoRules || (_startedHere && _definitions.Count == 0); }
+        get
+        {
+            return HasNoRules || (Setup.StartedHere && TeamRuleCount == 0);
+        }
     }
 
     public string NoRuleHeading
     {
         get
         {
-            return ShowsEmptyRules ? "No rules yet" : "No rule open";
+            if(ShowsEmptyRules)
+                return "No rules yet";
+
+            return "No rule open";
         }
     }
 
@@ -300,75 +341,95 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         get
         {
-            return ShowsEmptyRules ? $"A rule is a sentence. Write the first one for {_folder.Name}." : "Nothing in the list matches. Clear the search or the filter to choose one.";
+            if(ShowsEmptyRules)
+                return $"A rule is a sentence. Write the first one for {_folder.Name}.";
+
+            return "Nothing in the list matches. Clear the search or the filter to choose one.";
+        }
+    }
+
+    /// <inheritdoc />
+    public string RepositoryName
+    {
+        get
+        {
+            return _folder.Name;
         }
     }
 
     /// <summary>
-    /// The picture of a rule that the block shows: the sample first rule.
+    /// The number the filter shows for one of its choices: the rules of both groups that pass it.
     /// </summary>
-    public RuleSpecimenViewModel Specimen { get; } = new RuleSpecimenViewModel();
+    public int CountOf(RuleFilter filter)
+    {
+        foreach(var segment in Filters)
+        {
+            if(segment.Filter == filter)
+                return segment.Count;
+        }
+
+        // The four choices of the filter are all in the list.
+        return 0;
+    }
 
     /// <summary>
-    /// Opens the first row the list shows when no rule is open (arriving at Rules, widening from one pane to two), and opens the next
-    /// row, or the one before when it was the last, when the open rule is gone. A rule that a search or the filter hides stays open.
-    /// The keyboard stays where it was.
+    /// Whether a page is one this list still holds: a page of a rule that is gone is let go of by the view.
     /// </summary>
-    private void KeepOrOpenRule(RuleListItemViewModel open, int position)
+    public bool Holds(RulePageViewModel page)
     {
-        if(IsOnePane || IsDraftOpen || !_hasLoaded)
-            return;
-
-        if(open == null && (NeedsSetup || IsStarting || (_startedHere && _definitions.Count == 0)))
-        {
-            NotifyOpenChanged();
-            return;
-        }
-
-        var rows = Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList();
-
-        if(open != null && StillExists(open))
-        {
-            if(SelectedItem != null)
-                return;
-
-            if(rows.Contains(open))
-            {
-                SelectedItem = open;
-                return;
-            }
-
-            HiddenOpen = open;
-            NotifyOpenChanged();
-            return;
-        }
-
-        HiddenOpen = null;
-        if(rows.Count > 0)
-            SelectedItem = rows[Math.Clamp(Math.Max(position, 0), 0, rows.Count - 1)];
-
-        NotifyOpenChanged();
+        return ReferenceEquals(page, Draft.Page) || Team.HoldsPage(page);
     }
 
-    private bool StillExists(RuleListItemViewModel item)
+    /// <summary>
+    /// Clears the search and the filter and opens both groups, so that every rule is in the list.
+    /// </summary>
+    public void ShowEveryRule()
     {
-        return item switch
-        {
-            TeamRuleRowViewModel team => _rows.ContainsKey(team.Id),
-            FileRuleRowViewModel file => _fileRows.ContainsKey(file.Rule.Id),
-            _ => true
-        };
+        SearchText = string.Empty;
+        SelectedFilter = Filters[0];
+        Team.Heading.IsExpanded = true;
+        FileRules.Heading.IsExpanded = true;
     }
 
-    private void EnsureRuleOpen()
+    /// <summary>
+    /// Shows the rule with this id: every filter and search is cleared, both groups are opened, the rule is chosen and, in one
+    /// pane, its page opens.
+    /// </summary>
+    public void Reveal(string ruleId)
     {
-        var open = OpenItem;
-        var position = open == null ? -1 : Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList().IndexOf(open);
-
-        KeepOrOpenRule(open, position);
+        Opening.Reveal(ruleId);
     }
 
-    private void NotifyOpenChanged()
+    /// <summary>
+    /// Opens a team rule that another screen sends here to be narrowed, with a strip that says where it came from and one empty
+    /// condition. Nothing is saved.
+    /// </summary>
+    public void Narrow(string ruleId, NarrowOrigin origin)
+    {
+        Opening.Narrow(ruleId, origin);
+    }
+
+    /// <summary>
+    /// The screen was left: the setup stops saying that it wrote the settings file.
+    /// </summary>
+    public void Left()
+    {
+        Setup.Left();
+    }
+
+    /// <summary>
+    /// Raises the request to open a file in the program the system uses for it.
+    /// </summary>
+    public void RequestOpenFile(string path)
+    {
+        if(OpenFileRequested != null)
+            OpenFileRequested(path);
+    }
+
+    /// <summary>
+    /// Raises what a change of the open rule changes: which page and which block are drawn.
+    /// </summary>
+    public void NotifyOpenChanged()
     {
         OnPropertyChanged(nameof(SelectedRule));
         OnPropertyChanged(nameof(SelectedFileRule));
@@ -384,64 +445,97 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <summary>
-    /// Whether a page is one this list still holds: a page of a rule that is gone is let go of by the view.
+    /// Tells each row of the team's rules whether its page stands beside it.
     /// </summary>
-    public bool Holds(RulePageViewModel page)
+    public void RefreshBeside()
     {
-        return ReferenceEquals(page, _draft) || _pages.ContainsValue(page);
+        Team.MarkBeside(SelectedItem, IsOnePane);
+    }
+
+    /// <summary>
+    /// Marks the row of the rule whose id the new rule being written has taken.
+    /// </summary>
+    public void RefreshIdClash()
+    {
+        var takenId = (string)null;
+
+        if(Draft.Page != null)
+        {
+            var taken = TakenRule(Draft.Page.Id);
+
+            if(taken != null)
+                takenId = taken.Id;
+        }
+
+        Team.MarkIdClash(takenId);
+    }
+
+    /// <summary>
+    /// Takes the banner away when it is the one that says a new rule was begun and not saved.
+    /// </summary>
+    public void ClearUnfinishedDraftBanner()
+    {
+        if(BannerText == UnfinishedDraftText)
+            BannerText = null;
     }
 
     public void Dispose()
     {
-        _undoTimer.Stop();
+        Undo.Stop();
+
         if(_watcher != null)
         {
             _watcher.Changed -= ReloadSettings;
             _watcher.Dispose();
         }
 
-        if(_fileWatcher != null)
-        {
-            _fileWatcher.Changed -= ReloadFileRules;
-            _fileWatcher.Dispose();
-        }
+        FileRules.Dispose();
     }
 
     /// <inheritdoc />
     public void SetEnabled(string ruleId, bool enabled)
     {
-        Apply(ruleId, () => _rules.SetEnabled(_folder.SettingsPath, ruleId, enabled));
+        var message = _writes.SetEnabled(ruleId, enabled);
+
+        Accepted(ruleId, message);
     }
 
     /// <inheritdoc />
     public void SetSeverity(string ruleId, Severity severity)
     {
-        Apply(ruleId, () => _rules.SetSeverity(_folder.SettingsPath, ruleId, severity));
+        var message = _writes.SetSeverity(ruleId, severity);
+
+        Accepted(ruleId, message);
     }
 
     /// <inheritdoc />
     public string ChangeRule(string ruleId, RuleChange change)
     {
-        return _writes.Written(ruleId, () => _writes.Attempt(() => _rules.ChangeRule(_folder.SettingsPath, ruleId, change)));
+        return _writes.ChangeRule(ruleId, change);
     }
 
     /// <inheritdoc />
     public string AddRule(RuleDraft draft, string afterRuleId)
     {
-        var code = _draft?.TryIt.Code ?? string.Empty;
-        var message = _writes.Written(draft.Id, () => _writes.Attempt(() => _writes.AddAt(draft, afterRuleId)));
+        var code = string.Empty;
 
-        if(message == null)
-        {
-            if(_pages.TryGetValue(draft.Id, out var saved))
-                saved.TryIt.Code = code;
+        if(Draft.Page != null && Draft.Page.TryIt.Code != null)
+            code = Draft.Page.TryIt.Code;
 
-            OpenSaved(draft.Id);
-        }
-        else
+        var message = _writes.AddRule(draft, afterRuleId);
+
+        if(message != null)
         {
             Reload();
+            return message;
         }
+
+        var saved = Team.PageOf(draft.Id);
+
+        if(saved != null)
+            saved.TryIt.Code = code;
+
+        OpenSaved(draft.Id);
 
         return message;
     }
@@ -449,70 +543,69 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public TryAnswer TryChangedRule(string ruleId, RuleChange change, string code)
     {
-        var request = new RuleTrialRequest
-        {
-            SettingsPath = _folder.SettingsPath,
-            RuleId = ruleId,
-            Change = change,
-            SourceText = code
-        };
-
-        return _writes.Answer(() => _rules.TryChangedRule(request));
+        return _writes.TryChangedRule(ruleId, change, code);
     }
 
     /// <inheritdoc />
     public TryAnswer TryNewRule(RuleDraft draft, string code)
     {
-        return _writes.Answer(() => _rules.TryNewRule(_folder.SettingsPath, draft, code, null));
+        return _writes.TryNewRule(draft, code);
     }
 
     /// <inheritdoc />
     public void RemoveRule(string ruleId)
     {
-        var removed = _definitions.FirstOrDefault(rule => rule.Id == ruleId);
-        var next = _definitions.SkipWhile(rule => rule.Id != ruleId).Skip(1).FirstOrDefault();
-        var rows = Items.OfType<TeamRuleRowViewModel>().ToList();
-        var position = rows.FindIndex(row => row.Id == ruleId);
+        var removed = Team.DefinitionOf(ruleId);
+        var before = Team.IdAfter(ruleId);
+        var rows = TeamRows();
+        var position = IndexOfRow(rows, ruleId);
 
-        if(removed == null || !Apply(ruleId, () => _rules.RemoveRule(_folder.SettingsPath, ruleId)))
+        if(removed == null)
             return;
 
-        _removed = new RemovedRule(removed, next == null ? null : next.Id);
-        UndoText = $"{ruleId} removed.";
-        OnPropertyChanged(nameof(HasUndo));
-        _undoTimer.Stop();
-        _undoTimer.Start();
-        IsPageOpen = false;
-        var remaining = Items.OfType<TeamRuleRowViewModel>().ToList();
+        if(!Accepted(ruleId, _writes.RemoveRule(ruleId)))
+            return;
 
-        SelectedItem = remaining.Count == 0 ? null : remaining[Math.Clamp(position, 0, remaining.Count - 1)];
+        Undo.Offer(new RemovedRule(removed, before));
+        IsPageOpen = false;
+
+        var remaining = TeamRows();
+
+        if(remaining.Count == 0)
+        {
+            SelectedItem = null;
+        }
+        else
+        {
+            SelectedItem = remaining[Math.Clamp(position, 0, remaining.Count - 1)];
+        }
     }
 
     /// <inheritdoc />
     public string NewRuleIdProblem(string id)
     {
-        return RuleIdNames.Problem(id, _definitions);
+        return RuleIdNames.Problem(id, Team.Definitions);
     }
 
     public RuleDefinition TakenRule(string id)
     {
-        return RuleIdNames.Taken(id, _definitions);
+        return RuleIdNames.Taken(id, Team.Definitions);
     }
 
     public string SuggestedRuleId(string id)
     {
-        return RuleIdNames.Suggested(id, _definitions);
+        return RuleIdNames.Suggested(id, Team.Definitions);
     }
 
     /// <inheritdoc />
     public void DuplicateRule(string ruleId)
     {
-        var source = _definitions.FirstOrDefault(rule => rule.Id == ruleId);
+        var source = Team.DefinitionOf(ruleId);
 
         if(source == null)
             return;
 
-        if(_draft is { IsDirty: true })
+        if(Draft.IsDirty)
         {
             // the new rule begun and not saved is kept: it opens again, and the banner says why the copy did not
             NewRule();
@@ -520,42 +613,22 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             return;
         }
 
-        _draft = new RulePageViewModel(_catalog, this, RuleIdNames.Next(_definitions), null);
-        _draft.FillFrom(source);
-        ShowDraft(_draft);
-    }
-
-    /// <summary>
-    /// What names the files of a pattern in the picker of a path. Left out, a path picker lists no file.
-    /// </summary>
-    public ILanguageService PathFiles { get; set; }
-
-    /// <inheritdoc />
-    public string RepositoryName
-    {
-        get { return _folder.Name; }
+        Draft.BeginCopy(source);
     }
 
     /// <inheritdoc />
     public PathMatches FindPathFiles(string languageId, string pattern)
     {
-        return PathFiles?.FindFiles(_folder.FolderPath, languageId, pattern);
+        if(PathFiles == null)
+            return null;
+
+        return PathFiles.FindFiles(_folder.FolderPath, languageId, pattern);
     }
 
     /// <inheritdoc />
     public void DiscardDraft()
     {
-        ReleaseDraft();
-        ClearUnfinishedDraftBanner();
-        IsDraftOpen = false;
-        IsPageOpen = false;
-        Rebuild();
-        var previous = _beforeDraft;
-
-        _beforeDraft = null;
-        SelectedItem = previous != null && Items.Contains(previous) ? previous
-            : Items.FirstOrDefault(item => item is TeamRuleRowViewModel or FileRuleRowViewModel);
-        IsPageOpen = IsOnePane && ReferenceEquals(SelectedItem, previous) && previous != null;
+        Draft.Discard();
     }
 
     /// <summary>
@@ -564,56 +637,10 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void NewRule()
     {
-        if(IsStarting)
+        if(Setup.IsStarting)
             return;
 
-        _draft ??= new RulePageViewModel(_catalog, this, RuleIdNames.Next(_definitions), null);
-        ShowDraft(_draft);
-    }
-
-    private void ShowDraft(RulePageViewModel page)
-    {
-        if(_draftRow == null)
-            _beforeDraft = OpenItem;
-
-        _customHeading.Open();
-        if(_draftRow?.Page != page)
-        {
-            _draftRow = new DraftRuleRowViewModel(page);
-            page.PropertyChanged += OnDraftPropertyChanged;
-        }
-
-        var row = _draftRow;
-
-        IsDraftOpen = true;
-        Rebuild();
-        SelectedItem = Items.Contains(row) ? row : null;
-        IsPageOpen = true;
-    }
-
-    private void OnDraftPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if(e.PropertyName == nameof(RulePageViewModel.Id))
-            RefreshIdClash();
-    }
-
-    private void RefreshIdClash()
-    {
-        var taken = _draft == null ? null : TakenRule(_draft.Id);
-
-        foreach(var row in _rows.Values)
-        {
-            row.HasIdClash = row.Id == taken?.Id;
-        }
-    }
-
-    private void ReleaseDraft()
-    {
-        if(_draft != null)
-            _draft.PropertyChanged -= OnDraftPropertyChanged;
-
-        _draft = null;
-        _draftRow = null;
+        Draft.Begin();
     }
 
     /// <summary>
@@ -630,7 +657,8 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void SaveOpenRule()
     {
-        CurrentPage?.AttemptSaveCommand.Execute(null);
+        if(CurrentPage != null)
+            CurrentPage.AttemptSaveCommand.Execute(null);
     }
 
     /// <summary>
@@ -639,15 +667,23 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// </summary>
     public void Reload()
     {
-        var missing = MissingSettings();
+        var missing = Setup.MissingSettings();
 
         if(!missing)
-            SetupError = null;
+            Setup.SetupError = null;
 
         try
         {
-            _definitions = missing ? Array.Empty<RuleDefinition>() : _rules.ListRules(_folder.SettingsPath);
-            _hasLoaded = true;
+            if(missing)
+            {
+                Team.Take(Array.Empty<RuleDefinition>());
+            }
+            else
+            {
+                Team.Take(_rules.ListRules(_folder.SettingsPath));
+            }
+
+            HasLoaded = true;
             BannerText = null;
             CanOpenSettingsFile = false;
         }
@@ -657,13 +693,139 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
 
         Rebuild();
-        _draft?.DraftChanged();
+
+        if(Draft.Page != null)
+            Draft.Page.DraftChanged();
+    }
+
+    /// <summary>
+    /// Builds the list again from what is read: the rows, the counts and the groups, and keeps a rule open.
+    /// </summary>
+    public void Rebuild()
+    {
+        Setup.ReadNeed(TeamRuleCount);
+        Team.UpdateRows();
+        RefreshIdClash();
+        UpdateCounts();
+
+        var desired = new List<RuleListItemViewModel>();
+
+        if(HasLoaded)
+        {
+            desired.AddRange(Team.CreateItems());
+            desired.AddRange(FileRules.CreateItems());
+        }
+
+        var open = Opening.OpenItem;
+        var position = Opening.PositionOf(open);
+
+        ListSync.Apply(Items, desired);
+        UpdateNoMatch(desired);
+        Opening.Keep(open, position);
+    }
+
+    /// <inheritdoc />
+    public string SavedWhen(string ruleId)
+    {
+        return _writes.SavedWhen(ruleId);
+    }
+
+    /// <summary>
+    /// Puts a removed rule back where it was and shows what the file says. False when the write was refused.
+    /// </summary>
+    public bool BringBack(RemovedRule removed)
+    {
+        return Accepted(removed.Rule.Id, _writes.BringBack(removed));
+    }
+
+    /// <summary>
+    /// A rule was written to the file: its page is the one open. A new rule that was saved leaves the draft, and a search or a
+    /// filter that would hide it is cleared.
+    /// </summary>
+    public void OpenSaved(string ruleId)
+    {
+        var savedDraft = Draft.HasId(ruleId);
+
+        if(savedDraft)
+        {
+            Draft.Saved();
+            ClearUnfinishedDraftBanner();
+            Rebuild();
+        }
+
+        IsDraftOpen = false;
+
+        var row = Team.RowOf(ruleId);
+
+        if(row == null)
+            return;
+
+        if(savedDraft)
+            ShowRuleSaved(ruleId);
+
+        SelectedItem = row;
+        IsPageOpen = IsOnePane;
+
+        if(savedDraft && !IsOnePane && DraftSaved != null)
+            DraftSaved(row);
+    }
+
+    private static int IndexOfRow(List<TeamRuleRowViewModel> rows, string ruleId)
+    {
+        for(var i = 0; i < rows.Count; i++)
+        {
+            if(rows[i].Id == ruleId)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private List<TeamRuleRowViewModel> TeamRows()
+    {
+        var rows = new List<TeamRuleRowViewModel>();
+
+        foreach(var item in Items)
+        {
+            if(item is TeamRuleRowViewModel row)
+                rows.Add(row);
+        }
+
+        return rows;
     }
 
     private void ReloadSettings()
     {
         Reload();
-        ReloadFileRules();
+        FileRules.Reload();
+    }
+
+    private void OnFileRulesArrived()
+    {
+        if(FileRulesArrived != null)
+            FileRulesArrived();
+    }
+
+    private void OnSetupChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName == nameof(RulesSetupViewModel.NeedsSetup))
+            OnPropertyChanged(nameof(ShowsNoRuleBlock));
+
+        if(e.PropertyName == nameof(RulesSetupViewModel.IsStarting))
+            SetupWritingChanged();
+    }
+
+    /// <summary>
+    /// While the setup writes the settings file no page can be saved, and a new rule cannot be begun.
+    /// </summary>
+    private void SetupWritingChanged()
+    {
+        NewRuleFromHeadCommand.NotifyCanExecuteChanged();
+
+        if(Draft.Page != null)
+            Draft.Page.IsSetupWriting = Setup.IsStarting;
+
+        Team.SetSetupWriting(Setup.IsStarting);
     }
 
     partial void OnSearchTextChanged(string value)
@@ -682,32 +844,25 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             IsDraftOpen = value is DraftRuleRowViewModel;
 
         // another rule is opened: the strip of the rule that was sent here goes
-        if(_narrowed != null && !ReferenceEquals(CurrentPage, _narrowed))
-            EndNarrowing();
+        Opening.EndNarrowingWhenLeft();
 
         if(value is FileRuleRowViewModel fileRow)
-            FilePage.Show(fileRow.Rule, _fileStrictness);
+            FileRules.ShowRule(fileRow);
 
         RefreshBeside();
     }
 
     partial void OnSelectedItemChanged(RuleListItemViewModel oldValue, RuleListItemViewModel newValue)
     {
-        if(newValue is TeamRuleRowViewModel or FileRuleRowViewModel)
-        {
-            HiddenOpen = null;
-        }
-        else if(newValue != null && oldValue is TeamRuleRowViewModel or FileRuleRowViewModel)
-        {
-            HiddenOpen = oldValue;
-        }
+        Opening.SelectionChanged(oldValue, newValue);
     }
 
     partial void OnIsOnePaneChanged(bool value)
     {
         RefreshBeside();
+
         if(!value)
-            EnsureRuleOpen();
+            Opening.KeepOpen();
     }
 
     [RelayCommand]
@@ -718,7 +873,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private bool CanNewRuleFromHead()
     {
-        return !IsStarting;
+        return !Setup.IsStarting;
     }
 
     [RelayCommand(CanExecute = nameof(CanNewRuleFromHead))]
@@ -734,109 +889,37 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     [RelayCommand]
-    private void UndoRemove()
-    {
-        var removed = _removed;
-
-        if(removed == null)
-            return;
-
-        var restored = Apply(removed.Rule.Id, BringBackRemoved);
-
-        ClearUndo();
-        if(restored)
-            OpenSaved(removed.Rule.Id);
-    }
-
-    private void BringBackRemoved()
-    {
-        _writes.BringBack(_removed);
-    }
-
-    [RelayCommand]
     private void OpenSettingsFile()
     {
-        OpenFileRequested?.Invoke(_folder.SettingsPath);
+        RequestOpenFile(_folder.SettingsPath);
     }
 
-    private bool Apply(string ruleId, Action change)
+    /// <summary>
+    /// Whether a write was accepted. A refusal is shown as the banner and the row and page of the rule show what the file says.
+    /// </summary>
+    private bool Accepted(string ruleId, string message)
     {
-        var message = _writes.Attempt(change);
-
         if(message == null)
             return true;
 
         ShowBanner(message);
-        RefreshRow(ruleId);
+        Team.RefreshRow(ruleId);
+
         return false;
     }
 
-    /// <inheritdoc />
-    public string SavedWhen(string ruleId)
+    /// <summary>
+    /// A new rule was saved: a search or a filter that would hide it is cleared. The rule is always among the rules read.
+    /// </summary>
+    private void ShowRuleSaved(string ruleId)
     {
-        return _writes.SavedWhen(ruleId);
-    }
+        var definition = Team.DefinitionOf(ruleId);
 
-    public event Action<TeamRuleRowViewModel> DraftSaved;
+        if(!RuleListFilter.MatchesSearch(definition, SearchText))
+            SearchText = string.Empty;
 
-    private void OpenSaved(string ruleId)
-    {
-        var savedDraft = _draft?.Id == ruleId;
-
-        if(savedDraft)
-        {
-            ReleaseDraft();
-            _beforeDraft = null;
-            ClearUnfinishedDraftBanner();
-            Rebuild();
-        }
-
-        IsDraftOpen = false;
-        if(_rows.TryGetValue(ruleId, out var row))
-        {
-            if(savedDraft)
-            {
-                var definition = _definitions.First(rule => rule.Id == ruleId);
-
-                if(!RuleListFilter.MatchesSearch(definition, SearchText))
-                    SearchText = string.Empty;
-
-                if(!RuleListFilter.Passes(SelectedFilter.Filter, definition))
-                    SelectedFilter = Filters[0];
-            }
-
-            SelectedItem = row;
-            IsPageOpen = IsOnePane;
-            if(savedDraft && !IsOnePane)
-                DraftSaved?.Invoke(row);
-        }
-    }
-
-    private void ClearUndo()
-    {
-        _undoTimer.Stop();
-        _removed = null;
-        UndoText = null;
-        OnPropertyChanged(nameof(HasUndo));
-    }
-
-    private void OnUndoTimeUp(object sender, EventArgs e)
-    {
-        ClearUndo();
-    }
-
-    private void RefreshBeside()
-    {
-        foreach(var row in _rows.Values)
-        {
-            row.PageIsBeside = !IsOnePane && ReferenceEquals(row, SelectedItem);
-        }
-    }
-
-    private void ClearUnfinishedDraftBanner()
-    {
-        if(BannerText == UnfinishedDraftText)
-            BannerText = null;
+        if(!RuleListFilter.Passes(SelectedFilter.Filter, definition))
+            SelectedFilter = Filters[0];
     }
 
     private void ShowBanner(string text)
@@ -845,125 +928,41 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         CanOpenSettingsFile = _folder.SettingsExist || File.Exists(_folder.SettingsPath);
     }
 
-    private void RefreshRow(string ruleId)
-    {
-        if(_rows.TryGetValue(ruleId, out var row))
-            row.RefreshBindings();
-
-        if(_pages.TryGetValue(ruleId, out var page))
-            page.RefreshBindings();
-    }
-
-    private void Rebuild()
-    {
-        NeedsSetup = MissingSettings();
-        if(NeedsSetup || _definitions.Count > 0)
-            SetupWrittenAt = null;
-
-        UpdateRows();
-        RefreshIdClash();
-        UpdateCounts();
-        var desired = new List<RuleListItemViewModel>();
-
-        if(_hasLoaded)
-        {
-            desired.AddRange(CreateGroupItems());
-            desired.AddRange(CreateFileGroupItems());
-        }
-
-        var open = OpenItem;
-        var position = open == null ? -1 : Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList().IndexOf(open);
-
-        ListSync.Apply(Items, desired);
-        UpdateNoMatch(desired);
-        KeepOrOpenRule(open, position);
-    }
-
-    private void UpdateRows()
-    {
-        var ids = new HashSet<string>(_definitions.Select(rule => rule.Id), comparer: StringComparer.Ordinal);
-
-        foreach(var stale in _rows.Keys.Where(id => !ids.Contains(id)).ToList())
-        {
-            _rows.Remove(stale);
-            _pages.Remove(stale);
-        }
-
-        foreach(var rule in _definitions)
-        {
-            if(_rows.TryGetValue(rule.Id, out var row))
-            {
-                row.Update(rule);
-                _pages[rule.Id].Update(rule);
-            }
-            else
-            {
-                AddRow(rule);
-            }
-        }
-
-        RefreshBeside();
-    }
-
-    private void AddRow(RuleDefinition rule)
-    {
-        var row = new TeamRuleRowViewModel(rule, _catalog.LanguageName(rule.Language), this);
-        var page = new RulePageViewModel(_catalog, this, rule.Id, rule) { IsSetupWriting = IsStarting };
-
-        page.DirtyChanged += () => row.HasUnsavedEdits = page.IsDirty;
-        _rows[rule.Id] = row;
-        _pages[rule.Id] = page;
-    }
-
     private void UpdateCounts()
     {
         foreach(var segment in Filters)
         {
-            segment.Count = _definitions.Count(rule => RuleListFilter.Passes(segment.Filter, rule)) + _fileRules.Count(rule => PassesFile(segment.Filter, rule));
+            segment.Count = Team.CountPassing(segment.Filter) + FileRules.CountPassing(segment.Filter);
         }
 
-        _customHeading.TotalCount = _definitions.Count;
-        _customHeading.IsFiltered = IsListFiltered;
-        UpdateFileHeading();
-    }
-
-    private bool IsListFiltered { get { return SelectedFilter.Filter != RuleFilter.All || SearchText.Trim().Length > 0; } }
-
-    private IEnumerable<RuleListItemViewModel> CreateGroupItems()
-    {
-        var shown = _definitions.Where(rule => RuleListFilter.Passes(SelectedFilter.Filter, rule) && RuleListFilter.MatchesSearch(rule, SearchText))
-            .OrderBy(rule => rule.Id, StringComparer.OrdinalIgnoreCase).ToList();
-
-        _customHeading.Count = shown.Count;
-        yield return _customHeading;
-        if(!_customHeading.IsExpanded)
-            yield break;
-
-        if(_draftRow != null)
-            yield return _draftRow;
-
-        if(NeedsSetup || (_startedHere && _definitions.Count == 0 && SelectedFilter.Filter == RuleFilter.All && SearchText.Trim().Length == 0))
-        {
-            yield return _setupNote;
-        }
-        else if(shown.Count == 0 && _draftRow == null && SearchText.Trim().Length == 0)
-        {
-            yield return new GroupNoteViewModel(RuleListFilter.EmptyGroupText(SelectedFilter.Filter), SelectedFilter.Filter != RuleFilter.All);
-        }
-
-        foreach(var rule in shown)
-        {
-            yield return _rows[rule.Id];
-        }
+        Team.UpdateHeading();
+        FileRules.UpdateHeading();
     }
 
     private void UpdateNoMatch(IReadOnlyList<RuleListItemViewModel> desired)
     {
         var searching = SearchText.Trim().Length > 0;
-        var anyRow = desired.Any(item => item is TeamRuleRowViewModel or DraftRuleRowViewModel);
-        var anyFileRow = desired.Any(item => item is FileRuleRowViewModel);
+        var anyRow = false;
+        var anyFileRow = false;
 
-        HasNoMatch = _hasLoaded && !NeedsSetup && searching && !anyRow && !anyFileRow && _customHeading.IsExpanded && _fileHeading.IsExpanded && FileRulesAreRead;
-        NoMatchText = HasNoMatch ? $"No rule matches “{SearchText.Trim()}”" : string.Empty;
+        foreach(var item in desired)
+        {
+            if(item is TeamRuleRowViewModel || item is DraftRuleRowViewModel)
+                anyRow = true;
+
+            if(item is FileRuleRowViewModel)
+                anyFileRow = true;
+        }
+
+        HasNoMatch = HasLoaded && !Setup.NeedsSetup && searching && !anyRow && !anyFileRow && Team.Heading.IsExpanded && FileRules.Heading.IsExpanded && FileRules.IsRead;
+
+        if(HasNoMatch)
+        {
+            NoMatchText = $"No rule matches “{SearchText.Trim()}”";
+        }
+        else
+        {
+            NoMatchText = string.Empty;
+        }
     }
 }

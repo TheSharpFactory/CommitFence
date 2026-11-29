@@ -29,7 +29,7 @@ public sealed class RulesPageFieldsTests
             await host.Loaded;
             var page = host.Open("TEAM001");
 
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var text = page.RequireFlow[^1];
 
             text.IsJustAdded = false;
@@ -72,7 +72,7 @@ public sealed class RulesPageFieldsTests
 
             Assert.IsType<EveryFileItem>(page.WithinFlow[0]);
 
-            page.AddPath();
+            page.Edits.AddPath();
             var path = Assert.Single(page.Paths);
 
             path.Open();
@@ -90,7 +90,7 @@ public sealed class RulesPageFieldsTests
             path.FieldText = "src/Billing/**";
             Assert.Equal("2", path.MatchesCount);
             Assert.True(path.Commit());
-            page.AddPath();
+            page.Edits.AddPath();
             var second = page.Paths[1];
 
             second.Open();
@@ -194,14 +194,14 @@ public sealed class RulesPageFieldsTests
             Assert.False(only.CanRemove);
 
             // a new requirement that is dismissed with Esc goes again
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             Assert.Equal(2, page.RequireFlow.Count);
             Assert.All(page.RequireFlow, condition => Assert.True(condition.CanRemove));
             page.RequireFlow[1].PropertyPicker.Escape();
             Assert.Single(page.RequireFlow);
             Assert.False(only.CanRemove);
 
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var added = page.RequireFlow[1];
 
             added.SetProperty("parameterCount");
@@ -215,9 +215,9 @@ public sealed class RulesPageFieldsTests
             Assert.Equal(["documentationPresent is true", "parameterCount is at most 5"], stored.Require.Select(RuleSentence.Condition));
 
             // removing one leaves the other; the last one cannot be removed
-            page.RemoveCondition(page.RequireFlow[0]);
+            page.Edits.RemoveCondition(page.RequireFlow[0]);
             Assert.Single(page.RequireFlow);
-            page.RemoveCondition(page.RequireFlow[0]);
+            page.Edits.RemoveCondition(page.RequireFlow[0]);
             Assert.Single(page.RequireFlow);
             page.SaveCommand.Execute(null);
             Assert.Equal(["parameterCount is at most 5"], host.StoredRules().Single(rule => rule.Id == "TEAM002").Require.Select(RuleSentence.Condition));
@@ -232,7 +232,7 @@ public sealed class RulesPageFieldsTests
             await host.Loaded;
             var page = host.Open("TEAM002");
 
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var number = page.RequireFlow[1];
 
             number.SetProperty("parameterCount");
@@ -241,7 +241,7 @@ public sealed class RulesPageFieldsTests
             Assert.Equal(_numberComparisons, number.ComparisonPicker.Comparisons.Select(entry => entry.Key));
             Assert.True(number.ComparisonPicker.ShowsField);
 
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var text = page.RequireFlow[2];
 
             text.SetProperty("name");
@@ -269,8 +269,8 @@ public sealed class RulesPageFieldsTests
             // a range is one token, written as one object with its two bounds and read back as one token; one no code can meet is refused
             number.MakeRange();
             number.SetValues(["1", "5"]);
-            page.RemoveCondition(text);
-            Assert.False(page.HasInvalidCondition);
+            page.Edits.RemoveCondition(text);
+            Assert.False(page.Reasons.HasInvalidCondition);
             page.SaveCommand.Execute(null);
             Assert.Contains("\"parameterCount\": { \"atLeast\": 1, \"atMost\": 5 }", File.ReadAllText(host.SettingsPath), StringComparison.Ordinal);
             number = page.RequireFlow[1];
@@ -280,25 +280,25 @@ public sealed class RulesPageFieldsTests
             Assert.False(page.IsDirty);
 
             number.SetValues(["50", "5"]);
-            Assert.True(page.HasInvalidCondition);
-            Assert.Contains("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.InvalidText, StringComparison.Ordinal);
+            Assert.True(page.Reasons.HasInvalidCondition);
+            Assert.Contains("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.Reasons.InvalidText, StringComparison.Ordinal);
             Assert.True(number.ShowsInvalid);
             Assert.False(page.SaveCommand.CanExecute(null));
             Assert.Null(page.SaveTip);
-            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
-            Assert.Equal("Require clause: \"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.InvalidSpokenName);
+            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.Head.HeadLine);
+            Assert.Equal("Require clause: \"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.Reasons.InvalidSpokenName);
 
             // two conditions on one property that a range cannot hold are refused on the page before they are saved
             number.SetComparison(Comparison.AtLeast);
             number.SetValues(["1"]);
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var other = page.RequireFlow[2];
 
             other.SetProperty("parameterCount");
             other.SetComparison(Comparison.IsNot);
             other.SetValues(["3"]);
             Assert.False(page.SaveCommand.CanExecute(null));
-            Assert.Equal("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or move one to where.", page.InvalidText);
+            Assert.Equal("A clause can hold one condition per property, or \"is at least\" with \"is at most\" as a range. Join the other conditions on parameterCount into one, or move one to where.", page.Reasons.InvalidText);
         }
     }
 
@@ -310,7 +310,7 @@ public sealed class RulesPageFieldsTests
             await host.Loaded;
             var page = host.Open("TEAM002");
 
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var number = page.RequireFlow[1];
 
             number.SetProperty("parameterCount");

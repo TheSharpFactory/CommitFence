@@ -30,11 +30,7 @@ internal sealed class CodeMargin : AbstractMargin
         _lines = lines;
         _typeface = typeface;
         Width = Column;
-        PropertyChanged += (_, change) =>
-        {
-            if(change.Property == TextViewProperty)
-                Watch(TextView);
-        };
+        PropertyChanged += OnTextViewChanged;
     }
 
     public override void Render(DrawingContext context)
@@ -76,6 +72,12 @@ internal sealed class CodeMargin : AbstractMargin
 
             context.DrawText(text, new Point(left, top + ((line.Height - text.Height) / 2)));
         }
+    }
+
+    private void OnTextViewChanged(object sender, AvaloniaPropertyChangedEventArgs change)
+    {
+        if(change.Property == TextViewProperty)
+            Watch(TextView);
     }
 
     private void Watch(TextView textView)

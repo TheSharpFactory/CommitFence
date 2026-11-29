@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
-using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -26,38 +27,43 @@ namespace CF.App.Rules;
 internal sealed partial class RulesView : UserControl
 {
     private static double RailWidth { get; } = 88;
+
     private static double TwoPanesFrom { get; } = 1304;
+
     private static double ListLeftOver { get; } = 784;
+
     private static double ListLeast { get; } = 540;
+
     private static double ListMost { get; } = 656;
+
     private static int PagesKept { get; } = 8;
+
     private static double BlockMiddleAt { get; } = 0.4;
+
     private static double BlockTopLeast { get; } = 32;
+
+    private static string OpenFileName { get; } = "Open file";
 
     private static readonly TimeSpan _settleTime = TimeSpan.FromMilliseconds(150);
 
+    private readonly List<RulePageViewModel> _recent = new List<RulePageViewModel>();
+    private readonly DispatcherTimer _buildTimer = new DispatcherTimer { Interval = _settleTime };
     private RulesViewModel _model;
     private FileRulePageView _filePageView;
     private bool _warmed;
     private RulePageViewModel _lastCurrent;
     private long _lastCurrentTime;
-    private readonly List<RulePageViewModel> _recent = new List<RulePageViewModel>();
-    private readonly DispatcherTimer _buildTimer = new DispatcherTimer { Interval = _settleTime };
     private GroupHeadingViewModel _stuck;
     private double _windowWidth = 1440;
 
     public RulesView()
     {
         InitializeComponent();
-        _buildTimer.Tick += (_, _) =>
-        {
-            _buildTimer.Stop();
-            ShowCurrentPage();
-        };
+        _buildTimer.Tick += OnBuildTimerTick;
         DataContextChanged += OnDataContextChanged;
         SizeChanged += OnSizeChanged;
-        PagePane.SizeChanged += (_, _) => PlaceNoRuleBlock();
-        NoRuleBlock.SizeChanged += (_, _) => PlaceNoRuleBlock();
+        PagePane.SizeChanged += OnPlacementSizeChanged;
+        NoRuleBlock.SizeChanged += OnPlacementSizeChanged;
         Rows.OpenRequested += OnOpenRequested;
         Rows.AddHandler(ScrollViewer.ScrollChangedEvent, OnRowsScrolled);
         Rows.GotFocus += OnRowsGotFocus;
@@ -78,6 +84,20 @@ internal sealed partial class RulesView : UserControl
     }
 
     /// <summary>
+    /// The group heading that is drawn over the top of the list because its own place has scrolled out of view, or nothing.
+    /// </summary>
+    public GroupHeadingViewModel StuckHeading
+    {
+        get
+        {
+            if(StickyHeading.IsVisible)
+                return _stuck;
+
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Puts the keyboard in the search field (Ctrl+F).
     /// </summary>
     public void FocusSearch()
@@ -91,7 +111,13 @@ internal sealed partial class RulesView : UserControl
     /// </summary>
     public RulePageView ShownPage()
     {
-        return PageHost.Children.OfType<RulePageView>().FirstOrDefault(view => view.IsVisible);
+        foreach(var view in PageViews())
+        {
+            if(view.IsVisible)
+                return view;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -99,39 +125,43 @@ internal sealed partial class RulesView : UserControl
     /// </summary>
     public FileRulePageView ShownFilePage()
     {
-        return _filePageView is { IsVisible: true } ? _filePageView : null;
-    }
+        if(_filePageView != null && _filePageView.IsVisible)
+            return _filePageView;
 
-    /// <summary>
-    /// The group heading that is drawn over the top of the list because its own place has scrolled out of view, or nothing.
-    /// </summary>
-    public GroupHeadingViewModel StuckHeading
-    {
-        get
-        {
-            return StickyHeading.IsVisible ? _stuck : null;
-        }
+        return null;
     }
 
     public LineTipBounds LineTipVerticalBounds(Control viewport, double linkTop, double viewportHeight)
     {
-        var top = StickyHeading.IsVisible
-            ? StickyHeading.TranslatePoint(new Point(0, StickyHeading.Bounds.Height), viewport)?.Y ?? 0
-            : 0;
+        var top = 0.0;
+
+        if(StickyHeading.IsVisible)
+        {
+            var below = StickyHeading.TranslatePoint(new Point(0, StickyHeading.Bounds.Height), viewport);
+
+            if(below.HasValue)
+                top = below.Value.Y;
+        }
+
         var bottom = viewportHeight;
 
-        foreach(var heading in Rows.GetRealizedContainers().Where(container => container.DataContext is GroupHeadingViewModel))
+        foreach(var container in Rows.GetRealizedContainers())
         {
-            if(heading.TranslatePoint(default, viewport) is not { } origin)
+            if(!(container.DataContext is GroupHeadingViewModel))
                 continue;
 
-            if(origin.Y <= linkTop)
+            var origin = container.TranslatePoint(default, viewport);
+
+            if(!origin.HasValue)
+                continue;
+
+            if(origin.Value.Y <= linkTop)
             {
-                top = Math.Max(top, origin.Y + heading.Bounds.Height);
+                top = Math.Max(top, origin.Value.Y + container.Bounds.Height);
             }
             else
             {
-                bottom = Math.Min(bottom, origin.Y);
+                bottom = Math.Min(bottom, origin.Value.Y);
             }
         }
 
@@ -148,6 +178,88 @@ internal sealed partial class RulesView : UserControl
         }
 
         return count;
+    }
+
+    private static GridLength ListColumnWidth(bool twoPanes, bool pageOver, double listWidth)
+    {
+        if(twoPanes)
+            return new GridLength(listWidth);
+
+        if(pageOver)
+            return new GridLength(0);
+
+        return new GridLength(1, GridUnitType.Star);
+    }
+
+    private static GridLength PageColumnWidth(bool twoPanes, bool pageOver)
+    {
+        if(twoPanes || pageOver)
+            return new GridLength(1, GridUnitType.Star);
+
+        return new GridLength(0);
+    }
+
+    /// <summary>
+    /// Whether a property that changed on the model changes which column is drawn.
+    /// </summary>
+    private static bool ChangesLayout(string propertyName)
+    {
+        return propertyName == nameof(RulesViewModel.ShowsPage)
+            || propertyName == nameof(RulesViewModel.ShowsFilePage)
+            || propertyName == nameof(RulesViewModel.CurrentPage)
+            || propertyName == nameof(RulesViewModel.IsOnePane);
+    }
+
+    private static bool IsFilterPart(Visual from)
+    {
+        if(from is SegmentedList || from is ListBoxItem)
+            return true;
+
+        return from is Control control && control.Parent is SegmentedList;
+    }
+
+    /// <summary>
+    /// The views of the pages that the page host holds, in their order. It is a copy, so a view can be taken out while it is read.
+    /// </summary>
+    private List<RulePageView> PageViews()
+    {
+        var views = new List<RulePageView>();
+
+        foreach(var child in PageHost.Children)
+        {
+            if(child is RulePageView view)
+                views.Add(view);
+        }
+
+        return views;
+    }
+
+    private bool HasViewOf(RulePageViewModel page)
+    {
+        foreach(var view in PageViews())
+        {
+            if(ReferenceEquals(view.DataContext, page))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void ReleaseView(RulePageView view)
+    {
+        view.DataContext = null;
+        PageHost.Children.Remove(view);
+    }
+
+    private void OnBuildTimerTick(object sender, EventArgs e)
+    {
+        _buildTimer.Stop();
+        ShowCurrentPage();
+    }
+
+    private void OnPlacementSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PlaceNoRuleBlock();
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -167,11 +279,11 @@ internal sealed partial class RulesView : UserControl
         if(_model != null)
             _model.IsOnePane = !twoPanes;
 
-        var pageOver = !twoPanes && _model?.ShowsPage == true;
+        var pageOver = !twoPanes && _model != null && _model.ShowsPage;
         var listWidth = Math.Clamp(_windowWidth - ListLeftOver, ListLeast, ListMost);
 
-        Columns.ColumnDefinitions[0].Width = twoPanes ? new GridLength(listWidth) : pageOver ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Columns.ColumnDefinitions[1].Width = twoPanes || pageOver ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Columns.ColumnDefinitions[0].Width = ListColumnWidth(twoPanes, pageOver, listWidth);
+        Columns.ColumnDefinitions[1].Width = PageColumnWidth(twoPanes, pageOver);
         ListColumn.IsVisible = twoPanes || !pageOver;
         PagePane.IsVisible = twoPanes || pageOver;
         ShowCurrentPage();
@@ -186,23 +298,15 @@ internal sealed partial class RulesView : UserControl
         if(_model == null)
             return;
 
-        foreach(var stale in PageHost.Children.OfType<RulePageView>().Where(view => view.DataContext is RulePageViewModel page && !_model.Holds(page)).ToList())
-        {
-            stale.DataContext = null;
-            PageHost.Children.Remove(stale);
-        }
+        LetGoOfLostPages();
 
         var current = _model.CurrentPage;
         var shows = _model.ShowsPage;
-        var made = current != null && PageHost.Children.OfType<RulePageView>().Any(view => ReferenceEquals(view.DataContext, current));
+        var made = current != null && HasViewOf(current);
 
         if(current != null && shows && !made && ChangedJustBefore(current))
         {
-            foreach(var view in PageHost.Children.OfType<RulePageView>())
-            {
-                view.IsVisible = false;
-            }
-
+            HideEveryPage();
             _buildTimer.Stop();
             _buildTimer.Start();
             ShowFilePage();
@@ -212,7 +316,7 @@ internal sealed partial class RulesView : UserControl
         if(current != null && shows && !made)
             AddPageView(current);
 
-        foreach(var view in PageHost.Children.OfType<RulePageView>())
+        foreach(var view in PageViews())
         {
             view.IsVisible = shows && ReferenceEquals(view.DataContext, current);
             view.SetOnePane(_model.IsOnePane);
@@ -220,6 +324,26 @@ internal sealed partial class RulesView : UserControl
 
         LetGoOfOldPages(current);
         ShowFilePage();
+    }
+
+    /// <summary>
+    /// A page of a rule that is gone from the list is let go of.
+    /// </summary>
+    private void LetGoOfLostPages()
+    {
+        foreach(var view in PageViews())
+        {
+            if(view.DataContext is RulePageViewModel page && !_model.Holds(page))
+                ReleaseView(view);
+        }
+    }
+
+    private void HideEveryPage()
+    {
+        foreach(var view in PageViews())
+        {
+            view.IsVisible = false;
+        }
     }
 
     /// <summary>
@@ -259,10 +383,11 @@ internal sealed partial class RulesView : UserControl
             var oldest = _recent[0];
 
             _recent.RemoveAt(0);
-            foreach(var view in PageHost.Children.OfType<RulePageView>().Where(view => ReferenceEquals(view.DataContext, oldest)).ToList())
+
+            foreach(var view in PageViews())
             {
-                view.DataContext = null;
-                PageHost.Children.Remove(view);
+                if(ReferenceEquals(view.DataContext, oldest))
+                    ReleaseView(view);
             }
         }
     }
@@ -278,7 +403,7 @@ internal sealed partial class RulesView : UserControl
 
         if(_model.ShowsFilePage && _filePageView == null)
         {
-            _filePageView = new FileRulePageView { DataContext = _model.FilePage, IsVisible = false };
+            _filePageView = new FileRulePageView { DataContext = _model.FileRules.Page, IsVisible = false };
             PageHost.Children.Add(_filePageView);
         }
 
@@ -294,6 +419,7 @@ internal sealed partial class RulesView : UserControl
         var view = new RulePageView { DataContext = page };
 
         PageHost.Children.Add(view);
+
         if(page.IsDraft)
             Dispatcher.UIThread.Post(view.FocusId, DispatcherPriority.Loaded);
     }
@@ -301,58 +427,80 @@ internal sealed partial class RulesView : UserControl
     private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
-        {
-            _model.OpenFileRequested -= OnOpenFileRequested;
-            _model.OpenLineRequested -= OnOpenLineRequested;
-            _model.PropertyChanged -= OnModelPropertyChanged;
-            _model.Items.CollectionChanged -= OnItemsChanged;
-            _model.FileRulesArrived -= WarmUp;
-            _model.DraftSaved -= OnDraftSaved;
-        }
+            Unsubscribe(_model);
 
         _model = DataContext as RulesViewModel;
+
         if(_model != null)
         {
-            _model.Clipboard = new TopLevelClipboard(this);
-            _model.OpenFileRequested += OnOpenFileRequested;
-            _model.OpenLineRequested += OnOpenLineRequested;
-            _model.PropertyChanged += OnModelPropertyChanged;
-            _model.Items.CollectionChanged += OnItemsChanged;
-            _model.FileRulesArrived += WarmUp;
-            _model.DraftSaved += OnDraftSaved;
-            _model.SettingsAppeared += OnSettingsAppeared;
+            Subscribe(_model);
             _windowWidth = Bounds.Width + RailWidth;
             ApplyLayout();
         }
     }
 
-    private void OnDraftSaved(TeamRuleRowViewModel row)
+    private void Subscribe(RulesViewModel model)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if(ReferenceEquals(Rows.SelectedItem, row))
-                Rows.Reveal(row);
-        }, DispatcherPriority.Loaded);
+        model.Setup.Clipboard = new TopLevelClipboard(this);
+        model.OpenFileRequested += OnOpenFileRequested;
+        model.FileRules.OpenLineRequested += OnOpenLineRequested;
+        model.PropertyChanged += OnModelPropertyChanged;
+        model.Setup.PropertyChanged += OnSetupPropertyChanged;
+        model.Items.CollectionChanged += OnItemsChanged;
+        model.FileRulesArrived += WarmUp;
+        model.DraftSaved += OnDraftSaved;
+        model.Setup.SettingsAppeared += OnSettingsAppeared;
     }
 
-    private void OnModelPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void Unsubscribe(RulesViewModel model)
     {
-        if(e.PropertyName == nameof(RulesViewModel.ShowsPage) || e.PropertyName == nameof(RulesViewModel.ShowsFilePage) || e.PropertyName == nameof(RulesViewModel.CurrentPage) || e.PropertyName == nameof(RulesViewModel.IsOnePane))
-            ApplyLayout();
+        model.OpenFileRequested -= OnOpenFileRequested;
+        model.FileRules.OpenLineRequested -= OnOpenLineRequested;
+        model.PropertyChanged -= OnModelPropertyChanged;
+        model.Setup.PropertyChanged -= OnSetupPropertyChanged;
+        model.Items.CollectionChanged -= OnItemsChanged;
+        model.FileRulesArrived -= WarmUp;
+        model.DraftSaved -= OnDraftSaved;
+        model.Setup.SettingsAppeared -= OnSettingsAppeared;
+    }
 
-        if(e.PropertyName == nameof(RulesViewModel.SetupConfirmation) && _model?.SetupConfirmation != null)
+    private void OnDraftSaved(TeamRuleRowViewModel row)
+    {
+        var reveal = new SavedRowReveal(Rows, row);
+
+        Dispatcher.UIThread.Post(reveal.Run, DispatcherPriority.Loaded);
+    }
+
+    private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if(ChangesLayout(e.PropertyName))
+            ApplyLayout();
+    }
+
+    private void OnSetupPropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if(_model == null)
+            return;
+
+        if(e.PropertyName == nameof(RulesSetupViewModel.SetupConfirmation) && _model.Setup.SetupConfirmation != null)
             Dispatcher.UIThread.Post(ShowSetupConfirmation, DispatcherPriority.Loaded);
 
-        if(e.PropertyName == nameof(RulesViewModel.SetupError) && _model?.SetupError != null)
+        if(e.PropertyName == nameof(RulesSetupViewModel.SetupError) && _model.Setup.SetupError != null)
             Dispatcher.UIThread.Post(AnnounceSetupError, DispatcherPriority.Loaded);
     }
 
     private void ShowSetupConfirmation()
     {
-        if(_model?.SetupConfirmation is not { } message)
+        if(_model == null)
+            return;
+
+        var message = _model.Setup.SetupConfirmation;
+
+        if(message == null)
             return;
 
         NewRuleButton.Focus(NavigationMethod.Tab);
+
         var confirmation = FindSetupMessage<TextBlock>(message);
 
         if(confirmation != null)
@@ -361,12 +509,19 @@ internal sealed partial class RulesView : UserControl
 
     private void OnSettingsAppeared()
     {
-        Dispatcher.UIThread.Post(() => NewRuleButton.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
+        var focus = new TabFocus(NewRuleButton);
+
+        Dispatcher.UIThread.Post(focus.Run, DispatcherPriority.Loaded);
     }
 
     private void AnnounceSetupError()
     {
-        if(_model?.SetupError is not { } message)
+        if(_model == null)
+            return;
+
+        var message = _model.Setup.SetupError;
+
+        if(message == null)
             return;
 
         var error = FindSetupMessage<DoctorTextBlock>(message);
@@ -375,15 +530,31 @@ internal sealed partial class RulesView : UserControl
             ControlAutomationPeer.CreatePeerForElement(error).RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, null, message);
     }
 
-    private T FindSetupMessage<T>(string message) where T : Control
+    private T FindSetupMessage<T>(string message)
+        where T : Control
     {
-        return this.GetVisualDescendants().OfType<T>()
-            .FirstOrDefault(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == message);
+        foreach(var descendant in this.GetVisualDescendants())
+        {
+            if(descendant is T text && text.IsEffectivelyVisible && AutomationProperties.GetName(text) == message)
+                return text;
+        }
+
+        return null;
+    }
+
+    private ILauncher FindLauncher()
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel == null)
+            return null;
+
+        return topLevel.Launcher;
     }
 
     private async void OnOpenLineRequested(string path, int line)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var launcher = FindLauncher();
 
         if(launcher != null)
             await SourceFileLauncher.OpenAsync(launcher, path, line);
@@ -391,7 +562,7 @@ internal sealed partial class RulesView : UserControl
 
     private async void OnOpenFileRequested(string path)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var launcher = FindLauncher();
 
         if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
@@ -419,26 +590,34 @@ internal sealed partial class RulesView : UserControl
 
     private void FocusShownPageEntry()
     {
-        if(ShownFilePage() is { } filePage)
+        var filePage = ShownFilePage();
+
+        if(filePage != null)
         {
             filePage.FocusEntry();
+            return;
         }
-        else
-        {
-            ShownPage()?.FocusEntry();
-        }
+
+        var page = ShownPage();
+
+        if(page != null)
+            page.FocusEntry();
     }
 
     private void FocusShownPageTitle()
     {
-        if(ShownFilePage() is { } filePage)
+        var filePage = ShownFilePage();
+
+        if(filePage != null)
         {
             filePage.FocusEntry();
+            return;
         }
-        else
-        {
-            ShownPage()?.FocusTitle();
-        }
+
+        var page = ShownPage();
+
+        if(page != null)
+            page.FocusTitle();
     }
 
     /// <summary>
@@ -448,38 +627,118 @@ internal sealed partial class RulesView : UserControl
     /// </summary>
     private void OnRowsGotFocus(object sender, FocusChangedEventArgs e)
     {
-        if(e.NavigationMethod != NavigationMethod.Tab || e.OldFocusedElement is not Visual from || Rows.IsVisualAncestorOf(from) || !ListColumn.IsVisualAncestorOf(from) || from is not (SegmentedList or Control { Parent: SegmentedList } or ListBoxItem))
+        if(!CameFromFilter(e))
             return;
 
-        var open = SetupLineButton() ?? OpenFileButton();
+        var open = ButtonAfterFilter();
 
-        if(open != null)
-            Dispatcher.UIThread.Post(() => open.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
+        if(open == null)
+            return;
+
+        var focus = new TabFocus(open);
+
+        Dispatcher.UIThread.Post(focus.Run, DispatcherPriority.Input);
+    }
+
+    /// <summary>
+    /// Whether the keyboard came into the list by Tab from the filter above it.
+    /// </summary>
+    private bool CameFromFilter(FocusChangedEventArgs e)
+    {
+        if(e.NavigationMethod != NavigationMethod.Tab)
+            return false;
+
+        var from = e.OldFocusedElement as Visual;
+
+        if(from == null || Rows.IsVisualAncestorOf(from) || !ListColumn.IsVisualAncestorOf(from))
+            return false;
+
+        return IsFilterPart(from);
+    }
+
+    /// <summary>
+    /// The button the keyboard goes to first when it comes into the list: the one of the setup line, else "Open file".
+    /// </summary>
+    private Button ButtonAfterFilter()
+    {
+        var setup = SetupLineButton();
+
+        if(setup != null)
+            return setup;
+
+        return OpenFileButton();
     }
 
     private BusyButton SetupLineButton()
     {
-        return Rows.GetVisualDescendants().OfType<BusyButton>().FirstOrDefault(button => button.IsEffectivelyVisible && IsInView(button));
+        foreach(var descendant in Rows.GetVisualDescendants())
+        {
+            if(descendant is BusyButton button && button.IsEffectivelyVisible && IsInView(button))
+                return button;
+        }
+
+        return null;
     }
 
     private Button OpenFileButton()
     {
-        return Rows.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Open file" && IsInView(button));
+        foreach(var descendant in Rows.GetVisualDescendants())
+        {
+            if(descendant is Button button && button.IsEffectivelyVisible && AutomationProperties.GetName(button) == OpenFileName && IsInView(button))
+                return button;
+        }
+
+        return null;
     }
 
     private bool IsInView(Control control)
     {
-        var top = control.TranslatePoint(default, Rows)?.Y;
+        var point = control.TranslatePoint(default, Rows);
 
-        return top.HasValue && top.Value >= 0 && top.Value + control.Bounds.Height <= Rows.Bounds.Height;
+        if(!point.HasValue)
+            return false;
+
+        var top = point.Value.Y;
+
+        return top >= 0 && top + control.Bounds.Height <= Rows.Bounds.Height;
     }
 
     private void FocusFilter()
     {
-        var filter = ListColumn.GetVisualDescendants().OfType<SegmentedList>().FirstOrDefault();
-        var item = filter?.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault(candidate => candidate.IsSelected) ?? filter?.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault();
+        foreach(var descendant in ListColumn.GetVisualDescendants())
+        {
+            if(descendant is SegmentedList filter)
+            {
+                FocusChosenItem(filter);
+                return;
+            }
+        }
+    }
 
-        item?.Focus(NavigationMethod.Tab);
+    /// <summary>
+    /// Puts the keyboard on the choice of the filter that is selected, or on its first one.
+    /// </summary>
+    private static void FocusChosenItem(SegmentedList filter)
+    {
+        var first = (ListBoxItem)null;
+
+        foreach(var descendant in filter.GetVisualDescendants())
+        {
+            if(!(descendant is ListBoxItem item))
+                continue;
+
+            if(item.IsSelected)
+            {
+                item.Focus(NavigationMethod.Tab);
+                return;
+            }
+
+            if(first == null)
+                first = item;
+        }
+
+        if(first != null)
+            first.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>
@@ -487,40 +746,51 @@ internal sealed partial class RulesView : UserControl
     /// </summary>
     private void OnListColumnKeyDown(object sender, KeyEventArgs e)
     {
-        if(e.Key != Key.Tab || e.Source is not Control source || !Rows.IsVisualAncestorOf(source))
+        if(e.Key != Key.Tab || !(e.Source is Control source) || !Rows.IsVisualAncestorOf(source))
             return;
 
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        var onOpenFile = source is Button button && AutomationProperties.GetName(button) == "Open file";
+        var onOpenFile = source is Button openButton && AutomationProperties.GetName(openButton) == OpenFileName;
         var setup = SetupLineButton();
         var onSetup = ReferenceEquals(source, setup);
-        var onCopy = source is Button { DataContext: CopyButtonViewModel };
+        var onCopy = source is Button copyButton && copyButton.DataContext is CopyButtonViewModel;
 
         if(!onOpenFile && !onSetup && !onCopy && !(shift && source is ListBoxItem))
             return;
 
         e.Handled = true;
+
         if(shift)
         {
-            if(onSetup || setup?.Focus(NavigationMethod.Tab) != true)
+            if(onSetup || setup == null || !setup.Focus(NavigationMethod.Tab))
                 FocusFilter();
 
             return;
         }
 
-        if(onSetup && (FocusCopyStarter() || OpenFileButton()?.Focus(NavigationMethod.Tab) == true))
+        if(onSetup && (FocusCopyStarter() || FocusOpenFileButton()))
             return;
 
-        if(!onCopy || OpenFileButton()?.Focus(NavigationMethod.Tab) != true)
+        if(!onCopy || !FocusOpenFileButton())
             Rows.FocusEntry(NavigationMethod.Tab);
+    }
+
+    private bool FocusOpenFileButton()
+    {
+        var button = OpenFileButton();
+
+        return button != null && button.Focus(NavigationMethod.Tab);
     }
 
     private bool FocusCopyStarter()
     {
-        var copy = Rows.GetVisualDescendants().OfType<Button>()
-            .FirstOrDefault(button => button.IsEffectivelyVisible && button.DataContext is CopyButtonViewModel);
+        foreach(var descendant in Rows.GetVisualDescendants())
+        {
+            if(descendant is Button button && button.IsEffectivelyVisible && button.DataContext is CopyButtonViewModel)
+                return button.Focus(NavigationMethod.Tab);
+        }
 
-        return copy?.Focus(NavigationMethod.Tab) == true;
+        return false;
     }
 
     /// <summary>
@@ -534,7 +804,8 @@ internal sealed partial class RulesView : UserControl
             return;
 
         _warmed = true;
-        var heading = _model.Items.OfType<GroupHeadingViewModel>().FirstOrDefault();
+
+        var heading = FirstHeading();
 
         if(heading != null)
         {
@@ -547,14 +818,25 @@ internal sealed partial class RulesView : UserControl
 
         if(_filePageView == null)
         {
-            _filePageView = new FileRulePageView { DataContext = _model.FilePage, IsVisible = true };
+            _filePageView = new FileRulePageView { DataContext = _model.FileRules.Page, IsVisible = true };
             PageHost.Children.Add(_filePageView);
             _filePageView.UpdateLayout();
             _filePageView.IsVisible = false;
         }
     }
 
-    private void OnItemsChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    private GroupHeadingViewModel FirstHeading()
+    {
+        foreach(var item in _model.Items)
+        {
+            if(item is GroupHeadingViewModel heading)
+                return heading;
+        }
+
+        return null;
+    }
+
+    private void OnItemsChanged(object sender, NotifyCollectionChangedEventArgs e)
     {
         Dispatcher.UIThread.Post(UpdateStickyHeading, DispatcherPriority.Loaded);
     }
@@ -624,7 +906,9 @@ internal sealed partial class RulesView : UserControl
 
         if(e.Key == Key.Down)
         {
-            _model.SelectedItem ??= _model.Items.FirstOrDefault(item => item is TeamRuleRowViewModel);
+            if(_model.SelectedItem == null)
+                _model.SelectedItem = FirstTeamRow();
+
             Rows.FocusEntry(NavigationMethod.Directional);
             e.Handled = true;
         }
@@ -641,5 +925,16 @@ internal sealed partial class RulesView : UserControl
 
             e.Handled = true;
         }
+    }
+
+    private RuleListItemViewModel FirstTeamRow()
+    {
+        foreach(var item in _model.Items)
+        {
+            if(item is TeamRuleRowViewModel)
+                return item;
+        }
+
+        return null;
     }
 }

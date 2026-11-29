@@ -9,15 +9,32 @@ namespace CF.App.Rules.Page;
 /// Keeps the highlighted entry of a picker in view while the keys move it, so that a list that scrolls inside the picker can be walked
 /// from the keyboard alone.
 /// </summary>
-internal static class PickerHighlight
+internal sealed class PickerHighlight
 {
-    public static void Reveal(Control panel)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            var highlighted = panel.GetVisualDescendants().OfType<Button>().FirstOrDefault(entry => entry.Classes.Contains("highlight"));
+    private readonly Control _panel;
 
-            highlighted?.BringIntoView();
-        }, DispatcherPriority.Loaded);
+    public PickerHighlight(Control panel)
+    {
+        _panel = panel;
+    }
+
+    /// <summary>
+    /// Posts the look for the highlighted entry to the interface's thread, to run after the layout.
+    /// </summary>
+    public void Reveal()
+    {
+        Dispatcher.UIThread.Post(BringHighlightedIntoView, DispatcherPriority.Loaded);
+    }
+
+    private void BringHighlightedIntoView()
+    {
+        foreach(var entry in _panel.GetVisualDescendants().OfType<Button>())
+        {
+            if(entry.Classes.Contains("highlight"))
+            {
+                entry.BringIntoView();
+                return;
+            }
+        }
     }
 }

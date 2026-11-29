@@ -17,6 +17,6 @@ internal sealed partial class AddRequirementItem : ITokenAdd
     [RelayCommand]
     private void Add()
     {
-        _page.AddRequirement();
+        _page.Edits.AddRequirement();
     }
 }

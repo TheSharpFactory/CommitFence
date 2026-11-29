@@ -3,8 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
-using Avalonia.Threading;
-using CF.App.Parts;
 
 namespace CF.App.Rules.Page;
 
@@ -14,8 +12,6 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class TryLabel : UserControl
 {
-    private static int AppearMilliseconds { get; } = 180;
-
     public static readonly StyledProperty<TryKind> KindProperty = AvaloniaProperty.Register<TryLabel, TryKind>(nameof(Kind));
 
     public static readonly StyledProperty<string> WordProperty = AvaloniaProperty.Register<TryLabel, string>(nameof(Word), string.Empty);
@@ -26,7 +22,7 @@ internal sealed partial class TryLabel : UserControl
 
     public static readonly StyledProperty<bool> IsZeroProperty = AvaloniaProperty.Register<TryLabel, bool>(nameof(IsZero));
 
-    private DispatcherTimer _appearing;
+    private LabelGrowth _appearing;
 
     public TryLabel()
     {
@@ -118,22 +114,11 @@ internal sealed partial class TryLabel : UserControl
         RenderTransform = scale;
         var started = DateTime.UtcNow;
 
-        _appearing?.Stop();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(8) };
+        if(_appearing != null)
+            _appearing.Stop();
 
-        timer.Tick += (_, _) =>
-        {
-            var progress = (DateTime.UtcNow - started).TotalMilliseconds / AppearMilliseconds;
-
-            scale.ScaleX = CubicBezierEasing.Spring.Ease(Math.Min(1, progress));
-            if(progress < 1)
-                return;
-
-            timer.Stop();
-            RenderTransform = null;
-        };
-        _appearing = timer;
-        timer.Start();
+        _appearing = new LabelGrowth(this, scale, started);
+        _appearing.Start();
     }
 
     private void OnLabelPropertyChanged(object sender, AvaloniaPropertyChangedEventArgs change)
@@ -157,9 +142,12 @@ internal sealed partial class TryLabel : UserControl
         WarnMark.IsVisible = Kind == TryKind.Warn;
         CheckIcon.IsVisible = Kind == TryKind.Follows;
         OffIcon.IsVisible = Kind == TryKind.NotCovered;
-        Words.Inlines ??= new InlineCollection();
+        if(Words.Inlines == null)
+            Words.Inlines = new InlineCollection();
+
         Words.Inlines.Clear();
         Words.Inlines.Add(new Run(Word));
+
         if(Reason.Length > 0)
             Words.Inlines.Add(new Run($": {Reason}") { FontWeight = FontWeight.Normal });
     }

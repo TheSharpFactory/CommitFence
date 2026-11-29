@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using AvaloniaEdit.Rendering;
 using CF.Core.Rules;
+using CF.Core.Texts;
 
 namespace CF.App.Rules.Page.Code;
 
@@ -38,10 +38,16 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     /// </summary>
     public void Shown(IReadOnlyList<ArtifactVerdict> verdicts)
     {
-        var now = verdicts.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+        var now = KeysOf(verdicts);
 
         _fresh.Clear();
-        _fresh.UnionWith(now.Where(key => !_seen.Contains(key)));
+
+        foreach(var key in now)
+        {
+            if(!_seen.Contains(key))
+                _fresh.Add(key);
+        }
+
         _seen.Clear();
         _seen.UnionWith(now);
     }
@@ -74,6 +80,7 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
 
         ToolTip.SetTip(label, spoken);
         AutomationProperties.SetName(label, spoken);
+
         if(_fresh.Remove(KeyOf(verdict)))
             label.Appear();
 
@@ -86,9 +93,21 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     /// </summary>
     private static string FirstClause(string reason)
     {
-        var comma = reason.IndexOf(',', StringComparison.Ordinal);
+        var remaining = reason.AsSpan();
 
-        return comma < 0 ? reason : reason[..comma];
+        return TextPieces.TakeNext(ref remaining, ',').ToString();
+    }
+
+    private static HashSet<string> KeysOf(IReadOnlyList<ArtifactVerdict> verdicts)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var verdict in verdicts)
+        {
+            keys.Add(KeyOf(verdict));
+        }
+
+        return keys;
     }
 
     private static string KeyOf(ArtifactVerdict verdict)

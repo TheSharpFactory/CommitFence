@@ -37,16 +37,16 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     /// </summary>
     public static RuleSignature Of(RuleDefinition rule)
     {
-        var where = ConditionRanges.Merge(rule.Where).Select(ConditionSignatureOf).ToList();
-        var require = rule.Forbid ? new List<ConditionSignature>() : ConditionRanges.Merge(rule.Require).Select(ConditionSignatureOf).ToList();
+        var where = SignaturesOf(ConditionRanges.Merge(rule.Where));
+        var require = rule.Forbid ? new List<ConditionSignature>() : SignaturesOf(ConditionRanges.Merge(rule.Require));
 
         return new RuleSignature(new RuleSignatureParts
         {
             Title = rule.Title,
             ArtifactType = rule.ArtifactType,
             Forbid = rule.Forbid,
-            Message = rule.Message ?? string.Empty,
-            Why = rule.Why ?? string.Empty,
+            Message = TextOrEmpty.Of(rule.Message),
+            Why = TextOrEmpty.Of(rule.Why),
             Paths = rule.Paths,
             Where = where,
             Require = require
@@ -74,6 +74,18 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     public override int GetHashCode()
     {
         return HashCode.Combine(_title, _artifactType, _forbid, _paths.Count, _where.Count, _require.Count);
+    }
+
+    private static List<ConditionSignature> SignaturesOf(IReadOnlyList<ConditionShape> conditions)
+    {
+        var signatures = new List<ConditionSignature>();
+
+        foreach(var condition in conditions)
+        {
+            signatures.Add(ConditionSignatureOf(condition));
+        }
+
+        return signatures;
     }
 
     private static ConditionSignature ConditionSignatureOf(ConditionShape condition)

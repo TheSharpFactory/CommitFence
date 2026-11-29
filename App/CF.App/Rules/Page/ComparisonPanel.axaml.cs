@@ -1,9 +1,9 @@
+using System;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -16,14 +16,16 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ComparisonPanel : UserControl
 {
+    private readonly PickerHighlight _highlight;
     private ComparisonPickerViewModel _watched;
 
     public ComparisonPanel()
     {
         InitializeComponent();
+        _highlight = new PickerHighlight(this);
         Surface.AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
-        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
-        DataContextChanged += (_, _) => Watch();
+        AttachedToVisualTree += OnAttached;
+        DataContextChanged += OnModelChanged;
     }
 
     private ComparisonPickerViewModel Model
@@ -32,6 +34,31 @@ internal sealed partial class ComparisonPanel : UserControl
         {
             return DataContext as ComparisonPickerViewModel;
         }
+    }
+
+    /// <summary>
+    /// Puts the keyboard on the text box of a value row of the list.
+    /// </summary>
+    /// <param name="row">The row whose text box takes the keyboard.</param>
+    public void FocusRow(ValueRowViewModel row)
+    {
+        var box = BoxOf(row);
+
+        if(box == null)
+            return;
+
+        box.Focus();
+        box.SelectAll();
+    }
+
+    private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
+    {
+        Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
+    }
+
+    private void OnModelChanged(object sender, EventArgs e)
+    {
+        Watch();
     }
 
     private void Watch()
@@ -43,6 +70,7 @@ internal sealed partial class ComparisonPanel : UserControl
         }
 
         _watched = Model;
+
         if(_watched != null)
         {
             _watched.ValueFocusRequested += OnValueFocusRequested;
@@ -57,36 +85,43 @@ internal sealed partial class ComparisonPanel : UserControl
 
     private void OnRowFocusRequested(ValueRowViewModel row)
     {
-        Dispatcher.UIThread.Post(() => FocusRow(row), DispatcherPriority.Loaded);
+        var focus = new ValueRowFocus(this, row);
+
+        focus.Post();
     }
 
-    private void FocusRow(ValueRowViewModel row)
+    private TextBox BoxOf(ValueRowViewModel row)
     {
-        var box = this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(candidate => candidate.DataContext == row);
+        foreach(var candidate in this.GetVisualDescendants().OfType<TextBox>())
+        {
+            if(candidate.DataContext == row)
+                return candidate;
+        }
 
-        box?.Focus();
-        box?.SelectAll();
+        return null;
     }
 
     private void TakeKeyboard()
     {
-        if(Model?.ShowsField == true)
+        var model = Model;
+
+        if(model != null && model.ShowsField)
         {
             Field.Focus();
             Field.SelectAll();
             return;
         }
 
-        if(Model?.ShowsRange == true)
+        if(model != null && model.ShowsRange)
         {
             HighBox.Focus();
             HighBox.SelectAll();
             return;
         }
 
-        if(Model?.ShowsList == true && Model.Rows.Count > 0)
+        if(model != null && model.ShowsList && model.Rows.Count > 0)
         {
-            FocusRow(Model.Rows[0]);
+            FocusRow(model.Rows[0]);
         }
         else
         {
@@ -94,16 +129,19 @@ internal sealed partial class ComparisonPanel : UserControl
         }
     }
 
-    private void GiveKeyboardBack()
-    {
-        var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
-
-        target?.Focus(NavigationMethod.Directional);
-    }
-
     private ValueRowViewModel FocusedRow()
     {
-        return (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as TextBox)?.DataContext as ValueRowViewModel;
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel == null || topLevel.FocusManager == null)
+            return null;
+
+        var box = topLevel.FocusManager.GetFocusedElement() as TextBox;
+
+        if(box == null)
+            return null;
+
+        return box.DataContext as ValueRowViewModel;
     }
 
     private void OnKeyDownTunnel(object sender, KeyEventArgs e)
@@ -136,32 +174,51 @@ internal sealed partial class ComparisonPanel : UserControl
             case Key.Enter:
                 KeepOrChoose();
                 return true;
-            case Key.Delete when FocusedRow() is { } row:
-                return Model?.RemoveEmptyRow(row) == true;
+            case Key.Delete:
+                return RemoveFocusedEmptyRow();
             case Key.Escape:
-                Model?.Escape();
-                GiveKeyboardBack();
+                Escape();
                 return true;
             default:
                 return false;
         }
     }
 
+    private bool RemoveFocusedEmptyRow()
+    {
+        var row = FocusedRow();
+        var model = Model;
+
+        if(row == null || model == null)
+            return false;
+
+        return model.RemoveEmptyRow(row);
+    }
+
+    private void Escape()
+    {
+        if(Model != null)
+            Model.Escape();
+
+        PopupKeyboard.GiveBack(this);
+    }
+
     private void StepOrMove(int step)
     {
         var row = FocusedRow();
+        var model = Model;
 
         if(row != null)
         {
-            Model?.MoveRow(row, step);
+            MoveRow(model, row, step);
         }
-        else if(Model?.ShowsRange == true && (LowBox.IsKeyboardFocusWithin || HighBox.IsKeyboardFocusWithin))
+        else if(model != null && model.ShowsRange && (LowBox.IsKeyboardFocusWithin || HighBox.IsKeyboardFocusWithin))
         {
-            Model.StepRange(HighBox.IsKeyboardFocusWithin, -step);
+            model.StepRange(HighBox.IsKeyboardFocusWithin, -step);
         }
-        else if(Model?.ShowsField == true && Field.IsKeyboardFocusWithin)
+        else if(model != null && model.ShowsField && Field.IsKeyboardFocusWithin)
         {
-            Model.Step(-step);
+            model.Step(-step);
         }
         else
         {
@@ -169,10 +226,18 @@ internal sealed partial class ComparisonPanel : UserControl
         }
     }
 
+    private static void MoveRow(ComparisonPickerViewModel model, ValueRowViewModel row, int step)
+    {
+        if(model != null)
+            model.MoveRow(row, step);
+    }
+
     private void MoveHighlightInView(int step)
     {
-        Model?.MoveHighlight(step);
-        PickerHighlight.Reveal(this);
+        if(Model != null)
+            Model.MoveHighlight(step);
+
+        _highlight.Reveal();
     }
 
     private void KeepOrChoose()
@@ -204,6 +269,6 @@ internal sealed partial class ComparisonPanel : UserControl
         }
 
         if(!Model.IsOpen)
-            GiveKeyboardBack();
+            PopupKeyboard.GiveBack(this);
     }
 }

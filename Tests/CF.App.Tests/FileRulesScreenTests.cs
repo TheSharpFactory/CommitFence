@@ -257,11 +257,11 @@ public sealed class FileRulesScreenTests
                 place => Assert.Equal("off in *.Designer.cs, line 24", place.SpokenName),
                 place => Assert.Equal("blocks everywhere else, line 14", place.SpokenName));
             host.Model.SelectedItem = row;
-            Assert.Equal(new List<string> { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FilePage.Places.Select(place => place.ButtonText));
+            Assert.Equal(new List<string> { "Open at line 14", "Open at line 18", "Open at line 21", "Open at line 24" }, host.Model.FileRules.Page.Places.Select(place => place.ButtonText));
             var opened = 0;
 
-            host.Model.OpenLineRequested += (_, line) => opened = line;
-            host.Model.FilePage.Places[1].OpenCommand.Execute(null);
+            host.Model.FileRules.OpenLineRequested += (_, line) => opened = line;
+            host.Model.FileRules.Page.Places[1].OpenCommand.Execute(null);
             Assert.Equal(18, opened);
         }
     }
@@ -284,19 +284,19 @@ public sealed class FileRulesScreenTests
             var model = host.Model;
             var opened = new List<string>();
 
-            model.OpenLineRequested += (path, line) => opened.Add($"{path}:{line}");
+            model.FileRules.OpenLineRequested += (path, line) => opened.Add($"{path}:{line}");
 
             var row = Assert.Single(model.Items.OfType<FileRuleRowViewModel>());
 
             model.SelectedItem = row;
 
             Assert.True(model.ShowsFilePage);
-            Assert.Equal("CA1000", model.FilePage.Id);
-            var marked = Assert.Single(model.FilePage.Lines, line => line.IsCurrent);
+            Assert.Equal("CA1000", model.FileRules.Page.Id);
+            var marked = Assert.Single(model.FileRules.Page.Lines, line => line.IsCurrent);
 
             Assert.Equal(4, marked.Number);
             Assert.Contains("CA1000", marked.Text, StringComparison.Ordinal);
-            Assert.Equal("Blocks", Assert.Single(model.FilePage.Settings, setting => setting.IsCurrent).EffectWord);
+            Assert.Equal("Blocks", Assert.Single(model.FileRules.Page.Settings, setting => setting.IsCurrent).EffectWord);
 
             row.OpenFileCommand.Execute(null);
             Assert.Equal(Path.Combine(host.RepositoryPath, ".editorconfig") + ":4", Assert.Single(opened));
@@ -327,7 +327,7 @@ public sealed class FileRulesScreenTests
             await arrived;
             Assert.Same(row, Assert.Single(model.Items.OfType<FileRuleRowViewModel>()));
             Assert.Equal(Severity.Warn, row.Rule.Severity);
-            Assert.Equal("Warns", Assert.Single(model.FilePage.Settings, setting => setting.IsCurrent).EffectWord);
+            Assert.Equal("Warns", Assert.Single(model.FileRules.Page.Settings, setting => setting.IsCurrent).EffectWord);
 
             // the file drops the rule: its row goes and the selection moves to a rule that is still there
             host.SetFileRules(new List<FileRule>());
@@ -364,7 +364,7 @@ public sealed class FileRulesScreenTests
 
             host.Model.SelectedItem = Assert.Single(host.Model.Items.OfType<FileRuleRowViewModel>());
 
-            var rows = host.Model.FilePage.Settings;
+            var rows = host.Model.FileRules.Page.Settings;
 
             Assert.Equal(expectedRows, string.Join("|", rows.Select(row => $"{row.EffectWord}:{row.Words}")));
             Assert.Contains("warning", Assert.Single(rows, row => row.IsCurrent).Words, StringComparison.Ordinal);

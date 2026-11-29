@@ -11,5 +11,13 @@ internal static class MenuOffset
     private static double TwoPanes { get; } = -62;
     private static double OnePane { get; } = -90;
 
-    public static readonly FuncValueConverter<bool, double> Horizontal = new FuncValueConverter<bool, double>(isOnePane => isOnePane ? OnePane : TwoPanes);
+    public static readonly FuncValueConverter<bool, double> Horizontal = new FuncValueConverter<bool, double>(HorizontalOffset);
+
+    private static double HorizontalOffset(bool isOnePane)
+    {
+        if(isOnePane)
+            return OnePane;
+
+        return TwoPanes;
+    }
 }

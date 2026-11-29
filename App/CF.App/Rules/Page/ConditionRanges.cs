@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
@@ -33,13 +32,14 @@ internal static class ConditionRanges
                     PropertyName = condition.PropertyName,
                     Comparison = condition.Comparison,
                     IsList = condition.IsList,
-                    Values = Values(condition),
+                    Values = ConditionValueTexts.Of(condition),
                     IsRange = false
                 });
                 continue;
             }
 
             used.Add(other);
+
             var lower = condition.Comparison == Comparison.AtLeast ? condition : other;
             var upper = condition.Comparison == Comparison.AtLeast ? other : condition;
 
@@ -73,12 +73,18 @@ internal static class ConditionRanges
 
     private static RuleCondition Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
     {
-        if(condition.Comparison is not (Comparison.AtLeast or Comparison.AtMost))
+        if(condition.Comparison != Comparison.AtLeast && condition.Comparison != Comparison.AtMost)
             return null;
 
         var wanted = condition.Comparison == Comparison.AtLeast ? Comparison.AtMost : Comparison.AtLeast;
 
-        return conditions.FirstOrDefault(other => other != condition && !used.Contains(other) && other.PropertyName == condition.PropertyName && other.Comparison == wanted);
+        foreach(var other in conditions)
+        {
+            if(other != condition && !used.Contains(other) && other.PropertyName == condition.PropertyName && other.Comparison == wanted)
+                return other;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -88,14 +94,9 @@ internal static class ConditionRanges
     {
         var values = new List<string>();
 
-        values.AddRange(Values(lower));
-        values.AddRange(Values(upper));
+        values.AddRange(ConditionValueTexts.Of(lower));
+        values.AddRange(ConditionValueTexts.Of(upper));
 
         return values;
-    }
-
-    private static List<string> Values(RuleCondition condition)
-    {
-        return condition.ExpectedValues.Select(value => value.ToString()).ToList();
     }
 }

@@ -17,7 +17,7 @@ internal sealed partial class FileRulePageView : UserControl
     public FileRulePageView()
     {
         InitializeComponent();
-        Sheet.SizeChanged += (_, _) => Fit();
+        Sheet.SizeChanged += OnSheetSizeChanged;
     }
 
     /// <summary>
@@ -29,6 +29,11 @@ internal sealed partial class FileRulePageView : UserControl
         Grid.SetRow(StatePanel, onePane ? 1 : 0);
         Grid.SetColumn(StatePanel, onePane ? 0 : 1);
         Grid.SetColumnSpan(StatePanel, onePane ? 2 : 1);
+    }
+
+    private void OnSheetSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Fit();
     }
 
     private void Fit()
@@ -47,6 +52,19 @@ internal sealed partial class FileRulePageView : UserControl
     {
         var back = this.FindControl<Button>("BackButton");
 
-        (back is { IsEffectivelyVisible: true } ? back : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible))?.Focus(NavigationMethod.Tab);
+        if(back != null && back.IsEffectivelyVisible)
+        {
+            back.Focus(NavigationMethod.Tab);
+            return;
+        }
+
+        foreach(var button in this.GetVisualDescendants().OfType<Button>())
+        {
+            if(button.IsEffectivelyVisible)
+            {
+                button.Focus(NavigationMethod.Tab);
+                return;
+            }
+        }
     }
 }

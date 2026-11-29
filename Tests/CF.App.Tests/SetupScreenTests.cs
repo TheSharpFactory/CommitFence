@@ -43,8 +43,8 @@ public sealed class SetupScreenTests
             using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = width, Height = 900 }))
             {
 
-                Assert.True(rules.NeedsSetup);
-                Assert.Equal("Not written yet", rules.SetupState);
+                Assert.True(rules.Setup.NeedsSetup);
+                Assert.Equal("Not written yet", rules.Setup.SetupState);
                 Assert.Equal(!rules.IsOnePane, rules.ShowsNoRuleBlock);
                 Assert.Contains(rules.Items, item => item is Rules.FileRuleRowViewModel);
                 Assert.Null(rules.SelectedItem);
@@ -52,16 +52,16 @@ public sealed class SetupScreenTests
 
                 Assert.NotNull(start);
                 Assert.True(start.Focus(NavigationMethod.Tab));
-                await rules.StartSettingsCommand.ExecuteAsync(null);
+                await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
                 host.Pump();
 
-                Assert.False(rules.NeedsSetup);
-                Assert.Null(rules.SetupError);
-                Assert.Equal("Written", rules.SetupState);
+                Assert.False(rules.Setup.NeedsSetup);
+                Assert.Null(rules.Setup.SetupError);
+                Assert.Equal("Written", rules.Setup.SetupState);
                 Assert.Equal("No rules yet", rules.NoRuleHeading);
-                Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.SetupConfirmation);
-                Assert.Equal("Today, 12:00", rules.SetupWrittenAt);
-                var step = Assert.IsType<SetupNextStep>(rules.CommitSettings);
+                Assert.Equal("Started: commitfence.json is written, with no rules yet.", rules.Setup.SetupConfirmation);
+                Assert.Equal("Today, 12:00", rules.Setup.SetupWrittenAt);
+                var step = Assert.IsType<SetupNextStep>(rules.Setup.CommitSettings);
 
                 Assert.Equal("Commit and share commitfence.json so the team gets the same rules.", step.Lead + step.Detail);
                 var git = $"git -C \"{shell.RepositoryPath.Replace('\\', '/')}\"";
@@ -69,7 +69,7 @@ public sealed class SetupScreenTests
                 Assert.Equal($"{git} add commitfence.json", string.Join(' ', step.AddWords));
                 Assert.Equal($"{git} commit -m \"Add CommitFence settings\" -- commitfence.json", string.Join(' ', step.CommitWords));
                 Assert.Equal($"{git} add commitfence.json && {git} commit -m \"Add CommitFence settings\" -- commitfence.json", step.Command);
-                Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.SetupConfirmation));
+                Assert.Single(host.FindAll<TextBlock>(text => text.IsEffectivelyVisible && AutomationProperties.GetName(text) == rules.Setup.SetupConfirmation));
                 Assert.Single(host.FindAll<Button>(button => button.IsEffectivelyVisible && button.Command == rules.OpenSettingsFileCommand));
                 var newRule = host.Find<Button>(button => button.Name == "NewRuleButton");
 
@@ -77,7 +77,7 @@ public sealed class SetupScreenTests
                 Assert.True(host.HasFocusWithin(newRule));
                 Assert.Equal(SetupService.StarterSettings, File.ReadAllText(Path.Combine(shell.RepositoryPath, "commitfence.json")));
                 shell.Model.CurrentScreen = Screen.Review;
-                Assert.Null(rules.SetupConfirmation);
+                Assert.Null(rules.Setup.SetupConfirmation);
             }
         }
     }
@@ -211,7 +211,7 @@ public sealed class SetupScreenTests
                 Assert.Contains("outlined", newRule.Classes);
                 Assert.DoesNotContain("main", newRule.Classes);
 
-                await shell.Model.Rules.StartSettingsCommand.ExecuteAsync(null);
+                await shell.Model.Rules.Setup.StartSettingsCommand.ExecuteAsync(null);
                 host.Pump();
                 Assert.True(File.Exists(Path.Combine(shell.RepositoryPath, "commitfence.json")));
                 Assert.Contains("main", newRule.Classes);
@@ -234,23 +234,23 @@ public sealed class SetupScreenTests
                 var clipboard = new FakeClipboard();
                 var rules = shell.Model.Rules;
 
-                rules.Clipboard = clipboard;
-                await rules.StartSettingsCommand.ExecuteAsync(null);
+                rules.Setup.Clipboard = clipboard;
+                await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
                 host.Pump();
 
-                Assert.Equal("Not written", rules.SetupState);
-                Assert.Equal(readOnly, rules.SetupError);
-                Assert.Equal(remedy, rules.SetupErrorDetail);
+                Assert.Equal("Not written", rules.Setup.SetupState);
+                Assert.Equal(readOnly, rules.Setup.SetupError);
+                Assert.Equal(remedy, rules.Setup.SetupErrorDetail);
 
                 var copy = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "Copy");
 
                 Assert.NotNull(copy);
                 Assert.True(copy.Focus(NavigationMethod.Tab));
                 host.Press(PhysicalKey.Enter);
-                await rules.CopyStarter.CopyCommand.ExecutionTask;
+                await rules.Setup.CopyStarter.CopyCommand.ExecutionTask;
                 Assert.Equal(SetupService.StarterSettings, clipboard.Text);
                 Assert.Equal("Copied", AutomationProperties.GetName(copy));
-                rules.CopyStarter.EndCopied();
+                rules.Setup.CopyStarter.EndCopied();
                 Assert.Equal("Copy", AutomationProperties.GetName(copy));
 
                 using(var release = new ManualResetEventSlim())
@@ -263,15 +263,15 @@ public sealed class SetupScreenTests
                         release.Wait();
                         return new SetupReport(["Could not write commitfence.json: access denied.", "Check the folder permissions."], true);
                     };
-                    var retrying = rules.StartSettingsCommand.ExecuteAsync(null);
+                    var retrying = rules.Setup.StartSettingsCommand.ExecuteAsync(null);
 
                     try
                     {
                         await entered.Task;
                         host.Pump();
-                        Assert.Null(rules.SetupState);
-                        Assert.Null(rules.SetupError);
-                        Assert.Null(rules.SetupErrorDetail);
+                        Assert.Null(rules.Setup.SetupState);
+                        Assert.Null(rules.Setup.SetupError);
+                        Assert.Null(rules.Setup.SetupErrorDetail);
                         Assert.False(copy.IsEffectivelyVisible);
                     }
                     finally
@@ -281,16 +281,16 @@ public sealed class SetupScreenTests
                     }
 
                     host.Pump();
-                    Assert.Equal("Could not write commitfence.json: access denied.", rules.SetupError);
-                    Assert.Equal("Check the folder permissions.", rules.SetupErrorDetail);
+                    Assert.Equal("Could not write commitfence.json: access denied.", rules.Setup.SetupError);
+                    Assert.Equal("Check the folder permissions.", rules.Setup.SetupErrorDetail);
                     Assert.True(copy.IsEffectivelyVisible);
 
                     File.WriteAllText(Path.Combine(shell.RepositoryPath, "commitfence.json"), SettingsText.Four);
                     setup.Start = _ => throw new InvalidOperationException("The starter must not write over a file.");
-                    await rules.StartSettingsCommand.ExecuteAsync(null);
+                    await rules.Setup.StartSettingsCommand.ExecuteAsync(null);
                     host.Pump();
-                    Assert.False(rules.NeedsSetup);
-                    Assert.Null(rules.SetupError);
+                    Assert.False(rules.Setup.NeedsSetup);
+                    Assert.Null(rules.Setup.SetupError);
                     Assert.Contains(rules.Items, item => item is Rules.TeamRuleRowViewModel);
                     var newRule = host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == "New rule");
 
@@ -333,7 +333,7 @@ public sealed class SetupScreenTests
 
                 Assert.True(draft.SaveCommand.CanExecute(null));
 
-                var starting = rules.StartSettingsCommand.ExecuteAsync(null);
+                var starting = rules.Setup.StartSettingsCommand.ExecuteAsync(null);
 
                 try
                 {
@@ -352,14 +352,14 @@ public sealed class SetupScreenTests
                 Assert.Equal(!isValid, draft.SaveCommand.CanExecute(null));
                 if(isValid)
                 {
-                    Assert.Contains("TEAM001 is taken by", draft.IdLine, StringComparison.Ordinal);
+                    Assert.Contains("TEAM001 is taken by", draft.Head.IdLine, StringComparison.Ordinal);
                     draft.Id = "TEAM005";
                     Assert.True(draft.SaveCommand.CanExecute(null));
                 }
 
-                Assert.False(rules.NeedsSetup);
-                Assert.Null(rules.SetupError);
-                Assert.Null(rules.SetupConfirmation);
+                Assert.False(rules.Setup.NeedsSetup);
+                Assert.Null(rules.Setup.SetupError);
+                Assert.Null(rules.Setup.SetupConfirmation);
                 Assert.Equal(isValid, rules.Items.Any(item => item is Rules.TeamRuleRowViewModel));
                 if(isValid)
                 {
@@ -403,7 +403,7 @@ public sealed class SetupScreenTests
 
                     Assert.True(start.Focus(NavigationMethod.Tab));
                     host.Press(PhysicalKey.Enter);
-                    var starting = shell.Model.Rules.StartSettingsCommand.ExecutionTask;
+                    var starting = shell.Model.Rules.Setup.StartSettingsCommand.ExecutionTask;
 
                     try
                     {
@@ -411,12 +411,12 @@ public sealed class SetupScreenTests
                         Assert.True(start.IsEffectivelyEnabled);
                         Assert.True(host.HasFocusWithin(start));
                         Assert.Equal("Starting, busy", AutomationProperties.GetName(start));
-                        Assert.Null(rules.SetupState);
+                        Assert.Null(rules.Setup.SetupState);
                         Assert.False(rules.NewRuleFromHeadCommand.CanExecute(null));
                         Assert.False(newRule.IsEffectivelyEnabled);
                         host.Press(PhysicalKey.Enter);
                         host.Press(PhysicalKey.Space);
-                        await shell.Model.Rules.StartSettingsCommand.ExecuteAsync(null);
+                        await shell.Model.Rules.Setup.StartSettingsCommand.ExecuteAsync(null);
                     }
                     finally
                     {

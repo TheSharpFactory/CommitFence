@@ -41,15 +41,15 @@ internal sealed partial class TryItView : UserControl
     {
         InitializeComponent();
         _colorizer = new TokenColorizer(this);
-        _pills = new ArtifactPillGenerator(_lines, reason => _try?.InPageWords(reason) ?? reason);
+        _pills = new ArtifactPillGenerator(_lines, InPageWordsOf);
         var typeface = new Typeface("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace");
 
         _margin = new CodeMargin(_lines, typeface);
         SetUpEditor();
         DataContextChanged += OnDataContextChanged;
-        ActualThemeVariantChanged += (_, _) => ApplyTheme();
-        AttachedToVisualTree += (_, _) => ApplyTheme();
-        Head.SizeChanged += (_, _) => PlaceHead();
+        ActualThemeVariantChanged += OnThemeChanged;
+        AttachedToVisualTree += OnAttached;
+        Head.SizeChanged += OnHeadSizeChanged;
         PasteButton.Click += OnPaste;
         ClearButton.Click += OnClear;
     }
@@ -104,9 +104,42 @@ internal sealed partial class TryItView : UserControl
         area.CaretBrush = Brushes.Transparent;
         area.TextView.BackgroundRenderers.Add(new CaretRenderer(area));
         Editor.Document.TextChanged += OnTextChanged;
-        area.GotFocus += (_, _) => BoxPanel.Classes.Set("editing", true);
-        area.LostFocus += (_, _) => BoxPanel.Classes.Set("editing", false);
+        area.GotFocus += OnAreaGotFocus;
+        area.LostFocus += OnAreaLostFocus;
         Editor.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private string InPageWordsOf(string reason)
+    {
+        if(_try == null)
+            return reason;
+
+        return _try.InPageWords(reason);
+    }
+
+    private void OnThemeChanged(object sender, EventArgs e)
+    {
+        ApplyTheme();
+    }
+
+    private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
+    {
+        ApplyTheme();
+    }
+
+    private void OnHeadSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PlaceHead();
+    }
+
+    private void OnAreaGotFocus(object sender, RoutedEventArgs e)
+    {
+        BoxPanel.Classes.Set("editing", true);
+    }
+
+    private void OnAreaLostFocus(object sender, RoutedEventArgs e)
+    {
+        BoxPanel.Classes.Set("editing", false);
     }
 
     private double NaturalLineHeight()
@@ -126,6 +159,7 @@ internal sealed partial class TryItView : UserControl
         }
 
         _try = DataContext as TryItViewModel;
+
         if(_try == null)
             return;
 
@@ -156,6 +190,7 @@ internal sealed partial class TryItView : UserControl
         var text = Editor.Document.Text;
 
         _colorizer.Scan(text);
+
         if(_try == null)
             return;
 
@@ -212,7 +247,12 @@ internal sealed partial class TryItView : UserControl
 
     private async void OnPaste(object sender, RoutedEventArgs e)
     {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel == null)
+            return;
+
+        var clipboard = topLevel.Clipboard;
 
         if(clipboard == null)
             return;
@@ -244,6 +284,7 @@ internal sealed partial class TryItView : UserControl
         var leaving = _escaped && e.Key == Key.Tab;
 
         _escaped = false;
+
         if(!leaving)
             return;
 

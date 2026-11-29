@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 
 namespace CF.App.Rules.Page;
@@ -13,7 +14,12 @@ internal sealed partial class PathPiece : UserControl
     {
         InitializeComponent();
         Value.ShortenedChanged += ShowWholePattern;
-        DataContextChanged += (_, _) => ShowWholePattern();
+        DataContextChanged += OnPathChanged;
+    }
+
+    private void OnPathChanged(object sender, EventArgs e)
+    {
+        ShowWholePattern();
     }
 
     private void ShowWholePattern()

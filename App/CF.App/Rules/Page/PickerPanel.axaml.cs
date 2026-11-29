@@ -1,8 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 
 namespace CF.App.Rules.Page;
@@ -13,11 +12,14 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class PickerPanel : UserControl
 {
+    private readonly PickerHighlight _highlight;
+
     public PickerPanel()
     {
         InitializeComponent();
+        _highlight = new PickerHighlight(this);
         Surface.AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
-        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
+        AttachedToVisualTree += OnAttached;
     }
 
     private PickerViewModel Model
@@ -28,9 +30,16 @@ internal sealed partial class PickerPanel : UserControl
         }
     }
 
+    private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
+    {
+        Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
+    }
+
     private void TakeKeyboard()
     {
-        if(Model?.HasFindRow == true)
+        var model = Model;
+
+        if(model != null && model.HasFindRow)
         {
             Find.Focus();
         }
@@ -38,13 +47,6 @@ internal sealed partial class PickerPanel : UserControl
         {
             Surface.Focus();
         }
-    }
-
-    private void GiveKeyboardBack()
-    {
-        var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
-
-        target?.Focus(NavigationMethod.Directional);
     }
 
     private void OnKeyDownTunnel(object sender, KeyEventArgs e)
@@ -70,27 +72,27 @@ internal sealed partial class PickerPanel : UserControl
         {
             case Key.Up:
                 model.MoveHighlight(-1);
-                PickerHighlight.Reveal(this);
+                _highlight.Reveal();
                 return true;
             case Key.Down:
                 model.MoveHighlight(1);
-                PickerHighlight.Reveal(this);
+                _highlight.Reveal();
                 return true;
             case Key.Home when model.FindText.Length == 0:
                 model.MoveHighlight(int.MinValue);
-                PickerHighlight.Reveal(this);
+                _highlight.Reveal();
                 return true;
             case Key.End when model.FindText.Length == 0:
                 model.MoveHighlight(int.MaxValue);
-                PickerHighlight.Reveal(this);
+                _highlight.Reveal();
                 return true;
             case Key.Enter:
                 model.ChooseHighlighted();
-                GiveKeyboardBack();
+                PopupKeyboard.GiveBack(this);
                 return true;
             case Key.Escape:
                 model.Escape();
-                GiveKeyboardBack();
+                PopupKeyboard.GiveBack(this);
                 return true;
             default:
                 return false;

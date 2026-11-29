@@ -5,18 +5,27 @@ namespace CF.App.Rules;
 /// </summary>
 internal sealed class GroupNoteViewModel : RuleListItemViewModel
 {
-    public GroupNoteViewModel(string text, bool followsFilter, RulesViewModel setup = null)
+    public GroupNoteViewModel(string text, bool followsFilter, RulesViewModel model = null)
     {
         Text = text;
         FollowsFilter = followsFilter;
-        Setup = setup;
+        Model = model;
     }
 
     public string Text { get; }
 
-    public RulesViewModel Setup { get; }
+    /// <summary>
+    /// The Rules screen, when the line is the one that offers the setup; nothing for any other line.
+    /// </summary>
+    public RulesViewModel Model { get; }
 
-    public bool OffersSetup { get { return Setup != null; } }
+    public bool OffersSetup
+    {
+        get
+        {
+            return Model != null;
+        }
+    }
 
     /// <summary>
     /// Whether the line answers the filter (drawn small) rather than says there are no rules at all.

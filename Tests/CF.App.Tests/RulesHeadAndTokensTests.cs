@@ -67,7 +67,7 @@ public sealed class RulesHeadAndTokensTests
             again.ComparisonPicker.Escape();
 
             // a clause holds no third comparison on a property that has a range: its picker does not offer the property again
-            page.AddRequirement();
+            page.Edits.AddRequirement();
             var added = page.RequireFlow[^1];
 
             added.OpenPropertyPicker(false);
@@ -398,64 +398,64 @@ public sealed class RulesHeadAndTokensTests
             var seen = new List<string>();
 
             // saved: both buttons are off
-            seen.Add(page.HeadLine);
+            seen.Add(page.Head.HeadLine);
 
-            Assert.True(page.IsSavedState);
-            Assert.Equal("Saved", page.SaveStateWord);
-            Assert.Equal("Kept in commitfence.json.", page.HeadLine);
-            Assert.False(page.IsUnsaved);
+            Assert.True(page.Head.IsSavedState);
+            Assert.Equal("Saved", page.Head.SaveStateWord);
+            Assert.Equal("Kept in commitfence.json.", page.Head.HeadLine);
+            Assert.False(page.Head.IsUnsaved);
             Assert.False(page.SaveCommand.CanExecute(null));
 
             // a path being typed counts, and one the page would refuse cannot be saved: the state says so, Save is off, and the line names the field
-            page.AddPath();
+            page.Edits.AddPath();
             var path = page.Paths[0];
 
             path.Open();
-            Assert.True(page.IsSavedState);
+            Assert.True(page.Head.IsSavedState);
             path.FieldText = "C:\\invoicing\\src";
-            Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
-            Assert.Equal("Unsaved", page.SaveStateWord);
-            Assert.True(page.IsUnsaved);
+            Assert.Equal(SaveStateKind.Unsaved, page.Head.SaveState);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
+            Assert.True(page.Head.IsUnsaved);
             Assert.False(page.SaveCommand.CanExecute(null));
-            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
-            Assert.Empty(page.SaveBlockerText);
+            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.Head.HeadLine);
+            Assert.Empty(page.Head.SaveBlockerText);
             Assert.StartsWith("Write the path from the root of ", path.Problem, StringComparison.Ordinal);
-            seen.Add(page.HeadLine);
+            seen.Add(page.Head.HeadLine);
             path.FieldText = "src/Billing";
-            Assert.Equal(SaveStateKind.Unsaved, page.SaveState);
+            Assert.Equal(SaveStateKind.Unsaved, page.Head.SaveState);
             Assert.True(page.SaveCommand.CanExecute(null));
             path.Cancel();
-            Assert.True(page.IsSavedState);
+            Assert.True(page.Head.IsSavedState);
 
             // an edit of the title is unsaved while Save works; with no title it cannot be saved, and the line says what to do
             page.Title = "Fewer parameters";
-            Assert.Equal("Unsaved", page.SaveStateWord);
-            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
+            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.Head.HeadLine);
             Assert.True(page.SaveCommand.CanExecute(null));
             page.Title = string.Empty;
-            Assert.Equal("Cannot save", page.SaveStateWord);
-            Assert.Equal("Cannot save: the rule needs a title.", page.HeadLine);
+            Assert.Equal("Cannot save", page.Head.SaveStateWord);
+            Assert.Equal("Cannot save: the rule needs a title.", page.Head.HeadLine);
             Assert.False(page.SaveCommand.CanExecute(null));
-            Assert.Null(page.SaveBlockerTarget);
+            Assert.Null(page.Head.SaveBlockerTarget);
             page.Title = "Fewer parameters";
 
             // the range no method can meet: the line names the clause and the reason, and following it goes to the token
             var range = page.RequireFlow[0];
 
             range.SetValues(["50", "5"]);
-            Assert.Equal("Unsaved", page.SaveStateWord);
-            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
-            Assert.Equal("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.RequireReason);
-            Assert.Null(page.WhereReason);
-            Assert.False(page.HeadLineIsBad);
-            Assert.True(page.IsUnsaved);
-            Assert.Same(range, page.SaveBlockerTarget);
-            seen.Add(page.HeadLine);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
+            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.Head.HeadLine);
+            Assert.Equal("\"parameter count is between 50 and 5\" cannot be met: the lower end is above the upper end. Change either number to save the rule.", page.Reasons.RequireReason);
+            Assert.Null(page.Reasons.WhereReason);
+            Assert.False(page.Head.HeadLineIsBad);
+            Assert.True(page.Head.IsUnsaved);
+            Assert.Same(range, page.Head.SaveBlockerTarget);
+            seen.Add(page.Head.HeadLine);
 
             // discarding goes back to saved
             page.DiscardCommand.Execute(null);
-            Assert.True(page.IsSavedState);
-            seen.Add(page.HeadLine);
+            Assert.True(page.Head.IsSavedState);
+            seen.Add(page.Head.HeadLine);
             Assert.DoesNotContain(seen, line => line.Length == 0);
         }
     }
@@ -478,36 +478,36 @@ public sealed class RulesHeadAndTokensTests
             // opening the picker and dismissing it leaves a signed end as the file holds it, and the page is still saved
             range.OpenComparisonPicker(false);
             Assert.Equal("-1", range.ComparisonPicker.RangeLowText);
-            Assert.True(page.IsSavedState);
+            Assert.True(page.Head.IsSavedState);
             range.ComparisonPicker.Close();
             Assert.Equal(["-1", "5"], range.Values);
-            Assert.True(page.IsSavedState);
+            Assert.True(page.Head.IsSavedState);
 
             // an end typed in the picker is unsaved while the picker holds it and Save works; one that is no number cannot be saved and Save is off
             range.OpenComparisonPicker(false);
             range.ComparisonPicker.RangeHighText = "9";
-            Assert.Equal("Unsaved", page.SaveStateWord);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
             Assert.True(page.SaveCommand.CanExecute(null));
             range.ComparisonPicker.RangeHighText = "-";
-            Assert.Equal("Unsaved", page.SaveStateWord);
-            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.HeadLine);
-            Assert.Empty(page.SaveBlockerText);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
+            Assert.Equal("Changed since it was saved. Save writes it to commitfence.json.", page.Head.HeadLine);
+            Assert.Empty(page.Head.SaveBlockerText);
             Assert.Equal("Type a number.", range.ComparisonPicker.PendingProblem);
             Assert.False(page.SaveCommand.CanExecute(null));
-            Assert.Same(range, page.SaveBlockerTarget);
+            Assert.Same(range, page.Head.SaveBlockerTarget);
             range.ComparisonPicker.RangeHighText = "9";
             page.SaveCommand.Execute(null);
             Assert.Equal(["-1", "9"], range.Values);
-            Assert.True(page.IsSavedState);
+            Assert.True(page.Head.IsSavedState);
 
             // the setup writing the file switches Save off, and the word says so instead of "Unsaved"
             page.Title = "Fewer parameters";
-            Assert.Equal("Unsaved", page.SaveStateWord);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
             page.IsSetupWriting = true;
-            Assert.Equal("Cannot save", page.SaveStateWord);
+            Assert.Equal("Cannot save", page.Head.SaveStateWord);
             Assert.False(page.SaveCommand.CanExecute(null));
             page.IsSetupWriting = false;
-            Assert.Equal("Unsaved", page.SaveStateWord);
+            Assert.Equal("Unsaved", page.Head.SaveStateWord);
 
             // a range made one-sided keeps the end its comparison is about: the upper for "at most", the lower for "at least"
             range.SetComparison(Comparison.AtMost);

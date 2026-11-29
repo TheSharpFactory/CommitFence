@@ -1,5 +1,6 @@
 using System;
 using Avalonia;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit.Editing;
@@ -25,10 +26,10 @@ internal sealed class CaretRenderer : IBackgroundRenderer
     public CaretRenderer(TextArea area)
     {
         _area = area;
-        _timer.Tick += (_, _) => Flip();
-        _area.GotFocus += (_, _) => Restart();
-        _area.LostFocus += (_, _) => Stop();
-        _area.Caret.PositionChanged += (_, _) => Restart();
+        _timer.Tick += OnTick;
+        _area.GotFocus += OnGotFocus;
+        _area.LostFocus += OnLostFocus;
+        _area.Caret.PositionChanged += OnCaretMoved;
     }
 
     public KnownLayer Layer
@@ -47,6 +48,26 @@ internal sealed class CaretRenderer : IBackgroundRenderer
         var rectangle = _area.Caret.CalculateCaretRectangle();
 
         drawingContext.DrawRectangle(ThemeBrushes.Find(textView, "ink"), null, new Rect(rectangle.X, rectangle.Y + ((rectangle.Height - Height) / 2), Width, Height));
+    }
+
+    private void OnTick(object sender, EventArgs e)
+    {
+        Flip();
+    }
+
+    private void OnGotFocus(object sender, RoutedEventArgs e)
+    {
+        Restart();
+    }
+
+    private void OnLostFocus(object sender, RoutedEventArgs e)
+    {
+        Stop();
+    }
+
+    private void OnCaretMoved(object sender, EventArgs e)
+    {
+        Restart();
     }
 
     private void Flip()

@@ -23,8 +23,7 @@ internal sealed partial class FilePlaceViewModel
 
         foreach(var source in place.Lines)
         {
-            if(lines.Count > 0 && source.Number > lines[^1].Number + 1)
-                lines.Add(new FileLineViewModel { Text = $"{source.Number - lines[^1].Number - 1} lines not shown", IsPresent = true });
+            AddGapBefore(lines, source.Number);
 
             var line = new FileLineViewModel();
 
@@ -107,5 +106,16 @@ internal sealed partial class FilePlaceViewModel
     private void Open()
     {
         _open(_place.Line);
+    }
+
+    private static void AddGapBefore(List<FileLineViewModel> lines, int number)
+    {
+        if(lines.Count == 0)
+            return;
+
+        var hidden = number - lines[lines.Count - 1].Number - 1;
+
+        if(hidden > 0)
+            lines.Add(new FileLineViewModel { Text = $"{hidden} lines not shown", IsPresent = true });
     }
 }

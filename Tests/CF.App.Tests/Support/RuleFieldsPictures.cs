@@ -385,7 +385,7 @@ internal static class RuleFieldsPictures
                 host.Save(folder, $"rules-pathbad-{theme}-1440.png");
                 payments.Cancel();
 
-                page.AddRequirement();
+                page.Edits.AddRequirement();
                 var added = page.RequireFlow[^1];
 
                 added.OpenPropertyPicker(false);
@@ -438,7 +438,7 @@ internal static class RuleFieldsPictures
                 // a range is one token: "is between 1 and 5"; the head says Unsaved while it is scrolled under
                 page.DiscardCommand.Execute(null);
                 host.Pump();
-                page.AddCondition();
+                page.Edits.AddCondition();
                 host.Pump();
                 var number = page.WhereFlow.OfType<ConditionViewModel>().Last();
 
@@ -494,7 +494,7 @@ internal static class RuleFieldsPictures
                 var narrowWhere = page.WhereFlow.OfType<ConditionViewModel>().ToList();
 
                 narrowWhere[0].SetValues(["AVeryLongMethodNameThatHasNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsync"]);
-                page.AddCondition();
+                page.Edits.AddCondition();
                 var narrowLast = page.WhereFlow.OfType<ConditionViewModel>().Last();
 
                 narrowLast.IsJustAdded = false;

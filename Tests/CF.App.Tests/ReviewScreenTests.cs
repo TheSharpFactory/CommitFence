@@ -488,7 +488,7 @@ public sealed class ReviewScreenTests
             else
             {
                 Assert.Equal(ruleId, host.Model.Rules.SelectedFileRule?.Id);
-                Assert.Equal(ruleId, host.Model.Rules.FilePage.Id);
+                Assert.Equal(ruleId, host.Model.Rules.FileRules.Page.Id);
                 Assert.True(host.Model.Rules.ShowsFilePage);
             }
         }

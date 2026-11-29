@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -9,7 +8,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CF.Core.Code;
+using CF.Core.Collections;
 
 namespace CF.App.Rules.Page;
 
@@ -21,39 +23,40 @@ namespace CF.App.Rules.Page;
 internal sealed partial class RulePageView : UserControl
 {
     private static double TitleFontSize { get; } = 28;
+
     private static double TitleRoom { get; } = 10;
+
     private static double TitleLetterSpacing { get; } = -0.7;
+
     private static double ContentMost { get; } = 900;
+
     private static double TitleLeast { get; } = 160;
+
     private static double RenameRoom { get; } = 110;
+
     private static double HeadGap { get; } = 8;
 
     private static double IdLeast { get; } = 48;
 
     private RulePageViewModel _page;
-    private (object Item, int Role)? _afterRemoval;
+    private ControlRole _afterRemoval;
 
     public RulePageView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Sheet.SizeChanged += (_, _) => Fit();
-        Scroller.SizeChanged += (_, _) => FitHead();
-        HeadRow.SizeChanged += (_, _) => FitHead();
-        RightGroup.SizeChanged += (_, _) => FitHead();
-        LeftGroup.SizeChanged += (_, _) => FitHead();
-        Loaded += (_, _) => FitHead();
-        Scroller.ScrollChanged += (_, _) => Head.Classes.Set("stuck", Scroller.Offset.Y > 0);
-        TitleBox.TextChanged += (_, _) => FitTitle();
-        LayoutUpdated += (_, _) => FitTryIt();
-        LayoutUpdated += (_, _) => FitIdLine();
-        IdBox.GotFocus += (_, _) => FitIdLine();
-        IdBox.LostFocus += (_, _) => FitIdLine();
-        DraftIdLine.PropertyChanged += (_, change) =>
-        {
-            if(change.Property == IsVisibleProperty)
-                FitIdLine();
-        };
+        Sheet.SizeChanged += OnSheetSizeChanged;
+        Scroller.SizeChanged += OnHeadPartSizeChanged;
+        HeadRow.SizeChanged += OnHeadPartSizeChanged;
+        RightGroup.SizeChanged += OnHeadPartSizeChanged;
+        LeftGroup.SizeChanged += OnHeadPartSizeChanged;
+        Loaded += OnLoaded;
+        Scroller.ScrollChanged += OnScrollerScrolled;
+        TitleBox.TextChanged += OnTitleTextChanged;
+        LayoutUpdated += OnLayoutUpdated;
+        IdBox.GotFocus += OnIdFocusChanged;
+        IdBox.LostFocus += OnIdFocusChanged;
+        DraftIdLine.PropertyChanged += OnDraftIdLinePropertyChanged;
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnKeyUpTunnel, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
@@ -74,13 +77,13 @@ internal sealed partial class RulePageView : UserControl
     /// </summary>
     public void FocusEntry()
     {
-        if(_page?.IsDraft == true)
+        if(_page != null && _page.IsDraft)
         {
             FocusId();
             return;
         }
 
-        var back = this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("back") && button.IsEffectivelyVisible);
+        var back = FindBackButton();
 
         if(back != null)
         {
@@ -104,7 +107,290 @@ internal sealed partial class RulePageView : UserControl
     public void FocusTitle()
     {
         TitleBox.Focus();
-        TitleBox.CaretIndex = TitleBox.Text?.Length ?? 0;
+
+        if(TitleBox.Text == null)
+        {
+            TitleBox.CaretIndex = 0;
+        }
+        else
+        {
+            TitleBox.CaretIndex = TitleBox.Text.Length;
+        }
+    }
+
+    /// <summary>
+    /// The keyboard stops of the page in this order: the back button in one pane, the title,
+    /// Rename, the parts of the sentence in reading order, the choice of effect, Paste, Clear, the code box, and then the
+    /// switch, Discard, Save rule and the More button. The back button and draft ID stay first; the other controls in the head
+    /// are moved to the end.
+    /// </summary>
+    public IReadOnlyList<InputElement> TabStops()
+    {
+        var all = new List<InputElement>();
+
+        foreach(var visual in InTabOrder(this))
+        {
+            if(visual is InputElement stop && IsKeyboardStop(stop))
+                all.Add(stop);
+        }
+
+        var inHead = new List<InputElement>();
+        var elsewhere = new List<InputElement>();
+
+        foreach(var stop in all)
+        {
+            if(Head.IsVisualAncestorOf(stop))
+            {
+                inHead.Add(stop);
+            }
+            else
+            {
+                elsewhere.Add(stop);
+            }
+        }
+
+        var stops = new List<InputElement>();
+
+        foreach(var stop in inHead)
+        {
+            if(IsFirstInHead(stop))
+                stops.Add(stop);
+        }
+
+        stops.AddRange(elsewhere);
+
+        foreach(var stop in inHead)
+        {
+            if(!IsFirstInHead(stop))
+                stops.Add(stop);
+        }
+
+        return stops;
+    }
+
+    /// <summary>
+    /// Puts the keyboard on the control a role names, when the page has it. False when it has not.
+    /// </summary>
+    public bool TryFocusRole(ControlRole wanted)
+    {
+        var own = new List<InputElement>();
+
+        foreach(var stop in TabStops())
+        {
+            if(ReferenceEquals(stop.DataContext, wanted.Item))
+                own.Add(stop);
+        }
+
+        if(wanted.Role >= own.Count)
+            return false;
+
+        own[wanted.Role].Focus(NavigationMethod.Tab);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The descendants of the visual in tree order, except that the items of a token flow come in the order the flow set for them:
+    /// the order they are seen.
+    /// </summary>
+    private static IEnumerable<Visual> InTabOrder(Visual parent)
+    {
+        var children = new List<Visual>(parent.GetVisualChildren());
+
+        if(parent is TokenFlow)
+            StableSort.Sort(children, CompareByTabIndex);
+
+        foreach(var child in children)
+        {
+            yield return child;
+
+            foreach(var inside in InTabOrder(child))
+            {
+                yield return inside;
+            }
+        }
+    }
+
+    private static int CompareByTabIndex(Visual left, Visual right)
+    {
+        return TabIndexOf(left).CompareTo(TabIndexOf(right));
+    }
+
+    private static int TabIndexOf(Visual visual)
+    {
+        if(visual is InputElement item)
+            return KeyboardNavigation.GetTabIndex(item);
+
+        return int.MaxValue;
+    }
+
+    /// <summary>
+    /// A control named by what it belongs to and which of that thing's controls it is.
+    /// </summary>
+    private static ControlRole RoleOf(IReadOnlyList<InputElement> stops, int index)
+    {
+        var item = stops[index].DataContext;
+        var before = 0;
+
+        for(var i = 0; i < index; i++)
+        {
+            if(ReferenceEquals(stops[i].DataContext, item))
+                before++;
+        }
+
+        return new ControlRole(item, before);
+    }
+
+    /// <summary>
+    /// Typing on a path token opens its picker with the character in the field; typing a number or a text on a comparison token
+    /// does the same for the value.
+    /// </summary>
+    private static void OnTextInputTunnel(object sender, TextInputEventArgs e)
+    {
+        if(!(e.Source is Button button) || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+
+        if(button.DataContext is PathPieceViewModel path)
+        {
+            path.Open(e.Text);
+            e.Handled = true;
+            return;
+        }
+
+        if(button.DataContext is ConditionViewModel condition && button.Classes.Contains("comparison") && condition.OpenComparisonPicker(true, e.Text))
+            e.Handled = true;
+    }
+
+    /// <summary>
+    /// Opens the picker of the token that has the keyboard, with the highlight on the entry in force.
+    /// </summary>
+    private static bool OpenPickerOf(Button button)
+    {
+        if(button.DataContext is PathPieceViewModel path)
+        {
+            path.Open();
+            return true;
+        }
+
+        if(button.DataContext is ConditionViewModel condition)
+        {
+            if(button.Classes.Contains("comparison"))
+            {
+                condition.OpenComparisonPicker(true);
+            }
+            else
+            {
+                condition.OpenPropertyPicker(true);
+            }
+
+            return true;
+        }
+
+        if(!(button.DataContext is RulePageViewModel page))
+            return false;
+
+        if(button.Name == "ArtifactButton")
+        {
+            page.OpenArtifactPicker(true);
+            return true;
+        }
+
+        if(button.Name == "LanguageButton")
+        {
+            page.OpenLanguagePicker(true);
+            return true;
+        }
+
+        if(button.Name == "KindButton")
+        {
+            page.OpenKindPicker(true);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool Handle(Button button, KeyEventArgs e)
+    {
+        var isToken = button.Classes.Contains("token") || button.Classes.Contains("kw");
+
+        if(isToken && (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt))))
+            return OpenPickerOf(button);
+
+        if(e.Key == Key.Delete && button.DataContext is PathPieceViewModel path)
+        {
+            path.RemoveCommand.Execute(null);
+            return true;
+        }
+
+        if(!(button.DataContext is ConditionViewModel condition))
+            return false;
+
+        if(e.Key == Key.Delete && condition.CanRemove)
+        {
+            condition.RemoveCommand.Execute(null);
+            return true;
+        }
+
+        return e.Key == Key.Space && button.Classes.Contains("comparison") && condition.FlipBoolean();
+    }
+
+    private static int IndexOfStopHolding(IReadOnlyList<InputElement> stops, Visual focused)
+    {
+        for(var i = 0; i < stops.Count; i++)
+        {
+            if(ReferenceEquals(stops[i], focused) || stops[i].IsVisualAncestorOf(focused))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private Button FindBackButton()
+    {
+        foreach(var descendant in this.GetVisualDescendants())
+        {
+            if(descendant is Button button && button.Classes.Contains("back") && button.IsEffectivelyVisible)
+                return button;
+        }
+
+        return null;
+    }
+
+    private Button FindAddRequirementButton()
+    {
+        foreach(var descendant in this.GetVisualDescendants())
+        {
+            if(descendant is Button button && button.Classes.Contains("addrequirement"))
+                return button;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a control of the page is one the keyboard stops on: it takes the keyboard, is seen and enabled, is not a choice that
+    /// is not selected, and is not part of the code box but its text area.
+    /// </summary>
+    private bool IsKeyboardStop(InputElement stop)
+    {
+        if(!stop.Focusable || !stop.IsTabStop || !stop.IsEffectivelyVisible || !stop.IsEffectivelyEnabled)
+            return false;
+
+        if(stop is ListBoxItem item && !item.IsSelected)
+            return false;
+
+        var editor = TryIt.Editor;
+
+        return ReferenceEquals(stop, editor.TextArea) || (!ReferenceEquals(stop, editor) && !editor.IsVisualAncestorOf(stop));
+    }
+
+    private bool IsFirstInHead(InputElement stop)
+    {
+        if(ReferenceEquals(stop, IdBox) || ReferenceEquals(stop, IdFix))
+            return true;
+
+        return stop is Button button && button.Classes.Contains("back");
     }
 
     /// <summary>
@@ -113,7 +399,15 @@ internal sealed partial class RulePageView : UserControl
     private void FocusRequireAdd()
     {
         _afterRemoval = null;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Classes.Contains("addrequirement"))?.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(FocusAddRequirementButton, DispatcherPriority.Loaded);
+    }
+
+    private void FocusAddRequirementButton()
+    {
+        var button = FindAddRequirementButton();
+
+        if(button != null)
+            button.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>
@@ -123,22 +417,17 @@ internal sealed partial class RulePageView : UserControl
     {
         if(target is RulePageViewModel)
         {
-            if(IdBox.IsFocused)
-                TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
-
-            FocusId();
-            AnnounceId(_page?.IdLine ?? string.Empty);
+            FocusRefusedId();
             return;
         }
 
-        if(target is PathPieceViewModel { IsOpen: true } path)
+        if(target is PathPieceViewModel path && path.IsOpen)
         {
-            TopLevel.GetTopLevel(this)?.GetVisualDescendants().OfType<TextBox>()
-                .FirstOrDefault(box => box.IsEffectivelyVisible && ReferenceEquals(box.DataContext, path))?.Focus(NavigationMethod.Tab);
+            FocusPathBox(path);
             return;
         }
 
-        var stop = target == null ? null : TabStops().FirstOrDefault(candidate => ReferenceEquals(candidate.DataContext, target));
+        var stop = FindStopOf(target);
 
         if(stop != null)
         {
@@ -146,16 +435,90 @@ internal sealed partial class RulePageView : UserControl
             return;
         }
 
-        if(_page is { IsComplete: false, HasTitle: true } page)
+        if(_page != null && !_page.IsComplete && _page.HasTitle)
         {
-            var button = page.ArtifactIsEmpty ? ArtifactButton
-                : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate => candidate.Classes.Contains("addrequirement"));
-
-            button?.Focus(NavigationMethod.Tab);
+            FocusUnfinishedPart();
             return;
         }
 
         FocusTitle();
+    }
+
+    private void FocusRefusedId()
+    {
+        if(IdBox.IsFocused)
+            ClearFocus();
+
+        FocusId();
+        AnnounceId(IdLineOfPage());
+    }
+
+    private string IdLineOfPage()
+    {
+        if(_page == null)
+            return string.Empty;
+
+        return _page.Head.IdLine;
+    }
+
+    private void ClearFocus()
+    {
+        var top = TopLevel.GetTopLevel(this);
+
+        if(top != null && top.FocusManager != null)
+            top.FocusManager.Focus(null);
+    }
+
+    private void FocusPathBox(PathPieceViewModel path)
+    {
+        var top = TopLevel.GetTopLevel(this);
+
+        if(top == null)
+            return;
+
+        foreach(var descendant in top.GetVisualDescendants())
+        {
+            if(descendant is TextBox box && box.IsEffectivelyVisible && ReferenceEquals(box.DataContext, path))
+            {
+                box.Focus(NavigationMethod.Tab);
+                return;
+            }
+        }
+    }
+
+    private InputElement FindStopOf(object target)
+    {
+        if(target == null)
+            return null;
+
+        foreach(var candidate in TabStops())
+        {
+            if(ReferenceEquals(candidate.DataContext, target))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The sentence is not finished: the keyboard goes to the artifact when it is empty, and to the add button of the require clause
+    /// otherwise.
+    /// </summary>
+    private void FocusUnfinishedPart()
+    {
+        var button = (Button)null;
+
+        if(_page.ArtifactIsEmpty)
+        {
+            button = ArtifactButton;
+        }
+        else
+        {
+            button = FindAddRequirementButton();
+        }
+
+        if(button != null)
+            button.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>
@@ -165,43 +528,41 @@ internal sealed partial class RulePageView : UserControl
     private void KeepNeighbourOf(object removed)
     {
         var stops = TabStops();
-        var own = stops.Select((stop, index) => (stop, index)).Where(entry => ReferenceEquals(entry.stop.DataContext, removed)).Select(entry => entry.index).ToList();
+        var first = -1;
+        var last = -1;
 
-        if(own.Count == 0)
+        for(var i = 0; i < stops.Count; i++)
+        {
+            if(!ReferenceEquals(stops[i].DataContext, removed))
+                continue;
+
+            if(first < 0)
+                first = i;
+
+            last = i;
+        }
+
+        if(first < 0)
         {
             _afterRemoval = null;
             return;
         }
 
-        var after = own[^1] + 1;
-        var before = own[0] - 1;
+        var after = last + 1;
+        var before = first - 1;
 
         if(after < stops.Count && !Head.IsVisualAncestorOf(stops[after]))
         {
             _afterRemoval = RoleOf(stops, after);
         }
+        else if(before >= 0)
+        {
+            _afterRemoval = RoleOf(stops, before);
+        }
         else
         {
-            _afterRemoval = before >= 0 ? RoleOf(stops, before) : null;
+            _afterRemoval = null;
         }
-    }
-
-    /// <summary>
-    /// A control named by what it belongs to and which of that thing's controls it is, so that it can be found again when the list is
-    /// rebuilt and the control itself is gone.
-    /// </summary>
-    private static (object Item, int Role) RoleOf(IReadOnlyList<InputElement> stops, int index)
-    {
-        var item = stops[index].DataContext;
-
-        return (item, stops.Take(index).Count(stop => ReferenceEquals(stop.DataContext, item)));
-    }
-
-    private InputElement FindByRole((object Item, int Role) wanted)
-    {
-        var own = TabStops().Where(stop => ReferenceEquals(stop.DataContext, wanted.Item)).ToList();
-
-        return wanted.Role < own.Count ? own[wanted.Role] : null;
     }
 
     private void FocusNeighbour()
@@ -209,34 +570,12 @@ internal sealed partial class RulePageView : UserControl
         var target = _afterRemoval;
 
         _afterRemoval = null;
-        if(!target.HasValue)
+
+        if(target == null)
             return;
 
         // the list was rebuilt: the neighbour's control is looked for after the page has laid out its new one, once more if not yet there
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            var found = FindByRole(target.Value);
-
-            if(found != null)
-            {
-                found.Focus(NavigationMethod.Tab);
-                return;
-            }
-
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                var later = FindByRole(target.Value);
-
-                if(later != null)
-                {
-                    later.Focus(NavigationMethod.Tab);
-                }
-                else
-                {
-                    FocusTitle();
-                }
-            }, Avalonia.Threading.DispatcherPriority.Background);
-        }, Avalonia.Threading.DispatcherPriority.Loaded);
+        new NeighbourFocus(this, target).Post();
     }
 
     private void OnDataContextChanged(object sender, EventArgs e)
@@ -244,25 +583,68 @@ internal sealed partial class RulePageView : UserControl
         if(_page != null)
         {
             _page.RenameRequested -= FocusTitle;
-            _page.RequireAddFocusRequested -= FocusRequireAdd;
-            _page.BlockerFocusRequested -= FocusBlocker;
-            _page.IdFixed -= FocusFixedId;
-            _page.RemovalStarting -= KeepNeighbourOf;
-            _page.RemovalDone -= FocusNeighbour;
+            _page.Edits.RequireAddFocusRequested -= FocusRequireAdd;
+            _page.Head.BlockerFocusRequested -= FocusBlocker;
+            _page.Head.IdFixed -= FocusFixedId;
+            _page.Edits.RemovalStarting -= KeepNeighbourOf;
+            _page.Edits.RemovalDone -= FocusNeighbour;
         }
 
         _page = DataContext as RulePageViewModel;
+
         if(_page != null)
         {
             _page.RenameRequested += FocusTitle;
-            _page.RequireAddFocusRequested += FocusRequireAdd;
-            _page.BlockerFocusRequested += FocusBlocker;
-            _page.IdFixed += FocusFixedId;
-            _page.RemovalStarting += KeepNeighbourOf;
-            _page.RemovalDone += FocusNeighbour;
+            _page.Edits.RequireAddFocusRequested += FocusRequireAdd;
+            _page.Head.BlockerFocusRequested += FocusBlocker;
+            _page.Head.IdFixed += FocusFixedId;
+            _page.Edits.RemovalStarting += KeepNeighbourOf;
+            _page.Edits.RemovalDone += FocusNeighbour;
         }
 
         Fit();
+    }
+
+    private void OnSheetSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Fit();
+    }
+
+    private void OnHeadPartSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        FitHead();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        FitHead();
+    }
+
+    private void OnScrollerScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        Head.Classes.Set("stuck", Scroller.Offset.Y > 0);
+    }
+
+    private void OnTitleTextChanged(object sender, TextChangedEventArgs e)
+    {
+        FitTitle();
+    }
+
+    private void OnLayoutUpdated(object sender, EventArgs e)
+    {
+        FitTryIt();
+        FitIdLine();
+    }
+
+    private void OnIdFocusChanged(object sender, RoutedEventArgs e)
+    {
+        FitIdLine();
+    }
+
+    private void OnDraftIdLinePropertyChanged(object sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if(e.Property == IsVisibleProperty)
+            FitIdLine();
     }
 
     private void FocusFixedId(string id)
@@ -286,7 +668,7 @@ internal sealed partial class RulePageView : UserControl
         if(DraftIdLine.IsVisible)
             DraftIdLine.Margin = new Thickness(LeftGroup.Bounds.X + IdField.Bounds.X, 0, 0, 0);
 
-        IdRefusedRing.IsVisible = IdBox.IsKeyboardFocusWithin && _page?.HasIdProblem == true;
+        IdRefusedRing.IsVisible = IdBox.IsKeyboardFocusWithin && _page != null && _page.Head.HasIdProblem;
     }
 
     private void OnIdLabelPressed(object sender, PointerPressedEventArgs e)
@@ -348,11 +730,25 @@ internal sealed partial class RulePageView : UserControl
     }
 
     /// <summary>
+    /// The text the title is measured by: what it holds, or its placeholder while it is empty.
+    /// </summary>
+    private string TitleMeasuredText()
+    {
+        if(!string.IsNullOrEmpty(TitleBox.Text))
+            return TitleBox.Text;
+
+        if(TitleBox.PlaceholderText == null)
+            return string.Empty;
+
+        return TitleBox.PlaceholderText;
+    }
+
+    /// <summary>
     /// The title is as wide as its text and wraps when the text is wider than the page: its width is measured from the text.
     /// </summary>
     private void FitTitle()
     {
-        var text = string.IsNullOrEmpty(TitleBox.Text) ? TitleBox.PlaceholderText ?? string.Empty : TitleBox.Text;
+        var text = TitleMeasuredText();
         var typeface = new Typeface(TitleBox.FontFamily, TitleBox.FontStyle, TitleBox.FontWeight, TitleBox.FontStretch);
         var measured = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, TitleFontSize, Brushes.Black);
         var most = Math.Max(TitleLeast, SheetContent.Bounds.Width - RenameRoom);
@@ -382,10 +778,12 @@ internal sealed partial class RulePageView : UserControl
         Head.Classes.Set("tight", false);
         Head.Classes.Set("tighter", false);
         IdText.ClearValue(MaxWidthProperty);
+
         if(HeadRow.Bounds.Width <= 0 || HeadNeeds() <= HeadRow.Bounds.Width)
             return;
 
         Head.Classes.Set("tight", true);
+
         if(HeadNeeds() > HeadRow.Bounds.Width)
             Head.Classes.Set("tighter", true);
 
@@ -399,66 +797,37 @@ internal sealed partial class RulePageView : UserControl
     {
         LeftGroup.Measure(Size.Infinity);
         RightGroup.Measure(Size.Infinity);
+
         return LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width + HeadGap;
     }
 
-    /// <summary>
-    /// The keyboard stops of the page in this order: the back button in one pane, the title,
-    /// Rename, the parts of the sentence in reading order, the choice of effect, Paste, Clear, the code box, and then the
-    /// switch, Discard, Save rule and the More button. The back button and draft ID stay first; the other controls in the head
-    /// are moved to the end.
-    /// </summary>
-    public IReadOnlyList<InputElement> TabStops()
+    private Visual FocusedVisual()
     {
-        var editor = TryIt.Editor;
-        var all = InTabOrder(this).OfType<InputElement>()
-            .Where(stop => stop.Focusable && stop.IsTabStop && stop.IsEffectivelyVisible && stop.IsEffectivelyEnabled)
-            .Where(stop => stop is not ListBoxItem { IsSelected: false })
-            .Where(stop => stop == editor.TextArea || (stop != editor && !editor.IsVisualAncestorOf(stop)))
-            .ToList();
-        var head = all.Where(Head.IsVisualAncestorOf).ToList();
-        var first = head.Where(stop => stop == IdBox || stop == IdFix || (stop is Button button && button.Classes.Contains("back"))).ToList();
+        var top = TopLevel.GetTopLevel(this);
 
-        return first.Concat(all.Except(head)).Concat(head.Except(first)).ToList();
-    }
+        if(top == null || top.FocusManager == null)
+            return null;
 
-    /// <summary>
-    /// The descendants of the visual in tree order, except that the items of a token flow come in the order the flow set for them:
-    /// the order they are seen.
-    /// </summary>
-    private static IEnumerable<Visual> InTabOrder(Visual parent)
-    {
-        var children = parent.GetVisualChildren().ToList();
-
-        if(parent is TokenFlow)
-            children = children.OrderBy(child => child is InputElement item ? KeyboardNavigation.GetTabIndex(item) : int.MaxValue).ToList();
-
-        foreach(var child in children)
-        {
-            yield return child;
-            foreach(var inside in InTabOrder(child))
-            {
-                yield return inside;
-            }
-        }
+        return top.FocusManager.GetFocusedElement() as Visual;
     }
 
     private bool MoveAlongTabStops(KeyEventArgs e)
     {
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
+        var focused = FocusedVisual();
         var editor = TryIt.Editor;
 
-        if(focused == null || focused == editor.TextArea || editor.IsVisualAncestorOf(focused))
+        if(focused == null || ReferenceEquals(focused, editor.TextArea) || editor.IsVisualAncestorOf(focused))
             return false;
 
         var stops = TabStops();
-        var here = stops.ToList().FindIndex(stop => stop == focused || stop.IsVisualAncestorOf(focused));
+        var here = IndexOfStopHolding(stops, focused);
         var next = here + (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
 
         if(here < 0 || next < 0 || next >= stops.Count)
             return false;
 
         stops[next].Focus(NavigationMethod.Tab);
+
         return true;
     }
 
@@ -470,9 +839,9 @@ internal sealed partial class RulePageView : UserControl
             return;
         }
 
-        if(e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Alt && IdBox.IsFocused && _page?.HasIdProblem == true)
+        if(e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Alt && IdBox.IsFocused && _page != null && _page.Head.HasIdProblem)
         {
-            _page.UseSuggestedIdCommand.Execute(null);
+            _page.Head.UseSuggestedIdCommand.Execute(null);
             e.Handled = true;
             return;
         }
@@ -484,105 +853,19 @@ internal sealed partial class RulePageView : UserControl
             return;
         }
 
-        if(e.Source is not Button button)
+        if(!(e.Source is Button button))
             return;
 
         if(Handle(button, e))
             e.Handled = true;
     }
 
-    /// <summary>
-    /// Typing on a path token opens its picker with the character in the field; typing a number or a text on a comparison token
-    /// does the same for the value.
-    /// </summary>
-    private static void OnTextInputTunnel(object sender, TextInputEventArgs e)
-    {
-        if(e.Source is not Button button || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
-            return;
-
-        if(button.DataContext is PathPieceViewModel path)
-        {
-            path.Open(e.Text);
-            e.Handled = true;
-            return;
-        }
-
-        if(button.DataContext is ConditionViewModel condition && button.Classes.Contains("comparison") && condition.OpenComparisonPicker(true, e.Text))
-            e.Handled = true;
-    }
-
     private void OnKeyUpTunnel(object sender, KeyEventArgs e)
     {
-        if(e.Key == Key.Space && e.Source is Button { DataContext: ConditionViewModel condition } button && button.Classes.Contains("comparison") && condition.Descriptor?.ValueType == Core.Code.PropertyValueType.Boolean)
+        if(!(e.Source is Button button) || !(button.DataContext is ConditionViewModel condition))
+            return;
+
+        if(e.Key == Key.Space && button.Classes.Contains("comparison") && condition.Descriptor != null && condition.Descriptor.ValueType == PropertyValueType.Boolean)
             e.Handled = true;
-    }
-
-    /// <summary>
-    /// Opens the picker of the token that has the keyboard, with the highlight on the entry in force.
-    /// </summary>
-    private static bool OpenPickerOf(Button button)
-    {
-        if(button.DataContext is PathPieceViewModel path)
-        {
-            path.Open();
-            return true;
-        }
-
-        if(button.DataContext is ConditionViewModel condition)
-        {
-            if(button.Classes.Contains("comparison"))
-            {
-                condition.OpenComparisonPicker(true);
-            }
-            else
-            {
-                condition.OpenPropertyPicker(true);
-            }
-
-            return true;
-        }
-
-        if(button.DataContext is not RulePageViewModel page)
-            return false;
-
-        switch(button.Name)
-        {
-            case "ArtifactButton":
-                page.OpenArtifactPicker(true);
-                return true;
-            case "LanguageButton":
-                page.OpenLanguagePicker(true);
-                return true;
-            case "KindButton":
-                page.OpenKindPicker(true);
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private static bool Handle(Button button, KeyEventArgs e)
-    {
-        var isToken = button.Classes.Contains("token") || button.Classes.Contains("kw");
-
-        if(isToken && (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt))))
-            return OpenPickerOf(button);
-
-        if(e.Key == Key.Delete && button.DataContext is PathPieceViewModel path)
-        {
-            path.RemoveCommand.Execute(null);
-            return true;
-        }
-
-        if(button.DataContext is not ConditionViewModel condition)
-            return false;
-
-        if(e.Key == Key.Delete && condition.CanRemove)
-        {
-            condition.RemoveCommand.Execute(null);
-            return true;
-        }
-
-        return e.Key == Key.Space && button.Classes.Contains("comparison") && condition.FlipBoolean();
     }
 }

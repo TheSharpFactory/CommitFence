@@ -181,19 +181,36 @@ internal static class TryExamples
     /// </summary>
     public static string For(string artifactWords)
     {
-        return artifactWords switch
-        {
-            "if statement" => IfStatement,
-            "method" => Method,
-            "class" => Class,
-            "construct" => Construct,
-            "loop" => Loop,
-            "field" => Field,
-            "constructor" => Constructor,
-            "switch statement" => SwitchStatement,
-            "statement" => Statement,
-            "property" => Property,
-            _ => null
-        };
+        if(string.CompareOrdinal(artifactWords, "if statement") == 0)
+            return IfStatement;
+
+        if(string.CompareOrdinal(artifactWords, "method") == 0)
+            return Method;
+
+        if(string.CompareOrdinal(artifactWords, "class") == 0)
+            return Class;
+
+        if(string.CompareOrdinal(artifactWords, "construct") == 0)
+            return Construct;
+
+        if(string.CompareOrdinal(artifactWords, "loop") == 0)
+            return Loop;
+
+        if(string.CompareOrdinal(artifactWords, "field") == 0)
+            return Field;
+
+        if(string.CompareOrdinal(artifactWords, "constructor") == 0)
+            return Constructor;
+
+        if(string.CompareOrdinal(artifactWords, "switch statement") == 0)
+            return SwitchStatement;
+
+        if(string.CompareOrdinal(artifactWords, "statement") == 0)
+            return Statement;
+
+        if(string.CompareOrdinal(artifactWords, "property") == 0)
+            return Property;
+
+        return null;
     }
 }

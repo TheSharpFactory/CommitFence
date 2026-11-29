@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 
 namespace CF.App.Rules.Page;
@@ -14,7 +15,12 @@ internal sealed partial class ConditionPiece : UserControl
     {
         InitializeComponent();
         Value.ShortenedChanged += ShowWholeValue;
-        DataContextChanged += (_, _) => ShowWholeValue();
+        DataContextChanged += OnConditionChanged;
+    }
+
+    private void OnConditionChanged(object sender, EventArgs e)
+    {
+        ShowWholeValue();
     }
 
     /// <summary>

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -96,11 +95,11 @@ internal sealed class TokenFlow : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         var flow = Flow(availableSize.Width);
-        var width = flow.Lines.Count == 0 ? 0 : flow.Lines.Max(line => line.Width);
-        var height = flow.Lines.Sum(line => line.Height) + (LineSpacing * Math.Max(0, flow.Lines.Count - 1));
+        var width = WidestLine(flow.Lines);
+        var height = HeightOf(flow.Lines) + (LineSpacing * Math.Max(0, flow.Lines.Count - 1));
 
-        if(flow.Outside is { } outside && flow.Lines.Count == 1)
-            height += LineSpacing + outside.DesiredSize.Height;
+        if(flow.Outside != null && flow.Lines.Count == 1)
+            height += LineSpacing + flow.Outside.DesiredSize.Height;
 
         return new Size(width, height);
     }
@@ -125,11 +124,36 @@ internal sealed class TokenFlow : Panel
             top += line.Height + LineSpacing;
         }
 
-        if(flow.Outside is { } outside)
-            ArrangeInKeywordColumn(outside, flow.Lines, lastTop);
+        if(flow.Outside != null)
+            ArrangeInKeywordColumn(flow.Outside, flow.Lines, lastTop);
 
         FollowTheEye(flow);
+
         return finalSize;
+    }
+
+    private static double WidestLine(List<FlowLine> lines)
+    {
+        var widest = 0.0;
+
+        foreach(var line in lines)
+        {
+            widest = Math.Max(widest, line.Width);
+        }
+
+        return widest;
+    }
+
+    private static double HeightOf(List<FlowLine> lines)
+    {
+        var height = 0.0;
+
+        foreach(var line in lines)
+        {
+            height += line.Height;
+        }
+
+        return height;
     }
 
     /// <summary>
@@ -138,10 +162,15 @@ internal sealed class TokenFlow : Panel
     /// </summary>
     private static void FollowTheEye(FlowResult flow)
     {
-        var seen = flow.Lines.SelectMany(line => line.Items).ToList();
+        var seen = new List<Control>();
 
-        if(flow.Outside is { } outside)
-            seen.Insert(flow.Lines.Count > 1 ? seen.Count - flow.Lines[^1].Items.Count : seen.Count, outside);
+        foreach(var line in flow.Lines)
+        {
+            seen.AddRange(line.Items);
+        }
+
+        if(flow.Outside != null)
+            seen.Insert(flow.Lines.Count > 1 ? seen.Count - flow.Lines[flow.Lines.Count - 1].Items.Count : seen.Count, flow.Outside);
 
         for(var i = 0; i < seen.Count; i++)
         {
@@ -158,22 +187,36 @@ internal sealed class TokenFlow : Panel
     private void ArrangeInKeywordColumn(Control add, List<FlowLine> lines, double lastTop)
     {
         var size = add.DesiredSize;
-        var top = lines.Count > 1 ? lastTop + lines[^1].Height - size.Height : lines[0].Height + LineSpacing;
+        var top = lines.Count > 1 ? lastTop + lines[lines.Count - 1].Height - size.Height : lines[0].Height + LineSpacing;
 
         add.Arrange(new Rect(-KeywordGap - size.Width, top, size.Width, size.Height));
     }
 
     private FlowResult Flow(double width)
     {
-        var items = Children.Where(child => child.IsVisible).ToList();
-        var add = items.Count >= 2 && IsAdd(items[^1]) && IsCondition(items[^2]) ? items[^1] : null;
+        var items = VisibleChildren();
+        var add = items.Count >= 2 && IsAdd(items[items.Count - 1]) && IsCondition(items[items.Count - 2]) ? items[items.Count - 1] : null;
 
         if(add == null)
             return Lay(items, null, width, false);
 
         items.RemoveAt(items.Count - 1);
         add.Measure(new Size(width, double.PositiveInfinity));
+
         return Lay(items, add, width, add.DesiredSize.Width > KeywordRoom);
+    }
+
+    private List<Control> VisibleChildren()
+    {
+        var visible = new List<Control>();
+
+        foreach(var child in Children)
+        {
+            if(child.IsVisible)
+                visible.Add(child);
+        }
+
+        return visible;
     }
 
     /// <summary>
@@ -188,10 +231,11 @@ internal sealed class TokenFlow : Panel
 
         foreach(var item in items)
         {
-            var isLast = add != null && ReferenceEquals(item, items[^1]);
+            var isLast = add != null && ReferenceEquals(item, items[items.Count - 1]);
             var reserved = isLast ? ItemSpacing + add.DesiredSize.Width : 0;
 
             item.Measure(new Size(reflowLast && isLast ? Math.Max(0, width - reserved) : width, double.PositiveInfinity));
+
             var size = item.DesiredSize;
 
             joined = isLast && (reflowLast || size.Width + reserved <= width);
@@ -204,6 +248,7 @@ internal sealed class TokenFlow : Panel
             }
 
             line.Add(item, size, ItemSpacing);
+
             if(joined)
                 line.Add(add, add.DesiredSize, ItemSpacing);
         }
@@ -221,29 +266,18 @@ internal sealed class TokenFlow : Panel
 
     private static bool IsCondition(Control item)
     {
-        return ItemOf(item) is ConditionViewModel or PathPieceViewModel;
+        var content = ItemOf(item);
+
+        return content is ConditionViewModel || content is PathPieceViewModel;
     }
 
     private static object ItemOf(Control item)
     {
-        return item is ContentPresenter { Content: { } content } ? content : item.DataContext;
-    }
+        var presenter = item as ContentPresenter;
 
-    private sealed record FlowResult(List<FlowLine> Lines, Control Outside);
+        if(presenter != null && presenter.Content != null)
+            return presenter.Content;
 
-    private sealed class FlowLine
-    {
-        public List<Control> Items { get; } = new List<Control>();
-
-        public double Width { get; private set; }
-
-        public double Height { get; private set; }
-
-        public void Add(Control item, Size size, double spacing)
-        {
-            Width += (Items.Count > 0 ? spacing : 0) + size.Width;
-            Height = Math.Max(Height, size.Height);
-            Items.Add(item);
-        }
+        return item.DataContext;
     }
 }

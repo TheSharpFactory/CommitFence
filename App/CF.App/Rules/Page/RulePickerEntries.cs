@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CF.Core.Code;
+using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
 
@@ -21,7 +22,7 @@ internal static class RulePickerEntries
         var entries = new List<PickerEntryViewModel>();
         var language = catalog.FindLanguage(languageId);
 
-        foreach(var type in language?.ArtifactTypes ?? new List<ArtifactType>())
+        foreach(var type in ArtifactTypesOf(language))
         {
             entries.Add(new PickerEntryViewModel(new PickerEntryParts
             {
@@ -35,6 +36,14 @@ internal static class RulePickerEntries
         }
 
         return entries;
+    }
+
+    private static IReadOnlyList<ArtifactType> ArtifactTypesOf(LanguageCatalog language)
+    {
+        if(language == null || language.ArtifactTypes == null)
+            return new List<ArtifactType>();
+
+        return language.ArtifactTypes;
     }
 
     /// <summary>The languages, the chosen one marked; a saved rule cannot move to another.</summary>

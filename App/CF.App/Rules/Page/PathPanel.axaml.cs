@@ -1,8 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 
 namespace CF.App.Rules.Page;
@@ -17,7 +16,7 @@ internal sealed partial class PathPanel : UserControl
     {
         InitializeComponent();
         Surface.AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
-        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
+        AttachedToVisualTree += OnAttached;
     }
 
     private PathPieceViewModel Model
@@ -28,17 +27,17 @@ internal sealed partial class PathPanel : UserControl
         }
     }
 
-    private void TakeKeyboard()
+    private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
     {
-        Field.Focus();
-        Field.CaretIndex = Field.Text?.Length ?? 0;
+        Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
     }
 
-    private void GiveKeyboardBack()
+    private void TakeKeyboard()
     {
-        var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
+        var text = Field.Text;
 
-        target?.Focus(NavigationMethod.Directional);
+        Field.Focus();
+        Field.CaretIndex = text == null ? 0 : text.Length;
     }
 
     private void OnKeyDownTunnel(object sender, KeyEventArgs e)
@@ -53,13 +52,13 @@ internal sealed partial class PathPanel : UserControl
                 return;
             case Key.Enter:
                 if(Model.Commit())
-                    GiveKeyboardBack();
+                    PopupKeyboard.GiveBack(this);
 
                 e.Handled = true;
                 return;
             case Key.Escape:
                 Model.Cancel();
-                GiveKeyboardBack();
+                PopupKeyboard.GiveBack(this);
                 e.Handled = true;
                 return;
         }

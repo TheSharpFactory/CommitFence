@@ -86,7 +86,7 @@ public sealed class UnexpectedErrorTests
         {
             await host.Loaded;
 
-            Assert.True(host.Model.FileRulesAreRead);
+            Assert.True(host.Model.FileRules.IsRead);
             Assert.True(ShowsNoteWith(host.Model, errors.Log.Location));
             Assert.Contains("ObjectDisposedException", errors.LogText(), StringComparison.Ordinal);
         }

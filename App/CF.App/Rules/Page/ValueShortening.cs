@@ -72,7 +72,7 @@ internal static class ValueShortening
 
         for(var kept = elements.Length - 1; kept > 0; kept--)
         {
-            var cut = text[..elements[kept]] + Ellipsis;
+            var cut = string.Concat(text.AsSpan(0, elements[kept]), Ellipsis);
 
             if(measure(cut) <= room)
                 return cut;
@@ -96,7 +96,7 @@ internal static class ValueShortening
 
         if(headEnd > 0 && headEnd < tailStart && Array.BinarySearch(elements, headEnd) >= 0 && Array.BinarySearch(elements, tailStart) >= 0)
         {
-            var path = text[..headEnd] + Ellipsis + text[tailStart..];
+            var path = string.Concat(text.AsSpan(0, headEnd), Ellipsis, text.AsSpan(tailStart));
 
             if(measure(path) <= room)
                 return path;
@@ -117,9 +117,9 @@ internal static class ValueShortening
     {
         var front = (kept + 1) / 2;
         var back = kept / 2;
-        var tailStart = back == 0 ? text.Length : elements[^back];
+        var tailStart = back == 0 ? text.Length : elements[elements.Length - back];
 
-        return text[..elements[front]] + Ellipsis + text[tailStart..];
+        return string.Concat(text.AsSpan(0, elements[front]), Ellipsis, text.AsSpan(tailStart));
     }
 
     private static int FirstFolderEnd(string text)

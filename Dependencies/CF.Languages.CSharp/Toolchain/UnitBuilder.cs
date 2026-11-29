@@ -38,20 +38,20 @@ internal sealed class UnitBuilder
     private readonly bool _isWholeReview;
     private int _built;
 
-    public UnitBuilder(IFileSystem fileSystem, DotnetTool dotnet, string treeFolder, string logFolder, string targetsPath, string meaningPath, EvidenceKey evidenceKey, KeptEvidence keptEvidence, bool isWholeReview)
+    public UnitBuilder(UnitBuilderParts parts)
     {
-        _evidenceKey = evidenceKey;
-        _keptEvidence = keptEvidence;
-        _isWholeReview = isWholeReview;
-        _fileSystem = fileSystem;
-        _dotnet = dotnet;
-        _sarifReader = new SarifReader(fileSystem);
-        _findingBuilder = new SarifFindingBuilder(treeFolder, fileSystem);
+        _evidenceKey = parts.EvidenceKey;
+        _keptEvidence = parts.KeptEvidence;
+        _isWholeReview = parts.IsWholeReview;
+        _fileSystem = parts.FileSystem;
+        _dotnet = parts.Dotnet;
+        _sarifReader = new SarifReader(parts.FileSystem);
+        _findingBuilder = new SarifFindingBuilder(parts.TreeFolder, parts.FileSystem);
         _ruleErrorScanner = new RuleErrorScanner(_sarifReader);
-        _treeFolder = treeFolder;
-        _logFolder = logFolder;
-        _targetsPath = targetsPath;
-        _meaningPath = meaningPath;
+        _treeFolder = parts.TreeFolder;
+        _logFolder = parts.LogFolder;
+        _targetsPath = parts.TargetsPath;
+        _meaningPath = parts.MeaningPath;
     }
 
     public bool RanBuild { get; private set; }

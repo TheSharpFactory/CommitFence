@@ -172,7 +172,7 @@ public sealed class ToolchainKeptEvidenceTests
             TreeFiles.Write(_fixture.Tree, "Consumer/.editorconfig", "root = true\n");
             TreeFiles.Write(_fixture.Tree, "Consumer/rules.txt", "rules for an analyzer\n");
             TreeFiles.Write(_fixture.Tree, "Consumer/obj/Generated.cs", "namespace N;\n");
-            Answers["Consumer"] = new BuildAnswer(0, new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "warning", "Make field readonly.", _fixture.FullPath("Consumer/Use.cs"), 3, 5).Closing("Consumer", 1).ToString());
+            Answers["Consumer"] = new BuildAnswer(0, new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "warning", "Make field readonly.", new SarifResultPlace(_fixture.FullPath("Consumer/Use.cs"), 3, 5)).Closing("Consumer", 1).ToString());
         }
 
         public HashSet<string> Skipped { get; } = new HashSet<string>(StringComparer.Ordinal);
@@ -197,7 +197,7 @@ public sealed class ToolchainKeptEvidenceTests
 
         public BuildAnswer CompileError(string file)
         {
-            var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", _fixture.FullPath(file), 7, 5).Closing("Consumer", 1);
+            var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", new SarifResultPlace(_fixture.FullPath(file), 7, 5)).Closing("Consumer", 1);
 
             return new BuildAnswer(1, log.ToString());
         }
@@ -297,7 +297,10 @@ public sealed class ToolchainKeptEvidenceTests
 
         private static FakeProject Project(string name, string framework, string source, params string[] references)
         {
-            return new FakeProject(name + "/" + name + ".csproj", new FakeUnit(framework, new[] { source }, references.Select(reference => reference + "/" + reference + ".csproj").ToList(), null, name + "/obj/Debug/" + framework + "/" + name + ".dll"));
+            return new FakeProject(name + "/" + name + ".csproj", new FakeUnit(framework, new[] { source }, references.Select(reference => reference + "/" + reference + ".csproj").ToList())
+            {
+                IntermediateAssembly = name + "/obj/Debug/" + framework + "/" + name + ".dll"
+            });
         }
 
         private BuildAnswer Answer(BuildCall call)

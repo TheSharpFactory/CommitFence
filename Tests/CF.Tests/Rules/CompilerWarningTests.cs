@@ -214,8 +214,13 @@ public sealed class CompilerWarningTests
             Assert.Equal(12, warning.Span.EndLine);
             Assert.Equal(1, warning.Span.EndColumn);
 
-            var unit = new UnitFacts("App.csproj|net11.0", Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+            var unit = new UnitFacts
             {
+                PartKey = "App.csproj|net11.0",
+                FactLines = Array.Empty<string>(),
+                ClosingLine = string.Empty,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>(),
                 CompilerWarnings = warnings
             };
             var answers = MeaningAnswerBuilder.Build(new[] { unit }, Array.Empty<string>(), Array.Empty<string>());
@@ -240,13 +245,23 @@ public sealed class CompilerWarningTests
     public void IdenticalWarningAcrossTwoUnitsProducesOneArtifact()
     {
         var span = new SourceSpan(7, 9, 7, 15);
-        var first = new UnitFacts("App.csproj|net9.0", Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+        var first = new UnitFacts
         {
+            PartKey = "App.csproj|net9.0",
+            FactLines = Array.Empty<string>(),
+            ClosingLine = string.Empty,
+            Declarations = Array.Empty<MeaningDeclaration>(),
+            Uses = Array.Empty<MeaningUse>(),
             CompilerWarnings = new[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
-        var second = new UnitFacts("App.csproj|net11.0", Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+        var second = new UnitFacts
         {
+            PartKey = "App.csproj|net11.0",
+            FactLines = Array.Empty<string>(),
+            ClosingLine = string.Empty,
+            Declarations = Array.Empty<MeaningDeclaration>(),
+            Uses = Array.Empty<MeaningUse>(),
             CompilerWarnings = new[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
@@ -395,7 +410,14 @@ public sealed class CompilerWarningTests
             var part = "App/App.csproj|net11.0";
             var closing = SarifLogText.ClosingMessage("App", 0);
 
-            var emptyUnit = new UnitFacts(part, Array.Empty<string>(), closing, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>());
+            var emptyUnit = new UnitFacts
+            {
+                PartKey = part,
+                FactLines = Array.Empty<string>(),
+                ClosingLine = closing,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>()
+            };
 
             kept.Save("empty-key", tree, new[] { emptyUnit });
             var emptyJson = File.ReadAllText(Path.Combine(data, "csharp", "answers", "empty-key.json"));
@@ -407,8 +429,13 @@ public sealed class CompilerWarningTests
             Assert.NotNull(reloadedEmpty);
             Assert.Empty(reloadedEmpty[0].CompilerWarnings);
 
-            var warnedUnit = new UnitFacts(part, Array.Empty<string>(), closing, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+            var warnedUnit = new UnitFacts
             {
+                PartKey = part,
+                FactLines = Array.Empty<string>(),
+                ClosingLine = closing,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>(),
                 CompilerWarnings = new[] { new CompilerWarningFact("App/Sample.cs", new SourceSpan(5, 9, 5, 19), "CS0162", "Unreachable code detected") }
             };
 

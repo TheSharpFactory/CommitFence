@@ -129,7 +129,16 @@ internal sealed class ProjectEvaluator
             && string.Equals(central.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
         ReadPackages(result.Output, manageCentrally, factBuilder);
-        return new ProjectUnit(project, framework, compile, references, assembly, symbols, ReadProperty(answer, "CustomAfterDirectoryBuildTargets"));
+        return new ProjectUnit
+        {
+            Project = project,
+            Framework = framework,
+            CompileFiles = compile,
+            ReferencedProjects = references,
+            IntermediateAssembly = assembly,
+            DefineConstants = symbols,
+            RepositoryAfterTargets = ReadProperty(answer, "CustomAfterDirectoryBuildTargets")
+        };
     }
 
     private static void ReadPackages(string output, bool manageCentrally, ProjectFactBuilder factBuilder)

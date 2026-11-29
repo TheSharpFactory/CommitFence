@@ -78,6 +78,15 @@ internal sealed class SelectorGraph
         var compiled = sources.Select(source => ToolchainPaths.Combine(Tree, source)).ToHashSet();
         var referenced = references.Select(name => ToolchainPaths.Combine(Tree, name + "/" + name + ".csproj")).ToList();
 
-        return new ProjectUnit(file, framework, compiled, referenced, ToolchainPaths.Combine(Tree, project + "/obj/fake.dll"), new List<string>(), string.Empty);
+        return new ProjectUnit
+        {
+            Project = file,
+            Framework = framework,
+            CompileFiles = compiled,
+            ReferencedProjects = referenced,
+            IntermediateAssembly = ToolchainPaths.Combine(Tree, project + "/obj/fake.dll"),
+            DefineConstants = new List<string>(),
+            RepositoryAfterTargets = string.Empty
+        };
     }
 }

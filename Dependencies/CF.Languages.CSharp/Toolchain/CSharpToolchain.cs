@@ -323,7 +323,18 @@ internal sealed class CSharpToolchain : IToolchain
         var restorer = new PackageRestorer(_dotnet, _targets.EnsureEmptyPackageSource());
         var restoreFailures = restorer.Restore(plan, graph, treeFolder);
         var evidenceKey = new EvidenceKey(_fileSystem, treeFolder, sdkVersion, _analyzer.Hash());
-        var builder = new UnitBuilder(_fileSystem, _dotnet, treeFolder, logFolder, targetsPath, _analyzer.Path, evidenceKey, new KeptEvidence(_fileSystem, _dataFolder, treeFolder), isWholeReview);
+        var builder = new UnitBuilder(new UnitBuilderParts
+        {
+            FileSystem = _fileSystem,
+            Dotnet = _dotnet,
+            TreeFolder = treeFolder,
+            LogFolder = logFolder,
+            TargetsPath = targetsPath,
+            MeaningPath = _analyzer.Path,
+            EvidenceKey = evidenceKey,
+            KeptEvidence = new KeptEvidence(_fileSystem, _dataFolder, treeFolder),
+            IsWholeReview = isWholeReview
+        });
 
         try
         {

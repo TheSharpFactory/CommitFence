@@ -90,7 +90,14 @@ public sealed class ProjectPackagesAndUiTests
                 Assert.Null(evaluation.Failure);
                 var unit = evaluation.Units[0];
 
-                units.Add(new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>()));
+                units.Add(new UnitFacts
+                {
+                    PartKey = unit.PartKeyIn(tree),
+                    FactLines = Array.Empty<string>(),
+                    ClosingLine = string.Empty,
+                    Declarations = Array.Empty<MeaningDeclaration>(),
+                    Uses = Array.Empty<MeaningUse>()
+                });
             }
 
             var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
@@ -239,7 +246,14 @@ public sealed class ProjectPackagesAndUiTests
                 Assert.Null(evaluation.Failure);
                 var unit = evaluation.Units[0];
 
-                units.Add(new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>()));
+                units.Add(new UnitFacts
+                {
+                    PartKey = unit.PartKeyIn(tree),
+                    FactLines = Array.Empty<string>(),
+                    ClosingLine = string.Empty,
+                    Declarations = Array.Empty<MeaningDeclaration>(),
+                    Uses = Array.Empty<MeaningUse>()
+                });
             }
 
             var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());

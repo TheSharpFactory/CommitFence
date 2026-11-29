@@ -70,7 +70,7 @@ public sealed class ToolchainBuildTests
 
     private static BuildAnswer CompileError(FakeBuildFixture fixture, string file, int line)
     {
-        var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", fixture.FullPath(file), line, 5).Closing("any", 1);
+        var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", new SarifResultPlace(fixture.FullPath(file), line, 5)).Closing("any", 1);
 
         return new BuildAnswer(1, log.ToString());
     }
@@ -78,7 +78,7 @@ public sealed class ToolchainBuildTests
     private static BuildAnswer ForeignRootError()
     {
         var foreign = Path.Combine(TestPaths.Temp, "cf-elsewhere", "Library", "Greeter.cs");
-        var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", foreign, 3, 5).Closing("any", 1);
+        var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", new SarifResultPlace(foreign, 3, 5)).Closing("any", 1);
 
         return new BuildAnswer(1, log.ToString());
     }
@@ -186,7 +186,7 @@ public sealed class ToolchainBuildTests
         {
             // a sibling of the tree whose name starts with the tree's name: it is not inside the tree
             decoy = Path.Combine(root, "tree-other", "obj", "Library.dll");
-            return new[] { new FakeProject("Library/Library.csproj", new FakeUnit("net9.0", new[] { "Library/Greeter.cs" }, new List<string>(), null, decoy)) };
+            return new[] { new FakeProject("Library/Library.csproj", new FakeUnit("net9.0", new[] { "Library/Greeter.cs" }, new List<string>()) { IntermediateAssembly = decoy }) };
         }))
         {
             TreeFiles.Write(fixture.Root, Path.Combine("tree-other", "obj", "Library.dll"), "sentinel");
@@ -231,7 +231,7 @@ public sealed class ToolchainBuildTests
 
         using(var fixture = new FakeBuildFixture(TreeFiles.NoRules, Project("Library", "net9.0", new[] { "Library/Greeter.cs" })))
         {
-            var log = new SarifLogText().Rule("CA1822", "warning", false).Result("CA1822", "warning", "Member can be static.", foreign, 3, 5).Closing("any", 1);
+            var log = new SarifLogText().Rule("CA1822", "warning", false).Result("CA1822", "warning", "Member can be static.", new SarifResultPlace(foreign, 3, 5)).Closing("any", 1);
 
             fixture.Dotnet.BuildAnswerFor = _ => new BuildAnswer(0, log.ToString());
 
@@ -265,7 +265,8 @@ public sealed class ToolchainBuildTests
     [Fact]
     public void ConditionalRuleUsesOnlyActualFileReadings()
     {
-        var library = new FakeProject("Library/Library.csproj", new FakeUnit("net9.0", new[] { "Library/Greeter.cs" }, new List<string>(), new[] { "NET9_0", "FEATURE_X" }), new FakeUnit("net11.0", new[] { "Library/Greeter.cs" }, new List<string>(), new[] { "NET11_0" }));
+        var library = new FakeProject("Library/Library.csproj", new FakeUnit("net9.0", new[] { "Library/Greeter.cs" }, new List<string>()) { Defines = new[] { "NET9_0", "FEATURE_X" } },
+            new FakeUnit("net11.0", new[] { "Library/Greeter.cs" }, new List<string>()) { Defines = new[] { "NET11_0" } });
 
         using(var fixture = new FakeBuildFixture(TreeFiles.BracedIfRule, library))
         {
@@ -300,7 +301,7 @@ public sealed class ToolchainBuildTests
             {
                 if(call.LetThrough.Count == 0)
                 {
-                    var first = new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "error", "Make field readonly.", greeter, 5, 5).Result("IDE0044", "error", "Make field readonly.", greeter, 12, 5).Closing("Library", 1);
+                    var first = new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "error", "Make field readonly.", new SarifResultPlace(greeter, 5, 5)).Result("IDE0044", "error", "Make field readonly.", new SarifResultPlace(greeter, 12, 5)).Closing("Library", 1);
 
                     return new BuildAnswer(1, first.ToString());
                 }

@@ -79,12 +79,12 @@ public sealed class ToolchainSelectionTests
             var text = new SarifLogText()
                 .Rule("CS0103", "error", true)
                 .Rule("IDE0044", "suggestion", false)
-                .Result("CS0103", "error", "The name 'x' does not exist.", use, 7, 9)
-                .Result("IDE0044", "error", "Make field readonly.", use, 3, 5)
-                .Result("CA1050", "warning", "Declare types in namespaces.", use, 1, 1)
-                .Result("IDE0051", "note", "Remove the unused member.", use, 5, 5)
-                .Result("IDE0060", "warning", "Remove the unused parameter.", null, 0, 0)
-                .Result("CA1822", "warning", "Mark members as static.", use, 9, 9, true)
+                .Result("CS0103", "error", "The name 'x' does not exist.", new SarifResultPlace(use, 7, 9))
+                .Result("IDE0044", "error", "Make field readonly.", new SarifResultPlace(use, 3, 5))
+                .Result("CA1050", "warning", "Declare types in namespaces.", new SarifResultPlace(use, 1, 1))
+                .Result("IDE0051", "note", "Remove the unused member.", new SarifResultPlace(use, 5, 5))
+                .Result("IDE0060", "warning", "Remove the unused parameter.")
+                .Result("CA1822", "warning", "Mark members as static.", new SarifResultPlace(use, 9, 9) { Suppressed = true })
                 .Closing("Consumer", 1)
                 .ToString();
             var run = JsonSerializer.Deserialize(text, SarifJsonContext.Default.SarifLogDto).Runs[0];

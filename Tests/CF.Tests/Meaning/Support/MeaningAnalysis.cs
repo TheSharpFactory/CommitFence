@@ -10,30 +10,20 @@ namespace CF.Tests.Meaning.Support;
 /// </summary>
 internal sealed class MeaningAnalysis
 {
-    public MeaningAnalysis(string assembly, string treeFolder, IReadOnlyDictionary<string, string> sources, Compilation compilation, IReadOnlyList<string> facts, string closing)
-    {
-        Assembly = assembly;
-        TreeFolder = treeFolder;
-        Sources = sources;
-        Compilation = compilation;
-        Facts = facts;
-        Closing = closing;
-    }
+    public string Assembly { get; init; }
 
-    public string Assembly { get; }
-
-    public string TreeFolder { get; }
+    public string TreeFolder { get; init; }
 
     /// <summary>
     /// The text of each source file, by its path relative to the tree.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Sources { get; }
+    public IReadOnlyDictionary<string, string> Sources { get; init; }
 
-    public Compilation Compilation { get; }
+    public Compilation Compilation { get; init; }
 
-    public IReadOnlyList<string> Facts { get; }
+    public IReadOnlyList<string> Facts { get; init; }
 
-    public string Closing { get; }
+    public string Closing { get; init; }
 
     public string PartKey
     {
@@ -50,9 +40,9 @@ internal sealed class MeaningAnalysis
 
         foreach(var fact in Facts)
         {
-            log.Result("CFM001", "note", fact, null, 0, 0);
+            log.Result("CFM001", "note", fact);
         }
 
-        return (withClosing ? log.Result("CFM999", "note", Closing, null, 0, 0) : log).ToString();
+        return (withClosing ? log.Result("CFM999", "note", Closing) : log).ToString();
     }
 }

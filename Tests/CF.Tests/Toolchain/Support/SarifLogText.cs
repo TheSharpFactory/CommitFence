@@ -45,12 +45,20 @@ internal sealed class SarifLogText
     }
 
     /// <summary>
-    /// A result of a rule at a place in a file, given by its full path, or without a place.
+    /// A result of a rule without a place in a file.
     /// </summary>
-    public SarifLogText Result(string ruleId, string level, string message, string fullPath, int line, int column, bool suppressed = false)
+    public SarifLogText Result(string ruleId, string level, string message)
     {
-        var locations = fullPath == null ? null : new[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(fullPath).AbsoluteUri }, region = new { startLine = line, startColumn = column, endLine = line, endColumn = column + 1 } } } };
-        var suppressions = suppressed ? new[] { new { kind = "inSource" } } : null;
+        return Result(ruleId, level, message, null);
+    }
+
+    /// <summary>
+    /// A result of a rule at a place in a file; without a place when the place is null.
+    /// </summary>
+    public SarifLogText Result(string ruleId, string level, string message, SarifResultPlace place)
+    {
+        var locations = place == null ? null : new[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(place.FullPath).AbsoluteUri }, region = new { startLine = place.Line, startColumn = place.Column, endLine = place.Line, endColumn = place.Column + 1 } } } };
+        var suppressions = place != null && place.Suppressed ? new[] { new { kind = "inSource" } } : null;
 
         _results.Add(new { ruleId, level, message = new { text = message }, locations, suppressions });
         return this;

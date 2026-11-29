@@ -49,7 +49,15 @@ internal static class MeaningCompiler
         var facts = diagnostics.Where(diagnostic => diagnostic.Id == MeaningAnalyzer.FactRuleId).Select(diagnostic => diagnostic.GetMessage()).ToList();
         var closing = diagnostics.Single(diagnostic => diagnostic.Id == MeaningAnalyzer.ClosingRuleId).GetMessage();
 
-        return new MeaningAnalysis(assembly, treeFolder, sources, compilation, facts, closing);
+        return new MeaningAnalysis
+        {
+            Assembly = assembly,
+            TreeFolder = treeFolder,
+            Sources = sources,
+            Compilation = compilation,
+            Facts = facts,
+            Closing = closing
+        };
     }
 
     /// <summary>

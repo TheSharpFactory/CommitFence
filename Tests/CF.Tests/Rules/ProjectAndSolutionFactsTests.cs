@@ -302,7 +302,14 @@ public sealed class ProjectAndSolutionFactsTests
             Assert.Null(evaluation.Failure);
 
             var unit = evaluation.Units[0];
-            var unitFacts = new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>());
+            var unitFacts = new UnitFacts
+            {
+                PartKey = unit.PartKeyIn(tree),
+                FactLines = Array.Empty<string>(),
+                ClosingLine = string.Empty,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>()
+            };
             var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("Lib/Lib.csproj", "csharp", File.ReadAllText(projectPath));
             var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);
@@ -730,7 +737,14 @@ public sealed class ProjectAndSolutionFactsTests
             Assert.Null(evaluation.Failure);
 
             var unit = evaluation.Units[0];
-            var unitFacts = new UnitFacts(unit.PartKeyIn(tree), Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>());
+            var unitFacts = new UnitFacts
+            {
+                PartKey = unit.PartKeyIn(tree),
+                FactLines = Array.Empty<string>(),
+                ClosingLine = string.Empty,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>()
+            };
             var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("Multi/Multi.csproj", "csharp", File.ReadAllText(projectPath));
             var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);

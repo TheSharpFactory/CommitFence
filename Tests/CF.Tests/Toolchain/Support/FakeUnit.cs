@@ -7,13 +7,11 @@ namespace CF.Tests.Toolchain.Support;
 /// </summary>
 internal sealed class FakeUnit
 {
-    public FakeUnit(string framework, IReadOnlyList<string> compiles, IReadOnlyList<string> references, IReadOnlyList<string> defines = null, string intermediateAssembly = null)
+    public FakeUnit(string framework, IReadOnlyList<string> compiles, IReadOnlyList<string> references)
     {
         Framework = framework;
         Compiles = compiles;
         References = references;
-        Defines = defines ?? new List<string>();
-        IntermediateAssembly = intermediateAssembly;
     }
 
     public string Framework { get; }
@@ -28,10 +26,13 @@ internal sealed class FakeUnit
     /// </summary>
     public IReadOnlyList<string> References { get; }
 
-    public IReadOnlyList<string> Defines { get; }
+    /// <summary>
+    /// The compilation symbols the build defines; none by default.
+    /// </summary>
+    public IReadOnlyList<string> Defines { get; init; } = new List<string>();
 
     /// <summary>
     /// The path of the compiler's output in obj, relative to the tree or absolute; the default is inside the tree.
     /// </summary>
-    public string IntermediateAssembly { get; }
+    public string IntermediateAssembly { get; init; }
 }

@@ -10,27 +10,18 @@ namespace CF.Languages.CSharp.Meaning;
 /// </summary>
 internal sealed class UnitFacts
 {
-    public UnitFacts(string partKey, IReadOnlyList<string> factLines, string closingLine, IReadOnlyList<MeaningDeclaration> declarations, IReadOnlyList<MeaningUse> uses)
-    {
-        PartKey = partKey;
-        FactLines = factLines;
-        ClosingLine = closingLine;
-        Declarations = declarations;
-        Uses = uses;
-    }
-
     /// <summary>
     /// The project file relative to the tree, a bar, and the target framework.
     /// </summary>
-    public string PartKey { get; }
+    public string PartKey { get; init; }
 
-    public IReadOnlyList<string> FactLines { get; }
+    public IReadOnlyList<string> FactLines { get; init; }
 
-    public string ClosingLine { get; }
+    public string ClosingLine { get; init; }
 
-    public IReadOnlyList<MeaningDeclaration> Declarations { get; }
+    public IReadOnlyList<MeaningDeclaration> Declarations { get; init; }
 
-    public IReadOnlyList<MeaningUse> Uses { get; }
+    public IReadOnlyList<MeaningUse> Uses { get; init; }
 
     /// <summary>The switch statements compiled in this unit.</summary>
     public IReadOnlyList<SwitchFact> Switches { get; init; } = Array.Empty<SwitchFact>();

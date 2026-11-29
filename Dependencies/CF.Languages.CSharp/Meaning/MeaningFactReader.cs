@@ -66,7 +66,17 @@ internal sealed class MeaningFactReader
         if(foreign > 0 && foreign == factLines.Count)
             throw new MeaningLogException($"the meaning analyzer named no file inside the private copy ({_treeFolder}), so what it says cannot be placed in the repository");
 
-        return new UnitFacts(partKey, factLines, closingLines[0], batch.Declarations, batch.Uses) { Switches = batch.Switches, Constructs = batch.Constructs, ConstFields = batch.ConstFields() };
+        return new UnitFacts
+        {
+            PartKey = partKey,
+            FactLines = factLines,
+            ClosingLine = closingLines[0],
+            Declarations = batch.Declarations,
+            Uses = batch.Uses,
+            Switches = batch.Switches,
+            Constructs = batch.Constructs,
+            ConstFields = batch.ConstFields()
+        };
     }
 
     private static string[] ReadClosing(IReadOnlyList<string> closingLines)

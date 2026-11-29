@@ -314,7 +314,14 @@ public sealed class MeaningLayerTests
             Places = new List<SourcePoint> { new SourcePoint(7, 16) }
         };
 
-        return new UnitFacts(consumerAssembly + "|net11.0", new List<string>(), string.Empty, new List<MeaningDeclaration> { declaration }, new List<MeaningUse> { use });
+        return new UnitFacts
+        {
+            PartKey = consumerAssembly + "|net11.0",
+            FactLines = new List<string>(),
+            ClosingLine = string.Empty,
+            Declarations = new List<MeaningDeclaration> { declaration },
+            Uses = new List<MeaningUse> { use }
+        };
     }
 
     [Fact]

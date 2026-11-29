@@ -31,12 +31,29 @@ internal static class CliApplication
 
             // after the command's own work, so it never delays it
             new UpdateNotice(services.Updater, services.UpdateChecks, services.Clock, environment).ShowIfDue(args);
+            RemoveGoneCopies(services, args, environment);
+
             return exitCode;
         }
         catch(Exception exception)
         {
             return Report(exception, args, environment);
         }
+    }
+
+    /// <summary>
+    /// What repositories that no longer exist left in the data folder, looked for once a day and never in a hook run,
+    /// which must not wait for it.
+    /// </summary>
+    private static void RemoveGoneCopies(CommitFenceServices services, string[] args, CommandEnvironment environment)
+    {
+        if(UpdateNotice.IsHookRun(args))
+            return;
+
+        var removed = services.CleanUp.RemoveGoneCopiesIfDue();
+
+        if(removed > 0)
+            environment.Error.WriteLine($"CommitFence removed its private copies of repositories that no longer exist: {removed}.");
     }
 
     private static ExitCode Report(Exception exception, string[] args, CommandEnvironment environment)

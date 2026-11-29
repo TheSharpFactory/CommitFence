@@ -73,7 +73,10 @@ internal sealed class UpdateNotice
         }
     }
 
-    private static bool IsHookRun(string[] args)
+    /// <summary>
+    /// Whether the arguments are a review that git started from a hook, which must never wait for anything else.
+    /// </summary>
+    public static bool IsHookRun(string[] args)
     {
         return args.Length > 0 && args[0] == CommandRunner.ReviewCommandName && args.Contains("--hook", StringComparer.Ordinal);
     }

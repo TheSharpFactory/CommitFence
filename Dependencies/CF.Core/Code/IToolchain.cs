@@ -33,4 +33,13 @@ public interface IToolchain
     /// entries that are not reviewed, never an exception and never a pass.
     /// </remarks>
     ToolchainResult Run(ToolchainRequest request);
+
+    /// <summary>
+    /// Drops what the toolchain kept for the private copy that was at this tree folder, because the copy was removed.
+    /// </summary>
+    /// <remarks>
+    /// It never fails: what cannot be dropped now is left.
+    /// </remarks>
+    /// <param name="treeFolder">The full path the removed copy's tree folder had.</param>
+    void Forget(string treeFolder);
 }

@@ -126,9 +126,42 @@ internal sealed class KeptAnswers
         return warnings;
     }
 
+    /// <summary>
+    /// Drops the kept facts of every tree that was built in this folder: the private copy that was there is gone.
+    /// </summary>
+    public void RemoveOf(string treeFolder)
+    {
+        var gone = ToolchainPaths.Normalize(treeFolder);
+
+        foreach(var path in FindKeptFiles())
+        {
+            var file = ReadPath(path);
+            var isOfTheFolder = file != null && file.TreeFolder != null && string.Equals(ToolchainPaths.Normalize(file.TreeFolder), gone, ToolchainPaths.Comparison);
+
+            if(isOfTheFolder)
+                _fileSystem.DeleteFile(path);
+        }
+    }
+
+    private IReadOnlyList<string> FindKeptFiles()
+    {
+        try
+        {
+            return _fileSystem.FindFiles(_folder, ".json", new List<string>());
+        }
+        catch(DirectoryNotFoundException)
+        {
+            return new List<string>();
+        }
+    }
+
     private KeptFileDto ReadFile(string key)
     {
-        var path = PathOf(key);
+        return ReadPath(PathOf(key));
+    }
+
+    private KeptFileDto ReadPath(string path)
+    {
         if(!_fileSystem.FileExists(path))
             return null;
 

@@ -315,5 +315,10 @@ internal sealed class ThrowingLanguage : ILanguage
         {
             throw new InvalidOperationException("the toolchain fell over");
         }
+
+        public void Forget(string treeFolder)
+        {
+            // this toolchain keeps nothing
+        }
     }
 }

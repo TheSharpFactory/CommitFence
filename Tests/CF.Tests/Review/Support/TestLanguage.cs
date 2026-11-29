@@ -67,6 +67,11 @@ internal sealed class FakeToolchain : IToolchain
     private readonly List<ToolchainRequest> _requests = new List<ToolchainRequest>();
 
     /// <summary>
+    /// The tree folders the toolchain was told to forget, in order.
+    /// </summary>
+    public List<string> Forgotten { get; } = new List<string>();
+
+    /// <summary>
     /// The answer of a build; with nothing set, a build that found nothing and covered nothing.
     /// </summary>
     public Func<ToolchainRequest, ToolchainResult> Answer { get; set; }
@@ -100,6 +105,11 @@ internal sealed class FakeToolchain : IToolchain
         }
 
         return Answer != null ? Answer(request) : Nothing();
+    }
+
+    public void Forget(string treeFolder)
+    {
+        Forgotten.Add(treeFolder);
     }
 
     public static ToolchainResult Nothing()

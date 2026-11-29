@@ -75,6 +75,20 @@ internal sealed class CSharpToolchain : IToolchain
         return ChangeSelector.IsConcern(ToolchainPaths.Combine(treeFolder, path), projectFolders);
     }
 
+    public void Forget(string treeFolder)
+    {
+        try
+        {
+            new KeptEvidence(_fileSystem, _dataFolder, treeFolder).RemoveExcept(new List<string>());
+            _kept.RemoveOf(treeFolder);
+        }
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+        {
+            // what could not be dropped now is small, and nothing reads it again
+        }
+    }
+
+    /// <inheritdoc />
     public ToolchainResult Run(ToolchainRequest request)
     {
         var report = new ToolchainReport();

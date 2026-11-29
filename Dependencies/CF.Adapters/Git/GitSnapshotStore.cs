@@ -157,6 +157,7 @@ public sealed class GitSnapshotStore : ISnapshotStore, ISnapshotInspector
         var environment = CreateEnvironment(treeFolder, indexPath);
 
         PrepareFolders(treeFolder, indexPath);
+        PrivateCopyOwner.TryWrite(folder, repository);
 
         var settingsPath = Path.Combine(folder, "checkout-settings");
         var refresh = !File.Exists(settingsPath) || !string.Equals(File.ReadAllText(settingsPath), AutoCrlfSetting, StringComparison.Ordinal);

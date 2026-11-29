@@ -23,6 +23,7 @@ public static class CompositionRoot
     /// <summary>
     /// Builds the services with every language and adapter in place.
     /// </summary>
+    /// <returns>The services, ready for a program to use.</returns>
     public static CommitFenceServices Create()
     {
         var processRunner = new ProcessRunner();
@@ -43,7 +44,11 @@ public static class CompositionRoot
         var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem, git);
 
         var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem, productInfo.Version), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments), new LanguageService(git, languages), new FileMachineSettings(dataFolder), new ExemptionService(git, languages), new StatsService(git, parts.Clock, history, rules), new FixService(languages, new GitSnapshotStore(processRunner, dataFolder), new FileReviewLock(dataFolder), fileSystem));
+
+        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments), new LanguageService(git, languages), new FileMachineSettings(dataFolder), new ExemptionService(git, languages), new StatsService(git, parts.Clock, history, rules), new FixService(languages, new GitSnapshotStore(processRunner, dataFolder), new FileReviewLock(dataFolder), fileSystem))
+        {
+            CleanUp = new CleanUpService(new FilePrivateCopies(dataFolder), new FileCleanUpRecord(dataFolder), parts.Clock, languages)
+        };
     }
 
     /// <summary>

@@ -44,12 +44,14 @@ internal sealed class SarifReporter
             .Concat(result.ExemptedFindings.Select(exempted => new Entry(exempted.Finding, exempted)))
             .ToList();
         var rules = all.Select(entry => entry.Finding.RuleId).Distinct(StringComparer.Ordinal).ToList();
-        var run = new SarifRun(
-            new SarifTool(new SarifDriver("CommitFence", _version, rules.Select(id => DescribeRule(result, all.First(entry => entry.Finding.RuleId == id).Finding)).ToList())),
-            new SarifInvocation[] { CreateInvocation(result) },
-            all.Select(entry => CreateResult(entry.Finding, entry.Exempted, rules.IndexOf(entry.Finding.RuleId))).ToList(),
-            CreateProperties(result),
-            CreateProvenance(result));
+        var run = new SarifRun
+        {
+            Tool = new SarifTool(new SarifDriver("CommitFence", _version, DescribeRules(result, all, rules))),
+            Invocations = new SarifInvocation[] { CreateInvocation(result) },
+            Results = CreateResults(all, rules),
+            Properties = CreateProperties(result),
+            VersionControlProvenance = CreateProvenance(result)
+        };
 
         var json = JsonSerializer.Serialize(new SarifLog(Schema, "2.1.0", new SarifRun[] { run }), SarifJsonContext.Default.SarifLog);
 
@@ -83,7 +85,15 @@ internal sealed class SarifReporter
         var location = CreateLocation(finding.File, finding.Line, finding.Column);
         var suppressions = exempted == null ? null : CreateSuppressions(finding, exempted);
 
-        return new SarifResult(finding.RuleId, ruleIndex, level, new SarifText(CleanMessage(finding)), location == null ? null : new SarifLocation[] { location }, suppressions);
+        return new SarifResult
+        {
+            RuleId = finding.RuleId,
+            RuleIndex = ruleIndex,
+            Level = level,
+            Message = new SarifText(CleanMessage(finding)),
+            Locations = location == null ? null : new SarifLocation[] { location },
+            Suppressions = suppressions
+        };
     }
 
     // the build's own words may carry a path of the machine it ran on; a rule's message is the team's
@@ -140,17 +150,19 @@ internal sealed class SarifReporter
         var notReviewed = result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed || entry.Kind == CoverageKind.Build).Select(CreateEntry).ToList();
         var coverage = new SarifCoverage(result.Coverage.Count(entry => entry.Status == CoverageStatus.Reviewed), notReviewed);
 
-        return new SarifRunProperties(
-            result.Outcome.ToString().ToLowerInvariant(),
-            (int)result.ExitCode,
-            result.IsQuick,
-            NullWhenEmpty(result.CommitReviewed),
-            NullWhenEmpty(result.TreeReviewed),
-            NullWhenEmpty(result.BaseTreeReviewed),
-            result.LeavesOutUncommittedWork,
-            _paths.Clean(result.Summary),
-            result.Skipped.Select(_paths.Clean).ToList(),
-            coverage);
+        return new SarifRunProperties
+        {
+            Outcome = result.Outcome.ToString().ToLowerInvariant(),
+            ExitCode = (int)result.ExitCode,
+            Quick = result.IsQuick,
+            Commit = NullWhenEmpty(result.CommitReviewed),
+            TreeReviewed = NullWhenEmpty(result.TreeReviewed),
+            BaseTreeReviewed = NullWhenEmpty(result.BaseTreeReviewed),
+            LeavesOutUncommittedWork = result.LeavesOutUncommittedWork,
+            Summary = _paths.Clean(result.Summary),
+            NotRun = CleanAll(result.Skipped),
+            Coverage = coverage
+        };
     }
 
     private SarifCoverageEntry CreateEntry(Coverage entry)
@@ -161,5 +173,52 @@ internal sealed class SarifReporter
     private static string NullWhenEmpty(string value)
     {
         return value.Length == 0 ? null : value;
+    }
+
+    private List<SarifRule> DescribeRules(ReviewResult result, List<Entry> all, List<string> rules)
+    {
+        var described = new List<SarifRule>();
+
+        foreach(var id in rules)
+        {
+            described.Add(DescribeRule(result, FirstFindingOf(all, id)));
+        }
+
+        return described;
+    }
+
+    private static Finding FirstFindingOf(List<Entry> all, string ruleId)
+    {
+        foreach(var entry in all)
+        {
+            if(string.CompareOrdinal(entry.Finding.RuleId, ruleId) == 0)
+                return entry.Finding;
+        }
+
+        return null;
+    }
+
+    private List<SarifResult> CreateResults(List<Entry> all, List<string> rules)
+    {
+        var results = new List<SarifResult>();
+
+        foreach(var entry in all)
+        {
+            results.Add(CreateResult(entry.Finding, entry.Exempted, rules.IndexOf(entry.Finding.RuleId)));
+        }
+
+        return results;
+    }
+
+    private List<string> CleanAll(IReadOnlyList<string> texts)
+    {
+        var cleaned = new List<string>();
+
+        foreach(var text in texts)
+        {
+            cleaned.Add(_paths.Clean(text));
+        }
+
+        return cleaned;
     }
 }

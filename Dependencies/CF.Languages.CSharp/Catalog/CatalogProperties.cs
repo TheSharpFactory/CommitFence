@@ -15,6 +15,9 @@ internal static class CatalogProperties
     /// <summary>The version a rule using any of the types or properties of the team-rules coverage asks for.</summary>
     public static string CoverageRuleVersion { get; } = "1.0.0.8";
 
+    /// <summary>The version a rule asks for when it uses what a method says about being partial or having a body.</summary>
+    public static string PartialMethodRuleVersion { get; } = "1.0.0.9";
+
     public static string[] NoValues { get; } = Array.Empty<string>();
 
     public static string[] DeclaredAccesses { get; } = { "public", "internal", "protected", "private", "protected internal", "private protected" };

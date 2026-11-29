@@ -82,7 +82,8 @@
             "where": {
                 "containingType": {
                     "not": "interface"
-                }
+                },
+                "isPartial": false
             },
             "require": {
                 "writtenAccess": {
@@ -96,6 +97,22 @@
             "for": "class",
             "severity": "block",
             "title": "Rule 4: a class writes its access modifier",
+            "require": {
+                "writtenAccess": {
+                    "not": "none"
+                }
+            }
+        },
+        {
+            "id": "CR04-3",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 4: a partial method writes its access modifier where it is declared",
+            "where": {
+                "isPartial": true,
+                "hasBody": false
+            },
             "require": {
                 "writtenAccess": {
                     "not": "none"

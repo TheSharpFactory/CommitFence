@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Languages.CSharp.Reader;
@@ -21,6 +22,8 @@ internal static class MethodProperties
             .Syntax(CSharpNames.WrittenAccess, AccessRules.WrittenAccess(node.Modifiers))
             .Syntax(CSharpNames.Modifiers, DeclarationFacts.ModifierText(node.Modifiers))
             .Syntax(CSharpNames.IsOverride, DeclarationFacts.IsOverride(node.Modifiers))
+            .Syntax(CSharpNames.IsPartial, node.Modifiers.Any(SyntaxKind.PartialKeyword))
+            .Syntax(CSharpNames.HasBody, node.Body != null || node.ExpressionBody != null)
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(containingType))
             .Syntax(CSharpNames.ContainingTypeName, containingType == null ? string.Empty : containingType.Identifier.ValueText)
             .Syntax(CSharpNames.ContainingTypeWrittenAccess, ContainingTypeWrittenAccess(containingType))

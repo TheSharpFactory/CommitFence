@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using CF.Core.Ports;
 
 namespace CF.Core.Services;
 
@@ -86,6 +85,3 @@ public sealed record StatsReport(IReadOnlyList<StatsDay> Days, DateOnly? Oldest,
         }
     }
 }
-
-/// <summary>The number of push reviews, and the number blocked, from one entry point.</summary>
-public sealed record StatsSourceCount(ReviewSource Source, int Total, int Blocked);

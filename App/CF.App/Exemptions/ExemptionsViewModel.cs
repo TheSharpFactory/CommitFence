@@ -301,7 +301,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
             // the screen moved on while the ring was still waiting: the read below ends the same way
         }
 
-        ReadResult result;
+        ExemptionsReadResult result;
 
         try
         {
@@ -411,7 +411,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         }
     }
 
-    private ReadResult Read(CancellationToken cancellationToken)
+    private ExemptionsReadResult Read(CancellationToken cancellationToken)
     {
         if(_exemptions == null)
             return null;
@@ -420,11 +420,11 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         {
             var scan = _exemptions.Scan(_folder.FolderPath, true, cancellationToken);
 
-            return new ReadResult(scan, null, scan.HasNoCommit ? new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal) : ReadRules());
+            return new ExemptionsReadResult(scan, null, scan.HasNoCommit ? new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal) : ReadRules());
         }
         catch(ExemptionScanException exception)
         {
-            return new ReadResult(null, exception.Message, new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal));
+            return new ExemptionsReadResult(null, exception.Message, new Dictionary<string, ExemptionRuleInfo>(StringComparer.Ordinal));
         }
     }
 
@@ -469,7 +469,7 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         return infos;
     }
 
-    private void Take(ReadResult result)
+    private void Take(ExemptionsReadResult result)
     {
         _scan = result.Scan;
         _ruleInfos = result.Rules;
@@ -767,39 +767,4 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     {
         OpenLineRequested?.Invoke(Path.Combine(_scan?.WorkFolder ?? _folder.FolderPath, entry.File.Replace('/', Path.DirectorySeparatorChar)), entry.Line);
     }
-
-    private sealed record ReadResult(ExemptionScan Scan, string Failure, Dictionary<string, ExemptionRuleInfo> Rules);
-}
-
-/// <summary>
-/// What the screen is saying about the last commit.
-/// </summary>
-internal enum ExemptionsState
-{
-    /// <summary>The first scan is reading.</summary>
-    Scanning,
-
-    /// <summary>Exemptions were found.</summary>
-    Listed,
-
-    /// <summary>The commit holds no exemption.</summary>
-    NoExemption,
-
-    /// <summary>The repository has no commit yet.</summary>
-    NoCommit,
-
-    /// <summary>The commit could not be read.</summary>
-    Failed
-}
-
-/// <summary>
-/// The view of the exemptions that is chosen, which narrows the list.
-/// </summary>
-internal enum ExemptionFilter
-{
-    None,
-
-    WithoutReason,
-
-    Rule
 }

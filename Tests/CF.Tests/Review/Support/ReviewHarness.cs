@@ -13,17 +13,6 @@ using CF.Core.Services;
 namespace CF.Tests.Review.Support;
 
 /// <summary>
-/// What a command printed and how it ended.
-/// </summary>
-internal sealed record CommandOutcome(ExitCode ExitCode, string Output, string Error)
-{
-    public string Text
-    {
-        get { return Output + Environment.NewLine + Error; }
-    }
-}
-
-/// <summary>
 /// The review as the command line runs it, put together from the product's own parts over a repository in memory: the
 /// real resolver, settings, readers and rules, and the fakes for git, the private copy, the locks and the build. A test
 /// changes the parts it needs before it runs a command.

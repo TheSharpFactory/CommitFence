@@ -3,16 +3,6 @@ using System;
 namespace CF.App.Review;
 
 /// <summary>
-/// What a review was of: the push, the staged changes or a folder.
-/// </summary>
-internal enum ReviewKind
-{
-    Push,
-    Staged,
-    Folder
-}
-
-/// <summary>
 /// Where the code of a finding comes from and how to open the copy on disk: what kind of review it was, the commit the lines are
 /// of (a push or a folder), the folder of the repository, the editor that is found and the way to open a file at a line.
 /// </summary>

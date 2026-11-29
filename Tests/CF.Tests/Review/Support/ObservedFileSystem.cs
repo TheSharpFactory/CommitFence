@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 using CF.Adapters.Machine;
 using CF.Core.Ports;
 
@@ -81,27 +80,5 @@ internal sealed class ObservedFileSystem : IFileSystem
     public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)
     {
         return _inner.FindFiles(folder, extension, skippedFolderNames);
-    }
-}
-
-/// <summary>
-/// A review lock that says when someone asks for it, then asks the lock it stands in front of.
-/// </summary>
-internal sealed class ProbedReviewLock : IReviewLock
-{
-    private readonly IReviewLock _inner;
-    private readonly Action<int> _asked;
-    private int _askedCount;
-
-    public ProbedReviewLock(IReviewLock inner, Action<int> asked)
-    {
-        _inner = inner;
-        _asked = asked;
-    }
-
-    public IDisposable Acquire(RepositoryLocation repository)
-    {
-        _asked(Interlocked.Increment(ref _askedCount));
-        return _inner.Acquire(repository);
     }
 }

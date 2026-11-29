@@ -5,16 +5,6 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Rules.Page;
 
-/// <summary>
-/// What the head of the page says about saving the rule.
-/// </summary>
-internal enum SaveStateKind
-{
-    Saved,
-    Unsaved,
-    CannotSave
-}
-
 internal sealed partial class RulePageViewModel
 {
     /// <summary>

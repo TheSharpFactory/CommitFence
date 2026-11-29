@@ -39,6 +39,3 @@ public sealed record StatsDay(DateOnly Date, int Refused, int Incomplete, int Al
         }.Where(piece => piece.Count > 0).ToList();
     }
 }
-
-/// <summary>One review outcome group and the words shown for it.</summary>
-public sealed record StatsReviewCount(ReviewOutcome Kind, int Count, string Label);

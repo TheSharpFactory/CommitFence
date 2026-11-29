@@ -15,11 +15,6 @@ using CF.Tests.Review.Support;
 namespace CF.Tests.Toolchain.Support;
 
 /// <summary>
-/// What a command printed and the code it ended with.
-/// </summary>
-internal sealed record CommandResult(ExitCode ExitCode, string Output, string Error);
-
-/// <summary>
 /// The command line of the product over its real rule and review services and the real C# plug-in, in a folder of the test:
 /// the way <c>commitfence rules ...</c> and <c>commitfence review --files ...</c> run, with the streams in memory and the
 /// dotnet command handed in by the test.

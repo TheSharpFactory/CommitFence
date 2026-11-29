@@ -78,13 +78,3 @@ public sealed class StagedAnswer
         return new StagedAnswer(new List<string>(), 0, false, string.Empty, reason);
     }
 }
-
-/// <summary>How many lines a staged file has.</summary>
-/// <param name="Path">The path from the top of the repository.</param>
-/// <param name="Lines">The number of lines of the staged copy.</param>
-public sealed record StagedFileSize(string Path, int Lines);
-
-/// <summary>A file with changes that are not staged.</summary>
-/// <param name="Path">The path from the top of the repository.</param>
-/// <param name="IsNew">Whether the last commit does not have the file: it is new, not changed.</param>
-public sealed record UnstagedFile(string Path, bool IsNew);

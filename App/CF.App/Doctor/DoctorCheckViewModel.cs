@@ -10,13 +10,6 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Doctor;
 
-internal enum DoctorCheckProgress
-{
-    Waiting,
-    Checking,
-    Finished
-}
-
 /// <summary>
 /// One check of the list: its mark, its title, what was found, and, when it fails, its fix open under it with the lines of the file
 /// it is about and its buttons. While the checks run, each row shows its progress.

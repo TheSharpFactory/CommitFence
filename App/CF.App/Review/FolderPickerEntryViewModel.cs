@@ -66,17 +66,3 @@ internal sealed class FolderPickerEntryViewModel
         }
     }
 }
-
-/// <summary>
-/// What a picker entry does.
-/// </summary>
-internal enum FolderPickerEntryKind
-{
-    Whole,
-
-    Recent,
-
-    ChooseFolder,
-
-    ChooseProject
-}

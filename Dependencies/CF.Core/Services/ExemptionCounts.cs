@@ -5,17 +5,6 @@ using System.Linq;
 
 namespace CF.Core.Services;
 
-/// <summary>The exemptions of one file.</summary>
-/// <param name="Path">The path of the file in the repository.</param>
-/// <param name="Exemptions">Its exemptions, by line.</param>
-public sealed record ExemptionFileGroup(string Path, IReadOnlyList<ExemptionEntry> Exemptions);
-
-/// <summary>How many exemptions name one rule, and how many of them have no reason.</summary>
-/// <param name="RuleId">The rule the exemptions name.</param>
-/// <param name="Count">All of them.</param>
-/// <param name="WithoutReason">The ones that are findings: an allow comment with no reason.</param>
-public sealed record ExemptionRuleCount(string RuleId, int Count, int WithoutReason);
-
 /// <summary>
 /// Counts and groups a list of exemptions: by file (the file with the most first), by rule, and the sentences about them. The screen
 /// and the command both use it, so they say the same.

@@ -448,4 +448,3 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         return (id.Substring(0, letters), id.Substring(letters));
     }
 }
-internal sealed record FileEffectScope(EffectKind Kind, string Text, string Pattern, string Spoken, string Suffix = "");

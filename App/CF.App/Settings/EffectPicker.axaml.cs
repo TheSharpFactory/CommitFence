@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
-using Avalonia.Automation.Peers;
-using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
@@ -97,48 +95,5 @@ internal sealed partial class EffectPicker : UserControl
     {
         Picker.IsOpen = false;
         Trigger.Focus(NavigationMethod.Tab);
-    }
-}
-
-internal sealed class EffectPickerOption(Severity? effect, string description, Parts.EffectKind selected)
-{
-    public StrictnessCellViewModel Cell { get; } = new StrictnessCellViewModel(effect, false);
-
-    public Severity? Effect { get; } = effect;
-
-    public string Description { get; } = description;
-
-    public bool IsCurrent { get { return Cell.Kind == selected; } }
-
-    public string SpokenName { get { return $"{Cell.Word}. {Description}" + (IsCurrent ? " Current effect." : string.Empty); } }
-}
-
-internal sealed class EffectPickerButton : Button
-{
-    public static readonly StyledProperty<string> EffectValueProperty =
-        AvaloniaProperty.Register<EffectPickerButton, string>(nameof(EffectValue), string.Empty);
-
-    public string EffectValue
-    {
-        get { return GetValue(EffectValueProperty); }
-        set { SetValue(EffectValueProperty, value); }
-    }
-
-    protected override Type StyleKeyOverride { get { return typeof(Button); } }
-
-    protected override AutomationPeer OnCreateAutomationPeer()
-    {
-        return new EffectPickerButtonPeer(this);
-    }
-
-    private sealed class EffectPickerButtonPeer(EffectPickerButton owner) : ButtonAutomationPeer(owner), IValueProvider
-    {
-        public bool IsReadOnly { get { return true; } }
-        public string Value { get { return owner.EffectValue; } }
-
-        public void SetValue(string value)
-        {
-            throw new InvalidOperationException("Choose an effect from the picker.");
-        }
     }
 }

@@ -93,6 +93,3 @@ internal sealed class ReviewMark : Control
         context.DrawRectangle(brush, null, box, 1.5, 1.5);
     }
 }
-
-/// <summary>The fill and the contrasting sign of one chart mark.</summary>
-internal sealed record ReviewMarkInk(IBrush Fill, IBrush Sign);

@@ -6,54 +6,6 @@ using CF.Core.Services;
 
 namespace CF.App.Architecture;
 
-internal readonly record struct DiagramPoint(double X, double Y);
-
-internal sealed record ModuleBox(string Name, int Row, double X, double Y, double Width)
-{
-    public double Right
-    {
-        get { return X + Width; }
-    }
-
-    public double Middle
-    {
-        get { return X + (Width / 2); }
-    }
-
-    public double Bottom
-    {
-        get { return Y + DiagramLayout.BoxHeight; }
-    }
-}
-
-/// <summary>A row of the diagram: its number counted from the top (the list's layer), where it starts, and whether the chosen module stands in it.</summary>
-internal sealed record LayerMark(int Number, double Top, bool HoldsChosen);
-
-internal enum DiagramLineKind
-{
-    Incoming,
-    Outgoing,
-    Breach
-}
-
-internal enum ArrowPointing
-{
-    Down,
-    Up,
-    Left,
-    Right
-}
-
-/// <summary>An arrow head: its point, and the way it points.</summary>
-internal sealed record DiagramArrow(DiagramPoint Tip, ArrowPointing Pointing);
-
-/// <summary>
-/// One line of the diagram: its corners (the view rounds them by <paramref name="Radius"/>), its arrow and, for the
-/// line of a use that breaks a direction, where its word stands.
-/// </summary>
-internal sealed record DiagramLine(StructureDirection Direction, DiagramLineKind Kind, IReadOnlyList<DiagramPoint> Points,
-    DiagramArrow Arrow, double Radius = 8, DiagramPoint? Word = null);
-
 /// <summary>
 /// Places the modules in rows and routes the chosen module's lines, with no interface code in it. Whatever the modules and
 /// their allowed directions, no two lines cross or run on one another, none passes through a module, and the canvas holds
@@ -84,23 +36,6 @@ internal sealed class DiagramLayout
     private BreachForm _form;
     private double _canvasWidth;
     private double _lane;
-
-    private enum BreachForm
-    {
-        None,
-        Loop,
-        Above,
-        Below,
-        SameRow
-    }
-
-    // A line between the chosen module and another module of its row: an allowed direction, or the use that breaks one.
-    // Side is -1 for a module on the left, 1 on the right; Distance counts the places between them, one for neighbours.
-    private sealed record SameRowUse(StructureDirection Direction, DiagramLineKind Kind, string Partner, int Side, int Distance);
-
-    // Where a line over the row stands: its place among the lines of its side (the chosen module's port), among the lines
-    // that end at the same partner (the partner's port), and its height.
-    private sealed record Bracket(SameRowUse Use, int Port, int PartnerPort);
 
     /// <param name="layers">The rows of modules, the top first.</param>
     /// <param name="chosen">The module whose lines are drawn.</param>

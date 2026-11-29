@@ -1,31 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CF.Core.Review;
 using CF.Core.Services;
 
 namespace CF.App.Dashboard;
-
-/// <summary>A block of one kind in a day's column, as high as it is drawn.</summary>
-internal readonly record struct ChartBlock(ReviewOutcome Kind, double Height);
-
-/// <summary>A text under or over the plot: its left edge, whether it is the strong kind, and the day it belongs to.</summary>
-internal readonly record struct ChartLabel(string Text, double Left, bool Strong, int Day, double? Anchor = null);
-
-/// <summary>The columns of the chart: how wide the chart is and how many days it holds.</summary>
-internal readonly record struct ChartFrame(double Width, int Days)
-{
-    public static double Gutter { get; } = 40;
-
-    public double Column { get { return (Width - Gutter) / Days; } }
-    public double Box { get { return Math.Clamp(Column - 6, 10, 26); } }
-
-    /// <summary>The left edge of the boxes of a day.</summary>
-    public double BoxLeft(int day)
-    {
-        return Gutter + ((Column - Box) / 2) + (day * Column);
-    }
-}
 
 /// <summary>What the thirty-day chart draws and where, apart from drawing it.</summary>
 internal static class DashboardChartLayout

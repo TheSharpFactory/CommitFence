@@ -66,29 +66,3 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
         return date + " " + ended.ToString("HH:mm", CultureInfo.InvariantCulture);
     }
 }
-
-/// <summary>A module with its parts and its incoming and outgoing allowed directions.</summary>
-public sealed record StructureModuleReport(string Name, IReadOnlyList<StructurePart> Parts, IReadOnlyList<string> MayUse, IReadOnlyList<string> UsedBy);
-
-/// <summary>A part of a module, with its kind as written in settings.</summary>
-public sealed record StructurePart(string Kind, string Pattern)
-{
-    /// <inheritdoc />
-    public override string ToString()
-    {
-        return Kind + ":" + Pattern;
-    }
-}
-
-/// <summary>The lists written in settings. An absent list is null and a present list can be empty.</summary>
-public sealed record StructureDirectionLists(IReadOnlyList<StructureDirection> Allow, IReadOnlyList<StructureDirection> Forbid);
-
-/// <summary>A direction from one module to another.</summary>
-public sealed record StructureDirection(string From, string To)
-{
-    /// <inheritdoc />
-    public override string ToString()
-    {
-        return From + " -> " + To;
-    }
-}

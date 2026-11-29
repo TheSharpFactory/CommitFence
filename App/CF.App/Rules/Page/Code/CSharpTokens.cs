@@ -4,32 +4,6 @@ using System.Collections.Generic;
 namespace CF.App.Rules.Page.Code;
 
 /// <summary>
-/// What a piece of C# is, as far as the editor's colours tell it apart.
-/// </summary>
-internal enum TokenKind
-{
-    Keyword,
-    Type,
-    String,
-    Comment,
-    Number
-}
-
-/// <summary>
-/// A piece of C# text that has a colour: where it starts, how long it is, and what it is.
-/// </summary>
-internal readonly record struct CodeToken(int Start, int Length, TokenKind Kind)
-{
-    public int End
-    {
-        get
-        {
-            return Start + Length;
-        }
-    }
-}
-
-/// <summary>
 /// Finds the pieces of C# that are coloured: keywords, names of types, strings and characters, comments and numbers. It
 /// reads the text once, from the start, so a comment or a string that runs over several lines is one piece. It is a colouring,
 /// not a parser: a name that starts with a capital letter and is not a call or a member is taken for a type.

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CF.Core.Findings;
 using CF.Core.Rules;
 
 namespace CF.Core.Services;
@@ -14,6 +13,3 @@ public sealed record StrictnessReport(Strictness Current, IReadOnlyList<Strictne
         get { return $"With {Current.Preset}, {Blocking} rules of the file block a push, {Warning} only warn and {Off} are off."; }
     }
 }
-
-/// <summary>A file severity and its push effect in each column. A null effect means off.</summary>
-public sealed record StrictnessRow(string Word, IReadOnlyList<Severity?> Effects);

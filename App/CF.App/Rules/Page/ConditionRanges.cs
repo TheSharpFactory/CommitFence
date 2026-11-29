@@ -5,12 +5,6 @@ using CF.Core.Rules;
 namespace CF.App.Rules.Page;
 
 /// <summary>
-/// One condition as the page holds it: a property, a comparison and its values. A range, "at least" with "at most" on one property,
-/// is one of these with both bounds as its two values.
-/// </summary>
-internal sealed record ConditionShape(string PropertyName, Comparison Comparison, bool IsList, IReadOnlyList<string> Values, bool IsRange);
-
-/// <summary>
 /// Reads the conditions of a clause the way the settings file holds them: a range is one object with "atLeast" and "atMost", so the
 /// page draws it as one token, and the two conditions the rule keeps come back out of it when the page is written.
 /// </summary>

@@ -3,11 +3,6 @@ using System;
 namespace CF.App.Parts;
 
 /// <summary>
-/// What of a file's path a line shows: the folders before the name (grey) and the name itself (bold).
-/// </summary>
-internal readonly record struct PathParts(string Folders, string Name);
-
-/// <summary>
 /// Cuts a path to a width at folder boundaries, from the left, and keeps the file name whole: "src/Billing/Invoices/Ledger.cs"
 /// becomes "…/Invoices/Ledger.cs", then "…/Ledger.cs". Only when the name alone cannot fit is it cut, at its end.
 /// </summary>

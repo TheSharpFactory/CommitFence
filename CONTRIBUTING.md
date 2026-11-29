@@ -13,7 +13,7 @@ Aim behind every rule: object-oriented code that is elegant, simple, well spaced
    - `camelCase` for local variables and parameters.
    - `_camelCase` (leading underscore) for `private` fields (`_playerCount`).
    - Use C# language keywords (`int`, `string`, `bool`, `long`) instead of BCL type names (`Int32`, `String`, `Boolean`), and do not qualify members with `this.`.
-4. **Explicit modifiers and `readonly`:** Always write accessibility modifiers explicitly (`public`, `private`, `protected`, `internal`) in standard C# order (`public/private/protected/internal static extern new virtual abstract sealed override readonly unsafe volatile async`). Mark private fields `readonly` whenever possible, and mark methods/members `static` when they do not access instance state.
+4. **Explicit modifiers and `readonly`:** Always write accessibility modifiers explicitly (`public`, `private`, `protected`, `internal`) in standard C# order (`public/private/protected/internal static extern new virtual abstract sealed override readonly unsafe volatile async`). Mark private fields `readonly` whenever possible, and mark methods/members `static` when they do not access instance state. One form is exempt from the accessibility modifier: a partial method declared without a body (`partial void OnNameChanged();`), which C# allows only without one.
 5. **One variable per line**, fields included. Use `var` for every local variable C# allows (built-in types, apparent types, and elsewhere). Put the type in the initializer when needed: `var total = 0L;`, `var target = (Camera)null;`.
 6. **Always name the type in `new`:** Write `new Person()`, never target-typed `new()`. Example: `var person = new Person();` and `private readonly List<Item> _items = new List<Item>();`. Do not use C# 12 collection expressions (`[...]`).
 7. **No primary constructors, no expression-bodied members (`=>`), and no `using var`:**
@@ -44,7 +44,7 @@ Aim behind every rule: object-oriented code that is elegant, simple, well spaced
 ## Files, Visibility, and Documentation
 
 21. **`Program.cs` uses an explicit `Program` class and `Main` method** (`static void Main`, `static int Main`, or `static async Task Main`)—never top-level statements.
-22. **One authored type per file**, with the file named identically to the type (classes, records, structs, enums, interfaces, and delegates).
+22. **One authored type per file**, with the file named identically to the type (classes, records, structs, enums, interfaces, and delegates). The rule does not apply to a type declared inside another type: a nested type stays in the file of its parent.
 23. **File size:** Aim for at most 1,000 lines per file, and never exceed 1,500 lines. Split by responsibility into named types; put stateless operations in `static` classes.
 24. **`JsonSerializerContext` placement:** Put every authored `JsonSerializerContext` in the project's `JsonContexts/` folder, one per file matching its type name.
 25. **Minimal visibility:** Keep fields, helpers, and property setters `private` by default. Use `internal` for assembly-only types; inside an `internal` type, members are `public` or `private`. Never leave unused private members, unused locals, or unreachable code.
@@ -56,7 +56,7 @@ Aim behind every rule: object-oriented code that is elegant, simple, well spaced
 28. **Span-based text slicing:** Use `ReadOnlySpan<char>` (`AsSpan()`, `IndexOf`, `Slice`, `Trim`, `StartsWith`, `SequenceEqual`) instead of `string.IndexOf`, `Substring`, and `Split`. Allocate a `string` only when storing it or passing it to an API that requires one.
 29. **Enums over string tokens:** Represent fixed vocabularies as an `enum` (with no duplicate values) or `int`, never raw strings passed between components. Parse external text once at the boundary.
 30. **No magic strings:** Define protocol or format strings once as `static` get-only properties (Rule 19) shared by reader and writer.
-31. **Freeze immutable lookups:** Any dictionary or set whose contents never change after initialization must be converted to `FrozenDictionary<TKey, TValue>` or `FrozenSet<T>` (with `StringComparer.Ordinal` for string keys): populate a normal `Dictionary` or `HashSet` in a loop, then call `.ToFrozenDictionary()` / `.ToFrozenSet()` once.
+31. **Freeze immutable lookups:** Any dictionary or set whose contents never change after initialization must be converted to `FrozenDictionary<TKey, TValue>` or `FrozenSet<T>` (with `StringComparer.Ordinal` for string keys): populate a normal `Dictionary` or `HashSet` in a loop, then call `.ToFrozenDictionary()` / `.ToFrozenSet()` once. A frozen collection is a class-level member: a `readonly` field or a get-only property. Never freeze a collection that a method builds, uses, and throws away; that one stays a plain `Dictionary` or `HashSet`.
 32. **Numeric built-in IDs:** Persist and load built-in IDs as numbers (including in JSON), not strings.
 33. **Backward compatibility:** Before a project has real users, update file formats and bundled data directly without legacy readers. Once it has users, provide a migration preserving existing files' meaning.
 

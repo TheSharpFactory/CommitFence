@@ -1,9 +1,11 @@
+using CF.Tests.Review.Support;
+
 namespace CF.Tests.Rules.Support;
 
 /// <summary>
 /// One C# property reading test case for <see cref="RuleConditionsTests"/>.
 /// </summary>
-internal sealed class CSharpPropertyCase
+internal sealed class CSharpPropertyCase : INamedCase
 {
     /// <summary>The short name describing what this case shows.</summary>
     public string Name { get; init; }

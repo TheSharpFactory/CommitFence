@@ -1,11 +1,12 @@
 using CF.Core.Rules;
+using CF.Tests.Review.Support;
 
 namespace CF.Tests.Rules.Support;
 
 /// <summary>
 /// One strictness parsing test case for <see cref="StrictnessTests"/>.
 /// </summary>
-internal sealed class StrictnessReadCase
+internal sealed class StrictnessReadCase : INamedCase
 {
     public string Name { get; init; }
 

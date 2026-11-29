@@ -40,7 +40,7 @@ public sealed class StrictnessTests
     /// <summary>
     /// The strictness reading case names checked by <see cref="StrictnessIsReadStrictly"/>.
     /// </summary>
-    public static TheoryData<string> StrictnessReadCaseNames { get; } = CreateStrictnessReadCaseNames();
+    public static TheoryData<string> StrictnessReadCaseNames { get; } = NamedCases.Names(_strictnessReadCases);
 
     /// <summary>
     /// Preset and custom strictness mappings map each severity word to its configured push effect.
@@ -73,7 +73,7 @@ public sealed class StrictnessTests
     [MemberData(nameof(StrictnessReadCaseNames))]
     public void StrictnessIsReadStrictly(string caseName)
     {
-        var testCase = FindStrictnessReadCase(caseName);
+        var testCase = NamedCases.Find(_strictnessReadCases, caseName);
 
         if(testCase.ExpectedPreset.HasValue)
         {
@@ -250,29 +250,6 @@ public sealed class StrictnessTests
                 Assert.Equal(invalid, fixture.SettingsText());
             }
         }
-    }
-
-    private static TheoryData<string> CreateStrictnessReadCaseNames()
-    {
-        var names = new TheoryData<string>();
-
-        foreach(var testCase in _strictnessReadCases)
-        {
-            names.Add(testCase.Name);
-        }
-
-        return names;
-    }
-
-    private static StrictnessReadCase FindStrictnessReadCase(string caseName)
-    {
-        foreach(var testCase in _strictnessReadCases)
-        {
-            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
-                return testCase;
-        }
-
-        throw new InvalidOperationException("Unknown strictness read case: " + caseName);
     }
 
     private static Strictness SetCustomPreset(Strictness current)

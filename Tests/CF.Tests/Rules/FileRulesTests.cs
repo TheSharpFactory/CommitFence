@@ -9,6 +9,7 @@ using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Languages.CSharp.EditorConfig;
 using CF.Languages.CSharp.Toolchain;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -81,25 +82,7 @@ public sealed class FileRulesTests
     /// <returns>The test case names.</returns>
     public static TheoryData<string> Configs()
     {
-        var names = new TheoryData<string>();
-
-        foreach(var item in _configCases)
-        {
-            names.Add(item.Name);
-        }
-
-        return names;
-    }
-
-    private static ConfigListingCase FindConfigCase(string caseName)
-    {
-        foreach(var item in _configCases)
-        {
-            if(string.CompareOrdinal(item.Name, caseName) == 0)
-                return item;
-        }
-
-        throw new InvalidOperationException("Unknown config listing case: " + caseName);
+        return NamedCases.Names(_configCases);
     }
 
     private static RulesFixture CreateFixture(FakeSdk sdk, bool isSdkAvailable)
@@ -402,7 +385,7 @@ public sealed class FileRulesTests
     [MemberData(nameof(Configs))]
     public void ListDistinguishesMissingFromUnreadableConfig(string caseName)
     {
-        var testCase = FindConfigCase(caseName);
+        var testCase = NamedCases.Find(_configCases, caseName);
 
         using(var fixture = new RulesFixture(_settings, null, null, testCase.IsDenied ? new DeniedFileSystem(new SystemFileSystem(), ".editorconfig") : null))
         {

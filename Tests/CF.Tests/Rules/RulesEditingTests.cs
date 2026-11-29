@@ -8,6 +8,7 @@ using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -80,25 +81,7 @@ public sealed class RulesEditingTests
     /// <returns>The test case names.</returns>
     public static TheoryData<string> InvalidEdits()
     {
-        var names = new TheoryData<string>();
-
-        foreach(var item in _invalidEditCases)
-        {
-            names.Add(item.Name);
-        }
-
-        return names;
-    }
-
-    private static InvalidEditCase FindInvalidEditCase(string caseName)
-    {
-        foreach(var item in _invalidEditCases)
-        {
-            if(string.CompareOrdinal(item.Name, caseName) == 0)
-                return item;
-        }
-
-        throw new InvalidOperationException("Unknown invalid edit case: " + caseName);
+        return NamedCases.Names(_invalidEditCases);
     }
 
     private static int LineOf(string text, string marker)
@@ -311,7 +294,7 @@ public sealed class RulesEditingTests
     [MemberData(nameof(InvalidEdits))]
     public void InvalidEditLeavesSettingsIntact(string caseName)
     {
-        var testCase = FindInvalidEditCase(caseName);
+        var testCase = NamedCases.Find(_invalidEditCases, caseName);
 
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.MethodRule))
         {

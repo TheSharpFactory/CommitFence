@@ -1,9 +1,11 @@
+using CF.Tests.Review.Support;
+
 namespace CF.Tests.Rules.Support;
 
 /// <summary>
 /// One structure editing test case for <see cref="StructureEditingTests"/>.
 /// </summary>
-internal sealed class StructureChangeCase
+internal sealed class StructureChangeCase : INamedCase
 {
     public string Name { get; init; }
 

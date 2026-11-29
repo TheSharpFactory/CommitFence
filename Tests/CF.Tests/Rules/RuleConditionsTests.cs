@@ -11,6 +11,7 @@ using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Languages.CSharp;
 using CF.Languages.CSharp.Reader;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -40,7 +41,7 @@ public sealed class RuleConditionsTests
     /// <summary>
     /// The C# property case names checked by <see cref="ReadsNewCSharpPropertiesAndFindsFileRulesAtLineOne"/>.
     /// </summary>
-    public static TheoryData<string> CSharpPropertyCaseNames { get; } = CreateCSharpPropertyCaseNames();
+    public static TheoryData<string> CSharpPropertyCaseNames { get; } = NamedCases.Names(_csharpPropertyCases);
 
     /// <summary>
     /// Adding two conditions on one property that do not form a range is refused without changing settings.
@@ -195,7 +196,7 @@ public sealed class RuleConditionsTests
     [MemberData(nameof(CSharpPropertyCaseNames))]
     public void ReadsNewCSharpPropertiesAndFindsFileRulesAtLineOne(string caseName)
     {
-        var testCase = FindCSharpPropertyCase(caseName);
+        var testCase = NamedCases.Find(_csharpPropertyCases, caseName);
         var file = new CodeFile("src/" + testCase.FileName, "csharp", testCase.Source);
         var artifacts = new CSharpCodeReader().Read(file);
         var artifact = FindSingleArtifact(artifacts, testCase.ArtifactType);
@@ -289,29 +290,6 @@ public sealed class RuleConditionsTests
             Assert.Equal(TryStatus.Tried, fromFile.Status);
             Assert.Equal(TryOutcome.FollowsIt, Assert.Single(fromFile.Verdicts).Outcome);
         }
-    }
-
-    private static TheoryData<string> CreateCSharpPropertyCaseNames()
-    {
-        var names = new TheoryData<string>();
-
-        foreach(var testCase in _csharpPropertyCases)
-        {
-            names.Add(testCase.Name);
-        }
-
-        return names;
-    }
-
-    private static CSharpPropertyCase FindCSharpPropertyCase(string caseName)
-    {
-        foreach(var testCase in _csharpPropertyCases)
-        {
-            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
-                return testCase;
-        }
-
-        throw new InvalidOperationException("Unknown C# property case: " + caseName);
     }
 
     private static List<PropertyValue> SplitValues(Comparison comparison, string operands)

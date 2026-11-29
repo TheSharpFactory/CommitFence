@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Structure;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using Xunit;
 
@@ -69,14 +70,7 @@ public sealed class RulesTrialTests
     /// <returns>The test case names.</returns>
     public static TheoryData<string> Trials()
     {
-        var names = new TheoryData<string>();
-
-        foreach(var item in _trialCases)
-        {
-            names.Add(item.Name);
-        }
-
-        return names;
+        return NamedCases.Names(_trialCases);
     }
 
     /// <summary>
@@ -85,14 +79,7 @@ public sealed class RulesTrialTests
     /// <returns>The test case names.</returns>
     public static TheoryData<string> Unavailable()
     {
-        var names = new TheoryData<string>();
-
-        foreach(var item in _unavailableCases)
-        {
-            names.Add(item.Name);
-        }
-
-        return names;
+        return NamedCases.Names(_unavailableCases);
     }
 
     /// <summary>
@@ -101,47 +88,7 @@ public sealed class RulesTrialTests
     /// <returns>The test case names.</returns>
     public static TheoryData<string> Unreadable()
     {
-        var names = new TheoryData<string>();
-
-        foreach(var item in _unreadableCases)
-        {
-            names.Add(item.Name);
-        }
-
-        return names;
-    }
-
-    private static RuleTrialCase FindTrialCase(string caseName)
-    {
-        foreach(var item in _trialCases)
-        {
-            if(string.CompareOrdinal(item.Name, caseName) == 0)
-                return item;
-        }
-
-        throw new InvalidOperationException("Unknown trial case: " + caseName);
-    }
-
-    private static UnavailableTrialCase FindUnavailableCase(string caseName)
-    {
-        foreach(var item in _unavailableCases)
-        {
-            if(string.CompareOrdinal(item.Name, caseName) == 0)
-                return item;
-        }
-
-        throw new InvalidOperationException("Unknown unavailable case: " + caseName);
-    }
-
-    private static UnreadableSettingsCase FindUnreadableCase(string caseName)
-    {
-        foreach(var item in _unreadableCases)
-        {
-            if(string.CompareOrdinal(item.Name, caseName) == 0)
-                return item;
-        }
-
-        throw new InvalidOperationException("Unknown unreadable case: " + caseName);
+        return NamedCases.Names(_unreadableCases);
     }
 
     private static void AssertPlace(string text, string marker, SettingsException exception)
@@ -195,7 +142,7 @@ public sealed class RulesTrialTests
     [MemberData(nameof(Trials))]
     public void TrialReportsVerdictsAtOriginalPositions(string caseName)
     {
-        var testCase = FindTrialCase(caseName);
+        var testCase = NamedCases.Find(_trialCases, caseName);
 
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule))
         {
@@ -229,7 +176,7 @@ public sealed class RulesTrialTests
     [MemberData(nameof(Unavailable))]
     public void UnavailableTrialReturnsIncomplete(string caseName)
     {
-        var testCase = FindUnavailableCase(caseName);
+        var testCase = NamedCases.Find(_unavailableCases, caseName);
 
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.ClockRule))
         {
@@ -251,7 +198,7 @@ public sealed class RulesTrialTests
     [MemberData(nameof(Unreadable))]
     public void SettingsReaderLocatesTheInvalidToken(string caseName)
     {
-        var testCase = FindUnreadableCase(caseName);
+        var testCase = NamedCases.Find(_unreadableCases, caseName);
         var exception = (SettingsException)null;
 
         try

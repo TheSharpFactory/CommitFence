@@ -1,9 +1,11 @@
+using CF.Tests.Review.Support;
+
 namespace CF.Tests.Rules.Support;
 
 /// <summary>
 /// One direction editing test case for <see cref="StructureEditingTests"/>.
 /// </summary>
-internal sealed class DirectionEditCase
+internal sealed class DirectionEditCase : INamedCase
 {
     public string Name { get; init; }
 

@@ -40,12 +40,12 @@ public sealed class StructureEditingTests
     /// <summary>
     /// The structure change case names checked by <see cref="ChangesReadBackAndKeepUnrelatedSettings"/>.
     /// </summary>
-    public static TheoryData<string> StructureChangeCaseNames { get; } = CreateStructureChangeCaseNames();
+    public static TheoryData<string> StructureChangeCaseNames { get; } = NamedCases.Names(_structureChangeCases);
 
     /// <summary>
     /// The direction edit case names checked by <see cref="DirectionEditsAndReportsSpeakInPermissions"/>.
     /// </summary>
-    public static TheoryData<string> DirectionEditCaseNames { get; } = CreateDirectionEditCaseNames();
+    public static TheoryData<string> DirectionEditCaseNames { get; } = NamedCases.Names(_directionEditCases);
 
     private static string Settings { get; } = /*lang=json,strict*/ """
         {
@@ -73,7 +73,7 @@ public sealed class StructureEditingTests
     [MemberData(nameof(StructureChangeCaseNames))]
     public void ChangesReadBackAndKeepUnrelatedSettings(string caseName)
     {
-        var testCase = FindStructureChangeCase(caseName);
+        var testCase = NamedCases.Find(_structureChangeCases, caseName);
 
         using(var fixture = new RulesFixture(Settings))
         {
@@ -140,7 +140,7 @@ public sealed class StructureEditingTests
     [MemberData(nameof(DirectionEditCaseNames))]
     public void DirectionEditsAndReportsSpeakInPermissions(string caseName)
     {
-        var testCase = FindDirectionEditCase(caseName);
+        var testCase = NamedCases.Find(_directionEditCases, caseName);
 
         using(var fixture = new RulesFixture(Settings.Replace("\"allow\"", $"\"{testCase.ListKey}\"", StringComparison.Ordinal)))
         {
@@ -243,52 +243,6 @@ public sealed class StructureEditingTests
             Assert.Contains("not run: structure layout", review.Output, StringComparison.Ordinal);
             Assert.Contains("not run: structure noCycles", review.Output, StringComparison.Ordinal);
         }
-    }
-
-    private static TheoryData<string> CreateStructureChangeCaseNames()
-    {
-        var names = new TheoryData<string>();
-
-        foreach(var testCase in _structureChangeCases)
-        {
-            names.Add(testCase.Name);
-        }
-
-        return names;
-    }
-
-    private static TheoryData<string> CreateDirectionEditCaseNames()
-    {
-        var names = new TheoryData<string>();
-
-        foreach(var testCase in _directionEditCases)
-        {
-            names.Add(testCase.Name);
-        }
-
-        return names;
-    }
-
-    private static StructureChangeCase FindStructureChangeCase(string caseName)
-    {
-        foreach(var testCase in _structureChangeCases)
-        {
-            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
-                return testCase;
-        }
-
-        throw new InvalidOperationException("Unknown structure change case: " + caseName);
-    }
-
-    private static DirectionEditCase FindDirectionEditCase(string caseName)
-    {
-        foreach(var testCase in _directionEditCases)
-        {
-            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
-                return testCase;
-        }
-
-        throw new InvalidOperationException("Unknown direction edit case: " + caseName);
     }
 
     private static StructureChange Apply(StructureService service, string folder, StructureEditInput input)

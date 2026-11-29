@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CF.Core.Findings;
 
@@ -43,30 +44,22 @@ internal static class FindingMerger
         var first = group[0];
         var projects = new List<string>();
         var frameworks = new List<string>();
+        var seenProjects = new HashSet<string>(StringComparer.Ordinal);
+        var seenFrameworks = new HashSet<string>(StringComparer.Ordinal);
 
+        // the lists keep the order in which the names were first seen; the sets answer whether a name was seen
         foreach(var finding in group)
         {
-            AddDistinct(projects, finding.Project);
-            AddDistinct(frameworks, finding.TargetFramework);
+            if(finding.Project != null && seenProjects.Add(finding.Project))
+                projects.Add(finding.Project);
+
+            if(finding.TargetFramework != null && seenFrameworks.Add(finding.TargetFramework))
+                frameworks.Add(finding.TargetFramework);
         }
 
         var joinedProjects = projects.Count == 0 ? null : string.Join(", ", projects);
         var joinedFrameworks = frameworks.Count == 0 ? null : string.Join(", ", frameworks);
 
         return first.HoldingFor(joinedProjects, joinedFrameworks);
-    }
-
-    private static void AddDistinct(List<string> values, string value)
-    {
-        if(value == null)
-            return;
-
-        foreach(var existing in values)
-        {
-            if(string.CompareOrdinal(existing, value) == 0)
-                return;
-        }
-
-        values.Add(value);
     }
 }

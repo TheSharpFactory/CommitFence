@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using CF.Adapters.Texts;
 using CF.Adapters.Updates;
 using CF.Core.Ports;
 using CF.Core.Setup;
+using CF.Core.Texts;
 
 namespace CF.Adapters.Machine;
 

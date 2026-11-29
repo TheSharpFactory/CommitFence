@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CF.Adapters.Texts;
 using CF.Core.Ports;
+using CF.Core.Texts;
 
 namespace CF.Adapters.Machine;
 

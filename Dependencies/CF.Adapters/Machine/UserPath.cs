@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Versioning;
-using CF.Adapters.Texts;
 using CF.Core.Ports;
+using CF.Core.Texts;
 using Microsoft.Win32;
 
 namespace CF.Adapters.Machine;

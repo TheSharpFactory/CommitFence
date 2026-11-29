@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Adapters.Storage;
-using CF.Adapters.Texts;
 using CF.Core.Ports;
+using CF.Core.Texts;
 
 namespace CF.Adapters.Git;
 

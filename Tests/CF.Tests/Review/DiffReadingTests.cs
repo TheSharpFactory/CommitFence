@@ -226,6 +226,7 @@ public sealed class DiffReadingTests
             Uses = new List<MeaningUse>(),
             Parts = new List<string>(),
             Gaps = new List<string>(),
+            FailedBuilds = new List<string>(),
             TreeAssemblies = new List<string>()
         };
         var toolchainAnswer = new FixedToolchainAnswer(new List<Finding>(), answers);

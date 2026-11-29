@@ -432,6 +432,7 @@ public sealed class WholeFindingsTests
             Uses = uses,
             Parts = new List<string>(),
             Gaps = new List<string>(),
+            FailedBuilds = new List<string>(),
             TreeAssemblies = new List<string>()
         };
     }

@@ -32,6 +32,11 @@ public sealed class Coverage
     }
 
     /// <summary>
+    /// What a rule entry starts its name with; the rest of the name is the id of the rule.
+    /// </summary>
+    public static string RuleNamePrefix { get; } = "rule ";
+
+    /// <summary>
     /// The part: a project and framework, or the files of a language.
     /// </summary>
     public string What { get; }

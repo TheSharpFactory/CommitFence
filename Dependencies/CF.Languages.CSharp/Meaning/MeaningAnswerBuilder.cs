@@ -20,7 +20,7 @@ internal static class MeaningAnswerBuilder
 
     private static readonly string[] _typeKinds = { "class", "struct", "record", "interface", "enum", "delegate" };
 
-    public static MeaningAnswers Build(IReadOnlyList<UnitFacts> units, IReadOnlyList<string> gaps, IReadOnlyList<string> treeAssemblies)
+    public static MeaningAnswers Build(IReadOnlyList<UnitFacts> units, IReadOnlyList<string> gaps, IReadOnlyList<string> failedBuilds, IReadOnlyList<string> treeAssemblies)
     {
         var declarationKeys = new HashSet<string>(StringComparer.Ordinal);
         var declarations = new List<MeaningDeclaration>();
@@ -57,6 +57,7 @@ internal static class MeaningAnswerBuilder
             Uses = resolvedUses,
             Parts = parts,
             Gaps = gaps,
+            FailedBuilds = failedBuilds,
             TreeAssemblies = treeAssemblies
         };
 

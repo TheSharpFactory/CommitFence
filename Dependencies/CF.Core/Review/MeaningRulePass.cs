@@ -79,17 +79,30 @@ internal static class MeaningRulePass
 
         if(problem != null)
         {
-            foreach(var rule in applicableRules)
-            {
-                run.AddNotRun(rule.Id, problem);
-            }
-
+            ReportNotRun(applicableRules, found, problem, run);
             return;
         }
 
         foreach(var source in languageSources)
         {
             ApplyRules(applicableRules, source, found, run);
+        }
+    }
+
+    private static void ReportNotRun(List<RuleDefinition> rules, MeaningAnswers answers, string problem, ReviewRun run)
+    {
+        var failedBuild = FailedBuildReason.Describe(answers) != null;
+
+        foreach(var rule in rules)
+        {
+            if(failedBuild)
+            {
+                run.AddNotRunForFailedBuild(rule.Id, problem);
+            }
+            else
+            {
+                run.AddNotRun(rule.Id, problem);
+            }
         }
     }
 
@@ -127,6 +140,11 @@ internal static class MeaningRulePass
 
         if(answers == null)
             return "the build did not run, so nothing is known about what the code refers to";
+
+        var failedBuild = FailedBuildReason.Describe(answers);
+
+        if(failedBuild != null)
+            return failedBuild;
 
         if(!answers.IsComplete)
             return "the build did not answer completely: " + answers.Gaps[0];

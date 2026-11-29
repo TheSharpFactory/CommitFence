@@ -311,7 +311,7 @@ internal sealed class CSharpToolchain : IToolchain
         var kept = _kept.Find(MeaningKey.Create(request.Tree, sdk.Version, _analyzer.Hash()), request.TreeFolder, request.Parts);
 
         if(kept != null)
-            return MeaningAnswerBuilder.Build(kept, new List<string>(), new List<string>());
+            return MeaningAnswerBuilder.Build(kept, new List<string>(), new List<string>(), new List<string>());
 
         var report = new ToolchainReport();
 

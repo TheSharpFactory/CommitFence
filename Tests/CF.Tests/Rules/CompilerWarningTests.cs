@@ -224,7 +224,7 @@ public sealed class CompilerWarningTests
                 Uses = Array.Empty<MeaningUse>(),
                 CompilerWarnings = warnings
             };
-            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unit }, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unit }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
             var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 
@@ -266,7 +266,7 @@ public sealed class CompilerWarningTests
             CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
-        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, Array.Empty<string>(), Array.Empty<string>());
+        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
         var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
         var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 

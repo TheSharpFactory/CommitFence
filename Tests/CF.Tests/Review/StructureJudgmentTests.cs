@@ -183,6 +183,7 @@ public sealed class StructureJudgmentTests
             Uses = new List<MeaningUse> { use },
             Parts = Array.Empty<string>(),
             Gaps = Array.Empty<string>(),
+            FailedBuilds = Array.Empty<string>(),
             TreeAssemblies = Array.Empty<string>()
         };
     }

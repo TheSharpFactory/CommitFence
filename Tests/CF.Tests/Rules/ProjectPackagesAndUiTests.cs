@@ -100,7 +100,7 @@ public sealed class ProjectPackagesAndUiTests
                 });
             }
 
-            var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
             var applier = new MeaningApplier(new MeaningIndex(answers));
 
             var cleanArtifact = ReadProjectArtifact(applier, tree, "Clean/Clean.csproj");
@@ -260,7 +260,7 @@ public sealed class ProjectPackagesAndUiTests
                 });
             }
 
-            var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(units, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
             var applier = new MeaningApplier(new MeaningIndex(answers));
 
             Assert.True(ReadProjectFlag(applier, tree, "WpfApp/WpfApp.csproj", "useWPF"));

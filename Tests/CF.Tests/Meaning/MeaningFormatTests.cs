@@ -223,7 +223,7 @@ public sealed class MeaningFormatTests
             var back = kept.Find("tree-key", analysis.TreeFolder, new string[] { analysis.PartKey });
 
             Assert.NotNull(back);
-            var answers = MeaningAnswerBuilder.Build(back, new List<string>(), new List<string>());
+            var answers = MeaningAnswerBuilder.Build(back, new List<string>(), new List<string>(), new List<string>());
             var file = new CodeFile(ExampleFile, "csharp", Uses);
             var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(file, new CSharpCodeReader().Read(file));
 

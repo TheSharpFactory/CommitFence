@@ -25,6 +25,7 @@ internal sealed class ReviewRun
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
     private readonly List<string> _advice = new List<string>();
+    private readonly HashSet<string> _stoppedByBuild = new HashSet<string>(StringComparer.Ordinal);
     private bool _uncommittedWork;
 
     public ReviewRun(bool quick = false)
@@ -384,7 +385,18 @@ internal sealed class ReviewRun
         if(!_skipped.Contains(sentence))
             _skipped.Add(sentence);
 
-        AddCoverage(new Coverage("rule " + ruleId, CoverageStatus.Skipped, reason, CoverageKind.Rule));
+        AddCoverage(new Coverage(Coverage.RuleNamePrefix + ruleId, CoverageStatus.Skipped, reason, CoverageKind.Rule));
+    }
+
+    /// <summary>
+    /// Reports a rule as not run because a build fails, and counts it for the advice at the end of the summary.
+    /// </summary>
+    /// <param name="ruleId">The rule that was not run.</param>
+    /// <param name="reason">Why, as <see cref="FailedBuildReason"/> words it.</param>
+    public void AddNotRunForFailedBuild(string ruleId, string reason)
+    {
+        AddNotRun(ruleId, reason);
+        _stoppedByBuild.Add(ruleId);
     }
 
     /// <summary>
@@ -517,10 +529,18 @@ internal sealed class ReviewRun
         if(notReviewed > 0)
             summary += $" {notReviewed} could not be reviewed, so the review is incomplete.";
 
+        if(_stoppedByBuild.Count > 0)
+            summary += $" The build fails, so {DescribeStoppedRules()} not run: fix the build first, then review again.";
+
         notes.Add(summary);
         notes.AddRange(_advice);
 
         return string.Join(" ", notes);
+    }
+
+    private string DescribeStoppedRules()
+    {
+        return _stoppedByBuild.Count == 1 ? "1 rule that needs it was" : $"{_stoppedByBuild.Count} rules that need it were";
     }
 
     private int CountBlocking()

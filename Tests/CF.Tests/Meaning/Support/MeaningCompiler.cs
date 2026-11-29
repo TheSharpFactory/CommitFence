@@ -104,7 +104,7 @@ internal static class MeaningCompiler
             assemblies.Add(analysis.Assembly);
         }
 
-        return MeaningAnswerBuilder.Build(units, new List<string>(), assemblies);
+        return MeaningAnswerBuilder.Build(units, new List<string>(), new List<string>(), assemblies);
     }
 
     private static List<string> CompilationErrors(CSharpCompilation compilation)

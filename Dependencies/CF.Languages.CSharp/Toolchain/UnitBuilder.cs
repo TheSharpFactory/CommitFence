@@ -329,7 +329,7 @@ internal sealed class UnitBuilder
         if(compileErrors == 0 && ruleErrors == 0)
             return UnitOutcome.NoEvidence("the build failed without an error in its log: " + DotnetTool.SummarizeErrors(result));
 
-        return UnitOutcome.Broken($"the build fails: {compileErrors} compile errors, {ruleErrors} errors of rules set to error", findings);
+        return UnitOutcome.Broken(BuildFailureText.Count(compileErrors, ruleErrors), findings);
     }
 
     private UnitOutcome ReadFacts(ProjectUnit unit, IReadOnlyList<Finding> findings, SarifRunDto run)

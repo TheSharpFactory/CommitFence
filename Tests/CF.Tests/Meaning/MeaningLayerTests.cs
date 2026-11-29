@@ -180,6 +180,7 @@ public sealed class MeaningLayerTests
             Uses = new List<MeaningUse> { use },
             Parts = new List<string> { "src/Shop.Consumer/Shop.Consumer.csproj|net11.0" },
             Gaps = new List<string>(),
+            FailedBuilds = new List<string>(),
             TreeAssemblies = new List<string> { "Shop.Consumer", "Shop.Shared" }
         };
     }
@@ -319,7 +320,7 @@ public sealed class MeaningLayerTests
         var first = Units("Shop.A", "Shop.CA", "src/Shop.CA/Consumer.cs");
         var second = Units("Shop.B", "Shop.CB", "src/Shop.CB/Consumer.cs");
 
-        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, new List<string>(), new List<string> { "Shop.A", "Shop.B", "Shop.CA", "Shop.CB" });
+        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, new List<string>(), new List<string>(), new List<string> { "Shop.A", "Shop.B", "Shop.CA", "Shop.CB" });
 
         // the same file is compiled into two assemblies: a use of the type in either of them is placed in that file
         Assert.Equal(2, answers.Declarations.Count);

@@ -112,10 +112,9 @@ public sealed class MeaningReviewTests
 
             foreach(var output in new string[] { clean.Output, braced.Output })
             {
-                foreach(var unrun in new string[] { "TEAM011", "TEAM012", "ARCH001" })
-                {
-                    Assert.Contains($"not run: {unrun}", output, StringComparison.Ordinal);
-                }
+                // the two that share a reason are one line; the layer rule has its own reason
+                Assert.Contains("not run: 2 rules were not run (TEAM011, TEAM012)", output, StringComparison.Ordinal);
+                Assert.Contains("not run: ARCH001", output, StringComparison.Ordinal);
             }
 
             // a finding that blocks outweighs the rules that were not run

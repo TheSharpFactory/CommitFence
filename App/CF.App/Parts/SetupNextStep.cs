@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CF.App.Review;
+using CF.Core.Texts;
 
 namespace CF.App.Parts;
 
@@ -65,29 +66,10 @@ internal sealed class SetupNextStep
 
         words.Add("commit");
         words.Add("-m");
-        AddSpaceSeparatedWords(words, $"\"{message}\"");
+        words.AddRange(TextPieces.PiecesOf($"\"{message}\"", ' '));
         words.Add("--");
         words.Add(pathArgument);
         return words;
-    }
-
-    private static void AddSpaceSeparatedWords(List<string> words, string text)
-    {
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var space = remaining.IndexOf(' ');
-
-            if(space < 0)
-            {
-                words.Add(remaining.ToString());
-                return;
-            }
-
-            words.Add(remaining.Slice(0, space).ToString());
-            remaining = remaining.Slice(space + 1);
-        }
     }
 
     private static string EscapeRoot(string root)

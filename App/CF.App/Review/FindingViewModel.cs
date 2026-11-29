@@ -21,7 +21,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private readonly Finding _finding;
     private readonly IEnumerable<Finding> _fileFindings;
     private readonly RuleInfo _rule;
-    private readonly string _content;
+    private readonly string _promptContent;
     private readonly Action<string> _openRule;
     private readonly Func<Task<FixAnswer>> _prepare;
     private readonly ReviewFixQueue _fixes;
@@ -104,7 +104,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool IsExcerptStale
     {
-        get { return FileChanged || ApplyFailure?.FileChanged == true; }
+        get { return FileChanged || (ApplyFailure != null && ApplyFailure.FileChanged); }
     }
 
     public bool HasFixNotice
@@ -119,23 +119,36 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
             if(FileChanged)
                 return "A fix changed this file after the review. Review again to prepare a fix for this finding.";
 
-            if(ApplyFailure?.FileChanged == true)
+            var failure = ApplyFailure;
+
+            if(failure == null)
+                return string.Empty;
+
+            if(failure.FileChanged)
                 return "Nothing was written to your file: it changed after the review.";
 
-            var reason = ApplyFailure?.Reason?.Trim().TrimEnd('.');
+            var reason = failure.Reason;
 
-            return reason == null ? string.Empty : $"Nothing was written to your file: {reason}.";
+            if(reason == null)
+                return string.Empty;
+
+            return $"Nothing was written to your file: {reason.Trim().TrimEnd('.')}.";
         }
     }
 
     public string ReachText
     {
-        get { return Preview?.DescribeReach(IsFolderReview) ?? string.Empty; }
+        get { return Preview == null ? string.Empty : Preview.DescribeReach(IsFolderReview); }
     }
 
     public string ByteChangesText
     {
-        get { return Preview?.ByteChanges ?? string.Empty; }
+        get
+        {
+            var changes = Preview == null ? null : Preview.ByteChanges;
+
+            return changes == null ? string.Empty : changes;
+        }
     }
 
     [ObservableProperty]
@@ -147,23 +160,24 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public FindingViewModel(FindingParts parts)
     {
+        _finding = parts.Finding;
+        _rule = parts.Rule;
+        _promptContent = parts.Content;
         Copy = new CopyButtonViewModel(new CopyButtonParts
         {
             Label = "Copy as a prompt",
-            Text = () => AgentPrompt.ForFinding(parts.Finding, parts.Rule.Prompt, parts.Content),
+            Text = PromptText,
             Clipboard = parts.Clipboard
         });
         IsFolderReview = parts.IsFolderReview;
-        _finding = parts.Finding;
         _fileFindings = parts.FileFindings;
         _openLine = parts.OpenLine;
-        if(parts.Finding.Source == FindingSource.EditorConfig && parts.Finding.File != null)
-            _place = parts.Rule.FileRule?.ForPath(parts.Finding.File);
-        _rule = parts.Rule;
-        _content = parts.Content;
+        if(_finding.Source == FindingSource.EditorConfig && _finding.File != null && _rule.FileRule != null)
+            _place = _rule.FileRule.ForPath(_finding.File);
         _openRule = parts.OpenRule;
         _fixes = parts.Fixes;
         _prepare = parts.Prepare;
+        Source = new FindingSourceViewModel(parts, BuildLines);
         IsOpen = parts.StartsOpen;
     }
 
@@ -171,6 +185,11 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     /// The button that puts the prompt for this finding on the clipboard.
     /// </summary>
     public CopyButtonViewModel Copy { get; }
+
+    private string PromptText()
+    {
+        return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent);
+    }
 
     public bool IsBlock
     {
@@ -320,7 +339,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool IsScoped
     {
-        get { return _place != null && _place != _rule.FileRule?.Main; }
+        get { return _place != null && _place != _rule.FileRule.Main; }
     }
 
     public string SourceSuffix
@@ -375,15 +394,17 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return $"Open .editorconfig at line {_place?.Line}";
+            var line = _place == null ? (int?)null : _place.Line;
+
+            return $"Open .editorconfig at line {line}";
         }
     }
 
     [RelayCommand]
     private void OpenLine()
     {
-        if(_place != null)
-            _openLine?.Invoke(_place.Line);
+        if(_place != null && _openLine != null)
+            _openLine(_place.Line);
     }
 
     public bool CanOpenRule
@@ -409,11 +430,22 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
+    /// <summary>The reviewed code and its copy on disk.</summary>
+    public FindingSourceViewModel Source { get; }
+
+    private void BuildLines()
+    {
+        var lines = Source.BuildLines(IsBlock);
+
+        if(lines != null)
+            Lines = lines;
+    }
+
     partial void OnIsOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(SpokenName));
         if(value)
-            ReadCopy();
+            Source.ReadCopy();
 
         if(value && Lines.Count == 0)
             BuildLines();
@@ -466,7 +498,10 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
         if(applied.Succeeded)
         {
-            FixFinished?.Invoke(this, preview);
+            var finished = FixFinished;
+
+            if(finished != null)
+                finished(this, preview);
         }
         else if(!IsFixed && !FileChanged)
         {

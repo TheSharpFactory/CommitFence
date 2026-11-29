@@ -59,7 +59,9 @@ internal sealed class ReviewStates
 
     public static bool Matches(ReviewResult result, StructureJudgment judgment)
     {
-        return result?.StructureJudgment is { } held && held.EndedAt == judgment.EndedAt &&
+        var held = result == null ? null : result.StructureJudgment;
+
+        return held != null && held.EndedAt == judgment.EndedAt &&
             held.Folder == judgment.Folder && held.Breaches.SequenceEqual(judgment.Breaches);
     }
 

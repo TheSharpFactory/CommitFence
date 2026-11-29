@@ -9,8 +9,24 @@ namespace CF.App.Review;
 /// What one run of a review came back with: the push it found, the result with the rule behind each finding, or the problem that
 /// stopped it.
 /// </summary>
-internal sealed record ReviewRunOutcome(PushScopeAnswer Scope, ReviewResult Result, string Problem, Dictionary<Finding, RuleInfo> Rules)
+internal sealed record ReviewRunOutcome
 {
+    public ReviewRunOutcome(PushScopeAnswer scope, ReviewResult result, string problem, Dictionary<Finding, RuleInfo> rules)
+    {
+        Scope = scope;
+        Result = result;
+        Problem = problem;
+        Rules = rules;
+    }
+
+    public PushScopeAnswer Scope { get; init; }
+
+    public ReviewResult Result { get; init; }
+
+    public string Problem { get; init; }
+
+    public Dictionary<Finding, RuleInfo> Rules { get; init; }
+
     /// <summary>What the index held just before a review of the staged changes ran.</summary>
     public StagedAnswer Staged { get; init; }
 }

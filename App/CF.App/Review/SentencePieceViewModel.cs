@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using CF.App.Rules.Page;
 using CF.Core.Rules;
 
@@ -11,30 +10,21 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed class SentencePieceViewModel
 {
-    private SentencePieceViewModel(SentencePieceKind kind, string lead, string text, string comparison, string value)
-    {
-        Kind = kind;
-        Lead = lead;
-        Text = text;
-        Comparison = comparison;
-        Value = value;
-    }
-
-    public SentencePieceKind Kind { get; }
+    public SentencePieceKind Kind { get; private init; }
 
     /// <summary>
     /// The plain word that stands before the token or tokens of the piece: "For", "where", "and", "require", "forbid".
     /// </summary>
-    public string Lead { get; }
+    public string Lead { get; private init; } = string.Empty;
 
     /// <summary>
     /// The artifact or the property.
     /// </summary>
-    public string Text { get; }
+    public string Text { get; private init; } = string.Empty;
 
-    public string Comparison { get; }
+    public string Comparison { get; private init; } = string.Empty;
 
-    public string Value { get; }
+    public string Value { get; private init; } = string.Empty;
 
     public bool IsWord
     {
@@ -91,7 +81,15 @@ internal sealed class SentencePieceViewModel
     {
         get
         {
-            return string.Join(" ", new[] { Lead, Text, Comparison, Value }.Where(part => part.Length > 0));
+            var parts = new List<string>(4);
+
+            foreach(var part in new string[] { Lead, Text, Comparison, Value })
+            {
+                if(part.Length > 0)
+                    parts.Add(part);
+            }
+
+            return string.Join(" ", parts);
         }
     }
 
@@ -101,17 +99,30 @@ internal sealed class SentencePieceViewModel
     /// </summary>
     public static IReadOnlyList<SentencePieceViewModel> Of(RuleDefinition rule)
     {
-        var pieces = new List<SentencePieceViewModel> { new SentencePieceViewModel(SentencePieceKind.For, "For", SentenceWords.Artifact(rule.ArtifactType), string.Empty, string.Empty) };
+        var pieces = new List<SentencePieceViewModel>
+        {
+            new SentencePieceViewModel
+            {
+                Kind = SentencePieceKind.For,
+                Lead = "For",
+                Text = SentenceWords.Artifact(rule.ArtifactType)
+            }
+        };
 
         for(var i = 0; i < rule.Paths.Count; i++)
         {
-            pieces.Add(new SentencePieceViewModel(SentencePieceKind.Path, i == 0 ? "within" : "or", rule.Paths[i], string.Empty, string.Empty));
+            pieces.Add(new SentencePieceViewModel
+            {
+                Kind = SentencePieceKind.Path,
+                Lead = i == 0 ? "within" : "or",
+                Text = rule.Paths[i]
+            });
         }
 
         AddClause(pieces, "where", rule.Where, SentencePieceKind.Where);
         if(rule.Forbid)
         {
-            pieces.Add(new SentencePieceViewModel(SentencePieceKind.Word, "forbid", string.Empty, string.Empty, string.Empty));
+            pieces.Add(new SentencePieceViewModel { Kind = SentencePieceKind.Word, Lead = "forbid" });
         }
         else
         {
@@ -128,10 +139,10 @@ internal sealed class SentencePieceViewModel
     {
         return new List<SentencePieceViewModel>
         {
-            new SentencePieceViewModel(SentencePieceKind.For, "For", "if statement", string.Empty, string.Empty),
-            new SentencePieceViewModel(SentencePieceKind.Where, "where", "statements in body", "is", "1"),
-            new SentencePieceViewModel(SentencePieceKind.Where, "and", "body fits on one line", "is", "true"),
-            new SentencePieceViewModel(SentencePieceKind.Require, "require", "braces", "is", "false")
+            new SentencePieceViewModel { Kind = SentencePieceKind.For, Lead = "For", Text = "if statement" },
+            new SentencePieceViewModel { Kind = SentencePieceKind.Where, Lead = "where", Text = "statements in body", Comparison = "is", Value = "1" },
+            new SentencePieceViewModel { Kind = SentencePieceKind.Where, Lead = "and", Text = "body fits on one line", Comparison = "is", Value = "true" },
+            new SentencePieceViewModel { Kind = SentencePieceKind.Require, Lead = "require", Text = "braces", Comparison = "is", Value = "false" }
         };
     }
 
@@ -140,9 +151,21 @@ internal sealed class SentencePieceViewModel
         for(var i = 0; i < conditions.Count; i++)
         {
             var condition = conditions[i];
-            var values = condition.ExpectedValues.Select(value => value.ToString()).ToList();
+            var values = new List<string>();
 
-            pieces.Add(new SentencePieceViewModel(kind, i == 0 ? word : "and", SentenceWords.Property(condition.PropertyName), RuleSentence.ComparisonWords(condition.Comparison, condition.IsList), SentenceWords.Value(values)));
+            foreach(var value in condition.ExpectedValues)
+            {
+                values.Add(value.ToString());
+            }
+
+            pieces.Add(new SentencePieceViewModel
+            {
+                Kind = kind,
+                Lead = i == 0 ? word : "and",
+                Text = SentenceWords.Property(condition.PropertyName),
+                Comparison = RuleSentence.ComparisonWords(condition.Comparison, condition.IsList),
+                Value = SentenceWords.Value(values)
+            });
         }
     }
 }

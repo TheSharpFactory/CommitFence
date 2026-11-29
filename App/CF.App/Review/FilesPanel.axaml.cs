@@ -1,5 +1,5 @@
 using System;
-using System.Linq;
+using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -25,8 +25,22 @@ internal sealed partial class FilesPanel : UserControl
         if(step == 0 || e.Handled)
             return;
 
-        var stops = this.GetVisualDescendants().OfType<Button>().Where(button => (button.Classes.Contains("panelfile") || button.Classes.Contains("rulerow")) && button.IsEffectivelyVisible).ToList();
-        var at = stops.FindIndex(button => button.IsFocused);
+        var stops = new List<Button>();
+        var at = -1;
+
+        foreach(var visual in this.GetVisualDescendants())
+        {
+            if(!(visual is Button button) || !button.IsEffectivelyVisible)
+                continue;
+
+            if(!button.Classes.Contains("panelfile") && !button.Classes.Contains("rulerow"))
+                continue;
+
+            if(at < 0 && button.IsFocused)
+                at = stops.Count;
+
+            stops.Add(button);
+        }
 
         if(at < 0)
             return;

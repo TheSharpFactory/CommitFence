@@ -24,49 +24,49 @@
     </Style>
   </UserControl.Styles>
 
-  <Border IsVisible="{Binding HasCodeHead}" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}"
+  <Border IsVisible="{Binding Source.HasCodeHead}" Background="{DynamicResource well}" BorderBrush="{DynamicResource line}"
           BorderThickness="0,0,0,1" MinHeight="40" Padding="6,6,12,6">
     <StackPanel Spacing="6">
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
-      <Button Classes="cf main small" Height="32" VerticalAlignment="Center" IsVisible="{Binding ShowsOpenSource}" Command="{Binding OpenSourceCommand}"
-              ToolTip.Tip="{Binding OpenSourceTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding OpenSourceSpokenName}">
+      <Button Classes="cf main small" Height="32" VerticalAlignment="Center" IsVisible="{Binding Source.ShowsOpenSource}" Command="{Binding Source.OpenSourceCommand}"
+              ToolTip.Tip="{Binding Source.OpenSourceTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Source.OpenSourceSpokenName}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
-          <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding OpenSourceText}"/>
+          <TextBlock Theme="{StaticResource type-meta-strong}" Text="{Binding Source.OpenSourceText}"/>
         </StackPanel>
       </Button>
-      <Button Classes="cf main small" Height="32" VerticalAlignment="Center" IsVisible="{Binding ShowsReviewAgain}"
+      <Button Classes="cf main small" Height="32" VerticalAlignment="Center" IsVisible="{Binding Source.ShowsReviewAgain}"
               Command="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext).RunCommand}" AutomationProperties.Name="Review again">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <parts:Icon Data="{StaticResource i-review}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
           <TextBlock Theme="{StaticResource type-meta-strong}" Text="Review again"/>
         </StackPanel>
       </Button>
-      <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center" AutomationProperties.Name="{Binding CopyNote}">
+      <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center" AutomationProperties.Name="{Binding Source.CopyNote}">
         <Border Classes="statetag" Margin="0,0,0,0">
           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-            <parts:Icon IsVisible="{Binding TagIsSame}" Data="{StaticResource i-check}" Width="12" Height="12" StrokeThickness="2.2"
+            <parts:Icon IsVisible="{Binding Source.TagIsSame}" Data="{StaticResource i-check}" Width="12" Height="12" StrokeThickness="2.2"
                         Stroke="{DynamicResource req-ink}" VerticalAlignment="Center"/>
-            <parts:Icon IsVisible="{Binding TagIsMoved}" Data="{StaticResource i-moved}" Width="12" Height="12" StrokeThickness="2"
+            <parts:Icon IsVisible="{Binding Source.TagIsMoved}" Data="{StaticResource i-moved}" Width="12" Height="12" StrokeThickness="2"
                         Stroke="{DynamicResource ink}" VerticalAlignment="Center"/>
-            <parts:Icon IsVisible="{Binding TagIsGone}" Data="{StaticResource i-nofile}" Width="12" Height="12" StrokeThickness="2"
+            <parts:Icon IsVisible="{Binding Source.TagIsGone}" Data="{StaticResource i-nofile}" Width="12" Height="12" StrokeThickness="2"
                         Stroke="{DynamicResource ink}" VerticalAlignment="Center"/>
-            <parts:Icon IsVisible="{Binding TagIsLost}" Data="{StaticResource i-search}" Width="12" Height="12" StrokeThickness="2.2"
+            <parts:Icon IsVisible="{Binding Source.TagIsLost}" Data="{StaticResource i-search}" Width="12" Height="12" StrokeThickness="2.2"
                         Stroke="{DynamicResource ink}" VerticalAlignment="Center"/>
-            <parts:Icon IsVisible="{Binding TagIsAmbiguous}" Data="{StaticResource i-layers}" Width="12" Height="12" StrokeThickness="2.2"
+            <parts:Icon IsVisible="{Binding Source.TagIsAmbiguous}" Data="{StaticResource i-layers}" Width="12" Height="12" StrokeThickness="2.2"
                         Stroke="{DynamicResource ink}" VerticalAlignment="Center"/>
-            <parts:Icon IsVisible="{Binding TagIsNotCompared}" Data="{StaticResource i-off}" Width="12" Height="12" StrokeThickness="2.2"
+            <parts:Icon IsVisible="{Binding Source.TagIsNotCompared}" Data="{StaticResource i-off}" Width="12" Height="12" StrokeThickness="2.2"
                         Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
             <TextBlock Theme="{StaticResource type-meta-strong}" LineHeight="20" Foreground="{DynamicResource ink}" VerticalAlignment="Center"
-                       Text="{Binding CopyTag}"/>
+                       Text="{Binding Source.CopyTag}"/>
           </StackPanel>
         </Border>
         <settings:MarkedText Grid.Column="1" Classes="headtext" Theme="{StaticResource type-body}" MaxLines="2" TextTrimming="CharacterEllipsis"
-                             VerticalAlignment="Center" Marked="{Binding HeadText}"/>
+                             VerticalAlignment="Center" Marked="{Binding Source.HeadText}"/>
       </Grid>
     </Grid>
-    <settings:MarkedText IsVisible="{Binding HasGoneText}" Classes="headtext" Theme="{StaticResource type-body}" Margin="6,0,0,2"
-                         Marked="{Binding GoneText}"/>
+    <settings:MarkedText IsVisible="{Binding Source.HasGoneText}" Classes="headtext" Theme="{StaticResource type-body}" Margin="6,0,0,2"
+                         Marked="{Binding Source.GoneText}"/>
     </StackPanel>
   </Border>
 

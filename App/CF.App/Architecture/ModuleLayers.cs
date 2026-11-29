@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using CF.Core.Collections;
 using CF.Core.Services;
 
 namespace CF.App.Architecture;
@@ -10,31 +10,69 @@ internal sealed class ModuleLayers
 {
     public ModuleLayers(StructureReport report)
     {
-        var names = report.Modules.Select(module => module.Name).ToList();
-        var edges = report.AllowedDirections.ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);
-        var reach = names.ToDictionary(name => name, name => Reach(name, edges), StringComparer.Ordinal);
-        var groups = names.ToDictionary(name => name, name => reach[name].Where(other => reach[other].Contains(name)).Min(StringComparer.Ordinal), StringComparer.Ordinal);
-        var lower = report.AllowedDirections.Select(edge => (From: groups[edge.From], To: groups[edge.To]))
-            .Where(edge => edge.From != edge.To).ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);
-        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+        var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
-        foreach(var group in groups.Values.Distinct(StringComparer.Ordinal))
+        foreach(var edge in report.AllowedDirections)
         {
-            Height(group, lower, levels);
+            AddLink(edges, edge.From, edge.To);
         }
 
-        Level = names.ToDictionary(name => name, name => levels[groups[name]], StringComparer.Ordinal);
-        Cycles = names.GroupBy(name => groups[name]).Where(group => group.Count() > 1).Select(group => (IReadOnlyList<string>)group.Order(StringComparer.Ordinal).ToList())
-            .OrderBy(group => group[0], StringComparer.Ordinal).ToList();
-        var rows = names.GroupBy(name => Level[name]).OrderByDescending(row => row.Key)
-            .Select(row => row.Order(StringComparer.Ordinal).ToList()).ToList();
-        var linked = report.AllowedDirections.Where(edge => edge.From != edge.To && Level.ContainsKey(edge.From) && Level.ContainsKey(edge.To))
-            .SelectMany(edge => new List<(string Name, string Other)> { (edge.From, edge.To), (edge.To, edge.From) })
-            .ToLookup(pair => pair.Name, pair => pair.Other, StringComparer.Ordinal);
+        var reachable = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        foreach(var module in report.Modules)
+        {
+            reachable.Add(module.Name, Reach(module.Name, edges));
+        }
+
+        var groups = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach(var module in report.Modules)
+        {
+            groups.Add(module.Name, GroupOf(module.Name, reachable));
+        }
+
+        var lower = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach(var edge in report.AllowedDirections)
+        {
+            var from = groups[edge.From];
+            var to = groups[edge.To];
+
+            if(string.CompareOrdinal(from, to) != 0)
+                AddLink(lower, from, to);
+        }
+
+        var heights = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach(var group in groups.Values)
+        {
+            Height(group, lower, heights);
+        }
+
+        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach(var module in report.Modules)
+        {
+            levels.Add(module.Name, heights[groups[module.Name]]);
+        }
+
+        Level = levels;
+        Cycles = FindCycles(groups);
+
+        var rows = MakeRows(levels);
+        var linked = FindNeighbours(report.AllowedDirections, levels);
 
         OrderRows(rows, linked);
         Rows = rows;
-        Order = rows.SelectMany(row => row).ToList();
+
+        var order = new List<string>();
+
+        foreach(var row in rows)
+        {
+            order.AddRange(row);
+        }
+
+        Order = order;
     }
 
     public IReadOnlyList<IReadOnlyList<string>> Rows { get; }
@@ -46,15 +84,30 @@ internal sealed class ModuleLayers
     /// <summary>The groups of modules that may use each other, directly or through others. Each group shares a layer.</summary>
     public IReadOnlyList<IReadOnlyList<string>> Cycles { get; }
 
-    private static HashSet<string> Reach(string start, ILookup<string, string> edges)
+    private static void AddLink(Dictionary<string, List<string>> links, string from, string to)
+    {
+        if(!links.TryGetValue(from, out var names))
+        {
+            names = new List<string>();
+            links.Add(from, names);
+        }
+
+        names.Add(to);
+    }
+
+    private static HashSet<string> Reach(string start, Dictionary<string, List<string>> edges)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal) { start };
         var queue = new Queue<string>();
 
         queue.Enqueue(start);
+
         while(queue.TryDequeue(out var name))
         {
-            foreach(var next in edges[name])
+            if(!edges.TryGetValue(name, out var targets))
+                continue;
+
+            foreach(var next in targets)
             {
                 if(seen.Add(next))
                     queue.Enqueue(next);
@@ -64,15 +117,117 @@ internal sealed class ModuleLayers
         return seen;
     }
 
-    private static int Height(string group, ILookup<string, string> lower, Dictionary<string, int> levels)
+    private static string GroupOf(string name, Dictionary<string, HashSet<string>> reachable)
     {
-        if(!levels.TryGetValue(group, out var level))
+        var group = name;
+
+        foreach(var other in reachable[name])
         {
-            level = lower[group].Select(next => Height(next, lower, levels) + 1).DefaultIfEmpty(0).Max();
-            levels.Add(group, level);
+            if(reachable[other].Contains(name) && string.CompareOrdinal(other, group) < 0)
+                group = other;
         }
 
-        return level;
+        return group;
+    }
+
+    private static int Height(string group, Dictionary<string, List<string>> lower, Dictionary<string, int> heights)
+    {
+        if(heights.TryGetValue(group, out var height))
+            return height;
+
+        if(lower.TryGetValue(group, out var next))
+        {
+            foreach(var target in next)
+            {
+                height = Math.Max(height, Height(target, lower, heights) + 1);
+            }
+        }
+
+        heights.Add(group, height);
+
+        return height;
+    }
+
+    private static List<IReadOnlyList<string>> FindCycles(Dictionary<string, string> groups)
+    {
+        var members = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach(var entry in groups)
+        {
+            AddLink(members, entry.Value, entry.Key);
+        }
+
+        var cycles = new List<IReadOnlyList<string>>();
+
+        foreach(var cycle in members.Values)
+        {
+            if(cycle.Count < 2)
+                continue;
+
+            StableSort.Sort(cycle, string.CompareOrdinal);
+            cycles.Add(cycle);
+        }
+
+        StableSort.Sort(cycles, CompareCycles);
+
+        return cycles;
+    }
+
+    private static int CompareCycles(IReadOnlyList<string> left, IReadOnlyList<string> right)
+    {
+        return string.CompareOrdinal(left[0], right[0]);
+    }
+
+    private static List<List<string>> MakeRows(Dictionary<string, int> levels)
+    {
+        var byLevel = new Dictionary<int, List<string>>();
+
+        foreach(var entry in levels)
+        {
+            if(!byLevel.TryGetValue(entry.Value, out var row))
+            {
+                row = new List<string>();
+                byLevel.Add(entry.Value, row);
+            }
+
+            row.Add(entry.Key);
+        }
+
+        var orderedLevels = new List<int>(byLevel.Keys);
+        var rows = new List<List<string>>(orderedLevels.Count);
+
+        StableSort.Sort(orderedLevels, CompareLevels);
+
+        foreach(var level in orderedLevels)
+        {
+            var row = byLevel[level];
+
+            StableSort.Sort(row, string.CompareOrdinal);
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+
+    private static int CompareLevels(int left, int right)
+    {
+        return right.CompareTo(left);
+    }
+
+    private static Dictionary<string, List<string>> FindNeighbours(IReadOnlyList<StructureDirection> directions, Dictionary<string, int> levels)
+    {
+        var links = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach(var edge in directions)
+        {
+            if(string.CompareOrdinal(edge.From, edge.To) == 0 || !levels.ContainsKey(edge.From) || !levels.ContainsKey(edge.To))
+                continue;
+
+            AddLink(links, edge.From, edge.To);
+            AddLink(links, edge.To, edge.From);
+        }
+
+        return links;
     }
 
     /// <summary>
@@ -80,7 +235,7 @@ internal sealed class ModuleLayers
     /// direction. A module linked to none keeps its own place, and equal keys keep their order, so the result does not
     /// depend on which module is chosen.
     /// </summary>
-    private static void OrderRows(List<List<string>> rows, ILookup<string, string> linked)
+    private static void OrderRows(List<List<string>> rows, Dictionary<string, List<string>> linked)
     {
         var place = new Dictionary<string, double>(StringComparer.Ordinal);
 
@@ -91,23 +246,50 @@ internal sealed class ModuleLayers
 
         for(var i = 0; i < 4; i++)
         {
-            var sequence = i % 2 == 0 ? Enumerable.Range(0, rows.Count) : Enumerable.Range(0, rows.Count).Reverse();
-
-            foreach(var index in sequence)
+            for(var j = 0; j < rows.Count; j++)
             {
-                var row = rows[index].OrderBy(name => KeyOf(name, linked, place)).ThenBy(name => place[name]).ToList();
+                var index = i % 2 == 0 ? j : rows.Count - 1 - j;
+                var row = rows[index];
+                var places = new List<ModulePlace>(row.Count);
 
-                rows[index] = row;
+                foreach(var name in row)
+                {
+                    places.Add(new ModulePlace(name, KeyOf(name, linked, place), place[name]));
+                }
+
+                StableSort.Sort(places, ComparePlaces);
+                row.Clear();
+
+                foreach(var module in places)
+                {
+                    row.Add(module.Name);
+                }
+
                 SavePlaces(row, place);
             }
         }
     }
 
-    private static double KeyOf(string name, ILookup<string, string> linked, Dictionary<string, double> place)
+    private static int ComparePlaces(ModulePlace left, ModulePlace right)
     {
-        var others = linked[name].Select(other => place[other]).ToList();
+        var byMean = left.Mean.CompareTo(right.Mean);
 
-        return others.Count == 0 ? place[name] : others.Sum() / others.Count;
+        return byMean == 0 ? left.Previous.CompareTo(right.Previous) : byMean;
+    }
+
+    private static double KeyOf(string name, Dictionary<string, List<string>> linked, Dictionary<string, double> place)
+    {
+        if(!linked.TryGetValue(name, out var neighbours))
+            return place[name];
+
+        var sum = 0d;
+
+        foreach(var other in neighbours)
+        {
+            sum += place[other];
+        }
+
+        return sum / neighbours.Count;
     }
 
     private static void SavePlaces(List<string> row, Dictionary<string, double> place)

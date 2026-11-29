@@ -37,7 +37,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         _holdsReview = parts.HoldsReview;
         _openReview = parts.OpenReview;
         _changes.Changed += OnFileChanged;
-        _undoTimer.Tick += (_, _) => ClearUndo();
+        _undoTimer.Tick += OnUndoTick;
     }
 
     public event Action Changed;
@@ -48,7 +48,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     public StructureModuleReport Selected { get; private set; }
     public string SelectedName
     {
-        get { return Selected?.Name ?? string.Empty; }
+        get { return Selected == null || Selected.Name == null ? string.Empty : Selected.Name; }
     }
     public string MoreName
     {
@@ -56,11 +56,11 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     }
     public IReadOnlyList<string> MayUse
     {
-        get { return ListsAreAbsent ? Array.Empty<string>() : Selected?.MayUse ?? Array.Empty<string>(); }
+        get { return ListsAreAbsent || Selected == null || Selected.MayUse == null ? Array.Empty<string>() : Selected.MayUse; }
     }
     public IReadOnlyList<string> UsedBy
     {
-        get { return ListsAreAbsent ? Array.Empty<string>() : Selected?.UsedBy ?? Array.Empty<string>(); }
+        get { return ListsAreAbsent || Selected == null || Selected.UsedBy == null ? Array.Empty<string>() : Selected.UsedBy; }
     }
     public bool HasModules
     {
@@ -125,7 +125,16 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     }
     public StructureBreach SelectedBreach
     {
-        get { return ActiveBreaches.FirstOrDefault(breach => breach.FromModule == SelectedName); }
+        get
+        {
+            foreach(var breach in ActiveBreaches)
+            {
+                if(IsFromSelected(breach))
+                    return breach;
+            }
+
+            return null;
+        }
     }
     public bool HasSelectedBreach
     {
@@ -137,13 +146,26 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     }
     public bool CanOpenReview
     {
-        get { return HasSelectedBreach && Report.LastJudgment is { } judgment && _holdsReview(judgment); }
+        get { return HasSelectedBreach && Report.LastJudgment != null && _holdsReview(Report.LastJudgment); }
     }
     public IReadOnlyList<StructureBreach> ShownBreaches
     {
         get
         {
-            return ActiveBreaches.Where(breach => breach.FromModule == SelectedName).Take(3).ToList();
+            var shown = new List<StructureBreach>();
+
+            foreach(var breach in ActiveBreaches)
+            {
+                if(!IsFromSelected(breach))
+                    continue;
+
+                shown.Add(breach);
+
+                if(shown.Count == 3)
+                    break;
+            }
+
+            return shown;
         }
     }
 
@@ -151,7 +173,13 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         get
         {
-            var more = ActiveBreaches.Count(breach => breach.FromModule == SelectedName) - 3;
+            var more = -3;
+
+            foreach(var breach in ActiveBreaches)
+            {
+                if(IsFromSelected(breach))
+                    more++;
+            }
 
             return more > 0 ? $"and {more} more" : null;
         }
@@ -161,21 +189,29 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         get
         {
-            return Report.LastJudgment is { } judgment
-                ? $"Found by the {Report.JudgmentScope(_clock.Now)}. " +
-                    (judgment.Folder == null ? "It blocks the push." : "It would block a push.")
-                : string.Empty;
+            var judgment = Report.LastJudgment;
+
+            if(judgment == null)
+                return string.Empty;
+
+            return $"Found by the {Report.JudgmentScope(_clock.Now)}. " +
+                (judgment.Folder == null ? "It blocks the push." : "It would block a push.");
         }
     }
 
     private bool ListsAreAbsent
     {
-        get { return Report.Directions is { Allow: null, Forbid: null }; }
+        get { return Report.Directions != null && Report.Directions.Allow == null && Report.Directions.Forbid == null; }
     }
 
     public void Choose(string name)
     {
-        if(name == SelectedName || EditingName || FindModule(name) is not { } module)
+        if(string.CompareOrdinal(name, SelectedName) == 0 || EditingName)
+            return;
+
+        var module = FindModule(name);
+
+        if(module == null)
             return;
 
         Selected = module;
@@ -184,7 +220,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
     public string DirectionRefusal(string from, string to)
     {
-        if(from == to)
+        if(string.CompareOrdinal(from, to) == 0)
             return "A module may always use itself.";
 
         if(IsAllowed(from, to) || ListsAreAbsent)
@@ -196,15 +232,20 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         remaining.Push(to);
         while(remaining.TryPop(out var name))
         {
-            if(name == from)
+            if(string.CompareOrdinal(name, from) == 0)
                 return $"{from} may not use a module above it";
 
-            if(seen.Add(name) && FindModule(name) is { } module)
+            if(!seen.Add(name))
+                continue;
+
+            var module = FindModule(name);
+
+            if(module == null)
+                continue;
+
+            foreach(var target in module.MayUse)
             {
-                foreach(var target in module.MayUse)
-                {
-                    remaining.Push(target);
-                }
+                remaining.Push(target);
             }
         }
 
@@ -213,29 +254,36 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
     public bool IsAllowed(string from, string to)
     {
-        return !ListsAreAbsent && FindModule(from)?.MayUse.Contains(to) == true;
+        if(ListsAreAbsent)
+            return false;
+
+        var module = FindModule(from);
+
+        return module != null && module.MayUse.Contains(to);
     }
 
     public void SetDirection(string from, string to, bool allow)
     {
-        if(allow && DirectionRefusal(from, to) is { } refusal)
+        var refusal = allow ? DirectionRefusal(from, to) : null;
+
+        if(refusal != null)
         {
             Notice = refusal;
             Publish();
             return;
         }
 
-        Apply(folder => _service.SetDirection(folder, from, to, allow));
+        Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.Direction, Module = from, Value = to, Allow = allow });
     }
 
     public bool SavePart(string kind, string pattern)
     {
-        return Apply(folder => _service.AddPart(folder, SelectedName, kind + ":" + pattern)) != null;
+        return Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.AddPart, Module = SelectedName, Value = kind + ":" + pattern }) != null;
     }
 
     public void RemovePart(StructurePart part)
     {
-        Apply(folder => _service.RemovePart(folder, SelectedName, part.ToString()));
+        Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.RemovePart, Module = SelectedName, Value = part.ToString() });
     }
 
     public void StartRename()
@@ -252,8 +300,13 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         if(!EditingName || !IsWritable)
             return;
 
-        if(name != SelectedName && Apply(folder => _service.RenameModule(folder, SelectedName, name), name, true) == null)
-            return;
+        if(string.CompareOrdinal(name, SelectedName) != 0)
+        {
+            var edit = new ArchitectureEdit { Kind = ArchitectureEditKind.Rename, Module = SelectedName, Value = name };
+
+            if(Apply(edit, name, true) == null)
+                return;
+        }
 
         _created = null;
         EditingName = false;
@@ -293,7 +346,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
         var name = $"module-{number}";
 
-        _created = Apply(folder => _service.AddModule(folder, name), name);
+        _created = Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.AddModule, Module = name }, name);
         if(_created != null)
         {
             EditingName = true;
@@ -304,22 +357,26 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     [RelayCommand]
     private void AllowBreach()
     {
-        if(SelectedBreach is { } breach)
+        var breach = SelectedBreach;
+
+        if(breach != null)
             SetDirection(breach.FromModule, breach.ToModule, true);
     }
 
     [RelayCommand]
     private void OpenReview()
     {
-        if(CanOpenReview && Report.LastJudgment is { } judgment)
-            _openReview(judgment);
+        if(CanOpenReview && Report.LastJudgment != null)
+            _openReview(Report.LastJudgment);
     }
 
     [RelayCommand]
     private void OpenFile()
     {
-        if(CanOpenFile)
-            OpenFileRequested?.Invoke(_folder.SettingsPath);
+        var requested = OpenFileRequested;
+
+        if(CanOpenFile && requested != null)
+            requested(_folder.SettingsPath);
     }
 
     [RelayCommand]
@@ -329,9 +386,8 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
             return;
 
         var name = SelectedName;
-        var row = Layers.Rows.Single(items => items.Contains(name));
-        var neighbour = row.SkipWhile(item => item != name).Skip(1).FirstOrDefault() ?? row.TakeWhile(item => item != name).LastOrDefault();
-        var removed = Apply(folder => _service.RemoveModule(folder, name), neighbour);
+        var neighbour = NeighbourOf(name);
+        var removed = Apply(new ArchitectureEdit { Kind = ArchitectureEditKind.RemoveModule, Module = name }, neighbour);
 
         if(removed == null)
             return;
@@ -359,27 +415,27 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
             _service.Undo(Path.GetDirectoryName(_folder.SettingsPath), change);
             Reload(select);
         }
-        catch(Exception exception) when(exception is RuleChangeException or SettingsException)
+        catch(Exception exception) when(exception is RuleChangeException || exception is SettingsException)
         {
             ShowFailure(exception);
         }
     }
 
-    private StructureChange Apply(Func<string, StructureChange> edit, string select = null, bool whileRenaming = false)
+    private StructureChange Apply(ArchitectureEdit edit, string select = null, bool whileRenaming = false)
     {
         if(!IsWritable || (EditingName && !whileRenaming))
             return null;
 
         try
         {
-            var change = edit(Path.GetDirectoryName(_folder.SettingsPath));
+            var change = edit.Apply(_service, Path.GetDirectoryName(_folder.SettingsPath));
 
             ClearUndo();
             Notice = change.Message.Contains("Every other use", StringComparison.Ordinal) ? change.Message : null;
             Reload(select);
             return change;
         }
-        catch(Exception exception) when(exception is RuleChangeException or SettingsException)
+        catch(Exception exception) when(exception is RuleChangeException || exception is SettingsException)
         {
             ShowFailure(exception);
             return null;
@@ -408,7 +464,10 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
     private void Reload(string select = null)
     {
-        var current = select ?? Selected?.Name;
+        var current = select;
+
+        if(current == null && Selected != null)
+            current = Selected.Name;
 
         try
         {
@@ -421,8 +480,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
                 _created = null;
             }
 
-            Selected = FindModule(current) ?? FindModule(DrawnBreach?.FromModule) ??
-                Report.Modules.OrderByDescending(module => module.MayUse.Count + module.UsedBy.Count).FirstOrDefault();
+            Selected = PickModule(current);
             IsWritable = CanOpenFile && !new FileInfo(_folder.SettingsPath).IsReadOnly;
             Banner = IsWritable ? null : "commitfence.json cannot be written: it is read-only.";
         }
@@ -431,7 +489,7 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
             Banner = SettingsFileName.FormatError(_folder.SettingsPath, exception);
             IsWritable = false;
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             Banner = exception.Message;
             IsWritable = false;
@@ -442,7 +500,73 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
 
     private StructureModuleReport FindModule(string name)
     {
-        return Report.Modules.FirstOrDefault(module => module.Name == name);
+        foreach(var module in Report.Modules)
+        {
+            if(string.CompareOrdinal(module.Name, name) == 0)
+                return module;
+        }
+
+        return null;
+    }
+
+    private bool IsFromSelected(StructureBreach breach)
+    {
+        return string.CompareOrdinal(breach.FromModule, SelectedName) == 0;
+    }
+
+    private StructureModuleReport PickModule(string current)
+    {
+        var selected = FindModule(current);
+
+        if(selected != null)
+            return selected;
+
+        var breach = DrawnBreach;
+
+        selected = FindModule(breach == null ? null : breach.FromModule);
+
+        if(selected != null)
+            return selected;
+
+        var connections = -1;
+
+        foreach(var module in Report.Modules)
+        {
+            var count = module.MayUse.Count + module.UsedBy.Count;
+
+            if(selected != null && count <= connections)
+                continue;
+
+            selected = module;
+            connections = count;
+        }
+
+        return selected;
+    }
+
+    private string NeighbourOf(string name)
+    {
+        // The selected module belongs to one layer.
+        foreach(var row in Layers.Rows)
+        {
+            for(var i = 0; i < row.Count; i++)
+            {
+                if(string.CompareOrdinal(row[i], name) != 0)
+                    continue;
+
+                if(i + 1 < row.Count && row[i + 1] != null)
+                    return row[i + 1];
+
+                return i > 0 ? row[i - 1] : null;
+            }
+        }
+
+        throw new InvalidOperationException("The selected module has no layer.");
+    }
+
+    private void OnUndoTick(object sender, EventArgs args)
+    {
+        ClearUndo();
     }
 
     private void ClearUndo()
@@ -460,7 +584,10 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         OnPropertyChanged(string.Empty);
         NewModuleCommand.NotifyCanExecuteChanged();
-        Changed?.Invoke();
+        var changed = Changed;
+
+        if(changed != null)
+            changed();
     }
 
     public void Dispose()

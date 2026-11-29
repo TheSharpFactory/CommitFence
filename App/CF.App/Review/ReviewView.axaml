@@ -822,9 +822,9 @@
                               ClipToBounds="True" Background="{DynamicResource page}">
                         <StackPanel>
                           <review:CodeHead/>
-                          <Grid IsVisible="{Binding HasTwoNumbers}" ColumnDefinitions="64,64,*" Height="18" Margin="0,8,0,-2">
+                          <Grid IsVisible="{Binding Source.HasTwoNumbers}" ColumnDefinitions="64,64,*" Height="18" Margin="0,8,0,-2">
                             <TextBlock Theme="{StaticResource type-meta}" FontWeight="SemiBold" Foreground="{DynamicResource ink-2}" TextAlignment="Right"
-                                       Margin="0,0,14,0" Text="{Binding FirstNumberHead}"/>
+                                       Margin="0,0,14,0" Text="{Binding Source.FirstNumberHead}"/>
                             <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" FontWeight="SemiBold" Foreground="{DynamicResource ink-2}"
                                        TextAlignment="Right" Margin="0,0,14,0" Text="On disk"/>
                           </Grid>

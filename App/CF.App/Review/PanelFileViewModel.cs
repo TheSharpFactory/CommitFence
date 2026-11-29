@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -20,19 +21,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         NotReviewedReason = parts.NotReviewedReason;
         HasOtherRulesFindings = parts.HasOtherRulesFindings;
         if(parts.Group != null)
-        {
-            parts.Group.PropertyChanged += (_, e) =>
-            {
-                if(e.PropertyName == nameof(FileGroupViewModel.SpokenCounts))
-                    OnPropertyChanged(nameof(SpokenName));
-                if(e.PropertyName is nameof(FileGroupViewModel.HasBlock) or nameof(FileGroupViewModel.HasWarn))
-                {
-                    OnPropertyChanged(nameof(StatusIsBlock));
-                    OnPropertyChanged(nameof(StatusIsWarn));
-                    OnPropertyChanged(nameof(StatusIsDone));
-                }
-            };
-        }
+            parts.Group.PropertyChanged += OnGroupChanged;
     }
 
     public FileGroupViewModel Group { get; }
@@ -62,17 +51,17 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     /// </summary>
     public bool StatusIsBlock
     {
-        get { return Group is { HasBlock: true }; }
+        get { return Group != null && Group.HasBlock; }
     }
 
     public bool StatusIsWarn
     {
-        get { return Group is { HasBlock: false, HasWarn: true }; }
+        get { return Group != null && !Group.HasBlock && Group.HasWarn; }
     }
 
     public bool StatusIsDone
     {
-        get { return IsClean || Group is { HasBlock: false, HasWarn: false }; }
+        get { return IsClean || (Group != null && !Group.HasBlock && !Group.HasWarn); }
     }
 
     public bool IsClean
@@ -113,10 +102,23 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         }
     }
 
+    private void OnGroupChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if(string.CompareOrdinal(e.PropertyName, nameof(FileGroupViewModel.SpokenCounts)) == 0)
+            OnPropertyChanged(nameof(SpokenName));
+        if(string.CompareOrdinal(e.PropertyName, nameof(FileGroupViewModel.HasBlock)) == 0 ||
+            string.CompareOrdinal(e.PropertyName, nameof(FileGroupViewModel.HasWarn)) == 0)
+        {
+            OnPropertyChanged(nameof(StatusIsBlock));
+            OnPropertyChanged(nameof(StatusIsWarn));
+            OnPropertyChanged(nameof(StatusIsDone));
+        }
+    }
+
     [RelayCommand]
     private void Show()
     {
-        if(Group != null)
-            _show?.Invoke(Group);
+        if(Group != null && _show != null)
+            _show(Group);
     }
 }

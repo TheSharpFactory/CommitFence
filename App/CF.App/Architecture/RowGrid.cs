@@ -34,7 +34,7 @@ internal sealed class RowGrid
     {
         var row = Rows[RowOf[name]];
 
-        return row[^1] == name;
+        return string.CompareOrdinal(row[row.Count - 1], name) == 0;
     }
 
     /// <summary>For a row, the room kept free above it for the lines drawn over its modules.</summary>
@@ -48,6 +48,8 @@ internal sealed class RowGrid
 
     public Slot Last(int row)
     {
-        return Slots[Rows[row][^1]];
+        var modules = Rows[row];
+
+        return Slots[modules[modules.Count - 1]];
     }
 }

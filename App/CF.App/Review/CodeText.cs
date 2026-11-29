@@ -16,9 +16,14 @@ internal static class CodeText
     public static readonly AttachedProperty<IReadOnlyList<CodeSegment>> SegmentsProperty =
         AvaloniaProperty.RegisterAttached<TextBlock, IReadOnlyList<CodeSegment>>("Segments", typeof(CodeText));
 
+    private static void OnContentChanged(TextBlock control, AvaloniaPropertyChangedEventArgs args)
+    {
+        Fill(control);
+    }
+
     static CodeText()
     {
-        SegmentsProperty.Changed.AddClassHandler<TextBlock>((block, _) => Fill(block));
+        SegmentsProperty.Changed.AddClassHandler<TextBlock>(OnContentChanged);
     }
 
     public static IReadOnlyList<CodeSegment> GetSegments(TextBlock block)
@@ -35,7 +40,8 @@ internal static class CodeText
     {
         block.ActualThemeVariantChanged -= OnThemeChanged;
         block.ActualThemeVariantChanged += OnThemeChanged;
-        block.Inlines?.Clear();
+        if(block.Inlines != null)
+            block.Inlines.Clear();
         var segments = GetSegments(block);
 
         if(segments == null || block.Inlines == null)

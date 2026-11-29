@@ -70,7 +70,12 @@ internal sealed partial class FolderPickerViewModel : ObservableObject
 
     public void Remember(string path)
     {
-        _recent.RemoveAll(candidate => string.Equals(candidate, path, StringComparison.Ordinal));
+        for(var i = _recent.Count - 1; i >= 0; i--)
+        {
+            if(string.Equals(_recent[i], path, StringComparison.Ordinal))
+                _recent.RemoveAt(i);
+        }
+
         _recent.Insert(0, path);
         if(_recent.Count > RecentFolders)
             _recent.RemoveRange(RecentFolders, _recent.Count - RecentFolders);

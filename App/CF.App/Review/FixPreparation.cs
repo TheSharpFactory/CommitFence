@@ -22,6 +22,11 @@ internal sealed class FixPreparation
 
     public Task<FixAnswer> PrepareAsync()
     {
-        return _session.PrepareAsync(_queue, _request);
+        return _session.PrepareAsync(_queue, _request, WasFileFixed);
+    }
+
+    private bool WasFileFixed()
+    {
+        return _session.WasFileFixed(_request.Finding.File);
     }
 }

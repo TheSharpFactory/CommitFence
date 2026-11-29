@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.App.Rules.Page.Code;
 using CF.Core.Code;
 
@@ -24,12 +23,22 @@ internal static class CodeAround
 
         var tokens = CSharpTokens.Scan(request.Content);
 
-        return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(request.Content, excerpt.Start, excerpt.End, tokens), excerpt.Number == request.Line, request.IsBlock)
+        var lines = new List<CodeLineViewModel>(cut.Count);
+
+        foreach(var excerpt in cut)
         {
-            TwoNumbers = request.DiskNumber != null,
-            DiskNumber = request.DiskNumber?.Invoke(excerpt.Number),
-            NumberHead = request.NumberHead
-        }).ToList();
+            var segments = Segments(request.Content, excerpt.Start, excerpt.End, tokens);
+            var diskNumber = request.DiskNumber;
+
+            lines.Add(new CodeLineViewModel(excerpt.Number, segments, excerpt.Number == request.Line, request.IsBlock)
+            {
+                TwoNumbers = diskNumber != null,
+                DiskNumber = diskNumber == null ? null : diskNumber(excerpt.Number),
+                NumberHead = request.NumberHead
+            });
+        }
+
+        return lines;
     }
 
     public static List<CodeSegment> Segments(string content, int start, int end, IReadOnlyList<CodeToken> tokens)
@@ -45,14 +54,14 @@ internal static class CodeAround
             var to = Math.Min(token.End, end);
 
             if(from > at)
-                segments.Add(new CodeSegment(content.Substring(at, from - at).Replace("\t", Tab, StringComparison.Ordinal), null));
+                segments.Add(new CodeSegment(content.AsSpan().Slice(at, from - at).ToString().Replace("\t", Tab, StringComparison.Ordinal), null));
 
-            segments.Add(new CodeSegment(content.Substring(from, to - from).Replace("\t", Tab, StringComparison.Ordinal), TokenBrushNames.Of(token.Kind)));
+            segments.Add(new CodeSegment(content.AsSpan().Slice(from, to - from).ToString().Replace("\t", Tab, StringComparison.Ordinal), TokenBrushNames.Of(token.Kind)));
             at = to;
         }
 
         if(at < end)
-            segments.Add(new CodeSegment(content.Substring(at, end - at).Replace("\t", Tab, StringComparison.Ordinal), null));
+            segments.Add(new CodeSegment(content.AsSpan().Slice(at, end - at).ToString().Replace("\t", Tab, StringComparison.Ordinal), null));
 
         return segments;
     }

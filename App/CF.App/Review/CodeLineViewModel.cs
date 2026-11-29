@@ -57,7 +57,7 @@ internal sealed class CodeLineViewModel
 
     public string DiskNumberText
     {
-        get { return DiskNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty; }
+        get { return DiskNumber.HasValue ? DiskNumber.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty; }
     }
 
     public IReadOnlyList<CodeSegment> Segments { get; }

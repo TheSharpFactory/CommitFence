@@ -18,7 +18,12 @@ internal sealed class BreachText : TextBlock
 
     static BreachText()
     {
-        BreachProperty.Changed.AddClassHandler<BreachText>((text, _) => text.Rebuild());
+        BreachProperty.Changed.AddClassHandler<BreachText>(OnBreachChanged);
+    }
+
+    private static void OnBreachChanged(BreachText control, AvaloniaPropertyChangedEventArgs change)
+    {
+        control.Rebuild();
     }
 
     public BreachText()
@@ -44,7 +49,9 @@ internal sealed class BreachText : TextBlock
             return;
 
         Inlines.Clear();
-        if(Breach is not { } breach)
+        var breach = Breach;
+
+        if(breach == null)
             return;
 
         this.TryFindResource("code-strong", out var resource);

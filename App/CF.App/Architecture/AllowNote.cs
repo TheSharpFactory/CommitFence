@@ -21,7 +21,12 @@ internal sealed class AllowNote : TextBlock
 
     static AllowNote()
     {
-        BreachProperty.Changed.AddClassHandler<AllowNote>((note, _) => note.Rebuild());
+        BreachProperty.Changed.AddClassHandler<AllowNote>(OnBreachChanged);
+    }
+
+    private static void OnBreachChanged(AllowNote control, AvaloniaPropertyChangedEventArgs change)
+    {
+        control.Rebuild();
     }
 
     public AllowNote()
@@ -50,7 +55,9 @@ internal sealed class AllowNote : TextBlock
 
         Inlines.Clear();
         IsVisible = Breach != null;
-        if(Breach is not { } breach)
+        var breach = Breach;
+
+        if(breach == null)
             return;
 
         this.TryFindResource("code", out var resource);

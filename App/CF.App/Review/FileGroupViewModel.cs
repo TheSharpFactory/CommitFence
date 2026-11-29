@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -35,17 +34,45 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
 
     public void RefreshFixedCount()
     {
-        FixedCount = Findings.Count(finding => finding.IsFixed);
+        FixedCount = CountFindings(IsFixed);
+    }
+
+    private int CountFindings(Func<FindingViewModel, bool> matches)
+    {
+        var count = 0;
+
+        foreach(var finding in Findings)
+        {
+            if(matches(finding))
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool IsFixed(FindingViewModel finding)
+    {
+        return finding.IsFixed;
+    }
+
+    private static bool ShowsBlock(FindingViewModel finding)
+    {
+        return finding.ShowsBlock;
+    }
+
+    private static bool ShowsWarn(FindingViewModel finding)
+    {
+        return finding.ShowsWarn;
     }
 
     public int BlockCount
     {
-        get { return Findings.Count(finding => finding.ShowsBlock); }
+        get { return CountFindings(ShowsBlock); }
     }
 
     public int WarnCount
     {
-        get { return Findings.Count(finding => finding.ShowsWarn); }
+        get { return CountFindings(ShowsWarn); }
     }
 
     public bool HasBlock

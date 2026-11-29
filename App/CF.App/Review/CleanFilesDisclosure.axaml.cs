@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -34,13 +33,12 @@ internal sealed partial class CleanFilesDisclosure : UserControl
     /// <summary>
     /// The face of the query: the code face once something is typed, the interface's own while the field shows its hint.
     /// </summary>
-    public static readonly FuncValueConverter<string, FontFamily> QueryFont = new FuncValueConverter<string, FontFamily>(
-        text => string.IsNullOrEmpty(text) ? _interface : (Application.Current?.FindResource("code-font") as FontFamily ?? _interface));
+    public static readonly FuncValueConverter<string, FontFamily> QueryFont = new FuncValueConverter<string, FontFamily>(FontForQuery);
 
     public CleanFilesDisclosure()
     {
         InitializeComponent();
-        LayoutUpdated += (_, _) => FitList();
+        LayoutUpdated += OnLayoutUpdated;
         Disclosure.TemplateApplied += OnTemplateApplied;
         OpenBody.AddHandler(KeyDownEvent, OnListKey, RoutingStrategies.Tunnel);
     }
@@ -54,22 +52,54 @@ internal sealed partial class CleanFilesDisclosure : UserControl
         set { SetValue(CapRowsProperty, value); }
     }
 
-    private ToggleButton Header
+    private static FontFamily FontForQuery(string text)
     {
-        get { return Disclosure.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(); }
+        var app = Application.Current;
+
+        if(string.IsNullOrEmpty(text) || app == null)
+            return _interface;
+
+        var code = app.FindResource("code-font") as FontFamily;
+
+        return code == null ? _interface : code;
+    }
+
+    private void OnLayoutUpdated(object sender, EventArgs args)
+    {
+        FitList();
+    }
+
+    private ToggleButton FindHeader()
+    {
+        foreach(var visual in Disclosure.GetVisualDescendants())
+        {
+            if(visual is ToggleButton header)
+                return header;
+        }
+
+        return null;
     }
 
     private void OnTemplateApplied(object sender, TemplateAppliedEventArgs e)
     {
-        if(e.NameScope.Find<ToggleButton>("PART_Header") is not { } header)
+        var header = e.NameScope.Find<ToggleButton>("PART_Header");
+
+        if(header == null)
             return;
 
-        header.Classes.CollectionChanged += (_, _) => Ring.IsVisible = header.Classes.Contains(":focus-visible");
+        var focus = new CleanFilesFocusRing(header, Ring);
+
+        header.Classes.CollectionChanged += focus.OnHeaderClassesChanged;
     }
 
     private void FitList()
     {
-        if(DataContext is not CleanFilesViewModel model || !Disclosure.IsExpanded || !IsEffectivelyVisible || Header is not { } header)
+        if(!(DataContext is CleanFilesViewModel model) || !Disclosure.IsExpanded || !IsEffectivelyVisible)
+            return;
+
+        var header = FindHeader();
+
+        if(header == null)
             return;
 
         var fitsWithout = CappedRows;
@@ -80,11 +110,13 @@ internal sealed partial class CleanFilesDisclosure : UserControl
             var window = TopLevel.GetTopLevel(this);
             var bottom = window == null ? null : header.TranslatePoint(new Point(0, header.Bounds.Height), window);
 
-            if(window == null || bottom is not { } position)
+            if(window == null || !bottom.HasValue)
                 return;
 
-            var shift = (this.FindAncestorOfType<FilesPanel>()?.RenderTransform as TranslateTransform)?.Y ?? 0;
-            var room = window.ClientSize.Height - position.Y + shift - ClosingHeight - Frame - GapBelow;
+            var panel = this.FindAncestorOfType<FilesPanel>();
+            var transform = panel == null ? null : panel.RenderTransform as TranslateTransform;
+            var shift = transform == null ? 0 : transform.Y;
+            var room = window.ClientSize.Height - bottom.Value.Y + shift - ClosingHeight - Frame - GapBelow;
 
             fitsWithout = Math.Max(FewestRows, (int)Math.Floor(room / RowHeight));
             fitsWith = Math.Max(FewestRows, (int)Math.Floor((room - FilterHeight) / RowHeight));
@@ -103,15 +135,22 @@ internal sealed partial class CleanFilesDisclosure : UserControl
 
     private void OnCollapsing(object sender, RoutedEventArgs e)
     {
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
+        var window = TopLevel.GetTopLevel(this);
+        var manager = window == null ? null : window.FocusManager;
+        var focused = manager == null ? null : manager.GetFocusedElement() as Visual;
 
-        if(focused != null && OpenBody.IsVisualAncestorOf(focused))
-            Header?.Focus(NavigationMethod.Tab);
+        if(focused == null || !OpenBody.IsVisualAncestorOf(focused))
+            return;
+
+        var header = FindHeader();
+
+        if(header != null)
+            header.Focus(NavigationMethod.Tab);
     }
 
     private void OnFilterKey(object sender, KeyEventArgs e)
     {
-        if(e.Key != Key.Escape || DataContext is not CleanFilesViewModel { FilterText.Length: > 0 } model)
+        if(e.Key != Key.Escape || !(DataContext is CleanFilesViewModel model) || model.FilterText == null || model.FilterText.Length == 0)
             return;
 
         model.FilterText = string.Empty;
@@ -120,7 +159,7 @@ internal sealed partial class CleanFilesDisclosure : UserControl
 
     private void OnListKey(object sender, KeyEventArgs e)
     {
-        if(e.Source is not ScrollViewer scroller)
+        if(!(e.Source is ScrollViewer scroller))
             return;
 
         switch(e.Key)

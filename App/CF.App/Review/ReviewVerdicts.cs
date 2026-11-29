@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using CF.App.Rules.Page;
 using CF.Core.Changes;
 using CF.Core.Findings;
@@ -19,7 +18,7 @@ internal sealed class ReviewVerdicts
     private static double SecondsWithDecimal { get; } = 10;
     private static string StagedNothingBlocks { get; } = "No blocking findings in the staged changes";
     private static int MostStagedFilesListed { get; } = 8;
-    private const string _noFolderYet = "No folder reviewed yet";
+    private static string NoFolderHeading { get; } = "No folder reviewed yet";
     private static string NoFolderLead { get; } = "It is read as the last commit holds it, old findings included.";
 
     private readonly IClock _clock;
@@ -36,7 +35,7 @@ internal sealed class ReviewVerdicts
 
     public static VerdictViewModel NoFolderYet()
     {
-        return VerdictViewModel.Blank(VerdictKind.NoReview, _noFolderYet, NoFolderLead);
+        return VerdictViewModel.Blank(VerdictKind.NoReview, NoFolderHeading, NoFolderLead);
     }
 
     public static VerdictViewModel NoPush(PushScopeAnswer answer)
@@ -69,7 +68,7 @@ internal sealed class ReviewVerdicts
         {
             var none = answer.HasCommit ? "No file has changed since the last commit." : "No changes are staged for the first commit.";
             var content = answer.UnstagedCount == 0 ? none : answer.UnstagedCount == 1 ? "1 file changed, none staged" : $"{answer.UnstagedCount} files changed, none staged";
-            var rows = answer.UnstagedFiles.Select(file => new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed")).ToList();
+            var rows = UnstagedRows(answer);
             var more = answer.UnstagedCount - rows.Count;
 
             return new VerdictViewModel(new VerdictParts
@@ -90,12 +89,28 @@ internal sealed class ReviewVerdicts
         }
 
         var count = answer.Staged.Count;
-        var sizes = answer.Sizes.ToDictionary(size => size.Path, size => size.Lines, StringComparer.Ordinal);
+        var sizes = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach(var size in answer.Sizes)
+        {
+            sizes.Add(size.Path, size.Lines);
+        }
+
         var knowsLines = sizes.Count == count;
-        var total = sizes.Values.Sum();
+        var total = TotalLines(sizes);
         var files = count == 1 ? "1 file" : $"{count} files";
         var filesFact = knowsLines ? $"{files}, {total} {(total == 1 ? "line" : "lines")}" : files;
-        var listed = answer.Staged.Take(MostStagedFilesListed).Select(path => new ListedFile(new PathFileLine(path), sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty)).ToList();
+        var listed = new List<ListedFile>();
+        var stagedFiles = new List<PathFileLine>();
+
+        for(var i = 0; i < Math.Min(count, MostStagedFilesListed); i++)
+        {
+            var path = answer.Staged[i];
+            var note = sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty;
+
+            listed.Add(new ListedFile(new PathFileLine(path), note));
+            stagedFiles.Add(new PathFileLine(path));
+        }
 
         return new VerdictViewModel(new VerdictParts
         {
@@ -106,7 +121,7 @@ internal sealed class ReviewVerdicts
             Facts = new List<FactViewModel> { commitFact, new FactViewModel("file", filesFact) }
         })
         {
-            StagedFiles = answer.Staged.Take(MostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
+            StagedFiles = stagedFiles,
             FileRows = listed,
             FileListHeading = $"{count} staged, not reviewed",
             MoreFiles = count > MostStagedFilesListed ? $"and {count - MostStagedFilesListed} more" : string.Empty
@@ -115,10 +130,10 @@ internal sealed class ReviewVerdicts
 
     public VerdictViewModel Describe(ReviewResult result, int filesWithFindings)
     {
-        var block = result.Findings.Count(finding => finding.Severity == Severity.Block);
+        var block = ReviewFindings.BlockingCount(result.Findings);
         var warn = result.Findings.Count - block;
         var counts = new List<CountPieceViewModel>();
-        var facts = Facts(result, filesWithFindings, null, _clock.Now);
+        var facts = Facts(new ReviewFactsRequest { Result = result, FilesWithFindings = filesWithFindings });
 
         switch(result.Outcome)
         {
@@ -174,11 +189,17 @@ internal sealed class ReviewVerdicts
     public VerdictViewModel DescribeStaged(ReviewResult result, int filesShown, StagedAnswer staged, string headCommit)
     {
         var findings = result.Findings;
-        var block = findings.Count(finding => finding.Severity == Severity.Block);
+        var block = ReviewFindings.BlockingCount(findings);
         var warn = findings.Count - block;
-        var facts = Facts(result, filesShown, null, _clock.Now, ReviewKind.Staged, headCommit);
-        var unstaged = staged?.StagedFileHasUnstagedChanges ?? false;
-        var unstagedLine = UnstagedLine(staged?.UnstagedCount ?? 0);
+        var facts = Facts(new ReviewFactsRequest
+        {
+            Result = result,
+            FilesWithFindings = filesShown,
+            Kind = ReviewKind.Staged,
+            HeadCommit = headCommit
+        });
+        var unstaged = staged != null && staged.StagedFileHasUnstagedChanges;
+        var unstagedLine = UnstagedLine(staged == null ? 0 : staged.UnstagedCount);
         var counts = new List<CountPieceViewModel>();
 
         if(result.Outcome == ReviewOutcome.Incomplete)
@@ -261,10 +282,16 @@ internal sealed class ReviewVerdicts
         var result = request.Result;
         var filesShown = request.FilesShown;
         var chosenRule = request.ChosenRule;
-        var findings = chosenRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == chosenRule).ToList();
-        var block = findings.Count(finding => finding.Severity == Severity.Block);
+        var findings = ReviewFindings.ForRule(result.Findings, chosenRule);
+        var block = ReviewFindings.BlockingCount(findings);
         var warn = findings.Count - block;
-        var facts = Facts(result, filesShown, chosenRule == null ? null : filesShown, _clock.Now, ReviewKind.Folder);
+        var facts = Facts(new ReviewFactsRequest
+        {
+            Result = result,
+            FilesWithFindings = filesShown,
+            FilesOfRule = chosenRule == null ? null : filesShown,
+            Kind = ReviewKind.Folder
+        });
         var tail = "in " + request.Label;
         var counts = new List<CountPieceViewModel>();
 
@@ -323,6 +350,30 @@ internal sealed class ReviewVerdicts
         };
     }
 
+    private static List<ListedFile> UnstagedRows(StagedAnswer answer)
+    {
+        var rows = new List<ListedFile>();
+
+        foreach(var file in answer.UnstagedFiles)
+        {
+            rows.Add(new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed"));
+        }
+
+        return rows;
+    }
+
+    private static int TotalLines(Dictionary<string, int> sizes)
+    {
+        var total = 0;
+
+        foreach(var lines in sizes.Values)
+        {
+            total = checked(total + lines);
+        }
+
+        return total;
+    }
+
     private static void AddWarnings(List<CountPieceViewModel> counts, int warn, string one, string many)
     {
         if(warn > 0)
@@ -334,15 +385,26 @@ internal sealed class ReviewVerdicts
     /// and how long it took and when it ended. The number of commits, the number of lines and whether it was a full or a quick
     /// review are not in what the body returns.
     /// </summary>
-    private static List<FactViewModel> Facts(ReviewResult result, int filesWithFindings, int? filesOfRule, DateTimeOffset now, ReviewKind kind = ReviewKind.Push, string headCommit = "")
+    private List<FactViewModel> Facts(ReviewFactsRequest request)
     {
-        var isFolder = kind == ReviewKind.Folder;
+        var now = _clock.Now;
+        var isFolder = request.Kind == ReviewKind.Folder;
+        var result = request.Result;
+        var headCommit = request.HeadCommit;
         var facts = new List<FactViewModel>();
 
-        if(kind == ReviewKind.Staged)
+        if(request.Kind == ReviewKind.Staged)
             facts.Add(headCommit.Length > 0 ? new FactViewModel("commit", "On top of commit ", headCommit) : new FactViewModel("commit", "The first commit"));
 
-        var files = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What).Distinct(StringComparer.Ordinal).Count();
+        var covered = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var entry in result.Coverage)
+        {
+            if(entry.Kind == CoverageKind.File)
+                covered.Add(entry.What);
+        }
+
+        var files = covered.Count;
 
         if(isFolder)
             facts.Add(new FactViewModel("commit", "As of the last commit"));
@@ -351,13 +413,13 @@ internal sealed class ReviewVerdicts
         {
             var noun = files == 1 ? "file" : "files";
 
-            if(filesOfRule.HasValue)
+            if(request.FilesOfRule.HasValue)
             {
-                facts.Add(new FactViewModel("file", $"{filesOfRule} of {files} files"));
+                facts.Add(new FactViewModel("file", $"{request.FilesOfRule} of {files} files"));
             }
             else
             {
-                facts.Add(new FactViewModel("file", isFolder ? $"{files} {noun}, {filesWithFindings} with findings" : $"{files} {noun}"));
+                facts.Add(new FactViewModel("file", isFolder ? $"{files} {noun}, {request.FilesWithFindings} with findings" : $"{files} {noun}"));
             }
         }
 

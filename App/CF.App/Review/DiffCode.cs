@@ -16,15 +16,20 @@ internal sealed class DiffCode : SelectableTextBlock
     public static readonly StyledProperty<double> PlaceLabelWidthProperty =
         AvaloniaProperty.Register<DiffCode, double>(nameof(PlaceLabelWidth));
 
+    private static void OnContentChanged(DiffCode control, AvaloniaPropertyChangedEventArgs args)
+    {
+        control.Fill();
+    }
+
     static DiffCode()
     {
-        LinesProperty.Changed.AddClassHandler<DiffCode>((code, _) => code.Fill());
+        LinesProperty.Changed.AddClassHandler<DiffCode>(OnContentChanged);
         AffectsMeasure<DiffCode>(PlaceLabelWidthProperty);
     }
 
     public DiffCode()
     {
-        ActualThemeVariantChanged += (_, _) => Fill();
+        ActualThemeVariantChanged += OnThemeChanged;
     }
 
     public IReadOnlyList<FixDiffLine> Lines
@@ -61,13 +66,21 @@ internal sealed class DiffCode : SelectableTextBlock
         return new Size(width, size.Height);
     }
 
+    private void OnThemeChanged(object sender, EventArgs args)
+    {
+        Fill();
+    }
+
     private void Fill()
     {
         if(Inlines == null)
             return;
 
         Inlines.Clear();
-        var lines = Lines ?? Array.Empty<FixDiffLine>();
+        var lines = Lines;
+
+        if(lines == null)
+            return;
 
         for(var i = 0; i < lines.Count; i++)
         {
@@ -83,9 +96,9 @@ internal sealed class DiffCode : SelectableTextBlock
                 var markStart = Math.Clamp(line.MarkStart - at, 0, text.Length);
                 var markEnd = Math.Clamp(line.MarkStart + line.MarkLength - at, markStart, text.Length);
 
-                AddRun(text[..markStart], segment.BrushName);
-                AddRun(text[markStart..markEnd], "ink");
-                AddRun(text[markEnd..], segment.BrushName);
+                AddRun(text.Slice(0, markStart), segment.BrushName);
+                AddRun(text.Slice(markStart, markEnd - markStart), "ink");
+                AddRun(text.Slice(markEnd), segment.BrushName);
                 at += text.Length;
             }
         }

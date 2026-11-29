@@ -47,15 +47,15 @@ internal sealed class DiffMarks : Control
 
             var start = layout.TextLines[i].FirstTextSourceIndex + line.MarkStart;
             var mark = ThemeBrushes.Find(this, line.IsAdded ? "diff-add-mark" : "diff-del-mark");
-            Rect? markBounds = null;
+            var markBounds = (Rect?)null;
 
             foreach(var bounds in layout.HitTestTextRange(start, line.MarkLength))
             {
-                markBounds = markBounds?.Union(bounds) ?? bounds;
+                markBounds = markBounds.HasValue ? markBounds.Value.Union(bounds) : bounds;
             }
 
-            if(markBounds is { } rectangle)
-                context.DrawRectangle(mark, null, rectangle.Deflate(new Thickness(0, 1)), 4, 4);
+            if(markBounds.HasValue)
+                context.DrawRectangle(mark, null, markBounds.Value.Deflate(new Thickness(0, 1)), 4, 4);
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -20,6 +21,8 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class ReviewStagedTests
 {
+    private readonly List<string> _sourceChanges = new List<string>();
+
     private static string Commit { get; } = "4f2a91c";
 
     [AvaloniaFact]
@@ -289,45 +292,83 @@ public sealed class ReviewStagedTests
 
             // the same file: the head says which version the lines are, and the button opens the finding's own line
             finding.IsOpen = true;
-            Assert.Equal("Commit `4f2a91c` in this push.", finding.HeadText);
-            Assert.Equal("Same as on disk", finding.CopyTag);
-            Assert.Equal("Open at line 7", finding.OpenSourceText);
-            Assert.Equal("Open src/Billing/PaymentGateway.cs at line 7 in Visual Studio Code (Ctrl+O)", finding.OpenSourceTip);
-            finding.OpenSourceCommand.Execute(null);
+            Assert.Equal("Commit `4f2a91c` in this push.", finding.Source.HeadText);
+            Assert.Equal("Same as on disk", finding.Source.CopyTag);
+            Assert.Equal("Open at line 7", finding.Source.OpenSourceText);
+            Assert.Equal("Open src/Billing/PaymentGateway.cs at line 7 in Visual Studio Code (Ctrl+O)", finding.Source.OpenSourceTip);
+            finding.Source.OpenSourceCommand.Execute(null);
             Assert.Equal((path, 7), Assert.Single(opened));
 
             // the copy on disk has changed and the code is found again, further down
             File.WriteAllText(path, "// a new first line\n// and a second\n" + reviewed);
             finding.IsOpen = false;
             finding.IsOpen = true;
-            Assert.Equal("Moved to line 9. Commit 4f2a91c in this push. Your copy on disk has changed since.", finding.CopyNote);
-            Assert.Equal("Open at line 9", finding.OpenSourceText);
+            Assert.Equal("Moved to line 9. Commit 4f2a91c in this push. Your copy on disk has changed since.", finding.Source.CopyNote);
+            Assert.Equal("Open at line 9", finding.Source.OpenSourceText);
 
             // the code is not found: the button opens the file at its top, and the head says so
             File.WriteAllText(path, "class Other\n{\n}\n");
             finding.IsOpen = false;
             finding.IsOpen = true;
-            Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.CopyNote);
-            Assert.Equal("Open the file", finding.OpenSourceText);
-            Assert.True(finding.CanOpenSource);
-            Assert.False(finding.HasTwoNumbers);
-            finding.OpenSourceCommand.Execute(null);
+            Assert.Equal("Not found on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code was not found in it, so the file opens at the top.", finding.Source.CopyNote);
+            Assert.Equal("Open the file", finding.Source.OpenSourceText);
+            Assert.True(finding.Source.CanOpenSource);
+            Assert.False(finding.Source.HasTwoNumbers);
+            finding.Source.OpenSourceCommand.Execute(null);
             Assert.Equal((path, 1), opened[^1]);
 
             // the file is gone: the action is to review again, and nothing can be opened
             File.Delete(path);
             finding.IsOpen = false;
             finding.IsOpen = true;
-            Assert.Equal("Not on disk. Commit 4f2a91c in this push. PaymentGateway.cs is not on disk now. If you renamed or deleted it, commit that, then review again.", finding.CopyNote);
-            Assert.Equal("Commit `4f2a91c` in this push.", finding.HeadText);
-            Assert.True(finding.ShowsReviewAgain);
-            Assert.False(finding.OpenSourceCommand.CanExecute(null));
+            Assert.Equal("Not on disk. Commit 4f2a91c in this push. PaymentGateway.cs is not on disk now. If you renamed or deleted it, commit that, then review again.", finding.Source.CopyNote);
+            Assert.Equal("Commit `4f2a91c` in this push.", finding.Source.HeadText);
+            Assert.True(finding.Source.ShowsReviewAgain);
+            Assert.False(finding.Source.OpenSourceCommand.CanExecute(null));
 
             // no editor that takes a line: the button says so, and opens the file
             model.EditorName = null;
-            Assert.Equal("Open the file", finding.OpenSourceText);
-            Assert.Equal("No editor that opens at a line was found.", finding.OpenSourceTip);
+            Assert.Equal("Open the file", finding.Source.OpenSourceText);
+            Assert.Equal("No editor that opens at a line was found.", finding.Source.OpenSourceTip);
         }
+    }
+
+    /// <summary>
+    /// Reading the copy again after deletion raises the change for the missing-file tag.
+    /// </summary>
+    [AvaloniaFact]
+    public void DeletingTheOpenFindingsFileNotifiesTheMissingTag()
+    {
+        using(var host = new ReviewHost())
+        {
+            var file = "Gateway.cs";
+            var path = Path.Combine(host.RepositoryPath, file);
+            var content = "class Gateway { }";
+
+            File.WriteAllText(path, content);
+
+            var finding = new FindingViewModel(new FindingParts
+            {
+                Finding = Samples.Finding(new FindingSample { File = file, Line = 1 }),
+                Content = content,
+                Rule = new RuleInfo(new RuleInfoParts()),
+                Origin = new CodeOrigin(new CodeOriginParts { RepositoryRoot = host.RepositoryPath })
+            })
+            {
+                IsOpen = true
+            };
+
+            finding.Source.PropertyChanged += OnSourceChanged;
+            File.Delete(path);
+            finding.Source.OpenSourceCommand.Execute(null);
+
+            Assert.Contains(nameof(FindingSourceViewModel.TagIsGone), _sourceChanges);
+        }
+    }
+
+    private void OnSourceChanged(object sender, PropertyChangedEventArgs change)
+    {
+        _sourceChanges.Add(change.PropertyName);
     }
 
     [AvaloniaTheory]
@@ -447,7 +488,7 @@ public sealed class ReviewStagedTests
             File.Delete(path);
             finding.IsOpen = false;
             finding.IsOpen = true;
-            Assert.Equal("Not on disk. The staged copy, on top of commit 4f2a91c. Gateway.cs is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again.", finding.CopyNote);
+            Assert.Equal("Not on disk. The staged copy, on top of commit 4f2a91c. Gateway.cs is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again.", finding.Source.CopyNote);
         }
     }
 
@@ -501,11 +542,11 @@ public sealed class ReviewStagedTests
             var staged = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
 
             staged.IsOpen = true;
-            Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c.", staged.CopyNote);
+            Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c.", staged.Source.CopyNote);
             File.WriteAllText(path, reviewed + "// a note\n");
             staged.IsOpen = false;
             staged.IsOpen = true;
-            Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c. The file changed elsewhere since; these lines did not.", staged.CopyNote);
+            Assert.Equal("Same as on disk. The staged copy, on top of commit 4f2a91c. The file changed elsewhere since; these lines did not.", staged.Source.CopyNote);
 
             // the push says the same with its own copy
             host.Model.SelectedChoice = host.Model.Choices[0];
@@ -513,7 +554,7 @@ public sealed class ReviewStagedTests
             var pushed = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
 
             pushed.IsOpen = true;
-            Assert.Equal("Same as on disk. Commit 4f2a91c in this push. The file changed elsewhere since; these lines did not.", pushed.CopyNote);
+            Assert.Equal("Same as on disk. Commit 4f2a91c in this push. The file changed elsewhere since; these lines did not.", pushed.Source.CopyNote);
         }
     }
 
@@ -553,15 +594,15 @@ public sealed class ReviewStagedTests
 
             // the same copy: one number column
             finding.IsOpen = true;
-            Assert.False(finding.HasTwoNumbers);
+            Assert.False(finding.Source.HasTwoNumbers);
             Assert.All(finding.Lines, line => Assert.False(line.TwoNumbers));
 
             // two lines are added above: two columns, the number on disk is two more, and the finding's line is the one that is marked
             File.WriteAllText(path, "// one\n// two\n" + reviewed);
             finding.IsOpen = false;
             finding.IsOpen = true;
-            Assert.True(finding.HasTwoNumbers);
-            Assert.Equal("Pushed", finding.FirstNumberHead);
+            Assert.True(finding.Source.HasTwoNumbers);
+            Assert.Equal("Pushed", finding.Source.FirstNumberHead);
             Assert.All(finding.Lines, line => Assert.Equal(line.Number + 2, line.DiskNumber));
             Assert.Equal(7, Assert.Single(finding.Lines, line => line.IsBreaking).DiskNumber);
             Assert.Equal("Blocking finding at pushed line 5, on disk line 7", Assert.Single(finding.Lines, line => line.IsBreaking).SpokenNumbers);
@@ -621,15 +662,15 @@ public sealed class ReviewStagedTests
 
             // two lines are added above while the finding is open: the file is read again when the button is used
             File.WriteAllText(path, "// one\n// two\n" + reviewed);
-            finding.OpenSourceCommand.Execute(null);
+            finding.Source.OpenSourceCommand.Execute(null);
             Assert.Equal((path, 7), Assert.Single(opened));
 
             // the same three lines are in two methods: nothing says which one the finding was in, so the file opens at the top
             File.WriteAllText(path, "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n\n    void Refund()\n    {\n        Send();\n    }\n}\n");
-            finding.OpenSourceCommand.Execute(null);
+            finding.Source.OpenSourceCommand.Execute(null);
             Assert.Equal((path, 1), opened[^1]);
-            Assert.Equal("Found more than once on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code is found in it more than once, so the file opens at the top.", finding.CopyNote);
-            Assert.Equal("Open the file", finding.OpenSourceText);
+            Assert.Equal("Found more than once on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code is found in it more than once, so the file opens at the top.", finding.Source.CopyNote);
+            Assert.Equal("Open the file", finding.Source.OpenSourceText);
         }
     }
 

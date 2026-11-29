@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace CF.App.Review;
 
@@ -16,17 +16,17 @@ internal static class SourceCopy
 
     public static SourceCopyAnswer Compare(string reviewed, string path, int line)
     {
-        string disk;
+        var disk = (string)null;
 
         try
         {
             disk = File.ReadAllText(path);
         }
-        catch(Exception exception) when(exception is FileNotFoundException or DirectoryNotFoundException)
+        catch(Exception exception) when(exception is FileNotFoundException || exception is DirectoryNotFoundException)
         {
             return new SourceCopyAnswer { State = SourceCopyState.Gone, Line = line };
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             return NotCompared(line, exception.Message);
         }
@@ -69,7 +69,26 @@ internal static class SourceCopy
 
     private static string[] Lines(string text)
     {
-        return text.Split('\n').Select(line => line.Trim()).ToArray();
+        var lines = new List<string>();
+        var content = text.AsSpan();
+
+        foreach(var range in content.Split('\n'))
+        {
+            lines.Add(content.Slice(range.Start.Value, range.End.Value - range.Start.Value).Trim().ToString());
+        }
+
+        return lines.ToArray();
+    }
+
+    private static bool IsBlank(ReadOnlySpan<string> lines)
+    {
+        foreach(var line in lines)
+        {
+            if(line.Length > 0)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -80,16 +99,16 @@ internal static class SourceCopy
     {
         var first = Math.Max(0, line - 1 - LinesAround);
         var last = Math.Min(reviewed.Length - 1, line - 1 + LinesAround);
-        var block = reviewed[first..(last + 1)];
+        var block = reviewed.AsSpan().Slice(first, last + 1 - first);
 
-        if(block.Length == 0 || block.All(text => text.Length == 0))
+        if(IsBlank(block))
             return new SourceCopyMatch(SourceCopyMatchKind.None);
 
         var found = new SourceCopyMatch(SourceCopyMatchKind.None);
 
         for(var i = 0; i + block.Length <= disk.Length; i++)
         {
-            if(!block.AsSpan().SequenceEqual(disk.AsSpan(i, block.Length)))
+            if(!block.SequenceEqual(disk.AsSpan(i, block.Length)))
                 continue;
 
             if(found.Kind == SourceCopyMatchKind.One)

@@ -19,6 +19,8 @@ internal sealed class ReviewFindingRows
 {
     private static string EditorConfigName { get; } = ".editorconfig";
 
+    private static int ShortCommitLength { get; } = 7;
+
     private static int StartOpenUpTo { get; } = 20;
 
     private readonly ReviewViewModel _model;
@@ -43,16 +45,18 @@ internal sealed class ReviewFindingRows
     /// </summary>
     public void RememberCommit(ReviewKind kind, string commit)
     {
+        var shown = commit.Length <= ShortCommitLength ? commit : commit.AsSpan(0, ShortCommitLength).ToString();
+
         switch(kind)
         {
             case ReviewKind.Push:
-                _pushCommit = commit;
+                _pushCommit = shown;
                 break;
             case ReviewKind.Folder:
-                _folderCommit = commit;
+                _folderCommit = shown;
                 break;
             case ReviewKind.Staged:
-                _stagedCommit = commit;
+                _stagedCommit = shown;
                 break;
         }
     }
@@ -73,6 +77,17 @@ internal sealed class ReviewFindingRows
             default:
                 return string.Empty;
         }
+    }
+
+    public static bool HasOpenGroup(IReadOnlyList<FileGroupViewModel> groups)
+    {
+        foreach(var group in groups)
+        {
+            if(group.IsOpen)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -223,6 +238,7 @@ internal sealed class ReviewFindingRows
             FileFindings = fileFindings,
             Rule = request.Rules[finding],
             Content = result.SourceOf(finding),
+            Origin = OriginOf(result, request.Kind),
             StartsOpen = false,
             OpenRule = _showRule,
             IsFolderReview = request.Kind != ReviewKind.Push,
@@ -232,8 +248,7 @@ internal sealed class ReviewFindingRows
             Prepare = prepare
         })
         {
-            IsStagedReview = request.Kind == ReviewKind.Staged,
-            Origin = OriginOf(result, request.Kind)
+            IsStagedReview = request.Kind == ReviewKind.Staged
         };
 
         session.Models.Add(finding, model);

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using CF.Core.Collections;
 
 namespace CF.App.Architecture;
 
@@ -39,56 +39,87 @@ internal sealed class SideRouter
         foreach(var row in RowsToWork(routes))
         {
             Cross(active, row, routes.Count);
-            foreach(var route in routes.Where(route => route.FarRow == row))
+            foreach(var route in routes)
             {
+                if(route.FarRow != row)
+                    continue;
+
                 route.X = route.FarX;
                 route.At[row] = route.FarX;
                 active.Add(route);
             }
 
-            active = active.OrderBy(route => route.X).ToList();
+            StableSort.Sort(active, CompareByX);
         }
 
         MeetTheChosenModule(active, low, high, spacing);
         return active;
     }
 
+    private static int CompareByX(Route left, Route right)
+    {
+        return left.X.CompareTo(right.X);
+    }
+
     /// <summary>Gives each line the track it runs sideways on, in each gap; returns how much each gap must grow.</summary>
     public static Dictionary<int, double> AssignTracks(RowGrid grid, List<Route> routes)
     {
         var growth = new Dictionary<int, double>();
-        var byGap = new SortedDictionary<int, List<(Route Route, double From, double To)>>();
+        var byGap = new SortedDictionary<int, List<RouteSpan>>();
 
         foreach(var route in routes)
         {
-            var rows = route.At.Keys.ToList();
+            var rows = new List<int>(route.At.Keys);
 
             for(var i = 0; i < rows.Count - 1; i++)
             {
                 if(!byGap.TryGetValue(rows[i], out var spans))
                 {
-                    spans = new List<(Route, double, double)>();
+                    spans = new List<RouteSpan>();
                     byGap.Add(rows[i], spans);
                 }
 
-                spans.Add((route, route.At[rows[i]], route.At[rows[i + 1]]));
+                spans.Add(new RouteSpan(route, route.At[rows[i]], route.At[rows[i + 1]]));
             }
         }
 
-        foreach(var (gap, spans) in byGap)
+        foreach(var entry in byGap)
         {
-            var ordered = spans.OrderBy(span => span.From).ThenBy(span => span.To).ToList();
-            var tracks = TracksOf(ordered);
-            var count = tracks.Max() + 1;
+            var gap = entry.Key;
+            var spans = entry.Value;
+
+            StableSort.Sort(spans, CompareSpans);
+
+            var tracks = TracksOf(spans);
+            var count = TrackCount(tracks);
 
             growth[gap] = Math.Max(0, ((count - 1) * 6) - (DiagramLayout.RowGap - grid.RoomAbove(gap + 1) - 16));
-            for(var i = 0; i < ordered.Count; i++)
+            for(var i = 0; i < spans.Count; i++)
             {
-                ordered[i].Route.Tracks[gap] = new TrackPlace(tracks[i], count);
+                spans[i].Route.Tracks[gap] = new TrackPlace(tracks[i], count);
             }
         }
 
         return growth;
+    }
+
+    private static int CompareSpans(RouteSpan left, RouteSpan right)
+    {
+        var from = left.From.CompareTo(right.From);
+
+        return from != 0 ? from : left.To.CompareTo(right.To);
+    }
+
+    private static int TrackCount(int[] tracks)
+    {
+        var highest = 0;
+
+        foreach(var track in tracks)
+        {
+            highest = Math.Max(highest, track);
+        }
+
+        return highest + 1;
     }
 
     /// <summary>Turns a track's number into a height, once the rows have moved down where a gap grew.</summary>
@@ -96,8 +127,10 @@ internal sealed class SideRouter
     {
         foreach(var route in routes)
         {
-            foreach(var (gap, slot) in route.Tracks)
+            foreach(var entry in route.Tracks)
             {
+                var gap = entry.Key;
+                var slot = entry.Value;
                 var top = grid.RowTop[gap] + DiagramLayout.BoxHeight;
                 var bottom = grid.RowTop[gap + 1] - grid.RoomAbove(gap + 1);
                 var spacing = slot.Count > 1 ? Math.Clamp((bottom - top - 16) / (slot.Count - 1), 6, 12) : 0;
@@ -113,7 +146,7 @@ internal sealed class SideRouter
     /// </summary>
     public static RouteWay Way(RowGrid grid, Route route, double headroom)
     {
-        var rows = route.At.Keys.ToList();
+        var rows = new List<int>(route.At.Keys);
         var x = route.At[rows[0]];
         var start = new DiagramPoint(x, grid.RowTop[rows[0]] + DiagramLayout.BoxHeight + headroom);
         var points = new List<DiagramPoint> { start };
@@ -138,7 +171,7 @@ internal sealed class SideRouter
         }
 
         var simple = Straighten(points);
-        var end = simple[^1];
+        var end = simple[simple.Count - 1];
 
         return new RouteWay(simple, RunsOf(simple), new DiagramPoint(simple[0].X, grid.RowTop[rows[0]] + DiagramLayout.BoxHeight), end);
     }
@@ -162,10 +195,10 @@ internal sealed class SideRouter
 
         foreach(var point in points)
         {
-            if(result.Count > 0 && Math.Abs(result[^1].X - point.X) < .01 && Math.Abs(result[^1].Y - point.Y) < .01)
+            if(result.Count > 0 && Math.Abs(result[result.Count - 1].X - point.X) < .01 && Math.Abs(result[result.Count - 1].Y - point.Y) < .01)
                 continue;
 
-            if(result.Count > 1 && Math.Abs(result[^2].X - result[^1].X) < .01 && Math.Abs(result[^1].X - point.X) < .01)
+            if(result.Count > 1 && Math.Abs(result[result.Count - 2].X - result[result.Count - 1].X) < .01 && Math.Abs(result[result.Count - 1].X - point.X) < .01)
                 result.RemoveAt(result.Count - 1);
 
             result.Add(point);
@@ -174,7 +207,7 @@ internal sealed class SideRouter
         return result;
     }
 
-    private static int[] TracksOf(List<(Route Route, double From, double To)> spans)
+    private static int[] TracksOf(List<RouteSpan> spans)
     {
         var tracks = new int[spans.Count];
         var i = 0;
@@ -211,7 +244,7 @@ internal sealed class SideRouter
         return tracks;
     }
 
-    private static int Direction((Route Route, double From, double To) span)
+    private static int Direction(RouteSpan span)
     {
         return span.To - span.From > .5 ? 1 : span.From - span.To > .5 ? -1 : 0;
     }
@@ -219,15 +252,34 @@ internal sealed class SideRouter
     // Two lines that end at one module's edge (the red one and the line between the same two modules) stand 18 apart.
     private static void SeparateTwinLines(List<Route> routes)
     {
-        foreach(var route in routes.Where(route => routes.Any(other => other != route && other.Far == route.Far)).ToList())
+        foreach(var route in routes)
         {
-            route.FarX += route.Kind == RouteKind.Breach ? 9 : -9;
+            if(HasTwin(route, routes))
+                route.FarX += route.Kind == RouteKind.Breach ? 9 : -9;
         }
+    }
+
+    private static bool HasTwin(Route route, List<Route> routes)
+    {
+        foreach(var other in routes)
+        {
+            if(other != route && string.CompareOrdinal(other.Far, route.Far) == 0)
+                return true;
+        }
+
+        return false;
     }
 
     private IEnumerable<int> RowsToWork(List<Route> routes)
     {
-        var end = _side < 0 ? routes.Min(route => route.FarRow) : routes.Max(route => route.FarRow);
+        var end = routes[0].FarRow;
+
+        for(var i = 1; i < routes.Count; i++)
+        {
+            var row = routes[i].FarRow;
+
+            end = _side < 0 ? Math.Min(end, row) : Math.Max(end, row);
+        }
 
         for(var row = end; row != _chosenRow; row -= _side)
         {
@@ -239,15 +291,18 @@ internal sealed class SideRouter
     // straight way to the chosen module.
     private void Cross(List<Route> active, int row, int total)
     {
+        var wanted = new List<double>(active.Count);
+
         foreach(var route in active)
         {
             var share = (double)Math.Abs(row - route.FarRow) / Math.Abs(_chosenRow - route.FarRow);
 
             route.Ideal = route.FarX + ((_chosenMiddle - route.FarX) * share);
+            wanted.Add(route.Ideal);
         }
 
         var places = PlacesIn(row, Math.Max(active.Count, total));
-        var chosen = Nearest(active.Select(route => route.Ideal).ToList(), places);
+        var chosen = Nearest(wanted, places);
 
         KeepSmallSteps(active, row, chosen);
         for(var i = 0; i < active.Count; i++)
@@ -269,7 +324,7 @@ internal sealed class SideRouter
             if(step >= 12 || step < .5)
                 continue;
 
-            var clear = _grid.Rows[row].All(name => before <= _grid.Slots[name].X - Clear || before >= _grid.Slots[name].Right + Clear);
+            var clear = ClearsModules(row, before);
             var allowed = !_grid.Blocked.TryGetValue(row, out var limit) || before <= limit;
             var roomBefore = i == 0 || before - chosen[i - 1] >= 16;
             var roomAfter = i == chosen.Length - 1 || chosen[i + 1] - before >= 16;
@@ -277,6 +332,19 @@ internal sealed class SideRouter
             if(clear && allowed && roomBefore && roomAfter)
                 chosen[i] = before;
         }
+    }
+
+    private bool ClearsModules(int row, double x)
+    {
+        foreach(var name in _grid.Rows[row])
+        {
+            var slot = _grid.Slots[name];
+
+            if(!(x <= slot.X - Clear || x >= slot.Right + Clear))
+                return false;
+        }
+
+        return true;
     }
 
     // In each gap between two modules, from the gap's middle outwards every 24, at least 10 from either module; beyond each
@@ -302,7 +370,7 @@ internal sealed class SideRouter
 
         var ends = Math.Max(24, lines + 2);
         var left = _grid.Slots[names[0]].X;
-        var right = _grid.Slots[names[^1]].Right;
+        var right = _grid.Slots[names[names.Count - 1]].Right;
         var all = new List<double>(places);
 
         for(var i = 0; i < ends; i++)
@@ -311,10 +379,31 @@ internal sealed class SideRouter
             all.Add(right + 16 + (i * Step));
         }
 
-        var open = all.Where(x => !_grid.Blocked.TryGetValue(row, out var limit) || x <= limit).Order().ToList();
-        var inside = open.Where(x => x > -14).ToList();
+        var open = new List<double>(all.Count);
+        var blocked = _grid.Blocked.TryGetValue(row, out var limit);
+
+        foreach(var x in all)
+        {
+            if(!blocked || x <= limit)
+                open.Add(x);
+        }
+
+        StableSort.Sort(open, ComparePositions);
+
+        var inside = new List<double>();
+
+        foreach(var x in open)
+        {
+            if(x > -14)
+                inside.Add(x);
+        }
 
         return inside.Count >= lines ? inside : open;
+    }
+
+    private static int ComparePositions(double left, double right)
+    {
+        return left.CompareTo(right);
     }
 
     /// <summary>With the lines' order kept, the places that together are nearest to where each line would like to be.</summary>
@@ -360,7 +449,12 @@ internal sealed class SideRouter
     private void MeetTheChosenModule(List<Route> active, double low, double high, double spacing)
     {
         var count = active.Count;
-        var at = active.Select(route => Math.Max(low, Math.Min(high, route.X))).ToList();
+        var at = new List<double>(count);
+
+        foreach(var route in active)
+        {
+            at.Add(Math.Max(low, Math.Min(high, route.X)));
+        }
 
         for(var i = 1; i < count; i++)
         {

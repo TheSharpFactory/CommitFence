@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -60,12 +61,44 @@ internal sealed partial class ReviewReasonsViewModel : ObservableObject
     /// </summary>
     public static ReviewReasonsViewModel Of(ReviewResult result, Action openDoctor)
     {
-        var entries = result.Outcome == ReviewOutcome.Incomplete ? result.Coverage.Where(entry => entry.Status != CoverageStatus.Reviewed).OrderBy(entry => entry.Kind == CoverageKind.Build ? 0 : 1).ToList() : new List<Coverage>();
-        var reasons = entries.Select((entry, index) => ReasonViewModel.Parse(entry.What, entry.Reason, index == 0, openDoctor)).ToList();
-        var hasBuild = entries.Any(entry => entry.Kind == CoverageKind.Build);
+        var entries = Unreviewed(result);
+        var reasons = new List<ReasonViewModel>(entries.Count);
+
+        StableSort.Sort(entries, CompareCoverage);
+
+        var hasBuild = entries.Count > 0 && entries[0].Kind == CoverageKind.Build;
+
+        for(var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+
+            reasons.Add(ReasonViewModel.Parse(entry.What, entry.Reason, i == 0, openDoctor));
+        }
+
         var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons") + (hasBuild ? ", the build first" : string.Empty);
 
         return new ReviewReasonsViewModel(reasons, line);
+    }
+
+    private static List<Coverage> Unreviewed(ReviewResult result)
+    {
+        var entries = new List<Coverage>();
+
+        if(result.Outcome != ReviewOutcome.Incomplete)
+            return entries;
+
+        foreach(var entry in result.Coverage)
+        {
+            if(entry.Status != CoverageStatus.Reviewed)
+                entries.Add(entry);
+        }
+
+        return entries;
+    }
+
+    private static int CompareCoverage(Coverage left, Coverage right)
+    {
+        return (right.Kind == CoverageKind.Build).CompareTo(left.Kind == CoverageKind.Build);
     }
 
     /// <summary>The list of a page with nothing that could not be checked.</summary>

@@ -691,7 +691,7 @@ internal static class RuleFieldsPictures
 
                         pushed.IsOpen = true;
                         host.Pump();
-                        var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.OpenSourceCommand);
+                        var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.Source.OpenSourceCommand);
 
                         open.Focus(NavigationMethod.Tab);
                         host.Save(folder, $"review-open-{theme}-1440.png");

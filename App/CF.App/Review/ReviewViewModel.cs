@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Linq;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using CF.App.Shell;
 using CF.Core.Changes;
@@ -23,7 +23,6 @@ namespace CF.App.Review;
 internal sealed partial class ReviewViewModel : ObservableObject
 {
     private static string CleanLine { get; } = "No findings in the reviewed changes. Every file is in the Files panel.";
-    private const int _shortCommit = 7;
 
     private readonly ReviewItemList _items;
     private readonly ReviewVerdicts _verdicts;
@@ -131,7 +130,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             Label = "Copy all as a prompt",
             Text = BuildAllPrompt,
-            Clipboard = () => Clipboard
+            Clipboard = CurrentClipboard
         });
         _items = new ReviewItemList(new ReviewHeadViewModel(this), new ReviewTailViewModel(this));
         _verdicts = new ReviewVerdicts(parts.Clock);
@@ -385,7 +384,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [RelayCommand]
     private void OpenDoctorFromReview()
     {
-        OpenDoctorRequested?.Invoke();
+        var requested = OpenDoctorRequested;
+
+        if(requested != null)
+            requested();
     }
 
     /// <summary>Whether one of the saved review results contains this judgment.</summary>
@@ -464,7 +466,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         Verdict = VerdictViewModel.Running();
         try
         {
-            var ran = await Task.Run(() => _execution.Execute(kind, target));
+            var ran = await _execution.ExecuteAsync(kind, target);
 
             Show(ran, before, target);
         }
@@ -485,7 +487,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [RelayCommand]
     private void ToggleAll()
     {
-        var open = !FileGroups.Any(group => group.IsOpen);
+        var open = !ReviewFindingRows.HasOpenGroup(FileGroups);
 
         _itemsPaused = true;
         foreach(var group in FileGroups)
@@ -500,7 +502,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [RelayCommand]
     private void OpenSettingsFile()
     {
-        OpenFileRequested?.Invoke(_folder.SettingsPath);
+        var requested = OpenFileRequested;
+
+        if(requested != null)
+            requested(_folder.SettingsPath);
     }
 
     /// <summary>
@@ -624,22 +629,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
         return ReferenceEquals(choice, Choices[1]) ? ReviewKind.Staged : ReviewKind.Push;
     }
 
-    /// <summary>
-    /// The short id of the commit a review named when it took its snapshot; empty when the repository has no commit.
-    /// </summary>
-    private static string ShortCommit(ReviewResult result)
-    {
-        return ShortOf(result.CommitReviewed);
-    }
-
-    private static string ShortOf(string commit)
-    {
-        if(commit.Length <= _shortCommit)
-            return commit;
-
-        return commit.AsSpan(0, _shortCommit).ToString();
-    }
-
     private void Show(ReviewRunOutcome ran, VerdictViewModel before, string target)
     {
         if(ran.Problem != null)
@@ -683,10 +672,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         _result = result;
         _ruleInfos = rules;
-        var refs = scope.Scope?.PushedRefs.Refs;
-        var commit = refs is { Count: > 0 } ? refs[0].LocalObject : string.Empty;
+        var refs = scope.Scope == null ? null : scope.Scope.PushedRefs.Refs;
+        var commit = refs != null && refs.Count > 0 ? refs[0].LocalObject : string.Empty;
 
-        _rows.RememberCommit(ReviewKind.Push, ShortOf(commit));
+        _rows.RememberCommit(ReviewKind.Push, commit);
         var groups = _rows.BuildGroups(new FileGroupsRequest { Result = result, Rules = rules, Kind = ReviewKind.Push });
 
         SetFiles(groups);
@@ -694,7 +683,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         Reasons = ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
         FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
         Verdict = _verdicts.Describe(result, ReviewFileRows.FilesOf(groups));
-        BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
+        BlockingCount = ReviewFindings.BlockingCount(result.Findings);
         HasResult = true;
         UpdateOpenAllText();
     }
@@ -704,7 +693,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _result = result;
         _ruleInfos = rules;
         _lookup.RememberStaged(result);
-        _rows.RememberCommit(ReviewKind.Staged, ShortCommit(result));
+        _rows.RememberCommit(ReviewKind.Staged, result.CommitReviewed);
         StagedChanged = false;
         var groups = _rows.BuildGroups(new FileGroupsRequest { Result = result, Rules = rules, Kind = ReviewKind.Staged });
 
@@ -713,7 +702,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         Reasons = ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
         FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
         Verdict = _verdicts.DescribeStaged(result, ReviewFileRows.FilesOf(groups), staged, _rows.CommitOf(ReviewKind.Staged));
-        BlockingCount = result.Findings.Count(finding => finding.Severity == Severity.Block);
+        BlockingCount = ReviewFindings.BlockingCount(result.Findings);
         HasResult = true;
         UpdateOpenAllText();
         NotifyRunButton();
@@ -723,7 +712,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         _result = result;
         _ruleInfos = rules;
-        _rows.RememberCommit(ReviewKind.Folder, ShortCommit(result));
+        _rows.RememberCommit(ReviewKind.Folder, result.CommitReviewed);
         _resultTarget = target;
         _resultLabel = Picker.LabelOf(target);
         if(target.Length > 0)
@@ -742,19 +731,26 @@ internal sealed partial class ReviewViewModel : ObservableObject
     {
         foreach(var group in groups)
         {
-            group.PropertyChanged += (_, e) =>
-            {
-                if(e.PropertyName != nameof(FileGroupViewModel.IsOpen))
-                    return;
-
-                UpdateOpenAllText();
-                if(!_itemsPaused)
-                    _items.Sync(FileGroups);
-            };
+            group.PropertyChanged += OnGroupOpenChanged;
         }
 
         FileGroups = groups;
         UpdateOpenAllText();
+    }
+
+    private void OnGroupOpenChanged(object sender, PropertyChangedEventArgs args)
+    {
+        if(string.CompareOrdinal(args.PropertyName, nameof(FileGroupViewModel.IsOpen)) != 0)
+            return;
+
+        UpdateOpenAllText();
+        if(!_itemsPaused)
+            _items.Sync(FileGroups);
+    }
+
+    private ITextClipboard CurrentClipboard()
+    {
+        return Clipboard;
     }
 
     /// <summary>
@@ -825,7 +821,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void ShowFile(FileGroupViewModel group)
     {
         group.IsOpen = true;
-        FileRevealRequested?.Invoke(group);
+        var requested = FileRevealRequested;
+
+        if(requested != null)
+            requested(group);
     }
 
     partial void OnFileGroupsChanged(IReadOnlyList<FileGroupViewModel> value)
@@ -843,6 +842,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private void UpdateOpenAllText()
     {
-        OpenAllText = FileGroups.Any(group => group.IsOpen) ? "Fold all" : "Open all";
+        OpenAllText = ReviewFindingRows.HasOpenGroup(FileGroups) ? "Fold all" : "Open all";
     }
 }

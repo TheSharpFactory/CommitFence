@@ -19,9 +19,9 @@ internal sealed class RuleInfo
         Source = parts.Source;
         Title = parts.Title;
         CanOpen = parts.CanOpen;
-        Sentence = parts.Sentence ?? _noSentence;
+        Sentence = parts.Sentence == null ? _noSentence : parts.Sentence;
         Prompt = parts.Prompt;
-        Why = parts.Why ?? string.Empty;
+        Why = parts.Why == null ? string.Empty : parts.Why;
     }
 
     /// <summary>

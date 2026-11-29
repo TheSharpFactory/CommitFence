@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -22,6 +21,7 @@ internal sealed partial class ReviewView : UserControl
 {
     private static double FolderButtonLeast { get; } = 180;
     private static double FolderButtonMost { get; } = 320;
+    private static double StagedTile { get; } = 58;
 
     private ReviewViewModel _model;
 
@@ -29,16 +29,36 @@ internal sealed partial class ReviewView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        SizeChanged += (_, e) => ApplyLayout(PageLayout.WindowWidthOf(e.NewSize.Width));
+        SizeChanged += OnViewSizeChanged;
         Rows.AddHandler(ScrollViewer.ScrollChangedEvent, OnRowsScrolled);
-        SidePanel.SizeChanged += (_, _) => KeepPanelInView();
+        SidePanel.SizeChanged += OnPanelSizeChanged;
         SidePanel.PointerWheelChanged += OnPanelWheel;
-        EmptyBlock.SizeChanged += (_, _) => PlaceEmptyBlock();
-        EmptyBlockBody.SizeChanged += (_, _) => PlaceEmptyBlock();
-        StagedHead.SizeChanged += (_, _) => PlaceStatusSlot();
-        StagedActions.SizeChanged += (_, _) => PlaceStatusSlot();
+        EmptyBlock.SizeChanged += OnEmptyBlockSizeChanged;
+        EmptyBlockBody.SizeChanged += OnEmptyBlockSizeChanged;
+        StagedHead.SizeChanged += OnStagedSizeChanged;
+        StagedActions.SizeChanged += OnStagedSizeChanged;
         Rows.AddHandler(KeyDownEvent, OnFileKeyDown, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnEscape, RoutingStrategies.Bubble);
+    }
+
+    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyLayout(PageLayout.WindowWidthOf(e.NewSize.Width));
+    }
+
+    private void OnPanelSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        KeepPanelInView();
+    }
+
+    private void OnEmptyBlockSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PlaceEmptyBlock();
+    }
+
+    private void OnStagedSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PlaceStatusSlot();
     }
 
     /// <summary>
@@ -46,7 +66,10 @@ internal sealed partial class ReviewView : UserControl
     /// </summary>
     private void OnFileKeyDown(object sender, KeyEventArgs e)
     {
-        if(e.Source is not Button { DataContext: FileGroupViewModel group } button || !button.Classes.Contains("fileline"))
+        var button = e.Source as Button;
+        var group = button == null ? null : button.DataContext as FileGroupViewModel;
+
+        if(group == null || !button.Classes.Contains("fileline"))
             return;
 
         if(e.Key == Key.Right)
@@ -72,7 +95,7 @@ internal sealed partial class ReviewView : UserControl
     {
         for(var visual = source as Visual; visual != null; visual = visual.GetVisualParent())
         {
-            if(visual is StyledElement { DataContext: FindingViewModel finding })
+            if(visual is StyledElement element && element.DataContext is FindingViewModel finding)
                 return finding;
         }
 
@@ -84,11 +107,16 @@ internal sealed partial class ReviewView : UserControl
     /// </summary>
     private void OnEscape(object sender, KeyEventArgs e)
     {
-        if(e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control && FindingOf(e.Source) is { } finding && finding.OpenSourceCommand.CanExecute(null))
+        if(e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control)
         {
-            finding.OpenSourceCommand.Execute(null);
-            e.Handled = true;
-            return;
+            var finding = FindingOf(e.Source);
+
+            if(finding != null && finding.Source.OpenSourceCommand.CanExecute(null))
+            {
+                finding.Source.OpenSourceCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
         }
 
         if(e.Key == Key.Escape && _model != null && _model.EscapePressed())
@@ -111,7 +139,8 @@ internal sealed partial class ReviewView : UserControl
         if(_model != null)
         {
             _model.Clipboard = new TopLevelClipboard(this);
-            _model.EditorName ??= SourceFileLauncher.FindEditorName();
+            if(_model.EditorName == null)
+                _model.EditorName = SourceFileLauncher.FindEditorName();
         }
 
         if(_model != null)
@@ -170,7 +199,19 @@ internal sealed partial class ReviewView : UserControl
     {
         get
         {
-            return field ??= Rows.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if(field != null)
+                return field;
+
+            foreach(var descendant in Rows.GetVisualDescendants())
+            {
+                if(descendant is ScrollViewer viewer)
+                {
+                    field = viewer;
+                    break;
+                }
+            }
+
+            return field;
         }
     }
 
@@ -210,10 +251,12 @@ internal sealed partial class ReviewView : UserControl
 
     private void OnFileRevealRequested(FileGroupViewModel group)
     {
-        Dispatcher.UIThread.Post(() => BringToTop(group), DispatcherPriority.Loaded);
+        var reveal = new ReviewFileReveal(this, group);
+
+        Dispatcher.UIThread.Post(reveal.Run, DispatcherPriority.Loaded);
     }
 
-    private void BringToTop(FileGroupViewModel group)
+    public void BringToTop(FileGroupViewModel group)
     {
         if(_model == null || Scroller == null)
             return;
@@ -225,7 +268,10 @@ internal sealed partial class ReviewView : UserControl
 
         Rows.ScrollIntoView(index);
         Rows.UpdateLayout();
-        if(Rows.ContainerFromIndex(index) is not Control container)
+
+        var container = Rows.ContainerFromIndex(index) as Control;
+
+        if(container == null)
             return;
 
         var top = container.TranslatePoint(new Point(0, 0), Scroller);
@@ -236,27 +282,38 @@ internal sealed partial class ReviewView : UserControl
 
     private void OnFindingFocusRequested(FindingViewModel finding)
     {
-        Dispatcher.UIThread.Post(() =>
+        var focus = new ReviewFindingFocus(this, finding);
+
+        Dispatcher.UIThread.Post(focus.Run, DispatcherPriority.Loaded);
+    }
+
+    public void FocusFinding(FindingViewModel finding)
+    {
+        var index = _model == null ? -1 : _model.Items.IndexOf(finding);
+
+        if(index < 0 || !IsEffectivelyVisible)
+            return;
+
+        Rows.ScrollIntoView(index);
+        Rows.UpdateLayout();
+
+        if(Rows.ContainerFromIndex(index) is Control container)
         {
-            var index = _model?.Items.IndexOf(finding) ?? -1;
-
-            if(index < 0 || !IsEffectivelyVisible)
-                return;
-
-            Rows.ScrollIntoView(index);
-            Rows.UpdateLayout();
-            if(Rows.ContainerFromIndex(index) is Control container)
+            foreach(var descendant in container.GetVisualDescendants())
             {
-                var button = container.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate => candidate.Classes.Contains("findinghead"));
-
-                button?.Focus(NavigationMethod.Tab);
+                if(descendant is Button button && button.Classes.Contains("findinghead"))
+                {
+                    button.Focus(NavigationMethod.Tab);
+                    return;
+                }
             }
-        }, DispatcherPriority.Loaded);
+        }
     }
 
     private async void OnOpenLineRequested(string path, int line)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var top = TopLevel.GetTopLevel(this);
+        var launcher = top == null ? null : top.Launcher;
 
         if(launcher != null)
             await SourceFileLauncher.OpenAsync(launcher, path, line);
@@ -264,7 +321,8 @@ internal sealed partial class ReviewView : UserControl
 
     private async void OnOpenFileRequested(string path)
     {
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var top = TopLevel.GetTopLevel(this);
+        var launcher = top == null ? null : top.Launcher;
 
         if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
@@ -282,7 +340,7 @@ internal sealed partial class ReviewView : UserControl
             return;
 
         var start = await top.StorageProvider.TryGetFolderFromPathAsync(_model.FolderRoot);
-        string path;
+        var path = (string)null;
 
         if(folder)
         {
@@ -292,8 +350,8 @@ internal sealed partial class ReviewView : UserControl
         }
         else
         {
-            var projects = new FilePickerFileType("Project files") { Patterns = new[] { "*.csproj" } };
-            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose a project file", AllowMultiple = false, SuggestedStartLocation = start, FileTypeFilter = new[] { projects } });
+            var projects = new FilePickerFileType("Project files") { Patterns = new string[] { "*.csproj" } };
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose a project file", AllowMultiple = false, SuggestedStartLocation = start, FileTypeFilter = new FilePickerFileType[] { projects } });
 
             path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
         }
@@ -305,8 +363,6 @@ internal sealed partial class ReviewView : UserControl
     /// <summary>
     /// "Check again" read the index again: the button that was pressed may be gone, so the keyboard goes to the action that leads now.
     /// </summary>
-    private static double StagedTile { get; } = 58;
-
     private void OnCheckedAgain(VerdictKind kind)
     {
         var target = StagedCheckAgainButton;
@@ -320,12 +376,16 @@ internal sealed partial class ReviewView : UserControl
             target = TryAgainButton;
         }
 
+        var focus = new ReviewVerdictFocus(this, kind, target);
+
+        Dispatcher.UIThread.Post(focus.Run, DispatcherPriority.Loaded);
+    }
+
+    public void FocusCheckedAgain(VerdictKind kind, Button target)
+    {
         // by the time the focus runs another lookup may have replaced the answer: the target is only taken while that answer still stands
-        Dispatcher.UIThread.Post(() =>
-        {
-            if(_model?.Verdict.Kind == kind)
-                target.Focus(NavigationMethod.Tab);
-        }, DispatcherPriority.Loaded);
+        if(_model != null && _model.Verdict.Kind == kind)
+            target.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>
@@ -333,9 +393,20 @@ internal sealed partial class ReviewView : UserControl
     /// </summary>
     public void FocusRunButton()
     {
-        var button = new[] { RunButton, BlockRunButton, StagedRunButton }.FirstOrDefault(candidate => candidate.IsEffectivelyVisible) ?? BlockRunButton;
+        var button = VisibleRunButton();
 
         button.Focus(NavigationMethod.Tab);
+    }
+
+    private BusyButton VisibleRunButton()
+    {
+        if(RunButton.IsEffectivelyVisible)
+            return RunButton;
+
+        if(BlockRunButton.IsEffectivelyVisible)
+            return BlockRunButton;
+
+        return StagedRunButton.IsEffectivelyVisible ? StagedRunButton : BlockRunButton;
     }
 
     /// <summary>
@@ -388,6 +459,14 @@ internal sealed partial class ReviewView : UserControl
     /// </summary>
     public IReadOnlyList<Button> FileLineButtons()
     {
-        return Rows.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("fileline")).ToList();
+        var buttons = new List<Button>();
+
+        foreach(var descendant in Rows.GetVisualDescendants())
+        {
+            if(descendant is Button button && button.Classes.Contains("fileline"))
+                buttons.Add(button);
+        }
+
+        return buttons;
     }
 }

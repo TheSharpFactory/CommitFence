@@ -1,17 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CF.App.Parts;
+using CF.Core.Ports;
 
 namespace CF.App.Architecture;
 
@@ -45,14 +46,16 @@ internal sealed class ModuleDiagram : UserControl
         frame.Children.Add(_numbers);
         frame.Children.Add(_scroll);
         Content = frame;
-        SizeChanged += (_, args) =>
-        {
-            if(args.WidthChanged)
-                Draw();
-        };
+        SizeChanged += OnSizeChanged;
     }
 
     public event Action<bool> WidthNeeded;
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if(args.WidthChanged)
+            Draw();
+    }
 
     public void Show(ArchitectureViewModel model)
     {
@@ -68,14 +71,16 @@ internal sealed class ModuleDiagram : UserControl
 
     private void Draw()
     {
-        if(_model?.Selected is not { } selected || Viewport <= 0)
+        var selected = _model == null ? null : _model.Selected;
+
+        if(selected == null || Viewport <= 0)
             return;
 
-        var hadFocus = _buttons.Values.Any(button => button.IsFocused);
+        var hadFocus = HasFocusedModule();
 
         _canvas.Children.Clear();
         _buttons.Clear();
-        var breach = _model.ActiveBreaches.FirstOrDefault(item => item.FromModule == selected.Name || item.ToModule == selected.Name) ?? _model.DrawnBreach;
+        var breach = BreachFor(selected.Name);
 
         _layout = new DiagramLayout(new DiagramLayoutParts
         {
@@ -93,21 +98,35 @@ internal sealed class ModuleDiagram : UserControl
             AddLine(line);
         }
 
-        var linked = _layout.Lines.SelectMany(line => new List<string> { line.Direction.From, line.Direction.To }).ToHashSet(StringComparer.Ordinal);
+        var linked = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var line in _layout.Lines)
+        {
+            linked.Add(line.Direction.From);
+            linked.Add(line.Direction.To);
+        }
 
         foreach(var box in _layout.Boxes.Values)
         {
-            AddModule(box, box.Name == selected.Name, linked.Contains(box.Name), breach?.FromModule == box.Name);
+            AddModule(box, string.CompareOrdinal(box.Name, selected.Name) == 0, linked.Contains(box.Name),
+                breach != null && string.CompareOrdinal(breach.FromModule, box.Name) == 0);
         }
 
-        WidthNeeded?.Invoke(_layout.Width > Viewport + .5);
+        var widthNeeded = WidthNeeded;
+
+        if(widthNeeded != null)
+            widthNeeded(_layout.Width > Viewport + .5);
         var chosen = _buttons[selected.Name];
 
         if(hadFocus)
             chosen.Focus(NavigationMethod.Directional);
 
         if(_layout.Width > Viewport + .5)
-            Dispatcher.UIThread.Post(() => Centre(chosen), DispatcherPriority.Loaded);
+        {
+            var scroll = new DiagramModuleScroll(_canvas, _scroll, chosen);
+
+            Dispatcher.UIThread.Post(scroll.Centre, DispatcherPriority.Loaded);
+        }
     }
 
     private void AddNumbers(DiagramLayout layout)
@@ -128,15 +147,26 @@ internal sealed class ModuleDiagram : UserControl
         }
     }
 
-    private void Centre(Button button)
+    private bool HasFocusedModule()
     {
-        if(button.Parent != _canvas)
-            return;
+        foreach(var button in _buttons.Values)
+        {
+            if(button.IsFocused)
+                return true;
+        }
 
-        var offset = Canvas.GetLeft(button) + (button.Width / 2) - (_scroll.Viewport.Width / 2);
+        return false;
+    }
 
-        _scroll.Offset = new Vector(Math.Clamp(offset, 0, Math.Max(0, _scroll.Extent.Width - _scroll.Viewport.Width)), 0);
-        button.BringIntoView();
+    private StructureBreach BreachFor(string name)
+    {
+        foreach(var breach in _model.ActiveBreaches)
+        {
+            if(string.CompareOrdinal(breach.FromModule, name) == 0 || string.CompareOrdinal(breach.ToModule, name) == 0)
+                return breach;
+        }
+
+        return _model.DrawnBreach;
     }
 
     private void AddModule(ModuleBox box, bool current, bool linked, bool breaks)
@@ -157,10 +187,16 @@ internal sealed class ModuleDiagram : UserControl
         button.Content = content;
         Canvas.SetLeft(button, box.X);
         Canvas.SetTop(button, box.Y);
-        button.Click += (_, _) => _model?.Choose(box.Name);
+        button.Click += OnModuleClick;
         button.KeyDown += OnModuleKey;
         _buttons.Add(box.Name, button);
         _canvas.Children.Add(button);
+    }
+
+    private void OnModuleClick(object sender, RoutedEventArgs e)
+    {
+        if(_model != null && sender is Button button && button.Tag is string name)
+            _model.Choose(name);
     }
 
     private void OnModuleKey(object sender, KeyEventArgs e)
@@ -171,8 +207,13 @@ internal sealed class ModuleDiagram : UserControl
         if(horizontal == 0 && vertical == 0)
             return;
 
-        if(_model != null && _layout?.Nearest(_model.SelectedName, horizontal, vertical) is { } nearest)
-            _model.Choose(nearest);
+        if(_model != null && _layout != null)
+        {
+            var nearest = _layout.Nearest(_model.SelectedName, horizontal, vertical);
+
+            if(nearest != null)
+                _model.Choose(nearest);
+        }
 
         e.Handled = true;
     }
@@ -195,8 +236,8 @@ internal sealed class ModuleDiagram : UserControl
 
         _canvas.Children.Add(path);
         AddArrow(line, brush);
-        if(line.Word is { } word)
-            AddBreachLabel(word);
+        if(line.Word.HasValue)
+            AddBreachLabel(line.Word.Value);
     }
 
     /// <summary>The line's corners, each rounded by the line's radius (less where a run is too short for it).</summary>
@@ -224,7 +265,9 @@ internal sealed class ModuleDiagram : UserControl
                 drawn.QuadraticBezierTo(corner, corner + (after * (radius / after.Length)));
             }
 
-            drawn.LineTo(new Point(points[^1].X, points[^1].Y));
+            var last = points[points.Count - 1];
+
+            drawn.LineTo(new Point(last.X, last.Y));
             drawn.EndFigure(false);
             return geometry;
         }
@@ -239,15 +282,25 @@ internal sealed class ModuleDiagram : UserControl
         var arrow = new Polygon { IsHitTestVisible = false };
 
         arrow.Bind(Shape.FillProperty, arrow.GetResourceObservable(brush));
-        arrow.Points = line.Arrow.Pointing switch
-        {
-            ArrowPointing.Left => new List<Point> { new Point(tip.X + length, tip.Y - half), new Point(tip.X + length, tip.Y + half), new Point(tip.X, tip.Y) },
-            ArrowPointing.Right => new List<Point> { new Point(tip.X - length, tip.Y - half), new Point(tip.X - length, tip.Y + half), new Point(tip.X, tip.Y) },
-            ArrowPointing.Up => new List<Point> { new Point(tip.X - half, tip.Y + length), new Point(tip.X + half, tip.Y + length), new Point(tip.X, tip.Y) },
-            ArrowPointing.Down => new List<Point> { new Point(tip.X - half, tip.Y - length), new Point(tip.X + half, tip.Y - length), new Point(tip.X, tip.Y) },
-            _ => throw new InvalidOperationException("An arrow points left, right, up or down.")
-        };
+        arrow.Points = ArrowPoints(line.Arrow.Pointing, tip, half, length);
         _canvas.Children.Add(arrow);
+    }
+
+    private static List<Point> ArrowPoints(ArrowPointing pointing, DiagramPoint tip, double half, int length)
+    {
+        switch(pointing)
+        {
+            case ArrowPointing.Left:
+                return new List<Point> { new Point(tip.X + length, tip.Y - half), new Point(tip.X + length, tip.Y + half), new Point(tip.X, tip.Y) };
+            case ArrowPointing.Right:
+                return new List<Point> { new Point(tip.X - length, tip.Y - half), new Point(tip.X - length, tip.Y + half), new Point(tip.X, tip.Y) };
+            case ArrowPointing.Up:
+                return new List<Point> { new Point(tip.X - half, tip.Y + length), new Point(tip.X + half, tip.Y + length), new Point(tip.X, tip.Y) };
+            case ArrowPointing.Down:
+                return new List<Point> { new Point(tip.X - half, tip.Y - length), new Point(tip.X + half, tip.Y - length), new Point(tip.X, tip.Y) };
+            default:
+                throw new InvalidOperationException("An arrow points left, right, up or down.");
+        }
     }
 
     /// <summary>The word "Breaks" in a 54 by 22 shape, set in an edge of the panel's colour that parts it from any line beneath.</summary>

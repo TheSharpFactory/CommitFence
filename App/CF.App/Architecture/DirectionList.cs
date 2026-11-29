@@ -5,10 +5,12 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CF.App.Parts;
+using CF.Core.Collections;
 
 namespace CF.App.Architecture;
 
@@ -22,13 +24,12 @@ namespace CF.App.Architecture;
 /// </summary>
 internal sealed class DirectionList : UserControl
 {
-    private static double Near { get; } = 800;
     private static double RowHeight { get; } = 36;
 
     private readonly StackPanel _stack = new StackPanel();
-    private readonly Dictionary<string, ListRow> _rows = new Dictionary<string, ListRow>(StringComparer.Ordinal);
+    private readonly Dictionary<string, DirectionListRow> _rows = new Dictionary<string, DirectionListRow>(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Border>> _tokensOf = new Dictionary<string, List<Border>>(StringComparer.Ordinal);
-    private readonly List<Place> _layers = new List<Place>();
+    private readonly List<DirectionListPlace> _layers = new List<DirectionListPlace>();
     private ArchitectureViewModel _model;
     private object _shownReport;
     private object _shownLayers;
@@ -39,76 +40,6 @@ internal sealed class DirectionList : UserControl
     public DirectionList()
     {
         Content = _stack;
-    }
-
-    /// <summary>A part of the list that is made when it comes near: until then it is an empty place of its estimated height.</summary>
-    private sealed class Place : Border
-    {
-        private Func<Control> _make;
-        private bool _queued;
-
-        public Place(Func<Control> make, double height)
-        {
-            _make = make;
-            Height = height;
-            EffectiveViewportChanged += (_, args) => OnViewport(args.EffectiveViewport);
-        }
-
-        public bool IsMade
-        {
-            get { return _make == null; }
-        }
-
-        public void Make()
-        {
-            if(_make == null)
-                return;
-
-            var make = _make;
-
-            _make = null;
-            ClearValue(HeightProperty);
-            Child = make();
-        }
-
-        private void OnViewport(Rect viewport)
-        {
-            if(_make == null || _queued || viewport.Width <= 0 || viewport.Height <= 0 || viewport.Bottom < -Near || viewport.Top > Bounds.Height + Near)
-                return;
-
-            _queued = true;
-            Dispatcher.UIThread.Post(Make, DispatcherPriority.Loaded);
-        }
-    }
-
-    /// <summary>One module's row: what it holds, and its parts once it is made, so that choosing a module can restyle them in place.</summary>
-    private sealed class ListRow
-    {
-        public ListRow(string name, int layer, List<string> uses, List<string> broken)
-        {
-            Name = name;
-            Layer = layer;
-            Uses = uses;
-            Broken = broken;
-        }
-
-        public string Name { get; }
-
-        public int Layer { get; }
-
-        public List<string> Uses { get; }
-
-        public List<string> Broken { get; }
-
-        public Place Place { get; set; } = null;
-
-        public Button Button { get; set; }
-
-        public Border Shell { get; set; } = new Border();
-
-        public Border Bar { get; set; } = new Border();
-
-        public IDisposable Shadow { get; set; }
     }
 
     public void Show(ArchitectureViewModel model, bool onePane)
@@ -124,7 +55,7 @@ internal sealed class DirectionList : UserControl
             return;
         }
 
-        var hadFocus = _rows.Values.Any(row => row.Button?.IsFocused == true);
+        var hadFocus = HasFocusedRow();
 
         _stack.Children.Clear();
         _rows.Clear();
@@ -150,48 +81,71 @@ internal sealed class DirectionList : UserControl
     // A place for each layer, each holding a place for each of its rows; nothing is drawn yet.
     private void Lay(ArchitectureViewModel model)
     {
-        var rank = model.Layers.Order.Select((name, index) => (name, index)).ToDictionary(pair => pair.name, pair => pair.index, StringComparer.Ordinal);
-        var uses = model.Directions.ToLookup(edge => edge.From, edge => edge.To, StringComparer.Ordinal);
+        var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+        var order = model.Layers.Order;
+        var uses = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var breaks = Breaches(model);
+
+        for(var i = 0; i < order.Count; i++)
+        {
+            rank.Add(order[i], i);
+        }
+
+        foreach(var edge in model.Directions)
+        {
+            AddUse(uses, edge.From, edge.To);
+        }
+
+        var byRank = new ModuleRank(rank);
 
         for(var i = 0; i < model.Layers.Rows.Count; i++)
         {
-            var rows = model.Layers.Rows[i].Select(name => new ListRow(name, i, uses[name].OrderBy(use => rank.GetValueOrDefault(use)).ToList(), breaks[name].ToList())).ToList();
+            var rows = new List<DirectionListRow>();
+            var height = 0d;
 
-            foreach(var row in rows)
+            foreach(var name in model.Layers.Rows[i])
             {
-                row.Place = new Place(() => Row(model, row), Estimate(row.Uses.Concat(row.Broken).ToList()));
+                var row = new DirectionListRow(name, i, UsesOf(uses, name), UsesOf(breaks, name));
+                var draw = new DirectionRowDrawing(this, model, row);
+
+                StableSort.Sort(row.Uses, byRank.Compare);
+                row.Place = new DirectionListPlace(draw.Build, Estimate(row.Uses.Concat(row.Broken).ToList()));
                 _rows.Add(row.Name, row);
+                rows.Add(row);
+                height += row.Place.Height + 2;
             }
 
-            var number = i;
-            var place = new Place(() => Group(number, rows), rows.Sum(row => row.Place.Height + 2) + 22);
+            var layer = new DirectionLayerDrawing(this, i, rows);
+            var place = new DirectionListPlace(layer.Build, height + 22);
 
             _layers.Add(place);
             _stack.Children.Add(place);
         }
     }
 
+    private bool HasFocusedRow()
+    {
+        foreach(var row in _rows.Values)
+        {
+            if(row.Button != null && row.Button.IsFocused)
+                return true;
+        }
+
+        return false;
+    }
+
     // The chosen module changes: the old and the new row, and the tokens that name either, are restyled where they stand.
     private void Choose(string name)
     {
-        if(name == _selected)
+        if(string.CompareOrdinal(name, _selected) == 0)
             return;
 
-        var hadFocus = _rows.Values.Any(row => row.Button?.IsFocused == true);
+        var hadFocus = HasFocusedRow();
         var old = _selected;
 
         _selected = name;
-        foreach(var (module, chosen) in new List<(string, bool)> { (old, false), (name, true) })
-        {
-            if(_rows.TryGetValue(module, out var row) && row.Button != null)
-                Decorate(row, chosen);
-
-            foreach(var token in _tokensOf.GetValueOrDefault(module) ?? new List<Border>())
-            {
-                StyleToken(token, chosen);
-            }
-        }
+        DecorateModule(old, false);
+        DecorateModule(name, true);
 
         if(_rows.TryGetValue(name, out var now))
         {
@@ -201,27 +155,66 @@ internal sealed class DirectionList : UserControl
         }
     }
 
+    private void DecorateModule(string module, bool chosen)
+    {
+        if(_rows.TryGetValue(module, out var row) && row.Button != null)
+            Decorate(row, chosen);
+
+        if(!_tokensOf.TryGetValue(module, out var tokens))
+            return;
+
+        foreach(var token in tokens)
+        {
+            StyleToken(token, chosen);
+        }
+    }
+
     // The row, and the layer that holds it, are made now (the chosen module must be there to take the keyboard).
-    private void Make(ListRow row)
+    private void Make(DirectionListRow row)
     {
         _layers[row.Layer].Make();
         row.Place.Make();
     }
 
-    private static void FocusRow(ListRow row)
+    private static void FocusRow(DirectionListRow row)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            row.Button?.Focus(NavigationMethod.Directional);
-            row.Button?.BringIntoView();
-        }, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(row.Focus, DispatcherPriority.Loaded);
     }
 
     /// <summary>The distinct uses that break a direction, by the module that holds them.</summary>
-    private static ILookup<string, string> Breaches(ArchitectureViewModel model)
+    private static Dictionary<string, List<string>> Breaches(ArchitectureViewModel model)
     {
-        return model.ActiveBreaches.Select(breach => (breach.FromModule, breach.ToModule)).Distinct()
-            .ToLookup(pair => pair.FromModule, pair => pair.ToModule, StringComparer.Ordinal);
+        var breaks = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var seen = new HashSet<ModulePair>();
+
+        foreach(var breach in model.ActiveBreaches)
+        {
+            if(seen.Add(new ModulePair(breach.FromModule, breach.ToModule)))
+                AddUse(breaks, breach.FromModule, breach.ToModule);
+        }
+
+        return breaks;
+    }
+
+    private static void AddUse(Dictionary<string, List<string>> groups, string from, string to)
+    {
+        if(!groups.TryGetValue(from, out var targets))
+        {
+            targets = new List<string>();
+            groups.Add(from, targets);
+        }
+
+        targets.Add(to);
+    }
+
+    private static List<string> UsesOf(Dictionary<string, List<string>> groups, string name)
+    {
+        var copy = new List<string>();
+
+        if(groups.TryGetValue(name, out var targets))
+            copy.AddRange(targets);
+
+        return copy;
     }
 
     private static Border Hairline()
@@ -232,7 +225,7 @@ internal sealed class DirectionList : UserControl
         return line;
     }
 
-    private Control Group(int layer, List<ListRow> members)
+    public Control Group(int layer, List<DirectionListRow> members)
     {
         var label = ArchitectureVisuals.Text($"Layer {layer + 1}", "type-meta", "ink-2");
 
@@ -244,7 +237,7 @@ internal sealed class DirectionList : UserControl
             rows.Children.Add(row.Place);
         }
 
-        Control group;
+        var group = (Control)null;
 
         if(_onePane)
         {
@@ -266,7 +259,7 @@ internal sealed class DirectionList : UserControl
         return layer == 0 ? group : new StackPanel { Children = { Hairline(), group } };
     }
 
-    private Panel Row(ArchitectureViewModel model, ListRow row)
+    public Panel Row(DirectionListRow row, EventHandler<RoutedEventArgs> choose)
     {
         var name = row.Name;
         var button = new Button
@@ -285,7 +278,7 @@ internal sealed class DirectionList : UserControl
         };
 
         AutomationProperties.SetName(button, Sentence(name, row.Uses, row.Broken));
-        button.Click += (_, _) => model.Choose(name);
+        button.Click += choose;
         button.KeyDown += OnRowKey;
         var shell = new Border { CornerRadius = new CornerRadius(10), Child = button };
         var bar = ArchitectureVisuals.Fill("here", 4, double.NaN, 2);
@@ -297,7 +290,7 @@ internal sealed class DirectionList : UserControl
         row.Button = button;
         row.Shell = shell;
         row.Bar = bar;
-        Decorate(row, name == _selected);
+        Decorate(row, string.CompareOrdinal(name, _selected) == 0);
         return new Panel { Children = { shell, bar } };
     }
 
@@ -308,18 +301,27 @@ internal sealed class DirectionList : UserControl
             return RowHeight;
 
         var room = Math.Max(200, (Bounds.Width > 0 ? Bounds.Width : 700) - (_onePane ? 190 : 360));
-        var average = (names.Sum(name => (name.Length * 7.5) + 24) / names.Count) + 6;
+        var width = 0d;
+
+        foreach(var name in names)
+        {
+            width += (name.Length * 7.5) + 24;
+        }
+
+        var average = (width / names.Count) + 6;
         var lines = Math.Ceiling(names.Count / Math.Max(1, Math.Floor(room / average)));
 
         return Math.Max(RowHeight, (lines * 32) + 10);
     }
 
-    private static void Decorate(ListRow row, bool chosen)
+    private static void Decorate(DirectionListRow row, bool chosen)
     {
         row.Button.IsTabStop = chosen;
         row.Button.Classes.Set("chosen", chosen);
         row.Bar.IsVisible = chosen;
-        row.Shadow?.Dispose();
+        if(row.Shadow != null)
+            row.Shadow.Dispose();
+
         row.Shadow = null;
         if(chosen)
         {
@@ -338,7 +340,7 @@ internal sealed class DirectionList : UserControl
         return broken.Count == 0 ? text : text + "; it uses " + string.Join(", ", broken) + ", which breaks a direction";
     }
 
-    private Grid RowContent(ListRow row)
+    private Grid RowContent(DirectionListRow row)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(_onePane ? "144,*" : "168,*"), ColumnSpacing = 12 };
 
@@ -353,7 +355,7 @@ internal sealed class DirectionList : UserControl
 
         foreach(var use in row.Uses)
         {
-            var token = Token(use, use == _selected);
+            var token = Token(use, string.CompareOrdinal(use, _selected) == 0);
 
             tokens.Children.Add(token);
             if(!_tokensOf.TryGetValue(use, out var named))
@@ -451,7 +453,7 @@ internal sealed class DirectionList : UserControl
 
         var order = _model.Layers.Order.ToList();
         var at = order.IndexOf(_model.SelectedName);
-        int? target = null;
+        var target = (int?)null;
 
         if(e.Key == Key.Up)
         {

@@ -20,6 +20,8 @@ internal sealed class FindingParts
 
     public string Content { get; init; }
 
+    public CodeOrigin Origin { get; init; }
+
     public bool StartsOpen { get; init; }
 
     public Action<string> OpenRule { get; init; }

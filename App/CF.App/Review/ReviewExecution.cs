@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -24,6 +25,13 @@ internal sealed class ReviewExecution
         _folder = folder;
     }
 
+    public Task<ReviewRunOutcome> ExecuteAsync(ReviewKind kind, string target)
+    {
+        var work = new ReviewRunWork(this, kind, target);
+
+        return Task.Run(work.Run);
+    }
+
     public ReviewRunOutcome Execute(ReviewKind kind, string target)
     {
         if(kind == ReviewKind.Staged)
@@ -35,7 +43,7 @@ internal sealed class ReviewExecution
         if(answer != null && answer.Scope == null)
             return new ReviewRunOutcome(answer, null, null, new Dictionary<Finding, RuleInfo>());
 
-        var scope = answer?.Scope?.WithSource(ReviewSource.App) ?? ReviewScope.ForWholeFolder(target);
+        var scope = answer == null ? ReviewScope.ForWholeFolder(target) : answer.Scope.WithSource(ReviewSource.App);
 
         try
         {
@@ -85,7 +93,10 @@ internal sealed class ReviewExecution
         {
             var rule = result.RuleOf(finding);
 
-            if(rule?.Team is { } definition)
+            var definition = rule == null ? null : rule.Team;
+            var fileRule = rule == null ? null : rule.File;
+
+            if(definition != null)
             {
                 infos[finding] = new RuleInfo(new RuleInfoParts
                 {
@@ -98,12 +109,12 @@ internal sealed class ReviewExecution
                     Why = definition.Why
                 });
             }
-            else if(rule?.File is { } fileRule)
+            else if(fileRule != null)
             {
                 infos[finding] = new RuleInfo(new RuleInfoParts
                 {
                     Source = finding.Source,
-                    Title = fileRule.Title ?? string.Empty,
+                    Title = fileRule.Title == null ? string.Empty : fileRule.Title,
                     CanOpen = true,
                     Sentence = null,
                     Prompt = PromptRule.Of(fileRule),

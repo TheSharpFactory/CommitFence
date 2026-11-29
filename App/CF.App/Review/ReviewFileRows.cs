@@ -1,6 +1,7 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Linq;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Review;
 
@@ -20,9 +21,19 @@ internal static class ReviewFileRows
     /// </summary>
     public static List<string> FilePaths(ReviewResult result)
     {
-        return result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What)
-            .Concat(result.Findings.Where(finding => finding.File != null).Select(finding => finding.File))
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var paths = FindingPaths(result);
+
+        foreach(var entry in result.Coverage)
+        {
+            if(entry.Kind == CoverageKind.File)
+                paths.Add(entry.What);
+        }
+
+        var ordered = new List<string>(paths);
+
+        StableSort.Sort(ordered, string.CompareOrdinal);
+
+        return ordered;
     }
 
     /// <summary>
@@ -31,29 +42,84 @@ internal static class ReviewFileRows
     /// </summary>
     public static List<PanelFileViewModel> PanelRows(ReviewResult result, List<string> paths, IReadOnlyList<FileGroupViewModel> groups, Action<FileGroupViewModel> showFile)
     {
-        var byPath = groups.Where(group => group.Path != NoFileGroup).ToDictionary(group => group.Path, StringComparer.Ordinal);
-        var withFindings = result.Findings.Where(finding => finding.File != null).Select(finding => finding.File).ToHashSet(StringComparer.Ordinal);
-        var failures = result.Coverage.Where(entry => entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
-            .GroupBy(entry => entry.What, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
-        var rank = groups.Select((group, index) => (group.Path, index)).Where(entry => entry.Path != NoFileGroup).ToDictionary(entry => entry.Path, entry => entry.index, StringComparer.Ordinal);
+        var rank = GroupRanks(groups);
+        var withFindings = FindingPaths(result).ToFrozenSet(StringComparer.Ordinal);
+        var failures = FailureReasons(result);
+        var rows = new List<PanelFileViewModel>(paths.Count);
 
-        return paths.Select(path =>
+        foreach(var path in paths)
         {
-            byPath.TryGetValue(path, out var group);
-            return new PanelFileViewModel(new PanelFileParts
+            var group = rank.TryGetValue(path, out var index) ? groups[index] : null;
+
+            rows.Add(new PanelFileViewModel(new PanelFileParts
             {
                 Path = path,
                 Group = group,
                 Show = showFile,
                 NotReviewedReason = failures.GetValueOrDefault(path),
                 HasOtherRulesFindings = group == null && withFindings.Contains(path)
-            });
-        }).OrderBy(file => file.Group == null ? int.MaxValue : rank[file.Path]).ToList();
+            }));
+        }
+
+        var order = new PanelFileOrder(rank);
+
+        StableSort.Sort(rows, order.Compare);
+
+        return rows;
+    }
+
+    private static FrozenDictionary<string, int> GroupRanks(IReadOnlyList<FileGroupViewModel> groups)
+    {
+        var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        for(var i = 0; i < groups.Count; i++)
+        {
+            var path = groups[i].Path;
+
+            if(string.CompareOrdinal(path, NoFileGroup) != 0)
+                rank.Add(path, i);
+        }
+
+        return rank.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    private static HashSet<string> FindingPaths(ReviewResult result)
+    {
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var finding in result.Findings)
+        {
+            if(finding.File != null)
+                paths.Add(finding.File);
+        }
+
+        return paths;
+    }
+
+    private static FrozenDictionary<string, string> FailureReasons(ReviewResult result)
+    {
+        var failures = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach(var entry in result.Coverage)
+        {
+            if(entry.Kind != CoverageKind.Rule && entry.Status != CoverageStatus.Reviewed)
+                failures.TryAdd(entry.What, entry.Reason);
+        }
+
+        return failures.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     public static int FilesOf(IReadOnlyList<FileGroupViewModel> groups)
     {
-        return groups.Count(group => group.Path != NoFileGroup);
+        var count = 0;
+
+        foreach(var group in groups)
+        {
+            if(string.CompareOrdinal(group.Path, NoFileGroup) != 0)
+                count++;
+        }
+
+        return count;
     }
 
     public static string FilesWithFindingsLine(List<FileGroupViewModel> groups)

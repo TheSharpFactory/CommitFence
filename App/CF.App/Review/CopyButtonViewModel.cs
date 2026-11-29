@@ -30,7 +30,7 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     public CopyButtonViewModel(CopyButtonParts parts)
     {
         Label = parts.Label;
-        IdleSpokenName = parts.SpokenName ?? parts.Label;
+        IdleSpokenName = parts.SpokenName == null ? parts.Label : parts.SpokenName;
         IsPrimary = parts.IsPrimary;
         _text = parts.Text;
         _clipboard = parts.Clipboard;
@@ -56,7 +56,9 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     /// </summary>
     public void EndCopied()
     {
-        _timer?.Stop();
+        if(_timer != null)
+            _timer.Stop();
+
         IsCopied = false;
     }
 
@@ -76,12 +78,17 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
         StartTimer();
     }
 
+    private void OnCopiedTime(object sender, EventArgs args)
+    {
+        EndCopied();
+    }
+
     private void StartTimer()
     {
         if(_timer == null)
         {
             _timer = new DispatcherTimer { Interval = _copiedTime };
-            _timer.Tick += (_, _) => EndCopied();
+            _timer.Tick += OnCopiedTime;
         }
 
         _timer.Stop();

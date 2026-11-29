@@ -18,7 +18,8 @@ internal sealed class TopLevelClipboard : ITextClipboard
 
     public async Task SetTextAsync(string text)
     {
-        var clipboard = TopLevel.GetTopLevel(_control)?.Clipboard;
+        var top = TopLevel.GetTopLevel(_control);
+        var clipboard = top == null ? null : top.Clipboard;
 
         if(clipboard != null)
             await clipboard.SetTextAsync(text);

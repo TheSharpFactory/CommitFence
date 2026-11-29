@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Prompts;
@@ -57,18 +56,7 @@ internal sealed class ReviewPrompt
         if(_result == null)
             return new List<Finding>();
 
-        if(_chosenRule == null)
-            return _result.Findings;
-
-        var shown = new List<Finding>();
-
-        foreach(var finding in _result.Findings)
-        {
-            if(string.Equals(finding.RuleId, _chosenRule, StringComparison.Ordinal))
-                shown.Add(finding);
-        }
-
-        return shown;
+        return ReviewFindings.ForRule(_result.Findings, _chosenRule);
     }
 
     private bool HasUnreviewedCoverage()

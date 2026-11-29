@@ -45,7 +45,7 @@ internal sealed class RulesLineViewModel
     {
         get
         {
-            return _counts is { Blocks: > 0 };
+            return _counts != null && _counts.Blocks > 0;
         }
     }
 
@@ -53,7 +53,7 @@ internal sealed class RulesLineViewModel
     {
         get
         {
-            return _counts is { Warns: > 0 };
+            return _counts != null && _counts.Warns > 0;
         }
     }
 
@@ -61,7 +61,7 @@ internal sealed class RulesLineViewModel
     {
         get
         {
-            return _counts is { Blocks: 0, Warns: 0 };
+            return _counts != null && _counts.Blocks == 0 && _counts.Warns == 0;
         }
     }
 
@@ -69,7 +69,7 @@ internal sealed class RulesLineViewModel
     {
         get
         {
-            var count = _counts?.Blocks ?? 0;
+            var count = _counts == null ? 0 : _counts.Blocks;
 
             return count == 1 ? "1 rule blocks a push" : $"{count} rules block a push";
         }
@@ -79,7 +79,7 @@ internal sealed class RulesLineViewModel
     {
         get
         {
-            var count = _counts?.Warns ?? 0;
+            var count = _counts == null ? 0 : _counts.Warns;
 
             return count == 1 ? "1 only warns" : $"{count} only warn";
         }

@@ -35,17 +35,13 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
 
     private readonly ReviewViewModel _model;
     private bool _busyInEmptyBlock;
+    private bool _busyIsMain;
 
     public ReviewRunViewModel(ReviewViewModel model)
     {
         _model = model;
         _model.PropertyChanged += OnModelChanged;
     }
-
-    /// <summary>
-    /// The look the button had when the review that runs started.
-    /// </summary>
-    private bool BusyIsMain { get; set; }
 
     /// <summary>
     /// "Reviewing" while a review runs, "Review again" when the result shown is of the choice shown, else "Review now".
@@ -92,13 +88,15 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     /// </summary>
     public bool IsMain
     {
-        get
-        {
-            if(_model.IsBusy)
-                return BusyIsMain;
+        get { return HasMainLook(); }
+    }
 
-            return !_model.ResultMatches || _model.Verdict.IsIncomplete;
-        }
+    private bool HasMainLook()
+    {
+        if(_model.IsBusy)
+            return _busyIsMain;
+
+        return !_model.ResultMatches || _model.Verdict.IsIncomplete;
     }
 
     public bool IsSecond
@@ -210,7 +208,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     public void Start()
     {
         _busyInEmptyBlock = ShowsEmptyBlock && _model.Verdict.HasButton;
-        BusyIsMain = _busyInEmptyBlock || IsMain;
+        _busyIsMain = _busyInEmptyBlock || HasMainLook();
     }
 
     private void OnModelChanged(object sender, PropertyChangedEventArgs e)

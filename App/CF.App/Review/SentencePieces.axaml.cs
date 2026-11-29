@@ -12,9 +12,14 @@ internal sealed partial class SentencePieces : UserControl
 {
     public static readonly StyledProperty<IReadOnlyList<SentencePieceViewModel>> PiecesProperty = AvaloniaProperty.Register<SentencePieces, IReadOnlyList<SentencePieceViewModel>>(nameof(Pieces));
 
+    private static void OnContentChanged(SentencePieces control, AvaloniaPropertyChangedEventArgs args)
+    {
+        control.Show();
+    }
+
     static SentencePieces()
     {
-        PiecesProperty.Changed.AddClassHandler<SentencePieces>((view, _) => view.Show());
+        PiecesProperty.Changed.AddClassHandler<SentencePieces>(OnContentChanged);
     }
 
     public SentencePieces()

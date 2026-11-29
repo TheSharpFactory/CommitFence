@@ -116,7 +116,7 @@ On a build server, four steps in order. The example is a GitHub Actions job for 
 
 1. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
    checksums and the download against it, unpacks the program with its `analyzers` folder and puts the folder on the
-   job's path. Give it a version (`--version 1.0.0.8`, or `-Version 1.0.0.8` on Windows) to stay on one release.
+   job's path. Give it a version (`--version <version>`, or `-Version <version>` on Windows) to stay on one release.
 2. **Restore the packages** with `dotnet restore`. A review builds the changed projects in a private copy and takes
    packages only from what is already on the machine; it never uses the network.
 3. **Review**, and write the SARIF log.

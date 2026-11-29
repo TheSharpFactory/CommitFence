@@ -1,15 +1,20 @@
+using System;
 using System.IO;
+using System.Security;
+using System.Security.Cryptography;
+using System.Text;
 using CF.Core.Ports;
 
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
-/// The two things of ours the build needs, kept in the product's data folder and never in a reviewed repository.
+/// The things of ours the build needs, kept in the product's data folder and never in a reviewed repository.
 /// </summary>
 /// <remarks>
-/// They are a small MSBuild file handed to the build from outside (CustomAfterDirectoryBuildTargets), and an empty
-/// folder used as the only package source, so that a restore cannot reach the network. The file is rewritten only when
-/// its text differs, because a changed file makes every project compile again.
+/// They are a small MSBuild file handed to the build from outside (CustomAfterDirectoryBuildTargets), and what makes a
+/// restore unable to reach the network: a NuGet configuration whose only package source is the machine's own packages
+/// folder, or an empty folder as the only source when that folder is not known. The MSBuild file is rewritten only
+/// when its text differs, because a changed file makes every project compile again.
 /// </remarks>
 internal sealed class ToolchainTargets
 {
@@ -131,6 +136,8 @@ internal sealed class ToolchainTargets
 
         """;
 
+    private static int ConfigurationNameLength { get; } = 16;
+
     private readonly IFileSystem _fileSystem;
     private readonly IDataFolder _dataFolder;
 
@@ -157,9 +164,54 @@ internal sealed class ToolchainTargets
     }
 
     /// <summary>
-    /// Makes sure the empty package source exists and returns its path.
+    /// Makes sure the package source of a restore without the network is there and returns it.
     /// </summary>
-    public string EnsureEmptyPackageSource()
+    /// <param name="packagesFolder">The machine's packages folder as the repository's settings name it, or null when it is not known.</param>
+    /// <returns>
+    /// The packages folder as the only source, with a configuration of ours; or, when the folder is not known or not
+    /// there, an empty folder as the only source and the repository's own configuration.
+    /// </returns>
+    /// <remarks>
+    /// A version that floats ("1.*") is resolved by asking the sources which versions exist, never from the packages
+    /// folder alone, so that folder is made the source. The configuration is ours because a repository's package source
+    /// mapping leaves out every source it does not name.
+    /// </remarks>
+    public OfflinePackageSource EnsureOfflineSource(string packagesFolder)
+    {
+        if(packagesFolder == null || !_fileSystem.FolderExists(packagesFolder))
+            return new OfflinePackageSource(EnsureEmptyPackageSource(), null);
+
+        var folder = Path.Combine(_dataFolder.RootFolder, "csharp", "offline-restore");
+        var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(packagesFolder))).AsSpan(0, ConfigurationNameLength).ToString();
+        var path = ToolchainPaths.Combine(folder, name + ".config");
+        var text = ConfigurationText(packagesFolder);
+
+        _fileSystem.CreateFolder(folder);
+
+        if(!_fileSystem.FileExists(path) || string.CompareOrdinal(_fileSystem.ReadAllText(path), text) != 0)
+            _fileSystem.WriteAllText(path, text);
+
+        return new OfflinePackageSource(packagesFolder, path);
+    }
+
+    private static string ConfigurationText(string packagesFolder)
+    {
+        var folder = SecurityElement.Escape(packagesFolder);
+
+        return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+            + "<configuration>\n"
+            + "  <!-- Written by CommitFence for its own restore, which never uses the network: the only source is the machine's packages folder. -->\n"
+            + "  <config>\n"
+            + "    <add key=\"globalPackagesFolder\" value=\"" + folder + "\" />\n"
+            + "  </config>\n"
+            + "  <packageSources>\n"
+            + "    <clear />\n"
+            + "    <add key=\"machine\" value=\"" + folder + "\" />\n"
+            + "  </packageSources>\n"
+            + "</configuration>\n";
+    }
+
+    private string EnsureEmptyPackageSource()
     {
         var path = ToolchainPaths.Combine(Path.Combine(_dataFolder.RootFolder, "csharp"), "no-network-packages");
 

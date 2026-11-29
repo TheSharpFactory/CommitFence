@@ -221,4 +221,75 @@ public sealed class ToolchainRealTests
             Assert.Contains("while online", entry.Reason, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>
+    /// A package asked for with a floating version is restored from the machine's packages folder when no feed can be asked, although the repository maps every package to its own feed.
+    /// </summary>
+    [Fact]
+    public void OfflineRestoreResolvesFloatingVersionFromThePackagesFolder()
+    {
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+            var feed = Path.Combine(folder.Path, "feed");
+            var packageProject = Path.Combine(folder.Path, "package", "Sample.Floating.csproj");
+            var library = Path.Combine(tree, "Library", "Library.csproj");
+            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+
+            TreeFiles.Write(folder.Path, "package/Sample.Floating.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <Version>1.0.3</Version>\n  </PropertyGroup>\n</Project>\n");
+            TreeFiles.Write(folder.Path, "package/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(tree, "NuGet.config", $"<configuration>\n  <packageSources>\n    <clear />\n    <add key=\"team\" value=\"{feed}\" />\n  </packageSources>\n  <packageSourceMapping>\n    <packageSource key=\"team\">\n      <package pattern=\"*\" />\n    </packageSource>\n  </packageSourceMapping>\n</configuration>\n");
+            TreeFiles.Write(tree, "Library/Library.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <NuGetAudit>false</NuGetAudit>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Sample.Floating\" Version=\"1.*\" />\n  </ItemGroup>\n</Project>\n");
+            TreeFiles.Write(tree, "Library/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(tree, "commitfence.json", TreeFiles.NoRules);
+
+            // the package reaches the machine's packages folder the ordinary way, from the repository's feed; then the feed is gone
+            var packed = RunDotnet(runner, folder.Path, new string[] { "pack", packageProject, "-o", feed, "-nologo" });
+            var ordinary = RunDotnet(runner, tree, new string[] { "restore", library, "-nologo" });
+
+            Assert.True(packed.ExitCode == 0, "the package was not made: " + packed.Output + packed.Error);
+            Assert.True(ordinary.ExitCode == 0, "the ordinary restore did not pass: " + ordinary.Output + ordinary.Error);
+            Directory.Delete(feed, true);
+            var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the change",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new ChangedFile[] { ReviewHarness.Changed("Library/Greeter.cs") },
+                Note = string.Empty
+            }, new List<string>()));
+            var entry = SingleBuildCoverage(review);
+
+            Assert.Equal("Library (net11.0)", entry.What);
+            Assert.True(entry.Status == CoverageStatus.Reviewed, "the build was not reviewed: " + entry.Reason);
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+        }
+    }
+
+    private static Coverage SingleBuildCoverage(ReviewResult review)
+    {
+        var builds = new List<Coverage>();
+
+        foreach(var entry in review.Coverage)
+        {
+            if(entry.Kind == CoverageKind.Build)
+                builds.Add(entry);
+        }
+
+        return Assert.Single(builds);
+    }
+
+    private static ProcessResult RunDotnet(IsolatedProcessRunner runner, string workingFolder, string[] arguments)
+    {
+        return runner.Run(new ProcessRequest
+        {
+            FileName = "dotnet",
+            Arguments = arguments,
+            WorkingFolder = workingFolder,
+            Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+            TimeLimit = TimeSpan.FromMinutes(5)
+        });
+    }
 }

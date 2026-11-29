@@ -386,7 +386,7 @@ internal sealed class CSharpToolchain : IToolchain
     private void Compile(CompileRun run)
     {
         var targetsPath = _targets.EnsureTargetsFile();
-        var restorer = new PackageRestorer(_dotnet, _targets.EnsureEmptyPackageSource());
+        var restorer = new PackageRestorer(_dotnet, _targets);
         var restoreFailures = restorer.Restore(run.Plan, run.Graph, run.TreeFolder);
         var evidenceKey = new EvidenceKey(_fileSystem, run.TreeFolder, run.SdkVersion, _analyzer.Hash());
         var builder = new UnitBuilder(new UnitBuilderParts

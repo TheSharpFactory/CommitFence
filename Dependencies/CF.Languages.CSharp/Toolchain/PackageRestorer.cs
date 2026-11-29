@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -8,26 +9,29 @@ namespace CF.Languages.CSharp.Toolchain;
 /// Restores the packages of the projects to build using only what is already on the machine.
 /// </summary>
 /// <remarks>
-/// The only package source is an empty folder (the sources of the build and the additional sources of a project are
-/// both replaced), so NuGet finds a package only in the global packages folder; the audit, which asks the network for
-/// known vulnerabilities, is off. A package that is not there fails the restore and the review says so.
+/// The only package source is the machine's own packages folder, as the repository's settings name it (the sources of
+/// the build and the additional sources of a project are both replaced, and the configuration is one of ours), so
+/// NuGet finds only what is already on the machine, also for a version that floats; the audit, which asks the network
+/// for known vulnerabilities, is off. A package that is not there fails the restore and the review says so.
 /// </remarks>
 internal sealed class PackageRestorer
 {
     private static readonly string[] _packageErrorCodes = new string[] { "NU1100", "NU1101", "NU1102", "NU1103", "NU1301" };
+    private static readonly string[] _packagesFolderQuestion = new string[] { "nuget", "locals", "global-packages", "--list" };
 
+    private static string PackagesFolderLabel { get; } = "global-packages:";
     private static string ErrorPrefix { get; } = "error NU";
     private static string ErrorWord { get; } = "error ";
     private static string NoPackagesTail { get; } = " No packages exist";
     private static int MaxReportedProblems { get; } = 3;
 
     private readonly DotnetTool _dotnet;
-    private readonly string _emptyPackageSource;
+    private readonly ToolchainTargets _targets;
 
-    public PackageRestorer(DotnetTool dotnet, string emptyPackageSource)
+    public PackageRestorer(DotnetTool dotnet, ToolchainTargets targets)
     {
         _dotnet = dotnet;
-        _emptyPackageSource = emptyPackageSource;
+        _targets = targets;
     }
 
     /// <summary>
@@ -52,7 +56,7 @@ internal sealed class PackageRestorer
         }
 
         var referenced = CollectReferencedProjects(projects, graph);
-        var state = new PackageRestoreState(plannedProjects, graph, treeFolder);
+        var state = new PackageRestoreState(plannedProjects, graph, treeFolder, _targets.EnsureOfflineSource(FindPackagesFolder(treeFolder)));
 
         foreach(var project in projects)
         {
@@ -68,7 +72,7 @@ internal sealed class PackageRestorer
     private void RestoreRoot(string root, PackageRestoreState state)
     {
         var members = PlannedMembersOf(root, state.PlannedProjects, state.Graph);
-        var rootResult = Run(root, false, state.TreeFolder);
+        var rootResult = Run(root, false, state);
 
         if(rootResult.ExitCode == 0)
         {
@@ -87,7 +91,7 @@ internal sealed class PackageRestorer
             if(state.Restored.Contains(project) || state.Failures.ContainsKey(project))
                 continue;
 
-            var result = Run(project, true, state.TreeFolder);
+            var result = Run(project, true, state);
 
             if(result.ExitCode == 0)
             {
@@ -111,14 +115,56 @@ internal sealed class PackageRestorer
         }
     }
 
-    private ProcessResult Run(string project, bool alone, string treeFolder)
+    private ProcessResult Run(string project, bool alone, PackageRestoreState state)
     {
-        var arguments = new List<string> { "restore", project, "-nologo", "-v:q", "-p:RestoreSources=" + _emptyPackageSource, "-p:RestoreAdditionalProjectSources=", "-p:NuGetAudit=false" };
+        var arguments = new List<string> { "restore", project, "-nologo", "-v:q", "-p:RestoreSources=" + state.Source.Folder, "-p:RestoreAdditionalProjectSources=", "-p:NuGetAudit=false" };
+
+        if(state.Source.ConfigurationFile != null)
+        {
+            arguments.Add("--configfile");
+            arguments.Add(state.Source.ConfigurationFile);
+        }
 
         if(alone)
             arguments.Add("--no-dependencies");
 
-        return _dotnet.Run(treeFolder, arguments, DotnetTimeLimits.PackageRestore);
+        return _dotnet.Run(state.TreeFolder, arguments, DotnetTimeLimits.PackageRestore);
+    }
+
+    /// <summary>
+    /// Asks the SDK, in the tree, where the machine keeps its packages: the answer follows the repository's own settings.
+    /// </summary>
+    /// <returns>
+    /// The folder, or null when the SDK did not say.
+    /// </returns>
+    private string FindPackagesFolder(string treeFolder)
+    {
+        var answer = _dotnet.Run(treeFolder, _packagesFolderQuestion, DotnetTimeLimits.SdkQuestion);
+
+        if(answer.ExitCode != 0 || string.IsNullOrEmpty(answer.Output))
+            return null;
+
+        var remaining = answer.Output.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = (end < 0 ? remaining : remaining.Slice(0, end)).Trim();
+
+            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
+
+            if(!line.StartsWith(PackagesFolderLabel.AsSpan(), StringComparison.Ordinal))
+                continue;
+
+            var folder = line.Slice(PackagesFolderLabel.Length).Trim();
+
+            if(folder.IsEmpty)
+                return null;
+
+            return Path.TrimEndingDirectorySeparator(folder.ToString());
+        }
+
+        return null;
     }
 
     private static string DescribeFailure(ProcessResult result)

@@ -7,11 +7,12 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </summary>
 internal sealed class PackageRestoreState
 {
-    public PackageRestoreState(HashSet<string> plannedProjects, UnitGraph graph, string treeFolder)
+    public PackageRestoreState(HashSet<string> plannedProjects, UnitGraph graph, string treeFolder, OfflinePackageSource source)
     {
         PlannedProjects = plannedProjects;
         Graph = graph;
         TreeFolder = treeFolder;
+        Source = source;
         Restored = new HashSet<string>(ToolchainPaths.Comparer);
         Failures = new Dictionary<string, string>(ToolchainPaths.Comparer);
     }
@@ -21,6 +22,8 @@ internal sealed class PackageRestoreState
     public UnitGraph Graph { get; }
 
     public string TreeFolder { get; }
+
+    public OfflinePackageSource Source { get; }
 
     public HashSet<string> Restored { get; }
 

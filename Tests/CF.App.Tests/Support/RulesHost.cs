@@ -166,7 +166,19 @@ internal sealed class RulesHost : IDisposable
         _folder.Dispose();
     }
 
-    public static bool MatchesEveryPath(string path)
+    public static FileRulePlace Place(string pattern, int line, string setting, Severity severity)
+    {
+        return new FileRulePlace(pattern, line)
+        {
+            Setting = setting,
+            State = FileRuleState.On,
+            Severity = severity,
+            Lines = Array.Empty<FileLine>(),
+            Matches = MatchesEveryPath
+        };
+    }
+
+    private static bool MatchesEveryPath(string path)
     {
         return true;
     }

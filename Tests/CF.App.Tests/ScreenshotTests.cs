@@ -284,14 +284,7 @@ public sealed class ScreenshotTests
                             window.Width = 1440;
                             host.Pump();
 
-                            var general = new FileRulePlace("*.cs", 8)
-                            {
-                                Setting = "warning",
-                                State = FileRuleState.On,
-                                Severity = Severity.Warn,
-                                Lines = Array.Empty<FileLine>(),
-                                Matches = RulesHost.MatchesEveryPath
-                            };
+                            var general = RulesHost.Place("*.cs", 8, "warning", Severity.Warn);
                             var production = new FileRulePlace("src/Production/**", 18)
                             {
                                 Setting = "error",

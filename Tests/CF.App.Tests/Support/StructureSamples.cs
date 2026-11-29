@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CF.Core.Ports;
 using CF.Core.Services;
+using CF.Core.Texts;
 
 namespace CF.App.Tests.Support;
 
@@ -38,7 +39,7 @@ internal static class StructureSamples
         var names = hosts.Append("composition").Concat(apps).Concat(infra).Concat(domains).Concat(shared);
         var edges = new List<StructureDirection>();
 
-        for(var i = 0; i < hosts.Length; i++)
+        for(var i = 0; i < hosts.Count; i++)
         {
             Add(edges, hosts[i], "composition " + apps[i] + " logging");
         }
@@ -50,12 +51,13 @@ internal static class StructureSamples
             payments-stripe>payments-app payments-stripe>payments customers-sql>customers-app customers-sql>customers
             mail-smtp>notify-app pdf-render>invoicing-app validation>kernel money>kernel ids>kernel
             """));
+
         foreach(var name in apps.Concat(infra))
         {
             edges.Add(new StructureDirection("composition", name));
         }
 
-        for(var i = 0; i < apps.Length; i++)
+        for(var i = 0; i < apps.Count; i++)
         {
             Add(edges, apps[i], domains[i] + " kernel clock");
         }
@@ -70,7 +72,14 @@ internal static class StructureSamples
             Add(edges, name, "kernel money validation ids");
         }
 
-        return FakeStructureService.Build(names.Select(name => Module(name, "Invoicing." + name)), edges, judgment);
+        var modules = new List<StructureModuleReport>();
+
+        foreach(var name in names)
+        {
+            modules.Add(Module(name, "Invoicing." + name));
+        }
+
+        return FakeStructureService.Build(modules, edges, judgment);
     }
 
     public static StructureJudgment Clean()
@@ -105,17 +114,31 @@ internal static class StructureSamples
 
     public static List<StructureDirection> Parse(string directions)
     {
-        return directions.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Select(pair => pair.Split('>'))
-            .Select(pair => new StructureDirection(pair[0], pair[1])).ToList();
+        var parsed = new List<StructureDirection>();
+
+        foreach(var line in TextPieces.LinesOf(directions))
+        {
+            foreach(var pair in TextPieces.NonEmptyPiecesOf(line, ' '))
+            {
+                var ends = TextPieces.PiecesOf(pair, '>');
+
+                parsed.Add(new StructureDirection(ends[0], ends[1]));
+            }
+        }
+
+        return parsed;
     }
 
-    private static string[] Names(string names)
+    private static List<string> Names(string names)
     {
-        return names.Split(' ');
+        return TextPieces.PiecesOf(names, ' ');
     }
 
     private static void Add(List<StructureDirection> edges, string source, string targets)
     {
-        edges.AddRange(Names(targets).Select(target => new StructureDirection(source, target)));
+        foreach(var target in Names(targets))
+        {
+            edges.Add(new StructureDirection(source, target));
+        }
     }
 }

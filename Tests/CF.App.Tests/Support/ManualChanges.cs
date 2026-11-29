@@ -12,7 +12,10 @@ internal sealed class ManualChanges : ISettingsChangeSource
 
     public void Raise()
     {
-        Changed?.Invoke();
+        var handler = Changed;
+
+        if(handler != null)
+            handler();
     }
 
     public void Dispose()

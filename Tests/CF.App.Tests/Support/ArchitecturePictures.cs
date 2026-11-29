@@ -3,8 +3,11 @@ using System.Threading.Tasks;
 using Avalonia.Styling;
 using CF.App.Architecture;
 using CF.App.Shell;
+using CF.App.Tests.Support.Review;
+using CF.App.Tests.Support.Screens;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Services;
 
 namespace CF.App.Tests.Support;
 
@@ -30,7 +33,7 @@ internal static class ArchitecturePictures
 
             using(var host = new ViewHost(window))
             {
-                var view = host.Find<ArchitectureView>(candidate => candidate.IsEffectivelyVisible);
+                var view = host.Find<ArchitectureView>(ShownControl.Matches);
 
                 host.Save(folder, $"architecture-{theme}-1440.png");
                 view.Mode.SelectedIndex = 1;
@@ -48,16 +51,7 @@ internal static class ArchitecturePictures
                 var broken = StructureSamples.Broken();
 
                 shell.Structure.Report = StructureSamples.Own(broken);
-                shell.Review.Result = _ => new ReviewResult
-                {
-                    Outcome = ReviewOutcome.Blocked,
-                    Findings = Array.Empty<Core.Findings.Finding>(),
-                    Coverage = Array.Empty<Core.Findings.Coverage>(),
-                    Skipped = Array.Empty<string>(),
-                    Summary = "The push is blocked.",
-                    Duration = TimeSpan.Zero,
-                    StructureJudgment = broken
-                };
+                shell.Review.Result = new FixedReviewResult(BlockedPush(broken)).Answer;
                 shell.Model.ShowReview();
                 await shell.Model.Review.RunCommand.ExecuteAsync(null);
                 shell.Model.CurrentScreen = Screen.Architecture;
@@ -83,16 +77,7 @@ internal static class ArchitecturePictures
                 var other = new StructureJudgment(Samples.Now, null, new StructureBreach[] { breach });
 
                 shell.Structure.Report = StructureSamples.Own(other);
-                shell.Review.Result = _ => new ReviewResult
-                {
-                    Outcome = ReviewOutcome.Blocked,
-                    Findings = Array.Empty<Core.Findings.Finding>(),
-                    Coverage = Array.Empty<Core.Findings.Coverage>(),
-                    Skipped = Array.Empty<string>(),
-                    Summary = "The push is blocked.",
-                    Duration = TimeSpan.Zero,
-                    StructureJudgment = other
-                };
+                shell.Review.Result = new FixedReviewResult(BlockedPush(other)).Answer;
                 shell.Model.ShowReview();
                 await shell.Model.Review.RunCommand.ExecuteAsync(null);
                 shell.Model.CurrentScreen = Screen.Architecture;
@@ -115,11 +100,25 @@ internal static class ArchitecturePictures
                 window.Height = 1240;
                 host.Save(folder, $"architecture-largetable-{theme}-1440.png");
 
-                shell.Structure.Report = FakeStructureService.Build(Array.Empty<Core.Services.StructureModuleReport>(), Array.Empty<Core.Services.StructureDirection>());
+                shell.Structure.Report = FakeStructureService.Build(Array.Empty<StructureModuleReport>(), Array.Empty<StructureDirection>());
                 model.AgainCommand.Execute(null);
                 window.Height = 900;
                 host.Save(folder, $"architecture-empty-{theme}-1440.png");
             }
         }
+    }
+
+    private static ReviewResult BlockedPush(StructureJudgment judgment)
+    {
+        return new ReviewResult
+        {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = Array.Empty<Core.Findings.Finding>(),
+            Coverage = Array.Empty<Core.Findings.Coverage>(),
+            Skipped = Array.Empty<string>(),
+            Summary = "The push is blocked.",
+            Duration = TimeSpan.Zero,
+            StructureJudgment = judgment
+        };
     }
 }

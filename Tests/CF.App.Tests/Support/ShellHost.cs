@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.App.Shell;
+using CF.App.Tests.Support.Review;
 using CF.Composition;
-using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Services;
 
@@ -66,7 +66,7 @@ internal sealed class ShellHost : IDisposable
 
     public string RepositoryPath { get; }
 
-    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", PushedRefs.None), "main", "origin") };
+    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = new FixedPushScope(Samples.PushToOrigin()).Answer };
 
     public RuleServiceDouble Rules { get; }
 
@@ -96,20 +96,5 @@ internal sealed class ShellHost : IDisposable
     {
         Model.Dispose();
         _folder.Dispose();
-    }
-
-    private sealed class FixedFolderService : IFolderService
-    {
-        private readonly OpenedFolder _folder;
-
-        public FixedFolderService(OpenedFolder folder)
-        {
-            _folder = folder;
-        }
-
-        public OpenedFolder Open(string folder)
-        {
-            return _folder;
-        }
     }
 }

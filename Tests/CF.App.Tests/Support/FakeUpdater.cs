@@ -13,6 +13,8 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal sealed class FakeUpdater : IUpdater
 {
+    private readonly List<UpdateProgress> _held = new List<UpdateProgress>();
+
     public Version CurrentVersion { get; } = Version.Parse(Samples.InstalledVersion);
 
     public UpdateCheckResult Result { get; set; } = UpToDate();
@@ -40,19 +42,23 @@ internal sealed class FakeUpdater : IUpdater
     {
         foreach(var report in _held)
         {
-            LastProgress?.Report(report);
+            ReportToLastProgress(report);
         }
 
         _held.Clear();
     }
 
-    private readonly List<UpdateProgress> _held = new List<UpdateProgress>();
+    private void ReportToLastProgress(UpdateProgress report)
+    {
+        if(LastProgress != null)
+            LastProgress.Report(report);
+    }
 
     private void Report(UpdateProgress report)
     {
         if(Delivery == ProgressDelivery.Before)
         {
-            LastProgress?.Report(report);
+            ReportToLastProgress(report);
         }
         else if(Delivery == ProgressDelivery.After)
         {
@@ -82,6 +88,7 @@ internal sealed class FakeUpdater : IUpdater
     public async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
         Checks++;
+
         if(HoldCheck != null)
             await HoldCheck.Task;
 
@@ -99,8 +106,9 @@ internal sealed class FakeUpdater : IUpdater
         LastProgress = progress;
         Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
         InstallStarted.TrySetResult();
+
         if(HoldInstall != null)
-            await HoldInstall.Task.WaitAsync(cancellation?.Token ?? CancellationToken.None);
+            await HoldInstall.Task.WaitAsync(TokenOf(cancellation));
 
         if(InstallFailure != null)
             throw InstallFailure;
@@ -146,5 +154,13 @@ internal sealed class FakeUpdater : IUpdater
         };
 
         return new UpdateCheckResult { Status = UpdateCheckStatus.Available, Release = release };
+    }
+
+    private static CancellationToken TokenOf(UpdateCancellation cancellation)
+    {
+        if(cancellation == null)
+            return CancellationToken.None;
+
+        return cancellation.Token;
     }
 }

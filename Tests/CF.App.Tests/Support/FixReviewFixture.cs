@@ -20,7 +20,8 @@ namespace CF.Integration.Tests;
 internal sealed class FixReviewFixture : IFixService
 {
     public static string Source { get; } = "InvoiceTotals.cs";
-    private const string _before = """
+
+    private static string BeforeSource { get; } = """
         namespace Billing;
         public static class InvoiceTotals
         {
@@ -33,7 +34,8 @@ internal sealed class FixReviewFixture : IFixService
             }
         }
         """;
-    private const string _after = """
+
+    private static string AfterSource { get; } = """
         namespace Billing;
         public static class InvoiceTotals
         {
@@ -52,6 +54,7 @@ internal sealed class FixReviewFixture : IFixService
             }
         }
         """;
+
     private static string Patch { get; } = """
         diff --git a/InvoiceTotals.cs b/InvoiceTotals.cs
         --- a/InvoiceTotals.cs
@@ -90,6 +93,7 @@ internal sealed class FixReviewFixture : IFixService
     }
 
     public ManualResetEventSlim Gate { get; init; }
+
     public int Previews
     {
         get { return Volatile.Read(ref _previews); }
@@ -102,12 +106,12 @@ internal sealed class FixReviewFixture : IFixService
 
     public static byte[] Before
     {
-        get { return WithMark(_before); }
+        get { return WithMark(BeforeSource); }
     }
 
     public static byte[] After
     {
-        get { return WithMark(_after); }
+        get { return WithMark(AfterSource); }
     }
 
     public static IReadOnlyList<Core.Code.FileRule> FileRules { get; } =
@@ -172,6 +176,7 @@ internal sealed class FixReviewFixture : IFixService
 
         run.AddFindings(findings);
         run.ApplyPolicies(Strictness.Standard);
+
         if(multipleTrees)
         {
             var other = Samples.Finding(new FindingSample
@@ -198,7 +203,7 @@ internal sealed class FixReviewFixture : IFixService
             Skipped = Array.Empty<string>(),
             Summary = string.Empty,
             Duration = TimeSpan.FromSeconds(1),
-            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = _before },
+            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = BeforeSource },
             Repository = _repository,
             FindingTrees = run.ToResult(TimeSpan.Zero).FindingTrees
         };
@@ -207,7 +212,10 @@ internal sealed class FixReviewFixture : IFixService
     public FixAnswer SuggestFix(FixRequest request)
     {
         Interlocked.Increment(ref _previews);
-        Gate?.Wait();
+
+        if(Gate != null)
+            Gate.Wait();
+
         return request.Finding.RuleId == "IDE0011"
             ? new FixAnswer(new Fix(Before, After)
             {
@@ -226,6 +234,13 @@ internal sealed class FixReviewFixture : IFixService
 
     private static byte[] WithMark(string text)
     {
-        return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\r\n"))];
+        var preamble = Encoding.UTF8.Preamble;
+        var body = Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\r\n"));
+        var marked = new byte[preamble.Length + body.Length];
+
+        preamble.CopyTo(marked);
+        body.CopyTo(marked, preamble.Length);
+
+        return marked;
     }
 }

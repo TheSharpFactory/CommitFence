@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Threading;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -15,8 +14,13 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal sealed class FakeSettingsService : ISettingsService
 {
-    private static readonly (string Word, int Count)[] _words =
-        [("error", 41), ("warning", 6), ("suggestion", 20), ("silent, none", 11)];
+    private static readonly StrictnessWordCount[] _words = new StrictnessWordCount[]
+    {
+        new StrictnessWordCount { Word = "error", Count = 41 },
+        new StrictnessWordCount { Word = "warning", Count = 6 },
+        new StrictnessWordCount { Word = "suggestion", Count = 20 },
+        new StrictnessWordCount { Word = "silent, none", Count = 11 }
+    };
 
     private Strictness _current = Strictness.Standard;
     private int _revision;
@@ -35,6 +39,9 @@ internal sealed class FakeSettingsService : ISettingsService
 
     public List<StrictnessPreset> Saved { get; } = new List<StrictnessPreset>();
 
+    /// <summary>
+    /// Changes the revision of the settings file, as an edit made outside the app would.
+    /// </summary>
     public void OutsideEdit()
     {
         _revision++;
@@ -42,34 +49,47 @@ internal sealed class FakeSettingsService : ISettingsService
 
     public StrictnessReport Show(string folder)
     {
-        var current = Custom ?? _current;
+        var current = CurrentMapping();
         var mappings = new List<Strictness> { Strictness.For(StrictnessPreset.Quiet), Strictness.Standard, Strictness.For(StrictnessPreset.Strict) };
 
         if(Custom != null)
             mappings.Add(Custom);
 
-        var rows = _words.Select(word => new StrictnessRow(word.Word, mappings.Select(mapping => mapping.EffectOf(word.Word)).ToList())).ToList();
-        var counts = _words.ToLookup(word => current.EffectOf(word.Word), word => word.Count);
+        var rows = new List<StrictnessRow>();
+
+        foreach(var word in _words)
+        {
+            var effects = new List<Severity?>();
+
+            foreach(var mapping in mappings)
+            {
+                effects.Add(mapping.EffectOf(word.Word));
+            }
+
+            rows.Add(new StrictnessRow(word.Word, effects));
+        }
 
         return new StrictnessReport
         {
             Current = current,
             Columns = PresetsOf(mappings),
             Rows = rows,
-            Blocking = Total(counts[Severity.Block]),
-            Warning = Total(counts[Severity.Warn]),
-            Off = Total(counts[null])
+            Blocking = CountWithEffect(current, Severity.Block),
+            Warning = CountWithEffect(current, Severity.Warn),
+            Off = CountWithEffect(current, null)
         };
     }
 
     public Strictness SetStrictness(string folder, StrictnessPreset preset)
     {
-        return ChangeStrictness(folder, _ => Strictness.For(preset)).After;
+        return ChangeStrictness(folder, new FixedStrictness(Strictness.For(preset)).Change).After;
     }
 
     public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null)
     {
-        SaveGate?.Wait();
+        if(SaveGate != null)
+            SaveGate.Wait();
+
         if(SaveFailure != null)
             throw SaveFailure;
 
@@ -78,12 +98,13 @@ internal sealed class FakeSettingsService : ISettingsService
         if(expectedRevision != null && previousRevision != expectedRevision)
             throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
 
-        var before = Custom ?? _current;
+        var before = CurrentMapping();
         var after = change(before);
 
         Saved.Add(after.Preset);
         _current = after;
         Custom = after.Preset == StrictnessPreset.Custom ? after : null;
+
         return new StrictnessChange(before, after, previousRevision, (++_revision).ToString(CultureInfo.InvariantCulture));
     }
 
@@ -99,13 +120,19 @@ internal sealed class FakeSettingsService : ISettingsService
         return presets;
     }
 
-    private static int Total(IEnumerable<int> counts)
+    private Strictness CurrentMapping()
+    {
+        return Custom == null ? _current : Custom;
+    }
+
+    private static int CountWithEffect(Strictness mapping, Severity? effect)
     {
         var total = 0;
 
-        foreach(var count in counts)
+        foreach(var word in _words)
         {
-            total += count;
+            if(mapping.EffectOf(word.Word) == effect)
+                total += word.Count;
         }
 
         return total;

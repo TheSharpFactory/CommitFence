@@ -22,19 +22,7 @@ internal static class Signals
         if(condition())
             return Task.CompletedTask;
 
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        void Check(object sender, PropertyChangedEventArgs e)
-        {
-            if(!condition())
-                return;
-
-            source.PropertyChanged -= Check;
-            done.TrySetResult();
-        }
-
-        source.PropertyChanged += Check;
-        return done.Task.WaitAsync(_limit);
+        return new PropertyConditionWait(source, condition).Start().WaitAsync(_limit);
     }
 
     /// <summary>
@@ -42,16 +30,7 @@ internal static class Signals
     /// </summary>
     public static Task FileRulesArrived(RulesViewModel rules)
     {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        void Arrived()
-        {
-            rules.FileRulesArrived -= Arrived;
-            done.TrySetResult();
-        }
-
-        rules.FileRulesArrived += Arrived;
-        return done.Task.WaitAsync(_limit);
+        return new FileRulesWait(rules).Start().WaitAsync(_limit);
     }
 
     /// <summary>
@@ -59,16 +38,7 @@ internal static class Signals
     /// </summary>
     public static Task Shown(TryItViewModel tryIt)
     {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        void Showed()
-        {
-            tryIt.Shown -= Showed;
-            done.TrySetResult();
-        }
-
-        tryIt.Shown += Showed;
-        return done.Task.WaitAsync(_limit);
+        return new TryItShownWait(tryIt).Start().WaitAsync(_limit);
     }
 
     /// <summary>
@@ -76,6 +46,6 @@ internal static class Signals
     /// </summary>
     public static Task Idle(TryItViewModel tryIt)
     {
-        return Until(tryIt, () => !tryIt.IsBusy);
+        return Until(tryIt, new TryItNotBusy(tryIt).Holds);
     }
 }

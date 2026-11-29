@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Services;
 
 namespace CF.App.Tests.Support;
@@ -10,7 +9,9 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal sealed class FakeLanguageService : ILanguageService
 {
-    public IReadOnlyList<LanguageReport> Reports { get; set; } = new LanguageReport[] { new LanguageReport("C#", [".cs"], 502, "A full review builds them with the repository's .NET SDK.") };
+    private static readonly string[] _csharpExtensions = new string[] { ".cs" };
+
+    public IReadOnlyList<LanguageReport> Reports { get; set; } = new LanguageReport[] { new LanguageReport("C#", _csharpExtensions, 502, "A full review builds them with the repository's .NET SDK.") };
 
     public IReadOnlyList<LanguageReport> Show(string folder)
     {
@@ -21,8 +22,15 @@ internal sealed class FakeLanguageService : ILanguageService
 
     public PathMatches FindFiles(string folder, string languageId, string pattern)
     {
-        var start = pattern.Replace("**", "");
+        var start = pattern.Replace("**", "").TrimEnd('*');
+        var matches = new List<string>();
 
-        return new PathMatches(Tracked.Where(path => path.StartsWith(start.TrimEnd('*'), StringComparison.Ordinal)).ToList());
+        foreach(var path in Tracked)
+        {
+            if(path.StartsWith(start, StringComparison.Ordinal))
+                matches.Add(path);
+        }
+
+        return new PathMatches(matches);
     }
 }

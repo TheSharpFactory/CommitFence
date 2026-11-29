@@ -18,7 +18,7 @@ internal sealed class FakeDoctorService : IDoctorService
     private readonly Lock _syncRoot = new Lock();
     private readonly List<string> _folders = new List<string>();
 
-    public Func<string, DoctorReport> Answer { get; set; } = _ => Report();
+    public Func<string, DoctorReport> Answer { get; set; } = PassingReport;
 
     public int StartedCount { get; set; } = 3;
 
@@ -40,7 +40,9 @@ internal sealed class FakeDoctorService : IDoctorService
             _folders.Add(folder);
         }
 
-        started?.Report(StartedCount);
+        if(started != null)
+            started.Report(StartedCount);
+
         return Answer(folder);
     }
 
@@ -113,14 +115,19 @@ internal sealed class FakeDoctorService : IDoctorService
             Fix = fix,
             Impact = DoctorImpact.Sdk
         };
+
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
     }
 
+    /// <summary>
+    /// The report of a repository whose pre-push hook is the script of the sample: passing when CommitFence has been added to it,
+    /// failing when it has not, with the fix that suits the kind of hook.
+    /// </summary>
     public static DoctorReport HookSetupReport(HookSetupSample sample)
     {
         var report = Report();
-        const string group = "Git and the hook";
-        const string title = "The pre-push hook runs CommitFence first";
+        var group = "Git and the hook";
+        var title = "The pre-push hook runs CommitFence first";
         var relative = sample.Managed ? ".git/hooks/pre-push" : sample.Script;
         var path = Path.Combine(sample.Folder, relative);
         var shown = DoctorTextPart.CodeText(relative);
@@ -159,19 +166,28 @@ internal sealed class FakeDoctorService : IDoctorService
             };
         }
 
-        checks[1] = checks[1] with { Found = new DoctorText([.. checks[1].Found.Parts, " The repository accepts any version."]) };
+        var versionParts = new List<DoctorTextPart>(checks[1].Found.Parts);
+
+        versionParts.Add(" The repository accepts any version.");
+        checks[1] = checks[1] with { Found = new DoctorText(versionParts) };
         checks.Insert(2, Passing(group, "No other copy on the PATH",
             new DoctorText("The ", DoctorTextPart.CodeText("commitfence"), " a terminal finds is the same program.")));
         checks.Add(Passing("C#", "The meaning component matches the program", new DoctorText("CF.Meaning.dll beside the program is " + Samples.InstalledVersion + ".")));
         checks.Add(Passing("This repository", "The private copy is in order",
             new DoctorText("In ", DoctorTextPart.CodeText(Samples.DataFolder + @"\invoicing"), ", index last written at ", DoctorTextPart.CodeText("17:05"), ".")));
         checks.Add(Passing("This repository", ".editorconfig is found", new DoctorText("At the root, with 31 lines that set a severity.")));
+
         return sample.Added ? report with { Checks = checks } : report with
         {
             Checks = checks,
             Heading = "1 check fails",
             Verdict = new DoctorText("Until it is fixed, pushes from this machine are not reviewed.")
         };
+    }
+
+    private static DoctorReport PassingReport(string folder)
+    {
+        return Report();
     }
 
     private static DoctorCheckResult Passing(string group, string title, DoctorText found)
@@ -181,7 +197,7 @@ internal sealed class FakeDoctorService : IDoctorService
 
     private static DoctorCheckResult FailingHook()
     {
-        const string path = "/work/invoicing/.git/hooks/pre-push";
+        var path = "/work/invoicing/.git/hooks/pre-push";
         var lines = new List<string> { "#!/bin/sh", "# Git LFS", "git lfs pre-push", HookLine };
         var moved = new List<string> { lines[0], lines[3], lines[1], lines[2] };
         var found = new DoctorText("It runs on line 4 of ", DoctorTextPart.CodeText(".git/hooks/pre-push"), ". Line 3, ", DoctorTextPart.CodeText("git lfs pre-push"), ", reads the push's ref lines before it, so CommitFence gets none.");

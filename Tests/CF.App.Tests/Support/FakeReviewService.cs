@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using CF.Core.Changes;
-using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -19,39 +18,17 @@ internal sealed class FakeReviewService : IReviewService
     private readonly Lock _syncRoot = new Lock();
     private readonly List<ReviewScope> _scopes = new List<ReviewScope>();
 
-    public Func<string, PushScopeAnswer> PushScope { get; set; } = _ => PushScopeAnswer.None("No push.", string.Empty);
+    private ReviewedRulesWork _addRules;
 
-    public Func<string, StagedAnswer> StagedNow { get; set; } = _ => new StagedAnswer
-    {
-        Staged = ["a.cs"],
-        UnstagedCount = 0,
-        StagedFileHasUnstagedChanges = false,
-        HeadCommit = "4f2a91c"
-    };
+    public Func<string, PushScopeAnswer> PushScope { get; set; } = NoPushScope;
 
-    public Func<ReviewScope, ReviewResult> Result { get; set; } = _ => Samples.Result(new ResultSample
-    {
-        Outcome = ReviewOutcome.Clean
-    });
+    public Func<string, StagedAnswer> StagedNow { get; set; } = OneStagedFile;
 
-    private Action<ReviewResult> _addRules;
+    public Func<ReviewScope, ReviewResult> Result { get; set; } = CleanResult;
 
     public void UseRules(IRuleService rules, string repository)
     {
-        var path = Path.Combine(repository, "commitfence.json");
-
-        _addRules = result =>
-        {
-            if(result.Findings.Count == 0)
-                return;
-
-            var team = rules.ListRules(path).ToDictionary(rule => rule.Id, StringComparer.Ordinal);
-            var file = rules.ListFileRules(path).SelectMany(listing => listing.Rules).ToLookup(rule => rule.Id, StringComparer.Ordinal);
-
-            result.ReviewedRules = result.Findings.ToDictionary(finding => finding, finding => finding.Source is FindingSource.CodeRule or FindingSource.StructureRule
-                ? new ReviewedRule(team.GetValueOrDefault(finding.RuleId), null)
-                : new ReviewedRule(null, file[finding.RuleId].FirstOrDefault()));
-        };
+        _addRules = new ReviewedRulesWork(rules, Path.Combine(repository, "commitfence.json"));
     }
 
     public Exception Failure { get; set; }
@@ -92,13 +69,18 @@ internal sealed class FakeReviewService : IReviewService
         }
 
         Entered.Set();
-        Gate?.Wait();
+
+        if(Gate != null)
+            Gate.Wait();
+
         if(Failure != null)
             throw Failure;
 
         var result = Result(scope);
 
-        _addRules?.Invoke(result);
+        if(_addRules != null)
+            _addRules.AddTo(result);
+
         return result;
     }
 
@@ -115,6 +97,31 @@ internal sealed class FakeReviewService : IReviewService
     public PushScopeAnswer FindPushScope(string folder)
     {
         PushScopeAsked++;
+
         return PushScope(folder);
+    }
+
+    private static PushScopeAnswer NoPushScope(string folder)
+    {
+        return PushScopeAnswer.None("No push.", string.Empty);
+    }
+
+    private static StagedAnswer OneStagedFile(string folder)
+    {
+        return new StagedAnswer
+        {
+            Staged = new string[] { "a.cs" },
+            UnstagedCount = 0,
+            StagedFileHasUnstagedChanges = false,
+            HeadCommit = "4f2a91c"
+        };
+    }
+
+    private static ReviewResult CleanResult(ReviewScope scope)
+    {
+        return Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Clean
+        });
     }
 }

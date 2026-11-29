@@ -4,7 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using CF.App.Review;
 using CF.App.Shell;
-using CF.Core.Changes;
+using CF.App.Tests.Support.Review;
 
 namespace CF.App.Tests.Support;
 
@@ -35,7 +35,7 @@ internal sealed class ReviewHost : IDisposable
 
     public string RepositoryPath { get; }
 
-    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", PushedRefs.None), "main", "origin") };
+    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = new FixedPushScope(Samples.PushToOrigin()).Answer };
 
     public RuleServiceDouble Rules { get; }
 

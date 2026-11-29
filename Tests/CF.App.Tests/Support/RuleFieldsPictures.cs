@@ -8,11 +8,13 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
-using Avalonia.VisualTree;
 using CF.App.Review;
 using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Shell;
+using CF.App.Tests.Support.Review;
+using CF.App.Tests.Support.Rules;
+using CF.App.Tests.Support.Screens;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -69,7 +71,7 @@ internal static class RuleFieldsPictures
             "id": "TEAM005"
         """, StringComparison.Ordinal);
 
-    private const string _fileRule = /*lang=json,strict*/ """
+    private static string FileRuleSettings { get; } = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -80,6 +82,18 @@ internal static class RuleFieldsPictures
             ]
         }
         """;
+
+    private static readonly string[] _hiddenAccesses = new string[] { "internal", "private" };
+
+    private static readonly string[] _asyncMethodNames = new string[] { "DisposeAsync", "StartAsync" };
+
+    private static readonly string[] _parameterRange = new string[] { "1", "5" };
+
+    private static readonly string[] _impossibleRange = new string[] { "50", "40" };
+
+    private static readonly string[] _longMethodName = new string[] { "AVeryLongMethodNameThatHasNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsync" };
+
+    private static readonly string[] _longFolderPattern = new string[] { "*Payments/AVeryLongFolderNameWithNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsyncWithMore*" };
 
     private static readonly string[] _payments =
     new string[] {
@@ -176,7 +190,7 @@ internal static class RuleFieldsPictures
             {
                 await arrived;
                 shell.Model.ShowRules();
-                rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+                rules.SelectedItem = RuleListRows.TeamRowWithId(rules, "TEAM005");
                 host.Pump();
                 var page = rules.CurrentPage;
 
@@ -190,7 +204,7 @@ internal static class RuleFieldsPictures
                 host.Pump();
 
                 host.Save(folder, "rules-idsaved-dark-1440.png");
-                var rename = host.Find<Button>(button => button.Classes.Contains("rename") && button.IsEffectivelyVisible);
+                var rename = host.Find<Button>(new VisibleControlWithClass("rename").Matches);
 
                 ToolTip.SetShowDelay(rename, 0);
                 rename.Focus(NavigationMethod.Tab);
@@ -200,14 +214,14 @@ internal static class RuleFieldsPictures
                 Assert.False(ToolTip.GetIsOpen(rename));
                 Assert.True(rename.IsFocused);
 
-                host.Window.FocusManager?.Focus(null);
-                var more = host.Find<Button>(button => button.Name == "MoreButton" && button.IsEffectivelyVisible);
+                host.ClearFocus();
+                var more = host.Find<Button>(new VisibleControlWithName("MoreButton").Matches);
 
                 Hover(host, more);
                 page.OpenMoreCommand.Execute(null);
                 host.Pump();
-                var duplicate = host.Find<Button>(button => button.Name == "DuplicateEntry" && button.IsEffectivelyVisible);
-                var removeEntry = host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible);
+                var duplicate = host.Find<Button>(new VisibleControlWithName("DuplicateEntry").Matches);
+                var removeEntry = host.Find<Button>(new VisibleControlWithName("RemoveEntry").Matches);
 
                 Assert.False(duplicate.IsPointerOver);
                 Assert.False(removeEntry.IsPointerOver);
@@ -221,20 +235,19 @@ internal static class RuleFieldsPictures
                 host.Press(PhysicalKey.ArrowDown);
                 Assert.True(duplicate.IsFocused);
                 host.Press(PhysicalKey.ArrowDown);
-                Assert.True(host.Find<Button>(button => button.Name == "RemoveEntry" && button.IsEffectivelyVisible).IsFocused);
+                Assert.True(host.Find<Button>(new VisibleControlWithName("RemoveEntry").Matches).IsFocused);
                 host.Press(PhysicalKey.ArrowUp);
                 Assert.True(duplicate.IsFocused);
                 host.Press(PhysicalKey.Escape);
                 Assert.True(more.IsFocused);
 
-                host.Window.FocusManager?.Focus(null);
-                var list = host.Find<RuleListBox>(candidate => candidate.IsEffectivelyVisible);
-                var listScroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+                host.ClearFocus();
+                var list = host.Find<RuleListBox>(ShownControl.Matches);
+                var listScroll = ViewHost.FirstScrollViewerIn(list);
 
                 listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
                 host.Pump();
-                var line = host.Find<Button>(button => button.Name == "PlaceLine" && button.IsEffectivelyVisible
-                    && button.DataContext is FileRowPlace { IsEverywhereElse: true, LineText: "line 14" });
+                var line = host.Find<Button>(new EverywhereElseLineButton("line 14").Matches);
 
                 ToolTip.SetShowDelay(line, 0);
                 Hover(host, line);
@@ -242,7 +255,7 @@ internal static class RuleFieldsPictures
                 host.Save(folder, "rules-tipline-dark-1440.png");
                 ToolTip.SetIsOpen(line, false);
                 host.Save(folder, "rules-places-dark-1440.png");
-                var sameEffect = rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == configureAwait.Id);
+                var sameEffect = RuleListRows.FileRowWithId(rules, configureAwait.Id);
 
                 Assert.Equal("Warns", sameEffect.EffectWord);
                 Assert.Equal(2, sameEffect.VisiblePlaces.Count);
@@ -262,12 +275,12 @@ internal static class RuleFieldsPictures
                 }
 
                 rules.SelectedFilter = rules.Filters[0];
-                rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+                rules.SelectedItem = RuleListRows.TeamRowWithId(rules, "TEAM005");
                 host.Pump();
                 listScroll.Offset = new Vector(0, listScroll.Extent.Height - listScroll.Viewport.Height);
                 host.Pump();
-                var formattingRow = rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == formatting.Id);
-                var first = host.Find<Button>(button => button.Name == "PlaceLine" && ReferenceEquals(button.DataContext, formattingRow.VisiblePlaces[0]));
+                var formattingRow = RuleListRows.FileRowWithId(rules, formatting.Id);
+                var first = host.Find<Button>(new PlaceLineButton(formattingRow.VisiblePlaces[0]).Matches);
 
                 ToolTip.SetShowDelay(first, 0);
                 formattingRow.MoveRight();
@@ -289,10 +302,10 @@ internal static class RuleFieldsPictures
 
                 draft.Id = "TEAM005";
                 host.Save(folder, "rules-idtaken-dark-1440.png");
-                host.Window.FocusManager?.Focus(null);
+                host.ClearFocus();
                 draft.Id = "";
                 host.Save(folder, "rules-idempty-dark-1440.png");
-                host.Find<TextBox>(box => box.Name == "IdBox" && box.IsEffectivelyVisible).Focus(NavigationMethod.Tab);
+                host.Find<TextBox>(new VisibleControlWithName("IdBox").Matches).Focus(NavigationMethod.Tab);
                 draft.Id = "SEC 004";
                 host.Save(folder, "rules-idspace-dark-1440.png");
 
@@ -340,11 +353,11 @@ internal static class RuleFieldsPictures
                 shell.Model.ShowRules();
                 host.Pump();
 
-                rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
+                rules.SelectedItem = RuleListRows.TeamRowWithId(rules, "TEAM001");
                 host.Pump();
                 host.Save(folder, $"rules-empty-{theme}-1440.png");
 
-                rules.SelectedItem = rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM005");
+                rules.SelectedItem = RuleListRows.TeamRowWithId(rules, "TEAM005");
                 var page = rules.CurrentPage;
 
                 host.Pump();
@@ -363,7 +376,7 @@ internal static class RuleFieldsPictures
                 Scroll(host, 70);
                 host.Save(folder, $"rules-head-saved-{theme}-1440.png");
                 ScrollToTop(host);
-                var removes = host.FindAll<Button>(button => button.Classes.Contains("remove") && button.IsEffectivelyVisible);
+                var removes = host.FindAll<Button>(new VisibleControlWithClass("remove").Matches);
 
                 ((IPseudoClasses)removes[0].Classes).Set(":pointerover", true);
                 ((IPseudoClasses)removes[1].Classes).Set(":pressed", true);
@@ -372,7 +385,7 @@ internal static class RuleFieldsPictures
                 host.Save(folder, $"rules-x-states-{theme}-1440.png");
                 ((IPseudoClasses)removes[0].Classes).Set(":pointerover", false);
                 ((IPseudoClasses)removes[1].Classes).Set(":pressed", false);
-                host.Window.FocusManager?.Focus(null);
+                host.ClearFocus();
                 host.Pump();
 
                 var payments = page.Paths[1];
@@ -386,7 +399,7 @@ internal static class RuleFieldsPictures
                 payments.Cancel();
 
                 page.Edits.AddRequirement();
-                var added = page.RequireFlow[^1];
+                var added = page.RequireFlow[page.RequireFlow.Count - 1];
 
                 added.OpenPropertyPicker(false);
                 host.Pump();
@@ -408,23 +421,23 @@ internal static class RuleFieldsPictures
                 where[0].ComparisonPicker.Escape();
 
                 where[1].SetComparison(Comparison.IsNot);
-                where[1].SetValues(["internal", "private"]);
+                where[1].SetValues(_hiddenAccesses);
                 where[1].OpenComparisonPicker(false);
                 host.Pump();
                 host.Save(folder, $"rules-cmplist-{theme}-1440.png");
                 where[1].ComparisonPicker.Escape();
 
                 where[0].SetComparison(Comparison.IsNot);
-                where[0].SetValues(["DisposeAsync", "StartAsync"]);
+                where[0].SetValues(_asyncMethodNames);
                 where[0].OpenComparisonPicker(false);
                 host.Pump();
                 host.Save(folder, $"rules-valuelist-{theme}-1440.png");
                 where[0].ComparisonPicker.Escape();
 
                 // a list too long for its row shows its first value and "+1"; the whole list is in the tooltip of the token
-                host.Window.FocusManager?.Focus(null);
+                host.ClearFocus();
                 ScrollToTop(host);
-                var shortened = host.Find<Button>(button => button.Classes.Contains("comparison") && button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, where[0]));
+                var shortened = host.Find<Button>(new ComparisonButtonOf(where[0]).Matches);
 
                 ToolTip.SetShowDelay(shortened, 0);
                 var pointer = shortened.TranslatePoint(new Rect(shortened.Bounds.Size).Center, host.Window).Value;
@@ -440,14 +453,14 @@ internal static class RuleFieldsPictures
                 host.Pump();
                 page.Edits.AddCondition();
                 host.Pump();
-                var number = page.WhereFlow.OfType<ConditionViewModel>().Last();
+                var number = LastCondition(page);
 
                 number.PropertyPicker.Escape();
                 number.SetProperty("parameterCount");
                 number.MakeRange();
-                number.SetValues(["1", "5"]);
+                number.SetValues(_parameterRange);
                 host.Pump();
-                host.Window.FocusManager?.Focus(null);
+                host.ClearFocus();
                 ScrollToTop(host);
                 host.Save(folder, $"rules-range-{theme}-1440.png");
                 Scroll(host, 70);
@@ -466,9 +479,9 @@ internal static class RuleFieldsPictures
                 var least = page.RequireFlow[1];
 
                 least.MakeRange();
-                least.SetValues(["50", "40"]);
+                least.SetValues(_impossibleRange);
                 host.Pump();
-                host.Window.FocusManager?.Focus(null);
+                host.ClearFocus();
                 ScrollToTop(host);
                 host.Save(folder, $"rules-rangebad-{theme}-1440.png");
                 Scroll(host, 70);
@@ -477,11 +490,11 @@ internal static class RuleFieldsPictures
 
                 page.DiscardCommand.Execute(null);
                 host.Pump();
-                var message = host.Find<TextBox>(box => box.Name == "MessageBox" && box.IsEffectivelyVisible);
+                var message = host.Find<TextBox>(new VisibleControlWithName("MessageBox").Matches);
 
                 message.BringIntoView();
                 message.Focus(NavigationMethod.Tab);
-                message.CaretIndex = message.Text?.Length ?? 0;
+                message.CaretIndex = message.Text == null ? 0 : message.Text.Length;
                 host.Save(folder, $"rules-focus-{theme}-1440.png");
 
                 // narrow: a value with no slash or space, wider than the room, and the last condition with its add button
@@ -493,19 +506,19 @@ internal static class RuleFieldsPictures
                 host.Pump();
                 var narrowWhere = page.WhereFlow.OfType<ConditionViewModel>().ToList();
 
-                narrowWhere[0].SetValues(["AVeryLongMethodNameThatHasNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsync"]);
+                narrowWhere[0].SetValues(_longMethodName);
                 page.Edits.AddCondition();
-                var narrowLast = page.WhereFlow.OfType<ConditionViewModel>().Last();
+                var narrowLast = LastCondition(page);
 
                 narrowLast.IsJustAdded = false;
                 narrowLast.PropertyPicker.Escape();
                 narrowLast.SetProperty("name");
                 narrowLast.SetComparison(Comparison.Matches);
-                narrowLast.SetValues(["*Payments/AVeryLongFolderNameWithNoSlashAndNoSpaceInItAtAllSoItCannotBreakAnywhereButInsideItselfAsyncWithMore*"]);
+                narrowLast.SetValues(_longFolderPattern);
                 narrowLast.PropertyPicker.Escape();
                 narrowLast.ComparisonPicker.Escape();
                 host.Pump();
-                host.Window.FocusManager?.Focus(null);
+                host.ClearFocus();
                 host.Save(folder, $"rules-narrow-{theme}-900.png");
                 window.Width = 1440;
                 host.Pump();
@@ -513,14 +526,14 @@ internal static class RuleFieldsPictures
                 host.Pump();
 
                 // a rule that cannot be tried on pasted code: the command to run in a terminal
-                using(var fileShell = new ShellHost(new ShellHostParts { Settings = _fileRule }))
+                using(var fileShell = new ShellHost(new ShellHostParts { Settings = FileRuleSettings }))
                 {
                     window.DataContext = fileShell.Model;
                     fileShell.Model.ShowRules();
                     host.Pump();
-                    fileShell.Model.Rules.SelectedItem = fileShell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM006");
+                    fileShell.Model.Rules.SelectedItem = RuleListRows.TeamRowWithId(fileShell.Model.Rules, "TEAM006");
                     host.Pump();
-                    host.Window.FocusManager?.Focus(null);
+                    host.ClearFocus();
                     host.Save(folder, $"rules-tryfile-{theme}-1440.png");
 
                     // the same rule with an unsaved change: the command runs the saved rule, so the box asks to save first
@@ -528,7 +541,7 @@ internal static class RuleFieldsPictures
 
                     filePage.Title += " now";
                     host.Pump();
-                    host.Window.FocusManager?.Focus(null);
+                    host.ClearFocus();
                     host.Save(folder, $"rules-tryfile-unsaved-{theme}-1440.png");
                     await Task.CompletedTask;
                 }
@@ -538,13 +551,13 @@ internal static class RuleFieldsPictures
 
     private static void Scroll(ViewHost host, double offset)
     {
-        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible).Offset = new Vector(0, offset);
+        host.Find<ScrollViewer>(new VisibleControlWithName("Scroller").Matches).Offset = new Vector(0, offset);
         host.Pump();
     }
 
     private static void ScrollToTop(ViewHost host)
     {
-        host.Find<ScrollViewer>(scroller => scroller.Name == "Scroller" && scroller.IsEffectivelyVisible).Offset = default;
+        host.Find<ScrollViewer>(new VisibleControlWithName("Scroller").Matches).Offset = default;
         host.Pump();
     }
 
@@ -561,18 +574,19 @@ internal static class RuleFieldsPictures
                 File.WriteAllText(path, reviewed);
                 var refs = PushedRefs.FromRefs(new PushedRef[] { new PushedRef("refs/heads/main", Commit + new string('0', 33), "refs/heads/main", new string('0', 40)) });
 
-                shell.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
-                var staged = new[] { "src/Billing/PaymentGateway.cs", "src/Billing/Ledger.cs", "src/Orders/OrderLine.cs", "tests/Billing/PaymentGatewayTests.cs" };
+                shell.Review.PushScope = new FixedPushScope(PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin")).Answer;
+                var staged = new string[] { "src/Billing/PaymentGateway.cs", "src/Billing/Ledger.cs", "src/Orders/OrderLine.cs", "tests/Billing/PaymentGatewayTests.cs" };
 
-                shell.Review.StagedNow = _ => new StagedAnswer
+                shell.Review.StagedNow = new FixedStagedAnswer(new StagedAnswer
                 {
                     Staged = staged,
                     UnstagedCount = 2,
                     StagedFileHasUnstagedChanges = true,
                     HeadCommit = Commit,
                     Sizes = new StagedFileSize[] { new StagedFileSize(staged[0], 31), new StagedFileSize(staged[1], 14), new StagedFileSize(staged[2], 9), new StagedFileSize(staged[3], 9) }
-                };
+                }).Answer;
                 shell.Review.Result = Findings;
+
                 var window = new MainWindow
                 {
                     DataContext = shell.Model,
@@ -595,12 +609,8 @@ internal static class RuleFieldsPictures
                     host.Pump();
                     host.Save(folder, $"review-ready-{theme}-1440.png");
                     await review.RunCommand.ExecuteAsync(null);
-                    foreach(var group in review.FileGroups)
-                    {
-                        group.IsOpen = true;
-                    }
-
-                    review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0].IsOpen = true;
+                    OpenEveryFile(review);
+                    GatewayFinding(review).IsOpen = true;
                     host.Pump();
                     host.Save(folder, $"review-staged-{theme}-1440.png");
                     window.Height = 900;
@@ -608,30 +618,22 @@ internal static class RuleFieldsPictures
                     // only warnings: no blocking findings in the staged changes, on the warning tile
                     shell.Review.Result = WarningsOnly;
                     await review.RunCommand.ExecuteAsync(null);
-                    foreach(var group in review.FileGroups)
-                    {
-                        group.IsOpen = true;
-                    }
-
+                    OpenEveryFile(review);
                     host.Pump();
                     host.Save(folder, $"review-staged-pass-{theme}-1440.png");
                     shell.Review.Result = Findings;
                     await review.RunCommand.ExecuteAsync(null);
-                    foreach(var group in review.FileGroups)
-                    {
-                        group.IsOpen = true;
-                    }
-
-                    review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0].IsOpen = true;
+                    OpenEveryFile(review);
+                    GatewayFinding(review).IsOpen = true;
                     host.Pump();
 
                     // the copy on disk has moved on since the files were staged; then the file is gone
-                    var stagedFinding = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
+                    var stagedFinding = GatewayFinding(review);
 
                     File.WriteAllText(path, "// a note\n// another\n" + reviewed);
                     stagedFinding.IsOpen = false;
                     stagedFinding.IsOpen = true;
-                    host.Window.FocusManager?.Focus(null);
+                    host.ClearFocus();
                     host.Save(folder, $"review-staged-moved-{theme}-1440.png");
                     File.Delete(path);
                     stagedFinding.IsOpen = false;
@@ -640,28 +642,14 @@ internal static class RuleFieldsPictures
                     File.WriteAllText(path, reviewed);
 
                     // nothing is staged
-                    var changed = new[] { new UnstagedFile("src/Billing/PaymentGateway.cs", false), new UnstagedFile("src/Billing/InvoiceTotals.cs", false), new UnstagedFile("src/Billing/RefundPolicy.cs", true), new UnstagedFile("src/Payments/CardCharge.cs", false), new UnstagedFile("tests/Billing/InvoiceTotalsTests.cs", false) };
+                    var changed = new UnstagedFile[] { new UnstagedFile("src/Billing/PaymentGateway.cs", false), new UnstagedFile("src/Billing/InvoiceTotals.cs", false), new UnstagedFile("src/Billing/RefundPolicy.cs", true), new UnstagedFile("src/Payments/CardCharge.cs", false), new UnstagedFile("tests/Billing/InvoiceTotalsTests.cs", false) };
 
-                    shell.Review.StagedNow = _ => new StagedAnswer
-                    {
-                        Staged = Array.Empty<string>(),
-                        UnstagedCount = 5,
-                        StagedFileHasUnstagedChanges = false,
-                        HeadCommit = Commit,
-                        UnstagedFiles = changed
-                    };
+                    shell.Review.StagedNow = new FixedStagedAnswer(NothingStaged(changed)).Answer;
                     review.SelectedChoice = review.Choices[0];
                     review.SelectedChoice = review.Choices[1];
                     using(var empty = new ShellHost(new ShellHostParts { Settings = Rule }))
                     {
-                        empty.Review.StagedNow = _ => new StagedAnswer
-                        {
-                            Staged = Array.Empty<string>(),
-                            UnstagedCount = 5,
-                            StagedFileHasUnstagedChanges = false,
-                            HeadCommit = Commit,
-                            UnstagedFiles = changed
-                        };
+                        empty.Review.StagedNow = new FixedStagedAnswer(NothingStaged(changed)).Answer;
                         window.DataContext = empty.Model;
                         empty.Model.ShowReview();
                         empty.Model.Review.SelectedChoice = empty.Model.Review.Choices[1];
@@ -673,7 +661,7 @@ internal static class RuleFieldsPictures
                         await empty.Model.Review.Check.AgainCommand.ExecuteAsync(null);
                         host.Pump();
                         host.Save(folder, $"review-nothing-checked-{theme}-1440.png");
-                        empty.Review.StagedNow = _ => StagedAnswer.Unknown("The index could not be read: git did not answer.");
+                        empty.Review.StagedNow = new FixedStagedAnswer(StagedAnswer.Unknown("The index could not be read: git did not answer.")).Answer;
                         await empty.Model.Review.Check.AgainCommand.ExecuteAsync(null);
                         host.Pump();
                         host.Save(folder, $"review-unreadable-{theme}-1440.png");
@@ -682,23 +670,20 @@ internal static class RuleFieldsPictures
                         // a push: the button on the code, focused; then the copy on disk has changed; then it is gone
                         review.SelectedChoice = review.Choices[0];
                         await review.RunCommand.ExecuteAsync(null);
-                        foreach(var group in review.FileGroups)
-                        {
-                            group.IsOpen = true;
-                        }
+                        OpenEveryFile(review);
 
-                        var pushed = review.FileGroups.Single(group => group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal)).Findings[0];
+                        var pushed = GatewayFinding(review);
 
                         pushed.IsOpen = true;
                         host.Pump();
-                        var open = host.Find<Button>(button => button.IsEffectivelyVisible && button.Command == pushed.Source.OpenSourceCommand);
+                        var open = host.Find<Button>(new ButtonOfCommand(pushed.Source.OpenSourceCommand).Matches);
 
                         open.Focus(NavigationMethod.Tab);
                         host.Save(folder, $"review-open-{theme}-1440.png");
                         File.WriteAllText(path, "// a note\n// another\n" + reviewed);
                         pushed.IsOpen = false;
                         pushed.IsOpen = true;
-                        host.Window.FocusManager?.Focus(null);
+                        host.ClearFocus();
                         host.Save(folder, $"review-moved-{theme}-1440.png");
                         File.Delete(path);
                         pushed.IsOpen = false;
@@ -709,6 +694,63 @@ internal static class RuleFieldsPictures
                 }
             }
         }
+    }
+
+    private static ConditionViewModel LastCondition(RulePageViewModel page)
+    {
+        var last = (ConditionViewModel)null;
+
+        foreach(var item in page.WhereFlow)
+        {
+            if(item is ConditionViewModel condition)
+                last = condition;
+        }
+
+        return last;
+    }
+
+    private static void OpenEveryFile(ReviewViewModel review)
+    {
+        foreach(var group in review.FileGroups)
+        {
+            group.IsOpen = true;
+        }
+    }
+
+    private static FindingViewModel GatewayFinding(ReviewViewModel review)
+    {
+        foreach(var group in review.FileGroups)
+        {
+            if(group.Path.EndsWith("PaymentGateway.cs", StringComparison.Ordinal))
+                return group.Findings[0];
+        }
+
+        return null;
+    }
+
+    private static StagedAnswer NothingStaged(IReadOnlyList<UnstagedFile> changed)
+    {
+        return new StagedAnswer
+        {
+            Staged = Array.Empty<string>(),
+            UnstagedCount = 5,
+            StagedFileHasUnstagedChanges = false,
+            HeadCommit = Commit,
+            UnstagedFiles = changed
+        };
+    }
+
+    private static List<Finding> WarningsOf(IReadOnlyList<Finding> findings)
+    {
+        var warnings = new List<Finding>();
+
+        foreach(var finding in findings)
+        {
+            if(finding.Severity == Severity.Warn)
+                warnings.Add(finding);
+        }
+
+        return warnings;
     }
 
     private static ReviewResult WarningsOnly(ReviewScope _)
@@ -724,7 +766,7 @@ internal static class RuleFieldsPictures
     private static ReviewResult Build(bool warningsOnly)
     {
         var source = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
-        var findings = new[]
+        var findings = new Finding[]
         {
             Samples.Finding(new FindingSample
             {
@@ -759,7 +801,7 @@ internal static class RuleFieldsPictures
                 Message = "No braces around a single-line if"
             })
         };
-        var coverage = new[] { Samples.Reviewed("src/Billing/PaymentGateway.cs"), Samples.Reviewed("src/Billing/Ledger.cs"), Samples.Reviewed("src/Orders/OrderLine.cs"), Samples.Reviewed("tests/Billing/PaymentGatewayTests.cs") };
+        var coverage = new Coverage[] { Samples.Reviewed("src/Billing/PaymentGateway.cs"), Samples.Reviewed("src/Billing/Ledger.cs"), Samples.Reviewed("src/Orders/OrderLine.cs"), Samples.Reviewed("tests/Billing/PaymentGatewayTests.cs") };
         var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["src/Billing/PaymentGateway.cs"] = source,
@@ -771,7 +813,7 @@ internal static class RuleFieldsPictures
             ? Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Warned,
-                Findings = findings.Where(finding => finding.Severity == Severity.Warn).ToList(),
+                Findings = WarningsOf(findings),
                 Coverage = coverage,
                 Sources = sources,
                 CommitReviewed = Commit + new string('0', 33)

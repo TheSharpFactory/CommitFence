@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using CF.App.Rules;
 using CF.App.Rules.Page;
@@ -25,12 +24,16 @@ internal sealed class RulesHost : IDisposable
         RepositoryPath = Path.Combine(_folder.Path, "invoicing");
         Directory.CreateDirectory(RepositoryPath);
         SettingsPath = Path.Combine(RepositoryPath, "commitfence.json");
+
         if(settings != null)
             File.WriteAllText(SettingsPath, settings);
 
         Service = new RuleServiceDouble(Path.Combine(_folder.Path, "data"));
-        SetFileRules(fileRules ?? new List<FileRule>());
-        prepare?.Invoke(Service);
+        SetFileRules(FileRulesOrNone(fileRules));
+
+        if(prepare != null)
+            prepare(Service);
+
         var catalog = new RuleCatalog(Service.ListCatalogs(null, null));
 
         Model = new RulesViewModel(new RulesParts
@@ -67,7 +70,12 @@ internal sealed class RulesHost : IDisposable
     /// </summary>
     public void SetFileRules(IReadOnlyList<FileRule> rules)
     {
-        Service.FileListings = rules.Count == 0 ? new List<FileRuleListing>() : new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", rules, new List<string>()) };
+        var listings = new List<FileRuleListing>();
+
+        if(rules.Count > 0)
+            listings.Add(new FileRuleListing("csharp", ".editorconfig", rules, new List<string>()));
+
+        Service.FileListings = listings;
     }
 
     public byte[] SettingsBytes()
@@ -85,17 +93,28 @@ internal sealed class RulesHost : IDisposable
     /// </summary>
     public IReadOnlyList<string> RowIds()
     {
-        return Model.Items.Select(item => item switch
+        var ids = new List<string>();
+
+        foreach(var item in Model.Items)
         {
-            TeamRuleRowViewModel team => team.Id,
-            FileRuleRowViewModel file => file.Id,
-            _ => string.Empty
-        }).Where(id => id.Length > 0).ToList();
+            var id = IdOf(item);
+
+            if(id.Length > 0)
+                ids.Add(id);
+        }
+
+        return ids;
     }
 
     public TeamRuleRowViewModel Row(string id)
     {
-        return Model.Items.OfType<TeamRuleRowViewModel>().First(row => row.Id == id);
+        foreach(var item in Model.Items)
+        {
+            if(item is TeamRuleRowViewModel row && row.Id == id)
+                return row;
+        }
+
+        throw new InvalidOperationException("no team rule row has the id " + id);
     }
 
     /// <summary>
@@ -104,12 +123,18 @@ internal sealed class RulesHost : IDisposable
     public RulePageViewModel Open(string id)
     {
         Model.SelectedItem = Row(id);
-        return Model.CurrentPage ?? throw new InvalidOperationException("no page is open for " + id);
+
+        var page = Model.CurrentPage;
+
+        if(page == null)
+            throw new InvalidOperationException("no page is open for " + id);
+
+        return page;
     }
 
     public static FileRule ScopedRule()
     {
-        const string id = "IDE0055";
+        var id = "IDE0055";
         var main = new FileRulePlace("*.cs", 14)
         {
             Setting = "error",
@@ -185,6 +210,25 @@ internal sealed class RulesHost : IDisposable
             Lines = Array.Empty<FileLine>(),
             Matches = MatchesEveryPath
         };
+    }
+
+    private static IReadOnlyList<FileRule> FileRulesOrNone(IReadOnlyList<FileRule> fileRules)
+    {
+        if(fileRules == null)
+            return new List<FileRule>();
+
+        return fileRules;
+    }
+
+    private static string IdOf(RuleListItemViewModel item)
+    {
+        if(item is TeamRuleRowViewModel team)
+            return team.Id;
+
+        if(item is FileRuleRowViewModel file)
+            return file.Id;
+
+        return string.Empty;
     }
 
     private static bool MatchesEveryPath(string path)

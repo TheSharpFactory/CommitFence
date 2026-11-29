@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.App.Shell;
+using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Services;
+using CF.Core.Texts;
 
 namespace CF.App.Tests.Support;
 
@@ -23,7 +25,7 @@ internal static class Samples
 
     private static string NextAfter(string version)
     {
-        var parts = version.Split('.', '-', '+');
+        var parts = TextPieces.PiecesOf(version, '.');
 
         return $"{parts[0]}.{parts[1]}.{int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) + 1}.0";
     }
@@ -92,6 +94,14 @@ internal static class Samples
             return new ErrorReport(null);
 
         return errors;
+    }
+
+    /// <summary>
+    /// The push the Review screen finds in the samples: the main branch to origin, with no ref named.
+    /// </summary>
+    public static PushScopeAnswer PushToOrigin()
+    {
+        return PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", PushedRefs.None), "main", "origin");
     }
 
     /// <summary>

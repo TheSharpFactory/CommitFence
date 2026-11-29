@@ -52,7 +52,7 @@ public sealed class RulesKeyboardTests
                 Assert.True(model.IsOnePane);
 
                 // into the list, on a row that is named for a screen reader
-                var row = FirstTeamRow(model, "TEAM002");
+                var row = RuleListRows.TeamRowWithId(model, "TEAM002");
 
                 model.SelectedItem = row;
                 view.Rows.FocusEntry(NavigationMethod.Directional);
@@ -304,17 +304,6 @@ public sealed class RulesKeyboardTests
             return null;
 
         return AutomationProperties.GetName(root);
-    }
-
-    private static TeamRuleRowViewModel FirstTeamRow(RulesViewModel rules, string id)
-    {
-        foreach(var item in rules.Items)
-        {
-            if(item is TeamRuleRowViewModel row && string.CompareOrdinal(row.Id, id) == 0)
-                return row;
-        }
-
-        throw new InvalidOperationException("The list has no row for " + id + ".");
     }
 
     private static TeamRuleRowViewModel OnlyTeamRow(RulesViewModel rules)

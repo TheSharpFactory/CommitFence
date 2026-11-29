@@ -9,6 +9,7 @@ using Avalonia.Input;
 using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Tests.Support;
+using CF.App.Tests.Support.Screens;
 using CF.Core.Updates;
 using Xunit;
 
@@ -22,6 +23,9 @@ public sealed class ScreenFrameTests
 {
     private static readonly PhysicalKey[] _digits = new PhysicalKey[] { PhysicalKey.Digit1, PhysicalKey.Digit2, PhysicalKey.Digit3, PhysicalKey.Digit4, PhysicalKey.Digit5, PhysicalKey.Digit6, PhysicalKey.Digit7 };
 
+    /// <summary>
+    /// The rail lists the seven screens, none of them drawn disabled, and opens each one by selection and by Ctrl+1 to Ctrl+7.
+    /// </summary>
     [AvaloniaFact]
     public void RailOpensEachOfTheSevenScreens()
     {
@@ -29,11 +33,15 @@ public sealed class ScreenFrameTests
         {
             using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
-                var rail = host.Find<ListBox>(list => list.Name == "Rail");
+                var rail = host.Find<ListBox>(new ControlWithName("Rail").Matches);
 
                 // seven items, none drawn disabled
                 Assert.Equal(7, rail.ItemCount);
-                Assert.All(rail.Items.OfType<ListBoxItem>(), item => Assert.True(item.IsEnabled));
+
+                foreach(var item in rail.Items.OfType<ListBoxItem>())
+                {
+                    Assert.True(item.IsEnabled);
+                }
 
                 var screens = Enum.GetValues<Screen>();
 
@@ -42,22 +50,29 @@ public sealed class ScreenFrameTests
                     // by selection, from the top group and the bottom group alike
                     rail.SelectedIndex = i;
                     host.Pump();
+
                     Assert.Equal(screens[i], shell.Model.CurrentScreen);
                     Assert.Equal(i, rail.SelectedIndex);
-                    Assert.Single(host.FindAll<Control>(control => control.Name?.EndsWith("Screen", StringComparison.Ordinal) == true && control.IsEffectivelyVisible && control.GetType().Name.EndsWith("View", StringComparison.Ordinal)));
+                    Assert.Single(host.FindAll<Control>(IsShownScreenView));
                 }
 
                 // and by Ctrl+1 to Ctrl+7, which the keys name in the rail's order
                 shell.Model.CurrentScreen = Screen.Rules;
-                for(var index = screens.Length - 1; index >= 0; index--)
+
+                for(var i = screens.Length - 1; i >= 0; i--)
                 {
-                    host.Press(_digits[index], RawInputModifiers.Control);
-                    Assert.Equal(screens[index], shell.Model.CurrentScreen);
+                    host.Press(_digits[i], RawInputModifiers.Control);
+
+                    Assert.Equal(screens[i], shell.Model.CurrentScreen);
                 }
             }
         }
     }
 
+    /// <summary>
+    /// The frame has the panel beside the main column from 1304 wide and one column under that, and a failed update's notice keeps
+    /// every one of its buttons in view and reached by Tab.
+    /// </summary>
     [AvaloniaFact]
     public async Task FrameHasThePanelBesideTheMainColumnFrom1304AndOneColumnUnder()
     {
@@ -66,11 +81,12 @@ public sealed class ScreenFrameTests
             shell.Stats.Report = DashboardPictures.Month();
             shell.Model.CurrentScreen = Screen.Dashboard;
             await shell.Model.Dashboard.AgainCommand.ExecutionTask;
+
             var window = new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 };
 
             using(var host = new ViewHost(window))
             {
-                var frame = host.Find<ScreenFrame>(candidate => candidate.IsEffectivelyVisible);
+                var frame = host.Find<ScreenFrame>(ShownControl.Matches);
 
                 frame.Main = new Border { Height = 200 };
                 frame.Panel = new TextBlock { Text = "A panel", Height = 100 };
@@ -88,6 +104,7 @@ public sealed class ScreenFrameTests
                 // one column of 624 at 760, the panel under the main column's content, as wide as it
                 window.Width = 760;
                 host.Pump();
+
                 Assert.True(frame.IsOnePane);
                 Assert.Equal(624, panel.Bounds.Width, 1);
                 Assert.Equal(main.TranslatePoint(new Point(0, 0), frame).Value.X, panel.TranslatePoint(new Point(0, 0), frame).Value.X, 1);
@@ -101,25 +118,53 @@ public sealed class ScreenFrameTests
                 await shell.Model.Updates.CheckAsync(false);
                 await shell.Model.Updates.InstallAsync();
                 host.Pump();
-                var names = new[] { "CloseButton", "ReleasePageButton", "TryAgainButton" };
-                var buttons = names.Select(name => host.Find<Button>(button => button.Name == name && button.IsEffectivelyVisible)).ToList();
 
-                Assert.All(buttons, button =>
+                var names = new string[] { "CloseButton", "ReleasePageButton", "TryAgainButton" };
+                var buttons = new List<Button>();
+
+                foreach(var name in names)
+                {
+                    buttons.Add(host.Find<Button>(new VisibleControlWithName(name).Matches));
+                }
+
+                foreach(var button in buttons)
                 {
                     var top = button.TranslatePoint(new Point(0, 0), window).Value.Y;
 
                     Assert.True(top >= 0 && top + button.Bounds.Height <= window.Bounds.Height, $"{button.Name} is out of view");
-                });
+                }
+
                 var reached = new HashSet<string>(StringComparer.Ordinal);
 
                 for(var i = 0; i < 40; i++)
                 {
                     host.Press(PhysicalKey.Tab);
-                    reached.Add((window.FocusManager?.GetFocusedElement() as Control)?.Name);
+                    reached.Add(NameOfFocusedControl(host));
                 }
 
-                Assert.All(names, name => Assert.Contains(name, reached));
+                foreach(var name in names)
+                {
+                    Assert.Contains(name, reached);
+                }
             }
         }
+    }
+
+    private static bool IsShownScreenView(Control control)
+    {
+        if(control.Name == null)
+            return false;
+
+        return control.Name.EndsWith("Screen", StringComparison.Ordinal) && control.IsEffectivelyVisible && control.GetType().Name.EndsWith("View", StringComparison.Ordinal);
+    }
+
+    private static string NameOfFocusedControl(ViewHost host)
+    {
+        var focused = FocusedElement.In(host) as Control;
+
+        if(focused == null)
+            return null;
+
+        return focused.Name;
     }
 }

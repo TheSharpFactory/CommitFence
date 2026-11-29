@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
@@ -70,7 +69,10 @@ internal sealed class RuleServiceDouble : IRuleService
         }
 
         FileListingStarted.Release();
-        FileListingGate?.Wait();
+
+        if(FileListingGate != null)
+            FileListingGate.Wait();
+
         if(FileListingRefusal != null)
             throw new RuleChangeException(FileListingRefusal);
 
@@ -104,7 +106,17 @@ internal sealed class RuleServiceDouble : IRuleService
 
     public FileRule ShowFileRule(string settingsPath, string ruleId)
     {
-        return FileListings.SelectMany(listing => listing.Rules).FirstOrDefault(rule => string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase));
+        foreach(var listing in FileListings)
+        {
+            foreach(var rule in listing.Rules)
+            {
+                // a rule id is found without regard to the case it is written in
+                if(string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase))
+                    return rule;
+            }
+        }
+
+        return null;
     }
 
     public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)

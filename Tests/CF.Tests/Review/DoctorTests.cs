@@ -11,6 +11,7 @@ using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Core.Setup;
+using CF.Core.Texts;
 using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -364,24 +365,12 @@ public sealed class DoctorTests
 
     private static string LineAt(string text, int oneBasedLine)
     {
-        var remaining = text.AsSpan();
+        var lines = TextPieces.LinesOf(text);
 
-        for(var i = 1; i < oneBasedLine; i++)
-        {
-            var end = remaining.IndexOf('\n');
+        if(oneBasedLine > lines.Count)
+            return string.Empty;
 
-            if(end < 0)
-                return string.Empty;
-
-            remaining = remaining.Slice(end + 1);
-        }
-
-        var lineEnd = remaining.IndexOf('\n');
-
-        if(lineEnd >= 0)
-            remaining = remaining.Slice(0, lineEnd);
-
-        return remaining.ToString();
+        return lines[oneBasedLine - 1];
     }
 
     private static bool IsGitVersionRequest(ProcessRequest request)

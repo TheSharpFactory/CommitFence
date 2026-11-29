@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -94,7 +95,7 @@ public sealed class SharedRulesReviewTests
             var finding = output.IndexOf("TEAM010", StringComparison.Ordinal);
 
             Assert.True(shared >= 0 && shared < orphan && orphan < finding, outcome.Output);
-            Assert.Equal(1, CountOccurrences(output, "Shared rules read from"));
+            Assert.Equal(1, TextPieces.CountOf(output, "Shared rules read from"));
         }
     }
 
@@ -178,23 +179,6 @@ public sealed class SharedRulesReviewTests
 
             Assert.Equal(ExitCode.Incomplete, outcome.ExitCode);
             Assert.Contains("9.0.0.0", outcome.Output, StringComparison.Ordinal);
-        }
-    }
-
-    private static int CountOccurrences(ReadOnlySpan<char> text, string marker)
-    {
-        var count = 0;
-        var remaining = text;
-
-        while(true)
-        {
-            var found = remaining.IndexOf(marker, StringComparison.Ordinal);
-
-            if(found < 0)
-                return count;
-
-            count++;
-            remaining = remaining.Slice(found + marker.Length);
         }
     }
 

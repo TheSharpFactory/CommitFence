@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using CF.Core.Collections;
+using CF.Core.Texts;
 
 namespace CF.Tests.Review.Support;
 
@@ -93,17 +94,11 @@ internal static class UnifiedDiffMaker
 
     private static List<string> SplitLines(string text)
     {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
+        var lines = TextPieces.LinesOf(text);
 
-        while(remaining.Length > 0)
-        {
-            var end = remaining.IndexOf('\n');
-            var line = end < 0 ? remaining : remaining.Slice(0, end);
-
-            lines.Add(line.TrimEnd('\r').ToString());
-            remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
-        }
+        // A text that ends with a line break has no line after it, and an empty text has no line at all.
+        if(text.Length == 0 || text[text.Length - 1] == '\n')
+            lines.RemoveAt(lines.Count - 1);
 
         return lines;
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using CF.Core.Texts;
 
 namespace CF.Tests.Review.Support;
 
@@ -139,13 +140,8 @@ internal static class ReviewSources
             if(i > 0)
                 text.Append('\n');
 
-            var remaining = methods[i].AsSpan();
-
-            while(true)
+            foreach(var line in TextPieces.LinesOf(methods[i]))
             {
-                var end = remaining.IndexOf('\n');
-                var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
-
                 if(line.Length == 0)
                 {
                     text.Append('\n');
@@ -154,11 +150,6 @@ internal static class ReviewSources
                 {
                     text.Append("    ").Append(line).Append('\n');
                 }
-
-                if(end < 0)
-                    break;
-
-                remaining = remaining.Slice(end + 1);
             }
         }
 
@@ -185,22 +176,12 @@ internal static class ReviewSources
     /// </summary>
     public static int LineOf(string source, string text)
     {
-        var lineNumber = 1;
-        var remaining = source.AsSpan();
+        var lines = TextPieces.LinesOf(source);
 
-        while(true)
+        for(var i = 0; i < lines.Count; i++)
         {
-            var end = remaining.IndexOf('\n');
-            var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
-
-            if(line.Contains(text, StringComparison.Ordinal))
-                return lineNumber;
-
-            if(end < 0)
-                break;
-
-            remaining = remaining.Slice(end + 1);
-            lineNumber++;
+            if(lines[i].Contains(text, StringComparison.Ordinal))
+                return i + 1;
         }
 
         throw new InvalidOperationException($"'{text}' is not in the source");

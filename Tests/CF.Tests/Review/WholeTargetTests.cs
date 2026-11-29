@@ -5,6 +5,7 @@ using CF.Cli.Commands;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -71,7 +72,7 @@ public sealed class WholeTargetTests
 
             var changeSet = Assert.Single(new ChangeResolver(harness.Fake, languages).Resolve(harness.Fake.Repository, ReviewScope.ForWholeFolder(targetPath)));
 
-            Assert.Equal(SplitBy(expectedPaths, '|'), FilePaths(changeSet.Files));
+            Assert.Equal(TextPieces.PiecesOf(expectedPaths, '|').ToArray(), FilePaths(changeSet.Files));
             Assert.True(changeSet.IsWholeReview);
             foreach(var file in changeSet.Files)
             {
@@ -167,7 +168,7 @@ public sealed class WholeTargetTests
     {
         foreach(var row in _validWholeArguments)
         {
-            var result = ReviewArguments.Parse(SplitBy(row.Arguments, ' '));
+            var result = ReviewArguments.Parse(TextPieces.PiecesOf(row.Arguments, ' ').ToArray());
             var arguments = result.Arguments;
 
             Assert.True(arguments != null, row.Arguments + ": " + result.Error);
@@ -178,7 +179,7 @@ public sealed class WholeTargetTests
 
         foreach(var row in _invalidWholeArguments)
         {
-            var result = ReviewArguments.Parse(SplitBy(row, ' '));
+            var result = ReviewArguments.Parse(TextPieces.PiecesOf(row, ' ').ToArray());
 
             Assert.True(result.Arguments == null, row + " was accepted");
             Assert.NotEmpty(result.Error);
@@ -210,26 +211,6 @@ public sealed class WholeTargetTests
             Assert.Equal(expectedNotice, changeSet.HasUncommittedWork);
             Assert.Equal("src/App", Assert.Single(harness.Fake.UncommittedChecks));
         }
-    }
-
-    private static string[] SplitBy(string text, char separator)
-    {
-        var parts = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var end = remaining.IndexOf(separator);
-            var part = end < 0 ? remaining : remaining.Slice(0, end);
-
-            parts.Add(part.ToString());
-            if(end < 0)
-                break;
-
-            remaining = remaining.Slice(end + 1);
-        }
-
-        return parts.ToArray();
     }
 
     private static string[] FilePaths(IReadOnlyList<ChangedFile> files)

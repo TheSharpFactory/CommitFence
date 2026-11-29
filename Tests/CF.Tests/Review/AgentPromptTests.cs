@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Prompts;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Tests.Rules.Support;
 using Xunit;
 
@@ -105,13 +106,12 @@ public sealed class AgentPromptTests
 
             var marker = "What could not be checked:";
             var output = prompt.Output.AsSpan();
+
+            Assert.Equal(1, TextPieces.CountOf(output, marker));
+
             var first = output.IndexOf(marker, StringComparison.Ordinal);
-
-            Assert.True(first >= 0);
-
             var after = output.Slice(first + marker.Length);
 
-            Assert.Equal(-1, after.IndexOf(marker, StringComparison.Ordinal));
             Assert.Contains(hasFinding ? "TEAM010" : "CommitFence found nothing to fix, but it could not check everything.", output.Slice(0, first).ToString(), StringComparison.Ordinal);
             Assert.Contains("- src/Missing.cs:", after.ToString(), StringComparison.Ordinal);
         }

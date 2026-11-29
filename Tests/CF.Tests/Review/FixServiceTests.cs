@@ -9,6 +9,7 @@ using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Ports;
 using CF.Core.Services;
+using CF.Core.Texts;
 using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -214,20 +215,11 @@ public sealed class FixServiceTests
     private static int CountPatchLines(string patch, string expectedLine)
     {
         var count = 0;
-        var remaining = patch.AsSpan();
 
-        while(true)
+        foreach(var line in TextPieces.LinesOf(patch))
         {
-            var end = remaining.IndexOf('\n');
-            var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
-
-            if(line.SequenceEqual(expectedLine))
+            if(string.CompareOrdinal(line, expectedLine) == 0)
                 count++;
-
-            if(end < 0)
-                break;
-
-            remaining = remaining.Slice(end + 1);
         }
 
         return count;

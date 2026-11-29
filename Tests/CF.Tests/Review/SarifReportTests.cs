@@ -6,6 +6,7 @@ using CF.Cli.Commands;
 using CF.Cli.Console;
 using CF.Core.Findings;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -127,7 +128,7 @@ public sealed class SarifReportTests
             var suppression = Assert.Single(setAside.Suppressions);
 
             // Only the set-aside result carries the key: the warning has no suppressions key at all, not even null.
-            Assert.Equal(1, CountOccurrences(report.Output.AsSpan(), "\"suppressions\""));
+            Assert.Equal(1, TextPieces.CountOf(report.Output, "\"suppressions\""));
             Assert.Equal("inSource", suppression.Kind);
             Assert.Equal("accepted", suppression.Status);
             Assert.Equal("generated code", suppression.Justification);
@@ -346,23 +347,6 @@ public sealed class SarifReportTests
         }
 
         return Assert.Single(matches);
-    }
-
-    private static int CountOccurrences(ReadOnlySpan<char> text, string marker)
-    {
-        var count = 0;
-        var remaining = text;
-
-        while(true)
-        {
-            var found = remaining.IndexOf(marker, StringComparison.Ordinal);
-
-            if(found < 0)
-                return count;
-
-            count++;
-            remaining = remaining.Slice(found + marker.Length);
-        }
     }
 
     private static SarifLog ReadLog(string report)

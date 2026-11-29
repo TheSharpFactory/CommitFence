@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CF.Core.Code;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -151,14 +152,11 @@ public sealed class HookReviewTests
 
             var marker = "2 of 2";
             var output = outcome.Output.AsSpan();
+
+            Assert.Equal(1, TextPieces.CountOf(output, marker));
+
             var cut = output.IndexOf(marker, StringComparison.Ordinal);
-
-            Assert.True(cut >= 0);
-
             var after = output.Slice(cut + marker.Length);
-
-            Assert.Equal(-1, after.IndexOf(marker, StringComparison.Ordinal));
-
             var firstBlock = output.Slice(0, cut).ToString();
             var secondBlock = after.ToString();
 

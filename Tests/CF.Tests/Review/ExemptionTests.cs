@@ -10,6 +10,7 @@ using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Services;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -221,7 +222,7 @@ public sealed class ExemptionTests
             var all = Run(service, folder.Path, "exemptions", "list");
 
             Assert.Equal(ExitCode.Passed, all.ExitCode);
-            var lines = SplitLines(all.Output);
+            var lines = TextPieces.LinesOf(all.Output);
 
             Assert.Equal($"In the last commit of main, {FakeGit.IdOf("one").AsSpan().Slice(0, 7)}", lines[0]);
             Assert.Equal("5 lines set 5 rules aside, in 1 file. 1 has no reason", lines[2]);
@@ -311,26 +312,6 @@ public sealed class ExemptionTests
         }
 
         return matches;
-    }
-
-    private static List<string> SplitLines(string text)
-    {
-        var lines = new List<string>();
-        var remaining = text.AsSpan();
-
-        while(true)
-        {
-            var end = remaining.IndexOf('\n');
-            var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
-
-            lines.Add(line.ToString());
-            if(end < 0)
-                break;
-
-            remaining = remaining.Slice(end + 1);
-        }
-
-        return lines;
     }
 
     private static ExemptionEntry Entry(string file, int line, string rule, bool isFinding)

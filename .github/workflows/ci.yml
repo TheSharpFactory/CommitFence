@@ -35,3 +35,14 @@ jobs:
 
       - name: Tests
         run: dotnet test CF.slnx -c Release --no-build
+
+      # The scripts a build server installs CommitFence with, against the latest release: the download, the signature,
+      # the checksum, the unpacking and the program's first run
+      - name: Install script (Windows)
+        if: runner.os == 'Windows'
+        run: ./scripts/install-commitfence.ps1 -InstallDir (Join-Path $env:RUNNER_TEMP 'install-script-check')
+
+      - name: Install script (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: sh
+        run: sh scripts/install-commitfence.sh --dir "$RUNNER_TEMP/install-script-check"

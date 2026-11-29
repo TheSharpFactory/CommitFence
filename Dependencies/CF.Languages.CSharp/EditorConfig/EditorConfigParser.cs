@@ -77,8 +77,17 @@ internal static partial class EditorConfigParser
         var commentStart = value.AsSpan().IndexOfAny(_commentMarks);
 
         if(commentStart < 0)
-            return new EditorConfigSetting(section, id, value, null, commentAbove, lineNumber, headerLine);
+            return new EditorConfigSetting(id, lineNumber) { Section = section, Value = value, CommentAbove = commentAbove, Header = headerLine };
 
-        return new EditorConfigSetting(section, id, value.Substring(0, commentStart).TrimEnd(), value.Substring(commentStart + 1).Trim(), commentAbove, lineNumber, headerLine);
+        var text = value.AsSpan();
+
+        return new EditorConfigSetting(id, lineNumber)
+        {
+            Section = section,
+            Value = text.Slice(0, commentStart).TrimEnd().ToString(),
+            TrailingComment = text.Slice(commentStart + 1).Trim().ToString(),
+            CommentAbove = commentAbove,
+            Header = headerLine
+        };
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CF.Adapters.Machine;
 using CF.Languages.CSharp.Meaning;
+using CF.Tests.Meaning.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
 
@@ -14,8 +15,8 @@ namespace CF.Tests.Meaning;
 public sealed class KeptAnswersRemovalTests
 {
     /// <summary>
-    /// Removing the answers of one tree folder, named with the other kind of slash, drops its kept file and leaves the
-    /// file of another tree folder in place.
+    /// Removing the answers of one tree folder, named with the other kind of slash, drops its folder of kept files and
+    /// leaves the folder of another tree folder in place.
     /// </summary>
     [Fact]
     public void RemovesTheAnswersOfTheGoneFolderAndKeepsTheOthers()
@@ -31,8 +32,10 @@ public sealed class KeptAnswersRemovalTests
             kept.Save("key-of-kept", keptTree, new List<UnitFacts>());
             kept.RemoveOf(goneTree.Replace('\\', '/'));
 
-            Assert.Null(kept.Find("key-of-gone", noParts));
-            Assert.NotNull(kept.Find("key-of-kept", noParts));
+            Assert.Null(kept.Find("key-of-gone", goneTree, noParts));
+            Assert.NotNull(kept.Find("key-of-kept", keptTree, noParts));
+            Assert.False(Directory.Exists(KeptFiles.FolderOf(folder.Path, goneTree)));
+            Assert.True(File.Exists(KeptFiles.FileOf(folder.Path, keptTree, "key-of-kept")));
         }
     }
 }

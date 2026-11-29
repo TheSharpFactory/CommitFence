@@ -152,6 +152,25 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     /// <inheritdoc />
+    public void DeleteFolder(string path)
+    {
+        if(Directory.Exists(path))
+            Directory.Delete(path, true);
+    }
+
+    /// <inheritdoc />
+    public long FileSize(string path)
+    {
+        return new FileInfo(path).Length;
+    }
+
+    /// <inheritdoc />
+    public DateTime LastWriteTimeUtc(string path)
+    {
+        return File.GetLastWriteTimeUtc(path);
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)
     {
         var found = new List<string>();

@@ -308,7 +308,7 @@ internal sealed class CSharpToolchain : IToolchain
         if(!_analyzer.Exists())
             return MeaningAnswers.Missing(LanguageId, _analyzer.DescribeMissing());
 
-        var kept = _kept.Find(MeaningKey.Create(request.Tree, sdk.Version, _analyzer.Hash()), request.Parts);
+        var kept = _kept.Find(MeaningKey.Create(request.Tree, sdk.Version, _analyzer.Hash()), request.TreeFolder, request.Parts);
 
         if(kept != null)
             return MeaningAnswerBuilder.Build(kept, new List<string>(), new List<string>());

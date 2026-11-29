@@ -44,6 +44,11 @@ internal sealed class AnalyzerSwappedFileSystem : IFileSystem
         _inner.WriteNewFile(path, content);
     }
 
+    public void WriteNewFile(string path, ReadOnlySpan<byte> content)
+    {
+        _inner.WriteNewFile(path, content);
+    }
+
     public void ReplaceFile(string source, string destination)
     {
         _inner.ReplaceFile(source, destination);
@@ -57,6 +62,21 @@ internal sealed class AnalyzerSwappedFileSystem : IFileSystem
     public void DeleteFile(string path)
     {
         _inner.DeleteFile(path);
+    }
+
+    public void DeleteFolder(string path)
+    {
+        _inner.DeleteFolder(path);
+    }
+
+    public long FileSize(string path)
+    {
+        return _inner.FileSize(path);
+    }
+
+    public DateTime LastWriteTimeUtc(string path)
+    {
+        return _inner.LastWriteTimeUtc(path);
     }
 
     public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Adapters.Git;
 using CF.Core.Ports;
@@ -16,10 +17,10 @@ public sealed class UserGitSettings : IUserGitSettings
     private static string GitProgram { get; } = "git";
     private static int NotSetExitCode { get; } = 1;
 
-    private static readonly IReadOnlyDictionary<string, string> _environment = new Dictionary<string, string>(System.StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> _environment = new Dictionary<string, string>(System.StringComparer.Ordinal)
     {
         ["GIT_TERMINAL_PROMPT"] = "0"
-    };
+    }.ToFrozenDictionary(System.StringComparer.Ordinal);
 
     private readonly IProcessRunner _processRunner;
 

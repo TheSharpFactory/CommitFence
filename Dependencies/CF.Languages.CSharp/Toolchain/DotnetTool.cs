@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Core.Ports;
 
@@ -14,7 +15,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class DotnetTool
 {
-    private static readonly IReadOnlyDictionary<string, string> _environment = new Dictionary<string, string>(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> _environment = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
 
@@ -46,7 +47,7 @@ internal sealed class DotnetTool
         ["GIT_OBJECT_DIRECTORY"] = null,
         ["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = null,
         ["GIT_QUARANTINE_PATH"] = null
-    };
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly IProcessRunner _processRunner;
 

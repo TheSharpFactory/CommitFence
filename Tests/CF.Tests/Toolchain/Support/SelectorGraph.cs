@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using CF.Core.Changes;
@@ -114,7 +113,7 @@ internal sealed class SelectorGraph
         {
             Project = file,
             Framework = framework,
-            CompileFiles = compiled.ToFrozenSet(StringComparer.Ordinal),
+            CompileFiles = compiled,
             ReferencedProjects = referenced,
             IntermediateAssembly = ToolchainPaths.Combine(Tree, project + "/obj/fake.dll"),
             DefineConstants = new List<string>(),

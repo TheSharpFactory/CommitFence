@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 
 namespace CF.App.Rules.Page.Code;
@@ -10,7 +11,7 @@ namespace CF.App.Rules.Page.Code;
 /// </summary>
 internal static class CSharpTokens
 {
-    private static readonly HashSet<string> _keywords = new HashSet<string>(StringComparer.Ordinal)
+    private static readonly FrozenSet<string> _keywords = new HashSet<string>(StringComparer.Ordinal)
     {
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const", "continue",
         "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern", "false", "finally",
@@ -19,7 +20,7 @@ internal static class CSharpTokens
         "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
         "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void",
         "volatile", "while", "var", "async", "await", "record", "partial", "yield", "nameof", "init", "required", "with"
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     public static IReadOnlyList<CodeToken> Scan(string text)
     {

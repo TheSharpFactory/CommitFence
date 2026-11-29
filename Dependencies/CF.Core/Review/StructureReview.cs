@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -137,7 +136,7 @@ public sealed class StructureReview
         return unplaced.Count == 0;
     }
 
-    private static FrozenDictionary<string, string> PreviousPaths(ChangeSet changeSet)
+    private static Dictionary<string, string> PreviousPaths(ChangeSet changeSet)
     {
         var paths = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -147,7 +146,7 @@ public sealed class StructureReview
                 paths.Add(file.Path, file.PreviousPath);
         }
 
-        return paths.ToFrozenDictionary(StringComparer.Ordinal);
+        return paths;
     }
 
     private static int ComparePlaces(StructureViolation left, StructureViolation right)
@@ -160,7 +159,7 @@ public sealed class StructureReview
         return left.Place.Column.CompareTo(right.Place.Column);
     }
 
-    private static bool IsKnown(StructureViolation violation, FrozenSet<string> known, FrozenDictionary<string, string> previousPaths)
+    private static bool IsKnown(StructureViolation violation, HashSet<string> known, Dictionary<string, string> previousPaths)
     {
         return previousPaths.TryGetValue(violation.Use.File, out var previous)
             ? known.Contains(violation.IdentityInFile(previous))
@@ -172,10 +171,10 @@ public sealed class StructureReview
     /// then reported as not run). A change that starts from the empty tree has nothing already known, and no tree is
     /// built for it.
     /// </summary>
-    private FrozenSet<string> FindKnownViolations(TreeUnderReview tree, StructureJudge judge, LanguageAnswers after, ReviewRun run)
+    private HashSet<string> FindKnownViolations(TreeUnderReview tree, StructureJudge judge, LanguageAnswers after, ReviewRun run)
     {
         if(StartsFromNothing(tree.Repository, tree.ChangeSet))
-            return FrozenSet<string>.Empty;
+            return new HashSet<string>(StringComparer.Ordinal);
 
         var before = CollectBefore(tree.Repository, tree.ChangeSet, after, run);
 
@@ -192,7 +191,7 @@ public sealed class StructureReview
             known.Add(violation.Identity);
         }
 
-        return known.ToFrozenSet(StringComparer.Ordinal);
+        return known;
     }
 
     /// <summary>

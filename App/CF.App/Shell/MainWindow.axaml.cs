@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -16,7 +17,7 @@ namespace CF.App.Shell;
 
 internal sealed partial class MainWindow : Window
 {
-    private static readonly Dictionary<Key, Screen> _screenKeys = new Dictionary<Key, Screen>
+    private static readonly FrozenDictionary<Key, Screen> _screenKeys = new Dictionary<Key, Screen>
     {
         [Key.D1] = Screen.Rules,
         [Key.NumPad1] = Screen.Rules,
@@ -32,7 +33,7 @@ internal sealed partial class MainWindow : Window
         [Key.NumPad6] = Screen.Settings,
         [Key.D7] = Screen.Doctor,
         [Key.NumPad7] = Screen.Doctor
-    };
+    }.ToFrozenDictionary();
 
     private MainWindowViewModel _model;
 

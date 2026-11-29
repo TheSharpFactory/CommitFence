@@ -106,8 +106,8 @@
                      Margin="0,8,0,12" TextWrapping="Wrap"
                      Text="A rule is a sentence. Write the first one with New rule, at the top of the list. One reads like this:"/>
           <Border Background="{DynamicResource well}" CornerRadius="16" Padding="20,16,20,10" Margin="0,4,0,0"
-                  AutomationProperties.Name="{Binding SpecimenSpokenName}">
-            <review:SentencePieces Pieces="{Binding Specimen}" IsHitTestVisible="False"/>
+                  AutomationProperties.Name="{Binding Specimen.SpokenName}">
+            <review:SentencePieces Pieces="{Binding Specimen.Pieces}" IsHitTestVisible="False"/>
           </Border>
         </StackPanel>
       </StackPanel>
@@ -769,8 +769,8 @@
             <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
                        Text="{Binding NoRuleLead}"/>
             <Border Background="{DynamicResource well}" CornerRadius="16" Padding="20,16" HorizontalAlignment="Center" Margin="0,16,0,0"
-                    AutomationProperties.Name="{Binding SpecimenSpokenName}">
-              <review:SentencePieces Pieces="{Binding Specimen}" IsHitTestVisible="False"/>
+                    AutomationProperties.Name="{Binding Specimen.SpokenName}">
+              <review:SentencePieces Pieces="{Binding Specimen.Pieces}" IsHitTestVisible="False"/>
             </Border>
             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap"
                        Margin="0,24,0,0" IsVisible="{Binding ShowsEmptyRules}" Text="Write it with New rule, at the top of the list."/>

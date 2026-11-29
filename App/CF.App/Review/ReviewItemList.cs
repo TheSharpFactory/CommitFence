@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using CF.App.Parts;
 
 namespace CF.App.Review;
 
@@ -38,36 +39,6 @@ internal sealed class ReviewItemList
         }
 
         desired.Add(_tail);
-
-        for(var i = 0; i < desired.Count; i++)
-        {
-            if(i < Items.Count && ReferenceEquals(Items[i], desired[i]))
-                continue;
-
-            var existing = IndexOfFrom(desired[i], i + 1);
-
-            if(existing > i)
-            {
-                Items.Move(existing, i);
-            }
-            else
-            {
-                Items.Insert(i, desired[i]);
-            }
-        }
-
-        while(Items.Count > desired.Count)
-            Items.RemoveAt(Items.Count - 1);
-    }
-
-    private int IndexOfFrom(ReviewListItemViewModel item, int start)
-    {
-        for(var index = start; index < Items.Count; index++)
-        {
-            if(ReferenceEquals(Items[index], item))
-                return index;
-        }
-
-        return -1;
+        ListSync.Apply(Items, desired);
     }
 }

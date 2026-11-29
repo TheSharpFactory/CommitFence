@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Avalonia.Threading;
+using CF.App.Parts;
 using CF.App.Rules.Page;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -26,7 +25,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 {
     private static readonly TimeSpan _undoTime = TimeSpan.FromSeconds(10);
 
-    private static int LongestCountedNumber { get; } = 15;
     private static string CustomName { get; } = "Custom";
     private static string CustomNote { get; } = "Written here, kept in commitfence.json";
     private const string _fileGroupName = ".editorconfig";
@@ -51,8 +49,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     // the page of the rule that was sent here from another screen to be narrowed, while its strip stands
     private RulePageViewModel _narrowed;
-    private RuleDefinition _removed;
-    private string _removedBefore;
+    private RemovedRule _removed;
     private bool _hasLoaded;
     private RuleListItemViewModel HiddenOpen { get; set; }
     private List<FileRule> _fileRules = new List<FileRule>();
@@ -105,7 +102,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     public partial string NoMatchText { get; set; } = string.Empty;
 
     private readonly IClock _clock;
-    private readonly Dictionary<string, DateTimeOffset> _savedAt = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+    private readonly RuleWrites _writes;
 
     public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource watcher, ISettingsChangeSource fileWatcher = null, ISetupService setup = null, IClock clock = null)
     {
@@ -113,6 +110,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         _folder = folder;
         _setup = setup;
         _clock = clock;
+        _writes = new RuleWrites(rules, folder, clock, Reload);
         _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
         CopyStarter = new Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
         _catalog = catalog;
@@ -337,14 +335,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     }
 
     /// <summary>
-    /// The picture of a rule that the block shows: the sample first rule, written the way a finding writes a rule.
+    /// The picture of a rule that the block shows: the sample first rule.
     /// </summary>
-    public IReadOnlyList<Review.SentencePieceViewModel> Specimen { get; } = Review.SentencePieceViewModel.Specimen();
-
-    /// <summary>
-    /// What a screen reader says for the specimen.
-    /// </summary>
-    public string SpecimenSpokenName { get; } = "For example: for if statement, where statements in body is 1 and body fits on one line is true, require braces is false";
+    public RuleSpecimenViewModel Specimen { get; } = new RuleSpecimenViewModel();
 
     /// <summary>
     /// Opens the first row the list shows when no rule is open (arriving at Rules, widening from one pane to two), and opens the next
@@ -459,14 +452,14 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public string ChangeRule(string ruleId, RuleChange change)
     {
-        return Written(ruleId, () => Attempt(() => _rules.ChangeRule(_folder.SettingsPath, ruleId, change)));
+        return _writes.Written(ruleId, () => _writes.Attempt(() => _rules.ChangeRule(_folder.SettingsPath, ruleId, change)));
     }
 
     /// <inheritdoc />
     public string AddRule(RuleDraft draft, string afterRuleId)
     {
         var code = _draft?.TryIt.Code ?? string.Empty;
-        var message = Written(draft.Id, () => Attempt(() => AddAt(draft, afterRuleId)));
+        var message = _writes.Written(draft.Id, () => _writes.Attempt(() => _writes.AddAt(draft, afterRuleId)));
 
         if(message == null)
         {
@@ -494,13 +487,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             SourceText = code
         };
 
-        return Answer(() => _rules.TryChangedRule(request));
+        return _writes.Answer(() => _rules.TryChangedRule(request));
     }
 
     /// <inheritdoc />
     public TryAnswer TryNewRule(RuleDraft draft, string code)
     {
-        return Answer(() => _rules.TryNewRule(_folder.SettingsPath, draft, code, null));
+        return _writes.Answer(() => _rules.TryNewRule(_folder.SettingsPath, draft, code, null));
     }
 
     /// <inheritdoc />
@@ -514,8 +507,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(removed == null || !Apply(ruleId, () => _rules.RemoveRule(_folder.SettingsPath, ruleId)))
             return;
 
-        _removed = removed;
-        _removedBefore = next?.Id;
+        _removed = new RemovedRule(removed, next == null ? null : next.Id);
         UndoText = $"{ruleId} removed.";
         OnPropertyChanged(nameof(HasUndo));
         _undoTimer.Stop();
@@ -529,60 +521,17 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public string NewRuleIdProblem(string id)
     {
-        if(id.Length == 0)
-            return "A rule needs an ID.";
-
-        if(!id.All(IsIdCharacter))
-            return "An ID uses letters, digits, - and _ only.";
-
-        var taken = TakenRule(id);
-
-        return taken == null ? null : $"{taken.Id} is taken by “{taken.Title}”.";
+        return RuleIdNames.Problem(id, _definitions);
     }
 
     public RuleDefinition TakenRule(string id)
     {
-        return id.Length > 0 && id.All(IsIdCharacter) ? RuleId.FindTaken(id, _definitions) : null;
+        return RuleIdNames.Taken(id, _definitions);
     }
 
     public string SuggestedRuleId(string id)
     {
-        if(NewRuleIdProblem(id) == null)
-            return null;
-
-        var cleaned = new string(id.Where(letter => IsIdCharacter(letter) || char.IsWhiteSpace(letter))
-            .Select(letter => char.IsWhiteSpace(letter) ? '-' : letter).ToArray());
-
-        if(cleaned.Length == 0)
-            return NextId();
-
-        if(TakenRule(cleaned) == null)
-            return cleaned;
-
-        var numberStart = cleaned.Length;
-
-        while(numberStart > 0 && char.IsAsciiDigit(cleaned[numberStart - 1]))
-            numberStart--;
-
-        var family = cleaned[..numberStart];
-        var digits = cleaned[numberStart..];
-        var number = digits.Length == 0 ? System.Numerics.BigInteger.Zero : System.Numerics.BigInteger.Parse(digits, CultureInfo.InvariantCulture);
-        var width = digits.Length == 0 ? 3 : digits.Length;
-        string next;
-
-        do
-        {
-            number++;
-            next = family + number.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
-        }
-        while(TakenRule(next) != null);
-
-        return next;
-    }
-
-    private static bool IsIdCharacter(char letter)
-    {
-        return char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_';
+        return RuleIdNames.Suggested(id, _definitions);
     }
 
     /// <inheritdoc />
@@ -601,7 +550,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             return;
         }
 
-        _draft = new RulePageViewModel(_catalog, this, NextId(), null);
+        _draft = new RulePageViewModel(_catalog, this, RuleIdNames.Next(_definitions), null);
         _draft.FillFrom(source);
         ShowDraft(_draft);
     }
@@ -648,7 +597,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(IsStarting)
             return;
 
-        _draft ??= new RulePageViewModel(_catalog, this, NextId(), null);
+        _draft ??= new RulePageViewModel(_catalog, this, RuleIdNames.Next(_definitions), null);
         ShowDraft(_draft);
     }
 
@@ -822,25 +771,16 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(removed == null)
             return;
 
-        var draft = new RuleDraft
-        {
-            Id = removed.Id,
-            Language = removed.Language,
-            ArtifactType = removed.ArtifactType,
-            Severity = removed.Severity,
-            Title = removed.Title,
-            Where = DraftsOf(removed.Where),
-            Require = DraftsOf(removed.Require),
-            Forbid = removed.Forbid,
-            Paths = removed.Paths,
-            Message = removed.Message,
-            Why = removed.Why
-        };
-        var restored = Apply(removed.Id, () => BringBack(draft, removed.Enabled));
+        var restored = Apply(removed.Rule.Id, BringBackRemoved);
 
         ClearUndo();
         if(restored)
-            OpenSaved(removed.Id);
+            OpenSaved(removed.Rule.Id);
+    }
+
+    private void BringBackRemoved()
+    {
+        _writes.BringBack(_removed);
     }
 
     [RelayCommand]
@@ -849,138 +789,22 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         OpenFileRequested?.Invoke(_folder.SettingsPath);
     }
 
-    private static List<ConditionDraft> DraftsOf(IReadOnlyList<RuleCondition> conditions)
-    {
-        return conditions.Select(condition => new ConditionDraft(condition.PropertyName, condition.ExpectedValues.Select(value => value.ToString()).ToList(), condition.Comparison, condition.IsList)).ToList();
-    }
-
-    private void AddAt(RuleDraft draft, string afterRuleId)
-    {
-        if(afterRuleId == null)
-        {
-            _rules.AddRule(_folder.SettingsPath, draft);
-        }
-        else
-        {
-            _rules.AddRuleAfter(_folder.SettingsPath, draft, afterRuleId);
-        }
-    }
-
-    private void BringBack(RuleDraft draft, bool enabled)
-    {
-        if(_removedBefore == null)
-        {
-            _rules.AddRule(_folder.SettingsPath, draft);
-        }
-        else
-        {
-            _rules.AddRuleBefore(_folder.SettingsPath, draft, _removedBefore);
-        }
-
-        if(!enabled)
-            _rules.SetEnabled(_folder.SettingsPath, draft.Id, false);
-    }
-
     private bool Apply(string ruleId, Action change)
     {
-        try
-        {
-            change();
-            Reload();
-            return true;
-        }
-        catch(SettingsException exception)
-        {
-            ShowBanner(SettingsFileName.FormatError(_folder.SettingsPath, exception));
-            RefreshRow(ruleId);
-        }
-        catch(RuleChangeException exception)
-        {
-            ShowBanner(exception.Message);
-            RefreshRow(ruleId);
-        }
+        var message = _writes.Attempt(change);
 
+        if(message == null)
+            return true;
+
+        ShowBanner(message);
+        RefreshRow(ruleId);
         return false;
     }
 
-    /// <summary>
-    /// Makes a change and shows what the file says after it. The message of a refusal is given back, to stand where the
-    /// person made the change; nothing is given back when it worked.
-    /// </summary>
     /// <inheritdoc />
     public string SavedWhen(string ruleId)
     {
-        if(_clock == null || !_savedAt.TryGetValue(ruleId, out var at))
-            return null;
-
-        var then = _clock.ToLocalTime(at);
-        var now = _clock.ToLocalTime(_clock.Now);
-        var time = then.ToString("HH:mm", CultureInfo.InvariantCulture);
-
-        return then.Date == now.Date ? $"today at {time}" : $"on {then.ToString("d MMMM", CultureInfo.InvariantCulture)} at {time}";
-    }
-
-    /// <summary>
-    /// Runs a write of a rule and remembers when it was made. The moment is kept before the write, because the page reads it while
-    /// the write is still reloading it; a refused write forgets it again.
-    /// </summary>
-    private string Written(string ruleId, Func<string> write)
-    {
-        var before = _savedAt.TryGetValue(ruleId, out var earlier) ? earlier : (DateTimeOffset?)null;
-
-        if(_clock != null)
-            _savedAt[ruleId] = _clock.Now;
-
-        var message = write();
-
-        if(message != null)
-        {
-            if(!before.HasValue)
-            {
-                _savedAt.Remove(ruleId);
-            }
-            else
-            {
-                _savedAt[ruleId] = before.Value;
-            }
-        }
-
-        return message;
-    }
-
-    private string Attempt(Action change)
-    {
-        try
-        {
-            change();
-            Reload();
-        }
-        catch(SettingsException exception)
-        {
-            return SettingsFileName.FormatError(_folder.SettingsPath, exception);
-        }
-        catch(RuleChangeException exception)
-        {
-            return exception.Message;
-        }
-
-        return null;
-    }
-
-    private TryAnswer Answer(Func<RuleTryResult> attempt)
-    {
-        try
-        {
-            return TryAnswer.Of(attempt());
-        }
-        catch(SettingsException exception)
-        {
-            return TryAnswer.Refused(SettingsFileName.FormatError(_folder.SettingsPath, exception));
-        }
-        catch(RuleChangeException exception)
-        {
-            return TryAnswer.Refused(exception.Message);
-        }
+        return _writes.SavedWhen(ruleId);
     }
 
     public event Action<TeamRuleRowViewModel> DraftSaved;
@@ -1004,10 +828,10 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             {
                 var definition = _definitions.First(rule => rule.Id == ruleId);
 
-                if(!MatchesSearch(definition))
+                if(!RuleListFilter.MatchesSearch(definition, SearchText))
                     SearchText = string.Empty;
 
-                if(!Passes(SelectedFilter.Filter, definition))
+                if(!RuleListFilter.Passes(SelectedFilter.Filter, definition))
                     SelectedFilter = Filters[0];
             }
 
@@ -1037,34 +861,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         {
             row.PageIsBeside = !IsOnePane && ReferenceEquals(row, SelectedItem);
         }
-    }
-
-    /// <summary>
-    /// An identifier for a new rule: the family of the team's own rules, "TEAM", and the number after the highest there is.
-    /// The command line asks for it, so the page proposes one.
-    /// </summary>
-    [GeneratedRegex("^TEAM(?<number>[0-9]+)$")]
-    private static partial Regex TeamId();
-
-    private string NextId()
-    {
-        // a number with more digits than this is not one the next id could follow, so it is left out
-        var numbers = _definitions.Select(rule => TeamId().Match(rule.Id)).Where(match => match.Success && match.Groups["number"].Length <= LongestCountedNumber).ToList();
-        var highest = numbers.Count == 0 ? 0 : numbers.Max(match => long.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture));
-        var width = Math.Max(3, numbers.Count == 0 ? 3 : numbers.Max(match => match.Groups["number"].Value.Length));
-
-        // an id that is left out of the count above, for its length, can still be the one that follows: no id is proposed twice
-        var taken = new HashSet<string>(_definitions.Select(rule => rule.Id), StringComparer.OrdinalIgnoreCase);
-        string next;
-
-        do
-        {
-            highest++;
-            next = "TEAM" + highest.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
-        }
-        while(taken.Contains(next));
-
-        return next;
     }
 
     private void ClearUnfinishedDraftBanner()
@@ -1108,7 +904,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         var open = OpenItem;
         var position = open == null ? -1 : Items.Where(item => item is TeamRuleRowViewModel or FileRuleRowViewModel).ToList().IndexOf(open);
 
-        SyncItems(desired);
+        ListSync.Apply(Items, desired);
         UpdateNoMatch(desired);
         KeepOrOpenRule(open, position);
     }
@@ -1153,7 +949,7 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     {
         foreach(var segment in Filters)
         {
-            segment.Count = _definitions.Count(rule => Passes(segment.Filter, rule)) + _fileRules.Count(rule => PassesFile(segment.Filter, rule));
+            segment.Count = _definitions.Count(rule => RuleListFilter.Passes(segment.Filter, rule)) + _fileRules.Count(rule => PassesFile(segment.Filter, rule));
         }
 
         _customHeading.TotalCount = _definitions.Count;
@@ -1163,31 +959,9 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private bool IsListFiltered { get { return SelectedFilter.Filter != RuleFilter.All || SearchText.Trim().Length > 0; } }
 
-    private static bool Passes(RuleFilter filter, RuleDefinition rule)
-    {
-        return filter switch
-        {
-            RuleFilter.All => true,
-            RuleFilter.Blocks => rule.Enabled && rule.Severity == Severity.Block,
-            RuleFilter.Warns => rule.Enabled && rule.Severity == Severity.Warn,
-            RuleFilter.Off => !rule.Enabled,
-            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, null)
-        };
-    }
-
-    private bool MatchesSearch(RuleDefinition rule)
-    {
-        var text = SearchText.Trim();
-
-        if(text.Length == 0)
-            return true;
-
-        return rule.Id.Contains(text, StringComparison.OrdinalIgnoreCase) || rule.Title.Contains(text, StringComparison.OrdinalIgnoreCase);
-    }
-
     private IEnumerable<RuleListItemViewModel> CreateGroupItems()
     {
-        var shown = _definitions.Where(rule => Passes(SelectedFilter.Filter, rule) && MatchesSearch(rule))
+        var shown = _definitions.Where(rule => RuleListFilter.Passes(SelectedFilter.Filter, rule) && RuleListFilter.MatchesSearch(rule, SearchText))
             .OrderBy(rule => rule.Id, StringComparer.OrdinalIgnoreCase).ToList();
 
         _customHeading.Count = shown.Count;
@@ -1204,59 +978,13 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         }
         else if(shown.Count == 0 && _draftRow == null && SearchText.Trim().Length == 0)
         {
-            yield return new GroupNoteViewModel(EmptyGroupText(), SelectedFilter.Filter != RuleFilter.All);
+            yield return new GroupNoteViewModel(RuleListFilter.EmptyGroupText(SelectedFilter.Filter), SelectedFilter.Filter != RuleFilter.All);
         }
 
         foreach(var rule in shown)
         {
             yield return _rows[rule.Id];
         }
-    }
-
-    private string EmptyGroupText()
-    {
-        return SelectedFilter.Filter switch
-        {
-            RuleFilter.All => "No custom rules yet.",
-            RuleFilter.Blocks => "No custom rule blocks.",
-            RuleFilter.Warns => "No custom rule warns.",
-            RuleFilter.Off => "No custom rule is off.",
-            _ => throw new ArgumentOutOfRangeException(nameof(SelectedFilter))
-        };
-    }
-
-    private void SyncItems(List<RuleListItemViewModel> desired)
-    {
-        for(var i = 0; i < desired.Count; i++)
-        {
-            if(i < Items.Count && ReferenceEquals(Items[i], desired[i]))
-                continue;
-
-            var existing = IndexOfFrom(desired[i], i + 1);
-
-            if(existing > i)
-            {
-                Items.Move(existing, i);
-            }
-            else
-            {
-                Items.Insert(i, desired[i]);
-            }
-        }
-
-        while(Items.Count > desired.Count)
-            Items.RemoveAt(Items.Count - 1);
-    }
-
-    private int IndexOfFrom(RuleListItemViewModel item, int start)
-    {
-        for(var index = start; index < Items.Count; index++)
-        {
-            if(ReferenceEquals(Items[index], item))
-                return index;
-        }
-
-        return -1;
     }
 
     private void UpdateNoMatch(IReadOnlyList<RuleListItemViewModel> desired)

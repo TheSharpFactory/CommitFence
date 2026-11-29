@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml;
@@ -13,7 +14,7 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class ProjectSketch
 {
     private static readonly IReadOnlyList<string> _itemPathAttributes = new List<string> { "Include", "Exclude", "Remove", "Update" };
-    private static readonly HashSet<string> _implicitInputElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenSet<string> _implicitInputElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "Sdk", "PackageReference",
         "DirectoryBuildPropsPath", "DirectoryBuildTargetsPath", "ImportDirectoryBuildProps", "ImportDirectoryBuildTargets",
@@ -21,7 +22,7 @@ internal sealed class ProjectSketch
         "CustomBeforeMicrosoftCommonProps", "CustomAfterMicrosoftCommonProps", "CustomBeforeMicrosoftCommonTargets", "CustomAfterMicrosoftCommonTargets",
         "CustomBeforeMicrosoftCSharpTargets", "CustomAfterMicrosoftCSharpTargets",
         "CustomBeforeDirectoryBuildProps", "CustomAfterDirectoryBuildProps", "CustomBeforeDirectoryBuildTargets", "CustomAfterDirectoryBuildTargets"
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private readonly IFileSystem _files;
     private readonly string _treeFolder;

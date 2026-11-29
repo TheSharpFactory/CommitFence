@@ -336,6 +336,84 @@ public sealed class ToolchainRealTests
         }
     }
 
+    /// <summary>
+    /// A property that a package sets is read as the build sees it on the first review of a tree whose packages were never
+    /// restored: a rule about the project asks for what the package says, not for what the project file says alone.
+    /// </summary>
+    [Fact]
+    public void PropertySetByPackageIsReadOnTheFirstReviewOfTheTree()
+    {
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+            var feed = Path.Combine(folder.Path, "feed");
+            var packageProject = Path.Combine(folder.Path, "package", "Sample.Marker.csproj");
+            var other = Path.Combine(folder.Path, "other", "Other.csproj");
+            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+            var consumer = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <NuGetAudit>false</NuGetAudit>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Sample.Marker\" Version=\"1.0.3\" />\n  </ItemGroup>\n</Project>\n";
+
+            TreeFiles.Write(folder.Path, "package/Sample.Marker.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <Version>1.0.3</Version>\n  </PropertyGroup>\n  <ItemGroup>\n    <None Include=\"build/Sample.Marker.props\" Pack=\"true\" PackagePath=\"build\" />\n  </ItemGroup>\n</Project>\n");
+            TreeFiles.Write(folder.Path, "package/build/Sample.Marker.props", "<Project>\n  <PropertyGroup>\n    <IsTestProject>true</IsTestProject>\n  </PropertyGroup>\n</Project>\n");
+            TreeFiles.Write(folder.Path, "package/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(folder.Path, "NuGet.config", $"<configuration>\n  <packageSources>\n    <clear />\n    <add key=\"team\" value=\"{feed}\" />\n  </packageSources>\n</configuration>\n");
+            TreeFiles.Write(folder.Path, "other/Other.csproj", consumer);
+            TreeFiles.Write(folder.Path, "other/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(tree, "Library/Library.csproj", consumer);
+            TreeFiles.Write(tree, "Library/Greeter.cs", TreeFiles.SourceText);
+            TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
+            {
+                "rules": [
+                    {
+                        "id": "TEAM-39",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "The marker package stays in test projects",
+                        "where": {
+                            "isTestProject": { "not": "true" },
+                            "packages": { "matches": "Sample.Marker" }
+                        },
+                        "forbid": true
+                    }
+                ]
+            }
+            """);
+
+            // the package reaches the machine's packages folder from another project, so the tree itself was never restored
+            var packed = RunDotnet(runner, folder.Path, new string[] { "pack", packageProject, "-o", feed, "-nologo" });
+            var filled = RunDotnet(runner, folder.Path, new string[] { "restore", other, "-nologo" });
+
+            Assert.True(packed.ExitCode == 0, "the package was not made: " + packed.Output + packed.Error);
+            Assert.True(filled.ExitCode == 0, "the packages folder was not filled: " + filled.Output + filled.Error);
+            Assert.False(Directory.Exists(Path.Combine(tree, "Library", "obj")), "the tree was restored before its first review");
+
+            var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the change",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new ChangedFile[]
+                {
+                    new ChangedFile
+                    {
+                        Path = "Library/Library.csproj",
+                        Language = "csharp",
+                        Status = ChangeStatus.Modified,
+                        ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+                    },
+                    ReviewHarness.Changed("Library/Greeter.cs")
+                },
+                Note = string.Empty
+            }, new List<string>()));
+            var entry = SingleBuildCoverage(review);
+
+            Assert.True(entry.Status == CoverageStatus.Reviewed, "the build was not reviewed: " + entry.Reason);
+            Assert.Empty(review.Findings);
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+        }
+    }
+
     private static bool HasOldOrSuppressedFinding(IReadOnlyList<Finding> findings)
     {
         foreach(var finding in findings)

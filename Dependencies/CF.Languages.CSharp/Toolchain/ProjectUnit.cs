@@ -39,6 +39,13 @@ internal sealed class ProjectUnit
     /// </summary>
     public string RepositoryAfterTargets { get; init; }
 
+    /// <summary>
+    /// The full path of the file a restore writes for this project, through which its packages set properties and items of
+    /// the build, or an empty text when the build names no folder for it: the evaluation read the project as this file
+    /// was at that moment.
+    /// </summary>
+    public string PackagePropsFile { get; init; }
+
     public string Key
     {
         get { return Project.Path + "|" + Framework; }

@@ -7,7 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using CF.App.Review;
+using CF.App.Rules.Page;
 using CF.App.Tests.Support;
+using CF.App.Tests.Support.Review;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Review;
@@ -25,21 +27,25 @@ public sealed class ReviewStagedTests
 
     private static string Commit { get; } = "4f2a91c";
 
+    /// <summary>
+    /// The staged changes are reviewed on their own, a review that is no longer the staged files asks for a new one, nothing staged has
+    /// nothing to run, and the check of what is staged says what it found.
+    /// </summary>
     [AvaloniaFact]
     public async Task StagedChangesAreReviewedAndNothingStagedHasNothingToRun()
     {
         using(var host = new ReviewHost())
         {
-            host.Review.StagedNow = _ => new StagedAnswer
+            var stagedFiles = new StagedAnswer
             {
-                Staged = ["src/a.cs", "src/b.cs"],
+                Staged = new string[] { "src/a.cs", "src/b.cs" },
                 UnstagedCount = 1,
                 StagedFileHasUnstagedChanges = true,
                 HeadCommit = Commit,
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
                 Findings = new Finding[]
@@ -64,17 +70,26 @@ public sealed class ReviewStagedTests
                 BaseTreeReviewed = "base-1",
                 CommitReviewed = Commit + new string('0', 33)
             });
+
+            host.Review.StagedNow = new FixedStagedAnswer(stagedFiles).Answer;
+            host.Review.Result = new FixedReviewResult(result).Answer;
             var model = host.Model;
 
             // the first segment is the push, the second the staged changes; choosing one starts nothing
-            Assert.Equal(["The push", "Staged changes", "A folder"], model.Choices.Select(choice => choice.Label));
+            var expectedChoices = new string[] { "The push", "Staged changes", "A folder" };
+
+            Assert.Equal(expectedChoices, LabelsOf(model.Choices));
             model.SelectedChoice = model.Choices[1];
             await model.RefreshAsync();
             Assert.Equal(VerdictKind.StagedReady, model.Verdict.Kind);
             Assert.Equal("2 files staged", model.Verdict.Heading);
             Assert.Equal("Not reviewed yet. Review them to see what the next commit would meet.", model.Verdict.Lead);
-            Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Select(fact => fact.Spoken));
-            Assert.Equal(["a.cs", "b.cs"], model.Verdict.StagedFiles.Select(file => file.Name));
+            var expectedFacts = new string[] { "On top of commit 4f2a91c", "2 files" };
+
+            Assert.Equal(expectedFacts, SpokenOf(model.Verdict.Facts));
+            var expectedFiles = new string[] { "a.cs", "b.cs" };
+
+            Assert.Equal(expectedFiles, NamesOf(model.Verdict.StagedFiles));
             Assert.Empty(host.Review.Scopes);
 
             await host.RunAsync();
@@ -82,39 +97,38 @@ public sealed class ReviewStagedTests
             Assert.Equal(VerdictKind.StagedFindings, model.Verdict.Kind);
             Assert.Equal("1 blocking finding in the staged changes", model.Verdict.Heading);
             Assert.Equal(string.Empty, model.Verdict.HeadingTail);
-            Assert.Equal(["1 finding would block it", "1 would only warn"], model.Verdict.Counts.Select(count => count.Text));
-            Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Take(2).Select(fact => fact.Spoken));
+            var expectedCounts = new string[] { "1 finding would block it", "1 would only warn" };
+
+            Assert.Equal(expectedCounts, TextsOf(model.Verdict.Counts));
+            var expectedFirstFacts = new string[] { "On top of commit 4f2a91c", "2 files" };
+
+            Assert.Equal(expectedFirstFacts, SpokenOf(model.Verdict.Facts).Take(2));
             Assert.True(model.Verdict.LeavesOutUncommitted);
             Assert.Equal("Changes in 1 file are not staged, so they are not part of this review.", model.Verdict.LeavesOutText);
             Assert.Equal("2 staged, 2 with findings", model.Panel.Head);
-            var blocking = model.FileGroups.SelectMany(group => group.Findings).First(finding => finding.IsBlock);
+            var blocking = FirstBlockingFinding(model.FileGroups);
 
+            Assert.NotNull(blocking);
             Assert.Equal("Would block", blocking.EffectWord);
             blocking.IsOpen = true;
             Assert.EndsWith(", where it blocks a push. Once committed, it would stop the push.", blocking.SourceLine, StringComparison.Ordinal);
 
             // the index moves on after the review: the run button asks for a new one, also when the same files are staged again
             Assert.True(model.ResultMatches);
-            host.Review.StagedNow = _ => new StagedAnswer
-            {
-                Staged = ["src/a.cs", "src/b.cs"],
-                UnstagedCount = 1,
-                StagedFileHasUnstagedChanges = true,
-                HeadCommit = Commit,
-                IndexTree = "tree-1",
-                BaseTree = "base-1"
-            };
+            host.Review.StagedNow = new FixedStagedAnswer(stagedFiles).Answer;
             await model.RefreshAsync();
             Assert.False(model.StagedChanged);
-            host.Review.StagedNow = _ => new StagedAnswer
+            var movedOn = new StagedAnswer
             {
-                Staged = ["src/a.cs", "src/b.cs"],
+                Staged = new string[] { "src/a.cs", "src/b.cs" },
                 UnstagedCount = 1,
                 StagedFileHasUnstagedChanges = true,
                 HeadCommit = Commit,
                 IndexTree = "tree-2",
                 BaseTree = "base-1"
             };
+
+            host.Review.StagedNow = new FixedStagedAnswer(movedOn).Answer;
             await model.RefreshAsync();
             Assert.True(model.StagedChanged);
             Assert.Equal("Review now", model.Run.Text);
@@ -122,13 +136,15 @@ public sealed class ReviewStagedTests
             // nothing is staged: no button to run, and a fact about what is not staged
             using(var empty = new ReviewHost())
             {
-                empty.Review.StagedNow = _ => new StagedAnswer
+                var fiveUnstaged = new StagedAnswer
                 {
                     Staged = Array.Empty<string>(),
                     UnstagedCount = 5,
                     StagedFileHasUnstagedChanges = false,
                     HeadCommit = Commit
                 };
+
+                empty.Review.StagedNow = new FixedStagedAnswer(fiveUnstaged).Answer;
                 model = empty.Model;
                 model.SelectedChoice = model.Choices[1];
                 await model.RefreshAsync();
@@ -142,26 +158,30 @@ public sealed class ReviewStagedTests
                 Assert.False(model.Run.ShowsInBar);
                 Assert.False(model.RunCommand.CanExecute(null));
 
-                empty.Review.StagedNow = _ => new StagedAnswer
+                var nothingChanged = new StagedAnswer
                 {
                     Staged = Array.Empty<string>(),
                     UnstagedCount = 0,
                     StagedFileHasUnstagedChanges = false,
                     HeadCommit = Commit
                 };
+
+                empty.Review.StagedNow = new FixedStagedAnswer(nothingChanged).Answer;
                 model.SelectedChoice = model.Choices[0];
                 model.SelectedChoice = model.Choices[1];
                 await model.RefreshAsync();
                 Assert.Equal("No file has changed since the last commit.", model.Verdict.ContentLine);
 
                 // with no commit yet, the block does not speak of a last commit
-                empty.Review.StagedNow = _ => new StagedAnswer
+                var noCommitYet = new StagedAnswer
                 {
                     Staged = Array.Empty<string>(),
                     UnstagedCount = 0,
                     StagedFileHasUnstagedChanges = false,
                     HeadCommit = ""
                 };
+
+                empty.Review.StagedNow = new FixedStagedAnswer(noCommitYet).Answer;
                 await model.Check.AgainCommand.ExecuteAsync(null);
                 Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
 
@@ -171,17 +191,7 @@ public sealed class ReviewStagedTests
                 // the note is only what its own lookup found: a lookup another one replaced says nothing, and any refresh or change of scope clears it
                 using(var gate = new ManualResetEventSlim())
                 {
-                    empty.Review.StagedNow = _ =>
-                    {
-                        gate.Wait();
-                        return new StagedAnswer
-                        {
-                            Staged = Array.Empty<string>(),
-                            UnstagedCount = 0,
-                            StagedFileHasUnstagedChanges = false,
-                            HeadCommit = ""
-                        };
-                    };
+                    empty.Review.StagedNow = new GatedStagedAnswer(gate, noCommitYet).Answer;
                     var superseded = model.Check.AgainCommand.ExecuteAsync(null);
                     var newer = model.RefreshAsync();
 
@@ -197,10 +207,10 @@ public sealed class ReviewStagedTests
                     Assert.False(model.Check.HasNote);
                     model.SelectedChoice = model.Choices[1];
                     await model.RefreshAsync();
-                    var checked_ = new List<VerdictKind>();
+                    var checkedAgain = new List<VerdictKind>();
 
-                    model.Check.CheckedAgain += checked_.Add;
-                    empty.Review.StagedNow = _ => StagedAnswer.Unknown("git did not answer.");
+                    model.Check.CheckedAgain += checkedAgain.Add;
+                    empty.Review.StagedNow = new FixedStagedAnswer(StagedAnswer.Unknown("git did not answer.")).Answer;
                     await model.Check.AgainCommand.ExecuteAsync(null);
                     Assert.Equal(VerdictKind.StagedUnreadable, model.Verdict.Kind);
                     Assert.True(model.Verdict.ShowsTryAgain);
@@ -209,13 +219,15 @@ public sealed class ReviewStagedTests
                     Assert.False(model.Check.HasNote);
 
                     // "Check again" reads the index again: ten files are staged now, and the block lists eight of them
-                    empty.Review.StagedNow = _ => new StagedAnswer
+                    var tenStaged = new StagedAnswer
                     {
-                        Staged = Enumerable.Range(1, 10).Select(number => $"src/f{number}.cs").ToList(),
+                        Staged = TenStagedFiles(),
                         UnstagedCount = 0,
                         StagedFileHasUnstagedChanges = false,
                         HeadCommit = ""
                     };
+
+                    empty.Review.StagedNow = new FixedStagedAnswer(tenStaged).Answer;
                     await model.Check.AgainCommand.ExecuteAsync(null);
                     Assert.Equal(VerdictKind.StagedReady, model.Verdict.Kind);
                     Assert.Equal(8, model.Verdict.StagedFiles.Count);
@@ -224,12 +236,12 @@ public sealed class ReviewStagedTests
                     Assert.Equal("For the first commit", model.Verdict.Facts[0].Spoken);
                     Assert.Equal("Review now", model.Run.Text);
                     Assert.True(model.RunCommand.CanExecute(null));
-                    Assert.Equal(new List<VerdictKind> { VerdictKind.StagedUnreadable, VerdictKind.StagedReady }, checked_);
+                    Assert.Equal(new List<VerdictKind> { VerdictKind.StagedUnreadable, VerdictKind.StagedReady }, checkedAgain);
 
                     // a staged review that could not finish says so, also when it found something
                     using(var unfinished = new ReviewHost())
                     {
-                        unfinished.Review.Result = _ => Samples.Result(new ResultSample
+                        var unfinishedResult = Samples.Result(new ResultSample
                         {
                             Outcome = ReviewOutcome.Incomplete,
                             Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -241,6 +253,8 @@ public sealed class ReviewStagedTests
                             }) },
                             Coverage = new Coverage[] { Samples.Reviewed("src/a.cs") }
                         });
+
+                        unfinished.Review.Result = new FixedReviewResult(unfinishedResult).Answer;
                         unfinished.Model.SelectedChoice = unfinished.Model.Choices[1];
                         await unfinished.RunAsync();
                         Assert.Equal(VerdictKind.Incomplete, unfinished.Model.Verdict.Kind);
@@ -250,6 +264,10 @@ public sealed class ReviewStagedTests
         }
     }
 
+    /// <summary>
+    /// A finding opens its file in the editor at its own line when the file is as it was reviewed, at the line the code moved to,
+    /// at the top of the file when the code is not found, and not at all when the file is gone.
+    /// </summary>
     [AvaloniaFact]
     public async Task FindingOpensItsFileInTheEditorInThreeStates()
     {
@@ -262,12 +280,10 @@ public sealed class ReviewStagedTests
             var reviewed = "using System;\n\nclass PaymentGateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
 
             File.WriteAllText(path, reviewed);
-            var refs = PushedRefs.FromRefs(new PushedRef[] { new PushedRef("refs/heads/main", Commit + new string('0', 33), "refs/heads/main", new string('0', 40)) });
 
-            host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+            host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
             const string file = "src/Billing/PaymentGateway.cs";
-
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
                 Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -280,12 +296,14 @@ public sealed class ReviewStagedTests
                 Coverage = new Coverage[] { Samples.Reviewed(file) },
                 Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }
             });
+
+            host.Review.Result = new FixedReviewResult(result).Answer;
             var model = host.Model;
 
             model.EditorName = "Visual Studio Code";
-            var opened = new List<(string Path, int Line)>();
+            var opened = new OpenLineRequests();
 
-            model.OpenLineRequested += (target, line) => opened.Add((target, line));
+            model.OpenLineRequested += opened.OnOpenLineRequested;
             await host.RunAsync();
 
             var finding = Assert.Single(Assert.Single(model.FileGroups).Findings);
@@ -297,7 +315,7 @@ public sealed class ReviewStagedTests
             Assert.Equal("Open at line 7", finding.Source.OpenSourceText);
             Assert.Equal("Open src/Billing/PaymentGateway.cs at line 7 in Visual Studio Code (Ctrl+O)", finding.Source.OpenSourceTip);
             finding.Source.OpenSourceCommand.Execute(null);
-            Assert.Equal((path, 7), Assert.Single(opened));
+            Assert.Equal(new OpenLineRequest(path, 7), Assert.Single(opened.Requests));
 
             // the copy on disk has changed and the code is found again, further down
             File.WriteAllText(path, "// a new first line\n// and a second\n" + reviewed);
@@ -315,7 +333,7 @@ public sealed class ReviewStagedTests
             Assert.True(finding.Source.CanOpenSource);
             Assert.False(finding.Source.HasTwoNumbers);
             finding.Source.OpenSourceCommand.Execute(null);
-            Assert.Equal((path, 1), opened[^1]);
+            Assert.Equal(new OpenLineRequest(path, 1), opened.Last);
 
             // the file is gone: the action is to review again, and nothing can be opened
             File.Delete(path);
@@ -371,6 +389,14 @@ public sealed class ReviewStagedTests
         _sourceChanges.Add(change.PropertyName);
     }
 
+    /// <summary>
+    /// The headline of the staged changes counts what CommitFence found, not what git will do, and the tile and the chips under it
+    /// say the rest.
+    /// </summary>
+    /// <param name="blocking">The number of findings that block.</param>
+    /// <param name="warnings">The number of findings that only warn.</param>
+    /// <param name="headline">The headline the screen is expected to show.</param>
+    /// <param name="tile">The tile the screen is expected to show: the one for blocking findings, for warnings or for none.</param>
     [AvaloniaTheory]
     [InlineData(2, 1, "2 blocking findings in the staged changes", "Block")]
     [InlineData(0, 3, "No blocking findings in the staged changes", "Warn")]
@@ -379,32 +405,41 @@ public sealed class ReviewStagedTests
     {
         using(var host = new ReviewHost())
         {
-            host.Review.StagedNow = _ => new StagedAnswer
+            var stagedFile = new StagedAnswer
             {
-                Staged = ["src/a.cs"],
+                Staged = new string[] { "src/a.cs" },
                 UnstagedCount = 0,
                 StagedFileHasUnstagedChanges = true,
                 HeadCommit = Commit,
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            var findings = Enumerable.Range(0, blocking).Select(index => Samples.Finding(new FindingSample
+            var findings = new List<Finding>();
+
+            for(var i = 0; i < blocking; i++)
             {
-                File = "src/a.cs",
-                Line = 3 + index,
-                RuleId = "TEAM001",
-                Severity = Severity.Block
-            }))
-                .Concat(Enumerable.Range(0, warnings).Select(index => Samples.Finding(new FindingSample
+                findings.Add(Samples.Finding(new FindingSample
                 {
                     File = "src/a.cs",
-                    Line = 20 + index,
+                    Line = 3 + i,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }));
+            }
+
+            for(var i = 0; i < warnings; i++)
+            {
+                findings.Add(Samples.Finding(new FindingSample
+                {
+                    File = "src/a.cs",
+                    Line = 20 + i,
                     RuleId = "TEAM002",
                     Severity = Severity.Warn
-                }))).ToList();
-            var outcome = blocking > 0 ? ReviewOutcome.Blocked : warnings > 0 ? ReviewOutcome.Warned : ReviewOutcome.Clean;
+                }));
+            }
 
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var outcome = blocking > 0 ? ReviewOutcome.Blocked : warnings > 0 ? ReviewOutcome.Warned : ReviewOutcome.Clean;
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = outcome,
                 Findings = findings,
@@ -413,6 +448,9 @@ public sealed class ReviewStagedTests
                 BaseTreeReviewed = "base-1",
                 CommitReviewed = Commit + new string('0', 33)
             });
+
+            host.Review.StagedNow = new FixedStagedAnswer(stagedFile).Answer;
+            host.Review.Result = new FixedReviewResult(result).Answer;
             host.Model.SelectedChoice = host.Model.Choices[1];
             await host.Model.RefreshAsync();
             await host.RunAsync();
@@ -426,10 +464,14 @@ public sealed class ReviewStagedTests
             Assert.Equal(tile == "Warn", verdict.ShowsWarnTile);
             Assert.Equal(tile == "Clean", verdict.Kind == VerdictKind.StagedClean);
             if(warnings > 0)
-                Assert.Contains(verdict.Counts, count => count.Text.EndsWith("would only warn", StringComparison.Ordinal));
+                Assert.True(AnyCountEndsWith(verdict.Counts, "would only warn"));
         }
     }
 
+    /// <summary>
+    /// A warning of the staged changes names its number box by what it is, and a staged file that is gone from disk says what the
+    /// commit would record.
+    /// </summary>
     [AvaloniaFact]
     public async Task AStagedWarningNamesItsNumberBoxAndAStagedFileGoneFromDiskSaysWhatTheCommitWouldRecord()
     {
@@ -443,17 +485,16 @@ public sealed class ReviewStagedTests
 
             File.WriteAllText(path, reviewed);
             const string file = "src/Gateway.cs";
-
-            host.Review.StagedNow = _ => new StagedAnswer
+            var stagedFile = new StagedAnswer
             {
-                Staged = [file],
+                Staged = new string[] { file },
                 UnstagedCount = 0,
                 StagedFileHasUnstagedChanges = false,
                 HeadCommit = Commit,
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Warned,
                 Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -469,6 +510,9 @@ public sealed class ReviewStagedTests
                 BaseTreeReviewed = "base-1",
                 CommitReviewed = Commit + new string('0', 33)
             });
+
+            host.Review.StagedNow = new FixedStagedAnswer(stagedFile).Answer;
+            host.Review.Result = new FixedReviewResult(result).Answer;
             host.Model.SelectedChoice = host.Model.Choices[1];
             await host.Model.RefreshAsync();
             await host.RunAsync();
@@ -478,7 +522,7 @@ public sealed class ReviewStagedTests
             // a warning's number box takes the warning's colour and is named for what it is, with the copy it counts in
             File.WriteAllText(path, "// one\n// two\n" + reviewed);
             finding.IsOpen = true;
-            var line = Assert.Single(finding.Lines, candidate => candidate.IsBreaking);
+            var line = SingleBreakingLine(finding.Lines);
 
             Assert.True(line.IsWarning);
             Assert.False(line.IsBlocking);
@@ -492,6 +536,10 @@ public sealed class ReviewStagedTests
         }
     }
 
+    /// <summary>
+    /// A copy on disk that differs only elsewhere says the file changed while the lines of the finding did not, in the staged changes
+    /// and in the push.
+    /// </summary>
     [AvaloniaFact]
     public async Task ACopyThatDiffersOnlyElsewhereSaysTheFileChangedWhileItsLinesDidNot()
     {
@@ -505,19 +553,16 @@ public sealed class ReviewStagedTests
 
             File.WriteAllText(path, reviewed);
             const string file = "src/Gateway.cs";
-            var refs = PushedRefs.FromRefs(new PushedRef[] { new PushedRef("refs/heads/main", Commit + new string('0', 33), "refs/heads/main", new string('0', 40)) });
-
-            host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
-            host.Review.StagedNow = _ => new StagedAnswer
+            var stagedFile = new StagedAnswer
             {
-                Staged = [file],
+                Staged = new string[] { file },
                 UnstagedCount = 0,
                 StagedFileHasUnstagedChanges = false,
                 HeadCommit = Commit,
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var sample = new ResultSample
             {
                 Outcome = ReviewOutcome.Warned,
                 Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -532,7 +577,11 @@ public sealed class ReviewStagedTests
                 TreeReviewed = "tree-1",
                 BaseTreeReviewed = "base-1",
                 CommitReviewed = Commit + new string('0', 33)
-            });
+            };
+
+            host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
+            host.Review.StagedNow = new FixedStagedAnswer(stagedFile).Answer;
+            host.Review.Result = new SampledReviewResult(sample).Answer;
 
             // staged: a line added at the end of the file leaves the lines of the finding where they were
             host.Model.SelectedChoice = host.Model.Choices[1];
@@ -558,6 +607,10 @@ public sealed class ReviewStagedTests
         }
     }
 
+    /// <summary>
+    /// Code that moved shows the number it was reviewed at and the number it has on disk, and a line that is not matched on disk has no
+    /// second number.
+    /// </summary>
     [AvaloniaFact]
     public async Task MovedCodeShowsTheReviewedNumberAndTheNumberOnDisk()
     {
@@ -570,12 +623,10 @@ public sealed class ReviewStagedTests
             var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
 
             File.WriteAllText(path, reviewed);
-            var refs = PushedRefs.FromRefs(new PushedRef[] { new PushedRef("refs/heads/main", Commit + new string('0', 33), "refs/heads/main", new string('0', 40)) });
 
-            host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+            host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
             const string file = "src/Gateway.cs";
-
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
                 Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -588,6 +639,8 @@ public sealed class ReviewStagedTests
                 Coverage = new Coverage[] { Samples.Reviewed(file) },
                 Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }
             });
+
+            host.Review.Result = new FixedReviewResult(result).Answer;
             await host.RunAsync();
 
             var finding = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
@@ -595,7 +648,11 @@ public sealed class ReviewStagedTests
             // the same copy: one number column
             finding.IsOpen = true;
             Assert.False(finding.Source.HasTwoNumbers);
-            Assert.All(finding.Lines, line => Assert.False(line.TwoNumbers));
+
+            foreach(var line in finding.Lines)
+            {
+                Assert.False(line.TwoNumbers);
+            }
 
             // two lines are added above: two columns, the number on disk is two more, and the finding's line is the one that is marked
             File.WriteAllText(path, "// one\n// two\n" + reviewed);
@@ -603,21 +660,32 @@ public sealed class ReviewStagedTests
             finding.IsOpen = true;
             Assert.True(finding.Source.HasTwoNumbers);
             Assert.Equal("Pushed", finding.Source.FirstNumberHead);
-            Assert.All(finding.Lines, line => Assert.Equal(line.Number + 2, line.DiskNumber));
-            Assert.Equal(7, Assert.Single(finding.Lines, line => line.IsBreaking).DiskNumber);
-            Assert.Equal("Blocking finding at pushed line 5, on disk line 7", Assert.Single(finding.Lines, line => line.IsBreaking).SpokenNumbers);
+
+            foreach(var line in finding.Lines)
+            {
+                Assert.Equal(line.Number + 2, line.DiskNumber);
+            }
+
+            var breaking = SingleBreakingLine(finding.Lines);
+
+            Assert.Equal(7, breaking.DiskNumber);
+            Assert.Equal("Blocking finding at pushed line 5, on disk line 7", breaking.SpokenNumbers);
 
             // a line not matched on disk has no second number, and is not said to be gone
             File.WriteAllText(path, "// one\n// two\nclass Gateway\n{\n    void Charge2()\n    {\n        Send();\n    }\n}\n");
             finding.IsOpen = false;
             finding.IsOpen = true;
-            var unmatched = Assert.Single(finding.Lines, line => line.Number == 3);
+            var unmatched = SingleLineNumbered(finding.Lines, 3);
 
             Assert.Null(unmatched.DiskNumber);
             Assert.Equal("Pushed line 3, not matched on disk", unmatched.SpokenNumbers);
         }
     }
 
+    /// <summary>
+    /// A finding reads the file when it is opened and moves to the code only when the code is on disk once, and otherwise opens the
+    /// file at the top.
+    /// </summary>
     [AvaloniaFact]
     public async Task FindingReadsTheFileWhenItIsOpenedAndMovesOnlyToCodeThatIsThereOnce()
     {
@@ -630,12 +698,10 @@ public sealed class ReviewStagedTests
             var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
 
             File.WriteAllText(path, reviewed);
-            var refs = PushedRefs.FromRefs(new PushedRef[] { new PushedRef("refs/heads/main", Commit + new string('0', 33), "refs/heads/main", new string('0', 40)) });
 
-            host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
+            host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
             const string file = "src/Gateway.cs";
-
-            host.Review.Result = _ => Samples.Result(new ResultSample
+            var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
                 Findings = new Finding[] { Samples.Finding(new FindingSample
@@ -648,12 +714,14 @@ public sealed class ReviewStagedTests
                 Coverage = new Coverage[] { Samples.Reviewed(file) },
                 Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }
             });
+
+            host.Review.Result = new FixedReviewResult(result).Answer;
             var model = host.Model;
 
             model.EditorName = "Visual Studio Code";
-            var opened = new List<(string Path, int Line)>();
+            var opened = new OpenLineRequests();
 
-            model.OpenLineRequested += (target, line) => opened.Add((target, line));
+            model.OpenLineRequested += opened.OnOpenLineRequested;
             await host.RunAsync();
 
             var finding = Assert.Single(Assert.Single(model.FileGroups).Findings);
@@ -663,17 +731,20 @@ public sealed class ReviewStagedTests
             // two lines are added above while the finding is open: the file is read again when the button is used
             File.WriteAllText(path, "// one\n// two\n" + reviewed);
             finding.Source.OpenSourceCommand.Execute(null);
-            Assert.Equal((path, 7), Assert.Single(opened));
+            Assert.Equal(new OpenLineRequest(path, 7), Assert.Single(opened.Requests));
 
             // the same three lines are in two methods: nothing says which one the finding was in, so the file opens at the top
             File.WriteAllText(path, "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n\n    void Refund()\n    {\n        Send();\n    }\n}\n");
             finding.Source.OpenSourceCommand.Execute(null);
-            Assert.Equal((path, 1), opened[^1]);
+            Assert.Equal(new OpenLineRequest(path, 1), opened.Last);
             Assert.Equal("Found more than once on disk. Commit 4f2a91c in this push. Your copy on disk has changed since, and this code is found in it more than once, so the file opens at the top.", finding.Source.CopyNote);
             Assert.Equal("Open the file", finding.Source.OpenSourceText);
         }
     }
 
+    /// <summary>
+    /// The copy on disk is tagged the same, moved, not found, found several times, gone or not compared, by what the file holds.
+    /// </summary>
     [Fact]
     public void TheCopyOnDiskIsTrulyTaggedSameMovedNotFoundSeveralGoneOrNotCompared()
     {
@@ -691,7 +762,8 @@ public sealed class ReviewStagedTests
             File.WriteAllText(path, "// one\n" + reviewed);
             var moved = SourceCopy.Compare(reviewed, path, 5);
 
-            Assert.Equal((SourceCopyState.Found, 6), (moved.State, moved.Line));
+            Assert.Equal(SourceCopyState.Found, moved.State);
+            Assert.Equal(6, moved.Line);
 
             // it is not there, or it is there twice
             File.WriteAllText(path, "class Other\n{\n}\n");
@@ -702,7 +774,8 @@ public sealed class ReviewStagedTests
             // no reviewed text: not compared, and it says why, while a file that is not there is gone
             var unread = SourceCopy.Compare(null, path, 5);
 
-            Assert.Equal((SourceCopyState.NotCompared, SourceCopy.ReviewedCopyMissing), (unread.State, unread.Reason));
+            Assert.Equal(SourceCopyState.NotCompared, unread.State);
+            Assert.Equal(SourceCopy.ReviewedCopyMissing, unread.Reason);
             Assert.Equal(SourceCopyState.Gone, SourceCopy.Compare(reviewed, Path.Combine(folder.Path, "None.cs"), 5).State);
 
             // a folder where the file should be cannot be read, which is not the same as gone
@@ -711,5 +784,116 @@ public sealed class ReviewStagedTests
             Assert.Equal(SourceCopyState.NotCompared, blocked.State);
             Assert.False(string.IsNullOrWhiteSpace(blocked.Reason));
         }
+    }
+
+    private static string[] TenStagedFiles()
+    {
+        var files = new List<string>();
+
+        for(var number = 1; number <= 10; number++)
+        {
+            files.Add($"src/f{number}.cs");
+        }
+
+        return files.ToArray();
+    }
+
+    private static List<string> LabelsOf(IReadOnlyList<ReviewChoiceViewModel> choices)
+    {
+        var labels = new List<string>();
+
+        foreach(var choice in choices)
+        {
+            labels.Add(choice.Label);
+        }
+
+        return labels;
+    }
+
+    private static List<string> SpokenOf(IReadOnlyList<FactViewModel> facts)
+    {
+        var spoken = new List<string>();
+
+        foreach(var fact in facts)
+        {
+            spoken.Add(fact.Spoken);
+        }
+
+        return spoken;
+    }
+
+    private static List<string> NamesOf(IReadOnlyList<PathFileLine> files)
+    {
+        var names = new List<string>();
+
+        foreach(var file in files)
+        {
+            names.Add(file.Name);
+        }
+
+        return names;
+    }
+
+    private static List<string> TextsOf(IReadOnlyList<CountPieceViewModel> counts)
+    {
+        var texts = new List<string>();
+
+        foreach(var count in counts)
+        {
+            texts.Add(count.Text);
+        }
+
+        return texts;
+    }
+
+    private static bool AnyCountEndsWith(IReadOnlyList<CountPieceViewModel> counts, string ending)
+    {
+        foreach(var count in counts)
+        {
+            if(count.Text.EndsWith(ending, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static FindingViewModel FirstBlockingFinding(IReadOnlyList<FileGroupViewModel> groups)
+    {
+        foreach(var group in groups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                if(finding.IsBlock)
+                    return finding;
+            }
+        }
+
+        return null;
+    }
+
+    private static CodeLineViewModel SingleBreakingLine(IReadOnlyList<CodeLineViewModel> lines)
+    {
+        var breaking = new List<CodeLineViewModel>();
+
+        foreach(var line in lines)
+        {
+            if(line.IsBreaking)
+                breaking.Add(line);
+        }
+
+        return Assert.Single(breaking);
+    }
+
+    private static CodeLineViewModel SingleLineNumbered(IReadOnlyList<CodeLineViewModel> lines, int number)
+    {
+        var matches = new List<CodeLineViewModel>();
+
+        foreach(var line in lines)
+        {
+            if(line.Number == number)
+                matches.Add(line);
+        }
+
+        return Assert.Single(matches);
     }
 }

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
 using CF.App.Parts;
 using CF.App.Tests.Support;
+using CF.Core.Texts;
 using Xunit;
 
 namespace CF.App.Tests;
@@ -14,6 +16,9 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class FileLinesTests
 {
+    /// <summary>
+    /// A long line wraps with its rest set four characters right of its own indent, nothing is cut, and a short line stays whole.
+    /// </summary>
     [AvaloniaFact]
     public void FileLinesWrapWithTheirRestSetInFourCharacters()
     {
@@ -30,21 +35,29 @@ public sealed class FileLinesTests
 
         using(var host = new ViewHost(lines, 360, 300))
         {
-
-            var rows = host.FindAll<HangingText>(_ => true);
+            var rows = host.FindAll<HangingText>(IsAnyRow);
 
             Assert.Equal(2, rows.Count);
-            var text = string.Concat((rows[0].Inlines ?? new InlineCollection()).Select(inline => inline is Run run ? run.Text : "\n"));
-            var wrapped = text.Split('\n');
+
+            var text = TextOf(rows[0].Inlines);
+            var wrapped = TextPieces.PiecesOf(text, '\n');
 
             // it wrapped, nothing was cut, and every row after the first starts 4 characters right of the line's own indent
-            Assert.True(wrapped.Length > 1);
-            Assert.All(wrapped.Skip(1), row => Assert.StartsWith(new string(' ', 8), row, StringComparison.Ordinal));
+            Assert.True(wrapped.Count > 1);
+
+            for(var i = 1; i < wrapped.Count; i++)
+            {
+                Assert.StartsWith(new string(' ', 8), wrapped[i], StringComparison.Ordinal);
+            }
+
             Assert.Equal(rows[0].Line.Replace(" ", string.Empty, StringComparison.Ordinal), string.Concat(wrapped).Replace(" ", string.Empty, StringComparison.Ordinal));
-            Assert.Equal("}", string.Concat((rows[1].Inlines ?? new InlineCollection()).Select(inline => ((Run)inline).Text)));
+            Assert.Equal("}", TextOf(rows[1].Inlines));
         }
     }
 
+    /// <summary>
+    /// A code token wider than the preview wraps before the preview's edge and keeps every character.
+    /// </summary>
     [AvaloniaFact]
     public void AnOversizedCodeTokenWrapsBeforeThePreviewEdge()
     {
@@ -58,13 +71,58 @@ public sealed class FileLinesTests
 
         using(var host = new ViewHost(lines, 320, 300))
         {
-            var row = Assert.Single(host.FindAll<HangingText>(_ => true));
-            var text = string.Concat((row.Inlines ?? new InlineCollection()).Select(inline => inline is Run run ? run.Text : "\n"));
+            var row = Assert.Single(host.FindAll<HangingText>(IsAnyRow));
+            var text = TextOf(row.Inlines);
 
             Assert.Contains('\n', text);
-            Assert.All(row.TextLayout.TextLines, line => Assert.True(line.Width <= row.Bounds.Width));
-            Assert.Equal(token, string.Concat(text.Split('\n').Select(part => part.TrimStart())));
+
+            foreach(var line in row.TextLayout.TextLines)
+            {
+                Assert.True(line.Width <= row.Bounds.Width);
+            }
+
+            Assert.Equal(token, WithoutIndents(text));
             Assert.Equal(token, row.Line);
         }
+    }
+
+    private static bool IsAnyRow(HangingText row)
+    {
+        return true;
+    }
+
+    // a run is its text and every other piece of the line is a row break
+    private static string TextOf(InlineCollection inlines)
+    {
+        var text = new StringBuilder();
+
+        if(inlines == null)
+            return string.Empty;
+
+        foreach(var inline in inlines)
+        {
+            if(inline is Run run)
+            {
+                text.Append(run.Text);
+            }
+            else
+            {
+                text.Append('\n');
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static string WithoutIndents(string text)
+    {
+        var joined = new StringBuilder();
+
+        foreach(var part in TextPieces.PiecesOf(text, '\n'))
+        {
+            joined.Append(part.AsSpan().TrimStart());
+        }
+
+        return joined.ToString();
     }
 }

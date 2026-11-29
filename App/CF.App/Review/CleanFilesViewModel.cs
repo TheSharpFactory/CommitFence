@@ -14,7 +14,13 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
 {
     public CleanFilesViewModel(IReadOnlyList<string> files, bool withOthers)
     {
-        Rows = files.Select(path => new PanelFileViewModel(path, null, null, null)).ToList();
+        Rows = files.Select(path => new PanelFileViewModel(new PanelFileParts
+        {
+            Path = path,
+            Group = null,
+            Show = null,
+            NotReviewedReason = null
+        })).ToList();
         VisibleRows = Rows;
         CountText = files.Count.ToString(CultureInfo.CurrentCulture);
         CountSuffix = (withOthers, files.Count == 1) switch

@@ -174,8 +174,9 @@ internal sealed class ToolTipBehavior : AvaloniaObject
         var right = Math.Min(origin.X - gap, columnLeft);
         var rules = target.FindAncestorOfType<RulesView>();
 
-        var (top, bottom) = rules.LineTipVerticalBounds(viewport, origin.Y, viewport.Bounds.Height);
-        return new Rect(8 - origin.X, top - origin.Y, Math.Max(0, right - 8), Math.Max(0, bottom - top));
+        var bounds = rules.LineTipVerticalBounds(viewport, origin.Y, viewport.Bounds.Height);
+
+        return new Rect(8 - origin.X, bounds.Top - origin.Y, Math.Max(0, right - 8), Math.Max(0, bounds.Bottom - bounds.Top));
     }
 
     private static double LineTipRoom(Control target, double gap)

@@ -103,8 +103,8 @@ internal sealed partial class ReviewView : UserControl
             _model.FindingFocusRequested -= OnFindingFocusRequested;
             _model.OpenFileRequested -= OnOpenFileRequested;
             _model.OpenLineRequested -= OnOpenLineRequested;
-            _model.ChooseRequested -= OnChooseRequested;
-            _model.CheckedAgain -= OnCheckedAgain;
+            _model.Picker.ChooseRequested -= OnChooseRequested;
+            _model.Check.CheckedAgain -= OnCheckedAgain;
         }
 
         _model = DataContext as ReviewViewModel;
@@ -120,8 +120,8 @@ internal sealed partial class ReviewView : UserControl
             _model.FindingFocusRequested += OnFindingFocusRequested;
             _model.OpenFileRequested += OnOpenFileRequested;
             _model.OpenLineRequested += OnOpenLineRequested;
-            _model.ChooseRequested += OnChooseRequested;
-            _model.CheckedAgain += OnCheckedAgain;
+            _model.Picker.ChooseRequested += OnChooseRequested;
+            _model.Check.CheckedAgain += OnCheckedAgain;
             _ = _model.RefreshAsync();
         }
 
@@ -134,7 +134,7 @@ internal sealed partial class ReviewView : UserControl
 
         Classes.Set("onepane", !twoPanes);
         if(_model != null)
-            _model.IsOnePane = !twoPanes;
+            _model.Pane.IsOnePane = !twoPanes;
 
         var side = PageLayout.Side(twoPanes);
 

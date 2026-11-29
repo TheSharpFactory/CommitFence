@@ -149,16 +149,16 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsWhereClause { get; set; }
 
-    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false, bool isRange = false)
+    public ConditionViewModel(ConditionParts parts)
     {
-        _page = page;
-        Clause = clause;
-        PropertyName = propertyName;
-        Comparison = comparison;
-        IsRange = isRange;
-        IsList = !isRange && (isList || IsOneOf);
-        Values = values;
-        IsWhereClause = clause == ClauseKind.Where;
+        _page = parts.Page;
+        Clause = parts.Clause;
+        PropertyName = parts.PropertyName;
+        Comparison = parts.Comparison;
+        IsRange = parts.IsRange;
+        IsList = !parts.IsRange && (parts.IsList || IsOneOf);
+        Values = parts.Values;
+        IsWhereClause = parts.Clause == ClauseKind.Where;
         PropertyPicker = new PickerViewModel("Property", 340, "Find a property", "No property matches.");
         PropertyPicker.Chosen += OnPropertyChosen;
         PropertyPicker.Dismissed += OnPropertyDismissed;
@@ -367,7 +367,14 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public IEnumerable<ConditionDraft> ToDrafts()
     {
-        return ConditionRanges.Drafts(PropertyName ?? string.Empty, Comparison, IsList, Values, IsRange);
+        return ConditionRanges.Drafts(new ConditionDraftsRequest
+        {
+            PropertyName = PropertyName ?? string.Empty,
+            Comparison = Comparison,
+            IsList = IsList,
+            Values = Values,
+            IsRange = IsRange
+        });
     }
 
     public ConditionSignature Signature()
@@ -406,7 +413,15 @@ internal sealed partial class ConditionViewModel : ObservableObject
             var group = property.Kind == PropertyKind.Syntax ? QuickGroup : BuildGroup;
             var full = property.Name != PropertyName && IsFullOn(property.Name);
 
-            entries.Add(new PickerEntryViewModel(property.Name, RuleCatalog.Words(property.Name), full ? "already has its range here" : RuleCatalog.ValueKind(property), group, property.Name == PropertyName, full));
+            entries.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = property.Name,
+                Name = RuleCatalog.Words(property.Name),
+                KindText = full ? "already has its range here" : RuleCatalog.ValueKind(property),
+                Group = group,
+                IsCurrent = property.Name == PropertyName,
+                IsDisabled = full
+            }));
         }
 
         PropertyPicker.Open(entries, byKeyboard);

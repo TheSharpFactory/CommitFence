@@ -116,17 +116,17 @@ internal sealed class FakeDoctorService : IDoctorService
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
     }
 
-    public static DoctorReport HookSetupReport(string folder, bool added = false, bool managed = false, string script = null, bool hasLefthookConfig = false)
+    public static DoctorReport HookSetupReport(HookSetupSample sample)
     {
         var report = Report();
         const string group = "Git and the hook";
         const string title = "The pre-push hook runs CommitFence first";
-        var relative = managed ? ".git/hooks/pre-push" : script ?? ".husky/pre-push";
-        var path = Path.Combine(folder, relative);
+        var relative = sample.Managed ? ".git/hooks/pre-push" : sample.Script;
+        var path = Path.Combine(sample.Folder, relative);
         var shown = DoctorTextPart.CodeText(relative);
         var checks = report.Checks.ToList();
 
-        if(added)
+        if(sample.Added)
         {
             var found = new DoctorText("Line 2 of ", shown, ", ending in ", DoctorTextPart.CodeText("|| exit $?"), ", so it can stop a push.");
 
@@ -142,11 +142,11 @@ internal sealed class FakeDoctorService : IDoctorService
                 new DoctorAction(DoctorActionKind.OpenFile, "Open the hook script", path),
                 new DoctorAction(DoctorActionKind.CopyText, "Copy the hook line", Core.Setup.HookLine.PrePush)
             };
-            var found = managed ? new DoctorText(LefthookAdvice.NotConfirmed) : new DoctorText("No line of ", shown, " runs CommitFence.");
+            var found = sample.Managed ? new DoctorText(LefthookAdvice.NotConfirmed) : new DoctorText("No line of ", shown, " runs CommitFence.");
             var advice = new DoctorText("Add the CommitFence line as the first command of ", shown,
                     ". The script is husky's, so CommitFence can add it for you; nothing else in the script changes.");
-            var fix = managed
-                ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, hasLefthookConfig ? Path.Combine(folder, "lefthook.yml") : null)
+            var fix = sample.Managed
+                ? LefthookAdvice.Fix(".git/hooks/pre-push", sample.Folder, sample.HasLefthookConfig ? Path.Combine(sample.Folder, "lefthook.yml") : null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
 
             checks[0] = new DoctorCheckResult(group, title)
@@ -155,7 +155,7 @@ internal sealed class FakeDoctorService : IDoctorService
                 Found = found,
                 Fix = fix,
                 Impact = DoctorImpact.NoReview,
-                HookPath = managed ? null : path
+                HookPath = sample.Managed ? null : path
             };
         }
 
@@ -166,7 +166,7 @@ internal sealed class FakeDoctorService : IDoctorService
         checks.Add(Passing("This repository", "The private copy is in order",
             new DoctorText("In ", DoctorTextPart.CodeText(Samples.DataFolder + @"\invoicing"), ", index last written at ", DoctorTextPart.CodeText("17:05"), ".")));
         checks.Add(Passing("This repository", ".editorconfig is found", new DoctorText("At the root, with 31 lines that set a severity.")));
-        return added ? report with { Checks = checks } : report with
+        return sample.Added ? report with { Checks = checks } : report with
         {
             Checks = checks,
             Heading = "1 check fails",

@@ -468,7 +468,14 @@ internal sealed partial class RulePageViewModel : ObservableObject
 
     public void AddCondition()
     {
-        var condition = new ConditionViewModel(this, ClauseKind.Where, null, Comparison.Is, new List<string>());
+        var condition = new ConditionViewModel(new ConditionParts
+        {
+            Page = this,
+            Clause = ClauseKind.Where,
+            PropertyName = null,
+            Comparison = Comparison.Is,
+            Values = new List<string>()
+        });
 
         WhereFlow.Insert(WhereFlow.Count - 1, condition);
         RefreshPositions();
@@ -537,7 +544,17 @@ internal sealed partial class RulePageViewModel : ObservableObject
     /// </summary>
     public void AddRequirement()
     {
-        var condition = new ConditionViewModel(this, ClauseKind.Require, null, Comparison.Is, new List<string>()) { IsJustAdded = true };
+        var condition = new ConditionViewModel(new ConditionParts
+        {
+            Page = this,
+            Clause = ClauseKind.Require,
+            PropertyName = null,
+            Comparison = Comparison.Is,
+            Values = new List<string>()
+        })
+        {
+            IsJustAdded = true
+        };
 
         RequireFlow.Add(condition);
         RefreshPositions();
@@ -909,7 +926,7 @@ internal sealed partial class RulePageViewModel : ObservableObject
         {
             var draft = RuleOfPage.Draft(this);
 
-            return new TryPlan((Id, key), code => _changes.TryNewRule(draft, code));
+            return new TryPlan(new NewRuleTryKey(Id, key), code => _changes.TryNewRule(draft, code));
         }
 
         var change = RuleOfPage.Change(this);

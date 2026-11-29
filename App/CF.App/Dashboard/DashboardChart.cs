@@ -260,7 +260,13 @@ internal sealed class DashboardChart : Control
         {
             foreach(var block in DashboardChartLayout.BlocksOf(day, top, ScaleHeight))
             {
-                ReviewMark.Draw(context, new Rect(x, bottom - block.Height, width, block.Height), block.Kind, ReviewMark.InkOf(this, block.Kind));
+                ReviewMark.Draw(new ReviewMarkRequest
+                {
+                    Context = context,
+                    Box = new Rect(x, bottom - block.Height, width, block.Height),
+                    Kind = block.Kind,
+                    Ink = ReviewMark.InkOf(this, block.Kind)
+                });
                 bottom -= block.Height + 4;
             }
 
@@ -275,7 +281,13 @@ internal sealed class DashboardChart : Control
 
             for(var i = 0; i < group.Count; i++)
             {
-                ReviewMark.Draw(context, new Rect(x, bottom - (step - 4), width, step - 4), group.Kind, ink);
+                ReviewMark.Draw(new ReviewMarkRequest
+                {
+                    Context = context,
+                    Box = new Rect(x, bottom - (step - 4), width, step - 4),
+                    Kind = group.Kind,
+                    Ink = ink
+                });
                 bottom -= step;
             }
         }

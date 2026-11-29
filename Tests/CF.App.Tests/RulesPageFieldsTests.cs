@@ -160,7 +160,19 @@ public sealed class RulesPageFieldsTests
 
         using(var review = new ReviewHost(settings: saved))
         {
-            review.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding("a.cs", 3, "TEAM001", Severity.Block, "Write the if on one line.") }, new Coverage[] { Samples.Reviewed("a.cs") });
+            review.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = "a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block,
+                    Message = "Write the if on one line."
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed("a.cs") }
+            });
             await review.RunAsync();
             var finding = Assert.Single(Assert.Single(review.Model.FileGroups).Findings);
 

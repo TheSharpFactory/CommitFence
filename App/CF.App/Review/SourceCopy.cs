@@ -24,7 +24,7 @@ internal static class SourceCopy
         }
         catch(Exception exception) when(exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new SourceCopyAnswer(SourceCopyState.Gone, line);
+            return new SourceCopyAnswer { State = SourceCopyState.Gone, Line = line };
         }
         catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
         {
@@ -35,23 +35,25 @@ internal static class SourceCopy
             return NotCompared(line, ReviewedCopyMissing);
 
         if(string.Equals(disk, reviewed, StringComparison.Ordinal))
-            return new SourceCopyAnswer(SourceCopyState.Same, line);
+            return new SourceCopyAnswer { State = SourceCopyState.Same, Line = line };
 
         var onDisk = Lines(disk);
         var found = FindAgain(Lines(reviewed), onDisk, line);
 
-        return found.Kind switch
+        switch(found.Kind)
         {
-            SourceCopyMatchKind.None => new SourceCopyAnswer(SourceCopyState.Lost, line),
-            SourceCopyMatchKind.Several => new SourceCopyAnswer(SourceCopyState.Ambiguous, line),
-            SourceCopyMatchKind.One => AtLine(found.Line, line, onDisk),
-            _ => new SourceCopyAnswer(SourceCopyState.Lost, line)
-        };
+            case SourceCopyMatchKind.Several:
+                return new SourceCopyAnswer { State = SourceCopyState.Ambiguous, Line = line };
+            case SourceCopyMatchKind.One:
+                return AtLine(found.Line, line, onDisk);
+            default:
+                return new SourceCopyAnswer { State = SourceCopyState.Lost, Line = line };
+        }
     }
 
     private static SourceCopyAnswer NotCompared(int line, string reason)
     {
-        return new SourceCopyAnswer(SourceCopyState.NotCompared, line, null, reason);
+        return new SourceCopyAnswer { State = SourceCopyState.NotCompared, Line = line, Reason = reason };
     }
 
     /// <summary>
@@ -59,7 +61,10 @@ internal static class SourceCopy
     /// </summary>
     private static SourceCopyAnswer AtLine(int found, int line, string[] onDisk)
     {
-        return found == line ? new SourceCopyAnswer(SourceCopyState.Same, line, ChangedElsewhere: true) : new SourceCopyAnswer(SourceCopyState.Found, found, onDisk);
+        if(found == line)
+            return new SourceCopyAnswer { State = SourceCopyState.Same, Line = line, ChangedElsewhere = true };
+
+        return new SourceCopyAnswer { State = SourceCopyState.Found, Line = found, Disk = onDisk };
     }
 
     private static string[] Lines(string text)

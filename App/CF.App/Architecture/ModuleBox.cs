@@ -1,7 +1,21 @@
 namespace CF.App.Architecture;
 
-internal sealed record ModuleBox(string Name, int Row, double X, double Y, double Width)
+/// <summary>
+/// The box of one module in the diagram: its name, its row and where it stands. A record, because a box that moves is a copy of
+/// it at another place.
+/// </summary>
+internal sealed record ModuleBox
 {
+    public string Name { get; init; }
+
+    public int Row { get; init; }
+
+    public double X { get; init; }
+
+    public double Y { get; init; }
+
+    public double Width { get; init; }
+
     public double Right
     {
         get { return X + Width; }

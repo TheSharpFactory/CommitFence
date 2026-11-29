@@ -17,11 +17,6 @@ internal static class ValueShortening
     private static readonly char[] _separators = new char[] { '/', '\\' };
 
     /// <summary>
-    /// The value as it is drawn: the text, and how many more values the list holds that are not drawn (0 when none is left out).
-    /// </summary>
-    internal readonly record struct Shown(string Text, int More);
-
-    /// <summary>
     /// The whole value as one text: the values of a list read "a, b".
     /// </summary>
     public static string Whole(IReadOnlyList<string> values, bool isList)
@@ -33,17 +28,17 @@ internal static class ValueShortening
     /// Shortens the value to fit the room. The measure answers how wide a text is; the width of the "+N" box and its gap is what the
     /// caller answers for a count.
     /// </summary>
-    public static Shown Shorten(IReadOnlyList<string> values, bool isList, double room, Func<string, double> measure, Func<int, double> moreWidth)
+    public static ShownValue Shorten(ShortenRequest request)
     {
-        var whole = Whole(values, isList);
+        var whole = Whole(request.Values, request.IsList);
 
-        if(measure(whole) <= room)
-            return new Shown(whole, 0);
+        if(request.Measure(whole) <= request.Room)
+            return new ShownValue(whole, 0);
 
-        if(isList && values.Count > 1)
-            return ShortenList(values, room, measure, moreWidth);
+        if(request.IsList && request.Values.Count > 1)
+            return ShortenList(request.Values, request.Room, request.Measure, request.MoreWidth);
 
-        return new Shown(CutMiddle(whole, room, measure), 0);
+        return new ShownValue(CutMiddle(whole, request.Room, request.Measure), 0);
     }
 
     /// <summary>
@@ -51,18 +46,18 @@ internal static class ValueShortening
     /// a path in the middle, keeping its first folder and its last name, and a name at its end. When the cut value and the badge still do
     /// not fit together, there is room for an ellipsis alone, which says that more is there without claiming a width it does not have.
     /// </summary>
-    private static Shown ShortenList(IReadOnlyList<string> values, double room, Func<string, double> measure, Func<int, double> moreWidth)
+    private static ShownValue ShortenList(IReadOnlyList<string> values, double room, Func<string, double> measure, Func<int, double> moreWidth)
     {
         var more = values.Count - 1;
         var badge = moreWidth(more);
         var first = values[0];
 
         if(measure(first) + badge <= room)
-            return new Shown(first, more);
+            return new ShownValue(first, more);
 
         var cut = first.IndexOfAny(_separators) >= 0 ? CutMiddle(first, room - badge, measure) : CutEnd(first, room - badge, measure);
 
-        return measure(cut) + badge <= room ? new Shown(cut, more) : new Shown(Ellipsis, 0);
+        return measure(cut) + badge <= room ? new ShownValue(cut, more) : new ShownValue(Ellipsis, 0);
     }
 
     /// <summary>

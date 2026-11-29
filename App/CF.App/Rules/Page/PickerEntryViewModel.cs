@@ -17,14 +17,14 @@ internal sealed partial class PickerEntryViewModel : PickerItemViewModel
     [ObservableProperty]
     public partial string Name { get; set; }
 
-    public PickerEntryViewModel(string key, string name, string kindText, string group, bool isCurrent, bool isDisabled)
+    public PickerEntryViewModel(PickerEntryParts parts)
     {
-        Key = key;
-        Name = name;
-        KindText = kindText;
-        Group = group;
-        IsCurrent = isCurrent;
-        IsDisabled = isDisabled;
+        Key = parts.Key;
+        Name = parts.Name;
+        KindText = parts.KindText;
+        Group = parts.Group;
+        IsCurrent = parts.IsCurrent;
+        IsDisabled = parts.IsDisabled;
     }
 
     /// <summary>

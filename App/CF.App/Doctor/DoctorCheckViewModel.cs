@@ -20,12 +20,11 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
 
     private readonly Func<DoctorCheckViewModel, HookAddition, Task> _addHookLine;
 
-    public DoctorCheckViewModel(DoctorCheckResult result, Action<DoctorAction> open, Func<ITextClipboard> clipboard,
-        Func<DoctorCheckViewModel, HookAddition, Task> addHookLine = null, string hookAddedAt = null, SetupNextStep commitHook = null)
+    public DoctorCheckViewModel(DoctorCheckParts parts)
     {
-        _result = result;
-        _addHookLine = addHookLine;
-        var fix = result.Fix;
+        _result = parts.Result;
+        _addHookLine = parts.AddHookLine;
+        var fix = parts.Result.Fix;
 
         Addition = fix?.Addition;
         Lines = LinesOf(fix?.Excerpt, false);
@@ -42,16 +41,22 @@ internal sealed partial class DoctorCheckViewModel : ObservableObject
         {
             var copiesEntry = HasEntry && action.Kind == DoctorActionKind.CopyText;
             var isPrimary = copiesEntry || (index == 0 && Addition == null && action.Kind != DoctorActionKind.CopyText
-                && result.Title != "The pre-push hook runs CommitFence first");
+                && parts.Result.Title != "The pre-push hook runs CommitFence first");
 
-            return new DoctorActionViewModel(action, isPrimary, open, clipboard,
-                copyName: copiesEntry ? $"{action.Label}, {EntryLines.Count(line => line.ShowsPlus)} lines for lefthook.yml" : null,
-                isQuiet: (HasEntry && !copiesEntry) || (Addition != null && action.Kind == DoctorActionKind.OpenFile));
+            return new DoctorActionViewModel(new DoctorActionParts
+            {
+                Action = action,
+                IsPrimary = isPrimary,
+                Open = parts.Open,
+                Clipboard = parts.Clipboard,
+                CopyName = copiesEntry ? $"{action.Label}, {EntryLines.Count(line => line.ShowsPlus)} lines for lefthook.yml" : null,
+                IsQuiet = (HasEntry && !copiesEntry) || (Addition != null && action.Kind == DoctorActionKind.OpenFile)
+            });
         }).ToList();
-        var justAdded = hookAddedAt != null && result.Outcome == DoctorOutcome.Passes;
+        var justAdded = parts.HookAddedAt != null && parts.Result.Outcome == DoctorOutcome.Passes;
 
-        Found = justAdded ? [.. result.Found.Parts, $" CommitFence added it at {hookAddedAt}."] : result.Found.Parts;
-        CommitHook = justAdded ? commitHook : null;
+        Found = justAdded ? [.. parts.Result.Found.Parts, $" CommitFence added it at {parts.HookAddedAt}."] : parts.Result.Found.Parts;
+        CommitHook = justAdded ? parts.CommitHook : null;
     }
 
     private HookAddition Addition { get; }

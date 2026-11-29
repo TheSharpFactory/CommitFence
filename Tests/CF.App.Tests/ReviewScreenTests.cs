@@ -80,7 +80,18 @@ public sealed class ReviewScreenTests
         var review = new FakeReviewService
         {
             PushScope = finder.Find,
-            Result = _ => Samples.Result(ReviewOutcome.Blocked, new[] { Samples.Finding("a.cs", 3, "TEAM001", Severity.Block) }, new[] { Samples.Reviewed("a.cs") })
+            Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new[] { Samples.Finding(new FindingSample
+                {
+                    File = "a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new[] { Samples.Reviewed("a.cs") }
+            })
         };
         var hookInput = $"refs/heads/{branch} {Samples.Commit('a')} refs/heads/{branch} {remoteObject}\n";
 
@@ -133,9 +144,27 @@ public sealed class ReviewScreenTests
 
             if(outcome is "refused" or "warnings only")
             {
-                findings.Add(Samples.Finding("src/a.cs", 9, "TEAM002", Severity.Warn));
-                findings.Add(Samples.Finding("src/a.cs", 3, "TEAM001", outcome == "refused" ? Severity.Block : Severity.Warn));
-                findings.Add(Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn));
+                findings.Add(Samples.Finding(new FindingSample
+                {
+                    File = "src/a.cs",
+                    Line = 9,
+                    RuleId = "TEAM002",
+                    Severity = Severity.Warn
+                }));
+                findings.Add(Samples.Finding(new FindingSample
+                {
+                    File = "src/a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = outcome == "refused" ? Severity.Block : Severity.Warn
+                }));
+                findings.Add(Samples.Finding(new FindingSample
+                {
+                    File = "src/b.cs",
+                    Line = 4,
+                    RuleId = "TEAM002",
+                    Severity = Severity.Warn
+                }));
                 reviewOutcome = outcome == "refused" ? ReviewOutcome.Blocked : ReviewOutcome.Warned;
             }
             else if(outcome == "incomplete")
@@ -144,7 +173,12 @@ public sealed class ReviewScreenTests
                 reviewOutcome = ReviewOutcome.Incomplete;
             }
 
-            host.Review.Result = _ => Samples.Result(reviewOutcome, findings, coverage);
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = reviewOutcome,
+                Findings = findings,
+                Coverage = coverage
+            });
 
             await host.RunAsync();
 
@@ -185,7 +219,7 @@ public sealed class ReviewScreenTests
                 Assert.Equal("src/c.cs", notReviewed.Path);
                 Assert.Contains("does not parse", notReviewed.NotReviewedReason, StringComparison.Ordinal);
                 Assert.True(model.Reasons.HasAny);
-                Assert.True(model.RunIsMain);
+                Assert.True(model.Run.IsMain);
             }
         }
     }
@@ -193,10 +227,21 @@ public sealed class ReviewScreenTests
     [AvaloniaFact]
     public async Task FindingNamesItsScopedSourceAndOpensThatLine()
     {
-        using(var host = new ShellHost(fileRules: new FileRule[] { RulesHost.ScopedRule() }))
+        using(var host = new ShellHost(new ShellHostParts { FileRules = new FileRule[] { RulesHost.ScopedRule() } }))
         {
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked,
-                new Finding[] { Samples.Finding("tests/Unit/C.cs", 9, "IDE0055", Severity.Warn, source: FindingSource.EditorConfig) }, new Coverage[] { Samples.Reviewed("tests/Unit/C.cs") });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = "tests/Unit/C.cs",
+                    Line = 9,
+                    RuleId = "IDE0055",
+                    Severity = Severity.Warn,
+                    Source = FindingSource.EditorConfig
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed("tests/Unit/C.cs") }
+            });
             host.Model.ShowReview();
             await host.Model.Review.RunCommand.ExecuteAsync(null);
 
@@ -219,7 +264,18 @@ public sealed class ReviewScreenTests
         using(var host = new ReviewHost())
         {
             host.Review.Gate = new ManualResetEventSlim();
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new[] { Samples.Finding("a.cs", 3, "TEAM001", Severity.Block) }, new[] { Samples.Reviewed("a.cs") });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new[] { Samples.Finding(new FindingSample
+                {
+                    File = "a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new[] { Samples.Reviewed("a.cs") }
+            });
             var model = host.Model;
 
             var first = model.RunCommand.ExecuteAsync(null);
@@ -283,7 +339,18 @@ public sealed class ReviewScreenTests
                     Assert.Equal(VerdictKind.NoReview, model.Verdict.Kind);
                     break;
                 default:
-                    host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new[] { Samples.Finding("a.cs", 3, "TEAM002", Severity.Warn) }, new[] { Samples.Reviewed("a.cs") });
+                    host.Review.Result = _ => Samples.Result(new ResultSample
+                    {
+                        Outcome = ReviewOutcome.Warned,
+                        Findings = new[] { Samples.Finding(new FindingSample
+                        {
+                            File = "a.cs",
+                            Line = 3,
+                            RuleId = "TEAM002",
+                            Severity = Severity.Warn
+                        }) },
+                        Coverage = new[] { Samples.Reviewed("a.cs") }
+                    });
                     model.SelectedChoice = model.Choices[2];
                     await host.RunAsync();
                     var before = model.Verdict;
@@ -305,7 +372,18 @@ public sealed class ReviewScreenTests
     {
         using(var host = new ReviewHost())
         {
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new[] { Samples.Finding("a.cs", 3, "TEAM001", Severity.Block) }, new[] { Samples.Reviewed("a.cs") });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new[] { Samples.Finding(new FindingSample
+                {
+                    File = "a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new[] { Samples.Reviewed("a.cs") }
+            });
             await host.RunAsync();
 
             Assert.True(host.Model.HasResult);
@@ -336,7 +414,19 @@ public sealed class ReviewScreenTests
             File.WriteAllText(Path.Combine(host.RepositoryPath, "src", "a.cs"), workingText);
             var snapshot = string.Join('\n', Enumerable.Range(1, 6).Select(number => $"// reviewed line {number}"));
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new[] { Samples.Finding("src/a.cs", 3, "TEAM002", Severity.Warn) }, new[] { Samples.Reviewed("src/a.cs") }, new Dictionary<string, string>(StringComparer.Ordinal) { ["src/a.cs"] = snapshot });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Warned,
+                Findings = new[] { Samples.Finding(new FindingSample
+                {
+                    File = "src/a.cs",
+                    Line = 3,
+                    RuleId = "TEAM002",
+                    Severity = Severity.Warn
+                }) },
+                Coverage = new[] { Samples.Reviewed("src/a.cs") },
+                Sources = new Dictionary<string, string>(StringComparer.Ordinal) { ["src/a.cs"] = snapshot }
+            });
 
             await host.RunAsync();
 
@@ -362,12 +452,24 @@ public sealed class ReviewScreenTests
 
         // the rule of .editorconfig is in the service before the window model is made, so that every listing has it, the one the
         // model's constructor starts included; its arrival is posted to this thread and cannot come before the wait below
-        using(var host = new ShellHost(fileRules: new[] { FileRule.ForCSharp(new CSharpFileRuleRequest { Id = "CA1000", Title = "Do not declare static members on generic types", Setting = "error", State = FileRuleState.On, Severity = Severity.Block, File = ".editorconfig", Line = 4 }) }))
+        using(var host = new ShellHost(new ShellHostParts
         {
-            host.Review.Result = _ => Samples.Result(
-                ReviewOutcome.Blocked,
-                new[] { Samples.Finding("a.cs", 3, ruleId, Severity.Block, source: isTeamRule ? FindingSource.CodeRule : FindingSource.EditorConfig) },
-                new[] { Samples.Reviewed("a.cs") });
+            FileRules = new[] { FileRule.ForCSharp(new CSharpFileRuleRequest { Id = "CA1000", Title = "Do not declare static members on generic types", Setting = "error", State = FileRuleState.On, Severity = Severity.Block, File = ".editorconfig", Line = 4 }) }
+        }))
+        {
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new[] { Samples.Finding(new FindingSample
+                {
+                    File = "a.cs",
+                    Line = 3,
+                    RuleId = ruleId,
+                    Severity = Severity.Block,
+                    Source = isTeamRule ? FindingSource.CodeRule : FindingSource.EditorConfig
+                }) },
+                Coverage = new[] { Samples.Reviewed("a.cs") }
+            });
             host.Model.ShowReview();
             await Signals.FileRulesArrived(host.Model.Rules);
             await host.Model.Review.RunCommand.ExecuteAsync(null);
@@ -401,7 +503,23 @@ public sealed class ReviewScreenTests
         using(var host = new ReviewHost())
         {
             var path = relative.Length == 0 ? string.Empty : Path.Combine(host.RepositoryPath, relative.Replace('/', Path.DirectorySeparatorChar));
-            var findings = clean ? new List<Finding>() : new List<Finding> { Samples.Finding("src/Billing/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/Billing/a.cs", 8, "TEAM002", Severity.Warn) };
+            var findings = clean ? new List<Finding>() : new List<Finding>
+            {
+                Samples.Finding(new FindingSample
+                {
+                    File = "src/Billing/a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }),
+                Samples.Finding(new FindingSample
+                {
+                    File = "src/Billing/a.cs",
+                    Line = 8,
+                    RuleId = "TEAM002",
+                    Severity = Severity.Warn
+                })
+            };
 
             host.Review.Result = _ => new ReviewResult
             {
@@ -452,27 +570,53 @@ public sealed class ReviewScreenTests
     {
         using(var host = new ReviewHost())
         {
-            host.Review.Result = _ => Samples.Result(
-                ReviewOutcome.Blocked,
-                new[]
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new[]
                 {
-                Samples.Finding("a.cs", 3, "TEAM001", Severity.Block),
-                Samples.Finding("a.cs", 5, "TEAM001", Severity.Block),
-                Samples.Finding("a.cs", 9, "TEAM002", Severity.Warn),
-                Samples.Finding("b.cs", 4, "TEAM002", Severity.Warn)
+                    Samples.Finding(new FindingSample
+                    {
+                        File = "a.cs",
+                        Line = 3,
+                        RuleId = "TEAM001",
+                        Severity = Severity.Block
+                    }),
+                    Samples.Finding(new FindingSample
+                    {
+                        File = "a.cs",
+                        Line = 5,
+                        RuleId = "TEAM001",
+                        Severity = Severity.Block
+                    }),
+                    Samples.Finding(new FindingSample
+                    {
+                        File = "a.cs",
+                        Line = 9,
+                        RuleId = "TEAM002",
+                        Severity = Severity.Warn
+                    }),
+                    Samples.Finding(new FindingSample
+                    {
+                        File = "b.cs",
+                        Line = 4,
+                        RuleId = "TEAM002",
+                        Severity = Severity.Warn
+                    })
                 },
-                new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") });
+                Coverage = new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") }
+            });
             var model = host.Model;
 
             model.SelectedChoice = model.Choices[2];
             await host.RunAsync();
 
-            Assert.Equal(new[] { "TEAM001", "TEAM002" }, model.RuleRows.Select(row => row.RuleId));
+            Assert.Equal(new[] { "TEAM001", "TEAM002" }, model.RuleCount.Rows.Select(row => row.RuleId));
             Assert.Equal(2, model.FileGroups.Count);
 
-            model.RuleRows[0].ChooseCommand.Execute(null);
+            model.RuleCount.Rows[0].ChooseCommand.Execute(null);
 
-            Assert.Equal("TEAM001", model.ChosenRule);
+            Assert.Equal("TEAM001", model.RuleCount.ChosenRule);
             var group = Assert.Single(model.FileGroups);
 
             Assert.Equal("a.cs", group.Path);
@@ -481,9 +625,9 @@ public sealed class ReviewScreenTests
             Assert.Equal(expectedLines, group.Findings.Select(finding => finding.Line.Value));
             Assert.Contains(model.Verdict.Counts, piece => piece.IsFilter);
 
-            model.ClearRuleCommand.Execute(null);
+            model.RuleCount.ClearCommand.Execute(null);
 
-            Assert.Null(model.ChosenRule);
+            Assert.Null(model.RuleCount.ChosenRule);
             Assert.Equal(new[] { "a.cs", "b.cs" }, model.FileGroups.Select(file => file.Path));
             Assert.Equal(4, model.FileGroups.Sum(file => file.Total));
             Assert.DoesNotContain(model.Verdict.Counts, piece => piece.IsFilter);
@@ -496,8 +640,33 @@ public sealed class ReviewScreenTests
         using(var host = new ReviewHost())
         {
             host.Review.Result = scope => scope.Kind == ScopeKind.WholeFolder
-                ? Samples.Result(ReviewOutcome.Warned, new[] { Samples.Finding("a.cs", 3, "TEAM001", Severity.Warn), Samples.Finding("b.cs", 4, "TEAM002", Severity.Warn) }, new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") })
-                : Samples.Result(ReviewOutcome.Clean, null, new[] { Samples.Reviewed("c.cs") });
+                ? Samples.Result(new ResultSample
+                {
+                    Outcome = ReviewOutcome.Warned,
+                    Findings = new[]
+                    {
+                        Samples.Finding(new FindingSample
+                        {
+                            File = "a.cs",
+                            Line = 3,
+                            RuleId = "TEAM001",
+                            Severity = Severity.Warn
+                        }),
+                        Samples.Finding(new FindingSample
+                        {
+                            File = "b.cs",
+                            Line = 4,
+                            RuleId = "TEAM002",
+                            Severity = Severity.Warn
+                        })
+                    },
+                    Coverage = new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") }
+                })
+                : Samples.Result(new ResultSample
+                {
+                    Outcome = ReviewOutcome.Clean,
+                    Coverage = new[] { Samples.Reviewed("c.cs") }
+                });
             var model = host.Model;
 
             await host.RunAsync();
@@ -512,7 +681,7 @@ public sealed class ReviewScreenTests
             Assert.Single(host.Review.Scopes);
 
             await host.RunAsync();
-            model.RuleRows[1].ChooseCommand.Execute(null);
+            model.RuleCount.Rows[1].ChooseCommand.Execute(null);
             Assert.Equal(2, host.Review.Scopes.Count);
 
             model.SelectedChoice = model.Choices[0];
@@ -521,21 +690,21 @@ public sealed class ReviewScreenTests
             model.SelectedChoice = model.Choices[2];
 
             Assert.Equal(VerdictKind.FolderFindings, model.Verdict.Kind);
-            Assert.Equal("TEAM002", model.ChosenRule);
+            Assert.Equal("TEAM002", model.RuleCount.ChosenRule);
             Assert.Equal(target, model.FolderPath);
             Assert.Equal("b.cs", Assert.Single(model.FileGroups).Path);
             Assert.Equal(2, host.Review.Scopes.Count);
 
-            Assert.Equal("Review again", model.RunText);
-            Assert.Equal(model.RunText, model.RunName);
+            Assert.Equal("Review again", model.Run.Text);
+            Assert.Equal(model.Run.Text, model.Run.Name);
             var changes = new List<string>();
 
-            model.PropertyChanged += (_, change) => changes.Add(change.PropertyName);
+            model.Run.PropertyChanged += (_, change) => changes.Add(change.PropertyName);
             model.UseTarget(Path.Combine(host.RepositoryPath, "other"));
-            Assert.Equal("Review now", model.RunText);
-            Assert.Equal(model.RunText, model.RunName);
-            Assert.Contains(nameof(model.RunText), changes);
-            Assert.Contains(nameof(model.RunName), changes);
+            Assert.Equal("Review now", model.Run.Text);
+            Assert.Equal(model.Run.Text, model.Run.Name);
+            Assert.Contains(nameof(model.Run.Text), changes);
+            Assert.Contains(nameof(model.Run.Name), changes);
         }
     }
 
@@ -549,15 +718,35 @@ public sealed class ReviewScreenTests
                 host.Review.Result = scope =>
                 {
                     release.Wait();
-                    return Samples.Result(
-                        ReviewOutcome.Blocked,
-                        new[]
+                    return Samples.Result(new ResultSample
+                    {
+                        Outcome = ReviewOutcome.Blocked,
+                        Findings = new[]
                         {
-                    Samples.Finding("a.cs", 3, "TEAM001", Severity.Block),
-                    Samples.Finding("a.cs", 9, "TEAM002", Severity.Warn),
-                    Samples.Finding("b.cs", 4, "TEAM002", Severity.Warn)
+                            Samples.Finding(new FindingSample
+                            {
+                                File = "a.cs",
+                                Line = 3,
+                                RuleId = "TEAM001",
+                                Severity = Severity.Block
+                            }),
+                            Samples.Finding(new FindingSample
+                            {
+                                File = "a.cs",
+                                Line = 9,
+                                RuleId = "TEAM002",
+                                Severity = Severity.Warn
+                            }),
+                            Samples.Finding(new FindingSample
+                            {
+                                File = "b.cs",
+                                Line = 4,
+                                RuleId = "TEAM002",
+                                Severity = Severity.Warn
+                            })
                         },
-                        new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") });
+                        Coverage = new[] { Samples.Reviewed("a.cs"), Samples.Reviewed("b.cs") }
+                    });
                 };
                 var model = host.Model;
                 var view = new ReviewView { DataContext = model };
@@ -624,12 +813,12 @@ public sealed class ReviewScreenTests
                     window.Pump();
                     var rows = window.FindAll<Button>(button => button.Classes.Contains("rulerow") && button.IsEffectivelyVisible);
 
-                    Assert.Equal(model.RuleRows.Count, rows.Count);
+                    Assert.Equal(model.RuleCount.Rows.Count, rows.Count);
                     rows[0].Focus(NavigationMethod.Tab);
                     window.Press(PhysicalKey.Enter);
-                    Assert.Equal(model.RuleRows[0].RuleId, model.ChosenRule);
+                    Assert.Equal(model.RuleCount.Rows[0].RuleId, model.RuleCount.ChosenRule);
                     window.Press(PhysicalKey.Escape);
-                    Assert.Null(model.ChosenRule);
+                    Assert.Null(model.RuleCount.ChosenRule);
                 }
             }
         }
@@ -640,10 +829,18 @@ public sealed class ReviewScreenTests
     {
         using(var host = new ReviewHost())
         {
-            host.Review.Result = _ => Samples.Result(
-                ReviewOutcome.Blocked,
-                new[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block) },
-                new[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new[] { Samples.Finding(new FindingSample
+                {
+                    File = "src/a.cs",
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") }
+            });
             var model = host.Model;
             var view = new ReviewView { DataContext = model };
 
@@ -652,8 +849,8 @@ public sealed class ReviewScreenTests
                 await host.RunAsync();
                 window.Pump();
 
-                Assert.True(model.IsOnePane);
-                Assert.False(model.PanelIsListed);
+                Assert.True(model.Pane.IsOnePane);
+                Assert.False(model.Pane.IsListed);
                 Assert.Empty(window.FindAll<Button>(button => button.Classes.Contains("panelfile") && button.IsEffectivelyVisible));
 
                 view.FindControl<ItemsControl>("Rows").ScrollIntoView(model.Items.Count - 1);
@@ -664,7 +861,7 @@ public sealed class ReviewScreenTests
                 toggle.Focus(NavigationMethod.Tab);
                 window.Press(PhysicalKey.Enter);
 
-                Assert.True(model.PanelIsListed);
+                Assert.True(model.Pane.IsListed);
                 var file = Assert.Single(window.FindAll<Button>(button => button.Classes.Contains("panelfile") && button.IsEffectivelyVisible));
 
                 Assert.StartsWith("src/a.cs", AutomationProperties.GetName(file), StringComparison.Ordinal);
@@ -686,7 +883,11 @@ public sealed class ReviewScreenTests
             var paths = Enumerable.Range(1, 21).Select(index => $"src/{(index % 2 == 0 ? "Billing" : "Orders")}/File{index:D2}.cs").Order(StringComparer.Ordinal).ToList();
             var coverage = paths.AsEnumerable().Reverse().Select(Samples.Reviewed).ToList();
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Clean, coverage: coverage);
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Clean,
+                Coverage = coverage
+            });
             await host.RunAsync();
 
             Assert.Empty(model.Panel.Files);
@@ -711,9 +912,20 @@ public sealed class ReviewScreenTests
             coverage.Add(Samples.Reviewed(paths[^1]));
             coverage.Add(Samples.NotReviewed(paths[^1], "some lines could not be read"));
             coverage.Add(new Coverage("src/Skipped.cs", CoverageStatus.Skipped, string.Empty));
-            var findings = new[] { Samples.Finding(paths[0], 1, "TEAM001", Severity.Block) };
+            var findings = new[] { Samples.Finding(new FindingSample
+            {
+                File = paths[0],
+                Line = 1,
+                RuleId = "TEAM001",
+                Severity = Severity.Block
+            }) };
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Incomplete, findings, coverage);
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Incomplete,
+                Findings = findings,
+                Coverage = coverage
+            });
             await host.RunAsync();
 
             Assert.False(model.HasCleanPush);
@@ -740,15 +952,38 @@ public sealed class ReviewScreenTests
             var coverage = clean.Prepend("src/b.cs").Prepend("src/a.cs").Select(Samples.Reviewed).ToList();
             var findings = new[]
             {
-            Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block),
-            Samples.Finding("src/a.cs", 9, "TEAM002", Severity.Warn),
-            Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn)
+            Samples.Finding(new FindingSample
+            {
+                File = "src/a.cs",
+                Line = 3,
+                RuleId = "TEAM001",
+                Severity = Severity.Block
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/a.cs",
+                Line = 9,
+                RuleId = "TEAM002",
+                Severity = Severity.Warn
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/b.cs",
+                Line = 4,
+                RuleId = "TEAM002",
+                Severity = Severity.Warn
+            })
         };
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, coverage);
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = findings,
+                Coverage = coverage
+            });
             await host.RunAsync();
 
-            model.RuleRows.Single(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
+            model.RuleCount.Rows.Single(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
 
             var listed = model.FileGroups.Select(group => group.Path)
                 .Concat(model.Panel.Files.Select(row => row.Path))
@@ -763,7 +998,7 @@ public sealed class ReviewScreenTests
             Assert.Equal("12 in this folder, 1 with findings of TEAM001", model.Panel.Head);
             Assert.Equal("All 10 clean files are listed.", model.Panel.Clean.ClosingText);
 
-            model.ClearRuleCommand.Execute(null);
+            model.RuleCount.ClearCommand.Execute(null);
 
             Assert.Empty(model.Panel.Files);
             Assert.Equal("12 in this folder, 2 with findings", model.Panel.Head);
@@ -789,9 +1024,20 @@ public sealed class ReviewScreenTests
                 Language = "csharp",
                 Message = "The type could not be found."
             };
-            var findings = new[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), noFile };
+            var findings = new[] { Samples.Finding(new FindingSample
+            {
+                File = "src/a.cs",
+                Line = 3,
+                RuleId = "TEAM001",
+                Severity = Severity.Block
+            }), noFile };
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, new Coverage[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = findings,
+                Coverage = new Coverage[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") }
+            });
 
             await host.RunAsync();
 
@@ -814,7 +1060,18 @@ public sealed class ReviewScreenTests
             {
                 var coverage = new[] { Samples.Reviewed("src/A.cs"), Samples.Reviewed("src/B.cs") };
 
-                host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding("src/A.cs", 1, "TEAM001", Severity.Block) }, coverage);
+                host.Review.Result = _ => Samples.Result(new ResultSample
+                {
+                    Outcome = ReviewOutcome.Blocked,
+                    Findings = new Finding[] { Samples.Finding(new FindingSample
+                    {
+                        File = "src/A.cs",
+                        Line = 1,
+                        RuleId = "TEAM001",
+                        Severity = Severity.Block
+                    }) },
+                    Coverage = coverage
+                });
                 await host.RunAsync();
                 window.Pump();
 
@@ -836,8 +1093,18 @@ public sealed class ReviewScreenTests
             {
                 var coverage = Enumerable.Range(0, 62).Select(index => Samples.Reviewed($"src/{index:D2}.cs")).ToList();
 
-                host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked,
-                    new Finding[] { Samples.Finding("src/00.cs", 1, "TEAM001", Severity.Block) }, coverage);
+                host.Review.Result = _ => Samples.Result(new ResultSample
+                {
+                    Outcome = ReviewOutcome.Blocked,
+                    Findings = new Finding[] { Samples.Finding(new FindingSample
+                    {
+                        File = "src/00.cs",
+                        Line = 1,
+                        RuleId = "TEAM001",
+                        Severity = Severity.Block
+                    }) },
+                    Coverage = coverage
+                });
                 await host.RunAsync();
                 window.Pump();
 
@@ -937,7 +1204,7 @@ public sealed class ReviewScreenTests
                 window.Pump();
                 Assert.Equal(new object[] { first, second }, RowsInOrder(window).Take(2));
 
-                model.RuleRows.First(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
+                model.RuleCount.Rows.First(row => row.RuleId == "TEAM001").ChooseCommand.Execute(null);
                 window.Pump();
                 Assert.Equal(BigFiles / 2, model.FileGroups.Count);
                 Assert.All(model.FileGroups, group => Assert.Equal(0, int.Parse(group.Path[^7..^3], System.Globalization.CultureInfo.InvariantCulture) % 2));
@@ -962,13 +1229,26 @@ public sealed class ReviewScreenTests
 
         for(var i = 0; i < BigFindings; i++)
         {
-            findings.Add(Samples.Finding($"src/f{i % BigFiles:D4}.cs", (i / BigFiles) + 1, i % 2 == 0 ? "TEAM001" : "TEAM002", i % 2 == 0 ? Severity.Block : Severity.Warn, $"Message {i}"));
+            findings.Add(Samples.Finding(new FindingSample
+            {
+                File = $"src/f{i % BigFiles:D4}.cs",
+                Line = (i / BigFiles) + 1,
+                RuleId = i % 2 == 0 ? "TEAM001" : "TEAM002",
+                Severity = i % 2 == 0 ? Severity.Block : Severity.Warn,
+                Message = $"Message {i}"
+            }));
         }
 
         var coverage = Enumerable.Range(0, BigFiles).Select(file => Samples.Reviewed($"src/f{file:D4}.cs")).ToList();
         var text = string.Join('\n', Enumerable.Range(1, 20).Select(number => $"// reviewed line {number}"));
 
-        host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, coverage, new Dictionary<string, string>(StringComparer.Ordinal) { ["src/f0000.cs"] = text });
+        host.Review.Result = _ => Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = coverage,
+            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { ["src/f0000.cs"] = text }
+        });
         model = host.Model;
         model.SelectedChoice = model.Choices[2];
         return host;

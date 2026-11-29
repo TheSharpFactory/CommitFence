@@ -113,7 +113,7 @@ internal sealed partial class RulesView : UserControl
         }
     }
 
-    public (double Top, double Bottom) LineTipVerticalBounds(Control viewport, double linkTop, double viewportHeight)
+    public LineTipBounds LineTipVerticalBounds(Control viewport, double linkTop, double viewportHeight)
     {
         var top = StickyHeading.IsVisible
             ? StickyHeading.TranslatePoint(new Point(0, StickyHeading.Bounds.Height), viewport)?.Y ?? 0
@@ -135,7 +135,7 @@ internal sealed partial class RulesView : UserControl
             }
         }
 
-        return (top + 4, bottom - 4);
+        return new LineTipBounds(top + 4, bottom - 4);
     }
 
     private static int CountBelow(Visual parent)

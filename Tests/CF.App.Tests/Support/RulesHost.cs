@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using CF.App.Rules;
 using CF.App.Rules.Page;
+using CF.App.Shell;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -19,7 +20,7 @@ internal sealed class RulesHost : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
 
-    public RulesHost(string settings = SettingsText.Four, IReadOnlyList<FileRule> fileRules = null, Action<RuleServiceDouble> prepare = null)
+    public RulesHost(string settings = SettingsText.Four, IReadOnlyList<FileRule> fileRules = null, Action<RuleServiceDouble> prepare = null, ErrorReport errors = null)
     {
         RepositoryPath = Path.Combine(_folder.Path, "invoicing");
         Directory.CreateDirectory(RepositoryPath);
@@ -32,7 +33,15 @@ internal sealed class RulesHost : IDisposable
         prepare?.Invoke(Service);
         var catalog = new RuleCatalog(Service.ListCatalogs(null, null));
 
-        Model = new RulesViewModel(Service, Samples.Folder(RepositoryPath), catalog, Settings, EditorConfig);
+        Model = new RulesViewModel(new RulesParts
+        {
+            Rules = Service,
+            Folder = Samples.Folder(RepositoryPath),
+            Catalog = catalog,
+            SettingsChanges = Settings,
+            EditorConfigChanges = EditorConfig,
+            Errors = Samples.ErrorsOrNone(errors)
+        });
         Loaded = Signals.FileRulesArrived(Model);
     }
 
@@ -143,19 +152,19 @@ internal sealed class RulesHost : IDisposable
         };
     }
 
-    public static FileRule FileRule(string id, string title, FileRuleState state, Severity? severity, int line, string setting = "error")
+    public static FileRule FileRule(FileRuleSample sample)
     {
-        var lines = new List<FileLine> { new FileLine(line - 1, "[*.cs]"), new FileLine(line, $"dotnet_diagnostic.{id}.severity = {setting}"), new FileLine(line + 1, "# the next rule") };
+        var lines = new List<FileLine> { new FileLine(sample.Line - 1, "[*.cs]"), new FileLine(sample.Line, $"dotnet_diagnostic.{sample.Id}.severity = {sample.Setting}"), new FileLine(sample.Line + 1, "# the next rule") };
 
         return Core.Code.FileRule.ForCSharp(new CSharpFileRuleRequest
         {
-            Id = id,
-            Title = title,
-            Setting = setting,
-            State = state,
-            Severity = severity,
+            Id = sample.Id,
+            Title = sample.Title,
+            Setting = sample.Setting,
+            State = sample.State,
+            Severity = sample.Severity,
             File = ".editorconfig",
-            Line = line,
+            Line = sample.Line,
             Lines = lines
         });
     }

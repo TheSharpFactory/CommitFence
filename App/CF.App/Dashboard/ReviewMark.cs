@@ -36,7 +36,14 @@ internal sealed class ReviewMark : Control
 
     public override void Render(DrawingContext context)
     {
-        Draw(context, new Rect(Bounds.Size), Kind, InkOf(this, Kind), true);
+        Draw(new ReviewMarkRequest
+        {
+            Context = context,
+            Box = new Rect(Bounds.Size),
+            Kind = Kind,
+            Ink = InkOf(this, Kind),
+            Key = true
+        });
     }
 
     public static ReviewMarkInk InkOf(Control control, ReviewOutcome kind)
@@ -54,21 +61,21 @@ internal sealed class ReviewMark : Control
     /// Draws a box or block of one kind with its mark: the stop bar once it is 12 high, the exclamation mark once it is 18 high.
     /// A key box (in the count line and the day line) always carries its mark, in its own proportions.
     /// </summary>
-    public static void Draw(DrawingContext context, Rect box, ReviewOutcome kind, ReviewMarkInk ink, bool key = false)
+    public static void Draw(ReviewMarkRequest request)
     {
-        var radius = key ? box.Height / 4 : Math.Min(4, box.Height / 2);
+        var radius = request.Key ? request.Box.Height / 4 : Math.Min(4, request.Box.Height / 2);
 
-        context.DrawRectangle(ink.Fill, null, box, radius, radius);
-        if(ink.Sign == null)
+        request.Context.DrawRectangle(request.Ink.Fill, null, request.Box, radius, radius);
+        if(request.Ink.Sign == null)
             return;
 
-        if(kind == ReviewOutcome.Blocked && (key || box.Height >= StopLeast))
+        if(request.Kind == ReviewOutcome.Blocked && (request.Key || request.Box.Height >= StopLeast))
         {
-            Stop(context, ink.Sign, box, key ? box.Width * 0.22 : 4);
+            Stop(request.Context, request.Ink.Sign, request.Box, request.Key ? request.Box.Width * 0.22 : 4);
         }
-        else if(kind == ReviewOutcome.Incomplete && (key || box.Height >= ExclamationLeast))
+        else if(request.Kind == ReviewOutcome.Incomplete && (request.Key || request.Box.Height >= ExclamationLeast))
         {
-            Exclamation(context, ink.Sign, box, key);
+            Exclamation(request.Context, request.Ink.Sign, request.Box, request.Key);
         }
     }
 

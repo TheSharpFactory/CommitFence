@@ -295,7 +295,14 @@ internal sealed partial class FindingViewModel
         if(_content == null || !_finding.Line.HasValue)
             return;
 
-        Lines = CodeAround.Cut(_content, _finding.Line.Value, IsBlock, HasTwoNumbers ? DiskNumberOf : null, FirstNumberHead);
+        Lines = CodeAround.Cut(new CodeCutRequest
+        {
+            Content = _content,
+            Line = _finding.Line.Value,
+            IsBlock = IsBlock,
+            DiskNumber = HasTwoNumbers ? DiskNumberOf : null,
+            NumberHead = FirstNumberHead
+        });
     }
 
     /// <summary>

@@ -343,8 +343,15 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
 
         foreach(var run in RunsOf(report.Checks))
         {
-            var rows = run.Select(check => new DoctorCheckViewModel(check, OpenAction, () => Clipboard,
-                _setup == null ? null : AddHookLineAsync, check.HookPath == _addedHookPath ? _hookAddedAt : null, _commitHook)).ToList();
+            var rows = run.Select(check => new DoctorCheckViewModel(new DoctorCheckParts
+            {
+                Result = check,
+                Open = OpenAction,
+                Clipboard = () => Clipboard,
+                AddHookLine = _setup == null ? null : AddHookLineAsync,
+                HookAddedAt = check.HookPath == _addedHookPath ? _hookAddedAt : null,
+                CommitHook = _commitHook
+            })).ToList();
 
             groups.Add(new DoctorGroupViewModel(run[0].Group, rows));
         }
@@ -414,8 +421,14 @@ internal sealed partial class DoctorViewModel : ObservableObject, IScreenModel
             var script = addition.ShownPath;
 
             _commitHook = report.WorktreeRoot is { } root && IsWorktreePath(script)
-                ? new SetupNextStep(root, script, "so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
-                    "Run CommitFence before each push", () => Clipboard)
+                ? new SetupNextStep(new SetupNextStepParts
+                {
+                    WorktreeRoot = root,
+                    Path = script,
+                    Detail = "so the team's pushes run CommitFence; each teammate needs CommitFence installed on their machine (Doctor checks it).",
+                    Message = "Run CommitFence before each push",
+                    Clipboard = () => Clipboard
+                })
                 : null;
             HookWriteFinished?.Invoke($"CommitFence added the hook line to {addition.ShownPath} at {_hookAddedAt}.");
             IsAdding = false;

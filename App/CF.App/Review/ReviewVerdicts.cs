@@ -48,7 +48,14 @@ internal sealed class ReviewVerdicts
     {
         if(answer.Reason.Length > 0)
         {
-            return new VerdictViewModel(VerdictKind.StagedUnreadable, "Staged changes cannot be read", string.Empty, new List<CountPieceViewModel>(), new List<FactViewModel>())
+            return new VerdictViewModel(new VerdictParts
+            {
+                Kind = VerdictKind.StagedUnreadable,
+                Heading = "Staged changes cannot be read",
+                Lead = string.Empty,
+                Counts = new List<CountPieceViewModel>(),
+                Facts = new List<FactViewModel>()
+            })
             {
                 ShowsTryAgain = true,
                 ProblemFirst = answer.Reason.TrimEnd().EndsWith('.') ? answer.Reason.TrimEnd() : answer.Reason.TrimEnd() + ".",
@@ -65,8 +72,14 @@ internal sealed class ReviewVerdicts
             var rows = answer.UnstagedFiles.Select(file => new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed")).ToList();
             var more = answer.UnstagedCount - rows.Count;
 
-            return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, to review before you commit.", new List<CountPieceViewModel>(),
-                new List<FactViewModel> { new FactViewModel("commit", commitFact.Text, commitFact.Code), new FactViewModel("file", content) })
+            return new VerdictViewModel(new VerdictParts
+            {
+                Kind = VerdictKind.NothingStaged,
+                Heading = "Nothing is staged",
+                Lead = "Stage files with git add and they show here, to review before you commit.",
+                Counts = new List<CountPieceViewModel>(),
+                Facts = new List<FactViewModel> { new FactViewModel("commit", commitFact.Text, commitFact.Code), new FactViewModel("file", content) }
+            })
             {
                 LeadCode = "git add",
                 ContentLine = content,
@@ -84,8 +97,14 @@ internal sealed class ReviewVerdicts
         var filesFact = knowsLines ? $"{files}, {total} {(total == 1 ? "line" : "lines")}" : files;
         var listed = answer.Staged.Take(MostStagedFilesListed).Select(path => new ListedFile(new PathFileLine(path), sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty)).ToList();
 
-        return new VerdictViewModel(VerdictKind.StagedReady, count == 1 ? "1 file staged" : $"{count} files staged", "Not reviewed yet. Review them to see what the next commit would meet.", new List<CountPieceViewModel>(),
-            new List<FactViewModel> { commitFact, new FactViewModel("file", filesFact) })
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = VerdictKind.StagedReady,
+            Heading = count == 1 ? "1 file staged" : $"{count} files staged",
+            Lead = "Not reviewed yet. Review them to see what the next commit would meet.",
+            Counts = new List<CountPieceViewModel>(),
+            Facts = new List<FactViewModel> { commitFact, new FactViewModel("file", filesFact) }
+        })
         {
             StagedFiles = answer.Staged.Take(MostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
             FileRows = listed,
@@ -106,17 +125,45 @@ internal sealed class ReviewVerdicts
             case ReviewOutcome.Blocked:
                 counts.Add(new CountPieceViewModel(block == 1 ? "1 finding blocks it" : $"{block} findings block it", CountPieceKind.Block));
                 AddWarnings(counts, warn, "only warns", "only warn");
-                return new VerdictViewModel(VerdictKind.Refused, "Push refused", string.Empty, counts, facts);
+                return new VerdictViewModel(new VerdictParts
+                {
+                    Kind = VerdictKind.Refused,
+                    Heading = "Push refused",
+                    Lead = string.Empty,
+                    Counts = counts,
+                    Facts = facts
+                });
             case ReviewOutcome.Warned:
                 counts.Add(new CountPieceViewModel("Nothing blocks it", CountPieceKind.Allow));
                 AddWarnings(counts, warn, "only warns", "only warn");
-                return new VerdictViewModel(VerdictKind.AllowedWithWarnings, "Push allowed", string.Empty, counts, facts);
+                return new VerdictViewModel(new VerdictParts
+                {
+                    Kind = VerdictKind.AllowedWithWarnings,
+                    Heading = "Push allowed",
+                    Lead = string.Empty,
+                    Counts = counts,
+                    Facts = facts
+                });
             case ReviewOutcome.Clean:
                 counts.Add(new CountPieceViewModel("No findings", CountPieceKind.Allow));
-                return new VerdictViewModel(VerdictKind.AllowedClean, "Push allowed", string.Empty, counts, facts);
+                return new VerdictViewModel(new VerdictParts
+                {
+                    Kind = VerdictKind.AllowedClean,
+                    Heading = "Push allowed",
+                    Lead = string.Empty,
+                    Counts = counts,
+                    Facts = facts
+                });
             default:
                 counts.Add(new CountPieceViewModel("The review could not finish, so the push was not allowed. Fix what is listed below, then review again.", CountPieceKind.Plain));
-                return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts);
+                return new VerdictViewModel(new VerdictParts
+                {
+                    Kind = VerdictKind.Incomplete,
+                    Heading = "Review incomplete",
+                    Lead = string.Empty,
+                    Counts = counts,
+                    Facts = facts
+                });
         }
     }
 
@@ -137,13 +184,37 @@ internal sealed class ReviewVerdicts
         if(result.Outcome == ReviewOutcome.Incomplete)
         {
             counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
-            return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+            return new VerdictViewModel(new VerdictParts
+            {
+                Kind = VerdictKind.Incomplete,
+                Heading = "Review incomplete",
+                Lead = string.Empty,
+                Counts = counts,
+                Facts = facts
+            })
+            {
+                LeavesOutUncommitted = unstaged,
+                LeavesOutText = unstagedLine,
+                LeavesOutQuiet = true
+            };
         }
 
         if(findings.Count == 0)
         {
             counts.Add(new CountPieceViewModel("No findings", CountPieceKind.Allow));
-            return new VerdictViewModel(VerdictKind.StagedClean, StagedNothingBlocks, string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+            return new VerdictViewModel(new VerdictParts
+            {
+                Kind = VerdictKind.StagedClean,
+                Heading = StagedNothingBlocks,
+                Lead = string.Empty,
+                Counts = counts,
+                Facts = facts
+            })
+            {
+                LeavesOutUncommitted = unstaged,
+                LeavesOutText = unstagedLine,
+                LeavesOutQuiet = true
+            };
         }
 
         if(block > 0)
@@ -160,7 +231,20 @@ internal sealed class ReviewVerdicts
 
         var heading = block == 0 ? StagedNothingBlocks : block == 1 ? "1 blocking finding in the staged changes" : $"{block} blocking findings in the staged changes";
 
-        return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = VerdictKind.StagedFindings,
+            Heading = heading,
+            Lead = string.Empty,
+            Counts = counts,
+            Facts = facts
+        })
+        {
+            HasBlocking = block > 0,
+            LeavesOutUncommitted = unstaged,
+            LeavesOutText = unstagedLine,
+            LeavesOutQuiet = true
+        };
     }
 
     private static string UnstagedLine(int files)
@@ -187,11 +271,34 @@ internal sealed class ReviewVerdicts
         if(result.Outcome == ReviewOutcome.Incomplete)
         {
             counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
-            return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts) { LeavesOutUncommitted = result.LeavesOutUncommittedWork };
+            return new VerdictViewModel(new VerdictParts
+            {
+                Kind = VerdictKind.Incomplete,
+                Heading = "Review incomplete",
+                Lead = string.Empty,
+                Counts = counts,
+                Facts = facts
+            })
+            {
+                LeavesOutUncommitted = result.LeavesOutUncommittedWork
+            };
         }
 
         if(findings.Count == 0)
-            return new VerdictViewModel(VerdictKind.FolderClean, "No findings", string.Empty, counts, facts) { HeadingTail = tail, LeavesOutUncommitted = result.LeavesOutUncommittedWork };
+        {
+            return new VerdictViewModel(new VerdictParts
+            {
+                Kind = VerdictKind.FolderClean,
+                Heading = "No findings",
+                Lead = string.Empty,
+                Counts = counts,
+                Facts = facts
+            })
+            {
+                HeadingTail = tail,
+                LeavesOutUncommitted = result.LeavesOutUncommittedWork
+            };
+        }
 
         if(block > 0)
             counts.Add(new CountPieceViewModel(block == 1 ? "1 would block a push" : $"{block} would block a push", CountPieceKind.Block));
@@ -202,7 +309,18 @@ internal sealed class ReviewVerdicts
 
         var heading = findings.Count == 1 ? "1 finding" : $"{findings.Count} findings";
 
-        return new VerdictViewModel(VerdictKind.FolderFindings, heading, string.Empty, counts, facts) { HeadingTail = tail, LeavesOutUncommitted = result.LeavesOutUncommittedWork };
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = VerdictKind.FolderFindings,
+            Heading = heading,
+            Lead = string.Empty,
+            Counts = counts,
+            Facts = facts
+        })
+        {
+            HeadingTail = tail,
+            LeavesOutUncommitted = result.LeavesOutUncommittedWork
+        };
     }
 
     private static void AddWarnings(List<CountPieceViewModel> counts, int warn, string one, string many)

@@ -13,13 +13,13 @@ internal sealed class VerdictViewModel
     private static readonly List<CountPieceViewModel> _noCounts = new List<CountPieceViewModel>();
     private static readonly List<FactViewModel> _noFacts = new List<FactViewModel>();
 
-    public VerdictViewModel(VerdictKind kind, string heading, string lead, IReadOnlyList<CountPieceViewModel> counts, IReadOnlyList<FactViewModel> facts)
+    public VerdictViewModel(VerdictParts parts)
     {
-        Kind = kind;
-        Heading = heading;
-        Lead = lead;
-        Counts = counts;
-        Facts = facts;
+        Kind = parts.Kind;
+        Heading = parts.Heading;
+        Lead = parts.Lead;
+        Counts = parts.Counts;
+        Facts = parts.Facts;
     }
 
     public VerdictKind Kind { get; }
@@ -341,11 +341,25 @@ internal sealed class VerdictViewModel
 
     public static VerdictViewModel Blank(VerdictKind kind, string heading, string lead)
     {
-        return new VerdictViewModel(kind, heading, lead, _noCounts, _noFacts);
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = kind,
+            Heading = heading,
+            Lead = lead,
+            Counts = _noCounts,
+            Facts = _noFacts
+        });
     }
 
     public static VerdictViewModel Running()
     {
-        return new VerdictViewModel(VerdictKind.Running, "Reviewing", string.Empty, _noCounts, _noFacts);
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = VerdictKind.Running,
+            Heading = "Reviewing",
+            Lead = string.Empty,
+            Counts = _noCounts,
+            Facts = _noFacts
+        });
     }
 }

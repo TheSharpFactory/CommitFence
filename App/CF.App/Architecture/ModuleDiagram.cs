@@ -77,7 +77,14 @@ internal sealed class ModuleDiagram : UserControl
         _buttons.Clear();
         var breach = _model.ActiveBreaches.FirstOrDefault(item => item.FromModule == selected.Name || item.ToModule == selected.Name) ?? _model.DrawnBreach;
 
-        _layout = new DiagramLayout(_model.Layers, selected.Name, _model.Directions, breach, Viewport);
+        _layout = new DiagramLayout(new DiagramLayoutParts
+        {
+            Layers = _model.Layers,
+            Chosen = selected.Name,
+            Directions = _model.Directions,
+            Breach = breach,
+            Viewport = Viewport
+        });
         _canvas.Width = _layout.Width;
         _canvas.Height = _layout.Height;
         AddNumbers(_layout);

@@ -112,16 +112,61 @@ internal sealed class FixReviewFixture : IFixService
 
     public static IReadOnlyList<Core.Code.FileRule> FileRules { get; } =
         new Core.Code.FileRule[] {
-            RulesHost.FileRule("IDE0011", "Add braces", Core.Code.FileRuleState.On, Severity.Block, 4),
-            RulesHost.FileRule("IDE0055", "Fix formatting", Core.Code.FileRuleState.On, Severity.Warn, 5)
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0011",
+                Title = "Add braces",
+                State = Core.Code.FileRuleState.On,
+                Severity = Severity.Block,
+                Line = 4
+            }),
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0055",
+                Title = "Fix formatting",
+                State = Core.Code.FileRuleState.On,
+                Severity = Severity.Warn,
+                Line = 5
+            })
         };
 
     public ReviewResult Result(bool multipleTrees = false)
     {
-        var first = Samples.Finding(Source, 6, "IDE0011", Severity.Block, "Add braces to the if statement.", FindingSource.EditorConfig);
-        var second = Samples.Finding(Source, 8, "IDE0011", Severity.Warn, "Add braces to this if statement.", FindingSource.EditorConfig);
-        var formatting = Samples.Finding(Source, 4, "IDE0055", Severity.Warn, "Fix the spacing around this declaration.", FindingSource.EditorConfig);
-        var team = Samples.Finding(Source, 4, "TEAM002", Severity.Warn, "A method needs a documentation comment.");
+        var first = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 6,
+            RuleId = "IDE0011",
+            Severity = Severity.Block,
+            Message = "Add braces to the if statement.",
+            Source = FindingSource.EditorConfig
+        });
+        var second = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 8,
+            RuleId = "IDE0011",
+            Severity = Severity.Warn,
+            Message = "Add braces to this if statement.",
+            Source = FindingSource.EditorConfig
+        });
+        var formatting = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 4,
+            RuleId = "IDE0055",
+            Severity = Severity.Warn,
+            Message = "Fix the spacing around this declaration.",
+            Source = FindingSource.EditorConfig
+        });
+        var team = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 4,
+            RuleId = "TEAM002",
+            Severity = Severity.Warn,
+            Message = "A method needs a documentation comment."
+        });
         var findings = new List<Finding> { first, second, formatting, team };
         var run = new ReviewRun { Tree = "tree" };
 
@@ -129,7 +174,15 @@ internal sealed class FixReviewFixture : IFixService
         run.ApplyPolicies(Strictness.Standard);
         if(multipleTrees)
         {
-            var other = Samples.Finding(Source, 10, "IDE0011", Severity.Warn, "Add braces on the other ref.", FindingSource.EditorConfig);
+            var other = Samples.Finding(new FindingSample
+            {
+                File = Source,
+                Line = 10,
+                RuleId = "IDE0011",
+                Severity = Severity.Warn,
+                Message = "Add braces on the other ref.",
+                Source = FindingSource.EditorConfig
+            });
 
             findings.Add(other);
             run.Tree = "other tree";

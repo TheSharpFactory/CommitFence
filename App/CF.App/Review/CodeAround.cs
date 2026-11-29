@@ -14,26 +14,21 @@ internal static class CodeAround
     private static int LinesAround { get; } = 3;
     private static string Tab { get; } = "    ";
 
-    /// <param name="content">The text of the file as the review read it.</param>
-    /// <param name="line">The line of the finding.</param>
-    /// <param name="isBlock">Whether the finding blocks.</param>
-    /// <param name="diskNumber">The number each line has on the copy on disk, or nothing for a line that is no longer there; given
-    /// only when the code was found on another line there and the box shows two number columns.</param>
-    /// <param name="numberHead">The word over the first number column, which a screen reader says before the number.</param>
-    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?> diskNumber = null, string numberHead = "")
+    /// <param name="request">The text of the file, the finding's line and how the numbers of the lines are shown.</param>
+    public static IReadOnlyList<CodeLineViewModel> Cut(CodeCutRequest request)
     {
-        var cut = Excerpt.Around(content, line, LinesAround);
+        var cut = Excerpt.Around(request.Content, request.Line, LinesAround);
 
         if(cut.Count == 0)
             return new List<CodeLineViewModel>();
 
-        var tokens = CSharpTokens.Scan(content);
+        var tokens = CSharpTokens.Scan(request.Content);
 
-        return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(content, excerpt.Start, excerpt.End, tokens), excerpt.Number == line, isBlock)
+        return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(request.Content, excerpt.Start, excerpt.End, tokens), excerpt.Number == request.Line, request.IsBlock)
         {
-            TwoNumbers = diskNumber != null,
-            DiskNumber = diskNumber?.Invoke(excerpt.Number),
-            NumberHead = numberHead
+            TwoNumbers = request.DiskNumber != null,
+            DiskNumber = request.DiskNumber?.Invoke(excerpt.Number),
+            NumberHead = request.NumberHead
         }).ToList();
     }
 

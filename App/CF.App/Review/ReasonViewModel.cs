@@ -21,13 +21,13 @@ internal sealed partial class ReasonViewModel : ObservableObject
 
     private readonly Action _openDoctor;
 
-    public ReasonViewModel(string about, string failed, string message, bool startsOpen, Action openDoctor = null)
+    public ReasonViewModel(ReasonParts parts)
     {
-        _openDoctor = openDoctor;
-        About = about;
-        Failed = failed;
-        Message = message ?? string.Empty;
-        IsOpen = startsOpen && HasMessage;
+        _openDoctor = parts.OpenDoctor;
+        About = parts.About;
+        Failed = parts.Failed;
+        Message = parts.Message ?? string.Empty;
+        IsOpen = parts.StartsOpen && HasMessage;
     }
 
     public string About { get; }
@@ -80,7 +80,14 @@ internal sealed partial class ReasonViewModel : ObservableObject
         var failed = split < 0 ? reason : reason.Substring(0, split);
         var message = split < 0 ? null : reason.Substring(split + 2).Trim();
 
-        return new ReasonViewModel(CutPaths(about), Raise(CutPaths(failed)), message == null || message.Length == 0 ? null : CutPaths(message), startsOpen, reason.StartsWith(MachineNotReady, StringComparison.Ordinal) ? openDoctor : null);
+        return new ReasonViewModel(new ReasonParts
+        {
+            About = CutPaths(about),
+            Failed = Raise(CutPaths(failed)),
+            Message = message == null || message.Length == 0 ? null : CutPaths(message),
+            StartsOpen = startsOpen,
+            OpenDoctor = reason.StartsWith(MachineNotReady, StringComparison.Ordinal) ? openDoctor : null
+        });
     }
 
     /// <summary>

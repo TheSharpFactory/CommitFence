@@ -16,7 +16,17 @@ internal static class RuleOfPage
         var where = page.WhereFlow.OfType<ConditionViewModel>().Select(condition => condition.Signature()).ToList();
         var require = page.IsForbid ? new List<ConditionSignature>() : page.RequireFlow.Select(condition => condition.Signature()).ToList();
 
-        return new RuleSignature(page.Title, page.ArtifactName, page.IsForbid, MessageToSave(page), WhyToSave(page), page.PathPatterns, where, require);
+        return new RuleSignature(new RuleSignatureParts
+        {
+            Title = page.Title,
+            ArtifactType = page.ArtifactName,
+            Forbid = page.IsForbid,
+            Message = MessageToSave(page),
+            Why = WhyToSave(page),
+            Paths = page.PathPatterns,
+            Where = where,
+            Require = require
+        });
     }
 
     /// <summary>The page's edits as a change to the saved rule.</summary>

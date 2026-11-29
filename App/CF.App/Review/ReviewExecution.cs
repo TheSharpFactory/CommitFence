@@ -87,15 +87,38 @@ internal sealed class ReviewExecution
 
             if(rule?.Team is { } definition)
             {
-                infos[finding] = new RuleInfo(finding.Source, definition.Title, true, SentencePieceViewModel.Of(definition), PromptRule.Of(definition), null, definition.Why);
+                infos[finding] = new RuleInfo(new RuleInfoParts
+                {
+                    Source = finding.Source,
+                    Title = definition.Title,
+                    CanOpen = true,
+                    Sentence = SentencePieceViewModel.Of(definition),
+                    Prompt = PromptRule.Of(definition),
+                    FileRule = null,
+                    Why = definition.Why
+                });
             }
             else if(rule?.File is { } fileRule)
             {
-                infos[finding] = new RuleInfo(finding.Source, fileRule.Title ?? string.Empty, true, null, PromptRule.Of(fileRule), fileRule);
+                infos[finding] = new RuleInfo(new RuleInfoParts
+                {
+                    Source = finding.Source,
+                    Title = fileRule.Title ?? string.Empty,
+                    CanOpen = true,
+                    Sentence = null,
+                    Prompt = PromptRule.Of(fileRule),
+                    FileRule = fileRule
+                });
             }
             else
             {
-                infos[finding] = new RuleInfo(finding.Source, string.Empty, false, null);
+                infos[finding] = new RuleInfo(new RuleInfoParts
+                {
+                    Source = finding.Source,
+                    Title = string.Empty,
+                    CanOpen = false,
+                    Sentence = null
+                });
             }
         }
 

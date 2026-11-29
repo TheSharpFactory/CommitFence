@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CF.App.Shell;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Services;
@@ -8,7 +9,7 @@ using CF.Core.Services;
 namespace CF.App.Tests.Support;
 
 /// <summary>
-/// The small pieces the tests are written with: findings, reviews, an opened folder.
+/// The small pieces the tests are written with: findings, reviews, an opened folder, a report of errors.
 /// </summary>
 internal static class Samples
 {
@@ -27,18 +28,18 @@ internal static class Samples
         return $"{parts[0]}.{parts[1]}.{int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) + 1}.0";
     }
 
-    public static Finding Finding(string file, int line, string ruleId, Severity severity, string message = "A finding.", FindingSource source = FindingSource.CodeRule)
+    public static Finding Finding(FindingSample sample)
     {
         return new Finding
         {
-            RuleId = ruleId,
-            Source = source,
-            Severity = severity,
+            RuleId = sample.RuleId,
+            Source = sample.Source,
+            Severity = sample.Severity,
             Language = "csharp",
-            File = file,
-            Line = line,
+            File = sample.File,
+            Line = sample.Line,
             Column = 1,
-            Message = message
+            Message = sample.Message
         };
     }
 
@@ -52,20 +53,20 @@ internal static class Samples
         return new Coverage(file, CoverageStatus.Failed, reason);
     }
 
-    public static ReviewResult Result(ReviewOutcome outcome, IReadOnlyList<Finding> findings = null, IReadOnlyList<Coverage> coverage = null, IReadOnlyDictionary<string, string> sources = null, string treeReviewed = "", string baseTreeReviewed = "", string commitReviewed = "")
+    public static ReviewResult Result(ResultSample sample)
     {
         return new ReviewResult
         {
-            Outcome = outcome,
-            Findings = findings ?? new List<Finding>(),
-            Coverage = coverage ?? new List<Coverage>(),
+            Outcome = sample.Outcome,
+            Findings = sample.Findings,
+            Coverage = sample.Coverage,
             Skipped = new List<string>(),
             Summary = string.Empty,
             Duration = TimeSpan.FromSeconds(1.5),
-            Sources = sources ?? new Dictionary<string, string>(StringComparer.Ordinal),
-            TreeReviewed = treeReviewed,
-            BaseTreeReviewed = baseTreeReviewed,
-            CommitReviewed = commitReviewed
+            Sources = sample.Sources,
+            TreeReviewed = sample.TreeReviewed,
+            BaseTreeReviewed = sample.BaseTreeReviewed,
+            CommitReviewed = sample.CommitReviewed
         };
     }
 
@@ -80,6 +81,17 @@ internal static class Samples
             Branch = insideRepository ? "main" : null,
             InsideRepository = insideRepository
         };
+    }
+
+    /// <summary>
+    /// The report the test gives, or one that writes nowhere and only describes an error to the person.
+    /// </summary>
+    public static ErrorReport ErrorsOrNone(ErrorReport errors)
+    {
+        if(errors == null)
+            return new ErrorReport(null);
+
+        return errors;
     }
 
     /// <summary>

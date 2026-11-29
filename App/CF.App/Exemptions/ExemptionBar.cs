@@ -108,7 +108,9 @@ internal sealed class ExemptionBar : Control
 
     public override void Render(DrawingContext context)
     {
-        var (neutral, red) = SegmentWidths(Bounds.Width);
+        var segments = SegmentWidths(Bounds.Width);
+        var neutral = segments.Neutral;
+        var red = segments.Red;
         var top = (Bounds.Height - Thickness) / 2;
         var radius = Thickness / 2;
 
@@ -127,21 +129,21 @@ internal sealed class ExemptionBar : Control
         }
     }
 
-    public (double Neutral, double Red) SegmentWidths(double available)
+    public BarSegments SegmentWidths(double available)
     {
         var whole = Math.Min(available, Math.Max(Least, Math.Clamp(Fraction, 0, 1) * available));
 
         if(RedFraction <= 0)
-            return (whole, 0);
+            return new BarSegments(whole, 0);
 
         if(RedFraction >= Fraction)
-            return (0, whole);
+            return new BarSegments(0, whole);
 
         // If the whole bar is shorter than both minima combined, keep the joint within its original length.
         var red = whole < LeastRed + LeastNeutral
             ? whole * (LeastRed / (LeastRed + LeastNeutral))
             : Math.Clamp(RedFraction * available, LeastRed, whole - LeastNeutral);
 
-        return (whole - red, red);
+        return new BarSegments(whole - red, red);
     }
 }

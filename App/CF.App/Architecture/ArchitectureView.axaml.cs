@@ -338,7 +338,15 @@ internal sealed partial class ArchitectureView : UserControl
 
     private static PickerEntryViewModel Entry(string key, string text, string note = "", bool current = false)
     {
-        return new PickerEntryViewModel(key, text, note, string.Empty, current, false);
+        return new PickerEntryViewModel(new PickerEntryParts
+        {
+            Key = key,
+            Name = text,
+            KindText = note,
+            Group = string.Empty,
+            IsCurrent = current,
+            IsDisabled = false
+        });
     }
 
     private void OpenPicker(Button button, string title, IReadOnlyList<PickerEntryViewModel> choices, bool find, Action<string> choose)

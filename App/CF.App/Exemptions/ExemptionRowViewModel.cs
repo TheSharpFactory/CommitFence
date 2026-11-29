@@ -22,15 +22,15 @@ internal sealed partial class ExemptionRowViewModel : ExemptionListItem
     private readonly Action<string> _openRule;
     private bool _showsAllLines;
 
-    public ExemptionRowViewModel(IReadOnlyList<ExemptionEntry> entries, ExemptionRuleInfo rule, bool startsOpen, Action<ExemptionEntry> openLine, Action<string> openRule)
+    public ExemptionRowViewModel(ExemptionRowParts parts)
     {
-        _entries = entries;
-        _lines = entries.DistinctBy(entry => entry.Line).ToList();
-        Rule = rule;
-        IsFinding = entries[0].IsFinding;
-        _openLine = openLine;
-        _openRule = openRule;
-        IsOpen = startsOpen;
+        _entries = parts.Entries;
+        _lines = parts.Entries.DistinctBy(entry => entry.Line).ToList();
+        Rule = parts.Rule;
+        IsFinding = parts.Entries[0].IsFinding;
+        _openLine = parts.OpenLine;
+        _openRule = parts.OpenRule;
+        IsOpen = parts.StartsOpen;
     }
 
     [ObservableProperty]

@@ -28,7 +28,14 @@ internal static class ConditionRanges
 
             if(other == null)
             {
-                shapes.Add(new ConditionShape(condition.PropertyName, condition.Comparison, condition.IsList, Values(condition), false));
+                shapes.Add(new ConditionShape
+                {
+                    PropertyName = condition.PropertyName,
+                    Comparison = condition.Comparison,
+                    IsList = condition.IsList,
+                    Values = Values(condition),
+                    IsRange = false
+                });
                 continue;
             }
 
@@ -36,7 +43,14 @@ internal static class ConditionRanges
             var lower = condition.Comparison == Comparison.AtLeast ? condition : other;
             var upper = condition.Comparison == Comparison.AtLeast ? other : condition;
 
-            shapes.Add(new ConditionShape(condition.PropertyName, Comparison.AtLeast, false, [.. Values(lower), .. Values(upper)], true));
+            shapes.Add(new ConditionShape
+            {
+                PropertyName = condition.PropertyName,
+                Comparison = Comparison.AtLeast,
+                IsList = false,
+                Values = BothBounds(lower, upper),
+                IsRange = true
+            });
         }
 
         return shapes;
@@ -45,16 +59,16 @@ internal static class ConditionRanges
     /// <summary>
     /// The conditions a page condition stands for: one, or the two bounds of a range.
     /// </summary>
-    public static IEnumerable<ConditionDraft> Drafts(string propertyName, Comparison comparison, bool isList, IReadOnlyList<string> values, bool isRange)
+    public static IEnumerable<ConditionDraft> Drafts(ConditionDraftsRequest request)
     {
-        if(!isRange)
+        if(!request.IsRange)
         {
-            yield return new ConditionDraft(propertyName, values, comparison, isList);
+            yield return new ConditionDraft(request.PropertyName, request.Values, request.Comparison, request.IsList);
             yield break;
         }
 
-        yield return new ConditionDraft(propertyName, new string[] { values[0] }, Comparison.AtLeast);
-        yield return new ConditionDraft(propertyName, new string[] { values[1] }, Comparison.AtMost);
+        yield return new ConditionDraft(request.PropertyName, new string[] { request.Values[0] }, Comparison.AtLeast);
+        yield return new ConditionDraft(request.PropertyName, new string[] { request.Values[1] }, Comparison.AtMost);
     }
 
     private static RuleCondition Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
@@ -65,6 +79,19 @@ internal static class ConditionRanges
         var wanted = condition.Comparison == Comparison.AtLeast ? Comparison.AtMost : Comparison.AtLeast;
 
         return conditions.FirstOrDefault(other => other != condition && !used.Contains(other) && other.PropertyName == condition.PropertyName && other.Comparison == wanted);
+    }
+
+    /// <summary>
+    /// The values of a range: the lower bound's, then the upper bound's.
+    /// </summary>
+    private static List<string> BothBounds(RuleCondition lower, RuleCondition upper)
+    {
+        var values = new List<string>();
+
+        values.AddRange(Values(lower));
+        values.AddRange(Values(upper));
+
+        return values;
     }
 
     private static List<string> Values(RuleCondition condition)

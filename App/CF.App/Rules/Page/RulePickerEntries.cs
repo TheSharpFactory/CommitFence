@@ -23,7 +23,15 @@ internal static class RulePickerEntries
 
         foreach(var type in language?.ArtifactTypes ?? new List<ArtifactType>())
         {
-            entries.Add(new PickerEntryViewModel(type.Name, RuleCatalog.Words(type.Name), string.Empty, string.Empty, type.Name == artifactName, false));
+            entries.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = type.Name,
+                Name = RuleCatalog.Words(type.Name),
+                KindText = string.Empty,
+                Group = string.Empty,
+                IsCurrent = type.Name == artifactName,
+                IsDisabled = false
+            }));
         }
 
         return entries;
@@ -36,7 +44,15 @@ internal static class RulePickerEntries
 
         foreach(var language in catalog.Languages)
         {
-            entries.Add(new PickerEntryViewModel(language.Id, language.Name, string.Empty, string.Empty, language.Id == languageId, !isDraft && language.Id != languageId));
+            entries.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = language.Id,
+                Name = language.Name,
+                KindText = string.Empty,
+                Group = string.Empty,
+                IsCurrent = language.Id == languageId,
+                IsDisabled = !isDraft && language.Id != languageId
+            }));
         }
 
         return entries;
@@ -47,8 +63,24 @@ internal static class RulePickerEntries
     {
         return new List<PickerEntryViewModel>
         {
-            new PickerEntryViewModel(RequireKey, RequireKey, "what follows must hold", string.Empty, !isForbid, false),
-            new PickerEntryViewModel(ForbidKey, ForbidKey, "what follows must not hold", string.Empty, isForbid, false)
+            new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = RequireKey,
+                Name = RequireKey,
+                KindText = "what follows must hold",
+                Group = string.Empty,
+                IsCurrent = !isForbid,
+                IsDisabled = false
+            }),
+            new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = ForbidKey,
+                Name = ForbidKey,
+                KindText = "what follows must not hold",
+                Group = string.Empty,
+                IsCurrent = isForbid,
+                IsDisabled = false
+            })
         };
     }
 }

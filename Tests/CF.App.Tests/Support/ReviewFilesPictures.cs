@@ -56,9 +56,30 @@ internal static class ReviewFilesPictures
         const string totals = "src/Billing/InvoiceTotals.cs";
         var findings = new List<Finding>
         {
-            Samples.Finding(gateway, 24, "TEAM001", Severity.Block, "No braces around a single-line if"),
-            Samples.Finding(gateway, 41, "TEAM002", Severity.Warn, "Methods are documented"),
-            Samples.Finding(totals, 12, "TEAM002", Severity.Warn, "Methods are documented")
+            Samples.Finding(new FindingSample
+            {
+                File = gateway,
+                Line = 24,
+                RuleId = "TEAM001",
+                Severity = Severity.Block,
+                Message = "No braces around a single-line if"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = gateway,
+                Line = 41,
+                RuleId = "TEAM002",
+                Severity = Severity.Warn,
+                Message = "Methods are documented"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = totals,
+                Line = 12,
+                RuleId = "TEAM002",
+                Severity = Severity.Warn,
+                Message = "Methods are documented"
+            })
         };
         var source = string.Join('\n', Enumerable.Repeat("", 20)) + """
 
@@ -70,8 +91,13 @@ internal static class ReviewFilesPictures
             }
             """;
 
-        shell.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings,
-            [.. clean, Samples.Reviewed(gateway), Samples.Reviewed(totals)], new Dictionary<string, string>(StringComparer.Ordinal) { [gateway] = source });
+        shell.Review.Result = _ => Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = [.. clean, Samples.Reviewed(gateway), Samples.Reviewed(totals)],
+            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [gateway] = source }
+        });
         await model.RunCommand.ExecuteAsync(null);
         foreach(var file in model.FileGroups)
         {
@@ -101,7 +127,7 @@ internal static class ReviewFilesPictures
         host.Window.FocusManager?.Focus(null);
         host.Window.Width = 900;
         host.Pump();
-        model.PanelShown = true;
+        model.Pane.IsOpen = true;
         var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible).FindControl<ItemsControl>("Rows");
         var tail = model.Items.ToList().FindIndex(row => row is ReviewTailViewModel);
 
@@ -119,7 +145,7 @@ internal static class ReviewFilesPictures
     private static async Task SaveCleanPageAsync(string folder, string theme, ShellHost shell, ViewHost host, ReviewViewModel model, List<Coverage> clean)
     {
         host.Window.Width = 1440;
-        shell.Review.Result = _ => Samples.Result(ReviewOutcome.Clean, coverage: clean);
+        shell.Review.Result = _ => Samples.Result(new ResultSample { Outcome = ReviewOutcome.Clean, Coverage = clean });
         await model.RunCommand.ExecuteAsync(null);
         host.Pump();
         var rows = host.Find<ReviewView>(view => view.IsEffectivelyVisible).FindControl<ItemsControl>("Rows");

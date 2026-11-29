@@ -156,7 +156,7 @@ internal static class DashboardChartLayout
             double? anchor = Math.Abs(left + (size / 2) - centre) >= frame.Column / 2 ? centre : null;
 
             if(!placed.Any(other => left < other.Right + Closest && left + size > other.Label.Left - Closest))
-                placed.Add((new ChartLabel(text, left, true, day, anchor), left + size));
+                placed.Add((new ChartLabel { Text = text, Left = left, Strong = true, Day = day, Anchor = anchor }, left + size));
         }
 
         return placed.Select(label => label.Label).OrderBy(label => label.Day).ToList();
@@ -184,7 +184,7 @@ internal static class DashboardChartLayout
             }
             else if(i < last - 2 && Math.Abs(i - selected) > 2 && days[i].Date.DayOfWeek == DayOfWeek.Monday)
             {
-                labels.Add(new ChartLabel(DateText(days[i]), frame.BoxLeft(i), false, i));
+                labels.Add(new ChartLabel { Text = DateText(days[i]), Left = frame.BoxLeft(i), Strong = false, Day = i });
             }
         }
 
@@ -195,7 +195,7 @@ internal static class DashboardChartLayout
     {
         var text = DateText(days[day]);
 
-        return new ChartLabel(text, frame.BoxLeft(day) + (frame.Box / 2) - (width(text) / 2), true, day);
+        return new ChartLabel { Text = text, Left = frame.BoxLeft(day) + (frame.Box / 2) - (width(text) / 2), Strong = true, Day = day };
     }
 
     private static void AddToday(List<ChartLabel> labels, ChartFrame frame, Func<string, double> width, ChartLabel? chosen)
@@ -206,7 +206,7 @@ internal static class DashboardChartLayout
         if(chosen is { } date && left - (date.Left + width(date.Text)) < Closest)
             return;
 
-        labels.Add(new ChartLabel("Today", left, true, last));
+        labels.Add(new ChartLabel { Text = "Today", Left = left, Strong = true, Day = last });
     }
 
     private static string DateText(StatsDay day)

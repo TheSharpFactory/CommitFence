@@ -650,17 +650,43 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
 
         foreach(var comparison in offered)
         {
-            Comparisons.Add(new PickerEntryViewModel(comparison.ToString(), RuleSentence.ComparisonWords(comparison, comparison == Comparison.IsNot && ManyValues), NoteFor(comparison, property), string.Empty, comparison == _condition.Comparison && !_condition.IsRange, false));
+            Comparisons.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = comparison.ToString(),
+                Name = RuleSentence.ComparisonWords(comparison, comparison == Comparison.IsNot && ManyValues),
+                KindText = NoteFor(comparison, property),
+                Group = string.Empty,
+                IsCurrent = comparison == _condition.Comparison && !_condition.IsRange,
+                IsDisabled = false
+            }));
         }
 
         if(type == PropertyValueType.Number)
-            Comparisons.Add(new PickerEntryViewModel(BetweenKey, "is between", _condition.HasOtherConditionsOnProperty && !_condition.IsRange ? "another condition is on this property" : "from one number to another", string.Empty, _condition.IsRange, _condition.HasOtherConditionsOnProperty && !_condition.IsRange));
+        {
+            Comparisons.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = BetweenKey,
+                Name = "is between",
+                KindText = _condition.HasOtherConditionsOnProperty && !_condition.IsRange ? "another condition is on this property" : "from one number to another",
+                Group = string.Empty,
+                IsCurrent = _condition.IsRange,
+                IsDisabled = _condition.HasOtherConditionsOnProperty && !_condition.IsRange
+            }));
+        }
 
         ShowsComparisons = offered.Count > 1;
         ValueEntries.Clear();
         foreach(var value in ValuesToOffer(property))
         {
-            ValueEntries.Add(new PickerEntryViewModel(value, value, string.Empty, string.Empty, _condition.Values.Contains(value), false));
+            ValueEntries.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = value,
+                Name = value,
+                KindText = string.Empty,
+                Group = string.Empty,
+                IsCurrent = _condition.Values.Contains(value),
+                IsDisabled = false
+            }));
         }
 
         ShowsEntries = ValueEntries.Count > 0;

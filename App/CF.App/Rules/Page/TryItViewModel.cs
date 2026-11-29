@@ -68,7 +68,12 @@ internal sealed partial class TryItViewModel : ObservableObject
 
     public TryItViewModel()
     {
-        Copy = new CopyButtonViewModel("Copy", () => Command, () => Clipboard);
+        Copy = new CopyButtonViewModel(new CopyButtonParts
+        {
+            Label = "Copy",
+            Text = () => Command,
+            Clipboard = () => Clipboard
+        });
         Copy.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CopySpokenName));
     }
 

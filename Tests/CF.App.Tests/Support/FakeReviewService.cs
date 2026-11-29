@@ -29,7 +29,10 @@ internal sealed class FakeReviewService : IReviewService
         HeadCommit = "4f2a91c"
     };
 
-    public Func<ReviewScope, ReviewResult> Result { get; set; } = _ => Samples.Result(ReviewOutcome.Clean);
+    public Func<ReviewScope, ReviewResult> Result { get; set; } = _ => Samples.Result(new ResultSample
+    {
+        Outcome = ReviewOutcome.Clean
+    });
 
     private Action<ReviewResult> _addRules;
 

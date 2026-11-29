@@ -219,7 +219,14 @@ public sealed class RulesHeadAndTokensTests
             return text.Length;
         }
 
-        Assert.Equal(new ValueShortening.Shown("A…", 1), ValueShortening.Shorten(["A😀BC", "Other"], true, 5, Measure, _ => 2));
+        Assert.Equal(new ShownValue("A…", 1), ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = ["A😀BC", "Other"],
+            IsList = true,
+            Room = 5,
+            Measure = Measure,
+            MoreWidth = _ => 2
+        }));
         Assert.Equal("A…Z", ValueShortening.CutMiddle("A😀/folder/😀Z", 4, Measure));
         Assert.Equal("A…", ValueShortening.CutEnd("Ae\u0301BC", 3, Measure));
         Assert.Equal("abc/\u0301…file", ValueShortening.CutMiddle("abc/\u0301middle/file", 10, Measure));
@@ -242,16 +249,37 @@ public sealed class RulesHeadAndTokensTests
         var names = new List<string> { "DisposeAsync", "StartAsync" };
 
         // it fits: nothing is cut
-        Assert.Equal(new ValueShortening.Shown("DisposeAsync, StartAsync", 0), ValueShortening.Shorten(names, true, 240, Measure, More));
+        Assert.Equal(new ShownValue("DisposeAsync, StartAsync", 0), ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = names,
+            IsList = true,
+            Room = 240,
+            Measure = Measure,
+            MoreWidth = More
+        }));
 
         // a list that does not fit keeps its first value and counts the rest; the whole text stays the whole list
-        var list = ValueShortening.Shorten(names, true, 170, Measure, More);
+        var list = ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = names,
+            IsList = true,
+            Room = 170,
+            Measure = Measure,
+            MoreWidth = More
+        });
 
-        Assert.Equal(new ValueShortening.Shown("DisposeAsync", 1), list);
+        Assert.Equal(new ShownValue("DisposeAsync", 1), list);
         Assert.Equal("DisposeAsync, StartAsync", ValueShortening.Whole(names, true));
 
         // a first value that does not fit either is cut at its end
-        var cut = ValueShortening.Shorten(names, true, 120, Measure, More);
+        var cut = ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = names,
+            IsList = true,
+            Room = 120,
+            Measure = Measure,
+            MoreWidth = More
+        });
 
         Assert.Equal(1, cut.More);
         Assert.Contains("…", cut.Text, StringComparison.Ordinal);
@@ -287,15 +315,36 @@ public sealed class RulesHeadAndTokensTests
         // "internal" and the badge fit, the whole list does not: the first value is whole, never "in…l"
         var access = new List<string> { "internal", "private" };
 
-        Assert.Equal(new ValueShortening.Shown("internal", 1), ValueShortening.Shorten(access, true, 120, Measure, More));
+        Assert.Equal(new ShownValue("internal", 1), ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = access,
+            IsList = true,
+            Room = 120,
+            Measure = Measure,
+            MoreWidth = More
+        }));
 
         // only a first value too wide for the room is cut: a name at its end, a path in the middle with its first folder and last name
         var names = new List<string> { "DisposeAsync", "StartAsync" };
 
-        Assert.Equal(new ValueShortening.Shown("Dispo…", 1), ValueShortening.Shorten(names, true, 100, Measure, More));
+        Assert.Equal(new ShownValue("Dispo…", 1), ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = names,
+            IsList = true,
+            Room = 100,
+            Measure = Measure,
+            MoreWidth = More
+        }));
         var paths = new List<string> { @"C:\invoicing\src\Payments\Refunds", @"C:\invoicing\src\Billing" };
 
-        Assert.Equal(new ValueShortening.Shown(@"C:\invoicing\…\Refunds", 1), ValueShortening.Shorten(paths, true, 270, Measure, More));
+        Assert.Equal(new ShownValue(@"C:\invoicing\…\Refunds", 1), ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = paths,
+            IsList = true,
+            Room = 270,
+            Measure = Measure,
+            MoreWidth = More
+        }));
     }
 
     [Fact]
@@ -318,8 +367,22 @@ public sealed class RulesHeadAndTokensTests
         // the list's first value and its "+N" are fitted together; when the badge alone leaves no room, an ellipsis stands alone
         var names = new List<string> { "DisposeAsync", "StartAsync" };
 
-        Assert.Equal(new ValueShortening.Shown("…", 0), ValueShortening.Shorten(names, true, 30, Measure, More));
-        var fitted = ValueShortening.Shorten(names, true, 100, Measure, More);
+        Assert.Equal(new ShownValue("…", 0), ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = names,
+            IsList = true,
+            Room = 30,
+            Measure = Measure,
+            MoreWidth = More
+        }));
+        var fitted = ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = names,
+            IsList = true,
+            Room = 100,
+            Measure = Measure,
+            MoreWidth = More
+        });
 
         Assert.Equal(1, fitted.More);
         Assert.True(Measure(fitted.Text) + More(1) <= 100);

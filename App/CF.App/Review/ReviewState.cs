@@ -37,8 +37,6 @@ internal sealed class ReviewState
 
     public required string ResultLabel { get; init; }
 
-    public required bool StartsOpen { get; init; }
-
     public required ReviewReasonsViewModel Reasons { get; init; }
 
     public required string CleanPushLine { get; init; }

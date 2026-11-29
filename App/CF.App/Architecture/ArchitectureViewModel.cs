@@ -28,15 +28,14 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     private StructureChange _removed;
     private string _removedName;
 
-    public ArchitectureViewModel(IStructureService service, IClock clock, OpenedFolder folder, ISettingsChangeSource changes,
-        Func<StructureJudgment, bool> holdsReview, Action<StructureJudgment> openReview)
+    public ArchitectureViewModel(ArchitectureParts parts)
     {
-        _service = service;
-        _clock = clock;
-        _folder = folder;
-        _changes = changes;
-        _holdsReview = holdsReview;
-        _openReview = openReview;
+        _service = parts.Service;
+        _clock = parts.Clock;
+        _folder = parts.Folder;
+        _changes = parts.Changes;
+        _holdsReview = parts.HoldsReview;
+        _openReview = parts.OpenReview;
         _changes.Changed += OnFileChanged;
         _undoTimer.Tick += (_, _) => ClearUndo();
     }

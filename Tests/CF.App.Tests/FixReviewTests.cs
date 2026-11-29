@@ -30,7 +30,12 @@ public sealed class FixReviewTests
         {
             var fixture = new FixReviewFixture(scratch.Path);
 
-            using(var shell = new ShellHost(fileRules: FixReviewFixture.FileRules, fixes: fixture, parentFolder: scratch.Path))
+            using(var shell = new ShellHost(new ShellHostParts
+            {
+                FileRules = FixReviewFixture.FileRules,
+                Fixes = fixture,
+                ParentFolder = scratch.Path
+            }))
             {
                 var refs = PushedRefs.FromRefs(new PushedRef[] {
                     new PushedRef("refs/heads/main", "123", "refs/heads/main", "100"),
@@ -169,7 +174,12 @@ public sealed class FixReviewTests
         {
             var fixture = new FixReviewFixture(scratch.Path);
 
-            using(var shell = new ShellHost(fileRules: FixReviewFixture.FileRules, fixes: fixture, parentFolder: scratch.Path))
+            using(var shell = new ShellHost(new ShellHostParts
+            {
+                FileRules = FixReviewFixture.FileRules,
+                Fixes = fixture,
+                ParentFolder = scratch.Path
+            }))
             {
                 shell.Review.Result = _ => fixture.Result(multipleTrees: true);
                 File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
@@ -177,7 +187,7 @@ public sealed class FixReviewTests
 
                 review.SelectedChoice = review.Choices[2];
                 await review.RunCommand.ExecuteAsync(null);
-                review.RuleRows.Single(rule => rule.RuleId == "IDE0011").ChooseCommand.Execute(null);
+                review.RuleCount.Rows.Single(rule => rule.RuleId == "IDE0011").ChooseCommand.Execute(null);
 
                 var group = Assert.Single(review.FileGroups);
                 var fixable = group.Findings.Single(finding => finding.Line == 8);
@@ -191,13 +201,13 @@ public sealed class FixReviewTests
                 Assert.Equal("1 blocking, 1 warning, 1 fixed", group.SpokenCounts);
                 Assert.Contains("covering 1 finding", review.AppliedFixes.Text, StringComparison.Ordinal);
 
-                review.RuleRows.Single(rule => rule.RuleId == "IDE0055").ChooseCommand.Execute(null);
+                review.RuleCount.Rows.Single(rule => rule.RuleId == "IDE0055").ChooseCommand.Execute(null);
                 group = Assert.Single(review.FileGroups);
                 Assert.True(Assert.Single(group.Findings).FileChanged);
                 Assert.Equal(0, group.FixedCount);
                 Assert.Equal("0 blocking, 1 warning", group.SpokenCounts);
 
-                review.ClearRuleCommand.Execute(null);
+                review.RuleCount.ClearCommand.Execute(null);
                 Assert.Equal("1 blocking, 3 warning, 1 fixed", Assert.Single(review.FileGroups).SpokenCounts);
             }
         }
@@ -219,7 +229,13 @@ public sealed class FixReviewTests
             RuleId = "IDE0055",
             Patch = patch
         };
-        var finding = Samples.Finding(fix.File, 1, fix.RuleId, Severity.Warn);
+        var finding = Samples.Finding(new FindingSample
+        {
+            File = fix.File,
+            Line = 1,
+            RuleId = fix.RuleId,
+            Severity = Severity.Warn
+        });
 
         var difference = FixDiff.Read(fix, finding, new Finding[] { finding }, isFolderReview: true);
 

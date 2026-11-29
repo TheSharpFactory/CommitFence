@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -16,21 +15,21 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 {
     private readonly Action<ExemptionFileViewModel> _toggled = _ => { };
 
-    public ExemptionFileViewModel(ExemptionFileGroup file, IReadOnlyList<ExemptionRowViewModel> rows, int totalInFile, bool startsOpen, Action<ExemptionFileViewModel> toggled)
+    public ExemptionFileViewModel(ExemptionFileParts parts)
     {
-        Path = file.Path;
-        Rows = rows;
-        ShownInFile = file.Exemptions.Count;
-        TotalInFile = totalInFile;
-        Findings = file.Exemptions.Count(entry => entry.IsFinding);
+        Path = parts.File.Path;
+        Rows = parts.Rows;
+        ShownInFile = parts.File.Exemptions.Count;
+        TotalInFile = parts.TotalInFile;
+        Findings = parts.File.Exemptions.Count(entry => entry.IsFinding);
         var slash = Path.LastIndexOf('/');
 
         Folders = slash < 0 ? string.Empty : Path[..(slash + 1)];
         Name = Path[(slash + 1)..];
-        IsOpen = startsOpen;
+        IsOpen = parts.StartsOpen;
 
         // the list is told of a change the person makes, not of how the line starts
-        _toggled = toggled;
+        _toggled = parts.Toggled;
     }
 
     [ObservableProperty]

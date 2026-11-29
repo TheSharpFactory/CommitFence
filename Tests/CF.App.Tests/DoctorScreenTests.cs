@@ -29,7 +29,11 @@ public sealed class DoctorScreenTests
     {
         using(var shell = new ShellHost())
         {
-            shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added: false, managed: true);
+            shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(new HookSetupSample
+            {
+                Folder = folder,
+                Managed = true
+            });
             using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
                 var doctor = shell.Model.Doctor;
@@ -52,7 +56,11 @@ public sealed class DoctorScreenTests
                     && Avalonia.Automation.AutomationProperties.GetName(button) == "Check again"));
 
                 Assert.Equal("CheckAgainButton", again.Name);
-                shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added: true);
+                shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(new HookSetupSample
+                {
+                    Folder = folder,
+                    Added = true
+                });
                 Assert.True(again.Focus(NavigationMethod.Tab));
                 host.Press(PhysicalKey.Enter);
                 await Signals.Until(doctor, () => !doctor.IsRunning);
@@ -257,10 +265,10 @@ public sealed class DoctorScreenTests
     {
         using(var shell = new ShellHost())
         {
-            shell.Review.Result = _ => Samples.Result(ReviewOutcome.Incomplete, null,
-            new Core.Findings.Coverage[] {
-                Samples.NotReviewed("Billing.csproj", "The machine is not ready: the .NET SDK is not installed (the dotnet command cannot be started), so the C# code cannot be built."),
-            Samples.NotReviewed("src/c.cs", "the file does not parse")
+            shell.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Incomplete,
+                Coverage = new Core.Findings.Coverage[] { Samples.NotReviewed("Billing.csproj", "The machine is not ready: the .NET SDK is not installed (the dotnet command cannot be started), so the C# code cannot be built."), Samples.NotReviewed("src/c.cs", "the file does not parse") }
             });
             shell.Model.ShowReview();
             await shell.Model.Review.RunCommand.ExecuteAsync(null);

@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using CF.Core.Collections;
+using CF.Core.Findings;
+using CF.Core.Fixes;
+using CF.Core.Review;
+using CF.Core.Services;
+
+namespace CF.App.Review;
+
+/// <summary>
+/// Makes the files of a review and the rows of their findings. A finding keeps its row, and the state of its fix, while the same
+/// review is shown or filtered; when a fix is finished, the next finding that is not fixed gets the keyboard.
+/// </summary>
+internal sealed class ReviewFindingRows
+{
+    private static string EditorConfigName { get; } = ".editorconfig";
+
+    private static int StartOpenUpTo { get; } = 20;
+
+    private readonly ReviewViewModel _model;
+    private readonly OpenedFolder _folder;
+    private readonly ReviewFixQueue _fixes;
+    private readonly Action<string> _showRule;
+    private readonly ConditionalWeakTable<ReviewResult, ReviewFixSession> _fixSessions = new ConditionalWeakTable<ReviewResult, ReviewFixSession>();
+    private string _pushCommit = string.Empty;
+    private string _stagedCommit = string.Empty;
+    private string _folderCommit = string.Empty;
+
+    public ReviewFindingRows(ReviewViewModel model, OpenedFolder folder, IFixService fixes, Action<string> showRule)
+    {
+        _model = model;
+        _folder = folder;
+        _fixes = QueueOf(fixes);
+        _showRule = showRule;
+    }
+
+    /// <summary>
+    /// Keeps the short id of the commit a kind of review read, which the code of its findings names.
+    /// </summary>
+    public void RememberCommit(ReviewKind kind, string commit)
+    {
+        switch(kind)
+        {
+            case ReviewKind.Push:
+                _pushCommit = commit;
+                break;
+            case ReviewKind.Folder:
+                _folderCommit = commit;
+                break;
+            case ReviewKind.Staged:
+                _stagedCommit = commit;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The short id of the commit a kind of review read; empty when it is not known.
+    /// </summary>
+    public string CommitOf(ReviewKind kind)
+    {
+        switch(kind)
+        {
+            case ReviewKind.Push:
+                return _pushCommit;
+            case ReviewKind.Folder:
+                return _folderCommit;
+            case ReviewKind.Staged:
+                return _stagedCommit;
+            default:
+                return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// The files of the result with their findings (of the rule asked for, when one is), most findings first, then by path.
+    /// </summary>
+    public List<FileGroupViewModel> BuildGroups(FileGroupsRequest request)
+    {
+        var files = new List<string>();
+        var byFile = FindingsByFile(request.Result, files);
+        var groups = new List<FileGroupViewModel>();
+
+        foreach(var file in files)
+        {
+            var fileFindings = byFile[file];
+            var models = FindingModels(request, fileFindings);
+
+            if(models.Count > 0)
+                groups.Add(new FileGroupViewModel(file, models, StartsOpen(request.Result)));
+        }
+
+        StableSort.Sort(groups, CompareGroups);
+
+        return groups;
+    }
+
+    /// <summary>
+    /// Shows a finished fix when its review is still the one shown: the fixes applied, the tallies of the files, and the keyboard on
+    /// the next finding.
+    /// </summary>
+    public void ShowFix(FindingViewModel completed, int covered, ReviewResult result)
+    {
+        if(!_model.IsShowing(result))
+            return;
+
+        _model.AppliedFixes.Add(covered);
+
+        foreach(var group in _model.FileGroups)
+        {
+            group.RefreshFixedCount();
+        }
+
+        FocusNextFinding(completed);
+    }
+
+    /// <summary>
+    /// Gives the keyboard to the first finding after the one fixed that is not fixed, else to the first such finding before it, else
+    /// leaves it on the one fixed.
+    /// </summary>
+    private void FocusNextFinding(FindingViewModel completed)
+    {
+        var index = PositionOf(completed);
+        var next = FirstUnfixed(index + 1, int.MaxValue);
+
+        if(next == null)
+            next = FirstUnfixed(0, index);
+
+        if(next != null)
+        {
+            GroupOf(next).IsOpen = true;
+            _model.FocusFinding(next);
+            return;
+        }
+
+        if(index >= 0)
+            _model.FocusFinding(completed);
+    }
+
+    private int PositionOf(FindingViewModel wanted)
+    {
+        var position = 0;
+
+        foreach(var group in _model.FileGroups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                if(ReferenceEquals(finding, wanted))
+                    return position;
+
+                position++;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The first finding not fixed from one position of the page up to (not including) another; null when there is none.
+    /// </summary>
+    private FindingViewModel FirstUnfixed(int from, int upTo)
+    {
+        var position = 0;
+
+        foreach(var group in _model.FileGroups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                if(position >= from && position < upTo && !finding.IsFixed)
+                    return finding;
+
+                position++;
+            }
+        }
+
+        return null;
+    }
+
+    private FileGroupViewModel GroupOf(FindingViewModel wanted)
+    {
+        foreach(var group in _model.FileGroups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                if(ReferenceEquals(finding, wanted))
+                    return group;
+            }
+        }
+
+        return null;
+    }
+
+    private List<FindingViewModel> FindingModels(FileGroupsRequest request, List<Finding> fileFindings)
+    {
+        var models = new List<FindingViewModel>();
+
+        foreach(var finding in fileFindings)
+        {
+            if(request.OnlyRule == null || string.Equals(finding.RuleId, request.OnlyRule, StringComparison.Ordinal))
+                models.Add(FindingModel(request, finding, fileFindings));
+        }
+
+        return models;
+    }
+
+    private FindingViewModel FindingModel(FileGroupsRequest request, Finding finding, List<Finding> fileFindings)
+    {
+        var result = request.Result;
+        var session = _fixSessions.GetOrCreateValue(result);
+
+        if(session.Models.TryGetValue(finding, out var model))
+            return model;
+
+        var tree = result.TreeOf(finding);
+        var prepare = PreparationOf(session, result, finding, tree);
+
+        model = new FindingViewModel(new FindingParts
+        {
+            Finding = finding,
+            FileFindings = fileFindings,
+            Rule = request.Rules[finding],
+            Content = result.SourceOf(finding),
+            StartsOpen = false,
+            OpenRule = _showRule,
+            IsFolderReview = request.Kind != ReviewKind.Push,
+            Clipboard = CurrentClipboard,
+            OpenLine = OpenConfigLine,
+            Fixes = _fixes,
+            Prepare = prepare
+        })
+        {
+            IsStagedReview = request.Kind == ReviewKind.Staged,
+            Origin = OriginOf(result, request.Kind)
+        };
+
+        session.Models.Add(finding, model);
+        session.UpdateFinding(finding, model);
+
+        var watch = new FindingFixWatch(this, session, tree, result);
+
+        model.FixFinished += watch.OnFixFinished;
+        model.IsOpen = StartsOpen(result) && finding.Severity == Severity.Block && !model.IsFixed;
+
+        return model;
+    }
+
+    /// <summary>
+    /// How the fix of a finding is previewed; null when it cannot be fixed here.
+    /// </summary>
+    private Func<Task<FixAnswer>> PreparationOf(ReviewFixSession session, ReviewResult result, Finding finding, string tree)
+    {
+        if(!CanFix(result, finding, tree))
+            return null;
+
+        var request = new FixRequest(result.Repository, tree, finding);
+        var preparation = new FixPreparation(session, _fixes, request);
+
+        return preparation.PrepareAsync;
+    }
+
+    private bool CanFix(ReviewResult result, Finding finding, string tree)
+    {
+        if(_fixes == null || result.Repository == null)
+            return false;
+
+        if(tree == null)
+            return false;
+
+        return finding.Source == FindingSource.EditorConfig;
+    }
+
+    /// <summary>
+    /// Where the lines a finding shows come from: the commit of a push, the index, or the last commit of a folder.
+    /// </summary>
+    private CodeOrigin OriginOf(ReviewResult result, ReviewKind kind)
+    {
+        return new CodeOrigin(new CodeOriginParts
+        {
+            Kind = kind,
+            Commit = CommitOf(kind),
+            RepositoryRoot = RepositoryRootOf(result),
+            EditorName = CurrentEditorName,
+            OpenSource = _model.OpenLine
+        });
+    }
+
+    private string RepositoryRootOf(ReviewResult result)
+    {
+        if(result.Repository != null && result.Repository.WorkFolder != null)
+            return result.Repository.WorkFolder;
+
+        return _folder.FolderPath;
+    }
+
+    private string CurrentEditorName()
+    {
+        return _model.EditorName;
+    }
+
+    private ITextClipboard CurrentClipboard()
+    {
+        return _model.Clipboard;
+    }
+
+    private void OpenConfigLine(int line)
+    {
+        var folder = Path.GetDirectoryName(_folder.SettingsPath);
+
+        if(folder == null)
+            folder = string.Empty;
+
+        _model.OpenLine(Path.Combine(folder, EditorConfigName), line);
+    }
+
+    /// <summary>
+    /// The findings of the result by file, in the order the result has them; the files go into the list given, in the order they
+    /// first come.
+    /// </summary>
+    private static Dictionary<string, List<Finding>> FindingsByFile(ReviewResult result, List<string> files)
+    {
+        var byFile = new Dictionary<string, List<Finding>>(StringComparer.Ordinal);
+
+        foreach(var finding in result.Findings)
+        {
+            var file = FileOf(finding);
+
+            if(!byFile.TryGetValue(file, out var findings))
+            {
+                findings = new List<Finding>();
+                byFile.Add(file, findings);
+                files.Add(file);
+            }
+
+            findings.Add(finding);
+        }
+
+        return byFile;
+    }
+
+    /// <summary>
+    /// Whether the files and the findings that block start open: a review with few findings shows them at once.
+    /// </summary>
+    private static bool StartsOpen(ReviewResult result)
+    {
+        return result.Findings.Count <= StartOpenUpTo;
+    }
+
+    private static string FileOf(Finding finding)
+    {
+        if(finding.File == null)
+            return ReviewFileRows.NoFileGroup;
+
+        return finding.File;
+    }
+
+    private static int CompareGroups(FileGroupViewModel left, FileGroupViewModel right)
+    {
+        var byTotal = right.Total.CompareTo(left.Total);
+
+        if(byTotal != 0)
+            return byTotal;
+
+        return string.CompareOrdinal(left.Path, right.Path);
+    }
+
+    private static ReviewFixQueue QueueOf(IFixService fixes)
+    {
+        if(fixes == null)
+            return null;
+
+        return new ReviewFixQueue(fixes);
+    }
+}

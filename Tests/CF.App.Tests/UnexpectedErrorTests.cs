@@ -54,8 +54,9 @@ public sealed class UnexpectedErrorTests
     [AvaloniaFact]
     public async Task ReviewThatThrowsShowsTheBannerAndLeavesTheScreenUsable()
     {
-        using(var errors = new ScratchErrors())
-        using(var host = new ReviewHost())
+        var errors = new ScratchErrors();
+
+        using(var host = new ReviewHost(errors: errors.Report))
         {
             var kindBefore = host.Model.Verdict.Kind;
 
@@ -79,8 +80,9 @@ public sealed class UnexpectedErrorTests
     [AvaloniaFact]
     public async Task FileRulesListingThatThrowsShowsItsProblemInTheGroup()
     {
-        using(var errors = new ScratchErrors())
-        using(var host = new RulesHost(prepare: BreakTheFileListing))
+        var errors = new ScratchErrors();
+
+        using(var host = new RulesHost(prepare: BreakTheFileListing, errors: errors.Report))
         {
             await host.Loaded;
 
@@ -97,27 +99,25 @@ public sealed class UnexpectedErrorTests
     [AvaloniaFact]
     public void ErrorOnTheInterfaceThreadIsLoggedShownAndHandled()
     {
-        using(var errors = new ScratchErrors())
+        var errors = new ScratchErrors();
+        var notice = new ErrorNoticeViewModel();
+        var guard = new ErrorGuard(errors.Report, notice);
+
+        guard.Install();
+
+        try
         {
-            var notice = new ErrorNoticeViewModel();
-            var guard = new ErrorGuard(errors.Report, notice);
-
-            guard.Install();
-
-            try
-            {
-                Dispatcher.UIThread.Post(ThrowOnTheInterfaceThread);
-                Dispatcher.UIThread.RunJobs();
-            }
-            finally
-            {
-                guard.Uninstall();
-            }
-
-            Assert.True(notice.IsShown);
-            Assert.Contains(errors.Log.Location, notice.Text, StringComparison.Ordinal);
-            Assert.Contains("a handler fell over", errors.LogText(), StringComparison.Ordinal);
+            Dispatcher.UIThread.Post(ThrowOnTheInterfaceThread);
+            Dispatcher.UIThread.RunJobs();
         }
+        finally
+        {
+            guard.Uninstall();
+        }
+
+        Assert.True(notice.IsShown);
+        Assert.Contains(errors.Log.Location, notice.Text, StringComparison.Ordinal);
+        Assert.Contains("a handler fell over", errors.LogText(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -127,20 +127,18 @@ public sealed class UnexpectedErrorTests
     [AvaloniaFact]
     public void ErrorInAnUnobservedTaskIsLoggedObservedAndShown()
     {
-        using(var errors = new ScratchErrors())
-        {
-            var notice = new ErrorNoticeViewModel();
-            var guard = new ErrorGuard(errors.Report, notice);
-            var failure = new AggregateException(new InvalidOperationException("a task fell over"));
-            var arguments = new UnobservedTaskExceptionEventArgs(failure);
+        var errors = new ScratchErrors();
+        var notice = new ErrorNoticeViewModel();
+        var guard = new ErrorGuard(errors.Report, notice);
+        var failure = new AggregateException(new InvalidOperationException("a task fell over"));
+        var arguments = new UnobservedTaskExceptionEventArgs(failure);
 
-            guard.OnUnobservedTask(null, arguments);
-            Dispatcher.UIThread.RunJobs();
+        guard.OnUnobservedTask(null, arguments);
+        Dispatcher.UIThread.RunJobs();
 
-            Assert.True(arguments.Observed);
-            Assert.True(notice.IsShown);
-            Assert.Contains("a task fell over", errors.LogText(), StringComparison.Ordinal);
-        }
+        Assert.True(arguments.Observed);
+        Assert.True(notice.IsShown);
+        Assert.Contains("a task fell over", errors.LogText(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -150,15 +148,13 @@ public sealed class UnexpectedErrorTests
     [Fact]
     public void ErrorWhileStartingIsLoggedAndEndsWithExitCodeOne()
     {
-        using(var errors = new ScratchErrors())
-        {
-            var guard = new StartupGuard(errors.Log);
+        var errors = new ScratchErrors();
+        var guard = new StartupGuard(errors.Log);
 
-            var exitCode = guard.Run(Array.Empty<string>(), ThrowWhileStarting);
+        var exitCode = guard.Run(Array.Empty<string>(), ThrowWhileStarting);
 
-            Assert.Equal(1, exitCode);
-            Assert.Contains("the services could not be put together", errors.LogText(), StringComparison.Ordinal);
-        }
+        Assert.Equal(1, exitCode);
+        Assert.Contains("the services could not be put together", errors.LogText(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -167,15 +163,13 @@ public sealed class UnexpectedErrorTests
     [Fact]
     public void StartThatEndsWellKeepsItsExitCodeAndLogsNothing()
     {
-        using(var errors = new ScratchErrors())
-        {
-            var guard = new StartupGuard(errors.Log);
+        var errors = new ScratchErrors();
+        var guard = new StartupGuard(errors.Log);
 
-            var exitCode = guard.Run(Array.Empty<string>(), StartAndEndWell);
+        var exitCode = guard.Run(Array.Empty<string>(), StartAndEndWell);
 
-            Assert.Equal(0, exitCode);
-            Assert.Equal(string.Empty, errors.LogText());
-        }
+        Assert.Equal(0, exitCode);
+        Assert.Equal(string.Empty, errors.LogText());
     }
 
     private static bool ShowsNoteWith(RulesViewModel model, string words)

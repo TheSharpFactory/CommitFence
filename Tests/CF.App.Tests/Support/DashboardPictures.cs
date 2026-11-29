@@ -18,7 +18,7 @@ internal static class DashboardPictures
 
     public static async Task SaveAsync(string folder, string theme)
     {
-        using(var shell = new ShellHost(repositoryName: "CommitFence"))
+        using(var shell = new ShellHost(new ShellHostParts { RepositoryName = "CommitFence" }))
         {
             shell.Stats.Report = Month();
             shell.Model.CurrentScreen = Screen.Dashboard;

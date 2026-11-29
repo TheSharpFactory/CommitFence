@@ -363,8 +363,14 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
 
     private static FileEffectScope DescribeScope(FileRulePlace place)
     {
-        return new FileEffectScope(Page.FileRulePageViewModel.PlaceKind(place), "Only in ", place.Pattern,
-            $"{place.Effect} only in {place.Pattern}; not set elsewhere", ", not set elsewhere");
+        return new FileEffectScope
+        {
+            Kind = Page.FileRulePageViewModel.PlaceKind(place),
+            Text = "Only in ",
+            Pattern = place.Pattern,
+            Spoken = $"{place.Effect} only in {place.Pattern}; not set elsewhere",
+            Suffix = ", not set elsewhere"
+        };
     }
 
     public void MoveRight()

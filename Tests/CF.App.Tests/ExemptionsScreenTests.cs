@@ -28,7 +28,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task SummaryFilesInOrderAndTheWordsOfARowForEachFormAndForNoReasonAndFoldingOverTwentyHold()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             var model = shell.Model.Exemptions;
 
@@ -115,7 +119,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task RowsMergeByRuleAndTrimmedReasonAndSearchKeepsEveryMatchingRowsLine()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             var model = shell.Model.Exemptions;
 
@@ -186,7 +194,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task FindingsOpenOnTheirOwnLinesAndRepeatedEntriesOnALineHaveOneAction()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             shell.Exemptions.Answer = () => ExemptionScan.Of("main", new string('a', 40), new ExemptionEntry[] {
                 Entry("src/A.cs", 10, "TEAM001", ExemptionForm.Pragma, null),
@@ -216,7 +228,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task RulesAreGroupedBySourceAndTheKeyboardMovesAcrossHeadings()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             var model = shell.Model.Exemptions;
 
@@ -281,7 +297,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task NoReasonNarrowsTheListAndClearRestoresItAndARuleChosenNarrowsTheFilesAndEscEndsIt()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             var model = shell.Model.Exemptions;
 
@@ -340,7 +360,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task NarrowTheRuleLandsOnRulesWithANewEmptyConditionAndTheStripAndBackReturnsWithTheRuleChosen()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             var model = shell.Model.Exemptions;
             var settings = Path.Combine(shell.RepositoryPath, "commitfence.json");
@@ -390,7 +414,11 @@ public sealed class ExemptionsScreenTests
     [AvaloniaFact]
     public async Task TheSearchNarrowsByIdPathAndReasonAndSaysWhenNothingMatches()
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, FileRules()))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = FileRules()
+        }))
         {
             var model = shell.Model.Exemptions;
 
@@ -447,10 +475,39 @@ public sealed class ExemptionsScreenTests
     {
         return
         [
-            RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
-            RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14),
-            RulesHost.FileRule("CA1051", "Do not declare visible instance fields", FileRuleState.On, Severity.Warn, 20),
-            RulesHost.FileRule("IDE0051", "Remove unused private members", FileRuleState.On, Severity.Warn, 26)
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "CA1822",
+                Title = "Mark members as static",
+                State = FileRuleState.On,
+                Severity = Severity.Warn,
+                Line = 8,
+                Setting = "warning"
+            }),
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0055",
+                Title = "Fix formatting",
+                State = FileRuleState.On,
+                Severity = Severity.Block,
+                Line = 14
+            }),
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "CA1051",
+                Title = "Do not declare visible instance fields",
+                State = FileRuleState.On,
+                Severity = Severity.Warn,
+                Line = 20
+            }),
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0051",
+                Title = "Remove unused private members",
+                State = FileRuleState.On,
+                Severity = Severity.Warn,
+                Line = 26
+            })
         ];
     }
 }

@@ -6,13 +6,13 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed class FolderPickerEntryViewModel
 {
-    public FolderPickerEntryViewModel(FolderPickerEntryKind kind, string label, string note, string path, bool isTicked)
+    public FolderPickerEntryViewModel(FolderPickerEntryParts parts)
     {
-        Kind = kind;
-        Label = label;
-        Note = note;
-        Path = path;
-        IsTicked = isTicked;
+        Kind = parts.Kind;
+        Label = parts.Label;
+        Note = parts.Note;
+        Path = parts.Path;
+        IsTicked = parts.IsTicked;
     }
 
     public FolderPickerEntryKind Kind { get; }

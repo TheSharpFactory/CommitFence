@@ -43,14 +43,11 @@ internal sealed partial class App : Application
     private static void OpenWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
         var report = new ErrorReport(CrashLogs.Create());
-
-        UnexpectedErrors.Report = report;
-
         var services = CompositionRoot.Create();
 
         Motion.ReducedOnThisMachine = services.Machine.ReduceMotion;
 
-        var model = new MainWindowViewModel(services, FolderToWorkOn(desktop.Args), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
+        var model = new MainWindowViewModel(services, FolderToWorkOn(desktop.Args), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), report);
         var window = new MainWindow
         {
             DataContext = model

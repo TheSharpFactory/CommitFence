@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Threading;
-using CF.App.Shell;
+using CF.App.Rules.Page;
 using CF.Core.Code;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -19,6 +19,47 @@ namespace CF.App.Rules;
 internal sealed partial class RulesViewModel
 {
     private sealed record FileAnswer(IReadOnlyList<FileRuleListing> Listings, string Problem);
+
+    private const string _fileGroupName = ".editorconfig";
+    private static string FileNote { get; } = "On and off are set in the file";
+    private static string ReadingNote { get; } = "Reading .editorconfig";
+
+    private readonly GroupHeadingViewModel _fileHeading;
+    private readonly ISettingsChangeSource _fileWatcher;
+    private readonly Dictionary<string, FileRuleRowViewModel> _fileRows = new Dictionary<string, FileRuleRowViewModel>(StringComparer.Ordinal);
+    private List<FileRule> _fileRules = new List<FileRule>();
+    private IReadOnlyList<string> _fileNotes = new List<string>();
+    private string _fileName;
+    private string _fileProblem;
+    private Strictness _fileStrictness = Strictness.Standard;
+    private int _fileReading;
+
+    /// <summary>
+    /// The rule of .editorconfig that is selected, or nothing.
+    /// </summary>
+    public FileRuleRowViewModel SelectedFileRule
+    {
+        get
+        {
+            return OpenItem as FileRuleRowViewModel;
+        }
+    }
+
+    /// <summary>
+    /// The one page of the rules .editorconfig sets, bound to the rule that is chosen.
+    /// </summary>
+    public FileRulePageViewModel FilePage { get; }
+
+    /// <summary>
+    /// Whether the page of a rule of .editorconfig is the one drawn.
+    /// </summary>
+    public bool ShowsFilePage
+    {
+        get
+        {
+            return !IsDraftOpen && SelectedFileRule != null && (!IsOnePane || IsPageOpen);
+        }
+    }
 
     /// <summary>
     /// Whether the group of .editorconfig has been read (or has said why it could not be): it is still being read before that.
@@ -57,7 +98,7 @@ internal sealed partial class RulesViewModel
         }
         catch(Exception exception)
         {
-            return new FileAnswer(null, UnexpectedErrors.Report.Record(exception, "The rules of .editorconfig could not be listed."));
+            return new FileAnswer(null, _errors.Record(exception, "The rules of .editorconfig could not be listed."));
         }
     }
 
@@ -130,6 +171,24 @@ internal sealed partial class RulesViewModel
     }
 
     public event Action<string, int> OpenLineRequested;
+
+    private GroupHeadingViewModel CreateFileHeading()
+    {
+        var parts = new GroupHeadingParts
+        {
+            Source = GroupSource.EditorConfig,
+            Name = _fileGroupName,
+            Note = ReadingNote,
+            SpokenSource = "on and off set in the file",
+            Changed = Rebuild,
+            OpenFile = OpenEditorConfig
+        };
+
+        return new GroupHeadingViewModel(parts)
+        {
+            ShowsCount = false
+        };
+    }
 
     private void OpenEditorConfig()
     {

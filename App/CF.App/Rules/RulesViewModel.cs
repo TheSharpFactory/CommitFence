@@ -6,7 +6,7 @@ using System.Linq;
 using Avalonia.Threading;
 using CF.App.Parts;
 using CF.App.Rules.Page;
-using CF.Core.Code;
+using CF.App.Shell;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -27,9 +27,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private static string CustomName { get; } = "Custom";
     private static string CustomNote { get; } = "Written here, kept in commitfence.json";
-    private const string _fileGroupName = ".editorconfig";
-    private static string FileNote { get; } = "On and off are set in the file";
-    private static string ReadingNote { get; } = "Reading .editorconfig";
 
     private readonly IRuleService _rules;
     private readonly OpenedFolder _folder;
@@ -39,9 +36,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private readonly ISettingsChangeSource _watcher;
     private readonly Dictionary<string, TeamRuleRowViewModel> _rows = new Dictionary<string, TeamRuleRowViewModel>(StringComparer.Ordinal);
     private readonly GroupHeadingViewModel _customHeading;
-    private readonly GroupHeadingViewModel _fileHeading;
-    private readonly ISettingsChangeSource _fileWatcher;
-    private readonly Dictionary<string, FileRuleRowViewModel> _fileRows = new Dictionary<string, FileRuleRowViewModel>(StringComparer.Ordinal);
     private IReadOnlyList<RuleDefinition> _definitions = new List<RuleDefinition>();
     private RulePageViewModel _draft;
     private DraftRuleRowViewModel _draftRow;
@@ -52,12 +46,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     private RemovedRule _removed;
     private bool _hasLoaded;
     private RuleListItemViewModel HiddenOpen { get; set; }
-    private List<FileRule> _fileRules = new List<FileRule>();
-    private IReadOnlyList<string> _fileNotes = new List<string>();
-    private string _fileName;
-    private string _fileProblem;
-    private Strictness _fileStrictness = Strictness.Standard;
-    private int _fileReading;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearchText), nameof(ShowsSearchHint))]
@@ -103,21 +91,30 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
 
     private readonly IClock _clock;
     private readonly RuleWrites _writes;
+    private readonly ErrorReport _errors;
 
-    public RulesViewModel(IRuleService rules, OpenedFolder folder, RuleCatalog catalog, ISettingsChangeSource watcher, ISettingsChangeSource fileWatcher = null, ISetupService setup = null, IClock clock = null)
+    public RulesViewModel(RulesParts parts)
     {
-        _rules = rules;
-        _folder = folder;
-        _setup = setup;
-        _clock = clock;
-        _writes = new RuleWrites(rules, folder, clock, Reload);
-        _setupNote = new GroupNoteViewModel($"No commitfence.json in {folder.Name} yet.", false, this);
-        CopyStarter = new Review.CopyButtonViewModel("Copy", () => SetupService.StarterSettings, () => Clipboard);
-        _catalog = catalog;
+        _errors = parts.Errors;
+        _rules = parts.Rules;
+        _folder = parts.Folder;
+        _setup = parts.Setup;
+        _clock = parts.Clock;
+        _writes = new RuleWrites(parts.Rules, parts.Folder, parts.Clock, Reload);
+        _setupNote = new GroupNoteViewModel($"No commitfence.json in {parts.Folder.Name} yet.", false, this);
+        CopyStarter = CreateCopyStarter();
+        _catalog = parts.Catalog;
         _undoTimer = new DispatcherTimer { Interval = _undoTime };
         _undoTimer.Tick += OnUndoTimeUp;
-        _customHeading = new GroupHeadingViewModel(GroupSource.Custom, CustomName, CustomNote, "written here", Rebuild);
-        _fileHeading = new GroupHeadingViewModel(GroupSource.EditorConfig, _fileGroupName, ReadingNote, "on and off set in the file", Rebuild, OpenEditorConfig) { ShowsCount = false };
+        _customHeading = new GroupHeadingViewModel(new GroupHeadingParts
+        {
+            Source = GroupSource.Custom,
+            Name = CustomName,
+            Note = CustomNote,
+            SpokenSource = "written here",
+            Changed = Rebuild
+        });
+        _fileHeading = CreateFileHeading();
         FilePage = new FileRulePageViewModel(OpenEditorConfigLine);
         Filters = new List<FilterSegmentViewModel>
         {
@@ -127,11 +124,11 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
             new FilterSegmentViewModel(RuleFilter.Off, "Off")
         };
         SelectedFilter = Filters[0];
-        _watcher = watcher;
+        _watcher = parts.SettingsChanges;
         if(_watcher != null)
             _watcher.Changed += ReloadSettings;
 
-        _fileWatcher = fileWatcher;
+        _fileWatcher = parts.EditorConfigChanges;
         if(_fileWatcher != null)
             _fileWatcher.Changed += ReloadFileRules;
 
@@ -205,33 +202,6 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         get
         {
             return OpenItem as TeamRuleRowViewModel;
-        }
-    }
-
-    /// <summary>
-    /// The rule of .editorconfig that is selected, or nothing.
-    /// </summary>
-    public FileRuleRowViewModel SelectedFileRule
-    {
-        get
-        {
-            return OpenItem as FileRuleRowViewModel;
-        }
-    }
-
-    /// <summary>
-    /// The one page of the rules .editorconfig sets, bound to the rule that is chosen.
-    /// </summary>
-    public FileRulePageViewModel FilePage { get; }
-
-    /// <summary>
-    /// Whether the page of a rule of .editorconfig is the one drawn.
-    /// </summary>
-    public bool ShowsFilePage
-    {
-        get
-        {
-            return !IsDraftOpen && SelectedFileRule != null && (!IsOnePane || IsPageOpen);
         }
     }
 

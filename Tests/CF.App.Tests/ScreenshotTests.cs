@@ -38,8 +38,20 @@ public sealed class ScreenshotTests
         var setup = new FakeSetupService { WorktreeRoot = OperatingSystem.IsWindows() ? "C:/Projects/invoicing" : "/home/dev/projects/invoicing" };
         var setupFileRules = fileRules.ToList();
 
-        setupFileRules[0] = RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14);
-        using(var shell = new ShellHost(settings: null, fileRules: setupFileRules, setup: setup))
+        setupFileRules[0] = RulesHost.FileRule(new FileRuleSample
+        {
+            Id = "IDE0055",
+            Title = "Fix formatting",
+            State = FileRuleState.On,
+            Severity = Severity.Block,
+            Line = 14
+        });
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = null,
+            FileRules = setupFileRules,
+            Setup = setup
+        }))
         {
             shell.Clock.Now = new DateTimeOffset(new DateTime(2026, 11, 24, 10, 42, 0, DateTimeKind.Local));
             window.DataContext = shell.Model;
@@ -100,7 +112,13 @@ public sealed class ScreenshotTests
                 var checkedAt = new DateTimeOffset(new DateTime(2026, 11, 24, 17, 12, 0, DateTimeKind.Local));
 
                 shell.Clock.Now = checkedAt;
-                shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(path, added, managed, hasLefthookConfig: true) with
+                shell.Doctor.Answer = path => FakeDoctorService.HookSetupReport(new HookSetupSample
+                {
+                    Folder = path,
+                    Added = added,
+                    Managed = managed,
+                    HasLefthookConfig = true
+                }) with
                 {
                     CheckedAt = added ? checkedAt.AddMinutes(2) : checkedAt,
                     Duration = TimeSpan.FromSeconds(added ? 1.2 : 1.3)
@@ -217,12 +235,35 @@ public sealed class ScreenshotTests
             var fileRules = new[]
             {
                 RulesHost.ScopedRule(),
-                RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
-                RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
-                RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "silent")
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "CA1000",
+                    Title = "Do not declare static members on generic types",
+                    State = FileRuleState.On,
+                    Severity = Severity.Block,
+                    Line = 4
+                }),
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "CA1822",
+                    Title = "Mark members as static",
+                    State = FileRuleState.On,
+                    Severity = Severity.Warn,
+                    Line = 8,
+                    Setting = "warning"
+                }),
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "IDE0005",
+                    Title = "Remove unnecessary usings",
+                    State = FileRuleState.Off,
+                    Severity = null,
+                    Line = 12,
+                    Setting = "silent"
+                })
             };
 
-            using(var reviewShell = new ShellHost(fileRules: fileRules))
+            using(var reviewShell = new ShellHost(new ShellHostParts { FileRules = fileRules }))
             {
                 var shell = reviewShell;
 
@@ -245,7 +286,10 @@ public sealed class ScreenshotTests
                     host.Save(folder, $"rules-{theme}-1440x900.png");
 
                     // Try it on a rule that has paths: the note under the box
-                    using(var pathsShell = new ShellHost(SettingsText.Four.Replace("\"id\": \"TEAM001\",", "\"id\": \"TEAM001\",\n            \"paths\": [\"src/**/*.cs\", \"lib/**/*.cs\"],", StringComparison.Ordinal)))
+                    using(var pathsShell = new ShellHost(new ShellHostParts
+                    {
+                        Settings = SettingsText.Four.Replace("\"id\": \"TEAM001\",", "\"id\": \"TEAM001\",\n            \"paths\": [\"src/**/*.cs\", \"lib/**/*.cs\"],", StringComparison.Ordinal)
+                    }))
                     {
                         window.DataContext = pathsShell.Model;
                         pathsShell.Model.Rules.SelectedItem = pathsShell.Model.Rules.Items.OfType<TeamRuleRowViewModel>().Single(row => row.Id == "TEAM001");
@@ -256,7 +300,10 @@ public sealed class ScreenshotTests
                         host.Pump();
                         host.Save(folder, $"rules-try-paths-{theme}-1440x900.png");
 
-                        using(var fileNameShell = new ShellHost(/*lang=json,strict*/ """{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}"""))
+                        using(var fileNameShell = new ShellHost(new ShellHostParts
+                        {
+                            Settings = /*lang=json,strict*/ """{"rules":[{"id":"NAME","language":"csharp","for":"class","severity":"block","title":"Match the file name","require":{"isNamedLikeFile":true}}]}"""
+                        }))
                         {
                             window.DataContext = fileNameShell.Model;
                             var fileNameTryIt = fileNameShell.Model.Rules.CurrentPage.TryIt;
@@ -304,7 +351,7 @@ public sealed class ScreenshotTests
                             };
                             var mixedRules = fileRules.Select(rule => rule.Id == mixed.Id ? mixed : rule).ToList();
 
-                            using(var mixedShell = new ShellHost(fileRules: mixedRules))
+                            using(var mixedShell = new ShellHost(new ShellHostParts { FileRules = mixedRules }))
                             {
                                 var rules = mixedShell.Model.Rules;
                                 var mixedArrived = Signals.FileRulesArrived(rules);
@@ -376,7 +423,7 @@ public sealed class ScreenshotTests
                             await SaveFixStates(folder, theme, host);
                             await RuleFieldsPictures.SaveAsync(folder, theme);
                             await ReviewFilesPictures.SaveAsync(folder, theme);
-                            using(var cleanShell = new ShellHost(fileRules: fileRules))
+                            using(var cleanShell = new ShellHost(new ShellHostParts { FileRules = fileRules }))
                             {
                                 shell = cleanShell;
                                 window.DataContext = shell.Model;
@@ -646,11 +693,47 @@ public sealed class ScreenshotTests
 
     private static async Task SaveExemptions(string folder, string theme)
     {
-        using(var shell = new ShellHost(SettingsText.Exempted, new FileRule[] {
-            RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning"),
-            RulesHost.FileRule("IDE0055", "Fix formatting", FileRuleState.On, Severity.Block, 14),
-            RulesHost.FileRule("CA1051", "Do not declare visible instance fields", FileRuleState.On, Severity.Warn, 20, "warning"),
-            RulesHost.FileRule("IDE0051", "Remove unused private members", FileRuleState.On, Severity.Warn, 26, "warning")
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = SettingsText.Exempted,
+            FileRules = new FileRule[]
+            {
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "CA1822",
+                    Title = "Mark members as static",
+                    State = FileRuleState.On,
+                    Severity = Severity.Warn,
+                    Line = 8,
+                    Setting = "warning"
+                }),
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "IDE0055",
+                    Title = "Fix formatting",
+                    State = FileRuleState.On,
+                    Severity = Severity.Block,
+                    Line = 14
+                }),
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "CA1051",
+                    Title = "Do not declare visible instance fields",
+                    State = FileRuleState.On,
+                    Severity = Severity.Warn,
+                    Line = 20,
+                    Setting = "warning"
+                }),
+                RulesHost.FileRule(new FileRuleSample
+                {
+                    Id = "IDE0051",
+                    Title = "Remove unused private members",
+                    State = FileRuleState.On,
+                    Severity = Severity.Warn,
+                    Line = 26,
+                    Setting = "warning"
+                })
+            }
         }))
         {
             var window = new MainWindow
@@ -716,7 +799,12 @@ public sealed class ScreenshotTests
             {
                 var fixture = new FixReviewFixture(scratch.Path) { Gate = gate };
 
-                using(var shell = new ShellHost(fileRules: FixReviewFixture.FileRules, fixes: fixture, parentFolder: scratch.Path))
+                using(var shell = new ShellHost(new ShellHostParts
+                {
+                    FileRules = FixReviewFixture.FileRules,
+                    Fixes = fixture,
+                    ParentFolder = scratch.Path
+                }))
                 {
                     File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
                     shell.Review.Result = _ => fixture.Result();
@@ -793,8 +881,24 @@ public sealed class ScreenshotTests
         const string test = "tests/Billing/InvoiceTests.cs";
         var findings = new[]
         {
-            Samples.Finding(source, 4, "IDE0055", Severity.Block, "Fix formatting", FindingSource.EditorConfig),
-            Samples.Finding(test, 4, "IDE0055", Severity.Warn, "Fix formatting", FindingSource.EditorConfig)
+            Samples.Finding(new FindingSample
+            {
+                File = source,
+                Line = 4,
+                RuleId = "IDE0055",
+                Severity = Severity.Block,
+                Message = "Fix formatting",
+                Source = FindingSource.EditorConfig
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = test,
+                Line = 4,
+                RuleId = "IDE0055",
+                Severity = Severity.Warn,
+                Message = "Fix formatting",
+                Source = FindingSource.EditorConfig
+            })
         };
         var files = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -802,21 +906,61 @@ public sealed class ScreenshotTests
             [test] = "class InvoiceTests\n{\n    void Check()\n    { var sum=new InvoiceTotals().Sum(1, 2); }\n}\n"
         };
 
-        return Samples.Result(ReviewOutcome.Blocked, findings, new Coverage[] { Samples.Reviewed(source), Samples.Reviewed(test) }, files);
+        return Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = new Coverage[] { Samples.Reviewed(source), Samples.Reviewed(test) },
+            Sources = files
+        });
     }
 
     private static ReviewResult RefusedPush()
     {
         var findings = new[]
         {
-            Samples.Finding("src/Billing/InvoiceTotals.cs", 9, "TEAM001", Severity.Block, "No braces around a single-line if"),
-            Samples.Finding("src/Billing/InvoiceTotals.cs", 5, "TEAM002", Severity.Warn, "Methods are documented"),
-            Samples.Finding("src/Billing/Ledger.cs", 5, "TEAM002", Severity.Warn, "Methods are documented"),
-            Samples.Finding("src/Orders/OrderLine.cs", 3, "TEAM004", Severity.Warn, "No partial classes")
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Billing/InvoiceTotals.cs",
+                Line = 9,
+                RuleId = "TEAM001",
+                Severity = Severity.Block,
+                Message = "No braces around a single-line if"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Billing/InvoiceTotals.cs",
+                Line = 5,
+                RuleId = "TEAM002",
+                Severity = Severity.Warn,
+                Message = "Methods are documented"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Billing/Ledger.cs",
+                Line = 5,
+                RuleId = "TEAM002",
+                Severity = Severity.Warn,
+                Message = "Methods are documented"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Orders/OrderLine.cs",
+                Line = 3,
+                RuleId = "TEAM004",
+                Severity = Severity.Warn,
+                Message = "No partial classes"
+            })
         };
         var coverage = new[] { Samples.Reviewed("src/Billing/InvoiceTotals.cs"), Samples.Reviewed("src/Billing/Ledger.cs"), Samples.Reviewed("src/Orders/OrderLine.cs"), Samples.Reviewed("src/Orders/Order.cs") };
 
-        return Samples.Result(ReviewOutcome.Blocked, findings, coverage, RefusedSources());
+        return Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = coverage,
+            Sources = RefusedSources()
+        });
     }
 
     private static Dictionary<string, string> RefusedSources()

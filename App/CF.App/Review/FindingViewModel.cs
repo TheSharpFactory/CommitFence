@@ -145,21 +145,26 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     [NotifyPropertyChangedFor(nameof(HasCode))]
     public partial IReadOnlyList<CodeLineViewModel> Lines { get; set; } = new List<CodeLineViewModel>();
 
-    public FindingViewModel(Finding finding, IEnumerable<Finding> fileFindings, RuleInfo rule, string content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard> clipboard, Action<int> openLine = null, ReviewFixQueue fixes = null, Func<Task<FixAnswer>> prepare = null)
+    public FindingViewModel(FindingParts parts)
     {
-        Copy = new CopyButtonViewModel("Copy as a prompt", () => AgentPrompt.ForFinding(finding, rule.Prompt, content), clipboard);
-        IsFolderReview = isFolderReview;
-        _finding = finding;
-        _fileFindings = fileFindings;
-        _openLine = openLine;
-        if(finding.Source == FindingSource.EditorConfig && finding.File != null)
-            _place = rule.FileRule?.ForPath(finding.File);
-        _rule = rule;
-        _content = content;
-        _openRule = openRule;
-        _fixes = fixes;
-        _prepare = prepare;
-        IsOpen = startsOpen;
+        Copy = new CopyButtonViewModel(new CopyButtonParts
+        {
+            Label = "Copy as a prompt",
+            Text = () => AgentPrompt.ForFinding(parts.Finding, parts.Rule.Prompt, parts.Content),
+            Clipboard = parts.Clipboard
+        });
+        IsFolderReview = parts.IsFolderReview;
+        _finding = parts.Finding;
+        _fileFindings = parts.FileFindings;
+        _openLine = parts.OpenLine;
+        if(parts.Finding.Source == FindingSource.EditorConfig && parts.Finding.File != null)
+            _place = parts.Rule.FileRule?.ForPath(parts.Finding.File);
+        _rule = parts.Rule;
+        _content = parts.Content;
+        _openRule = parts.OpenRule;
+        _fixes = parts.Fixes;
+        _prepare = parts.Prepare;
+        IsOpen = parts.StartsOpen;
     }
 
     /// <summary>

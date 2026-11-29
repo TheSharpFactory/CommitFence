@@ -92,7 +92,14 @@ internal partial class ShortValueText : UserControl
             return base.MeasureOverride(availableSize);
         }
 
-        var shown = ValueShortening.Shorten(values, IsList, availableSize.Width, WidthOf, MoreWidth);
+        var shown = ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = values,
+            IsList = IsList,
+            Room = availableSize.Width,
+            Measure = WidthOf,
+            MoreWidth = MoreWidth
+        });
 
         Text.Text = shown.Text;
         MoreText.Text = "+" + shown.More;

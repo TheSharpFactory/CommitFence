@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Review;
 
@@ -14,14 +15,22 @@ internal sealed partial class FolderPickerViewModel : ObservableObject
 {
     private static int RecentFolders { get; } = 5;
 
+    private readonly ReviewViewModel _model;
     private readonly OpenedFolder _folder;
     private readonly List<string> _recent = new List<string>();
 
-    public FolderPickerViewModel(OpenedFolder folder)
+    public FolderPickerViewModel(ReviewViewModel model, OpenedFolder folder)
     {
+        _model = model;
         _folder = folder;
         Label = folder.Name;
     }
+
+    /// <summary>
+    /// Raised when the picker asks for the system's own dialog: true for a folder, false for a project file. The view answers with
+    /// <see cref="ReviewViewModel.UseTarget" />.
+    /// </summary>
+    public event Action<bool> ChooseRequested;
 
     /// <summary>The words of the button: the repository's name, or the path of the folder or project file.</summary>
     [ObservableProperty]
@@ -67,6 +76,43 @@ internal sealed partial class FolderPickerViewModel : ObservableObject
             _recent.RemoveRange(RecentFolders, _recent.Count - RecentFolders);
     }
 
+    /// <summary>
+    /// Opens or closes the list; while a review runs it stays as it is.
+    /// </summary>
+    [RelayCommand]
+    private void Toggle()
+    {
+        if(!_model.IsBusy)
+            IsOpen = !IsOpen;
+    }
+
+    /// <summary>
+    /// Names the entry's folder as what the review is of, or asks for the system's dialog.
+    /// </summary>
+    [RelayCommand]
+    private void PickEntry(FolderPickerEntryViewModel entry)
+    {
+        switch(entry.Kind)
+        {
+            case FolderPickerEntryKind.Whole:
+                _model.UseTarget(string.Empty);
+                break;
+            case FolderPickerEntryKind.Recent:
+                _model.UseTarget(entry.Path);
+                break;
+            default:
+                IsOpen = false;
+                AskForDialog(entry.Kind == FolderPickerEntryKind.ChooseFolder);
+                break;
+        }
+    }
+
+    private void AskForDialog(bool folder)
+    {
+        if(ChooseRequested != null)
+            ChooseRequested(folder);
+    }
+
     partial void OnIsOpenChanged(bool value)
     {
         if(value)
@@ -75,15 +121,43 @@ internal sealed partial class FolderPickerViewModel : ObservableObject
 
     private List<FolderPickerEntryViewModel> BuildPicker()
     {
-        var entries = new List<FolderPickerEntryViewModel> { new FolderPickerEntryViewModel(FolderPickerEntryKind.Whole, _folder.Name, string.Empty, string.Empty, Target.Length == 0) };
+        var entries = new List<FolderPickerEntryViewModel> { new FolderPickerEntryViewModel(new FolderPickerEntryParts
+        {
+            Kind = FolderPickerEntryKind.Whole,
+            Label = _folder.Name,
+            Note = string.Empty,
+            Path = string.Empty,
+            IsTicked = Target.Length == 0
+        }) };
 
         foreach(var path in _recent)
         {
-            entries.Add(new FolderPickerEntryViewModel(FolderPickerEntryKind.Recent, LabelOf(path), File.Exists(path) ? "project" : "folder", path, string.Equals(path, Target, StringComparison.Ordinal)));
+            entries.Add(new FolderPickerEntryViewModel(new FolderPickerEntryParts
+            {
+                Kind = FolderPickerEntryKind.Recent,
+                Label = LabelOf(path),
+                Note = File.Exists(path) ? "project" : "folder",
+                Path = path,
+                IsTicked = string.Equals(path, Target, StringComparison.Ordinal)
+            }));
         }
 
-        entries.Add(new FolderPickerEntryViewModel(FolderPickerEntryKind.ChooseFolder, "Choose a folder...", string.Empty, string.Empty, false));
-        entries.Add(new FolderPickerEntryViewModel(FolderPickerEntryKind.ChooseProject, "Choose a project file...", string.Empty, string.Empty, false));
+        entries.Add(new FolderPickerEntryViewModel(new FolderPickerEntryParts
+        {
+            Kind = FolderPickerEntryKind.ChooseFolder,
+            Label = "Choose a folder...",
+            Note = string.Empty,
+            Path = string.Empty,
+            IsTicked = false
+        }));
+        entries.Add(new FolderPickerEntryViewModel(new FolderPickerEntryParts
+        {
+            Kind = FolderPickerEntryKind.ChooseProject,
+            Label = "Choose a project file...",
+            Note = string.Empty,
+            Path = string.Empty,
+            IsTicked = false
+        }));
         return entries;
     }
 }

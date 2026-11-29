@@ -37,28 +37,24 @@ internal sealed class DiagramLayout
     private double _canvasWidth;
     private double _lane;
 
-    /// <param name="layers">The rows of modules, the top first.</param>
-    /// <param name="chosen">The module whose lines are drawn.</param>
-    /// <param name="directions">Every allowed direction.</param>
-    /// <param name="breach">The use that breaks a direction; its line is drawn when the chosen module is one of its ends.</param>
-    /// <param name="viewport">The width of the panel the diagram stands in.</param>
-    public DiagramLayout(ModuleLayers layers, string chosen, IReadOnlyList<StructureDirection> directions, StructureBreach breach, double viewport)
+    /// <param name="parts">The modules, the chosen one, the directions, the breach and the width of the panel.</param>
+    public DiagramLayout(DiagramLayoutParts parts)
     {
-        _chosen = chosen;
-        _marked = breach;
-        _grid = new RowGrid(layers.Rows);
-        if(!layers.Level.ContainsKey(chosen))
+        _chosen = parts.Chosen;
+        _marked = parts.Breach;
+        _grid = new RowGrid(parts.Layers.Rows);
+        if(!parts.Layers.Level.ContainsKey(parts.Chosen))
             return;
 
-        _breach = breach != null && breach.FromModule != breach.ToModule && (breach.FromModule == chosen || breach.ToModule == chosen) &&
-            layers.Level.ContainsKey(breach.FromModule) && layers.Level.ContainsKey(breach.ToModule) ? breach : null;
-        var chosenRow = _grid.RowOf[chosen];
-        var users = directions.Where(edge => edge.To == chosen && _grid.RowOf.TryGetValue(edge.From, out var row) && row < chosenRow).Distinct().ToList();
-        var uses = directions.Where(edge => edge.From == chosen && _grid.RowOf.TryGetValue(edge.To, out var row) && row > chosenRow).Distinct().ToList();
+        _breach = parts.Breach != null && parts.Breach.FromModule != parts.Breach.ToModule && (parts.Breach.FromModule == parts.Chosen || parts.Breach.ToModule == parts.Chosen) &&
+            parts.Layers.Level.ContainsKey(parts.Breach.FromModule) && parts.Layers.Level.ContainsKey(parts.Breach.ToModule) ? parts.Breach : null;
+        var chosenRow = _grid.RowOf[parts.Chosen];
+        var users = parts.Directions.Where(edge => edge.To == parts.Chosen && _grid.RowOf.TryGetValue(edge.From, out var row) && row < chosenRow).Distinct().ToList();
+        var uses = parts.Directions.Where(edge => edge.From == parts.Chosen && _grid.RowOf.TryGetValue(edge.To, out var row) && row > chosenRow).Distinct().ToList();
 
         ChooseForm();
-        _sameRow.AddRange(FindSameRowUses(directions));
-        PlaceRows(viewport, users.Count, uses.Count);
+        _sameRow.AddRange(FindSameRowUses(parts.Directions));
+        PlaceRows(parts.Viewport, users.Count, uses.Count);
         RouteLines(users, uses);
         IncludeEverything();
     }
@@ -153,7 +149,14 @@ internal sealed class DiagramLayout
     {
         var apart = row.IndexOf(partner) - row.IndexOf(_chosen);
 
-        return new SameRowUse(direction, kind, partner, Math.Sign(apart), Math.Abs(apart));
+        return new SameRowUse
+        {
+            Direction = direction,
+            Kind = kind,
+            Partner = partner,
+            Side = Math.Sign(apart),
+            Distance = Math.Abs(apart)
+        };
     }
 
     private List<SameRowUse> Over(int side)
@@ -367,7 +370,14 @@ internal sealed class DiagramLayout
     {
         var slot = _grid.Slots[name];
 
-        _boxes[name] = new ModuleBox(name, _grid.RowOf[name], slot.X, slot.Y, slot.Width);
+        _boxes[name] = new ModuleBox
+        {
+            Name = name,
+            Row = _grid.RowOf[name],
+            X = slot.X,
+            Y = slot.Y,
+            Width = slot.Width
+        };
     }
 
     private void AddPlain(Route route, DiagramLineKind kind, StructureDirection direction)
@@ -375,7 +385,13 @@ internal sealed class DiagramLayout
         var way = SideRouter.Way(_grid, route, 0);
         var tip = new DiagramPoint(way.End.X, way.End.Y + ArrowGap);
 
-        _lines.Add(new DiagramLine(direction, kind, way.Points, new DiagramArrow(tip, ArrowPointing.Down)));
+        _lines.Add(new DiagramLine
+        {
+            Direction = direction,
+            Kind = kind,
+            Points = way.Points,
+            Arrow = new DiagramArrow(tip, ArrowPointing.Down)
+        });
     }
 
     // The red line in the order of its side. Its arrow points at the module that may not be used: at the far module, or at
@@ -393,7 +409,15 @@ internal sealed class DiagramLayout
             ? new DiagramPoint(way.Start.X, way.Start.Y + (RowGap / 2))
             : new DiagramPoint(way.End.X, way.End.Y - (RowGap / 2) + 8);
 
-        _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, way.Points, arrow, 8, WordAt(way.Runs, fallback)));
+        _lines.Add(new DiagramLine
+        {
+            Direction = direction,
+            Kind = DiagramLineKind.Breach,
+            Points = way.Points,
+            Arrow = arrow,
+            Radius = 8,
+            Word = WordAt(way.Runs, fallback)
+        });
     }
 
     private void AddLoopForm()
@@ -422,8 +446,15 @@ internal sealed class DiagramLayout
         var runs = new List<DiagramRun>();
 
         runs.Add(new DiagramRun(points[1], points[2]));
-        _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, points, new DiagramArrow(new DiagramPoint(to.Right, toY), ArrowPointing.Left),
-            12, WordAt(runs, null)));
+        _lines.Add(new DiagramLine
+        {
+            Direction = direction,
+            Kind = DiagramLineKind.Breach,
+            Points = points,
+            Arrow = new DiagramArrow(new DiagramPoint(to.Right, toY), ArrowPointing.Left),
+            Radius = 12,
+            Word = WordAt(runs, null)
+        });
     }
 
     // Neighbours are joined by straight lines between their facing edges, a second one when each may use the other. Modules
@@ -486,7 +517,15 @@ internal sealed class DiagramLayout
         var arrow = new DiagramArrow(new DiagramPoint(toRight ? to.X : to.Right, y), toRight ? ArrowPointing.Right : ArrowPointing.Left);
         var fallback = new DiagramPoint(points[1].X, chosen.Y - (RowGap / 2));
 
-        _lines.Add(new DiagramLine(use.Direction, use.Kind, points, arrow, 12, breach ? WordAt(SideRouter.RunsOf(points), fallback) : null));
+        _lines.Add(new DiagramLine
+        {
+            Direction = use.Direction,
+            Kind = use.Kind,
+            Points = points,
+            Arrow = arrow,
+            Radius = 12,
+            Word = breach ? WordAt(SideRouter.RunsOf(points), fallback) : null
+        });
     }
 
     private void AddOverRow(Bracket line, int level)
@@ -509,7 +548,15 @@ internal sealed class DiagramLayout
         var arrow = new DiagramArrow(new DiagramPoint(toX, chosen.Y), ArrowPointing.Down);
         var fallback = new DiagramPoint(toX, chosen.Y - (RowGap / 2));
 
-        _lines.Add(new DiagramLine(use.Direction, use.Kind, points, arrow, 12, breach ? WordAt(SideRouter.RunsOf(points), fallback, true) : null));
+        _lines.Add(new DiagramLine
+        {
+            Direction = use.Direction,
+            Kind = use.Kind,
+            Points = points,
+            Arrow = arrow,
+            Radius = 12,
+            Word = breach ? WordAt(SideRouter.RunsOf(points), fallback, true) : null
+        });
     }
 
     // The word stands on the line's longest upright part when that is at least 40 long; otherwise on its longest sideways

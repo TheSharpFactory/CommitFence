@@ -20,16 +20,16 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     private readonly IReadOnlyList<ConditionSignature> _where;
     private readonly IReadOnlyList<ConditionSignature> _require;
 
-    public RuleSignature(string title, string artifactType, bool forbid, string message, string why, IReadOnlyList<string> paths, IReadOnlyList<ConditionSignature> where, IReadOnlyList<ConditionSignature> require)
+    public RuleSignature(RuleSignatureParts parts)
     {
-        _title = title;
-        _artifactType = artifactType;
-        _forbid = forbid;
-        _message = message;
-        _why = why;
-        _paths = paths;
-        _where = where;
-        _require = require;
+        _title = parts.Title;
+        _artifactType = parts.ArtifactType;
+        _forbid = parts.Forbid;
+        _message = parts.Message;
+        _why = parts.Why;
+        _paths = parts.Paths;
+        _where = parts.Where;
+        _require = parts.Require;
     }
 
     /// <summary>
@@ -40,7 +40,17 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
         var where = ConditionRanges.Merge(rule.Where).Select(ConditionSignatureOf).ToList();
         var require = rule.Forbid ? new List<ConditionSignature>() : ConditionRanges.Merge(rule.Require).Select(ConditionSignatureOf).ToList();
 
-        return new RuleSignature(rule.Title, rule.ArtifactType, rule.Forbid, rule.Message ?? string.Empty, rule.Why ?? string.Empty, rule.Paths, where, require);
+        return new RuleSignature(new RuleSignatureParts
+        {
+            Title = rule.Title,
+            ArtifactType = rule.ArtifactType,
+            Forbid = rule.Forbid,
+            Message = rule.Message ?? string.Empty,
+            Why = rule.Why ?? string.Empty,
+            Paths = rule.Paths,
+            Where = where,
+            Require = require
+        });
     }
 
     public bool Equals(RuleSignature other)

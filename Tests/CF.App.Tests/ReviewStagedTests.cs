@@ -36,7 +36,31 @@ public sealed class ReviewStagedTests
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn) }, new Coverage[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") }, null, "tree-1", "base-1", Commit + new string('0', 33));
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new Finding[]
+                {
+                    Samples.Finding(new FindingSample
+                    {
+                        File = "src/a.cs",
+                        Line = 3,
+                        RuleId = "TEAM001",
+                        Severity = Severity.Block
+                    }),
+                    Samples.Finding(new FindingSample
+                    {
+                        File = "src/b.cs",
+                        Line = 4,
+                        RuleId = "TEAM002",
+                        Severity = Severity.Warn
+                    })
+                },
+                Coverage = new Coverage[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") },
+                TreeReviewed = "tree-1",
+                BaseTreeReviewed = "base-1",
+                CommitReviewed = Commit + new string('0', 33)
+            });
             var model = host.Model;
 
             // the first segment is the push, the second the staged changes; choosing one starts nothing
@@ -90,7 +114,7 @@ public sealed class ReviewStagedTests
             };
             await model.RefreshAsync();
             Assert.True(model.StagedChanged);
-            Assert.Equal("Review now", model.RunText);
+            Assert.Equal("Review now", model.Run.Text);
 
             // nothing is staged: no button to run, and a fact about what is not staged
             using(var empty = new ReviewHost())
@@ -112,7 +136,7 @@ public sealed class ReviewStagedTests
                 Assert.Equal("5 files changed, none staged", model.Verdict.ContentLine);
                 Assert.Equal("Stage files with git add and they show here, to review before you commit.", model.Verdict.Lead);
                 Assert.True(model.Verdict.ShowsCheckAgain);
-                Assert.False(model.ShowsBarRun);
+                Assert.False(model.Run.ShowsInBar);
                 Assert.False(model.RunCommand.CanExecute(null));
 
                 empty.Review.StagedNow = _ => new StagedAnswer
@@ -135,11 +159,11 @@ public sealed class ReviewStagedTests
                     StagedFileHasUnstagedChanges = false,
                     HeadCommit = ""
                 };
-                await model.CheckAgainCommand.ExecuteAsync(null);
+                await model.Check.AgainCommand.ExecuteAsync(null);
                 Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
 
                 // "Check again" says what it found: still nothing staged (said once), or why the index could not be read, with "Try again"
-                Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.CheckNote);
+                Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.Check.Note);
 
                 // the note is only what its own lookup found: a lookup another one replaced says nothing, and any refresh or change of scope clears it
                 using(var gate = new ManualResetEventSlim())
@@ -155,31 +179,31 @@ public sealed class ReviewStagedTests
                             HeadCommit = ""
                         };
                     };
-                    var superseded = model.CheckAgainCommand.ExecuteAsync(null);
+                    var superseded = model.Check.AgainCommand.ExecuteAsync(null);
                     var newer = model.RefreshAsync();
 
                     gate.Set();
                     await Task.WhenAll(superseded, newer);
-                    Assert.False(model.HasCheckNote);
-                    await model.CheckAgainCommand.ExecuteAsync(null);
-                    Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.CheckNote);
+                    Assert.False(model.Check.HasNote);
+                    await model.Check.AgainCommand.ExecuteAsync(null);
+                    Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.Check.Note);
                     await model.RefreshAsync();
-                    Assert.False(model.HasCheckNote);
-                    await model.CheckAgainCommand.ExecuteAsync(null);
+                    Assert.False(model.Check.HasNote);
+                    await model.Check.AgainCommand.ExecuteAsync(null);
                     model.SelectedChoice = model.Choices[0];
-                    Assert.False(model.HasCheckNote);
+                    Assert.False(model.Check.HasNote);
                     model.SelectedChoice = model.Choices[1];
                     await model.RefreshAsync();
                     var checked_ = new List<VerdictKind>();
 
-                    model.CheckedAgain += checked_.Add;
+                    model.Check.CheckedAgain += checked_.Add;
                     empty.Review.StagedNow = _ => StagedAnswer.Unknown("git did not answer.");
-                    await model.CheckAgainCommand.ExecuteAsync(null);
+                    await model.Check.AgainCommand.ExecuteAsync(null);
                     Assert.Equal(VerdictKind.StagedUnreadable, model.Verdict.Kind);
                     Assert.True(model.Verdict.ShowsTryAgain);
                     Assert.Equal("git did not answer.", model.Verdict.ProblemFirst);
                     Assert.Equal("Staged changes cannot be read", model.Verdict.Heading);
-                    Assert.False(model.HasCheckNote);
+                    Assert.False(model.Check.HasNote);
 
                     // "Check again" reads the index again: ten files are staged now, and the block lists eight of them
                     empty.Review.StagedNow = _ => new StagedAnswer
@@ -189,20 +213,31 @@ public sealed class ReviewStagedTests
                         StagedFileHasUnstagedChanges = false,
                         HeadCommit = ""
                     };
-                    await model.CheckAgainCommand.ExecuteAsync(null);
+                    await model.Check.AgainCommand.ExecuteAsync(null);
                     Assert.Equal(VerdictKind.StagedReady, model.Verdict.Kind);
                     Assert.Equal(8, model.Verdict.StagedFiles.Count);
                     Assert.Equal("and 2 more", model.Verdict.MoreFiles);
                     Assert.Equal("Not reviewed yet. Review them to see what the next commit would meet.", model.Verdict.Lead);
                     Assert.Equal("For the first commit", model.Verdict.Facts[0].Spoken);
-                    Assert.Equal("Review now", model.RunText);
+                    Assert.Equal("Review now", model.Run.Text);
                     Assert.True(model.RunCommand.CanExecute(null));
                     Assert.Equal(new List<VerdictKind> { VerdictKind.StagedUnreadable, VerdictKind.StagedReady }, checked_);
 
                     // a staged review that could not finish says so, also when it found something
                     using(var unfinished = new ReviewHost())
                     {
-                        unfinished.Review.Result = _ => Samples.Result(ReviewOutcome.Incomplete, new Finding[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Warn) }, new Coverage[] { Samples.Reviewed("src/a.cs") });
+                        unfinished.Review.Result = _ => Samples.Result(new ResultSample
+                        {
+                            Outcome = ReviewOutcome.Incomplete,
+                            Findings = new Finding[] { Samples.Finding(new FindingSample
+                            {
+                                File = "src/a.cs",
+                                Line = 3,
+                                RuleId = "TEAM001",
+                                Severity = Severity.Warn
+                            }) },
+                            Coverage = new Coverage[] { Samples.Reviewed("src/a.cs") }
+                        });
                         unfinished.Model.SelectedChoice = unfinished.Model.Choices[1];
                         await unfinished.RunAsync();
                         Assert.Equal(VerdictKind.Incomplete, unfinished.Model.Verdict.Kind);
@@ -229,7 +264,19 @@ public sealed class ReviewStagedTests
             host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
             const string file = "src/Billing/PaymentGateway.cs";
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding(file, 7, "TEAM001", Severity.Block) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = file,
+                    Line = 7,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed(file) },
+                Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }
+            });
             var model = host.Model;
 
             model.EditorName = "Visual Studio Code";
@@ -300,11 +347,31 @@ public sealed class ReviewStagedTests
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            var findings = Enumerable.Range(0, blocking).Select(index => Samples.Finding("src/a.cs", 3 + index, "TEAM001", Severity.Block))
-                .Concat(Enumerable.Range(0, warnings).Select(index => Samples.Finding("src/a.cs", 20 + index, "TEAM002", Severity.Warn))).ToList();
+            var findings = Enumerable.Range(0, blocking).Select(index => Samples.Finding(new FindingSample
+            {
+                File = "src/a.cs",
+                Line = 3 + index,
+                RuleId = "TEAM001",
+                Severity = Severity.Block
+            }))
+                .Concat(Enumerable.Range(0, warnings).Select(index => Samples.Finding(new FindingSample
+                {
+                    File = "src/a.cs",
+                    Line = 20 + index,
+                    RuleId = "TEAM002",
+                    Severity = Severity.Warn
+                }))).ToList();
             var outcome = blocking > 0 ? ReviewOutcome.Blocked : warnings > 0 ? ReviewOutcome.Warned : ReviewOutcome.Clean;
 
-            host.Review.Result = _ => Samples.Result(outcome, findings, new Coverage[] { Samples.Reviewed("src/a.cs") }, null, "tree-1", "base-1", Commit + new string('0', 33));
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = outcome,
+                Findings = findings,
+                Coverage = new Coverage[] { Samples.Reviewed("src/a.cs") },
+                TreeReviewed = "tree-1",
+                BaseTreeReviewed = "base-1",
+                CommitReviewed = Commit + new string('0', 33)
+            });
             host.Model.SelectedChoice = host.Model.Choices[1];
             await host.Model.RefreshAsync();
             await host.RunAsync();
@@ -345,7 +412,22 @@ public sealed class ReviewStagedTests
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new Finding[] { Samples.Finding(file, 5, "TEAM001", Severity.Warn) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }, "tree-1", "base-1", Commit + new string('0', 33));
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Warned,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = file,
+                    Line = 5,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Warn
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed(file) },
+                Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed },
+                TreeReviewed = "tree-1",
+                BaseTreeReviewed = "base-1",
+                CommitReviewed = Commit + new string('0', 33)
+            });
             host.Model.SelectedChoice = host.Model.Choices[1];
             await host.Model.RefreshAsync();
             await host.RunAsync();
@@ -394,7 +476,22 @@ public sealed class ReviewStagedTests
                 IndexTree = "tree-1",
                 BaseTree = "base-1"
             };
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new Finding[] { Samples.Finding(file, 5, "TEAM001", Severity.Warn) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }, "tree-1", "base-1", Commit + new string('0', 33));
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Warned,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = file,
+                    Line = 5,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Warn
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed(file) },
+                Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed },
+                TreeReviewed = "tree-1",
+                BaseTreeReviewed = "base-1",
+                CommitReviewed = Commit + new string('0', 33)
+            });
 
             // staged: a line added at the end of the file leaves the lines of the finding where they were
             host.Model.SelectedChoice = host.Model.Choices[1];
@@ -437,7 +534,19 @@ public sealed class ReviewStagedTests
             host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
             const string file = "src/Gateway.cs";
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding(file, 5, "TEAM001", Severity.Block) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = file,
+                    Line = 5,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed(file) },
+                Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }
+            });
             await host.RunAsync();
 
             var finding = Assert.Single(Assert.Single(host.Model.FileGroups).Findings);
@@ -485,7 +594,19 @@ public sealed class ReviewStagedTests
             host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
             const string file = "src/Gateway.cs";
 
-            host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding(file, 5, "TEAM001", Severity.Block) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed });
+            host.Review.Result = _ => Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = new Finding[] { Samples.Finding(new FindingSample
+                {
+                    File = file,
+                    Line = 5,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block
+                }) },
+                Coverage = new Coverage[] { Samples.Reviewed(file) },
+                Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }
+            });
             var model = host.Model;
 
             model.EditorName = "Visual Studio Code";

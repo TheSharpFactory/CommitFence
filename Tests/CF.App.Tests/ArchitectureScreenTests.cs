@@ -48,10 +48,24 @@ public sealed class ArchitectureScreenTests
 
                     foreach(var breach in breaches)
                     {
-                        var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, viewport);
+                        var layout = new DiagramLayout(new DiagramLayoutParts
+                        {
+                            Layers = layers,
+                            Chosen = module.Name,
+                            Directions = report.AllowedDirections,
+                            Breach = breach,
+                            Viewport = viewport
+                        });
 
                         Assert.Equal(string.Empty, RouteCheck.Problem(layout));
-                        var again = new DiagramLayout(layers, module.Name, report.AllowedDirections, breach, viewport);
+                        var again = new DiagramLayout(new DiagramLayoutParts
+                        {
+                            Layers = layers,
+                            Chosen = module.Name,
+                            Directions = report.AllowedDirections,
+                            Breach = breach,
+                            Viewport = viewport
+                        });
 
                         Assert.Equal(layout.Boxes.Values, again.Boxes.Values);
                         Assert.Equal(layout.Lines.SelectMany(line => line.Points), again.Lines.SelectMany(line => line.Points));
@@ -88,7 +102,14 @@ public sealed class ArchitectureScreenTests
         {
             foreach(var breach in new List<StructureBreach> { null, Breach(chosen, "d") })
             {
-                var layout = new DiagramLayout(layers, chosen, edges, breach, 876);
+                var layout = new DiagramLayout(new DiagramLayoutParts
+                {
+                    Layers = layers,
+                    Chosen = chosen,
+                    Directions = edges,
+                    Breach = breach,
+                    Viewport = 876
+                });
 
                 Assert.Equal(string.Empty, RouteCheck.Problem(layout));
                 var drawn = layout.Lines.Where(line => line.Kind != DiagramLineKind.Breach).Select(line => line.Direction).ToList();
@@ -109,7 +130,14 @@ public sealed class ArchitectureScreenTests
         {
             foreach(var chosen in new List<string> { wide, "ab" })
             {
-                var layout = new DiagramLayout(layers, chosen, Array.Empty<StructureDirection>(), null, viewport);
+                var layout = new DiagramLayout(new DiagramLayoutParts
+                {
+                    Layers = layers,
+                    Chosen = chosen,
+                    Directions = Array.Empty<StructureDirection>(),
+                    Breach = null,
+                    Viewport = viewport
+                });
 
                 Assert.Equal(string.Empty, RouteCheck.Problem(layout));
                 Assert.All(layout.Boxes.Values, box => Assert.InRange(box.X, 0, layout.Width - box.Width));
@@ -132,7 +160,14 @@ public sealed class ArchitectureScreenTests
         {
             foreach(var drawn in new List<StructureBreach> { null, breach })
             {
-                var layout = new DiagramLayout(layers, module.Name, report.AllowedDirections, drawn, 876);
+                var layout = new DiagramLayout(new DiagramLayoutParts
+                {
+                    Layers = layers,
+                    Chosen = module.Name,
+                    Directions = report.AllowedDirections,
+                    Breach = drawn,
+                    Viewport = 876
+                });
 
                 Assert.All(report.AllowedDirections, edge =>
                 {
@@ -153,7 +188,14 @@ public sealed class ArchitectureScreenTests
 
         foreach(var viewport in new List<double> { 848, 818 })
         {
-            var diagram = new DiagramLayout(new ModuleLayers(report), "invoicing-app", report.AllowedDirections, null, viewport);
+            var diagram = new DiagramLayout(new DiagramLayoutParts
+            {
+                Layers = new ModuleLayers(report),
+                Chosen = "invoicing-app",
+                Directions = report.AllowedDirections,
+                Breach = null,
+                Viewport = viewport
+            });
 
             Assert.True(diagram.Width <= viewport, "Thirty modules fit the canvas of a 1440 window, with or without a scrollbar.");
             var boxes = diagram.Boxes.Values.ToList();
@@ -267,7 +309,14 @@ public sealed class ArchitectureScreenTests
                 host.Pump();
                 Assert.Contains("allow core-rules -> core-review", shell.Structure.Calls);
                 Assert.Empty(model.ActiveBreaches);
-                var layout = new DiagramLayout(model.Layers, model.SelectedName, model.Directions, model.DrawnBreach, 876);
+                var layout = new DiagramLayout(new DiagramLayoutParts
+                {
+                    Layers = model.Layers,
+                    Chosen = model.SelectedName,
+                    Directions = model.Directions,
+                    Breach = model.DrawnBreach,
+                    Viewport = 876
+                });
 
                 Assert.Contains(layout.Lines, line => line.Kind == DiagramLineKind.Outgoing && line.Direction == new StructureDirection("core-rules", "core-review"));
 
@@ -383,7 +432,15 @@ public sealed class ArchitectureScreenTests
             StructureJudgment held = null;
             StructureJudgment requested = null;
 
-            using(var model = new ArchitectureViewModel(shell.Structure, clock, opened, changes, judgment => judgment == held, judgment => requested = judgment))
+            using(var model = new ArchitectureViewModel(new ArchitectureParts
+            {
+                Service = shell.Structure,
+                Clock = clock,
+                Folder = opened,
+                Changes = changes,
+                HoldsReview = judgment => judgment == held,
+                OpenReview = judgment => requested = judgment
+            }))
             {
                 shell.Structure.Report = StructureSamples.Own();
                 model.AgainCommand.Execute(null);
@@ -434,7 +491,15 @@ public sealed class ArchitectureScreenTests
         {
             var changes = new ManualChanges();
 
-            using(var model = new ArchitectureViewModel(shell.Structure, shell.Clock, Samples.Folder(shell.RepositoryPath), changes, _ => false, _ => { }))
+            using(var model = new ArchitectureViewModel(new ArchitectureParts
+            {
+                Service = shell.Structure,
+                Clock = shell.Clock,
+                Folder = Samples.Folder(shell.RepositoryPath),
+                Changes = changes,
+                HoldsReview = _ => false,
+                OpenReview = _ => { }
+            }))
             {
                 model.AgainCommand.Execute(null);
 

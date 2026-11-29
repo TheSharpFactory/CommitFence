@@ -13,7 +13,7 @@ internal static class ArchitecturePictures
 {
     public static async Task SaveAsync(string folder, string theme)
     {
-        using(var shell = new ShellHost(repositoryName: "CommitFence"))
+        using(var shell = new ShellHost(new ShellHostParts { RepositoryName = "CommitFence" }))
         {
             shell.Structure.Report = StructureSamples.Own(StructureSamples.Clean());
             shell.Model.CurrentScreen = Screen.Architecture;

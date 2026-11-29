@@ -447,7 +447,14 @@ public sealed class SettingsScreenTests
 
                 try
                 {
-                    var model = new SettingsViewModel(shell.Services, Samples.Folder(shell.RepositoryPath), shell.Model.Updates, Samples.InstallFolder, false);
+                    var model = new SettingsViewModel(new SettingsParts
+                    {
+                        Services = shell.Services,
+                        Folder = Samples.Folder(shell.RepositoryPath),
+                        Updates = shell.Model.Updates,
+                        InstallFolder = Samples.InstallFolder,
+                        FollowsSystemMotion = false
+                    });
                     var row = model.Facts.Single(fact => fact.Name == "Motion");
 
                     Assert.True(row.HasSwitch);
@@ -476,7 +483,14 @@ public sealed class SettingsScreenTests
             try
             {
                 Motion.Reduced = () => reduced;
-                var model = new SettingsViewModel(shell.Services, Samples.Folder(shell.RepositoryPath), shell.Model.Updates, Samples.InstallFolder, true);
+                var model = new SettingsViewModel(new SettingsParts
+                {
+                    Services = shell.Services,
+                    Folder = Samples.Folder(shell.RepositoryPath),
+                    Updates = shell.Model.Updates,
+                    InstallFolder = Samples.InstallFolder,
+                    FollowsSystemMotion = true
+                });
                 var row = model.Facts.Single(fact => fact.Name == "Motion");
 
                 Assert.Equal(value, row.Value);

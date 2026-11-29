@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Updates;
-using CF.Composition;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -42,26 +41,26 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     private StrictnessReport _report;
     private StrictnessWrite _refusedWrite;
 
-    public SettingsViewModel(CommitFenceServices services, OpenedFolder folder, UpdatesViewModel updates, string installFolder, bool? followsSystemMotion = null)
+    public SettingsViewModel(SettingsParts parts)
     {
-        _settings = services.Settings;
-        _languageReports = services.LanguageReports;
-        _machine = services.Machine;
-        RepositoryName = folder.Name;
-        _folderPath = Path.GetDirectoryName(folder.SettingsPath);
-        _settingsPath = folder.SettingsPath;
-        _followsSystemMotion = followsSystemMotion ?? OperatingSystem.IsWindows();
-        VersionTitle = services.ProductInfo.Name + " " + services.ProductInfo.Version;
-        Updates = updates;
+        _settings = parts.Services.Settings;
+        _languageReports = parts.Services.LanguageReports;
+        _machine = parts.Services.Machine;
+        RepositoryName = parts.Folder.Name;
+        _folderPath = Path.GetDirectoryName(parts.Folder.SettingsPath);
+        _settingsPath = parts.Folder.SettingsPath;
+        _followsSystemMotion = parts.FollowsSystemMotion ?? OperatingSystem.IsWindows();
+        VersionTitle = parts.Services.ProductInfo.Name + " " + parts.Services.ProductInfo.Version;
+        Updates = parts.Updates;
         EffectEditors = new List<EffectEditorViewModel>
         {
             new EffectEditorViewModel("error", ChangeEffect),
             new EffectEditorViewModel("warning", ChangeEffect),
             new EffectEditorViewModel("suggestion", ChangeEffect)
         };
-        Status = new UpdateStatusViewModel(updates, services.UpdateChecks, services.Clock);
-        Notes = new ReleaseNotesViewModel(updates, services.ProductInfo);
-        Facts = FactsOf(installFolder);
+        Status = new UpdateStatusViewModel(parts.Updates, parts.Services.UpdateChecks, parts.Services.Clock);
+        Notes = new ReleaseNotesViewModel(parts.Updates, parts.Services.ProductInfo);
+        Facts = FactsOf(parts.InstallFolder);
         Status.PropertyChanged += (_, _) => AgainCommand.NotifyCanExecuteChanged();
         Notes.PropertyChanged += OnNotesChanged;
     }

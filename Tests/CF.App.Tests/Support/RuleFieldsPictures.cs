@@ -98,8 +98,24 @@ internal static class RuleFieldsPictures
     {
         var formatting = RulesHost.ScopedRule();
         var exceptions = formatting.Exceptions;
-        var method = RulesHost.FileRule("CA1822", "Mark members as static", FileRuleState.On, Severity.Warn, 8, "warning");
-        var configureAwait = RulesHost.FileRule("CA2007", "Consider calling ConfigureAwait", FileRuleState.On, Severity.Warn, 9, "warning");
+        var method = RulesHost.FileRule(new FileRuleSample
+        {
+            Id = "CA1822",
+            Title = "Mark members as static",
+            State = FileRuleState.On,
+            Severity = Severity.Warn,
+            Line = 8,
+            Setting = "warning"
+        });
+        var configureAwait = RulesHost.FileRule(new FileRuleSample
+        {
+            Id = "CA2007",
+            Title = "Consider calling ConfigureAwait",
+            State = FileRuleState.On,
+            Severity = Severity.Warn,
+            Line = 9,
+            Setting = "warning"
+        });
         var fileRules = new List<FileRule>
         {
             new FileRule
@@ -113,7 +129,14 @@ internal static class RuleFieldsPictures
                     exceptions[1] with { Line = 30, Pattern = "src/Generated/**" },
                     exceptions[2] with { Line = 34, Pattern = "**/*.Designer.cs" } }
             },
-            RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "CA1000",
+                Title = "Do not declare static members on generic types",
+                State = FileRuleState.On,
+                Severity = Severity.Block,
+                Line = 4
+            }),
             new FileRule
             {
                 Id = method.Id,
@@ -132,10 +155,18 @@ internal static class RuleFieldsPictures
                 Main = configureAwait.Main,
                 Exceptions = new FileRulePlace[] { RulesHost.Place("src/Payments/**", 26, "warning", Severity.Warn) }
             },
-            RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "none")
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0005",
+                Title = "Remove unnecessary usings",
+                State = FileRuleState.Off,
+                Severity = null,
+                Line = 12,
+                Setting = "none"
+            })
         };
 
-        using(var shell = new ShellHost(_rulesDesign, fileRules))
+        using(var shell = new ShellHost(new ShellHostParts { Settings = _rulesDesign, FileRules = fileRules }))
         {
             shell.Languages.Tracked = _payments;
             var rules = shell.Model.Rules;
@@ -291,7 +322,7 @@ internal static class RuleFieldsPictures
 
     private static async Task SaveRulesAsync(string folder, string theme)
     {
-        using(var shell = new ShellHost(Rule))
+        using(var shell = new ShellHost(new ShellHostParts { Settings = Rule }))
         {
             shell.Languages.Tracked = _payments;
             var window = new MainWindow
@@ -482,7 +513,7 @@ internal static class RuleFieldsPictures
                 host.Pump();
 
                 // a rule that cannot be tried on pasted code: the command to run in a terminal
-                using(var fileShell = new ShellHost(_fileRule))
+                using(var fileShell = new ShellHost(new ShellHostParts { Settings = _fileRule }))
                 {
                     window.DataContext = fileShell.Model;
                     fileShell.Model.ShowRules();
@@ -521,7 +552,7 @@ internal static class RuleFieldsPictures
     {
         using(var scratch = new TestFolder())
         {
-            using(var shell = new ShellHost(Rule, parentFolder: scratch.Path))
+            using(var shell = new ShellHost(new ShellHostParts { Settings = Rule, ParentFolder = scratch.Path }))
             {
                 var reviewed = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
                 var path = Path.Combine(shell.RepositoryPath, "src", "Billing", "PaymentGateway.cs");
@@ -621,7 +652,7 @@ internal static class RuleFieldsPictures
                     };
                     review.SelectedChoice = review.Choices[0];
                     review.SelectedChoice = review.Choices[1];
-                    using(var empty = new ShellHost(Rule))
+                    using(var empty = new ShellHost(new ShellHostParts { Settings = Rule }))
                     {
                         empty.Review.StagedNow = _ => new StagedAnswer
                         {
@@ -639,11 +670,11 @@ internal static class RuleFieldsPictures
                         host.Save(folder, $"review-nothing-{theme}-1440.png");
 
                         // "Check again" with the index still empty says so; and when the index cannot be read it offers "Try again"
-                        await empty.Model.Review.CheckAgainCommand.ExecuteAsync(null);
+                        await empty.Model.Review.Check.AgainCommand.ExecuteAsync(null);
                         host.Pump();
                         host.Save(folder, $"review-nothing-checked-{theme}-1440.png");
                         empty.Review.StagedNow = _ => StagedAnswer.Unknown("The index could not be read: git did not answer.");
-                        await empty.Model.Review.CheckAgainCommand.ExecuteAsync(null);
+                        await empty.Model.Review.Check.AgainCommand.ExecuteAsync(null);
                         host.Pump();
                         host.Save(folder, $"review-unreadable-{theme}-1440.png");
                         window.DataContext = shell.Model;
@@ -695,10 +726,38 @@ internal static class RuleFieldsPictures
         var source = "using System;\n\npublic sealed class PaymentGateway\n{\n    public async Task<ChargeResult> ChargeAsync(Order order)\n    {\n        var result = await _provider.SendAsync(order);\n        return result;\n    }\n}\n";
         var findings = new[]
         {
-            Samples.Finding("src/Billing/PaymentGateway.cs", 5, "TEAM005", Severity.Block, "A public async method in Billing is documented and at most 40 lines long."),
-            Samples.Finding("src/Billing/PaymentGateway.cs", 8, "TEAM001", Severity.Warn, "No braces around a single-line if"),
-            Samples.Finding("src/Billing/Ledger.cs", 3, "TEAM001", Severity.Warn, "No braces around a single-line if"),
-            Samples.Finding("src/Orders/OrderLine.cs", 12, "TEAM001", Severity.Block, "No braces around a single-line if")
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Billing/PaymentGateway.cs",
+                Line = 5,
+                RuleId = "TEAM005",
+                Severity = Severity.Block,
+                Message = "A public async method in Billing is documented and at most 40 lines long."
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Billing/PaymentGateway.cs",
+                Line = 8,
+                RuleId = "TEAM001",
+                Severity = Severity.Warn,
+                Message = "No braces around a single-line if"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Billing/Ledger.cs",
+                Line = 3,
+                RuleId = "TEAM001",
+                Severity = Severity.Warn,
+                Message = "No braces around a single-line if"
+            }),
+            Samples.Finding(new FindingSample
+            {
+                File = "src/Orders/OrderLine.cs",
+                Line = 12,
+                RuleId = "TEAM001",
+                Severity = Severity.Block,
+                Message = "No braces around a single-line if"
+            })
         };
         var coverage = new[] { Samples.Reviewed("src/Billing/PaymentGateway.cs"), Samples.Reviewed("src/Billing/Ledger.cs"), Samples.Reviewed("src/Orders/OrderLine.cs"), Samples.Reviewed("tests/Billing/PaymentGatewayTests.cs") };
         var sources = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -709,7 +768,21 @@ internal static class RuleFieldsPictures
         };
 
         return warningsOnly
-            ? Samples.Result(ReviewOutcome.Warned, findings.Where(finding => finding.Severity == Severity.Warn).ToList(), coverage, sources, commitReviewed: Commit + new string('0', 33))
-            : Samples.Result(ReviewOutcome.Blocked, findings, coverage, sources, commitReviewed: Commit + new string('0', 33));
+            ? Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Warned,
+                Findings = findings.Where(finding => finding.Severity == Severity.Warn).ToList(),
+                Coverage = coverage,
+                Sources = sources,
+                CommitReviewed = Commit + new string('0', 33)
+            })
+            : Samples.Result(new ResultSample
+            {
+                Outcome = ReviewOutcome.Blocked,
+                Findings = findings,
+                Coverage = coverage,
+                Sources = sources,
+                CommitReviewed = Commit + new string('0', 33)
+            });
     }
 }

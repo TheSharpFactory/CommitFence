@@ -12,16 +12,16 @@ internal sealed partial class PanelFileViewModel : ObservableObject
 {
     private readonly Action<FileGroupViewModel> _show;
 
-    public PanelFileViewModel(string path, FileGroupViewModel group, Action<FileGroupViewModel> show, string notReviewedReason, bool hasOtherRulesFindings = false)
+    public PanelFileViewModel(PanelFileParts parts)
     {
-        Path = path;
-        Group = group;
-        _show = show;
-        NotReviewedReason = notReviewedReason;
-        HasOtherRulesFindings = hasOtherRulesFindings;
-        if(group != null)
+        Path = parts.Path;
+        Group = parts.Group;
+        _show = parts.Show;
+        NotReviewedReason = parts.NotReviewedReason;
+        HasOtherRulesFindings = parts.HasOtherRulesFindings;
+        if(parts.Group != null)
         {
-            group.PropertyChanged += (_, e) =>
+            parts.Group.PropertyChanged += (_, e) =>
             {
                 if(e.PropertyName == nameof(FileGroupViewModel.SpokenCounts))
                     OnPropertyChanged(nameof(SpokenName));

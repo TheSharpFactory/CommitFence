@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Linq;
+using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Review;
 
@@ -59,6 +61,45 @@ internal sealed class ReviewStates
     {
         return result?.StructureJudgment is { } held && held.EndedAt == judgment.EndedAt &&
             held.Folder == judgment.Folder && held.Breaches.SequenceEqual(judgment.Breaches);
+    }
+
+    /// <summary>
+    /// What the page shows for a kind of review before it has a result.
+    /// </summary>
+    public static ReviewState Blank(ReviewKind kind)
+    {
+        return new ReviewState
+        {
+            Verdict = BlankVerdict(kind),
+            HasResult = false,
+            FileGroups = new List<FileGroupViewModel>(),
+            Panel = ReviewPanelViewModel.None(),
+            FilesLine = string.Empty,
+            OpenAllText = "Open all",
+            RuleRows = new List<RuleRowViewModel>(),
+            RulesHead = string.Empty,
+            ChosenRule = null,
+            ShowAllText = string.Empty,
+            Result = null,
+            RuleInfos = new Dictionary<Finding, RuleInfo>(),
+            ResultTarget = string.Empty,
+            ResultLabel = string.Empty,
+            Reasons = ReviewReasonsViewModel.None(),
+            CleanPushLine = string.Empty
+        };
+    }
+
+    private static VerdictViewModel BlankVerdict(ReviewKind kind)
+    {
+        switch(kind)
+        {
+            case ReviewKind.Folder:
+                return ReviewVerdicts.NoFolderYet();
+            case ReviewKind.Staged:
+                return VerdictViewModel.Blank(VerdictKind.NoReview, "No review yet", "Review the staged changes to see what the next commit would meet.");
+            default:
+                return ReviewVerdicts.Starting();
+        }
     }
 
     private static ReviewResult ResultOf(ReviewState state)

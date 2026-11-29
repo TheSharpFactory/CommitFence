@@ -28,7 +28,14 @@ public sealed class CopyAsPromptTests
             var clipboard = new FakeClipboard();
 
             host.Model.Clipboard = clipboard;
-            var result = Result(Samples.Finding(_file, 9, "TEAM001", Severity.Block, "No braces around a single-line if"));
+            var result = Result(Samples.Finding(new FindingSample
+            {
+                File = _file,
+                Line = 9,
+                RuleId = "TEAM001",
+                Severity = Severity.Block,
+                Message = "No braces around a single-line if"
+            }));
 
             host.Review.Result = _ => result;
             await host.RunAsync();
@@ -56,7 +63,23 @@ public sealed class CopyAsPromptTests
 
             Assert.False(host.Model.CanCopyAll);
 
-            var result = Result(Samples.Finding(_file, 9, "TEAM001", Severity.Block, "No braces around a single-line if"), Samples.Finding(_file, 5, "TEAM002", Severity.Warn, "A method needs a documentation comment."));
+            var result = Result(
+                Samples.Finding(new FindingSample
+                {
+                    File = _file,
+                    Line = 9,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Block,
+                    Message = "No braces around a single-line if"
+                }),
+                Samples.Finding(new FindingSample
+                {
+                    File = _file,
+                    Line = 5,
+                    RuleId = "TEAM002",
+                    Severity = Severity.Warn,
+                    Message = "A method needs a documentation comment."
+                }));
 
             host.Review.Result = _ => result;
             await host.RunAsync();
@@ -72,7 +95,13 @@ public sealed class CopyAsPromptTests
 
     private static ReviewResult Result(params Finding[] findings)
     {
-        return Samples.Result(ReviewOutcome.Blocked, findings, new[] { Samples.Reviewed(_file) }, new Dictionary<string, string>(System.StringComparer.Ordinal) { [_file] = Source });
+        return Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = new[] { Samples.Reviewed(_file) },
+            Sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [_file] = Source }
+        });
     }
 
     private static PromptRule RuleOf(ReviewHost host, string id)

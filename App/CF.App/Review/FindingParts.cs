@@ -1,0 +1,36 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using CF.Core.Findings;
+using CF.Core.Fixes;
+
+namespace CF.App.Review;
+
+/// <summary>
+/// What one finding of the Review screen is made of: the finding and the others of its file, its rule, the reviewed text of its
+/// file, whether it starts open, how a rule and a line are opened, the kind of review, the clipboard, and its fix.
+/// </summary>
+internal sealed class FindingParts
+{
+    public Finding Finding { get; init; }
+
+    public IEnumerable<Finding> FileFindings { get; init; }
+
+    public RuleInfo Rule { get; init; }
+
+    public string Content { get; init; }
+
+    public bool StartsOpen { get; init; }
+
+    public Action<string> OpenRule { get; init; }
+
+    public bool IsFolderReview { get; init; }
+
+    public Func<ITextClipboard> Clipboard { get; init; }
+
+    public Action<int> OpenLine { get; init; }
+
+    public ReviewFixQueue Fixes { get; init; }
+
+    public Func<Task<FixAnswer>> Prepare { get; init; }
+}

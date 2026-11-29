@@ -40,7 +40,14 @@ internal static class ReviewFileRows
         return paths.Select(path =>
         {
             byPath.TryGetValue(path, out var group);
-            return new PanelFileViewModel(path, group, showFile, failures.GetValueOrDefault(path), group == null && withFindings.Contains(path));
+            return new PanelFileViewModel(new PanelFileParts
+            {
+                Path = path,
+                Group = group,
+                Show = showFile,
+                NotReviewedReason = failures.GetValueOrDefault(path),
+                HasOtherRulesFindings = group == null && withFindings.Contains(path)
+            });
         }).OrderBy(file => file.Group == null ? int.MaxValue : rank[file.Path]).ToList();
     }
 

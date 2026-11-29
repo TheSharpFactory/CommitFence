@@ -100,6 +100,28 @@ internal sealed partial class RulesViewModel
 
     public CopyButtonViewModel CopyStarter { get; }
 
+    private CopyButtonViewModel CreateCopyStarter()
+    {
+        var parts = new CopyButtonParts
+        {
+            Label = "Copy",
+            Text = StarterSettingsText,
+            Clipboard = CurrentClipboard
+        };
+
+        return new CopyButtonViewModel(parts);
+    }
+
+    private static string StarterSettingsText()
+    {
+        return SetupService.StarterSettings;
+    }
+
+    private ITextClipboard CurrentClipboard()
+    {
+        return Clipboard;
+    }
+
     [ObservableProperty]
     public partial SetupNextStep CommitSettings { get; private set; }
 
@@ -157,7 +179,14 @@ internal sealed partial class RulesViewModel
                 var at = _clock.ToLocalTime(_clock.Now).ToString("HH:mm", CultureInfo.InvariantCulture);
 
                 CommitSettings = result.WorktreeRoot is { } root
-                    ? new SetupNextStep(root, SettingsName, "so the team gets the same rules.", "Add CommitFence settings", () => Clipboard)
+                    ? new SetupNextStep(new SetupNextStepParts
+                    {
+                        WorktreeRoot = root,
+                        Path = SettingsName,
+                        Detail = "so the team gets the same rules.",
+                        Message = "Add CommitFence settings",
+                        Clipboard = () => Clipboard
+                    })
                     : null;
                 SetupWrittenAt = $"Today, {at}";
             }

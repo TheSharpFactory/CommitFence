@@ -53,14 +53,14 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
 
     private string SpokenSource { get; }
 
-    public GroupHeadingViewModel(GroupSource source, string name, string note, string spokenSource, Action changed, Action openFile = null)
+    public GroupHeadingViewModel(GroupHeadingParts parts)
     {
-        _openFile = openFile;
-        Source = source;
-        Name = name;
-        Note = note;
-        SpokenSource = spokenSource;
-        _changed = changed;
+        _openFile = parts.OpenFile;
+        Source = parts.Source;
+        Name = parts.Name;
+        Note = parts.Note;
+        SpokenSource = parts.SpokenSource;
+        _changed = parts.Changed;
     }
 
     public GroupSource Source { get; }

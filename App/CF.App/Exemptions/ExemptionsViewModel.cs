@@ -45,14 +45,14 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
     private bool _showsAllFiles;
     private bool _rebuilding;
 
-    public ExemptionsViewModel(IExemptionService exemptions, IRuleService rules, OpenedFolder folder, Action<string> openRule, Action<string, string> narrow)
+    public ExemptionsViewModel(ExemptionsParts parts)
     {
         Items.Add(new ExemptionHeadViewModel(this));
-        _exemptions = exemptions;
-        _rules = rules;
-        _folder = folder;
-        _openRule = openRule;
-        _narrow = narrow;
+        _exemptions = parts.Exemptions;
+        _rules = parts.Rules;
+        _folder = parts.Folder;
+        _openRule = parts.OpenRule;
+        _narrow = parts.Narrow;
     }
 
     /// <summary>
@@ -694,9 +694,22 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         for(var i = 0; i < shown.Count; i++)
         {
             var file = shown[i];
-            var rows = GroupRows(file).Select(row => new ExemptionRowViewModel(row.ToList(), InfoOf(row.Key.RuleId),
-                _filter == ExemptionFilter.WithoutReason, OpenLine, _openRule)).ToList();
-            var item = new ExemptionFileViewModel(file, rows, _inFile.GetValueOrDefault(file.Path, file.Exemptions.Count), allOpen || i == 0, FileToggled);
+            var rows = GroupRows(file).Select(row => new ExemptionRowViewModel(new ExemptionRowParts
+            {
+                Entries = row.ToList(),
+                Rule = InfoOf(row.Key.RuleId),
+                StartsOpen = _filter == ExemptionFilter.WithoutReason,
+                OpenLine = OpenLine,
+                OpenRule = _openRule
+            })).ToList();
+            var item = new ExemptionFileViewModel(new ExemptionFileParts
+            {
+                File = file,
+                Rows = rows,
+                TotalInFile = _inFile.GetValueOrDefault(file.Path, file.Exemptions.Count),
+                StartsOpen = allOpen || i == 0,
+                Toggled = FileToggled
+            });
 
             Items.Add(item);
             if(item.IsOpen)

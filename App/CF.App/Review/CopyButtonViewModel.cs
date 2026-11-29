@@ -27,13 +27,13 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CopyCommand))]
     public partial bool IsAvailable { get; set; } = true;
 
-    public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard> clipboard, bool isPrimary = false, string spokenName = null)
+    public CopyButtonViewModel(CopyButtonParts parts)
     {
-        Label = label;
-        IdleSpokenName = spokenName ?? label;
-        IsPrimary = isPrimary;
-        _text = text;
-        _clipboard = clipboard;
+        Label = parts.Label;
+        IdleSpokenName = parts.SpokenName ?? parts.Label;
+        IsPrimary = parts.IsPrimary;
+        _text = parts.Text;
+        _clipboard = parts.Clipboard;
     }
 
     /// <summary>

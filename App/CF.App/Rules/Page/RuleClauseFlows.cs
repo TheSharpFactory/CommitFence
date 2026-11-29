@@ -30,7 +30,14 @@ internal sealed class RuleClauseFlows
     {
         _page.WhereFlow.Add(_addItem);
         _page.WithinFlow.Add(_addPathItem);
-        _page.RequireFlow.Add(new ConditionViewModel(_page, ClauseKind.Require, null, Comparison.Is, new List<string>()));
+        _page.RequireFlow.Add(new ConditionViewModel(new ConditionParts
+        {
+            Page = _page,
+            Clause = ClauseKind.Require,
+            PropertyName = null,
+            Comparison = Comparison.Is,
+            Values = new List<string>()
+        }));
     }
 
     /// <summary>
@@ -41,7 +48,16 @@ internal sealed class RuleClauseFlows
         _page.WhereFlow.Clear();
         foreach(var condition in ConditionRanges.Merge(rule.Where))
         {
-            _page.WhereFlow.Add(new ConditionViewModel(_page, ClauseKind.Where, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
+            _page.WhereFlow.Add(new ConditionViewModel(new ConditionParts
+            {
+                Page = _page,
+                Clause = ClauseKind.Where,
+                PropertyName = condition.PropertyName,
+                Comparison = condition.Comparison,
+                Values = condition.Values,
+                IsList = condition.IsList,
+                IsRange = condition.IsRange
+            }));
         }
 
         _page.WhereFlow.Add(_addItem);
@@ -136,7 +152,16 @@ internal sealed class RuleClauseFlows
 
         _stashedRequire = new List<ConditionViewModel>();
         if(_page.RequireFlow.Count == 0)
-            _page.RequireFlow.Add(new ConditionViewModel(_page, ClauseKind.Require, null, Comparison.Is, new List<string>()));
+        {
+            _page.RequireFlow.Add(new ConditionViewModel(new ConditionParts
+            {
+                Page = _page,
+                Clause = ClauseKind.Require,
+                PropertyName = null,
+                Comparison = Comparison.Is,
+                Values = new List<string>()
+            }));
+        }
     }
 
     /// <summary>
@@ -189,11 +214,29 @@ internal sealed class RuleClauseFlows
     {
         foreach(var condition in ConditionRanges.Merge(rule.Require))
         {
-            _page.RequireFlow.Add(new ConditionViewModel(_page, ClauseKind.Require, condition.PropertyName, condition.Comparison, condition.Values, condition.IsList, condition.IsRange));
+            _page.RequireFlow.Add(new ConditionViewModel(new ConditionParts
+            {
+                Page = _page,
+                Clause = ClauseKind.Require,
+                PropertyName = condition.PropertyName,
+                Comparison = condition.Comparison,
+                Values = condition.Values,
+                IsList = condition.IsList,
+                IsRange = condition.IsRange
+            }));
         }
 
         if(_page.RequireFlow.Count == 0)
-            _page.RequireFlow.Add(new ConditionViewModel(_page, ClauseKind.Require, null, Comparison.Is, new List<string>()));
+        {
+            _page.RequireFlow.Add(new ConditionViewModel(new ConditionParts
+            {
+                Page = _page,
+                Clause = ClauseKind.Require,
+                PropertyName = null,
+                Comparison = Comparison.Is,
+                Values = new List<string>()
+            }));
+        }
     }
 
     /// <summary>

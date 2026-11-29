@@ -13,15 +13,15 @@ internal sealed class RuleInfo
 {
     private static readonly List<SentencePieceViewModel> _noSentence = new List<SentencePieceViewModel>();
 
-    public RuleInfo(FindingSource source, string title, bool canOpen, IReadOnlyList<SentencePieceViewModel> sentence, PromptRule prompt = null, FileRule fileRule = null, string why = null)
+    public RuleInfo(RuleInfoParts parts)
     {
-        FileRule = fileRule;
-        Source = source;
-        Title = title;
-        CanOpen = canOpen;
-        Sentence = sentence ?? _noSentence;
-        Prompt = prompt;
-        Why = why ?? string.Empty;
+        FileRule = parts.FileRule;
+        Source = parts.Source;
+        Title = parts.Title;
+        CanOpen = parts.CanOpen;
+        Sentence = parts.Sentence ?? _noSentence;
+        Prompt = parts.Prompt;
+        Why = parts.Why ?? string.Empty;
     }
 
     /// <summary>

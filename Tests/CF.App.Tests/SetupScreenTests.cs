@@ -30,7 +30,12 @@ public sealed class SetupScreenTests
     {
         var setup = new FakeSetupService();
 
-        using(var shell = new ShellHost(settings: null, fileRules: new FileRule[] { RulesHost.ScopedRule() }, setup: setup))
+        using(var shell = new ShellHost(new ShellHostParts
+        {
+            Settings = null,
+            FileRules = new FileRule[] { RulesHost.ScopedRule() },
+            Setup = setup
+        }))
         {
             var rules = shell.Model.Rules;
 
@@ -153,8 +158,14 @@ public sealed class SetupScreenTests
                 await Git("add", "unrelated.txt");
 
                 var clipboard = new FakeClipboard();
-                var step = new SetupNextStep(repository, "commitfence.json", "so the team gets the same rules.",
-                    "Add CommitFence settings", () => clipboard);
+                var step = new SetupNextStep(new SetupNextStepParts
+                {
+                    WorktreeRoot = repository,
+                    Path = "commitfence.json",
+                    Detail = "so the team gets the same rules.",
+                    Message = "Add CommitFence settings",
+                    Clipboard = () => clipboard
+                });
 
                 await step.Copy.CopyCommand.ExecuteAsync(null);
                 step.Copy.EndCopied();
@@ -191,7 +202,7 @@ public sealed class SetupScreenTests
     [AvaloniaFact]
     public async Task NewRuleIsFilledOnlyAfterTheSettingsFileExists()
     {
-        using(var shell = new ShellHost(settings: null, setup: new FakeSetupService()))
+        using(var shell = new ShellHost(new ShellHostParts { Settings = null, Setup = new FakeSetupService() }))
         {
             using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
@@ -216,7 +227,7 @@ public sealed class SetupScreenTests
         const string remedy = "Nothing was written. Make the folder writable and try again, or copy the three lines and create the file yourself.";
         var setup = new FakeSetupService { Start = _ => new SetupReport([readOnly, remedy], true) };
 
-        using(var shell = new ShellHost(settings: null, setup: setup))
+        using(var shell = new ShellHost(new ShellHostParts { Settings = null, Setup = setup }))
         {
             using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
@@ -309,7 +320,7 @@ public sealed class SetupScreenTests
                 }
             };
 
-            using(var shell = new ShellHost(settings: null, setup: setup))
+            using(var shell = new ShellHost(new ShellHostParts { Settings = null, Setup = setup }))
             {
                 var rules = shell.Model.Rules;
 
@@ -367,7 +378,7 @@ public sealed class SetupScreenTests
     {
         var setup = new FakeSetupService();
 
-        using(var shell = new ShellHost(settings: null, setup: setup))
+        using(var shell = new ShellHost(new ShellHostParts { Settings = null, Setup = setup }))
         {
             using(var host = new ViewHost(new MainWindow { DataContext = shell.Model, Width = 1440, Height = 900 }))
             {
@@ -440,7 +451,7 @@ public sealed class SetupScreenTests
         const string script = "hooks/team-pre-push";
         var setup = new FakeSetupService();
 
-        using(var shell = new ShellHost(setup: setup))
+        using(var shell = new ShellHost(new ShellHostParts { Setup = setup }))
         {
             var clipboard = new FakeClipboard();
             var doctor = shell.Model.Doctor;
@@ -456,7 +467,12 @@ public sealed class SetupScreenTests
             };
             var activeScript = script;
 
-            shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added, script: activeScript);
+            shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(new HookSetupSample
+            {
+                Folder = folder,
+                Added = added,
+                Script = activeScript
+            });
             await doctor.CheckAsync();
             await doctor.Groups[0].Checks[0].AddCommand.ExecuteAsync(null);
 
@@ -492,7 +508,7 @@ public sealed class SetupScreenTests
     {
         var setup = new FakeSetupService();
 
-        using(var shell = new ShellHost(setup: setup))
+        using(var shell = new ShellHost(new ShellHostParts { Setup = setup }))
         {
             using(var release = new ManualResetEventSlim())
             {
@@ -511,7 +527,11 @@ public sealed class SetupScreenTests
                     added = true;
                     return new SetupReport(Array.Empty<string>(), false);
                 };
-                shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(folder, added);
+                shell.Doctor.Answer = folder => FakeDoctorService.HookSetupReport(new HookSetupSample
+                {
+                    Folder = folder,
+                    Added = added
+                });
                 var doctor = shell.Model.Doctor;
                 var announcements = new List<string>();
 

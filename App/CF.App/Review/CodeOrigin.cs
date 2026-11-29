@@ -8,13 +8,13 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed class CodeOrigin
 {
-    public CodeOrigin(ReviewKind kind, string commit, string repositoryRoot, Func<string> editorName, Action<string, int> openSource)
+    public CodeOrigin(CodeOriginParts parts)
     {
-        Kind = kind;
-        Commit = commit;
-        RepositoryRoot = repositoryRoot;
-        EditorName = editorName;
-        OpenSource = openSource;
+        Kind = parts.Kind;
+        Commit = parts.Commit;
+        RepositoryRoot = parts.RepositoryRoot;
+        EditorName = parts.EditorName;
+        OpenSource = parts.OpenSource;
     }
 
     public ReviewKind Kind { get; }

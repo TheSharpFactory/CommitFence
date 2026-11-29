@@ -3,6 +3,66 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.9 — 2026-11-29
+
+### Build servers
+
+- **Install scripts:** `scripts/install-commitfence.sh` (Linux and macOS) and `scripts/install-commitfence.ps1`
+  (Windows, PowerShell 7) put the command line on a build runner in one step. Each downloads the latest release, or
+  the version it is given, verifies the signature of `SHA256SUMS.txt` with the public key written in the script,
+  checks the archive against the list and only then installs. A wrong signature, a missing checksum line or a
+  changed archive stops the script before anything is installed.
+- The README's build-server passage is four ordered steps (install, `dotnet restore`, review with a SARIF log,
+  upload) with one complete GitHub Actions job.
+
+### Rules
+
+- **Partial methods:** a method has two new properties a rule can ask about, `isPartial` and `hasBody`. A rule
+  "every method writes its access modifier" can now leave alone the part of a partial method where the compiler
+  forbids one. A rule that uses either asks for CommitFence 1.0.0.9.
+- **A complete example of a team's rules:** `team/commitfence.json` holds 70 checks for the C# conventions this
+  repository is written to (`CONTRIBUTING.md`), and the repository's own `commitfence.json` shares them with
+  `"extends"`. CommitFence's whole source follows them, and every build reviews the whole tree against them.
+
+### The app
+
+- An error nobody expected no longer closes the window without a word: the app says so and writes the error to
+  `crash.log` in its data folder (the newest 50 entries).
+- The folder button's tooltip shows the folder that was just picked.
+
+### Fixes
+
+- **The first review of a repository on a machine** read a property that a package sets (`IsTestProject` from
+  `Microsoft.NET.Test.Sdk`, for example) as empty, so a rule about a project could report it wrongly once and not
+  again. The project is now read again after its packages are restored.
+- A package asked for with a floating version (`1.*`) is restored without the network.
+- A package that is only in a fallback folder the repository's `NuGet.config` names is found by a review.
+- A line that uses a tuple gets one finding of a rule on tuple types, not several.
+- Two reviews at the same moment can no longer read a half-written file of the toolchain.
+- A program started without a list of environment variables runs instead of failing.
+- Merging the same finding from many projects takes linear time again.
+- The private copy of a repository that no longer exists is removed, once a day.
+
+### Known limits
+
+- On the first review of a tree, a source file or a compilation symbol that a package adds to a project is not yet
+  seen as part of that project; the next review sees it.
+- One project that cannot be built leaves every rule that needs the build "not run" for the whole review.
+- A project whose packages really are missing from the machine is restored twice before the review says so.
+- Answers and evidence kept in the data folder for old commits are not removed while their repository exists.
+- The PowerShell install script needs PowerShell 7; Windows PowerShell 5.1 does not run it.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.8 — 2026-11-28
 
 ### One rule file for many repositories
@@ -62,7 +122,13 @@ GitHub, with its downloads.
 ### Downloads
 
 | Download | What |
-|---
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
 
 ## 1.0.0.7 — 2026-11-27
 

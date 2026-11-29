@@ -1,5 +1,6 @@
 {
     "$schema": "https://commitfence.com/schema/commitfence.schema.json",
+    "requires": "1.0.0.9",
     "rules": [
         {
             "id": "CR01-1",

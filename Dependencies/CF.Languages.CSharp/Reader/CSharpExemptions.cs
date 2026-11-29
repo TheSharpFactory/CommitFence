@@ -169,12 +169,12 @@ internal static class CSharpExemptions
         var reason = comment.RawKind == 0 ? null : NonBlank(comment.ToString()[2..]);
 
         if(pragma.ErrorCodes.Count == 0)
-            result.Add(new SourceExemption(line, column, null, ExemptionForm.Pragma, reason));
+            result.Add(new SourceExemption(line, column) { Form = ExemptionForm.Pragma, Reason = reason });
 
         foreach(var code in pragma.ErrorCodes)
         {
             if(!code.IsMissing)
-                result.Add(new SourceExemption(line, column, code.ToString(), ExemptionForm.Pragma, reason));
+                result.Add(new SourceExemption(line, column) { RuleId = code.ToString(), Form = ExemptionForm.Pragma, Reason = reason });
         }
     }
 
@@ -193,7 +193,10 @@ internal static class CSharpExemptions
         var rule = colon < 0 ? id : NonBlank(id[..colon]);
         var reason = StringValue(arguments.FirstOrDefault(argument => argument.NameEquals?.Name.Identifier.ValueText == "Justification"));
 
-        result.Add(new SourceExemption(line, column, rule ?? "(not a literal)", ExemptionForm.SuppressMessage, reason));
+        if(rule == null)
+            rule = "(not a literal)";
+
+        result.Add(new SourceExemption(line, column) { RuleId = rule, Form = ExemptionForm.SuppressMessage, Reason = reason });
     }
 
     /// <summary>

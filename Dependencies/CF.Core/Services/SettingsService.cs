@@ -48,9 +48,15 @@ public sealed class SettingsService : ISettingsService
         var places = _fileRules.List(path, strictness).SelectMany(listing => listing.Rules).Select(rule => rule.ListedPlace).OfType<FileRulePlace>().ToList();
         var rows = _words.Select(word => new StrictnessRow(word, mappings.Select(mapping => mapping.EffectOf(word)).ToList())).ToList();
 
-        return new StrictnessReport(strictness, mappings.Select(mapping => mapping.Preset).ToList(), rows,
-            places.Count(place => place.Severity == Severity.Block), places.Count(place => place.Severity == Severity.Warn),
-            places.Count(place => place.State == FileRuleState.Off));
+        return new StrictnessReport
+        {
+            Current = strictness,
+            Columns = PresetsOf(mappings),
+            Rows = rows,
+            Blocking = CountWithSeverity(places, Severity.Block),
+            Warning = CountWithSeverity(places, Severity.Warn),
+            Off = CountOff(places)
+        };
     }
 
     /// <inheritdoc />
@@ -86,5 +92,43 @@ public sealed class SettingsService : ISettingsService
 
             return new StrictnessChange(before, after, previousRevision, revision);
         }
+    }
+
+    private static List<StrictnessPreset> PresetsOf(List<Strictness> mappings)
+    {
+        var presets = new List<StrictnessPreset>();
+
+        foreach(var mapping in mappings)
+        {
+            presets.Add(mapping.Preset);
+        }
+
+        return presets;
+    }
+
+    private static int CountWithSeverity(List<FileRulePlace> places, Severity severity)
+    {
+        var count = 0;
+
+        foreach(var place in places)
+        {
+            if(place.Severity == severity)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static int CountOff(List<FileRulePlace> places)
+    {
+        var count = 0;
+
+        foreach(var place in places)
+        {
+            if(place.State == FileRuleState.Off)
+                count++;
+        }
+
+        return count;
     }
 }

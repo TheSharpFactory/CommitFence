@@ -80,7 +80,14 @@ public sealed class RulesScreenTests
     [AvaloniaFact]
     public void ScopedOnlyRuleShowsItsEffectAndScope()
     {
-        var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, Array.Empty<FileLine>(), _ => true);
+        var production = new FileRulePlace("src/**.cs", 7)
+        {
+            Setting = "error",
+            State = FileRuleState.On,
+            Severity = Severity.Block,
+            Lines = Array.Empty<FileLine>(),
+            Matches = RulesHost.MatchesEveryPath
+        };
         var rule = new FileRule
         {
             Id = "CA1822",
@@ -113,7 +120,14 @@ public sealed class RulesScreenTests
     [AvaloniaFact]
     public void TwoWarningPlacesOpenTheirOwnLines()
     {
-        var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, Array.Empty<FileLine>(), _ => true);
+        var main = new FileRulePlace("*.cs", 4)
+        {
+            Setting = "warning",
+            State = FileRuleState.On,
+            Severity = Severity.Warn,
+            Lines = Array.Empty<FileLine>(),
+            Matches = RulesHost.MatchesEveryPath
+        };
         var payments = main with { Pattern = "src/Payments/**", Line = 9 };
         var opened = new List<int>();
         var rule = new FileRule
@@ -142,8 +156,22 @@ public sealed class RulesScreenTests
     [AvaloniaFact]
     public void PlaceLinksFollowKeyboardOrderAndOpenTheirOwnLines()
     {
-        var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, Array.Empty<FileLine>(), _ => true);
-        var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, Array.Empty<FileLine>(), _ => true);
+        var main = new FileRulePlace("*.cs", 4)
+        {
+            Setting = "warning",
+            State = FileRuleState.On,
+            Severity = Severity.Warn,
+            Lines = Array.Empty<FileLine>(),
+            Matches = RulesHost.MatchesEveryPath
+        };
+        var production = new FileRulePlace("src/**.cs", 7)
+        {
+            Setting = "error",
+            State = FileRuleState.On,
+            Severity = Severity.Block,
+            Lines = Array.Empty<FileLine>(),
+            Matches = RulesHost.MatchesEveryPath
+        };
         var other = Enumerable.Range(8, 4).Select(line => production with { Line = line }).Prepend(production).ToList();
         var rule = new FileRule
         {

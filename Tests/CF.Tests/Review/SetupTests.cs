@@ -125,7 +125,13 @@ public sealed class SetupTests
                     Assert.Contains(reason, result.Output, StringComparison.Ordinal);
                     var git = new DoctorGitStub(root) { HooksFolder = configured };
                     var machine = new DoctorMachineStub("commitfence");
-                    var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, machine, git);
+                    var context = new DoctorContext(git.Repository)
+                    {
+                        ProgramPath = "commitfence",
+                        ProgramVersion = FixedProduct.ProgramVersion,
+                        Machine = machine,
+                        Git = git
+                    };
                     var check = new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context);
 
                     Assert.Equal(DoctorOutcome.Fails, check.Outcome);
@@ -297,7 +303,13 @@ public sealed class SetupTests
             File.SetAttributes(target, attributes | FileAttributes.ReadOnly);
             try
             {
-                var context = new DoctorContext(git.Repository, "commitfence", FixedProduct.ProgramVersion, new DoctorMachineStub("commitfence"), git);
+                var context = new DoctorContext(git.Repository)
+                {
+                    ProgramPath = "commitfence",
+                    ProgramVersion = FixedProduct.ProgramVersion,
+                    Machine = new DoctorMachineStub("commitfence"),
+                    Git = git
+                };
 
                 var addition = Assert.IsType<HookAddition>(new PrePushDoctorCheck(git, new SystemFileSystem()).Run(context).Fix?.Addition);
                 var result = Service(harness, null).AddHookLine(root, addition);

@@ -77,7 +77,14 @@ internal static class ExemptionSamples
         var form = line.Rule.StartsWith("TEAM", StringComparison.Ordinal) ? ExemptionForm.AllowComment : (line.Line % 2 == 0 ? ExemptionForm.Pragma : ExemptionForm.SuppressMessage);
         var finding = form == ExemptionForm.AllowComment && line.Reason == null;
 
-        return new ExemptionEntry(line.File, line.Line, line.Rule, form, line.Reason, finding, LinesAround(line, form));
+        return new ExemptionEntry(line.File, line.Line)
+        {
+            RuleId = line.Rule,
+            Form = form,
+            Reason = line.Reason,
+            IsFinding = finding,
+            Lines = LinesAround(line, form)
+        };
     }
 
     private static List<FileLine> LinesAround((string File, int Line, string Rule, string Reason) line, ExemptionForm form)

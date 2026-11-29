@@ -99,8 +99,13 @@ internal sealed class EditorConfigRules : IRepositoryRules
         foreach(var setting in settings.Where(setting => primary == null || setting.Line >= primary.Line))
         {
             var pattern = patterns[setting.Section];
-            var place = new FileRulePlace(setting.Section, setting.Value, FileRulePlace.StateOf(setting.Value), null, setting.Line,
-                Excerpt(lines, setting.Header, setting.Line), pattern.Matches);
+            var place = new FileRulePlace(setting.Section, setting.Line)
+            {
+                Setting = setting.Value,
+                State = FileRulePlace.StateOf(setting.Value),
+                Lines = Excerpt(lines, setting.Header, setting.Line),
+                Matches = pattern.Matches
+            };
 
             if(setting == primary)
             {

@@ -44,7 +44,7 @@ public abstract class DoctorCheck : IDoctorCheck
     /// <summary>Builds a passing result.</summary>
     protected DoctorCheckResult Pass(DoctorText found, string sdkVersion = null)
     {
-        return new DoctorCheckResult(Group, Title, DoctorOutcome.Passes, found, SdkVersion: sdkVersion);
+        return new DoctorCheckResult(Group, Title) { Outcome = DoctorOutcome.Passes, Found = found, SdkVersion = sdkVersion };
     }
 
     /// <summary>Builds a failing result with its fix.</summary>
@@ -56,7 +56,14 @@ public abstract class DoctorCheck : IDoctorCheck
     /// <summary>Builds a failing result with a fix that offers actions or shows lines of a file.</summary>
     protected DoctorCheckResult Fail(DoctorText found, DoctorFix fix, DoctorImpact impact, string sdkVersion = null)
     {
-        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found, fix, impact, sdkVersion);
+        return new DoctorCheckResult(Group, Title)
+        {
+            Outcome = DoctorOutcome.Fails,
+            Found = found,
+            Fix = fix,
+            Impact = impact,
+            SdkVersion = sdkVersion
+        };
     }
 
     /// <summary>Whether an exception is an expected machine or settings problem.</summary>

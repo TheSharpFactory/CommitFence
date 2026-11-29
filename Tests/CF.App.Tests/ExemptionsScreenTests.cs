@@ -433,7 +433,14 @@ public sealed class ExemptionsScreenTests
 
     private static ExemptionEntry Entry(string file, int line, string rule, ExemptionForm form, string reason)
     {
-        return new ExemptionEntry(file, line, rule, form, reason, form == ExemptionForm.AllowComment && reason == null, new FileLine[] { new FileLine(line, "// the line") });
+        return new ExemptionEntry(file, line)
+        {
+            RuleId = rule,
+            Form = form,
+            Reason = reason,
+            IsFinding = form == ExemptionForm.AllowComment && reason == null,
+            Lines = new FileLine[] { new FileLine(line, "// the line") }
+        };
     }
 
     private static IReadOnlyList<FileRule> FileRules()

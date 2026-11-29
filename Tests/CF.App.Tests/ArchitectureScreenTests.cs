@@ -42,8 +42,8 @@ public sealed class ArchitectureScreenTests
                     {
                         var target = others[random.Next(others.Count)].Name;
 
-                        breaches.Add(new StructureBreach(module.Name, target, "A.B", "C", "src/a.cs", 1));
-                        breaches.Add(new StructureBreach(target, module.Name, "A.B", "C", "src/a.cs", 1));
+                        breaches.Add(Breach(module.Name, target));
+                        breaches.Add(Breach(target, module.Name));
                     }
 
                     foreach(var breach in breaches)
@@ -86,7 +86,7 @@ public sealed class ArchitectureScreenTests
         Assert.Contains("a, b and c may use each other: they share a layer.", foot, StringComparison.Ordinal);
         foreach(var chosen in new List<string> { "a", "b", "c" })
         {
-            foreach(var breach in new List<StructureBreach> { null, new StructureBreach(chosen, "d", "A.B", "C", "src/a.cs", 1) })
+            foreach(var breach in new List<StructureBreach> { null, Breach(chosen, "d") })
             {
                 var layout = new DiagramLayout(layers, chosen, edges, breach, 876);
 
@@ -125,7 +125,7 @@ public sealed class ArchitectureScreenTests
         Assert.Equal(11, report.Modules.Count);
         Assert.Equal(28, report.AllowedDirections.Count);
         var layers = new ModuleLayers(report);
-        var breach = new StructureBreach("core-rules", "core-review", "A.B", "C", "src/a.cs", 1);
+        var breach = Breach("core-rules", "core-review");
         var rowsOf = new List<List<List<string>>>();
 
         foreach(var module in report.Modules)
@@ -525,5 +525,18 @@ public sealed class ArchitectureScreenTests
     private static Button FindButton(ViewHost host, string name)
     {
         return Assert.IsType<Button>(host.Find<Button>(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == name));
+    }
+
+    private static StructureBreach Breach(string fromModule, string toModule)
+    {
+        return new StructureBreach
+        {
+            FromModule = fromModule,
+            ToModule = toModule,
+            Member = "A.B",
+            UsedType = "C",
+            File = "src/a.cs",
+            Line = 1
+        };
     }
 }

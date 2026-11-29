@@ -43,9 +43,16 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
         var active = known.Where(rule => rule.Effect.HasValue).ToList();
         var never = active.Where(rule => !recorded.ContainsKey(rule.Id)).ToList();
 
-        return new StatsReport(days, oldest, stored.UnreadableLines, StatsTimings.From(TimedReviewsOf(recent)),
-            broken, never, active.Count, stored.ReadError)
+        return new StatsReport
         {
+            Days = days,
+            Oldest = oldest,
+            UnreadableLines = stored.UnreadableLines,
+            Timing = StatsTimings.From(TimedReviewsOf(recent)),
+            MostBroken = broken,
+            NeverFired = never,
+            RulesInForce = active.Count,
+            ReadError = stored.ReadError,
             Sources = recent.GroupBy(review => review.Record.Source).OrderBy(group => group.Key)
                 .Select(group => new StatsSourceCount(group.Key, group.Count(), group.Count(review => review.Record.Outcome == RecordedReviewOutcome.Blocked)))
                 .ToList()

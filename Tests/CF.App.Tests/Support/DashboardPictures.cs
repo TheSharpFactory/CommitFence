@@ -132,7 +132,16 @@ internal static class DashboardPictures
         };
 
         never.AddRange(Enumerable.Range(0, 29).Select(number => new StatsRule($"IDE{1000 + number}", "Check this project's code style", true, Severity.Warn)));
-        return new StatsReport(days, _start, 0, timing, most, never, 47);
+        return new StatsReport
+        {
+            Days = days,
+            Oldest = _start,
+            UnreadableLines = 0,
+            Timing = timing,
+            MostBroken = most,
+            NeverFired = never,
+            RulesInForce = 47
+        };
     }
 
     private static StatsFindingCount Broken(string id, string title, long count, Severity? effect)

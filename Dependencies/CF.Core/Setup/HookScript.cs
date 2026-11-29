@@ -50,7 +50,13 @@ internal sealed partial class HookScript(IDoctorGit git, IFileSystem files)
             reason ??= WrapperReason;
         }
 
-        var edit = new HookEdit(active, path, shown, kind, husky) { ManualReason = reason };
+        var edit = new HookEdit(path, kind)
+        {
+            GitPath = active,
+            ShownPath = shown,
+            IsHusky = husky,
+            ManualReason = reason
+        };
 
         if(files.IsLink(path))
             return edit;

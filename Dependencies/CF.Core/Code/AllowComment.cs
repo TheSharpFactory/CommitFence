@@ -30,6 +30,12 @@ public static class AllowComment
 
         var reason = colon < 0 ? ReadOnlySpan<char>.Empty : ruleAndReason[(colon + 1)..].Trim();
 
-        return new SourceExemption(line, column, id.ToString(), ExemptionForm.AllowComment, reason.IsEmpty ? null : reason.ToString(), commentOnlyLine);
+        return new SourceExemption(line, column)
+        {
+            RuleId = id.ToString(),
+            Form = ExemptionForm.AllowComment,
+            Reason = reason.IsEmpty ? null : reason.ToString(),
+            CommentOnlyLine = commentOnlyLine
+        };
     }
 }

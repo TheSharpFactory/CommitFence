@@ -61,8 +61,13 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         if(!managed)
             return null;
 
-        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, new DoctorText(LefthookAdvice.NotConfirmed),
-            LefthookAdvice.Fix(edit.ShownPath, workFolder, configPath, jobIndent), DoctorImpact.NoReview);
+        return new DoctorCheckResult(Group, Title)
+        {
+            Outcome = DoctorOutcome.Fails,
+            Found = new DoctorText(LefthookAdvice.NotConfirmed),
+            Fix = LefthookAdvice.Fix(edit.ShownPath, workFolder, configPath, jobIndent),
+            Impact = DoctorImpact.NoReview
+        };
     }
 
     private static bool IsLefthook(HookEdit edit)
@@ -163,8 +168,13 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
             var fix = new DoctorText("Add the CommitFence line as the first command of ", shownPath,
                 $". The script is {script}, so CommitFence can add it for you; nothing else in the script changes.");
 
-            return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found,
-                new DoctorFix(fix, ScriptActions(edit, null), addition.Before) { Addition = addition }, DoctorImpact.NoReview);
+            return new DoctorCheckResult(Group, Title)
+            {
+                Outcome = DoctorOutcome.Fails,
+                Found = found,
+                Fix = new DoctorFix(fix, ScriptActions(edit, null), addition.Before) { Addition = addition },
+                Impact = DoctorImpact.NoReview
+            };
         }
 
         var advice = edit.ManualReason != null ? ManualAdvice(edit) : edit.Manager switch

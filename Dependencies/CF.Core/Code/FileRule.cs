@@ -25,7 +25,14 @@ public sealed class FileRule
         if(lines == null)
             lines = System.Array.Empty<FileLine>();
 
-        var main = new FileRulePlace("*.cs", request.Setting, request.State, request.Severity, request.Line, lines, MatchesEveryFile);
+        var main = new FileRulePlace("*.cs", request.Line)
+        {
+            Setting = request.Setting,
+            State = request.State,
+            Severity = request.Severity,
+            Lines = lines,
+            Matches = MatchesEveryFile
+        };
 
         return new FileRule
         {

@@ -101,17 +101,36 @@ internal sealed class RulesHost : IDisposable
     public static FileRule ScopedRule()
     {
         const string id = "IDE0055";
-        var main = new FileRulePlace("*.cs", "error", FileRuleState.On, Severity.Block, 14,
-            new FileLine[] { new FileLine(1, "[*.cs]"), new FileLine(14, $"dotnet_diagnostic.{id}.severity = error") }, _ => true);
-        var tests = new FileRulePlace("tests/**/*.cs", "suggestion", FileRuleState.On, Severity.Warn, 18,
-            new FileLine[] { new FileLine(16, "[tests/**/*.cs]"), new FileLine(17, "# Formatting in tests"), new FileLine(18, $"dotnet_diagnostic.{id}.severity = suggestion") },
-            path => path.StartsWith("tests/", StringComparison.Ordinal));
-        var generated = new FileRulePlace("**/Generated/*.cs", "none", FileRuleState.Off, null, 21,
-            new FileLine[] { new FileLine(20, "[**/Generated/*.cs]"), new FileLine(21, $"dotnet_diagnostic.{id}.severity = none") },
-            path => path.Contains("/Generated/", StringComparison.Ordinal));
-        var designer = new FileRulePlace("*.Designer.cs", "none", FileRuleState.Off, null, 24,
-            new FileLine[] { new FileLine(23, "[*.Designer.cs]"), new FileLine(24, $"dotnet_diagnostic.{id}.severity = none") },
-            path => path.EndsWith(".Designer.cs", StringComparison.Ordinal));
+        var main = new FileRulePlace("*.cs", 14)
+        {
+            Setting = "error",
+            State = FileRuleState.On,
+            Severity = Severity.Block,
+            Lines = new FileLine[] { new FileLine(1, "[*.cs]"), new FileLine(14, $"dotnet_diagnostic.{id}.severity = error") },
+            Matches = MatchesEveryPath
+        };
+        var tests = new FileRulePlace("tests/**/*.cs", 18)
+        {
+            Setting = "suggestion",
+            State = FileRuleState.On,
+            Severity = Severity.Warn,
+            Lines = new FileLine[] { new FileLine(16, "[tests/**/*.cs]"), new FileLine(17, "# Formatting in tests"), new FileLine(18, $"dotnet_diagnostic.{id}.severity = suggestion") },
+            Matches = IsTestPath
+        };
+        var generated = new FileRulePlace("**/Generated/*.cs", 21)
+        {
+            Setting = "none",
+            State = FileRuleState.Off,
+            Lines = new FileLine[] { new FileLine(20, "[**/Generated/*.cs]"), new FileLine(21, $"dotnet_diagnostic.{id}.severity = none") },
+            Matches = IsGeneratedPath
+        };
+        var designer = new FileRulePlace("*.Designer.cs", 24)
+        {
+            Setting = "none",
+            State = FileRuleState.Off,
+            Lines = new FileLine[] { new FileLine(23, "[*.Designer.cs]"), new FileLine(24, $"dotnet_diagnostic.{id}.severity = none") },
+            Matches = IsDesignerPath
+        };
 
         return new FileRule
         {
@@ -145,5 +164,25 @@ internal sealed class RulesHost : IDisposable
     {
         Model.Dispose();
         _folder.Dispose();
+    }
+
+    public static bool MatchesEveryPath(string path)
+    {
+        return true;
+    }
+
+    private static bool IsTestPath(string path)
+    {
+        return path.StartsWith("tests/", StringComparison.Ordinal);
+    }
+
+    private static bool IsGeneratedPath(string path)
+    {
+        return path.Contains("/Generated/", StringComparison.Ordinal);
+    }
+
+    private static bool IsDesignerPath(string path)
+    {
+        return path.EndsWith(".Designer.cs", StringComparison.Ordinal);
     }
 }

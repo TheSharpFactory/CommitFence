@@ -111,8 +111,19 @@ public sealed class TreeReview
                 _ => throw new ArgumentOutOfRangeException(nameof(result))
             };
 
-            _history.Append(repository, new ReviewRecord(ReviewRecord.CurrentFormat, ended.ToUniversalTime(), source, outcome,
-                Math.Max(0, (long)result.Duration.TotalMilliseconds), full, files, counts));
+            var record = new ReviewRecord
+            {
+                Format = ReviewRecord.CurrentFormat,
+                EndedAt = ended.ToUniversalTime(),
+                Source = source,
+                Outcome = outcome,
+                DurationMilliseconds = Math.Max(0, (long)result.Duration.TotalMilliseconds),
+                Full = full,
+                FilesReviewed = files,
+                Findings = counts
+            };
+
+            _history.Append(repository, record);
         }
         catch(Exception)
         {

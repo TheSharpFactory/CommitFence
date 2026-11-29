@@ -107,10 +107,19 @@ public sealed class StructureJudgmentTests
 
             var recorded = Assert.IsType<StructureJudgment>(report.LastJudgment);
             var breach = Assert.Single(recorded.Breaches);
+            var expected = new StructureBreach
+            {
+                FromModule = "app",
+                ToModule = "store",
+                Member = "Caller.Run",
+                UsedType = "Secret",
+                File = _file,
+                Line = 4
+            };
 
             Assert.Equal(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero), recorded.EndedAt);
             Assert.Equal(wholeFolder ? "src/App" : null, recorded.Folder);
-            Assert.Equal(new StructureBreach("app", "store", "Caller.Run", "Secret", _file, 4), breach);
+            Assert.Equal(expected, breach);
             Assert.Equal("app may not use store. Caller.Run uses Secret, in src/App/Caller.cs, line 4.", breach.Sentence);
             Assert.Equal("1 use breaks a direction", report.JudgmentSentence(recorded.EndedAt));
             var originalFile = Assert.Single(Directory.GetFiles(data.RootFolder, "*.json", SearchOption.AllDirectories));

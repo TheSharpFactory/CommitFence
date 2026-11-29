@@ -71,8 +71,16 @@ internal static class ArchitecturePictures
                 host.Save(folder, $"architecture-troubletable-{theme}-1440.png");
                 view.Mode.SelectedIndex = 0;
 
-                var other = new StructureJudgment(Samples.Now, null,
-                    new StructureBreach[] { new StructureBreach("csharp", "core-rules", "CSharpReader.Read", "RuleSet", "Dependencies/CF.Languages.CSharp/CSharpReader.cs", 41) });
+                var breach = new StructureBreach
+                {
+                    FromModule = "csharp",
+                    ToModule = "core-rules",
+                    Member = "CSharpReader.Read",
+                    UsedType = "RuleSet",
+                    File = "Dependencies/CF.Languages.CSharp/CSharpReader.cs",
+                    Line = 41
+                };
+                var other = new StructureJudgment(Samples.Now, null, new StructureBreach[] { breach });
 
                 shell.Structure.Report = StructureSamples.Own(other);
                 shell.Review.Result = _ => new ReviewResult

@@ -381,7 +381,17 @@ public sealed class ReviewHistoryTests
 
     private static ReviewRecord Entry(DateTimeOffset time, RecordedReviewOutcome outcome, long duration, bool full, params RecordedRuleCount[] findings)
     {
-        return new ReviewRecord(ReviewRecord.CurrentFormat, time.ToUniversalTime(), ReviewSource.Hook, outcome, duration, full, 4, findings);
+        return new ReviewRecord
+        {
+            Format = ReviewRecord.CurrentFormat,
+            EndedAt = time.ToUniversalTime(),
+            Source = ReviewSource.Hook,
+            Outcome = outcome,
+            DurationMilliseconds = duration,
+            Full = full,
+            FilesReviewed = 4,
+            Findings = findings
+        };
     }
 
     private static string Print(ReviewResult result)

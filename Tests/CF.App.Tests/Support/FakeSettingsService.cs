@@ -51,8 +51,15 @@ internal sealed class FakeSettingsService : ISettingsService
         var rows = _words.Select(word => new StrictnessRow(word.Word, mappings.Select(mapping => mapping.EffectOf(word.Word)).ToList())).ToList();
         var counts = _words.ToLookup(word => current.EffectOf(word.Word), word => word.Count);
 
-        return new StrictnessReport(current, mappings.Select(mapping => mapping.Preset).ToList(), rows,
-            counts[Severity.Block].Sum(), counts[Severity.Warn].Sum(), counts[null].Sum());
+        return new StrictnessReport
+        {
+            Current = current,
+            Columns = PresetsOf(mappings),
+            Rows = rows,
+            Blocking = Total(counts[Severity.Block]),
+            Warning = Total(counts[Severity.Warn]),
+            Off = Total(counts[null])
+        };
     }
 
     public Strictness SetStrictness(string folder, StrictnessPreset preset)
@@ -78,5 +85,29 @@ internal sealed class FakeSettingsService : ISettingsService
         _current = after;
         Custom = after.Preset == StrictnessPreset.Custom ? after : null;
         return new StrictnessChange(before, after, previousRevision, (++_revision).ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static List<StrictnessPreset> PresetsOf(List<Strictness> mappings)
+    {
+        var presets = new List<StrictnessPreset>();
+
+        foreach(var mapping in mappings)
+        {
+            presets.Add(mapping.Preset);
+        }
+
+        return presets;
+    }
+
+    private static int Total(IEnumerable<int> counts)
+    {
+        var total = 0;
+
+        foreach(var count in counts)
+        {
+            total += count;
+        }
+
+        return total;
     }
 }

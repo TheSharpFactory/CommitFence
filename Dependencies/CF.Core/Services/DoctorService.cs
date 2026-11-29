@@ -43,7 +43,14 @@ public sealed class DoctorService : IDoctorService
         var version = ProductVersion.TryParseOwn(_product.Version)?.ToString() ?? _product.Version;
         var program = _machine.ProgramPath;
         var checks = Run(folder, program, version, started, out var gitVersion);
-        var machine = new DoctorMachineFacts(program, version, gitVersion, checks.Select(check => check.SdkVersion).FirstOrDefault(sdk => sdk != null), ReadDataFolder());
+        var machine = new DoctorMachineFacts
+        {
+            ProgramPath = program,
+            ProgramVersion = version,
+            GitVersion = gitVersion,
+            SdkVersion = FirstSdkVersion(checks),
+            DataFolder = ReadDataFolder()
+        };
         var checkedAt = _clock.Now;
         var failed = checks.Where(check => check.Outcome == DoctorOutcome.Fails).ToList();
         var beforeCommit = checks.Exists(check => check.Title == PrePushDoctorCheck.PreCommitTitle);
@@ -55,7 +62,15 @@ public sealed class DoctorService : IDoctorService
             _ => $"{failed.Count} checks fail"
         };
 
-        return new DoctorReport(checks, machine, checkedAt, checkedAt >= startTime ? checkedAt - startTime : TimeSpan.Zero, heading, Verdict(failed, checks.All(check => check.Outcome == DoctorOutcome.Passes), beforeCommit));
+        return new DoctorReport
+        {
+            Checks = checks,
+            Machine = machine,
+            CheckedAt = checkedAt,
+            Duration = checkedAt >= startTime ? checkedAt - startTime : TimeSpan.Zero,
+            Heading = heading,
+            Verdict = Verdict(failed, AllPass(checks), beforeCommit)
+        };
     }
 
     private string ReadDataFolder()
@@ -98,7 +113,13 @@ public sealed class DoctorService : IDoctorService
                 new DoctorText("Correct the Git problem shown above, then check again."), gitVersion == null);
         }
 
-        var context = new DoctorContext(repository, program, version, _machine, _git);
+        var context = new DoctorContext(repository)
+        {
+            ProgramPath = program,
+            ProgramVersion = version,
+            Machine = _machine,
+            Git = _git
+        };
         var results = new List<DoctorCheckResult>();
 
         started?.Report(1);
@@ -116,7 +137,12 @@ public sealed class DoctorService : IDoctorService
         var first = _checks[0];
         var results = new List<DoctorCheckResult>
         {
-            new DoctorCheckResult(first.Group, first.Title, DoctorOutcome.Fails, found, new DoctorFix(fix, Array.Empty<DoctorAction>()))
+            new DoctorCheckResult(first.Group, first.Title)
+            {
+                Outcome = DoctorOutcome.Fails,
+                Found = found,
+                Fix = new DoctorFix(fix, Array.Empty<DoctorAction>())
+            }
         };
 
         foreach(var check in _checks.Skip(1))
@@ -124,7 +150,7 @@ public sealed class DoctorService : IDoctorService
             var reason = needsGit ? new DoctorText("Not checked: it needs ", CodeText("git"), " to ", check.NeedsGit, ".")
                 : new DoctorText("Not checked: it needs a Git repository.");
 
-            results.Add(new DoctorCheckResult(check.Group, check.Title, DoctorOutcome.NotChecked, reason));
+            results.Add(new DoctorCheckResult(check.Group, check.Title) { Outcome = DoctorOutcome.NotChecked, Found = reason });
         }
 
         return results;
@@ -155,5 +181,27 @@ public sealed class DoctorService : IDoctorService
             DoctorImpact.Review => new DoctorText("A review may not finish until it is fixed."),
             _ => throw new ArgumentOutOfRangeException(nameof(failed))
         };
+    }
+
+    private static string FirstSdkVersion(List<DoctorCheckResult> checks)
+    {
+        foreach(var check in checks)
+        {
+            if(check.SdkVersion != null)
+                return check.SdkVersion;
+        }
+
+        return null;
+    }
+
+    private static bool AllPass(List<DoctorCheckResult> checks)
+    {
+        foreach(var check in checks)
+        {
+            if(check.Outcome != DoctorOutcome.Passes)
+                return false;
+        }
+
+        return true;
     }
 }

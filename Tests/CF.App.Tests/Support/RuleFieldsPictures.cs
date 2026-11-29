@@ -121,7 +121,17 @@ internal static class RuleFieldsPictures
                 File = method.File,
                 Language = method.Language,
                 Main = method.Main,
-                Exceptions = new FileRulePlace[] { new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, Array.Empty<FileLine>(), _ => true) }
+                Exceptions = new FileRulePlace[]
+                {
+                    new FileRulePlace("src/Production/**", 18)
+                    {
+                        Setting = "error",
+                        State = FileRuleState.On,
+                        Severity = Severity.Block,
+                        Lines = Array.Empty<FileLine>(),
+                        Matches = RulesHost.MatchesEveryPath
+                    }
+                }
             },
             new FileRule
             {
@@ -130,7 +140,17 @@ internal static class RuleFieldsPictures
                 File = configureAwait.File,
                 Language = configureAwait.Language,
                 Main = configureAwait.Main,
-                Exceptions = new FileRulePlace[] { new FileRulePlace("src/Payments/**", "warning", FileRuleState.On, Severity.Warn, 26, Array.Empty<FileLine>(), _ => true) }
+                Exceptions = new FileRulePlace[]
+                {
+                    new FileRulePlace("src/Payments/**", 26)
+                    {
+                        Setting = "warning",
+                        State = FileRuleState.On,
+                        Severity = Severity.Warn,
+                        Lines = Array.Empty<FileLine>(),
+                        Matches = RulesHost.MatchesEveryPath
+                    }
+                }
             },
             RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "none")
         };

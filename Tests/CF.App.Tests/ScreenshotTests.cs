@@ -284,9 +284,22 @@ public sealed class ScreenshotTests
                             window.Width = 1440;
                             host.Pump();
 
-                            var general = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 8, Array.Empty<FileLine>(), _ => true);
-                            var production = new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, Array.Empty<FileLine>(),
-                                path => path.StartsWith("src/Production/", StringComparison.Ordinal));
+                            var general = new FileRulePlace("*.cs", 8)
+                            {
+                                Setting = "warning",
+                                State = FileRuleState.On,
+                                Severity = Severity.Warn,
+                                Lines = Array.Empty<FileLine>(),
+                                Matches = RulesHost.MatchesEveryPath
+                            };
+                            var production = new FileRulePlace("src/Production/**", 18)
+                            {
+                                Setting = "error",
+                                State = FileRuleState.On,
+                                Severity = Severity.Block,
+                                Lines = Array.Empty<FileLine>(),
+                                Matches = IsProductionPath
+                            };
                             var mixed = new FileRule
                             {
                                 Id = "CA1822",
@@ -834,5 +847,10 @@ public sealed class ScreenshotTests
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, text);
         }
+    }
+
+    private static bool IsProductionPath(string path)
+    {
+        return path.StartsWith("src/Production/", StringComparison.Ordinal);
     }
 }

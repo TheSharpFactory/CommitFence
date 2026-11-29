@@ -217,7 +217,14 @@ public sealed class ExemptionTests
 
     private static ExemptionEntry Entry(string file, int line, string rule, bool isFinding)
     {
-        return new ExemptionEntry(file, line, rule, ExemptionForm.AllowComment, isFinding ? null : "because", isFinding, Array.Empty<FileLine>());
+        return new ExemptionEntry(file, line)
+        {
+            RuleId = rule,
+            Form = ExemptionForm.AllowComment,
+            Reason = isFinding ? null : "because",
+            IsFinding = isFinding,
+            Lines = Array.Empty<FileLine>()
+        };
     }
 
     private static CommandOutcome Run(ExemptionService service, string folder, params string[] arguments)

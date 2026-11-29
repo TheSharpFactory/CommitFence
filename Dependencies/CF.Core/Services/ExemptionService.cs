@@ -95,6 +95,13 @@ public sealed class ExemptionService : IExemptionService
             : Excerpt.Around(text, starts, exemption.Line, LinesAround).Select(line => new FileLine(line.Number, text[line.Start..line.End])).ToList();
         var isFinding = exemption is { Form: ExemptionForm.AllowComment, Reason: null };
 
-        return new ExemptionEntry(path, exemption.Line, exemption.Target, exemption.Form, exemption.Reason, isFinding, lines);
+        return new ExemptionEntry(path, exemption.Line)
+        {
+            RuleId = exemption.Target,
+            Form = exemption.Form,
+            Reason = exemption.Reason,
+            IsFinding = isFinding,
+            Lines = lines
+        };
     }
 }

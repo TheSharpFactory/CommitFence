@@ -80,8 +80,17 @@ internal static class StructureSamples
 
     public static StructureJudgment Broken()
     {
-        return new StructureJudgment(Samples.Now, null,
-            new StructureBreach[] { new StructureBreach("core-rules", "core-review", "SettingsScanner.Scan", "ReadingRules", "Dependencies/CF.Core/Rules/Settings/SettingsScanner.cs", 58) });
+        var breach = new StructureBreach
+        {
+            FromModule = "core-rules",
+            ToModule = "core-review",
+            Member = "SettingsScanner.Scan",
+            UsedType = "ReadingRules",
+            File = "Dependencies/CF.Core/Rules/Settings/SettingsScanner.cs",
+            Line = 58
+        };
+
+        return new StructureJudgment(Samples.Now, null, new StructureBreach[] { breach });
     }
 
     public static StructureModuleReport Module(string name, string @namespace, string project = null)

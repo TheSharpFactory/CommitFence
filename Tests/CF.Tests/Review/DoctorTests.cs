@@ -452,7 +452,13 @@ public sealed class DoctorTests
 
             Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
             var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = componentVersion };
-            var context = new DoctorContext(git.Repository, program, FixedProduct.ProgramVersion, machine, git);
+            var context = new DoctorContext(git.Repository)
+            {
+                ProgramPath = program,
+                ProgramVersion = FixedProduct.ProgramVersion,
+                Machine = machine,
+                Git = git
+            };
             var language = new CSharpLanguage(new ScriptedProcessRunner(), _files, new FolderOfTest(folder.Path));
 
             Assert.Equal(outcome, language.DoctorChecks[1].Run(context).Outcome);
@@ -463,7 +469,13 @@ public sealed class DoctorTests
     {
         var program = Path.Combine(repository.WorkFolder, "commitfence");
 
-        return new DoctorContext(repository, program, FixedProduct.ProgramVersion, new DoctorMachineStub(program) { Version = version }, new DoctorGitStub(repository.WorkFolder));
+        return new DoctorContext(repository)
+        {
+            ProgramPath = program,
+            ProgramVersion = FixedProduct.ProgramVersion,
+            Machine = new DoctorMachineStub(program) { Version = version },
+            Git = new DoctorGitStub(repository.WorkFolder)
+        };
     }
 
     private static ScriptedProcessRunner Dotnet(bool selected, string version)

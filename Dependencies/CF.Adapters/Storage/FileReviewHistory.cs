@@ -87,7 +87,7 @@ public sealed class FileReviewHistory(IDataFolder dataFolder) : IReviewHistory
         {
             var record = JsonSerializer.Deserialize(line, ReviewHistoryJsonContext.Default.ReviewRecord);
 
-            return record is { Format: ReviewRecord.CurrentFormat, DurationMilliseconds: >= 0, FilesReviewed: >= 0 } &&
+            return record != null && record.Format == ReviewRecord.CurrentFormat && record.DurationMilliseconds >= 0 && record.FilesReviewed >= 0 &&
                 record.EndedAt != default && record.EndedAt.Offset == TimeSpan.Zero && Enum.IsDefined(record.Source) &&
                 Enum.IsDefined(record.Outcome) && record.Findings != null &&
                 record.Findings.All(finding => finding != null && !string.IsNullOrWhiteSpace(finding.RuleId) && finding.Count > 0)

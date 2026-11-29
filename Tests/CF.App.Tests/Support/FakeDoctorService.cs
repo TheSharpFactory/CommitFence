@@ -65,10 +65,28 @@ internal sealed class FakeDoctorService : IDoctorService
             Passing("Git and the hook", "Git finds the program", new DoctorText(DoctorTextPart.CodeText("commitfence.path"), " is ", DoctorTextPart.CodeText(program), $", version {Samples.InstalledVersion}.")),
             Passing("C#", "The .NET SDK the repository needs is installed", new DoctorText("No global.json, so the newest: 11.0.100, which builds net11.0."))
         };
-        var machine = new DoctorMachineFacts(program, Samples.InstalledVersion, "2.47.1.windows.1", "11.0.100", Samples.DataFolder);
+        var machine = new DoctorMachineFacts
+        {
+            ProgramPath = program,
+            ProgramVersion = Samples.InstalledVersion,
+            GitVersion = "2.47.1.windows.1",
+            SdkVersion = "11.0.100",
+            DataFolder = Samples.DataFolder
+        };
         var verdict = hookFails ? new DoctorText("Until it is fixed, a push that sends a commit ends as Review incomplete and is refused.") : new DoctorText("Every check passes. A push from this machine is reviewed before it leaves.");
 
-        return new DoctorReport(checks, machine, Samples.Now, TimeSpan.FromSeconds(1.3), heading ?? (hookFails ? "1 check fails" : "Ready for pushes"), verdict);
+        if(heading == null)
+            heading = hookFails ? "1 check fails" : "Ready for pushes";
+
+        return new DoctorReport
+        {
+            Checks = checks,
+            Machine = machine,
+            CheckedAt = Samples.Now,
+            Duration = TimeSpan.FromSeconds(1.3),
+            Heading = heading,
+            Verdict = verdict
+        };
     }
 
     /// <summary>
@@ -88,7 +106,13 @@ internal sealed class FakeDoctorService : IDoctorService
         var fix = new DoctorFix(text, actions, DoctorExcerpt.Around("/work/invoicing/global.json", lines, 3, 4));
         var checks = report.Checks.ToList();
 
-        checks[2] = new DoctorCheckResult("C#", "The .NET SDK the repository needs is installed", DoctorOutcome.Fails, found, fix, DoctorImpact.Sdk);
+        checks[2] = new DoctorCheckResult("C#", "The .NET SDK the repository needs is installed")
+        {
+            Outcome = DoctorOutcome.Fails,
+            Found = found,
+            Fix = fix,
+            Impact = DoctorImpact.Sdk
+        };
         return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
     }
 
@@ -125,7 +149,14 @@ internal sealed class FakeDoctorService : IDoctorService
                 ? LefthookAdvice.Fix(".git/hooks/pre-push", folder, hasLefthookConfig ? Path.Combine(folder, "lefthook.yml") : null)
                 : new DoctorFix(advice, actions, before) { Addition = new HookAddition(HookKind.PrePush, relative, before, after) };
 
-            checks[0] = new DoctorCheckResult(group, title, DoctorOutcome.Fails, found, fix, DoctorImpact.NoReview) { HookPath = managed ? null : path };
+            checks[0] = new DoctorCheckResult(group, title)
+            {
+                Outcome = DoctorOutcome.Fails,
+                Found = found,
+                Fix = fix,
+                Impact = DoctorImpact.NoReview,
+                HookPath = managed ? null : path
+            };
         }
 
         checks[1] = checks[1] with { Found = new DoctorText([.. checks[1].Found.Parts, " The repository accepts any version."]) };
@@ -145,7 +176,7 @@ internal sealed class FakeDoctorService : IDoctorService
 
     private static DoctorCheckResult Passing(string group, string title, DoctorText found)
     {
-        return new DoctorCheckResult(group, title, DoctorOutcome.Passes, found);
+        return new DoctorCheckResult(group, title) { Outcome = DoctorOutcome.Passes, Found = found };
     }
 
     private static DoctorCheckResult FailingHook()
@@ -163,6 +194,12 @@ internal sealed class FakeDoctorService : IDoctorService
         var now = DoctorExcerpt.Around(path, lines, 4) with { RelatedLine = 3 };
         var fix = new DoctorFix(text, actions, now, DoctorExcerpt.Around(path, moved, 2));
 
-        return new DoctorCheckResult("Git and the hook", "The pre-push hook runs CommitFence first", DoctorOutcome.Fails, found, fix, DoctorImpact.HookOrder);
+        return new DoctorCheckResult("Git and the hook", "The pre-push hook runs CommitFence first")
+        {
+            Outcome = DoctorOutcome.Fails,
+            Found = found,
+            Fix = fix,
+            Impact = DoctorImpact.HookOrder
+        };
     }
 }

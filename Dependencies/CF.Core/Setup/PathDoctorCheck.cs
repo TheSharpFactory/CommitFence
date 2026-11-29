@@ -18,7 +18,13 @@ internal sealed class PathDoctorCheck(IDoctorGit git)
         var configured = git.ReadHookSetting(context.Repository, HookLine.PathSetting);
 
         if(string.IsNullOrWhiteSpace(configured) || !Path.IsPathFullyQualified(configured))
-            return new DoctorCheckResult(Group, Title, DoctorOutcome.NotChecked, new DoctorText("Not checked: it needs Git's program path to compare with the terminal's."));
+        {
+            return new DoctorCheckResult(Group, Title)
+            {
+                Outcome = DoctorOutcome.NotChecked,
+                Found = new DoctorText("Not checked: it needs Git's program path to compare with the terminal's.")
+            };
+        }
 
         if(context.Machine.SamePath(terminal, configured))
             return Pass(new DoctorText("The ", CodeText("commitfence"), " a terminal finds is the same program."));

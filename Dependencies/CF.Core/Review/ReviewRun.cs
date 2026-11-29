@@ -86,8 +86,17 @@ internal sealed class ReviewRun
     {
         var finding = StructureFindings.Create(violation);
         var use = violation.Use;
+        var breach = new StructureBreach
+        {
+            FromModule = violation.FromModule,
+            ToModule = violation.ToModule,
+            Member = use.Member,
+            UsedType = use.UsedType,
+            File = use.File,
+            Line = violation.Place.Line
+        };
 
-        _structureBreaches.TryAdd(KeyOf(finding), new StructureBreach(violation.FromModule, violation.ToModule, use.Member, use.UsedType, use.File, violation.Place.Line));
+        _structureBreaches.TryAdd(KeyOf(finding), breach);
         if(_pendingKeys.Add(KeyOf(finding)))
             _pending.Add(finding);
     }

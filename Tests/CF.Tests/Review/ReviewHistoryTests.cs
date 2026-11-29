@@ -6,6 +6,7 @@ using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Cli.Commands;
 using CF.Cli.Console;
+using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -98,11 +99,20 @@ public sealed class ReviewHistoryTests
             {
                 using(var error = new StringWriter())
                 {
-                    var environment = new CommandEnvironment(harness.RepositoryFolder, "/program", "/program/commitfence", TextReader.Null, output, error, false);
+                    var environment = new CommandEnvironment
+                    {
+                        CurrentFolder = harness.RepositoryFolder,
+                        ProgramFolder = "/program",
+                        ProgramPath = "/program/commitfence",
+                        Input = TextReader.Null,
+                        Output = output,
+                        Error = error,
+                        ShowTrace = false
+                    };
                     var data = new FixedDataFolder(Path.Combine(harness.Scratch, "data"));
                     var rules = new RuleService(harness.FileSystem, new FileSettingsLock(data), harness.Languages);
                     var stats = new StatsService(harness.Git, harness.Clock, history, rules);
-                    var runner = new CommandRunner(null, null, review, null, null, environment, stats: stats);
+                    var runner = new CommandRunner(new CommitFenceServices { Review = review, Stats = stats }, environment);
 
                     Assert.Equal(ExitCode.Blocked, runner.Run(apply ? new string[] { "fix", "UNKNOWN", _file, "--apply" } : new string[] { "fix", "UNKNOWN", _file }));
                     Assert.DoesNotContain("there is nothing to push", error.ToString(), StringComparison.Ordinal);
@@ -253,8 +263,17 @@ public sealed class ReviewHistoryTests
             {
                 using(var error = new StringWriter())
                 {
-                    var environment = new CommandEnvironment(temp.Path, "/program", "/program/commitfence", TextReader.Null, output, error, false);
-                    var runner = new CommandRunner(null, null, null, null, null, environment, stats: Service(temp.Path, empty, readError));
+                    var environment = new CommandEnvironment
+                    {
+                        CurrentFolder = temp.Path,
+                        ProgramFolder = "/program",
+                        ProgramPath = "/program/commitfence",
+                        Input = TextReader.Null,
+                        Output = output,
+                        Error = error,
+                        ShowTrace = false
+                    };
+                    var runner = new CommandRunner(new CommitFenceServices { Stats = Service(temp.Path, empty, readError) }, environment);
                     var code = runner.Run(showAll ? ["stats", "--all"] : ["stats"]);
 
                     Assert.Equal(ExitCode.Passed, code);

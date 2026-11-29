@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Ports;
 using CF.Core.Review;
@@ -48,21 +49,26 @@ internal sealed class CommandRunner
     private readonly TextWriter _error;
     private readonly Dictionary<string, Func<string[], ExitCode>> _commands;
 
-    public CommandRunner(IProductInfoService productInfo, IRuleService ruleService, IReviewService reviewService, ISetupService setupService, IUpdater updater, CommandEnvironment environment, IDoctorService doctor = null, ISettingsService settings = null, IStructureService structure = null, IClock clock = null, IExemptionService exemptions = null, IStatsService stats = null, IFixService fixes = null, IFolderService folders = null)
+    /// <summary>
+    /// Creates the runner of the commands.
+    /// </summary>
+    /// <param name="services">The services the commands use; each command needs only its own.</param>
+    /// <param name="environment">Where and with what the command line runs.</param>
+    public CommandRunner(CommitFenceServices services, CommandEnvironment environment)
     {
-        _productInfo = productInfo;
-        _ruleService = ruleService;
-        _reviewService = reviewService;
-        _setupService = setupService;
-        _updater = updater;
-        _doctor = doctor;
-        _settings = settings;
-        _structure = structure;
-        _clock = clock;
-        _exemptions = exemptions;
-        _stats = stats;
-        _fixes = fixes;
-        _folders = folders;
+        _productInfo = services.ProductInfo;
+        _ruleService = services.Rules;
+        _reviewService = services.Review;
+        _setupService = services.Setup;
+        _updater = services.Updater;
+        _doctor = services.Doctor;
+        _settings = services.Settings;
+        _structure = services.Structure;
+        _clock = services.Clock;
+        _exemptions = services.Exemptions;
+        _stats = services.Stats;
+        _fixes = services.Fixes;
+        _folders = services.Folders;
         _environment = environment;
         _currentFolder = environment.CurrentFolder;
         _programPath = environment.ProgramPath;
@@ -92,14 +98,14 @@ internal sealed class CommandRunner
             ["--version"] = Alone(() => new VersionCommand(_productInfo, _output).Run()),
             ["init"] = args => new InitCommand(_setupService, _environment).Run(args),
             [DoctorCommandName] = Alone(RunDoctor),
-            ["stats"] = args => new StatsCommand(_stats ?? throw new InvalidOperationException("Stats is not configured."), _environment).Run(args),
+            ["stats"] = args => new StatsCommand(_stats, _environment).Run(args),
             ["install"] = RunInstall,
             [UpdateCommandName] = RunUpdate,
             ["catalog"] = RunCatalog,
             ["rules"] = args => new RulesRunner(_ruleService, _environment, DefaultSettingsPath).Run(args),
-            ["settings"] = args => new SettingsCommand(_settings ?? throw new InvalidOperationException("Settings is not configured."), SettingsEnvironment()).Run(args),
-            ["structure"] = args => new StructureCommand(_structure ?? throw new InvalidOperationException("Structure is not configured."), _clock, SettingsEnvironment()).Run(args),
-            ["exemptions"] = args => new ExemptionsCommand(_exemptions ?? throw new InvalidOperationException("Exemptions is not configured."), _environment).Run(args),
+            ["settings"] = args => new SettingsCommand(_settings, SettingsEnvironment()).Run(args),
+            ["structure"] = args => new StructureCommand(_structure, _clock, SettingsEnvironment()).Run(args),
+            ["exemptions"] = args => new ExemptionsCommand(_exemptions, _environment).Run(args),
             ["fix"] = args => new FixCommand(_reviewService, _fixes, _environment).Run(args),
             [ReviewCommandName] = RunReview
         };
@@ -158,11 +164,16 @@ internal sealed class CommandRunner
     private ExitCode RunReviewCommand(ReviewArguments arguments, string settingsPath)
     {
         if(arguments.Mode == ReviewMode.Files)
-            return new ReviewCommand(_reviewService, _environment, settingsPath, arguments, arguments.AsSarif ? _productInfo.Version : string.Empty).Run();
+        {
+            var files = new ReviewCommandRequest { SettingsPath = settingsPath, Arguments = arguments };
+
+            return new ReviewCommand(_reviewService, _environment, files, arguments.AsSarif ? _productInfo.Version : string.Empty).Run();
+        }
 
         var givenPath = arguments.SettingsPath == null ? null : settingsPath;
+        var changes = new ReviewCommandRequest { SettingsPath = givenPath, Arguments = arguments };
 
-        return new ChangesReviewCommand(_productInfo, _reviewService, _environment, givenPath, arguments).Run();
+        return new ChangesReviewCommand(_productInfo, _reviewService, _environment, changes).Run();
     }
 
     private static bool IsSettingsReadFromTree(ReviewArguments arguments)
@@ -197,7 +208,7 @@ internal sealed class CommandRunner
 
     private ExitCode RunDoctor()
     {
-        return new DoctorCommand(_doctor ?? throw new InvalidOperationException("Doctor is not configured."), _output).Run(_currentFolder);
+        return new DoctorCommand(_doctor, _output).Run(_currentFolder);
     }
 
     private ExitCode RunCatalog(string[] args)

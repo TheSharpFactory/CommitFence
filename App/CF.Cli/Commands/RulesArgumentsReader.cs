@@ -214,7 +214,17 @@ internal sealed class RulesArgumentsReader
 
         var ruleId = _positionals.Count > 1 ? _positionals[1] : string.Empty;
 
-        return new RulesArguments(subcommand, ruleId, _settingsPath, ReadSeverityArgument(subcommand), ReadFileArgument(subcommand), _fields, _before, subcommand == "copy" ? _positionals[2] : null, null);
+        return new RulesArguments
+        {
+            Subcommand = subcommand,
+            RuleId = ruleId,
+            SettingsPath = _settingsPath,
+            Severity = ReadSeverityArgument(subcommand),
+            File = ReadFileArgument(subcommand),
+            Fields = _fields,
+            Before = _before,
+            NewRuleId = subcommand == "copy" ? _positionals[2] : null
+        };
     }
 
     private string CheckSubcommand(string subcommand)
@@ -332,6 +342,12 @@ internal sealed class RulesArgumentsReader
 
     private static RulesArguments Fail(string error)
     {
-        return new RulesArguments(string.Empty, string.Empty, null, null, null, new RuleFieldArguments(), null, null, error);
+        return new RulesArguments
+        {
+            Subcommand = string.Empty,
+            RuleId = string.Empty,
+            Fields = new RuleFieldArguments(),
+            Error = error
+        };
     }
 }

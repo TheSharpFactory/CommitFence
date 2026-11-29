@@ -81,7 +81,7 @@ public sealed class ProgramLockTests
                         if(value.Percent >= 100)
                             downloaded.TrySetResult();
                     });
-                    var installer = ReleaseFixtures.CreateInstaller(feed, release, install, progress, cancellation);
+                    var installer = ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation));
 
                     if(how == "the wait runs out")
                     {

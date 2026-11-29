@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using CF.Adapters.Updates;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Review;
 using CF.Core.Updates;
 using Xunit;
@@ -148,7 +149,18 @@ public sealed class UpdateCommandTests
         var quiet = new StringWriter();
         var failing = new FakeUpdater { Result = new UpdateCheckResult { Status = UpdateCheckStatus.Failed, Problem = "GitHub answered 403 (Forbidden)." } };
         var failingRecord = new MemoryCheckRecord();
-        var failingNotice = new UpdateNotice(failing, failingRecord, _clock, new CommandEnvironment("/work", "/program", "/program/commitfence", TextReader.Null, _output, quiet, false, true, false));
+        var failingNotice = new UpdateNotice(failing, failingRecord, _clock, new CommandEnvironment
+        {
+            CurrentFolder = "/work",
+            ProgramFolder = "/program",
+            ProgramPath = "/program/commitfence",
+            Input = TextReader.Null,
+            Output = _output,
+            Error = quiet,
+            ShowTrace = false,
+            IsTerminal = true,
+            InContinuousIntegration = false
+        });
 
         failingNotice.ShowIfDue(new[] { "catalog" });
         failingNotice.ShowIfDue(new[] { "catalog" });
@@ -301,7 +313,18 @@ public sealed class UpdateCommandTests
 
     private CommandEnvironment CreateEnvironment(bool isTerminal = true, bool inCi = false)
     {
-        return new CommandEnvironment("/work", "/program", "/program/commitfence", TextReader.Null, _output, _error, false, isTerminal, inCi);
+        return new CommandEnvironment
+        {
+            CurrentFolder = "/work",
+            ProgramFolder = "/program",
+            ProgramPath = "/program/commitfence",
+            Input = TextReader.Null,
+            Output = _output,
+            Error = _error,
+            ShowTrace = false,
+            IsTerminal = isTerminal,
+            InContinuousIntegration = inCi
+        };
     }
 
     private CommandRunner CreateRunner()
@@ -311,7 +334,7 @@ public sealed class UpdateCommandTests
 
     private CommandRunner CreateRunner(Core.Ports.IUpdater updater)
     {
-        return new CommandRunner(null, null, null, null, updater, CreateEnvironment());
+        return new CommandRunner(new CommitFenceServices { Updater = updater }, CreateEnvironment());
     }
 
     private UpdateNotice CreateNotice(bool isTerminal = true, bool inCi = false)

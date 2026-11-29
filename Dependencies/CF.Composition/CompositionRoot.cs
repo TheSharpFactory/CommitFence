@@ -45,8 +45,25 @@ public static class CompositionRoot
 
         var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem, productInfo.Version), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
 
-        return new CommitFenceServices(parts.ProductInfo, parts.Clock, languages, rules, review, setup, new FolderService(fileSystem, git), new ReleaseUpdater(productInfo.Version), new FileUpdateCheckRecord(dataFolder, UpdateProgramName()), doctor, new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages), new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments), new LanguageService(git, languages), new FileMachineSettings(dataFolder), new ExemptionService(git, languages), new StatsService(git, parts.Clock, history, rules), new FixService(languages, new GitSnapshotStore(processRunner, dataFolder), new FileReviewLock(dataFolder), fileSystem))
+        return new CommitFenceServices
         {
+            ProductInfo = parts.ProductInfo,
+            Clock = parts.Clock,
+            Languages = languages,
+            Rules = rules,
+            Review = review,
+            Setup = setup,
+            Folders = new FolderService(fileSystem, git),
+            Updater = new ReleaseUpdater(productInfo.Version),
+            UpdateChecks = new FileUpdateCheckRecord(dataFolder, UpdateProgramName()),
+            Doctor = doctor,
+            Settings = new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages),
+            Structure = new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments),
+            LanguageReports = new LanguageService(git, languages),
+            Machine = new FileMachineSettings(dataFolder),
+            Exemptions = new ExemptionService(git, languages),
+            Stats = new StatsService(git, parts.Clock, history, rules),
+            Fixes = new FixService(languages, new GitSnapshotStore(processRunner, dataFolder), new FileReviewLock(dataFolder), fileSystem),
             CleanUp = new CleanUpService(new FilePrivateCopies(dataFolder), new FileCleanUpRecord(dataFolder), parts.Clock, languages)
         };
     }

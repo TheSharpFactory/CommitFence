@@ -5,6 +5,7 @@ using System.Linq;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
@@ -488,8 +489,17 @@ public sealed class DoctorTests
         {
             using(var error = new StringWriter())
             {
-                var environment = new CommandEnvironment(folder, folder, Path.Combine(folder, "commitfence"), TextReader.Null, output, error, false);
-                var runner = new CommandRunner(null, null, null, null, null, environment, service);
+                var environment = new CommandEnvironment
+                {
+                    CurrentFolder = folder,
+                    ProgramFolder = folder,
+                    ProgramPath = Path.Combine(folder, "commitfence"),
+                    Input = TextReader.Null,
+                    Output = output,
+                    Error = error,
+                    ShowTrace = false
+                };
+                var runner = new CommandRunner(new CommitFenceServices { Doctor = service }, environment);
 
                 return (runner.Run(arguments), output.ToString(), error.ToString());
             }

@@ -18,13 +18,13 @@ internal sealed class ReviewReportWriter
     private readonly string _repositoryFolder;
     private readonly bool _countByRule;
 
-    public ReviewReportWriter(ReviewArguments arguments, CommandEnvironment environment, string version, string repositoryFolder, bool countByRule)
+    public ReviewReportWriter(ReviewArguments arguments, CommandEnvironment environment, ReviewReportOptions options)
     {
         _arguments = arguments;
         _environment = environment;
-        _version = version;
-        _repositoryFolder = repositoryFolder;
-        _countByRule = countByRule;
+        _version = options.Version;
+        _repositoryFolder = options.RepositoryFolder;
+        _countByRule = options.CountByRule;
     }
 
     /// <summary>Writes the report and gives the exit code of the command: the review's, or, when a passing review could not write its report, that of a command that could not do what was asked.</summary>

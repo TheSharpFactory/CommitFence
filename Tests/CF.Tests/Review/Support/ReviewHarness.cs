@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -88,8 +89,17 @@ internal sealed class ReviewHarness : IDisposable
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var environment = new CommandEnvironment(currentFolder ?? RepositoryFolder, "/program", "/program/commitfence", new StringReader(input), output, error, false);
-        var runner = new CommandRunner(new FixedProduct(), null, Service(), null, null, environment);
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = currentFolder ?? RepositoryFolder,
+            ProgramFolder = "/program",
+            ProgramPath = "/program/commitfence",
+            Input = new StringReader(input),
+            Output = output,
+            Error = error,
+            ShowTrace = false
+        };
+        var runner = new CommandRunner(new CommitFenceServices { ProductInfo = new FixedProduct(), Review = Service() }, environment);
         var exitCode = runner.Run(args);
 
         return new CommandOutcome(exitCode, output.ToString(), error.ToString());

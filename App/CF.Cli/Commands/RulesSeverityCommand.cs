@@ -16,13 +16,13 @@ internal sealed class RulesSeverityCommand
     private readonly string _ruleId;
     private readonly Severity _severity;
 
-    public RulesSeverityCommand(IRuleService ruleService, TextWriter output, string settingsPath, string ruleId, Severity severity)
+    public RulesSeverityCommand(IRuleService ruleService, TextWriter output, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _output = output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _severity = severity;
+        _ruleId = arguments.RuleId;
+        _severity = arguments.Severity.Value;
     }
 
     public ExitCode Run()

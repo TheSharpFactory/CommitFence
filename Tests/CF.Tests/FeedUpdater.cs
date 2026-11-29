@@ -42,7 +42,16 @@ internal sealed class FeedUpdater : IUpdater
 
     public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
-        return new UpdateInstaller(_http, release, _location, CurrentVersion, progress, cancellation) { TrustedKey = _trustedKey }.RunAsync();
+        var request = new UpdateInstallRequest
+        {
+            Release = release,
+            Location = _location,
+            CurrentVersion = CurrentVersion,
+            Progress = progress,
+            Cancellation = cancellation
+        };
+
+        return new UpdateInstaller(_http, request) { TrustedKey = _trustedKey }.RunAsync();
     }
 
     public Task CleanUpAsync(int attempts)

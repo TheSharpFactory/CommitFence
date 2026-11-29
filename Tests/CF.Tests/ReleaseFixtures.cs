@@ -132,9 +132,28 @@ internal static class ReleaseFixtures
         }
     }
 
-    public static UpdateInstaller CreateInstaller(HttpMessageHandler handler, ReleaseInfo release, InstallLocation install, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
+    /// <summary>
+    /// An installation of the release into the install folder over version 1.0; the progress and the cancellation may be
+    /// null.
+    /// </summary>
+    public static UpdateInstallRequest InstallRequest(ReleaseInfo release, InstallLocation install, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
-        return new UpdateInstaller(new HttpClient(handler), release, install, new Version(1, 0), progress, cancellation) { TrustedKey = TestSigning.PublicKey };
+        return new UpdateInstallRequest
+        {
+            Release = release,
+            Location = install,
+            CurrentVersion = new Version(1, 0),
+            Progress = progress,
+            Cancellation = cancellation
+        };
+    }
+
+    /// <summary>
+    /// The installer of a request, reading the feed through the handler and trusting the tests' signing key.
+    /// </summary>
+    public static UpdateInstaller CreateInstaller(HttpMessageHandler handler, UpdateInstallRequest request)
+    {
+        return new UpdateInstaller(new HttpClient(handler), request) { TrustedKey = TestSigning.PublicKey };
     }
 
     /// <summary>

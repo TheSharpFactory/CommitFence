@@ -16,14 +16,14 @@ internal sealed class RulesAddCommand
     private readonly RuleFieldArguments _fields;
     private readonly string _before;
 
-    public RulesAddCommand(IRuleService ruleService, TextWriter output, string settingsPath, string ruleId, RuleFieldArguments fields, string before)
+    public RulesAddCommand(IRuleService ruleService, TextWriter output, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _output = output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _fields = fields;
-        _before = before;
+        _ruleId = arguments.RuleId;
+        _fields = arguments.Fields;
+        _before = arguments.Before;
     }
 
     public ExitCode Run()

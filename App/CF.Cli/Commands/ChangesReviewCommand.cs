@@ -23,7 +23,7 @@ internal sealed class ChangesReviewCommand
     private readonly ReviewArguments _arguments;
     private readonly CommandEnvironment _environment;
 
-    public ChangesReviewCommand(IProductInfoService productInfo, IReviewService reviewService, CommandEnvironment environment, string settingsPath, ReviewArguments arguments)
+    public ChangesReviewCommand(IProductInfoService productInfo, IReviewService reviewService, CommandEnvironment environment, ReviewCommandRequest request)
     {
         _productInfo = productInfo;
         _reviewService = reviewService;
@@ -32,8 +32,8 @@ internal sealed class ChangesReviewCommand
         _error = environment.Error;
         _currentFolder = environment.CurrentFolder;
         _programFolder = environment.ProgramFolder;
-        _settingsPath = settingsPath;
-        _arguments = arguments;
+        _settingsPath = request.SettingsPath;
+        _arguments = request.Arguments;
         _environment = environment;
     }
 
@@ -54,7 +54,14 @@ internal sealed class ChangesReviewCommand
 
     private ExitCode Report(ReviewResult result)
     {
-        return new ReviewReportWriter(_arguments, _environment, _arguments.AsSarif ? _productInfo.Version : string.Empty, _currentFolder, countByRule: _arguments.Mode == ReviewMode.All).Write(result);
+        var options = new ReviewReportOptions
+        {
+            Version = _arguments.AsSarif ? _productInfo.Version : string.Empty,
+            RepositoryFolder = _currentFolder,
+            CountByRule = _arguments.Mode == ReviewMode.All
+        };
+
+        return new ReviewReportWriter(_arguments, _environment, options).Write(result);
     }
 
     private ReviewScope CreateScope()

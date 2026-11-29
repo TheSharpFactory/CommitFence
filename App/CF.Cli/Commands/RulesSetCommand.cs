@@ -15,13 +15,13 @@ internal sealed class RulesSetCommand
     private readonly string _ruleId;
     private readonly RuleFieldArguments _fields;
 
-    public RulesSetCommand(IRuleService ruleService, TextWriter output, string settingsPath, string ruleId, RuleFieldArguments fields)
+    public RulesSetCommand(IRuleService ruleService, TextWriter output, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _output = output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _fields = fields;
+        _ruleId = arguments.RuleId;
+        _fields = arguments.Fields;
     }
 
     public ExitCode Run()

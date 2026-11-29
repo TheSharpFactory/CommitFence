@@ -285,7 +285,16 @@ public sealed class SarifReportTests
 
     private static SarifPaths PathsOfRepository()
     {
-        var environment = new CommandEnvironment("/work/repo", "/program", "/program/commitfence", new StringReader(string.Empty), new StringWriter(), new StringWriter(), false);
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = "/work/repo",
+            ProgramFolder = "/program",
+            ProgramPath = "/program/commitfence",
+            Input = new StringReader(string.Empty),
+            Output = new StringWriter(),
+            Error = new StringWriter(),
+            ShowTrace = false
+        };
         var empty = new ReviewResult(ReviewOutcome.Clean, Array.Empty<Finding>(), Array.Empty<Coverage>(), Array.Empty<string>(), string.Empty, TimeSpan.Zero);
 
         return SarifPaths.Of(empty, "/work/repo", environment);

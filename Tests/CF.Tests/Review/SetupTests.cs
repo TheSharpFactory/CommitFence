@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -323,8 +324,17 @@ public sealed class SetupTests
         {
             using(var error = new StringWriter())
             {
-                var environment = new CommandEnvironment(harness.RepositoryFolder, "/program", "/program/commitfence", TextReader.Null, output, error, false);
-                var code = new CommandRunner(null, null, null, service, null, environment).Run(args);
+                var environment = new CommandEnvironment
+                {
+                    CurrentFolder = harness.RepositoryFolder,
+                    ProgramFolder = "/program",
+                    ProgramPath = "/program/commitfence",
+                    Input = TextReader.Null,
+                    Output = output,
+                    Error = error,
+                    ShowTrace = false
+                };
+                var code = new CommandRunner(new CommitFenceServices { Setup = service }, environment).Run(args);
 
                 return new CommandOutcome(code, output.ToString(), error.ToString());
             }

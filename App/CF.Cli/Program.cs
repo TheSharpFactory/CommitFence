@@ -32,7 +32,18 @@ internal static class Program
         var isTerminal = !System.Console.IsOutputRedirected && !System.Console.IsErrorRedirected;
         var inContinuousIntegration = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(ContinuousIntegrationVariable));
 
-        return new CommandEnvironment(currentFolder, programFolder, programPath, System.Console.In, System.Console.Out, System.Console.Error, showTrace, isTerminal, inContinuousIntegration);
+        return new CommandEnvironment
+        {
+            CurrentFolder = currentFolder,
+            ProgramFolder = programFolder,
+            ProgramPath = programPath,
+            Input = System.Console.In,
+            Output = System.Console.Out,
+            Error = System.Console.Error,
+            ShowTrace = showTrace,
+            IsTerminal = isTerminal,
+            InContinuousIntegration = inContinuousIntegration
+        };
     }
 
     private static string ProgramPath()

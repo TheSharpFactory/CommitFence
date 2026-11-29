@@ -4,6 +4,7 @@ using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
@@ -48,11 +49,24 @@ internal sealed class CommandHarness
         var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), languages, settings, new FileReviewer(_fileSystem, languages));
         var output = new StringWriter();
         var error = new StringWriter();
-        var environment = new CommandEnvironment(_folder, _folder, Path.Combine(_folder, "commitfence"), new StringReader(input), output, error, false);
-        var runner = new CommandRunner(null, new RuleService(_fileSystem, _settingsLock, languages), new ReviewService(namedFiles, null, null), null, null, environment,
-            settings: new SettingsService(_fileSystem, _settingsLock, languages),
-            structure: new StructureService(_fileSystem, _settingsLock, languages, new FakeGit(_folder), new FileStructureJudgments(DataFolder, _fileSystem)),
-            clock: new FixedClock(DateTimeOffset.UnixEpoch));
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = _folder,
+            ProgramFolder = _folder,
+            ProgramPath = Path.Combine(_folder, "commitfence"),
+            Input = new StringReader(input),
+            Output = output,
+            Error = error,
+            ShowTrace = false
+        };
+        var runner = new CommandRunner(new CommitFenceServices
+        {
+            Rules = new RuleService(_fileSystem, _settingsLock, languages),
+            Review = new ReviewService(namedFiles, null, null),
+            Settings = new SettingsService(_fileSystem, _settingsLock, languages),
+            Structure = new StructureService(_fileSystem, _settingsLock, languages, new FakeGit(_folder), new FileStructureJudgments(DataFolder, _fileSystem)),
+            Clock = new FixedClock(DateTimeOffset.UnixEpoch)
+        }, environment);
 
         var exitCode = runner.Run(arguments);
 

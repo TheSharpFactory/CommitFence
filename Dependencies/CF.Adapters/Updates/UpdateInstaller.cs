@@ -42,17 +42,17 @@ internal sealed class UpdateInstaller
     private readonly CancellationToken _cancellationToken;
 
     /// <summary>
-    /// <paramref name="progress" /> and <paramref name="cancellation" /> may be null (no progress, no Cancel).
+    /// The request's progress and cancellation may be null (no progress, no Cancel).
     /// </summary>
-    public UpdateInstaller(HttpClient http, ReleaseInfo release, InstallLocation location, Version currentVersion, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
+    public UpdateInstaller(HttpClient http, UpdateInstallRequest request)
     {
         _http = http;
-        _release = release;
-        _location = location;
-        _currentVersion = currentVersion;
-        _progress = progress;
-        _cancellation = cancellation;
-        _cancellationToken = cancellation != null ? cancellation.Token : CancellationToken.None;
+        _release = request.Release;
+        _location = request.Location;
+        _currentVersion = request.CurrentVersion;
+        _progress = request.Progress;
+        _cancellation = request.Cancellation;
+        _cancellationToken = request.Cancellation != null ? request.Cancellation.Token : CancellationToken.None;
     }
 
     /// <summary>

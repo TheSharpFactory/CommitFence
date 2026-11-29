@@ -29,7 +29,26 @@ internal sealed class ShellHost : IDisposable
             Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", fileRules, new List<string>()) };
 
         Review.UseRules(Rules, RepositoryPath);
-        Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, setup, new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)), Updater, Record, Doctor, SettingsService, Structure, Languages, Machine, Exemptions, Stats, fixes);
+        Services = new CommitFenceServices
+        {
+            ProductInfo = new ProductInfoService(),
+            Clock = Clock,
+            Languages = new List<ILanguage>(),
+            Rules = Rules,
+            Review = Review,
+            Setup = setup,
+            Folders = new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)),
+            Updater = Updater,
+            UpdateChecks = Record,
+            Doctor = Doctor,
+            Settings = SettingsService,
+            Structure = Structure,
+            LanguageReports = Languages,
+            Machine = Machine,
+            Exemptions = Exemptions,
+            Stats = Stats,
+            Fixes = fixes
+        };
         Model = new MainWindowViewModel(Services, RepositoryPath, Samples.InstallFolder);
     }
 

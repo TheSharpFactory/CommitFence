@@ -56,23 +56,23 @@ internal sealed class RulesRunner
             case "list":
                 return new RulesListCommand(_ruleService, output, settingsPath).Run();
             case "enable":
-                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments.RuleId, true).Run();
+                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(true);
             case "disable":
-                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments.RuleId, false).Run();
+                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(false);
             case "severity":
-                return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Severity.Value).Run();
+                return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments).Run();
             case "add":
-                return new RulesAddCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Fields, arguments.Before).Run();
+                return new RulesAddCommand(_ruleService, output, settingsPath, arguments).Run();
             case "copy":
-                return new RulesCopyCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.NewRuleId).Run();
+                return new RulesCopyCommand(_ruleService, output, settingsPath, arguments).Run();
             case "set":
-                return new RulesSetCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Fields).Run();
+                return new RulesSetCommand(_ruleService, output, settingsPath, arguments).Run();
             case "remove":
                 return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
             case "try":
-                return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments.RuleId, arguments.File).Run();
+                return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments).Run();
             case "show":
-                return new RulesShowCommand(_ruleService, output, _environment.Error, settingsPath, arguments.RuleId).Run();
+                return new RulesShowCommand(_ruleService, _environment, settingsPath, arguments).Run();
             default:
                 return Fail($"rules {arguments.Subcommand} is not a command." + Environment.NewLine + UsageText.Text);
         }

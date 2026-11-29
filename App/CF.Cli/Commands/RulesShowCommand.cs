@@ -15,13 +15,13 @@ internal sealed class RulesShowCommand
     private readonly string _settingsPath;
     private readonly string _ruleId;
 
-    public RulesShowCommand(IRuleService ruleService, TextWriter output, TextWriter error, string settingsPath, string ruleId)
+    public RulesShowCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
-        _output = output;
-        _error = error;
+        _output = environment.Output;
+        _error = environment.Error;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
+        _ruleId = arguments.RuleId;
     }
 
     public ExitCode Run()

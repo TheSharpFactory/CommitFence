@@ -11,6 +11,7 @@ using CF.App.Review;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -44,9 +45,26 @@ public sealed class FixReviewTests
                     using(var error = new StringWriter())
                     {
                         var folder = shell.RepositoryPath;
-                        var environment = new CommandEnvironment(folder, folder, Path.Combine(folder, "commitfence"), TextReader.Null, output, error, false);
+                        var environment = new CommandEnvironment
+                        {
+                            CurrentFolder = folder,
+                            ProgramFolder = folder,
+                            ProgramPath = Path.Combine(folder, "commitfence"),
+                            Input = TextReader.Null,
+                            Output = output,
+                            Error = error,
+                            ShowTrace = false
+                        };
                         var services = shell.Services;
-                        var runner = new CommandRunner(services.ProductInfo, services.Rules, services.Review, services.Setup, services.Updater, environment, fixes: services.Fixes);
+                        var runner = new CommandRunner(new CommitFenceServices
+                        {
+                            ProductInfo = services.ProductInfo,
+                            Rules = services.Rules,
+                            Review = services.Review,
+                            Setup = services.Setup,
+                            Updater = services.Updater,
+                            Fixes = services.Fixes
+                        }, environment);
 
                         Assert.Equal(ExitCode.Blocked, runner.Run(["fix", "IDE0011", FixReviewFixture.Source]));
                         Assert.Contains("Choose a pushed ref with --head, or a range with --base and --head.", error.ToString(), StringComparison.Ordinal);

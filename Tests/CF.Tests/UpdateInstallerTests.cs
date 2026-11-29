@@ -48,7 +48,8 @@ public sealed class UpdateInstallerTests
     public void DefaultInstallerUsesReleaseVerificationKey()
     {
         // an installer that was not given a key trusts the one built into the program, and that is the key CommitFence releases with
-        var installer = new UpdateInstaller(new HttpClient(), new ReleaseInfo { Version = new Version(1, 0) }, new InstallLocation(), new Version(1, 0), null, null);
+        var request = new UpdateInstallRequest { Release = new ReleaseInfo { Version = new Version(1, 0) }, Location = new InstallLocation(), CurrentVersion = new Version(1, 0) };
+        var installer = new UpdateInstaller(new HttpClient(), request);
 
         using(var key = ECDsa.Create())
         {
@@ -89,7 +90,7 @@ public sealed class UpdateInstallerTests
                 Assert.Equal(before, ReleaseFixtures.Snapshot(install.Folder));
 
                 // ... and its own update stops without touching anything or asking the feed
-                var error = await Assert.ThrowsAsync<UpdateException>(ReleaseFixtures.CreateInstaller(feed, release, install, null, null).RunAsync);
+                var error = await Assert.ThrowsAsync<UpdateException>(ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null)).RunAsync);
 
                 Assert.StartsWith("Another copy of the program is updating", error.Message, StringComparison.Ordinal);
                 Assert.Equal(before, ReleaseFixtures.Snapshot(install.Folder));
@@ -140,7 +141,7 @@ public sealed class UpdateInstallerTests
                     cancellation.TryCancel();
                 });
 
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(ReleaseFixtures.CreateInstaller(feed, release, install, progress, cancellation).RunAsync);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation)).RunAsync);
             }
 
             Assert.DoesNotContain(UpdateStage.Replacing, steps.Stages);
@@ -157,7 +158,7 @@ public sealed class UpdateInstallerTests
                         refused.Add(!cancellation.TryCancel());
                 });
 
-                await ReleaseFixtures.CreateInstaller(feed, release, install, progress, cancellation).RunAsync();
+                await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation)).RunAsync();
             }
 
             Assert.Equal(new[] { true }, refused);
@@ -178,7 +179,7 @@ public sealed class UpdateInstallerTests
 
             // the swap moves the entries of the package one by one: the move of "licenses" fails, after the others were done on any system
             var moved = new List<string>();
-            var installer = ReleaseFixtures.CreateInstaller(feed, release, install, null, null);
+            var installer = ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null));
 
             installer.FailsMoveOf = name =>
             {
@@ -199,7 +200,7 @@ public sealed class UpdateInstallerTests
             Assert.All(before, file => Assert.Equal(file.Value, after[file.Key]));
 
             // the program is as it was, so the update can be tried again
-            await ReleaseFixtures.CreateInstaller(feed, release, install, null, null).RunAsync();
+            await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null)).RunAsync();
             Assert.Equal("new app", File.ReadAllText(Path.Combine(install.Folder, _appName)));
             Assert.Equal("new analyzer", File.ReadAllText(Path.Combine(install.Folder, "analyzers", "CF.Meaning.dll")));
         }
@@ -231,7 +232,7 @@ public sealed class UpdateInstallerTests
 
                     Assert.True(deleteError is IOException || deleteError is UnauthorizedAccessException);
 
-                    await ReleaseFixtures.CreateInstaller(feed, release, install, null, null).RunAsync();
+                    await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null)).RunAsync();
 
                     Assert.Equal("new cli", File.ReadAllText(program));
                     Assert.False(running.HasExited);

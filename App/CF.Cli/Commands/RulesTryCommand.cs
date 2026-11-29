@@ -21,14 +21,14 @@ internal sealed class RulesTryCommand
     private readonly string _file;
     private readonly string _currentFolder;
 
-    public RulesTryCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, string ruleId, string file)
+    public RulesTryCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _input = environment.Input;
         _output = environment.Output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _file = file;
+        _ruleId = arguments.RuleId;
+        _file = arguments.File;
         _currentFolder = environment.CurrentFolder;
     }
 

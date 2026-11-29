@@ -17,6 +17,7 @@ using Avalonia.VisualTree;
 using CF.App.Review;
 using CF.App.Tests.Support;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -983,8 +984,17 @@ public sealed class ReviewScreenTests
         var output = new StringWriter();
         var workFolder = Path.Combine(Path.GetTempPath(), "cf-app-tests-work");
         var programFolder = Path.Combine(Path.GetTempPath(), "cf-app-tests-program");
-        var environment = new CommandEnvironment(workFolder, programFolder, Path.Combine(programFolder, "commitfence"), new StringReader(input), output, new StringWriter(), false);
-        var exitCode = new CommandRunner(new ProductInfoService(), null, review, null, null, environment).Run(arguments);
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = workFolder,
+            ProgramFolder = programFolder,
+            ProgramPath = Path.Combine(programFolder, "commitfence"),
+            Input = new StringReader(input),
+            Output = output,
+            Error = new StringWriter(),
+            ShowTrace = false
+        };
+        var exitCode = new CommandRunner(new CommitFenceServices { ProductInfo = new ProductInfoService(), Review = review }, environment).Run(arguments);
 
         return (exitCode, output.ToString());
     }

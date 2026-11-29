@@ -6,6 +6,7 @@ using System.Threading;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Services;
@@ -223,8 +224,17 @@ public sealed class ExemptionTests
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var environment = new CommandEnvironment(folder, folder, Path.Combine(folder, "commitfence"), new StringReader(string.Empty), output, error, false);
-        var exitCode = new CommandRunner(null, null, null, null, null, environment, exemptions: service).Run(arguments);
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = folder,
+            ProgramFolder = folder,
+            ProgramPath = Path.Combine(folder, "commitfence"),
+            Input = new StringReader(string.Empty),
+            Output = output,
+            Error = error,
+            ShowTrace = false
+        };
+        var exitCode = new CommandRunner(new CommitFenceServices { Exemptions = service }, environment).Run(arguments);
 
         return new CommandOutcome(exitCode, output.ToString(), error.ToString());
     }

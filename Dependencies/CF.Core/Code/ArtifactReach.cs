@@ -15,6 +15,9 @@ public sealed class ArtifactReach
     /// Creates a reach from the artifact's own span, the other spans its properties depend on and its documentation
     /// zone.
     /// </summary>
+    /// <param name="own">The span of the artifact itself.</param>
+    /// <param name="dependsOn">Spans outside the artifact that its properties depend on.</param>
+    /// <param name="documentation">The documentation comment span above the artifact, or <c>null</c> if inapplicable.</param>
     public ArtifactReach(SourceSpan own, IReadOnlyList<SourceSpan> dependsOn, SourceSpan documentation)
     {
         Own = own;
@@ -48,6 +51,8 @@ public sealed class ArtifactReach
     /// <summary>
     /// A reach that is the artifact's own span and nothing else.
     /// </summary>
+    /// <param name="own">The span of the artifact itself.</param>
+    /// <returns>An <see cref="ArtifactReach"/> covering only <paramref name="own"/>.</returns>
     public static ArtifactReach OfSpan(SourceSpan own)
     {
         return new ArtifactReach(own, new List<SourceSpan>(), null);

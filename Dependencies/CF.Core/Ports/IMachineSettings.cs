@@ -19,5 +19,6 @@ public interface IMachineSettings
     /// <summary>
     /// Keeps the switch. A file that cannot be written is not an error: the switch holds until the app ends and is off at the next start.
     /// </summary>
+    /// <param name="reduce"><c>true</c> to prefer reduced motion; <c>false</c> to use normal motion.</param>
     void SaveReduceMotion(bool reduce);
 }

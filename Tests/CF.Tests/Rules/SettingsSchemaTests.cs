@@ -14,8 +14,8 @@ namespace CF.Tests.Rules;
 /// <summary>Checks the JSON Schema of commitfence.json against the catalog and against what the settings reader accepts.</summary>
 public sealed class SettingsSchemaTests
 {
-    private const string _writeVariable = "CF_WRITE_SCHEMA";
-    private const string _address = "https://commitfence.com/schema/commitfence.schema.json";
+    private static string WriteVariable { get; } = "CF_WRITE_SCHEMA";
+    private static string Address { get; } = "https://commitfence.com/schema/commitfence.schema.json";
     private static string AllFeatures { get; } = /*lang=json,strict*/ """
         {
             "$schema": "https://commitfence.com/schema/commitfence.schema.json",
@@ -42,13 +42,16 @@ public sealed class SettingsSchemaTests
         }
         """;
 
+    /// <summary>
+    /// The checked-in settings schema matches what the generator produces from the current catalog.
+    /// </summary>
     [Fact]
     public void TheSchemaFileIsTheOneTheCatalogGives()
     {
         var generated = SettingsSchemaGenerator.Generate("csharp", new CSharpArtifactCatalog());
         var path = Path.Combine(RepositoryFolder(), "schema", "commitfence.schema.json");
 
-        if(Environment.GetEnvironmentVariable(_writeVariable) == "1")
+        if(string.CompareOrdinal(Environment.GetEnvironmentVariable(WriteVariable), "1") == 0)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, generated);
@@ -56,9 +59,12 @@ public sealed class SettingsSchemaTests
 
         var current = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) : string.Empty;
 
-        Assert.True(current == generated, $"schema/commitfence.schema.json does not match the catalog: run the tests with {_writeVariable}=1 to write the file again.");
+        Assert.True(string.CompareOrdinal(current, generated) == 0, $"schema/commitfence.schema.json does not match the catalog: run the tests with {WriteVariable}=1 to write the file again.");
     }
 
+    /// <summary>
+    /// Every settings sample accepted by the reader is also accepted by the generated JSON schema.
+    /// </summary>
     [Fact]
     public void FilesTheReaderAcceptsPassTheSchema()
     {
@@ -71,19 +77,22 @@ public sealed class SettingsSchemaTests
             ["the same words spelled with escapes"] = /*lang=json,strict*/ """{ "rules": [ { "id": "A", "language": "c\u0073harp", "for": "m\u0065thod", "severity": "bl\u006fck", "title": "T", "forbid": true } ] }"""
         };
 
-        foreach(var (name, text) in accepted)
+        foreach(var entry in accepted)
         {
-            RulesFixture.Parse(text);
+            RulesFixture.Parse(entry.Value);
 
-            Assert.True(schema.IsValid(text), $"The schema refuses {name}, which the reader accepts.");
+            Assert.True(schema.IsValid(entry.Value), $"The schema refuses {entry.Key}, which the reader accepts.");
         }
     }
 
+    /// <summary>
+    /// Every invalid settings sample refused by the reader is also rejected by the generated JSON schema.
+    /// </summary>
     [Fact]
     public void FilesTheReaderRefusesFailTheSchema()
     {
         var schema = LoadSchema();
-        var refused = new[]
+        var refused = new string[]
         {
             /*lang=json,strict*/
                                  """{ "rule": [] }""",
@@ -149,37 +158,51 @@ public sealed class SettingsSchemaTests
 
         foreach(var text in refused)
         {
-            Assert.ThrowsAny<SettingsException>(() => RulesFixture.Parse(text));
+            var thrown = (SettingsException)null;
+
+            try
+            {
+                RulesFixture.Parse(text);
+            }
+            catch(SettingsException exception)
+            {
+                thrown = exception;
+            }
+
+            Assert.NotNull(thrown);
             Assert.False(schema.IsValid(text), $"The schema accepts what the reader refuses: {text}");
         }
     }
 
+    /// <summary>
+    /// Top-level <c>$schema</c> keys are preserved first in the file and raise <c>requires</c> to 1.0.0.7.
+    /// </summary>
     [Fact]
     public void ASchemaKeyIsReadKeptFirstAndAsksForTheVersionThatReadsIt()
     {
-        using(var named = new RulesFixture($$"""{ "$schema": "{{_address}}", "rules": [] }"""))
+        using(var named = new RulesFixture($$"""{ "$schema": "{{Address}}", "rules": [] }"""))
         {
             using(var plain = new RulesFixture(/*lang=json,strict*/ """{ "rules": [] }"""))
             {
-                Assert.Equal(_address, named.Settings().Schema);
+                Assert.Equal(Address, named.Settings().Schema);
 
-                foreach(var fixture in new[] { named, plain })
+                foreach(var fixture in new RulesFixture[] { named, plain })
                 {
                     Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "add", "R", "--for", "method", "--title", "Rule", "--require", "lines=40").ExitCode);
                 }
 
-                var lines = named.SettingsText().Split('\n');
+                var lines = SplitLines(named.SettingsText());
 
-                Assert.Equal($"    \"$schema\": \"{_address}\",", lines[1]);
+                Assert.Equal($"    \"$schema\": \"{Address}\",", lines[1]);
                 Assert.Equal("1.0.0.7", named.Settings().Requires);
-                Assert.Equal(_address, named.Settings().Schema);
+                Assert.Equal(Address, named.Settings().Schema);
                 Assert.Null(plain.Settings().Schema);
                 Assert.Null(plain.Settings().Requires);
 
                 // a save of the structure alone raises the version in the same way, and leaves the rest of the text as it was
                 using(var structured = new RulesFixture($$"""
             {
-                "$schema": "{{_address}}",
+                "$schema": "{{Address}}",
                 "rules": []
             }
             """))
@@ -191,18 +214,18 @@ public sealed class SettingsSchemaTests
             }
             """))
                     {
-                        foreach(var fixture in new[] { structured, ranged })
+                        foreach(var fixture in new RulesFixture[] { structured, ranged })
                         {
                             Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
                         }
 
-                        var structuredLines = structured.SettingsText().Split('\n');
+                        var structuredLines = SplitLines(structured.SettingsText());
 
-                        Assert.Equal($"    \"$schema\": \"{_address}\",", structuredLines[1]);
+                        Assert.Equal($"    \"$schema\": \"{Address}\",", structuredLines[1]);
                         Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
                         Assert.Equal("    \"rules\": [],", structuredLines[3]);
 
-                        var rangedLines = ranged.SettingsText().Split('\n');
+                        var rangedLines = SplitLines(ranged.SettingsText());
 
                         Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
                         Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
@@ -241,13 +264,38 @@ public sealed class SettingsSchemaTests
         return new MiniSchemaValidator(JsonElement.Parse(text));
     }
 
+    private static List<string> SplitLines(string text)
+    {
+        var lines = new List<string>();
+        var remaining = text.AsSpan();
+
+        while(true)
+        {
+            var index = remaining.IndexOf('\n');
+
+            if(index < 0)
+            {
+                lines.Add(remaining.ToString());
+                return lines;
+            }
+
+            lines.Add(remaining.Slice(0, index).ToString());
+            remaining = remaining.Slice(index + 1);
+        }
+    }
+
     private static string RepositoryFolder()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
 
         while(folder != null && !File.Exists(Path.Combine(folder.FullName, "CF.slnx")))
+        {
             folder = folder.Parent;
+        }
 
-        return folder?.FullName ?? throw new InvalidOperationException("The repository's folder was not found above the tests.");
+        if(folder == null)
+            throw new InvalidOperationException("The repository's folder was not found above the tests.");
+
+        return folder.FullName;
     }
 }

@@ -7,7 +7,6 @@ using CF.Adapters.Storage;
 using CF.Adapters.Updates;
 using CF.Core.Changes;
 using CF.Core.Code;
-using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -48,7 +47,15 @@ public static class CompositionRoot
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
         var judgments = new FileStructureJudgments(dataFolder, fileSystem);
         var history = new FileReviewHistory(dataFolder);
-        var review = CreateReviewService(parts, languages, settingsFile, judgments, history, git);
+        var review = CreateReviewService(new ReviewServiceRequest
+        {
+            Parts = parts,
+            Languages = languages,
+            SettingsFile = settingsFile,
+            Judgments = judgments,
+            History = history,
+            Status = git
+        });
         var setup = new SetupService(new SetupServiceParts
         {
             GitSettings = new UserGitSettings(processRunner),
@@ -112,40 +119,49 @@ public static class CompositionRoot
         return string.IsNullOrEmpty(name) ? "commitfence" : name;
     }
 
-    private static ReviewService CreateReviewService(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile, IStructureJudgments judgments, IReviewHistory history, IWorkingStatus status)
+    private static ReviewService CreateReviewService(ReviewServiceRequest request)
     {
-        var settings = new SettingsInTree(parts.FileSystem, settingsFile, parts.ProductInfo.Version);
-        var fileReviewer = new FileReviewer(parts.FileSystem, languages);
-        var namedFiles = new NamedFilesReview(parts.Clock, languages, settings, fileReviewer);
-        var changeSetReview = CreateChangeSetReview(parts, languages, settingsFile, settings, fileReviewer);
+        var parts = request.Parts;
+        var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
+        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages);
+        var namedFiles = new NamedFilesReview(parts.Clock, request.Languages, settings, fileReviewer);
+        var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
+        {
+            Parts = parts,
+            Languages = request.Languages,
+            SettingsFile = request.SettingsFile,
+            Settings = settings,
+            FileReviewer = fileReviewer
+        });
         var tree = new TreeReview(new TreeReviewParts
         {
             Clock = parts.Clock,
             Git = parts.Git,
             ReviewLock = new FileReviewLock(parts.DataFolder),
             ProgramLock = new FileProgramLock(),
-            ChangeResolver = new ChangeResolver(parts.Git, languages),
+            ChangeResolver = new ChangeResolver(parts.Git, request.Languages),
             ChangeSetReview = changeSetReview,
-            StructureJudgments = judgments,
-            History = history
+            StructureJudgments = request.Judgments,
+            History = request.History
         });
 
-        return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git), new StagedScopeFinder(parts.Git, status));
+        return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git), new StagedScopeFinder(parts.Git, request.Status));
     }
 
-    private static ChangeSetReview CreateChangeSetReview(CompositionParts parts, IReadOnlyList<ILanguage> languages, SettingsFile settingsFile, SettingsInTree settings, FileReviewer fileReviewer)
+    private static ChangeSetReview CreateChangeSetReview(ChangeSetReviewRequest request)
     {
+        var parts = request.Parts;
         var snapshots = new GitSnapshotStore(parts.ProcessRunner, parts.DataFolder);
         var reviewLogs = new ReviewLogFolders(parts.DataFolder);
-        var toolchain = new ToolchainStage(languages, reviewLogs);
-        var structure = new StructureReview(parts.Git, snapshots, reviewLogs, settingsFile);
+        var toolchain = new ToolchainStage(request.Languages, reviewLogs);
+        var structure = new StructureReview(parts.Git, snapshots, reviewLogs, request.SettingsFile);
 
         return new ChangeSetReview(new ChangeSetReviewParts
         {
-            Languages = languages,
+            Languages = request.Languages,
             Snapshots = snapshots,
-            Settings = settings,
-            FileReviewer = fileReviewer,
+            Settings = request.Settings,
+            FileReviewer = request.FileReviewer,
             Toolchains = toolchain,
             StructureReview = structure,
             Git = parts.Git

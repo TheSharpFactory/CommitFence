@@ -1,16 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Text.Json;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Services;
+using CF.Core.Structure;
 using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
-using CF.Tests.Toolchain.Support;
 using Xunit;
 
 namespace CF.Tests.Rules;
@@ -18,6 +16,37 @@ namespace CF.Tests.Rules;
 /// <summary>How structure edits and the command line read, save and undo the settings.</summary>
 public sealed class StructureEditingTests
 {
+    private static readonly string[] _preservedStructureKeys = new string[] { "references", "layout" };
+
+    private static readonly StructureChangeCase[] _structureChangeCases = new StructureChangeCase[]
+    {
+        new StructureChangeCase { Name = "add module", Action = "add-module", ModuleName = "docs", Value = null, ExpectedNames = "web,core,store,docs", ExpectedParts = "", ExpectedDirections = "web -> core,core -> store" },
+        new StructureChangeCase { Name = "rename module", Action = "rename-module", ModuleName = "web", Value = "http", ExpectedNames = "http,core,store", ExpectedParts = "folder:src/Web/**,project:Web", ExpectedDirections = "http -> core,core -> store" },
+        new StructureChangeCase { Name = "remove module", Action = "remove-module", ModuleName = "web", Value = null, ExpectedNames = "core,store", ExpectedParts = "", ExpectedDirections = "core -> store" },
+        new StructureChangeCase { Name = "add part", Action = "add-part", ModuleName = "web", Value = "namespace:Shop.Web", ExpectedNames = "web,core,store", ExpectedParts = "folder:src/Web/**,project:Web,namespace:Shop.Web", ExpectedDirections = "web -> core,core -> store" },
+        new StructureChangeCase { Name = "remove part", Action = "remove-part", ModuleName = "web", Value = "folder:src/Web/**", ExpectedNames = "web,core,store", ExpectedParts = "project:Web", ExpectedDirections = "web -> core,core -> store" },
+        new StructureChangeCase { Name = "allow direction", Action = "allow", ModuleName = "web", Value = "store", ExpectedNames = "web,core,store", ExpectedParts = "folder:src/Web/**,project:Web", ExpectedDirections = "web -> core,core -> store,web -> store" },
+        new StructureChangeCase { Name = "stop allowing direction", Action = "stop-allowing", ModuleName = "web", Value = "core", ExpectedNames = "web,core,store", ExpectedParts = "folder:src/Web/**,project:Web", ExpectedDirections = "core -> store" }
+    };
+
+    private static readonly DirectionEditCase[] _directionEditCases = new DirectionEditCase[]
+    {
+        new DirectionEditCase { Name = "allow new direction in allow list", ListKey = "allow", AllowList = true, From = "web", To = "store", Permit = true, ExpectedCount = 3 },
+        new DirectionEditCase { Name = "forbid existing direction in allow list", ListKey = "allow", AllowList = true, From = "web", To = "core", Permit = false, ExpectedCount = 1 },
+        new DirectionEditCase { Name = "allow forbidden direction in forbid list", ListKey = "forbid", AllowList = false, From = "web", To = "core", Permit = true, ExpectedCount = 5 },
+        new DirectionEditCase { Name = "forbid direction in forbid list", ListKey = "forbid", AllowList = false, From = "web", To = "store", Permit = false, ExpectedCount = 3 }
+    };
+
+    /// <summary>
+    /// The structure change case names checked by <see cref="ChangesReadBackAndKeepUnrelatedSettings"/>.
+    /// </summary>
+    public static TheoryData<string> StructureChangeCaseNames { get; } = CreateStructureChangeCaseNames();
+
+    /// <summary>
+    /// The direction edit case names checked by <see cref="DirectionEditsAndReportsSpeakInPermissions"/>.
+    /// </summary>
+    public static TheoryData<string> DirectionEditCaseNames { get; } = CreateDirectionEditCaseNames();
+
     private static string Settings { get; } = /*lang=json,strict*/ """
         {
           "strictness": {"error":"block","warning":"warn","suggestion":"off"},
@@ -36,28 +65,28 @@ public sealed class StructureEditingTests
         }
         """;
 
+    /// <summary>
+    /// Each structure edit applies cleanly, reads back accurately, preserves unrelated sections, and undoes to the original file.
+    /// </summary>
+    /// <param name="caseName">The name of the structure change case to run.</param>
     [Theory]
-    [InlineData("add-module", "docs", null, "web,core,store,docs", "", "web -> core,core -> store")]
-    [InlineData("rename-module", "web", "http", "http,core,store", "folder:src/Web/**,project:Web", "http -> core,core -> store")]
-    [InlineData("remove-module", "web", null, "core,store", "", "core -> store")]
-    [InlineData("add-part", "web", "namespace:Shop.Web", "web,core,store", "folder:src/Web/**,project:Web,namespace:Shop.Web", "web -> core,core -> store")]
-    [InlineData("remove-part", "web", "folder:src/Web/**", "web,core,store", "project:Web", "web -> core,core -> store")]
-    [InlineData("allow", "web", "store", "web,core,store", "folder:src/Web/**,project:Web", "web -> core,core -> store,web -> store")]
-    [InlineData("stop-allowing", "web", "core", "web,core,store", "folder:src/Web/**,project:Web", "core -> store")]
-    public void ChangesReadBackAndKeepUnrelatedSettings(string action, string name, string value, string names, string parts, string directions)
+    [MemberData(nameof(StructureChangeCaseNames))]
+    public void ChangesReadBackAndKeepUnrelatedSettings(string caseName)
     {
+        var testCase = FindStructureChangeCase(caseName);
+
         using(var fixture = new RulesFixture(Settings))
         {
             var service = Service(fixture);
-            var change = Apply(service, fixture.Folder, action, name, value);
-
+            var change = Apply(service, fixture.Folder, new StructureEditInput { Action = testCase.Action, Name = testCase.ModuleName, Value = testCase.Value });
             var settings = fixture.Settings();
+            var targetName = string.CompareOrdinal(testCase.Action, "rename-module") == 0 ? testCase.Value : testCase.ModuleName;
+            var edited = FindModule(settings.Structure.Modules, targetName);
+            var selectors = edited == null ? Array.Empty<ModuleSelector>() : edited.Selectors;
 
-            Assert.Equal(names, string.Join(",", settings.Structure.Modules.Select(module => module.Name)));
-            var edited = settings.Structure.Modules.SingleOrDefault(module => module.Name == (action == "rename-module" ? value : name));
-
-            Assert.Equal(parts, string.Join(",", edited?.Selectors ?? Array.Empty<Core.Structure.ModuleSelector>()));
-            Assert.Equal(directions, string.Join(",", settings.Structure.Directions.Allow));
+            Assert.Equal(testCase.ExpectedNames, string.Join(",", ModuleNames(settings.Structure.Modules)));
+            Assert.Equal(testCase.ExpectedParts, string.Join(",", selectors));
+            Assert.Equal(testCase.ExpectedDirections, string.Join(",", settings.Structure.Directions.Allow));
             Assert.True(settings.Structure.Directions.NoCycles);
             AssertUnrelatedSettings(fixture.SettingsText());
 
@@ -66,6 +95,11 @@ public sealed class StructureEditingTests
         }
     }
 
+    /// <summary>
+    /// Renaming or removing a module updates all referencing directions and undo restores the prior text and order.
+    /// </summary>
+    /// <param name="list">The direction list key (<c>allow</c> or <c>forbid</c>).</param>
+    /// <param name="allowed"><c>true</c> for an allow list; <c>false</c> for a forbid list.</param>
     [Theory]
     [InlineData("allow", true)]
     [InlineData("forbid", false)]
@@ -87,42 +121,52 @@ public sealed class StructureEditingTests
             var removed = service.RemoveModule(fixture.Folder, "logic");
             var after = service.Show(fixture.Folder);
 
-            Assert.Equal("web,store", string.Join(",", after.Modules.Select(item => item.Name)));
-            Assert.Empty((allowed ? after.Directions.Allow : after.Directions.Forbid));
+            Assert.Equal("web,store", string.Join(",", ReportModuleNames(after.Modules)));
+            Assert.Empty(allowed ? after.Directions.Allow : after.Directions.Forbid);
             Assert.Equal(allowed, after.Directions.Allow != null);
             Assert.Equal(!allowed, after.Directions.Forbid != null);
-            Assert.Equal(!allowed, after.AllowedDirections.Contains(new StructureDirection("web", "store")));
+            Assert.Equal(!allowed, ContainsDirection(after.AllowedDirections, new StructureDirection("web", "store")));
 
             service.Undo(fixture.Folder, removed);
             Assert.Equal(renamed, fixture.SettingsText());
         }
     }
 
+    /// <summary>
+    /// Setting direction permissions updates both allow and forbid lists and reports effective module permissions accurately.
+    /// </summary>
+    /// <param name="caseName">The name of the direction edit case to run.</param>
     [Theory]
-    [InlineData("allow", true, "web", "store", true, 3)]
-    [InlineData("allow", true, "web", "core", false, 1)]
-    [InlineData("forbid", false, "web", "core", true, 5)]
-    [InlineData("forbid", false, "web", "store", false, 3)]
-    public void DirectionEditsAndReportsSpeakInPermissions(string list, bool allowList, string from, string to, bool permit, int count)
+    [MemberData(nameof(DirectionEditCaseNames))]
+    public void DirectionEditsAndReportsSpeakInPermissions(string caseName)
     {
-        using(var fixture = new RulesFixture(Settings.Replace("\"allow\"", $"\"{list}\"", StringComparison.Ordinal)))
+        var testCase = FindDirectionEditCase(caseName);
+
+        using(var fixture = new RulesFixture(Settings.Replace("\"allow\"", $"\"{testCase.ListKey}\"", StringComparison.Ordinal)))
         {
             var service = Service(fixture);
 
-            service.SetDirection(fixture.Folder, from, to, permit);
+            service.SetDirection(fixture.Folder, testCase.From, testCase.To, testCase.Permit);
 
             var report = service.Show(fixture.Folder);
 
-            Assert.Equal(count, report.AllowedDirections.Count);
-            Assert.Equal(permit, fixture.Settings().Structure.Directions.Permits(from, to));
-            Assert.Equal(permit, report.AllowedDirections.Contains(new StructureDirection(from, to)));
-            Assert.Equal(permit, report.Modules.Single(module => module.Name == from).MayUse.Contains(to));
-            Assert.Equal(permit, report.Modules.Single(module => module.Name == to).UsedBy.Contains(from));
-            Assert.Equal(allowList, report.Directions.Allow != null);
+            Assert.Equal(testCase.ExpectedCount, report.AllowedDirections.Count);
+            Assert.Equal(testCase.Permit, fixture.Settings().Structure.Directions.Permits(testCase.From, testCase.To));
+            Assert.Equal(testCase.Permit, ContainsDirection(report.AllowedDirections, new StructureDirection(testCase.From, testCase.To)));
+            Assert.Equal(testCase.Permit, ContainsText(FindModuleReport(report.Modules, testCase.From).MayUse, testCase.To));
+            Assert.Equal(testCase.Permit, ContainsText(FindModuleReport(report.Modules, testCase.To).UsedBy, testCase.From));
+            Assert.Equal(testCase.AllowList, report.Directions.Allow != null);
             AssertUnrelatedSettings(fixture.SettingsText());
         }
     }
 
+    /// <summary>
+    /// Invalid structure edits, write denials, and concurrent file changes fail without altering settings or leaving temp files.
+    /// </summary>
+    /// <param name="action">The structure CLI subcommand or simulated failure scenario.</param>
+    /// <param name="name">The target module name.</param>
+    /// <param name="value">The optional third argument, or <c>null</c>.</param>
+    /// <param name="reason">The expected error message substring.</param>
     [Theory]
     [InlineData("add-module", "web", null, "already exists")]
     [InlineData("allow", "web", "missing", "'missing' is not a module")]
@@ -132,18 +176,13 @@ public sealed class StructureEditingTests
     [InlineData("stale-write", "docs", null, "changed while this command was working")]
     public void RefusalsLeaveTheFileAlone(string action, string name, string value, string reason)
     {
-        const string newer = /*lang=json,strict*/ "{\"rules\":[]}";
-        var files = new ObservedFileSystem(_ => { }, (path, _) =>
-        {
-            if(path.EndsWith(".new", StringComparison.Ordinal))
-            {
-                if(action == "deny-write")
-                    throw new UnauthorizedAccessException("The replacement cannot be read.");
-
-                if(action == "stale-write")
-                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(path), "commitfence.json"), newer);
-            }
-        });
+        var newer = /*lang=json,strict*/ "{\"rules\":[]}";
+        var observer = new SettingsWriteObserver(
+            string.CompareOrdinal(action, "deny-write") == 0,
+            string.CompareOrdinal(action, "stale-write") == 0 ? newer : null,
+            false,
+            false);
+        var files = new ObservedFileSystem(SettingsWriteObserver.BeforeRead, observer.AfterRead);
 
         using(var fixture = new RulesFixture(Settings, fileSystem: files))
         {
@@ -156,11 +195,16 @@ public sealed class StructureEditingTests
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
             Assert.Contains(reason, result.Error, StringComparison.Ordinal);
-            Assert.Equal(action == "stale-write" ? newer : Settings, fixture.SettingsText());
+            Assert.Equal(string.CompareOrdinal(action, "stale-write") == 0 ? newer : Settings, fixture.SettingsText());
             Assert.Equal("commitfence.json", Assert.Single(fixture.FilesBesideSettings()));
         }
     }
 
+    /// <summary>
+    /// Structure CLI commands update directions appropriately for explicit allow lists versus omitted direction lists.
+    /// </summary>
+    /// <param name="directions">The initial JSON directions property text.</param>
+    /// <param name="confirmation">The expected confirmation message printed when allowing a direction.</param>
     [Theory]
     [InlineData("\"allow\":[]", "Allowed web to use core.")]
     [InlineData("", "Allowed web to use core. Every other use between modules is now a finding.")]
@@ -172,15 +216,20 @@ public sealed class StructureEditingTests
             var allow = fixture.Commands.Run("structure", "set", "allow", "web", "core");
             var show = fixture.Commands.Run("structure", "show");
 
-            Assert.All(new List<CommandResult> { add, allow, show }, result => Assert.Equal(ExitCode.Passed, result.ExitCode));
+            Assert.Equal(ExitCode.Passed, add.ExitCode);
+            Assert.Equal(ExitCode.Passed, allow.ExitCode);
+            Assert.Equal(ExitCode.Passed, show.ExitCode);
             Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
             Assert.Equal(confirmation + Environment.NewLine, allow.Output);
             Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
-            "Not judged yet: no review has run" }, show.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+            "Not judged yet: no review has run" }, SplitNonEmptyLines(show.Output));
             Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());
         }
     }
 
+    /// <summary>
+    /// Unrelated settings edits keep unjudged structure entries intact and file reviews report them as not run.
+    /// </summary>
     [Fact]
     public void OtherSettingsEditsKeepUnjudgedStructureAndReviewsNameIt()
     {
@@ -201,17 +250,176 @@ public sealed class StructureEditingTests
         }
     }
 
-    private static StructureChange Apply(StructureService service, string folder, string action, string name, string value)
+    private static TheoryData<string> CreateStructureChangeCaseNames()
     {
-        return action switch
+        var names = new TheoryData<string>();
+
+        foreach(var testCase in _structureChangeCases)
         {
-            "add-module" => service.AddModule(folder, name),
-            "rename-module" => service.RenameModule(folder, name, value),
-            "remove-module" => service.RemoveModule(folder, name),
-            "add-part" => service.AddPart(folder, name, value),
-            "remove-part" => service.RemovePart(folder, name, value),
-            _ => service.SetDirection(folder, name, value, action == "allow")
-        };
+            names.Add(testCase.Name);
+        }
+
+        return names;
+    }
+
+    private static TheoryData<string> CreateDirectionEditCaseNames()
+    {
+        var names = new TheoryData<string>();
+
+        foreach(var testCase in _directionEditCases)
+        {
+            names.Add(testCase.Name);
+        }
+
+        return names;
+    }
+
+    private static StructureChangeCase FindStructureChangeCase(string caseName)
+    {
+        foreach(var testCase in _structureChangeCases)
+        {
+            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
+                return testCase;
+        }
+
+        throw new InvalidOperationException("Unknown structure change case: " + caseName);
+    }
+
+    private static DirectionEditCase FindDirectionEditCase(string caseName)
+    {
+        foreach(var testCase in _directionEditCases)
+        {
+            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
+                return testCase;
+        }
+
+        throw new InvalidOperationException("Unknown direction edit case: " + caseName);
+    }
+
+    private static StructureChange Apply(StructureService service, string folder, StructureEditInput input)
+    {
+        if(string.CompareOrdinal(input.Action, "add-module") == 0)
+            return service.AddModule(folder, input.Name);
+
+        if(string.CompareOrdinal(input.Action, "rename-module") == 0)
+            return service.RenameModule(folder, input.Name, input.Value);
+
+        if(string.CompareOrdinal(input.Action, "remove-module") == 0)
+            return service.RemoveModule(folder, input.Name);
+
+        if(string.CompareOrdinal(input.Action, "add-part") == 0)
+            return service.AddPart(folder, input.Name, input.Value);
+
+        if(string.CompareOrdinal(input.Action, "remove-part") == 0)
+            return service.RemovePart(folder, input.Name, input.Value);
+
+        return service.SetDirection(folder, input.Name, input.Value, string.CompareOrdinal(input.Action, "allow") == 0);
+    }
+
+    private static bool ContainsDirection(IReadOnlyList<StructureDirection> directions, StructureDirection target)
+    {
+        foreach(var direction in directions)
+        {
+            if(direction == target)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsText(IReadOnlyList<string> items, string target)
+    {
+        foreach(var item in items)
+        {
+            if(string.CompareOrdinal(item, target) == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<string> ModuleNames(IReadOnlyList<ModuleDefinition> modules)
+    {
+        var names = new List<string>(modules.Count);
+
+        foreach(var module in modules)
+        {
+            names.Add(module.Name);
+        }
+
+        return names;
+    }
+
+    private static ModuleDefinition FindModule(IReadOnlyList<ModuleDefinition> modules, string name)
+    {
+        ModuleDefinition match = null;
+
+        foreach(var module in modules)
+        {
+            if(string.CompareOrdinal(module.Name, name) == 0)
+            {
+                Assert.Null(match);
+                match = module;
+            }
+        }
+
+        return match;
+    }
+
+    private static List<string> ReportModuleNames(IReadOnlyList<StructureModuleReport> modules)
+    {
+        var names = new List<string>(modules.Count);
+
+        foreach(var module in modules)
+        {
+            names.Add(module.Name);
+        }
+
+        return names;
+    }
+
+    private static StructureModuleReport FindModuleReport(IReadOnlyList<StructureModuleReport> modules, string name)
+    {
+        StructureModuleReport match = null;
+
+        foreach(var module in modules)
+        {
+            if(string.CompareOrdinal(module.Name, name) == 0)
+            {
+                Assert.Null(match);
+                match = module;
+            }
+        }
+
+        Assert.NotNull(match);
+        return match;
+    }
+
+    private static List<string> SplitNonEmptyLines(string text)
+    {
+        var lines = new List<string>();
+        var remaining = text.AsSpan();
+        var newline = Environment.NewLine.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var index = remaining.IndexOf(newline);
+
+            if(index < 0)
+            {
+                if(remaining.Length > 0)
+                    lines.Add(remaining.ToString());
+
+                return lines;
+            }
+
+            if(index > 0)
+                lines.Add(remaining.Slice(0, index).ToString());
+
+            remaining = remaining.Slice(index + newline.Length);
+        }
+
+        return lines;
     }
 
     private static StructureService Service(RulesFixture fixture)
@@ -240,7 +448,7 @@ public sealed class StructureEditingTests
 
                 Assert.True(JsonElement.DeepEquals(before.GetProperty("rules"), updated.GetProperty("rules")));
                 Assert.True(JsonElement.DeepEquals(before.GetProperty("strictness"), updated.GetProperty("strictness")));
-                foreach(var key in new List<string> { "references", "layout" })
+                foreach(var key in _preservedStructureKeys)
                 {
                     Assert.True(JsonElement.DeepEquals(before.GetProperty("structure").GetProperty(key), updated.GetProperty("structure").GetProperty(key)));
                 }

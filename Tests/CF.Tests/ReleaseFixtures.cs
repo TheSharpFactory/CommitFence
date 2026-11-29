@@ -95,7 +95,7 @@ internal static class ReleaseFixtures
         var bytes = File.ReadAllBytes(package);
 
         File.Delete(package);
-        var hash = wrongHash ?? Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var hash = wrongHash == null ? Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() : wrongHash;
 
         feed.Write(packageName, bytes);
         var checksums = Encoding.UTF8.GetBytes($"{new string('c', 64)}  other-download.zip\n{hash}  {packageName}\n");

@@ -8,6 +8,9 @@ public sealed class Property
     /// <summary>
     /// Creates a property.
     /// </summary>
+    /// <param name="name">The rule property name.</param>
+    /// <param name="kind">Whether the property comes from syntax or semantic meaning.</param>
+    /// <param name="value">The evaluated value of the property.</param>
     public Property(string name, PropertyKind kind, PropertyValue value)
     {
         Name = name;

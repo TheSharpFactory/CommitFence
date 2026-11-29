@@ -8,6 +8,9 @@ public sealed class CodeFile
     /// <summary>
     /// Creates a code file.
     /// </summary>
+    /// <param name="path">The repository-relative path using forward slashes.</param>
+    /// <param name="language">The language identifier, such as <c>csharp</c>.</param>
+    /// <param name="content">The source text of the file.</param>
     public CodeFile(string path, string language, string content)
     {
         Path = path;

@@ -75,12 +75,12 @@ public sealed class ProjectPackagesAndUiTests
 
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
             var evaluator = new ProjectEvaluator(new DotnetTool(runner));
-            var projects = new[]
+            var projects = new ProjectFile[]
             {
-            new ProjectFile(ToolchainPaths.Combine(tree, "Clean/Clean.csproj"), "Clean"),
-            new ProjectFile(ToolchainPaths.Combine(tree, "PinnedByCentral/PinnedByCentral.csproj"), "PinnedByCentral"),
-            new ProjectFile(ToolchainPaths.Combine(tree, "PinnedByOverride/PinnedByOverride.csproj"), "PinnedByOverride")
-        };
+                new ProjectFile(ToolchainPaths.Combine(tree, "Clean/Clean.csproj"), "Clean"),
+                new ProjectFile(ToolchainPaths.Combine(tree, "PinnedByCentral/PinnedByCentral.csproj"), "PinnedByCentral"),
+                new ProjectFile(ToolchainPaths.Combine(tree, "PinnedByOverride/PinnedByOverride.csproj"), "PinnedByOverride")
+            };
 
             var evaluations = evaluator.EvaluateAll(projects, tree);
             var units = new List<UnitFacts>();
@@ -119,15 +119,15 @@ public sealed class ProjectPackagesAndUiTests
                 Severity = Severity.Block,
                 Title = "No pinned package versions",
                 Where = Array.Empty<RuleCondition>(),
-                Require = new[] { new RuleCondition("pinnedVersions", Comparison.Is, new[] { PropertyValue.FromBoolean(false) }) },
+                Require = new RuleCondition[] { new RuleCondition("pinnedVersions", Comparison.Is, new PropertyValue[] { PropertyValue.FromBoolean(false) }) },
                 Forbid = false,
                 Paths = Array.Empty<string>(),
                 Enabled = true
             };
 
-            Assert.Empty(RuleEvaluator.Evaluate(rule, new[] { cleanArtifact }));
-            Assert.Single(RuleEvaluator.Evaluate(rule, new[] { centralArtifact }));
-            Assert.Single(RuleEvaluator.Evaluate(rule, new[] { overrideArtifact }));
+            Assert.Empty(RuleEvaluator.Evaluate(rule, new Artifact[] { cleanArtifact }));
+            Assert.Single(RuleEvaluator.Evaluate(rule, new Artifact[] { centralArtifact }));
+            Assert.Single(RuleEvaluator.Evaluate(rule, new Artifact[] { overrideArtifact }));
 
             // End-to-end whole review with an unreferenced central pin in Directory.Packages.props passes.
             TreeFiles.Write(tree, "NoPackages/NoPackages.csproj", """
@@ -155,22 +155,22 @@ public sealed class ProjectPackagesAndUiTests
 
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var reviewFiles = new List<ChangedFile>
-        {
-            new ChangedFile
             {
-                Path = "NoPackages/NoPackages.csproj",
-                Language = "csharp",
-                Status = ChangeStatus.Modified,
-                ChangedLines = new[] { LineRange.ForWholeFile() }
-            },
-            new ChangedFile
-            {
-                Path = "NoPackages/Program.cs",
-                Language = "csharp",
-                Status = ChangeStatus.Modified,
-                ChangedLines = new[] { LineRange.ForWholeFile() }
-            }
-        };
+                new ChangedFile
+                {
+                    Path = "NoPackages/NoPackages.csproj",
+                    Language = "csharp",
+                    Status = ChangeStatus.Modified,
+                    ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+                },
+                new ChangedFile
+                {
+                    Path = "NoPackages/Program.cs",
+                    Language = "csharp",
+                    Status = ChangeStatus.Modified,
+                    ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+                }
+            };
             var wholeReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
             {
                 Label = "whole clean",
@@ -181,7 +181,11 @@ public sealed class ProjectPackagesAndUiTests
             }));
 
             Assert.Equal(ExitCode.Passed, wholeReview.ExitCode);
-            Assert.DoesNotContain(wholeReview.Findings, finding => finding.RuleId == "CR39-1");
+
+            foreach(var finding in wholeReview.Findings)
+            {
+                Assert.NotEqual("CR39-1", finding.RuleId);
+            }
         }
     }
 
@@ -230,13 +234,13 @@ public sealed class ProjectPackagesAndUiTests
 
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
             var evaluator = new ProjectEvaluator(new DotnetTool(runner));
-            var projects = new[]
+            var projects = new ProjectFile[]
             {
-            new ProjectFile(ToolchainPaths.Combine(tree, "WpfApp/WpfApp.csproj"), "WpfApp"),
-            new ProjectFile(ToolchainPaths.Combine(tree, "MultiWpf/MultiWpf.csproj"), "MultiWpf"),
-            new ProjectFile(ToolchainPaths.Combine(tree, "WinFormsApp/WinFormsApp.csproj"), "WinFormsApp"),
-            new ProjectFile(ToolchainPaths.Combine(tree, "MauiApp/MauiApp.csproj"), "MauiApp")
-        };
+                new ProjectFile(ToolchainPaths.Combine(tree, "WpfApp/WpfApp.csproj"), "WpfApp"),
+                new ProjectFile(ToolchainPaths.Combine(tree, "MultiWpf/MultiWpf.csproj"), "MultiWpf"),
+                new ProjectFile(ToolchainPaths.Combine(tree, "WinFormsApp/WinFormsApp.csproj"), "WinFormsApp"),
+                new ProjectFile(ToolchainPaths.Combine(tree, "MauiApp/MauiApp.csproj"), "MauiApp")
+            };
 
             var evaluations = evaluator.EvaluateAll(projects, tree);
             var units = new List<UnitFacts>();
@@ -276,6 +280,7 @@ public sealed class ProjectPackagesAndUiTests
     }
 
     /// <summary>Rules using useWPF, useWindowsForms, or useMaui require CommitFence 1.0.0.8.</summary>
+    /// <param name="condition">The UI property condition passed to <c>--where</c>.</param>
     [Theory]
     [InlineData("useWPF=true")]
     [InlineData("useWindowsForms=true")]
@@ -284,7 +289,6 @@ public sealed class ProjectPackagesAndUiTests
     {
         using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
         {
-
             var added = fixture.Commands.Run("rules", "add", "UI", "--for", "project", "--title", "Warn on UI framework", "--where", condition, "--forbid");
 
             Assert.Equal(ExitCode.Passed, added.ExitCode);

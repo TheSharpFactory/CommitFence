@@ -39,6 +39,8 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     /// <summary>
     /// A text value.
     /// </summary>
+    /// <param name="text">The string value to wrap.</param>
+    /// <returns>A text <see cref="PropertyValue"/> holding <paramref name="text"/>.</returns>
     public static PropertyValue FromText(string text)
     {
         return new PropertyValue(PropertyValueType.Text, text, 0, false);
@@ -47,6 +49,8 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     /// <summary>
     /// A whole-number value.
     /// </summary>
+    /// <param name="number">The integer value to wrap.</param>
+    /// <returns>A numeric <see cref="PropertyValue"/> holding <paramref name="number"/>.</returns>
     public static PropertyValue FromNumber(long number)
     {
         return new PropertyValue(PropertyValueType.Number, string.Empty, number, false);
@@ -55,6 +59,8 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     /// <summary>
     /// A boolean value.
     /// </summary>
+    /// <param name="flag">The boolean value to wrap.</param>
+    /// <returns>A boolean <see cref="PropertyValue"/> holding <paramref name="flag"/>.</returns>
     public static PropertyValue FromBoolean(bool flag)
     {
         return new PropertyValue(PropertyValueType.Boolean, string.Empty, 0, flag);
@@ -66,7 +72,7 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
         if(other == null)
             return false;
 
-        return Type == other.Type && Text == other.Text && Number == other.Number && Flag == other.Flag;
+        return Type == other.Type && string.CompareOrdinal(Text, other.Text) == 0 && Number == other.Number && Flag == other.Flag;
     }
 
     /// <inheritdoc />
@@ -82,8 +88,9 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     }
 
     /// <summary>
-    /// The value as a person would write it: the text itself, the number, or true or false.
+    /// Formats the value as a person would write it: the text itself, the number, or true or false.
     /// </summary>
+    /// <returns>The formatted property value.</returns>
     public override string ToString()
     {
         if(Type == PropertyValueType.Text)

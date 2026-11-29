@@ -12,6 +12,10 @@ public sealed class MeaningRequest
     /// <summary>
     /// Creates a request.
     /// </summary>
+    /// <param name="tree">The git tree object id or revision being inspected.</param>
+    /// <param name="treeFolder">The private checkout folder already checked out to <paramref name="tree"/>.</param>
+    /// <param name="logFolder">The empty folder created for this collection's build logs.</param>
+    /// <param name="parts">The build part keys to collect semantic answers for.</param>
     public MeaningRequest(string tree, string treeFolder, string logFolder, IReadOnlyList<string> parts)
     {
         Tree = tree;

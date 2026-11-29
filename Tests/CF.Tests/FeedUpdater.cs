@@ -25,7 +25,7 @@ internal sealed class FeedUpdater : IUpdater
         _http = feed.CreateClient();
         _packageName = packageName;
         _location = location;
-        _trustedKey = trustedKey ?? TestSigning.PublicKey;
+        _trustedKey = trustedKey == null ? TestSigning.PublicKey : trustedKey;
     }
 
     public Version CurrentVersion { get; } = new Version(1, 0, 0, 0);

@@ -13,6 +13,8 @@ public interface IClock
     DateTimeOffset Now { get; }
 
     /// <summary>Converts an instant to the clock's local calendar.</summary>
+    /// <param name="instant">The instant to convert.</param>
+    /// <returns>The corresponding time in the clock's local offset.</returns>
     DateTimeOffset ToLocalTime(DateTimeOffset instant)
     {
         return instant.ToOffset(Now.Offset);

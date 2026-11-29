@@ -12,12 +12,18 @@ public interface IFileSystem
     /// <summary>
     /// Whether a file exists at this path.
     /// </summary>
+    /// <param name="path">The file path to test.</param>
+    /// <returns><c>true</c> if a file exists at <paramref name="path"/>; otherwise, <c>false</c>.</returns>
     bool FileExists(string path);
 
     /// <summary>Whether a folder exists at this path.</summary>
+    /// <param name="path">The folder path to test.</param>
+    /// <returns><c>true</c> if a directory exists at <paramref name="path"/>; otherwise, <c>false</c>.</returns>
     bool FolderExists(string path);
 
     /// <summary>Whether the file exists and the platform treats it as executable.</summary>
+    /// <param name="path">The file path to inspect.</param>
+    /// <returns><c>true</c> if the file exists and is executable; otherwise, <c>false</c>.</returns>
     bool IsExecutable(string path)
     {
         return FileExists(path);
@@ -26,16 +32,22 @@ public interface IFileSystem
     /// <summary>
     /// The whole text of a file.
     /// </summary>
+    /// <param name="path">The file path to read.</param>
+    /// <returns>The full UTF-8 text contents of the file.</returns>
     string ReadAllText(string path);
 
     /// <summary>
     /// Opens a file for reading. The caller disposes the stream.
     /// </summary>
+    /// <param name="path">The file path to open.</param>
+    /// <returns>A readable stream positioned at the start of the file.</returns>
     Stream OpenRead(string path);
 
     /// <summary>
     /// Writes the text to a file, in UTF-8 without a byte order mark, replacing what was there. The folder must exist.
     /// </summary>
+    /// <param name="path">The destination file path.</param>
+    /// <param name="content">The text content to write.</param>
     void WriteAllText(string path, string content);
 
     /// <summary>
@@ -45,27 +57,38 @@ public interface IFileSystem
     /// An existing file is never touched: the call fails with an IOException. When writing fails after the file was
     /// created, the file is removed again.
     /// </remarks>
+    /// <param name="path">The new file path to create.</param>
+    /// <param name="content">The text content to write.</param>
     void WriteNewFile(string path, string content);
 
     /// <summary>Creates a new file with exactly these bytes, under the same rules as the text overload.</summary>
+    /// <param name="path">The new file path to create.</param>
+    /// <param name="content">The raw bytes to write.</param>
     void WriteNewFile(string path, ReadOnlySpan<byte> content)
     {
         throw new NotSupportedException();
     }
 
     /// <summary>Whether the file is marked read-only.</summary>
+    /// <param name="path">The file path to inspect.</param>
+    /// <returns><c>true</c> if the file has the read-only attribute; otherwise, <c>false</c>.</returns>
     bool IsReadOnly(string path)
     {
         return false;
     }
 
     /// <summary>Whether the path is a symbolic link or other reparse point.</summary>
+    /// <param name="path">The file or folder path to inspect.</param>
+    /// <returns><c>true</c> if the path is a symbolic link or reparse point; otherwise, <c>false</c>.</returns>
     bool IsLink(string path)
     {
         return false;
     }
 
     /// <summary>Writes an executable shell hook, checking the original contents and preserving its other mode bits.</summary>
+    /// <param name="path">The hook file path to write.</param>
+    /// <param name="original">The expected prior file contents, or <c>null</c> when creating a new hook.</param>
+    /// <param name="content">The new hook bytes to write.</param>
     void WriteHook(string path, byte[] original, byte[] content)
     {
         throw new NotSupportedException();
@@ -78,22 +101,30 @@ public interface IFileSystem
     /// Both are on the same drive, so the replacement happens in one step: a reader sees the old file or the new one,
     /// never half of one.
     /// </remarks>
+    /// <param name="source">The path of the existing file to move.</param>
+    /// <param name="destination">The target path to replace.</param>
     void ReplaceFile(string source, string destination);
 
     /// <summary>
     /// Makes sure the folder exists, with the folders above it.
     /// </summary>
+    /// <param name="path">The directory path to create if missing.</param>
     void CreateFolder(string path);
 
     /// <summary>
     /// Deletes the file; nothing happens when it does not exist.
     /// </summary>
+    /// <param name="path">The file path to delete.</param>
     void DeleteFile(string path);
 
     /// <summary>
     /// The full paths of every file below the folder whose name ends with the extension (such as ".csproj"), found
     /// without entering the folders whose names are given.
     /// </summary>
+    /// <param name="folder">The root folder to search.</param>
+    /// <param name="extension">The file extension suffix to match, such as <c>.csproj</c>.</param>
+    /// <param name="skippedFolderNames">Directory names not to descend into during the search.</param>
+    /// <returns>The full paths of all matching files found beneath <paramref name="folder"/>.</returns>
     IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames);
 
     /// <summary>
@@ -105,5 +136,7 @@ public interface IFileSystem
     /// name. A path of ours that goes through a link (on macOS the temporary folder, /var, is one) must be turned into
     /// the real one before it is compared with theirs.
     /// </remarks>
+    /// <param name="path">The path whose symbolic links should be resolved.</param>
+    /// <returns>The resolved path with existing symbolic link segments expanded.</returns>
     string ResolveRealPath(string path);
 }

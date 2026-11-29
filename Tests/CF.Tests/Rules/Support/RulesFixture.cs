@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Adapters.Machine;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -85,7 +84,14 @@ internal sealed class RulesFixture : IDisposable
 
     public IReadOnlyList<string> RuleIds()
     {
-        return Settings().Rules.Select(rule => rule.Id).ToList();
+        var ids = new List<string>();
+
+        foreach(var rule in Settings().Rules)
+        {
+            ids.Add(rule.Id);
+        }
+
+        return ids;
     }
 
     public void Write(string relativePath, string text)
@@ -98,7 +104,16 @@ internal sealed class RulesFixture : IDisposable
     /// </summary>
     public IReadOnlyList<string> FilesBesideSettings()
     {
-        return Directory.EnumerateFiles(_folder.Path).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal).ToList();
+        var names = new List<string>();
+
+        foreach(var path in Directory.EnumerateFiles(_folder.Path))
+        {
+            names.Add(Path.GetFileName(path));
+        }
+
+        names.Sort(StringComparer.Ordinal);
+
+        return names;
     }
 
     public void Dispose()

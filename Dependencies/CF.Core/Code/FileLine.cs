@@ -8,6 +8,8 @@ public sealed class FileLine
     /// <summary>
     /// Creates a line.
     /// </summary>
+    /// <param name="number">The 1-based line number within the file.</param>
+    /// <param name="text">The line text without its trailing line break.</param>
     public FileLine(int number, string text)
     {
         Number = number;

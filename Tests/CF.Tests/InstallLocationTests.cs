@@ -11,6 +11,9 @@ namespace CF.Tests;
 /// </summary>
 public sealed class InstallLocationTests
 {
+    /// <summary>
+    /// Selects the safe replacement root folder and package kind across Windows, Linux, and macOS layouts.
+    /// </summary>
     [Fact]
     public void ReleaseLocationSelectsSafeReplacementRoot()
     {
@@ -68,6 +71,9 @@ public sealed class InstallLocationTests
         Assert.NotNull(InstallLocation.Find("/Applications/Other.app/Contents/MacOS/commitfenceapp", AppPlatform.MacOS).Problem);
     }
 
+    /// <summary>
+    /// Relaunches standalone binaries directly and macOS app bundles via <c>open</c> with the repository folder argument.
+    /// </summary>
     [Fact]
     public void RestartTargetsInstalledAppAndRepository()
     {
@@ -85,6 +91,6 @@ public sealed class InstallLocationTests
         var startInfo = bundle.CreateStartInfo("/Users/me/my project");
 
         Assert.Equal("open", startInfo.FileName);
-        Assert.Equal(new[] { "-n", bundle.Bundle, "--args", "/Users/me/my project" }, startInfo.ArgumentList);
+        Assert.Equal(new string[] { "-n", bundle.Bundle, "--args", "/Users/me/my project" }, startInfo.ArgumentList);
     }
 }

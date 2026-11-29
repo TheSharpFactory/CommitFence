@@ -11,6 +11,9 @@ public sealed class CodeReadException : Exception
     /// <summary>
     /// A problem at a line and a column of the file.
     /// </summary>
+    /// <param name="message">The plain-language description of why reading failed.</param>
+    /// <param name="line">The 1-based line number of the error, or <c>null</c> if not localized.</param>
+    /// <param name="column">The 1-based column number of the error, or <c>null</c> if not localized.</param>
     public CodeReadException(string message, int? line, int? column)
         : base(message)
     {

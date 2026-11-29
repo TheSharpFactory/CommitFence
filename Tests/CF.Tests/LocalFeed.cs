@@ -91,9 +91,12 @@ internal sealed class LocalFeed : HttpMessageHandler
         if(string.Equals(uri, DropWhileReading, StringComparison.Ordinal))
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new DroppedContent() };
 
-        var path = Path.Combine(Folder, uri.Substring(Address.Length));
+        if(!uri.StartsWith(Address, StringComparison.Ordinal))
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
 
-        if(!uri.StartsWith(Address, StringComparison.Ordinal) || !File.Exists(path))
+        var path = Path.Combine(Folder, uri.AsSpan().Slice(Address.Length).ToString());
+
+        if(!File.Exists(path))
             return new HttpResponseMessage(HttpStatusCode.NotFound);
 
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(await File.ReadAllBytesAsync(path, cancellationToken)) };

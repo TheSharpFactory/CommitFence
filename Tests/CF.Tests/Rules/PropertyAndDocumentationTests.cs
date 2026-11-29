@@ -15,10 +15,13 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class PropertyAndDocumentationTests
 {
+    /// <summary>
+    /// Reads basic property attributes, modifiers, access levels, and containing types.
+    /// </summary>
     [Fact]
     public void ReadsPropertyBasicPropertiesModifiersAndContainingTypes()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 /// <summary>The limit.</summary>
@@ -88,10 +91,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(pointX, "hasInit"));
     }
 
+    /// <summary>
+    /// Reads override and explicit interface property declarations and setter visibility.
+    /// </summary>
     [Fact]
     public void ReadsOverridePropertyAndExplicitInterfaceProperty()
     {
-        const string source = """
+        var source = """
             internal class CustomEnumerator : BaseEnumerator, IEnumerator
             {
                 protected override int Limit { get; set; }
@@ -136,10 +142,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("private", Text(explicitWithSetter, "setterAccess"));
     }
 
+    /// <summary>
+    /// Verifies setter access inheritance across interfaces, structs, and records.
+    /// </summary>
     [Fact]
     public void ReadsSetterAccessInheritanceInClassStructRecordAndInterface()
     {
-        const string source = """
+        var source = """
             public interface IContract
             {
                 int ReadOnly { get; }
@@ -208,10 +217,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("private protected", Text(properties[12], "setterAccess"));
     }
 
+    /// <summary>
+    /// Reads indexers as property artifacts named <c>this</c> with their access and line counts.
+    /// </summary>
     [Fact]
     public void ReadsIndexerAsPropertyNamedThis()
     {
-        const string source = """
+        var source = """
             public class Table
             {
                 /// <summary>Gets or sets an entry.</summary>
@@ -266,10 +278,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("public", Text(interfaceIndexer, "setterAccess"));
     }
 
+    /// <summary>
+    /// Includes the enclosing type header and attribute-adjacent doc comments in property reach.
+    /// </summary>
     [Fact]
     public void PropertyReachIncludesContainingTypeHeaderAndAttributeAwareDocumentation()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 /// <summary>Above attribute.</summary>
@@ -299,10 +314,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(properties[1], "documentationPresent"));
     }
 
+    /// <summary>
+    /// Evaluates <c>documentationComplete</c> on methods with missing docs or top-level vs nested <c>inheritdoc</c> tags.
+    /// </summary>
     [Fact]
     public void MethodDocumentationCompleteHandlesNoDocAndAllInheritDocSpellings()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 public void Undocumented()
@@ -359,10 +377,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.False(Flag(methods[6], "documentationComplete"));
     }
 
+    /// <summary>
+    /// Evaluates <c>documentationComplete</c> on methods for summaries, parameters, type parameters, and return tags.
+    /// </summary>
     [Fact]
     public void MethodDocumentationCompleteChecksSummaryParamsTypeParamsAndReturns()
     {
-        const string source = """
+        var source = """
             using System.Threading.Tasks;
 
             public class Sample
@@ -476,10 +497,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(methods[13], "documentationComplete"));
     }
 
+    /// <summary>
+    /// Evaluates <c>documentationComplete</c> on constructors for missing docs, <c>inheritdoc</c>, summary, and parameters.
+    /// </summary>
     [Fact]
     public void ConstructorDocumentationCompleteChecksNoDocInheritDocSummaryAndParams()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 public Sample()
@@ -525,6 +549,11 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(constructors[5], "documentationComplete"));
     }
 
+    /// <summary>
+    /// Adding rules that reference property or documentation completeness raises <c>requires</c> to 1.0.0.8.
+    /// </summary>
+    /// <param name="type">The target artifact type.</param>
+    /// <param name="condition">The condition expression passed to <c>--require</c>.</param>
     [Theory]
     [InlineData("property", "writtenAccess=public")]
     [InlineData("property", "setterAccess=private")]
@@ -542,10 +571,13 @@ public sealed class PropertyAndDocumentationTests
         }
     }
 
+    /// <summary>
+    /// Evaluates director target rules for property access and member documentation completeness in a full review.
+    /// </summary>
     [Fact]
     public void DirectorTargetRulesEvaluatePropertiesAndDocumentationComplete()
     {
-        const string settings = /*lang=json,strict*/ """
+        var settings = /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -595,7 +627,7 @@ public sealed class PropertyAndDocumentationTests
             }
             """;
 
-        const string source = """
+        var source = """
             using System.Collections;
             using System.Threading.Tasks;
 
@@ -675,10 +707,13 @@ public sealed class PropertyAndDocumentationTests
         }
     }
 
+    /// <summary>
+    /// Existing repositories without the newer property or documentation rules keep reviewing identically.
+    /// </summary>
     [Fact]
     public void RepositoryWithoutNewRulesReviewsUnchanged()
     {
-        const string settings = /*lang=json,strict*/ """
+        var settings = /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -702,7 +737,7 @@ public sealed class PropertyAndDocumentationTests
             }
             """;
 
-        const string source = """
+        var source = """
             public class Sample
             {
                 public int UndocumentedProperty { get; set; }

@@ -4,5 +4,7 @@ namespace CF.Core.Ports;
 public interface ISnapshotInspector
 {
     /// <summary>Reads the private checkout's health.</summary>
+    /// <param name="repository">The repository whose private checkout is inspected.</param>
+    /// <returns>The state, folder path, and last index timestamp of the private checkout.</returns>
     PrivateCopyStatus Inspect(RepositoryLocation repository);
 }

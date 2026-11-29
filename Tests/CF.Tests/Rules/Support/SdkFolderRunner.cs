@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using CF.Core.Ports;
 
 namespace CF.Tests.Rules.Support;
@@ -23,10 +21,10 @@ internal sealed class SdkFolderRunner : IProcessRunner
         if(_sdkRoot == null)
             return new ProcessResult(-1, string.Empty, "dotnet could not be started.");
 
-        if(request.Arguments.SequenceEqual(new[] { "--version" }))
+        if(request.Arguments.Count == 1 && string.CompareOrdinal(request.Arguments[0], "--version") == 0)
             return new ProcessResult(0, Version + "\n", string.Empty);
 
-        if(request.Arguments.SequenceEqual(new[] { "--list-sdks" }))
+        if(request.Arguments.Count == 1 && string.CompareOrdinal(request.Arguments[0], "--list-sdks") == 0)
             return new ProcessResult(0, $"{Version} [{_sdkRoot}]\n", string.Empty);
 
         return new ProcessResult(1, string.Empty, "error: the fake dotnet does not know " + string.Join(" ", request.Arguments));

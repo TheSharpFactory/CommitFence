@@ -8,6 +8,9 @@ public sealed class Coverage
     /// <summary>
     /// Creates a coverage entry.
     /// </summary>
+    /// <param name="what">The project/framework or language name covered.</param>
+    /// <param name="status">Whether it was reviewed, failed, or skipped.</param>
+    /// <param name="reason">Why it was not reviewed, or empty when reviewed.</param>
     public Coverage(string what, CoverageStatus status, string reason)
         : this(what, status, reason, CoverageKind.File)
     {
@@ -16,6 +19,10 @@ public sealed class Coverage
     /// <summary>
     /// Creates a coverage entry of the given kind.
     /// </summary>
+    /// <param name="what">The project/framework or language name covered.</param>
+    /// <param name="status">Whether it was reviewed, failed, or skipped.</param>
+    /// <param name="reason">Why it was not reviewed, or empty when reviewed.</param>
+    /// <param name="kind">Whether the entry covers source files or a build target.</param>
     public Coverage(string what, CoverageStatus status, string reason, CoverageKind kind)
     {
         What = what;

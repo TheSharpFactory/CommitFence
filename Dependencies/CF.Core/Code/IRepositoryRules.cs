@@ -12,5 +12,7 @@ public interface IRepositoryRules
     /// The settings the repository's files give its rules, before push effects are assigned. Throws a
     /// <see cref="RepositoryRulesException" /> when a file exists and cannot be read.
     /// </summary>
+    /// <param name="repositoryFolder">The root folder of the repository to inspect.</param>
+    /// <returns>The parsed repository rules and any diagnostic notes.</returns>
     FileRuleListing Read(string repositoryFolder);
 }

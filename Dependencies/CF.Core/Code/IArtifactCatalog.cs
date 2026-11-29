@@ -15,5 +15,7 @@ public interface IArtifactCatalog
     /// <summary>
     /// The artifact type with this name, or nothing.
     /// </summary>
+    /// <param name="name">The artifact type name to look up.</param>
+    /// <returns>The matching <see cref="ArtifactType"/>, or <c>null</c> if none exists.</returns>
     ArtifactType FindArtifactType(string name);
 }

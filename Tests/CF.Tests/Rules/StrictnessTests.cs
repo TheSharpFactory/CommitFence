@@ -18,12 +18,37 @@ namespace CF.Tests.Rules;
 /// <summary>Strictness settings, the shared mapping, and settings changes through the command line.</summary>
 public sealed class StrictnessTests
 {
-    private const string _custom = /*lang=json,strict*/ """{"error":"off","warning":"block","suggestion":"warn"}""";
+    private static string Custom { get; } = /*lang=json,strict*/ """{"error":"off","warning":"block","suggestion":"warn"}""";
     private static string Structure { get; } = """
         "structure": { "modules": { "app": ["folder:App"], "core": ["folder:Core"] },
                        "directions": { "allow": ["app -> core"] } }
         """;
 
+    private static readonly StrictnessReadCase[] _strictnessReadCases = new StrictnessReadCase[]
+    {
+        new StrictnessReadCase { Name = "omitted strictness defaults to standard", Text = "{}", ExpectedPreset = StrictnessPreset.Standard, ExpectedMessage = null, Line = 0, Column = 0 },
+        new StrictnessReadCase { Name = "quiet preset", Text = /*lang=json,strict*/ "{\"strictness\":\"quiet\"}", ExpectedPreset = StrictnessPreset.Quiet, ExpectedMessage = null, Line = 0, Column = 0 },
+        new StrictnessReadCase { Name = "standard preset", Text = /*lang=json,strict*/ "{\"strictness\":\"standard\"}", ExpectedPreset = StrictnessPreset.Standard, ExpectedMessage = null, Line = 0, Column = 0 },
+        new StrictnessReadCase { Name = "strict preset", Text = /*lang=json,strict*/ "{\"strictness\":\"strict\"}", ExpectedPreset = StrictnessPreset.Strict, ExpectedMessage = null, Line = 0, Column = 0 },
+        new StrictnessReadCase { Name = "custom mapping", Text = "{\"strictness\":" + Custom + "}", ExpectedPreset = StrictnessPreset.Custom, ExpectedMessage = null, Line = 0, Column = 0 },
+        new StrictnessReadCase { Name = "unknown preset word", Text = /*lang=json,strict*/ "{\n  \"strictness\": \"loud\"\n}", ExpectedPreset = null, ExpectedMessage = "Strictness must be", Line = 2, Column = 3 },
+        new StrictnessReadCase { Name = "missing warning key", Text = /*lang=json,strict*/ "{\n  \"strictness\": {\"error\":\"block\"}\n}", ExpectedPreset = null, ExpectedMessage = "needs a value for 'warning'", Line = 2, Column = 3 },
+        new StrictnessReadCase { Name = "unknown mapping key", Text = /*lang=json,strict*/ "{\n  \"strictness\": {\n    \"note\":\"warn\"\n  }\n}", ExpectedPreset = null, ExpectedMessage = "key 'note' is not known", Line = 3, Column = 5 },
+        new StrictnessReadCase { Name = "non-string effect value", Text = /*lang=json,strict*/ "{\n  \"strictness\": {\n    \"error\":true\n  }\n}", ExpectedPreset = null, ExpectedMessage = "effect of 'error' must be", Line = 3, Column = 5 }
+    };
+
+    /// <summary>
+    /// The strictness reading case names checked by <see cref="StrictnessIsReadStrictly"/>.
+    /// </summary>
+    public static TheoryData<string> StrictnessReadCaseNames { get; } = CreateStrictnessReadCaseNames();
+
+    /// <summary>
+    /// Preset and custom strictness mappings map each severity word to its configured push effect.
+    /// </summary>
+    /// <param name="preset">The strictness preset under test.</param>
+    /// <param name="error">The expected effect for <c>error</c>.</param>
+    /// <param name="warning">The expected effect for <c>warning</c>.</param>
+    /// <param name="suggestion">The expected effect for <c>suggestion</c>.</param>
     [Theory]
     [InlineData(StrictnessPreset.Quiet, Severity.Block, Severity.Warn, null)]
     [InlineData(StrictnessPreset.Standard, Severity.Block, Severity.Warn, Severity.Warn)]
@@ -31,7 +56,7 @@ public sealed class StrictnessTests
     [InlineData(StrictnessPreset.Custom, null, Severity.Block, Severity.Warn)]
     public void SeverityWordsHaveThePresetOrCustomEffect(StrictnessPreset preset, Severity? error, Severity? warning, Severity? suggestion)
     {
-        var mapping = preset == StrictnessPreset.Custom ? RulesFixture.Parse(Settings(_custom)).Strictness : Strictness.For(preset);
+        var mapping = preset == StrictnessPreset.Custom ? RulesFixture.Parse(Settings(Custom)).Strictness : Strictness.For(preset);
 
         Assert.Equal(error, mapping.EffectOf("error"));
         Assert.Equal(warning, mapping.EffectOf("warning"));
@@ -40,35 +65,46 @@ public sealed class StrictnessTests
         Assert.Null(mapping.EffectOf("none"));
     }
 
+    /// <summary>
+    /// Valid strictness configurations parse to their presets and invalid ones fail with exact line and column positions.
+    /// </summary>
+    /// <param name="caseName">The name of the strictness reading case to run.</param>
     [Theory]
-    [InlineData("{}", StrictnessPreset.Standard, null, 0, 0)]
-    [InlineData(/*lang=json,strict*/ "{\"strictness\":\"quiet\"}", StrictnessPreset.Quiet, null, 0, 0)]
-    [InlineData(/*lang=json,strict*/ "{\"strictness\":\"standard\"}", StrictnessPreset.Standard, null, 0, 0)]
-    [InlineData(/*lang=json,strict*/ "{\"strictness\":\"strict\"}", StrictnessPreset.Strict, null, 0, 0)]
-    [InlineData("{\"strictness\":" + _custom + "}", StrictnessPreset.Custom, null, 0, 0)]
-    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": \"loud\"\n}", null, "Strictness must be", 2, 3)]
-    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\"error\":\"block\"}\n}", null, "needs a value for 'warning'", 2, 3)]
-    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\n    \"note\":\"warn\"\n  }\n}", null, "key 'note' is not known", 3, 5)]
-    [InlineData(/*lang=json,strict*/ "{\n  \"strictness\": {\n    \"error\":true\n  }\n}", null, "effect of 'error' must be", 3, 5)]
-    public void StrictnessIsReadStrictly(string text, StrictnessPreset? preset, string message, int line, int column)
+    [MemberData(nameof(StrictnessReadCaseNames))]
+    public void StrictnessIsReadStrictly(string caseName)
     {
-        if(preset is { } choice)
+        var testCase = FindStrictnessReadCase(caseName);
+
+        if(testCase.ExpectedPreset.HasValue)
         {
-            Assert.Equal(choice, RulesFixture.Parse(text).Strictness.Preset);
+            Assert.Equal(testCase.ExpectedPreset.Value, RulesFixture.Parse(testCase.Text).Strictness.Preset);
             return;
         }
 
-        var error = Assert.Throws<SettingsException>(() => RulesFixture.Parse(text));
+        var error = (SettingsException)null;
 
-        Assert.Contains(message, error.Message, StringComparison.Ordinal);
-        Assert.Equal(line, error.Line);
-        Assert.Equal(column, error.Column);
+        try
+        {
+            RulesFixture.Parse(testCase.Text);
+        }
+        catch(SettingsException thrown)
+        {
+            error = thrown;
+        }
+
+        Assert.NotNull(error);
+        Assert.Contains(testCase.ExpectedMessage, error.Message, StringComparison.Ordinal);
+        Assert.Equal(testCase.Line, error.Line);
+        Assert.Equal(testCase.Column, error.Column);
     }
 
+    /// <summary>
+    /// Editing rules preserves strictness and structure, and editing strictness preserves rules, structure, and requires.
+    /// </summary>
     [Fact]
     public void EachEditorKeepsTheSettingsItDidNotChange()
     {
-        var text = "{ \"requires\": \"1.0\", \"strictness\": " + _custom + ", \"rules\": [" + RulesFixture.BracedIfRule + "], " + Structure + " }";
+        var text = "{ \"requires\": \"1.0\", \"strictness\": " + Custom + ", \"rules\": [" + RulesFixture.BracedIfRule + "], " + Structure + " }";
 
         using(var fixture = new RulesFixture(text))
         {
@@ -90,17 +126,21 @@ public sealed class StrictnessTests
         }
     }
 
+    /// <summary>
+    /// Custom strictness round-trips through settings saves and undo refuses when the file changed on disk.
+    /// </summary>
     [Fact]
     public void OwnMappingReadsBackAndAChangedFileRefusesItsUndo()
     {
         using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"$schema":"https://example.org/schema.json","strictness":"quiet","rules":[]}"""))
         {
             var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), Array.Empty<Core.Code.ILanguage>());
+            var standard = new StrictnessChoice(Strictness.Standard);
 
-            service.ChangeStrictness(fixture.Folder, current => current with { Preset = StrictnessPreset.Custom });
+            service.ChangeStrictness(fixture.Folder, SetCustomPreset);
 
             Assert.Equal(new Strictness(StrictnessPreset.Custom, Severity.Block, Severity.Warn, null), fixture.Settings().Strictness);
-            var edited = service.ChangeStrictness(fixture.Folder, current => current with { Error = null }).After;
+            var edited = service.ChangeStrictness(fixture.Folder, ClearErrorEffect).After;
 
             Assert.Equal(edited, fixture.Settings().Strictness);
             var saved = fixture.SettingsText();
@@ -109,84 +149,75 @@ public sealed class StrictnessTests
             Assert.Contains("\"strictness\":{ \"error\": \"off\"", saved, StringComparison.Ordinal);
             Assert.EndsWith(""","rules":[]}""", saved, StringComparison.Ordinal);
 
-            var replacement = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
+            var replacement = service.ChangeStrictness(fixture.Folder, standard.Apply);
 
-            service.ChangeStrictness(fixture.Folder, _ => replacement.Before, replacement.Revision);
+            service.ChangeStrictness(fixture.Folder, new StrictnessChoice(replacement.Before).Apply, replacement.Revision);
             Assert.Equal(edited, fixture.Settings().Strictness);
 
-            var second = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
+            var second = service.ChangeStrictness(fixture.Folder, standard.Apply);
             var newer = fixture.SettingsText() + " ";
 
             fixture.Write(SettingsFileName.Default, newer);
-            var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => second.Before, second.Revision));
+            var refused = ExpectRuleChangeException(service, fixture.Folder, new StrictnessChoice(second.Before).Apply, second.Revision);
 
             Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
             Assert.Equal(newer, fixture.SettingsText());
         }
     }
 
+    /// <summary>
+    /// Undo refuses to overwrite settings when a UTF-8 byte order mark was added on disk after saving.
+    /// </summary>
     [Fact]
     public void UndoRefusesAByteOrderMarkAddedAfterSaving()
     {
         using(var fixture = new RulesFixture(Settings("\"quiet\"")))
         {
             var service = new SettingsService(new SystemFileSystem(), new FileSettingsLock(new TestDataFolder(fixture.Folder)), Array.Empty<Core.Code.ILanguage>());
-            var saved = service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard);
+            var saved = service.ChangeStrictness(fixture.Folder, new StrictnessChoice(Strictness.Standard).Apply);
 
             File.WriteAllText(fixture.SettingsPath, fixture.SettingsText(), Encoding.UTF8);
             var withMark = fixture.SettingsBytes();
-
-            var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => saved.Before, saved.Revision));
+            var refused = ExpectRuleChangeException(service, fixture.Folder, new StrictnessChoice(saved.Before).Apply, saved.Revision);
 
             Assert.Equal("Could not undo: commitfence.json changed on disk.", refused.Message);
             Assert.Equal(withMark, fixture.SettingsBytes());
         }
     }
 
+    /// <summary>
+    /// Saving strictness refuses when a UTF-8 byte order mark is added concurrently while the write is in flight.
+    /// </summary>
     [Fact]
     public void StrictnessSaveRefusesAByteOrderMarkAddedWhileWorking()
     {
-        byte[] withMark = null;
-        var files = new ObservedFileSystem(_ => { }, (path, _) =>
-        {
-            if(!path.EndsWith(".new", StringComparison.Ordinal))
-                return;
-
-            var settingsPath = Path.Combine(Path.GetDirectoryName(path), SettingsFileName.Default);
-
-            File.WriteAllText(settingsPath, File.ReadAllText(settingsPath), Encoding.UTF8);
-            withMark = File.ReadAllBytes(settingsPath);
-        });
+        var observer = new SettingsWriteObserver(false, null, true, false);
+        var files = new ObservedFileSystem(SettingsWriteObserver.BeforeRead, observer.AfterRead);
 
         using(var fixture = new RulesFixture(Settings("\"quiet\""), fileSystem: files))
         {
             var service = new SettingsService(files, new FileSettingsLock(new TestDataFolder(fixture.Folder)), Array.Empty<Core.Code.ILanguage>());
-
-            var refused = Assert.Throws<RuleChangeException>(() => service.ChangeStrictness(fixture.Folder, _ => Strictness.Standard));
+            var refused = ExpectRuleChangeException(service, fixture.Folder, new StrictnessChoice(Strictness.Standard).Apply, null);
 
             Assert.Contains("changed while this command was working", refused.Message, StringComparison.Ordinal);
-            Assert.NotNull(withMark);
-            Assert.Equal(withMark, fixture.SettingsBytes());
+            Assert.NotNull(observer.LastWrittenBytes);
+            Assert.Equal(observer.LastWrittenBytes, fixture.SettingsBytes());
         }
     }
 
+    /// <summary>
+    /// Settings CLI commands display active strictness counts and refuse stale or invalid settings files.
+    /// </summary>
     [Fact]
     public void SettingsCommandsShowThePolicyAndRefuseStaleOrInvalidWrites()
     {
-        var changed = false;
         var newer = Settings("\"quiet\"");
-        var files = new ObservedFileSystem(_ => { }, (path, _) =>
-        {
-            if(!changed && path.EndsWith(".new", StringComparison.Ordinal))
-            {
-                changed = true;
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(path), SettingsFileName.Default), newer);
-            }
-        });
+        var observer = new SettingsWriteObserver(false, newer, false, true);
+        var files = new ObservedFileSystem(SettingsWriteObserver.BeforeRead, observer.AfterRead);
 
         using(var sdk = new FakeSdk())
         {
-            using(var fixture = new RulesFixture(Settings(_custom), sdk.Runner(true), fileSystem: files))
+            using(var fixture = new RulesFixture(Settings(Custom), sdk.Runner(true), fileSystem: files))
             {
                 fixture.Write("Program.cs", "class Program { }");
                 fixture.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = warning\ndotnet_diagnostic.CA1001.severity = suggestion\ndotnet_diagnostic.CA1002.severity = error\n");
@@ -220,6 +251,56 @@ public sealed class StrictnessTests
                 Assert.Equal(invalid, fixture.SettingsText());
             }
         }
+    }
+
+    private static TheoryData<string> CreateStrictnessReadCaseNames()
+    {
+        var names = new TheoryData<string>();
+
+        foreach(var testCase in _strictnessReadCases)
+        {
+            names.Add(testCase.Name);
+        }
+
+        return names;
+    }
+
+    private static StrictnessReadCase FindStrictnessReadCase(string caseName)
+    {
+        foreach(var testCase in _strictnessReadCases)
+        {
+            if(string.CompareOrdinal(testCase.Name, caseName) == 0)
+                return testCase;
+        }
+
+        throw new InvalidOperationException("Unknown strictness read case: " + caseName);
+    }
+
+    private static Strictness SetCustomPreset(Strictness current)
+    {
+        return current with { Preset = StrictnessPreset.Custom };
+    }
+
+    private static Strictness ClearErrorEffect(Strictness current)
+    {
+        return current with { Error = null };
+    }
+
+    private static RuleChangeException ExpectRuleChangeException(SettingsService service, string folder, Func<Strictness, Strictness> edit, string expectedRevision)
+    {
+        var thrown = (RuleChangeException)null;
+
+        try
+        {
+            service.ChangeStrictness(folder, edit, expectedRevision);
+        }
+        catch(RuleChangeException exception)
+        {
+            thrown = exception;
+        }
+
+        Assert.NotNull(thrown);
+        return thrown;
     }
 
     private static string Settings(string strictness)

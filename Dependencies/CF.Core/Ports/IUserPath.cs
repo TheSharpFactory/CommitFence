@@ -15,11 +15,14 @@ public interface IUserPath
     /// <summary>
     /// Whether the folder is already one of the entries.
     /// </summary>
+    /// <param name="folder">The directory path to check for in the user's PATH.</param>
+    /// <returns><c>true</c> if <paramref name="folder"/> is already present in PATH; otherwise, <c>false</c>.</returns>
     bool Contains(string folder);
 
     /// <summary>
     /// Adds the folder after the entries that are there. Throws an IOException or an UnauthorizedAccessException when
     /// it cannot be written.
     /// </summary>
+    /// <param name="folder">The directory path to append to the user's PATH.</param>
     void Add(string folder);
 }

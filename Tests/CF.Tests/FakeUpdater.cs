@@ -47,9 +47,15 @@ internal sealed class FakeUpdater : IUpdater
     public async Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
         Installs++;
-        progress?.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
+        if(progress != null)
+            progress.Report(new UpdateProgress { Stage = UpdateStage.Downloading, Percent = 40 });
+
         if(HoldInstall != null)
-            await HoldInstall.Task.WaitAsync(cancellation?.Token ?? CancellationToken.None);
+        {
+            var token = cancellation == null ? CancellationToken.None : cancellation.Token;
+
+            await HoldInstall.Task.WaitAsync(token);
+        }
 
         if(InstallFailure != null)
             throw InstallFailure;
@@ -57,7 +63,8 @@ internal sealed class FakeUpdater : IUpdater
         if(cancellation != null && !cancellation.TryBeginReplacing())
             throw new OperationCanceledException(cancellation.Token);
 
-        progress?.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
+        if(progress != null)
+            progress.Report(new UpdateProgress { Stage = UpdateStage.Replacing });
     }
 
     public Task CleanUpAsync(int attempts)

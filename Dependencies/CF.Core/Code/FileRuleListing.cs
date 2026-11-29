@@ -10,6 +10,10 @@ public sealed class FileRuleListing
     /// <summary>
     /// Creates a listing.
     /// </summary>
+    /// <param name="languageId">The identifier of the language whose rules were read.</param>
+    /// <param name="file">The path or name of the rules file, or <c>null</c> when none existed.</param>
+    /// <param name="rules">The parsed rules in file order.</param>
+    /// <param name="notes">User-facing notes describing unreadable or missing items.</param>
     public FileRuleListing(string languageId, string file, IReadOnlyList<FileRule> rules, IReadOnlyList<string> notes)
     {
         LanguageId = languageId;

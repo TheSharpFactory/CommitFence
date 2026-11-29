@@ -11,6 +11,10 @@ public static class Excerpt
     /// <summary>
     /// The line and up to this many lines before it and after it, in order. Nothing when the text has no such line.
     /// </summary>
+    /// <param name="content">The full source text.</param>
+    /// <param name="line">The 1-based target line number.</param>
+    /// <param name="linesAround">The number of context lines to include before and after <paramref name="line"/>.</param>
+    /// <returns>The excerpt lines in ascending line order, or empty when <paramref name="line"/> is out of range.</returns>
     public static IReadOnlyList<ExcerptLine> Around(string content, int line, int linesAround)
     {
         return Around(content, LineStarts(content), line, linesAround);
@@ -19,6 +23,11 @@ public static class Excerpt
     /// <summary>
     /// The same cut, from the starts of the lines the text was split into once: many cuts of one text share one split.
     /// </summary>
+    /// <param name="content">The full source text.</param>
+    /// <param name="starts">The 0-based character offsets where each line begins.</param>
+    /// <param name="line">The 1-based target line number.</param>
+    /// <param name="linesAround">The number of context lines to include before and after <paramref name="line"/>.</param>
+    /// <returns>The excerpt lines in ascending line order, or empty when <paramref name="line"/> is out of range.</returns>
     public static IReadOnlyList<ExcerptLine> Around(string content, IReadOnlyList<int> starts, int line, int linesAround)
     {
         if(line < 1 || line > starts.Count)
@@ -42,6 +51,8 @@ public static class Excerpt
     /// <summary>
     /// Where each line of the text starts, in order; a text without a line break has one line.
     /// </summary>
+    /// <param name="content">The full source text to index.</param>
+    /// <returns>The 0-based starting character offsets of every line in <paramref name="content"/>.</returns>
     public static IReadOnlyList<int> LineStarts(string content)
     {
         var starts = new List<int> { 0 };

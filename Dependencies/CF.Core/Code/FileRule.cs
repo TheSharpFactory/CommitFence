@@ -1,5 +1,6 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
+using CF.Core.Collections;
 using CF.Core.Findings;
 
 namespace CF.Core.Code;
@@ -9,7 +10,6 @@ namespace CF.Core.Code;
 /// </summary>
 public sealed class FileRule
 {
-    /// <summary>Explains the status of a diagnostic with no known analyzer.</summary>
     /// <summary>What both programs say of an ID that CommitFence has no title for, when the build may still report it.</summary>
     public static string UndescribedIdNote { get; } = "CommitFence has no description of this ID. It is applied only if an analyzer in the build reports it; check the spelling.";
 
@@ -23,7 +23,7 @@ public sealed class FileRule
         var lines = request.Lines;
 
         if(lines == null)
-            lines = System.Array.Empty<FileLine>();
+            lines = Array.Empty<FileLine>();
 
         var main = new FileRulePlace("*.cs", request.Line)
         {
@@ -41,7 +41,7 @@ public sealed class FileRule
             File = request.File,
             Language = "C#",
             Main = main,
-            Exceptions = System.Array.Empty<FileRulePlace>()
+            Exceptions = Array.Empty<FileRulePlace>()
         };
     }
 
@@ -70,7 +70,13 @@ public sealed class FileRule
     /// <summary>The main place or, when there is no main setting, the first exception.</summary>
     public FileRulePlace ListedPlace
     {
-        get { return Main ?? (Exceptions.Count > 0 ? Exceptions[0] : null); }
+        get
+        {
+            if(Main != null)
+                return Main;
+
+            return Exceptions.Count > 0 ? Exceptions[0] : null;
+        }
     }
 
     /// <summary>All places in source order.</summary>
@@ -78,19 +84,42 @@ public sealed class FileRule
     {
         get
         {
-            return Main == null ? Exceptions : Exceptions.Prepend(Main);
+            if(Main == null)
+                return Exceptions;
+
+            var places = new List<FileRulePlace>(Exceptions.Count + 1);
+
+            places.Add(Main);
+            places.AddRange(Exceptions);
+
+            return places;
         }
     }
 
     /// <summary>Finds the setting for a repository-relative path.</summary>
+    /// <param name="path">The repository-relative path to match, using forward or back slashes.</param>
+    /// <returns>The last matching exception, the main setting when it matches, or <c>null</c> when none applies.</returns>
     public FileRulePlace ForPath(string path)
     {
         var relative = path.Replace('\\', '/');
 
-        return Exceptions.LastOrDefault(place => place.Matches(relative)) ?? (Main?.Matches(relative) == true ? Main : null);
+        for(var i = Exceptions.Count - 1; i >= 0; i--)
+        {
+            var place = Exceptions[i];
+
+            if(place.Matches(relative))
+                return place;
+        }
+
+        if(Main != null && Main.Matches(relative))
+            return Main;
+
+        return null;
     }
 
     /// <summary>The scope of a place in this rule.</summary>
+    /// <param name="place">A place belonging to this rule.</param>
+    /// <returns>A label covering all files in the rule's language when <paramref name="place"/> is the main setting; otherwise the place's pattern.</returns>
     public string Scope(FileRulePlace place)
     {
         return place == Main ? $"all {Language} files" : place.Pattern;
@@ -105,27 +134,18 @@ public sealed class FileRule
         }
     }
 
-    /// <summary>Groups narrower settings in the order used by the effect filter.</summary>
-    public IEnumerable<IGrouping<string, FileRulePlace>> ExceptionGroups()
-    {
-        return Exceptions.GroupBy(place => place.Effect).OrderBy(group => group.Key switch { "Blocks" => 0, "Warns" => 1, _ => 2 });
-    }
-
-    /// <summary>One list line for an effect with all its locations.</summary>
-    public static string DescribeGroup(IGrouping<string, FileRulePlace> group)
-    {
-        var parts = group.Select(place => $"{place.Pattern}, line {place.Line}").ToList();
-
-        if(parts.Count > 1)
-            parts[^1] = "and " + parts[^1];
-
-        return $"{group.Key} for {string.Join(", ", parts)}";
-    }
-
     /// <summary>The exception summaries shared by the list views.</summary>
+    /// <returns>One formatted summary line per effect group in display order.</returns>
     public IEnumerable<string> ExceptionLines()
     {
-        return ExceptionGroups().Select(DescribeGroup);
+        var lines = new List<string>();
+
+        foreach(var group in ExceptionGroups())
+        {
+            lines.Add(DescribeGroup(group));
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -145,7 +165,10 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.Setting ?? string.Empty;
+            if(Main == null || Main.Setting == null)
+                return string.Empty;
+
+            return Main.Setting;
         }
     }
 
@@ -156,7 +179,10 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.State ?? FileRuleState.OwnDefault;
+            if(Main == null)
+                return FileRuleState.OwnDefault;
+
+            return Main.State;
         }
     }
 
@@ -167,7 +193,10 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.Severity;
+            if(Main == null)
+                return null;
+
+            return Main.Severity;
         }
     }
 
@@ -183,7 +212,10 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.Line;
+            if(Main == null)
+                return null;
+
+            return Main.Line;
         }
     }
 
@@ -194,8 +226,66 @@ public sealed class FileRule
     {
         get
         {
-            return Main?.Lines ?? System.Array.Empty<FileLine>();
+            if(Main == null || Main.Lines == null)
+                return Array.Empty<FileLine>();
+
+            return Main.Lines;
         }
+    }
+
+    private List<FileRuleEffectGroup> ExceptionGroups()
+    {
+        var groups = new List<FileRuleEffectGroup>();
+        var byEffect = new Dictionary<string, FileRuleEffectGroup>(StringComparer.Ordinal);
+
+        foreach(var place in Exceptions)
+        {
+            var effect = place.Effect;
+
+            if(!byEffect.TryGetValue(effect, out var group))
+            {
+                group = new FileRuleEffectGroup(effect);
+                byEffect[effect] = group;
+                groups.Add(group);
+            }
+
+            group.Add(place);
+        }
+
+        StableSort.Sort(groups, CompareExceptionGroups);
+
+        return groups;
+    }
+
+    private static string DescribeGroup(FileRuleEffectGroup group)
+    {
+        var parts = new List<string>();
+
+        foreach(var place in group.Places)
+        {
+            parts.Add($"{place.Pattern}, line {place.Line}");
+        }
+
+        if(parts.Count > 1)
+            parts[parts.Count - 1] = "and " + parts[parts.Count - 1];
+
+        return $"{group.Effect} for {string.Join(", ", parts)}";
+    }
+
+    private static int CompareExceptionGroups(FileRuleEffectGroup left, FileRuleEffectGroup right)
+    {
+        return EffectSortRank(left.Effect).CompareTo(EffectSortRank(right.Effect));
+    }
+
+    private static int EffectSortRank(string effect)
+    {
+        if(string.CompareOrdinal(effect, "Blocks") == 0)
+            return 0;
+
+        if(string.CompareOrdinal(effect, "Warns") == 0)
+            return 1;
+
+        return 2;
     }
 
     private static bool MatchesEveryFile(string path)

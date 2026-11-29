@@ -33,6 +33,9 @@ public sealed class ExtensionBlockMemberTests
         }
         """;
 
+    /// <summary>
+    /// A method inside an extension block reports the enclosing static class as its containing type and access.
+    /// </summary>
     [Fact]
     public void AMethodInAnExtensionBlockBelongsToTheClassAroundTheBlock()
     {
@@ -43,6 +46,9 @@ public sealed class ExtensionBlockMemberTests
         Assert.Equal("public", Text(method, "containingTypeWrittenAccess"));
     }
 
+    /// <summary>
+    /// A property inside an extension block reports the enclosing static class as its containing type and access.
+    /// </summary>
     [Fact]
     public void APropertyInAnExtensionBlockBelongsToTheClassAroundTheBlock()
     {
@@ -52,11 +58,13 @@ public sealed class ExtensionBlockMemberTests
         Assert.Equal("public", Text(property, "containingTypeWrittenAccess"));
     }
 
+    /// <summary>
+    /// The enclosing class header line is included in the reach dependencies of an extension block member.
+    /// </summary>
     [Fact]
     public void TheClassHeaderIsInTheReachOfAMemberOfAnExtensionBlock()
     {
         var method = Single("method");
-
         var header = false;
 
         foreach(var span in method.Reach.DependsOn)
@@ -68,6 +76,9 @@ public sealed class ExtensionBlockMemberTests
         Assert.True(header);
     }
 
+    /// <summary>
+    /// An extension block construct is not classified as a primary constructor.
+    /// </summary>
     [Fact]
     public void AnExtensionBlockIsNotAPrimaryConstructor()
     {

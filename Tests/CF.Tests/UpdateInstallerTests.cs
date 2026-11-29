@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,12 +20,16 @@ public sealed class UpdateInstallerTests
 {
     private static readonly string _appName = ReleaseFixtures.Program("commitfenceapp");
     private static readonly string _cliName = ReleaseFixtures.Program("commitfence");
+    private static readonly bool[] _expectedRefused = new bool[] { true };
 
+    /// <summary>
+    /// Verifies a signature produced by the release workflow's ECDSA P-256 signing command and rejects tampered or malformed inputs.
+    /// </summary>
     [Fact]
     public void WorkflowSignatureVerifiesWithRuntimeVerifier()
     {
         // the release workflow signs with "openssl dgst -sha256 -sign"; this signature was made that way, with a throwaway key
-        const string publicKey = "-----BEGIN PUBLIC KEY-----\n" +
+        var publicKey = "-----BEGIN PUBLIC KEY-----\n" +
             "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKy5uyjzLcy+rwR0MA6mLiSWhxPpM\n" +
             "P590gTIWh+UEGCx4eP2pChuEpiUNLxd/6Gexb5KkByWek/qaB8xvmfd/sQ==\n" +
             "-----END PUBLIC KEY-----\n";
@@ -44,6 +47,9 @@ public sealed class UpdateInstallerTests
         Assert.False(UpdateSignature.IsValid(checksums, null, publicKey));
     }
 
+    /// <summary>
+    /// A default <see cref="UpdateInstaller"/> uses the embedded CommitFence public verification key.
+    /// </summary>
     [Fact]
     public void DefaultInstallerUsesReleaseVerificationKey()
     {
@@ -65,6 +71,9 @@ public sealed class UpdateInstallerTests
         Assert.False(UpdateSignature.IsValid(manifest, TestSigning.Sign(manifest), installer.TrustedKey));
     }
 
+    /// <summary>
+    /// A concurrent updater refuses to start and leaves active staging and backup files untouched until the lock is released.
+    /// </summary>
     [Fact]
     public async Task ConcurrentUpdaterLeavesActiveStagingAlone()
     {
@@ -105,6 +114,9 @@ public sealed class UpdateInstallerTests
         }
     }
 
+    /// <summary>
+    /// Cancellation aborts cleanly before file replacement begins and is refused once replacement has started.
+    /// </summary>
     [Fact]
     public async Task CancellationEndsAtReplacementBoundary()
     {
@@ -135,11 +147,8 @@ public sealed class UpdateInstallerTests
 
             using(var cancellation = new UpdateCancellation())
             {
-                var progress = new ReactingProgress(value =>
-                {
-                    steps.Report(value);
-                    cancellation.TryCancel();
-                });
+                var watcher = new InstallProgressWatcher(steps, null, cancellation, true);
+                var progress = new ReactingProgress(watcher.OnProgress);
 
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation)).RunAsync);
             }
@@ -148,25 +157,25 @@ public sealed class UpdateInstallerTests
             Assert.Equal(before, ReleaseFixtures.Snapshot(install.Folder));
 
             // Cancel pressed at the moment the files are reported as being replaced is refused, and the update goes through
-            var refused = new List<bool>();
+            InstallProgressWatcher replacingWatcher;
 
             using(var cancellation = new UpdateCancellation())
             {
-                var progress = new ReactingProgress(value =>
-                {
-                    if(value.Stage == UpdateStage.Replacing)
-                        refused.Add(!cancellation.TryCancel());
-                });
+                replacingWatcher = new InstallProgressWatcher(null, null, cancellation, false);
+                var progress = new ReactingProgress(replacingWatcher.OnProgress);
 
                 await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation)).RunAsync();
             }
 
-            Assert.Equal(new[] { true }, refused);
+            Assert.Equal(_expectedRefused, replacingWatcher.RefusedAtReplacing);
             Assert.Equal("new app", File.ReadAllText(Path.Combine(install.Folder, _appName)));
             Assert.Equal("new cli", File.ReadAllText(Path.Combine(install.Folder, _cliName)));
         }
     }
 
+    /// <summary>
+    /// If replacing files fails mid-swap, all previously moved files are restored and a subsequent update succeeds.
+    /// </summary>
     [Fact]
     public async Task InterruptedSwapRestoresEveryReplacedFile()
     {
@@ -178,26 +187,30 @@ public sealed class UpdateInstallerTests
             var before = ReleaseFixtures.Snapshot(install.Folder);
 
             // the swap moves the entries of the package one by one: the move of "licenses" fails, after the others were done on any system
-            var moved = new List<string>();
+            var moves = new MoveFailureRecorder("licenses");
             var installer = ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null));
 
-            installer.FailsMoveOf = name =>
-            {
-                moved.Add(name);
-                return name == "licenses";
-            };
+            installer.FailsMoveOf = moves.ShouldFail;
 
             var error = await Assert.ThrowsAsync<UpdateException>(installer.RunAsync);
 
             Assert.Contains("left as it was", error.Message, StringComparison.Ordinal);
-            Assert.True(moved.Count > 1);
-            Assert.Equal("licenses", moved[^1]);
+            Assert.True(moves.Moved.Count > 1);
+            Assert.Equal("licenses", moves.Moved[moves.Moved.Count - 1]);
 
             // every file that had been replaced is back, and nothing of the update is left
             var after = ReleaseFixtures.Snapshot(install.Folder);
+            var expectedKeys = new List<string>(before.Keys) { ProgramLockFile.FileName };
+            var actualKeys = new List<string>(after.Keys);
 
-            Assert.Equal(before.Keys.Append(ProgramLockFile.FileName).Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal));
-            Assert.All(before, file => Assert.Equal(file.Value, after[file.Key]));
+            expectedKeys.Sort(StringComparer.Ordinal);
+            actualKeys.Sort(StringComparer.Ordinal);
+
+            Assert.Equal(expectedKeys, actualKeys);
+            foreach(var file in before)
+            {
+                Assert.Equal(file.Value, after[file.Key]);
+            }
 
             // the program is as it was, so the update can be tried again
             await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null)).RunAsync();
@@ -206,6 +219,9 @@ public sealed class UpdateInstallerTests
         }
     }
 
+    /// <summary>
+    /// On Windows, a running executable can be renamed out of the way during replacement and cleaned up after it exits.
+    /// </summary>
     [Fact]
     public async Task RunningExecutableSurvivesItsOwnReplacement()
     {
@@ -223,14 +239,26 @@ public sealed class UpdateInstallerTests
             // a disposable program that waits half a minute: a copy of cmd.exe pinging itself
             File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), program, true);
             var start = new ProcessStartInfo(program, "/c ping -n 30 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true };
+            var running = Process.Start(start);
 
-            using(var running = Process.Start(start) ?? throw new InvalidOperationException("the program did not start"))
+            Assert.NotNull(running);
+
+            using(running)
             {
                 try
                 {
-                    var deleteError = Record.Exception(() => File.Delete(program));
+                    var deleteError = (Exception)null;
 
-                    Assert.True(deleteError is IOException || deleteError is UnauthorizedAccessException);
+                    try
+                    {
+                        File.Delete(program);
+                    }
+                    catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+                    {
+                        deleteError = exception;
+                    }
+
+                    Assert.NotNull(deleteError);
 
                     await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null)).RunAsync();
 

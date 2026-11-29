@@ -191,8 +191,8 @@ public sealed class StrictnessTests
     [Fact]
     public void StrictnessSaveRefusesAByteOrderMarkAddedWhileWorking()
     {
-        var observer = new SettingsWriteObserver(false, null, true, false);
-        var files = new ObservedFileSystem(SettingsWriteObserver.BeforeRead, observer.AfterRead);
+        var observer = new ByteOrderMarkEdit();
+        var files = new ObservedFileSystem(QuietRead.Before, observer.AfterRead);
 
         using(var fixture = new RulesFixture(Settings("\"quiet\""), fileSystem: files))
         {
@@ -212,8 +212,7 @@ public sealed class StrictnessTests
     public void SettingsCommandsShowThePolicyAndRefuseStaleOrInvalidWrites()
     {
         var newer = Settings("\"quiet\"");
-        var observer = new SettingsWriteObserver(false, newer, false, true);
-        var files = new ObservedFileSystem(SettingsWriteObserver.BeforeRead, observer.AfterRead);
+        var files = new ObservedFileSystem(QuietRead.Before, new NewerSettingsEdit(newer).AfterRead);
 
         using(var sdk = new FakeSdk())
         {

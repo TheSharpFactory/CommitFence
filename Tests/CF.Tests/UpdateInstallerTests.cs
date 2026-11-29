@@ -147,7 +147,7 @@ public sealed class UpdateInstallerTests
 
             using(var cancellation = new UpdateCancellation())
             {
-                var watcher = new InstallProgressWatcher(steps, null, cancellation, true);
+                var watcher = new CancellingWatcher(steps, cancellation);
                 var progress = new ReactingProgress(watcher.OnProgress);
 
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation)).RunAsync);
@@ -157,11 +157,11 @@ public sealed class UpdateInstallerTests
             Assert.Equal(before, ReleaseFixtures.Snapshot(install.Folder));
 
             // Cancel pressed at the moment the files are reported as being replaced is refused, and the update goes through
-            InstallProgressWatcher replacingWatcher;
+            ReplacingCancelWatcher replacingWatcher;
 
             using(var cancellation = new UpdateCancellation())
             {
-                replacingWatcher = new InstallProgressWatcher(null, null, cancellation, false);
+                replacingWatcher = new ReplacingCancelWatcher(cancellation);
                 var progress = new ReactingProgress(replacingWatcher.OnProgress);
 
                 await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation)).RunAsync();

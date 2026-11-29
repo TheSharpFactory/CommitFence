@@ -92,7 +92,7 @@ public sealed class ProgramLockTests
             {
                 using(var cancellation = new UpdateCancellation())
                 {
-                    var watcher = new InstallProgressWatcher(steps, downloaded, null, false);
+                    var watcher = new DownloadWatcher(steps, downloaded);
                     var progress = new ReactingProgress(watcher.OnProgress);
                     var installer = ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, progress, cancellation));
 

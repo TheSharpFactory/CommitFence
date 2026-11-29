@@ -177,12 +177,7 @@ public sealed class StructureEditingTests
     public void RefusalsLeaveTheFileAlone(string action, string name, string value, string reason)
     {
         var newer = /*lang=json,strict*/ "{\"rules\":[]}";
-        var observer = new SettingsWriteObserver(
-            string.CompareOrdinal(action, "deny-write") == 0,
-            string.CompareOrdinal(action, "stale-write") == 0 ? newer : null,
-            false,
-            false);
-        var files = new ObservedFileSystem(SettingsWriteObserver.BeforeRead, observer.AfterRead);
+        var files = new ObservedFileSystem(QuietRead.Before, ReplacementReadFor(action, newer));
 
         using(var fixture = new RulesFixture(Settings, fileSystem: files))
         {
@@ -454,5 +449,16 @@ public sealed class StructureEditingTests
                 }
             }
         }
+    }
+
+    private static Action<string, string> ReplacementReadFor(string action, string newer)
+    {
+        if(string.CompareOrdinal(action, "deny-write") == 0)
+            return DeniedReplacementRead.AfterRead;
+
+        if(string.CompareOrdinal(action, "stale-write") == 0)
+            return new NewerSettingsEdit(newer).AfterRead;
+
+        return QuietRead.After;
     }
 }

@@ -31,7 +31,15 @@ public static class CompositionRoot
         var fileSystem = new SystemFileSystem();
         var git = new GitCommandLine(processRunner, dataFolder);
         var productInfo = new ProductInfoService();
-        var parts = new CompositionParts(fileSystem, new SystemClock(), processRunner, dataFolder, git, productInfo);
+        var parts = new CompositionParts
+        {
+            FileSystem = fileSystem,
+            Clock = new SystemClock(),
+            ProcessRunner = processRunner,
+            DataFolder = dataFolder,
+            Git = git,
+            ProductInfo = productInfo
+        };
         var languages = new List<ILanguage>
         {
             new CSharpLanguage(processRunner, fileSystem, dataFolder)

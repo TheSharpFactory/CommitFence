@@ -36,6 +36,12 @@ jobs:
       - name: Tests
         run: dotnet test CF.slnx -c Release --no-build
 
+      # CommitFence reviews its own source with the build of this commit, against the rules of commitfence.json: the
+      # whole tree, not only what changed
+      - name: Own source follows the rules
+        if: runner.os == 'Linux'
+        run: dotnet App/CF.Cli/bin/Release/net11.0/commitfence.dll review --all .
+
       # The scripts a build server installs CommitFence with, against the latest release: the download, the signature,
       # the checksum, the unpacking and the program's first run
       - name: Install script (Windows)

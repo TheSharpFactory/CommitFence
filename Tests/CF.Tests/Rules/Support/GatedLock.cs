@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using CF.Core.Ports;
 
 namespace CF.Tests.Rules.Support;
@@ -38,6 +40,7 @@ internal sealed class GatedLock : ISettingsLock
     {
         Requested.Set();
         var held = _inner.Take(settingsPath);
+
         Held.Set();
         if(_holdsUntilReleased && !Release.Wait(_guard))
             throw new TimeoutException("the test never released the lock");

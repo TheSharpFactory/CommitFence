@@ -10,6 +10,9 @@ public sealed class ArtifactVerdict
     /// <summary>
     /// Creates a verdict.
     /// </summary>
+    /// <param name="outcome">What the rule says about the artifact.</param>
+    /// <param name="span">The location of the artifact in the source.</param>
+    /// <param name="reason">The explanation of the verdict.</param>
     public ArtifactVerdict(TryOutcome outcome, SourceSpan span, string reason)
     {
         Outcome = outcome;

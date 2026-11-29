@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Ports;
 
@@ -12,9 +14,9 @@ internal sealed class TreeUnderReview
     /// <summary>
     /// The name of the settings file at the root of a tree.
     /// </summary>
-    public const string DefaultSettingsFile = "commitfence.json";
+    public static string DefaultSettingsFile { get; } = "commitfence.json";
 
-    public TreeUnderReview(RepositoryLocation repository, ChangeSet changeSet, string folder, string? givenSettingsPath)
+    public TreeUnderReview(RepositoryLocation repository, ChangeSet changeSet, string folder, string givenSettingsPath)
     {
         Repository = repository;
         ChangeSet = changeSet;
@@ -34,14 +36,14 @@ internal sealed class TreeUnderReview
     /// <summary>
     /// The settings file the review was told to use, or nothing when the tree's own is used.
     /// </summary>
-    public string? GivenSettingsPath { get; }
+    public string GivenSettingsPath { get; }
 
     /// <summary>
     /// The settings file of this review: the one given, or the file of the default name in the private copy.
     /// </summary>
     public string SettingsPath()
     {
-        return GivenSettingsPath ?? Path.Combine(Folder, DefaultSettingsFile);
+        return GivenSettingsPath == null ? Path.Combine(Folder, DefaultSettingsFile) : GivenSettingsPath;
     }
 
     /// <summary>
@@ -53,6 +55,13 @@ internal sealed class TreeUnderReview
         if(GivenSettingsPath != null)
             return false;
 
-        return ChangeSet.Files.Any(file => file.Status != ChangeStatus.Deleted && string.Equals(file.Path, DefaultSettingsFile, StringComparison.OrdinalIgnoreCase));
+        foreach(var file in ChangeSet.Files)
+        {
+            // The settings file may be opened through a case-insensitive file system.
+            if(file.Status != ChangeStatus.Deleted && string.Equals(file.Path, DefaultSettingsFile, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 }

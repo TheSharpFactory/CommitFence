@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Core.Ports;
 using CF.Core.Rules.Settings;
 
@@ -14,6 +15,8 @@ public sealed class FolderService : IFolderService
     /// <summary>
     /// Creates the service.
     /// </summary>
+    /// <param name="fileSystem">The file system used to check for settings.</param>
+    /// <param name="git">Git access for locating the repository and branch.</param>
     public FolderService(IFileSystem fileSystem, IGit git)
     {
         _fileSystem = fileSystem;
@@ -25,15 +28,34 @@ public sealed class FolderService : IFolderService
     {
         var folderPath = Path.GetFullPath(folder);
         var repository = FindRepository(folderPath);
-        var settingsPath = SettingsFileName.PathIn(repository?.WorkFolder ?? folderPath);
+        var workFolder = repository == null ? null : repository.WorkFolder;
+        var settingsPath = SettingsFileName.PathIn(workFolder == null ? folderPath : workFolder);
         var settingsExist = _fileSystem.FileExists(settingsPath);
-        if(repository == null)
-            return new OpenedFolder(folderPath, settingsPath, settingsExist, NameOf(folderPath), null, false);
 
-        return new OpenedFolder(folderPath, settingsPath, settingsExist, NameOf(repository.WorkFolder), _git.CurrentBranch(repository), true);
+        if(repository == null)
+        {
+            return new OpenedFolder
+            {
+                FolderPath = folderPath,
+                SettingsPath = settingsPath,
+                SettingsExist = settingsExist,
+                Name = NameOf(folderPath),
+                InsideRepository = false
+            };
+        }
+
+        return new OpenedFolder
+        {
+            FolderPath = folderPath,
+            SettingsPath = settingsPath,
+            SettingsExist = settingsExist,
+            Name = NameOf(repository.WorkFolder),
+            Branch = _git.CurrentBranch(repository),
+            InsideRepository = true
+        };
     }
 
-    private RepositoryLocation? FindRepository(string folderPath)
+    private RepositoryLocation FindRepository(string folderPath)
     {
         try
         {

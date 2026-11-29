@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.IO;
 using CF.App.Architecture;
 using CF.App.Dashboard;
 using CF.App.Doctor;
@@ -9,6 +11,7 @@ using CF.App.Rules.Page;
 using CF.App.Settings;
 using CF.App.Updates;
 using CF.Composition;
+using CF.Core.Ports;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -28,25 +31,64 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     private readonly IFolderService _folders;
 
-    public MainWindowViewModel(CommitFenceServices services, string folder, string installFolder)
+    public MainWindowViewModel(CommitFenceServices services, string folder, string installFolder, ErrorReport errors)
     {
         _folders = services.Folders;
         var opened = _folders.Open(folder);
+
         Folder = opened;
         VersionText = services.ProductInfo.Name + " " + services.ProductInfo.Version;
         var catalog = new RuleCatalog(services.Rules.ListCatalogs(null, null));
-        Rules = new RulesViewModel(services.Rules, opened, catalog, new SettingsFileWatcher(opened.SettingsPath), new SettingsFileWatcher(Path.Combine(Path.GetDirectoryName(opened.SettingsPath) ?? string.Empty, ".editorconfig")), services.Setup, services.Clock) { PathFiles = services.LanguageReports };
-        Review = new ReviewViewModel(services.Review, services.Clock, opened, OpenRule, services.Fixes);
+
+        Rules = new RulesViewModel(new RulesParts
+        {
+            Rules = services.Rules,
+            Folder = opened,
+            Catalog = catalog,
+            SettingsChanges = new SettingsFileWatcher(opened.SettingsPath),
+            EditorConfigChanges = new SettingsFileWatcher(EditorConfigPathOf(opened)),
+            Setup = services.Setup,
+            Clock = services.Clock,
+            Errors = errors
+        })
+        {
+            PathFiles = services.LanguageReports
+        };
+        Review = new ReviewViewModel(new ReviewParts
+        {
+            Review = services.Review,
+            Clock = services.Clock,
+            Folder = opened,
+            ShowRule = OpenRule,
+            Fixes = services.Fixes,
+            Errors = errors
+        });
         Updates = new UpdatesViewModel(services.Updater, services.UpdateChecks, services.Clock, opened.FolderPath);
         Dashboard = new DashboardViewModel(services.Stats, opened, OpenDashboardRule, ReviewFromDashboard);
-        Exemptions = new ExemptionsViewModel(services.Exemptions, services.Rules, opened, OpenRule, NarrowRule);
-        Architecture = new ArchitectureViewModel(services.Structure, services.Clock, opened, new SettingsFileWatcher(opened.SettingsPath),
-            Review.HoldsStructureJudgment, judgment =>
-            {
-                if(Review.ShowStructureJudgment(judgment))
-                    ShowReview();
-            });
-        Settings = new SettingsViewModel(services, opened, Updates, installFolder);
+        Exemptions = new ExemptionsViewModel(new ExemptionsParts
+        {
+            Exemptions = services.Exemptions,
+            Rules = services.Rules,
+            Folder = opened,
+            OpenRule = OpenRule,
+            Narrow = NarrowRule
+        });
+        Architecture = new ArchitectureViewModel(new ArchitectureParts
+        {
+            Service = services.Structure,
+            Clock = services.Clock,
+            Folder = opened,
+            Changes = new SettingsFileWatcher(opened.SettingsPath),
+            HoldsReview = Review.HoldsStructureJudgment,
+            OpenReview = OpenStructureJudgment
+        });
+        Settings = new SettingsViewModel(new SettingsParts
+        {
+            Services = services,
+            Folder = opened,
+            Updates = Updates,
+            InstallFolder = installFolder
+        });
         Doctor = new DoctorViewModel(services.Doctor, services.Clock, opened, services.Setup);
         Updates.WhatsNewRequested += ShowVersionNotes;
         Rules.FileRulesArrived += ShowRulesLine;
@@ -56,6 +98,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     }
 
     public OpenedFolder Folder { get; private set; }
+
+    /// <summary>
+    /// The notice of an error nobody expected, above the update notice.
+    /// </summary>
+    public ErrorNoticeViewModel ErrorNotice { get; } = new ErrorNoticeViewModel();
 
     public ReviewViewModel Review { get; }
 
@@ -95,21 +142,28 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     /// <summary>
     /// The screen in view when it is one of the five that answer F5, or null for Rules and Review.
     /// </summary>
-    public IScreenModel? CurrentModel
+    public IScreenModel CurrentModel
     {
         get
         {
-            return CurrentScreen switch
+            switch(CurrentScreen)
             {
-                Screen.Dashboard => Dashboard,
-                Screen.Exemptions => Exemptions,
-                Screen.Architecture => Architecture,
-                Screen.Settings => Settings,
-                Screen.Doctor => Doctor,
-                Screen.Rules => null,
-                Screen.Review => null,
-                _ => throw new ArgumentOutOfRangeException(nameof(CurrentScreen))
-            };
+                case Screen.Dashboard:
+                    return Dashboard;
+                case Screen.Exemptions:
+                    return Exemptions;
+                case Screen.Architecture:
+                    return Architecture;
+                case Screen.Settings:
+                    return Settings;
+                case Screen.Doctor:
+                    return Doctor;
+                case Screen.Rules:
+                case Screen.Review:
+                    return null;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(CurrentScreen));
+            }
         }
     }
 
@@ -125,7 +179,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            return Folder.Branch ?? string.Empty;
+            return Folder.Branch != null ? Folder.Branch : string.Empty;
         }
     }
 
@@ -220,7 +274,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(RepositorySpokenName));
     }
 
-    private void OnReviewChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnReviewChanged(object sender, PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(ReviewViewModel.IsBusy) && Review.IsBusy)
             RefreshFolder();
@@ -244,9 +298,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
             _ = Settings.ShownAsync();
 
         if(value == Screen.Exemptions)
+        {
             _ = Exemptions.ShownAsync();
+        }
         else
+        {
             Exemptions.Left();
+        }
 
         if(value != Screen.Review)
             return;
@@ -271,6 +329,28 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
             Review.RunCommand.Execute(null);
     }
 
+    /// <summary>
+    /// Shows on the Review screen the result that holds a judgment of the structure, when one of its results does.
+    /// </summary>
+    private void OpenStructureJudgment(StructureJudgment judgment)
+    {
+        if(Review.ShowStructureJudgment(judgment))
+            ShowReview();
+    }
+
+    /// <summary>
+    /// The .editorconfig beside the settings file of the folder.
+    /// </summary>
+    private static string EditorConfigPathOf(OpenedFolder opened)
+    {
+        var folder = Path.GetDirectoryName(opened.SettingsPath);
+
+        if(folder == null)
+            folder = string.Empty;
+
+        return Path.Combine(folder, ".editorconfig");
+    }
+
     private void OpenRule(string ruleId)
     {
         Rules.Reveal(ruleId);
@@ -280,11 +360,17 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     private void OpenDashboardRule(string ruleId)
     {
         if(string.Equals(ruleId, StatsRule.LayerDirectionId, StringComparison.OrdinalIgnoreCase))
+        {
             CurrentScreen = Screen.Architecture;
+        }
         else if(string.Equals(ruleId, StatsRule.MissingExemptionReasonId, StringComparison.OrdinalIgnoreCase))
+        {
             CurrentScreen = Screen.Exemptions;
+        }
         else
+        {
             OpenRule(ruleId);
+        }
     }
 
     /// <summary>
@@ -293,8 +379,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     /// </summary>
     private void NarrowRule(string ruleId, string stripText)
     {
-        Rules.Narrow(ruleId, new NarrowOrigin(stripText, () => CurrentScreen = Screen.Exemptions));
+        Rules.Narrow(ruleId, new NarrowOrigin(stripText, ShowExemptions));
         ShowRules();
+    }
+
+    private void ShowExemptions()
+    {
+        CurrentScreen = Screen.Exemptions;
     }
 
     public void ShowRules()

@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace CF.App.Rules.Page;
 
@@ -9,14 +12,9 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class ValueShortening
 {
-    private const string _ellipsis = "…";
+    private static string Ellipsis { get; } = "…";
 
-    private static readonly char[] _separators = ['/', '\\'];
-
-    /// <summary>
-    /// The value as it is drawn: the text, and how many more values the list holds that are not drawn (0 when none is left out).
-    /// </summary>
-    internal readonly record struct Shown(string Text, int More);
+    private static readonly char[] _separators = new char[] { '/', '\\' };
 
     /// <summary>
     /// The whole value as one text: the values of a list read "a, b".
@@ -30,16 +28,17 @@ internal static class ValueShortening
     /// Shortens the value to fit the room. The measure answers how wide a text is; the width of the "+N" box and its gap is what the
     /// caller answers for a count.
     /// </summary>
-    public static Shown Shorten(IReadOnlyList<string> values, bool isList, double room, Func<string, double> measure, Func<int, double> moreWidth)
+    public static ShownValue Shorten(ShortenRequest request)
     {
-        var whole = Whole(values, isList);
-        if(measure(whole) <= room)
-            return new Shown(whole, 0);
+        var whole = Whole(request.Values, request.IsList);
 
-        if(isList && values.Count > 1)
-            return ShortenList(values, room, measure, moreWidth);
+        if(request.Measure(whole) <= request.Room)
+            return new ShownValue(whole, 0);
 
-        return new Shown(CutMiddle(whole, room, measure), 0);
+        if(request.IsList && request.Values.Count > 1)
+            return ShortenList(request.Values, request.Room, request.Measure, request.MoreWidth);
+
+        return new ShownValue(CutMiddle(whole, request.Room, request.Measure), 0);
     }
 
     /// <summary>
@@ -47,16 +46,18 @@ internal static class ValueShortening
     /// a path in the middle, keeping its first folder and its last name, and a name at its end. When the cut value and the badge still do
     /// not fit together, there is room for an ellipsis alone, which says that more is there without claiming a width it does not have.
     /// </summary>
-    private static Shown ShortenList(IReadOnlyList<string> values, double room, Func<string, double> measure, Func<int, double> moreWidth)
+    private static ShownValue ShortenList(IReadOnlyList<string> values, double room, Func<string, double> measure, Func<int, double> moreWidth)
     {
         var more = values.Count - 1;
         var badge = moreWidth(more);
         var first = values[0];
+
         if(measure(first) + badge <= room)
-            return new Shown(first, more);
+            return new ShownValue(first, more);
 
         var cut = first.IndexOfAny(_separators) >= 0 ? CutMiddle(first, room - badge, measure) : CutEnd(first, room - badge, measure);
-        return measure(cut) + badge <= room ? new Shown(cut, more) : new Shown(_ellipsis, 0);
+
+        return measure(cut) + badge <= room ? new ShownValue(cut, more) : new ShownValue(Ellipsis, 0);
     }
 
     /// <summary>
@@ -68,14 +69,16 @@ internal static class ValueShortening
             return text;
 
         var elements = StringInfo.ParseCombiningCharacters(text);
+
         for(var kept = elements.Length - 1; kept > 0; kept--)
         {
-            var cut = text[..elements[kept]] + _ellipsis;
+            var cut = string.Concat(text.AsSpan(0, elements[kept]), Ellipsis);
+
             if(measure(cut) <= room)
                 return cut;
         }
 
-        return _ellipsis;
+        return Ellipsis;
     }
 
     /// <summary>
@@ -90,9 +93,11 @@ internal static class ValueShortening
         var elements = StringInfo.ParseCombiningCharacters(text);
         var headEnd = FirstFolderEnd(text);
         var tailStart = text.LastIndexOfAny(_separators);
+
         if(headEnd > 0 && headEnd < tailStart && Array.BinarySearch(elements, headEnd) >= 0 && Array.BinarySearch(elements, tailStart) >= 0)
         {
-            var path = text[..headEnd] + _ellipsis + text[tailStart..];
+            var path = string.Concat(text.AsSpan(0, headEnd), Ellipsis, text.AsSpan(tailStart));
+
             if(measure(path) <= room)
                 return path;
         }
@@ -100,24 +105,27 @@ internal static class ValueShortening
         for(var kept = elements.Length - 1; kept > 0; kept--)
         {
             var cut = Join(text, elements, kept);
+
             if(measure(cut) <= room)
                 return cut;
         }
 
-        return _ellipsis;
+        return Ellipsis;
     }
 
     private static string Join(string text, int[] elements, int kept)
     {
         var front = (kept + 1) / 2;
         var back = kept / 2;
-        var tailStart = back == 0 ? text.Length : elements[^back];
-        return text[..elements[front]] + _ellipsis + text[tailStart..];
+        var tailStart = back == 0 ? text.Length : elements[elements.Length - back];
+
+        return string.Concat(text.AsSpan(0, elements[front]), Ellipsis, text.AsSpan(tailStart));
     }
 
     private static int FirstFolderEnd(string text)
     {
         var start = text.Length > 2 && text[1] == ':' ? 3 : 0;
+
         return text.IndexOfAny(_separators, start) + 1;
     }
 }

@@ -1,7 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace CF.App.Rules.Page;
@@ -18,9 +20,9 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class PickerRoom
 {
-    private const double _under = 6;
-    private const double _edge = 8;
-    private const double _clauseFromTop = 16;
+    private static double Under { get; } = 6;
+    private static double Edge { get; } = 8;
+    private static double ClauseFromTop { get; } = 16;
 
     public static readonly AttachedProperty<bool> FitsProperty = AvaloniaProperty.RegisterAttached<Popup, bool>("Fits", typeof(PickerRoom));
 
@@ -36,15 +38,8 @@ internal static class PickerRoom
 
     static PickerRoom()
     {
-        LeastProperty.Changed.AddClassHandler<Border>((surface, args) => surface.MinWidth = (double)args.NewValue!);
-
-        FitsProperty.Changed.AddClassHandler<Popup>((popup, args) =>
-        {
-            if(args.NewValue is true)
-                popup.Opened += OnOpened;
-            else
-                popup.Opened -= OnOpened;
-        });
+        LeastProperty.Changed.AddClassHandler<Border>(OnLeastChanged);
+        FitsProperty.Changed.AddClassHandler<Popup>(OnFitsChanged);
     }
 
     public static double GetLeast(Border surface)
@@ -67,54 +62,33 @@ internal static class PickerRoom
         popup.SetValue(FitsProperty, value);
     }
 
-    private static void OnOpened(object? sender, EventArgs e)
+    /// <summary>
+    /// Fits the picker under its token and inside the window, as the summary of the type says.
+    /// </summary>
+    /// <param name="popup">The open popup that holds the picker.</param>
+    public static void Fit(Popup popup)
     {
-        if(sender is not Popup { PlacementTarget: Control target } popup || TopLevel.GetTopLevel(target) is not { } window)
+        if(!popup.IsOpen)
             return;
 
-        Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
-        FitAgainOnResize(popup, window);
-    }
+        var target = popup.PlacementTarget as Control;
+        var child = popup.Child as Control;
 
-    private static void FitAgainOnResize(Popup popup, TopLevel window)
-    {
-        void OnWindowChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
-        {
-            if(args.Property == Visual.BoundsProperty)
-                Dispatcher.UIThread.Post(() => Fit(popup), DispatcherPriority.Loaded);
-        }
+        if(target == null || child == null)
+            return;
 
-        void OnClosed(object? sender, EventArgs args)
-        {
-            if(popup.PlacementTarget?.FindAncestorOfType<ScrollViewer>() is { } scroller)
-                ReleaseRoom(scroller);
+        var window = TopLevel.GetTopLevel(target);
 
-            window.PropertyChanged -= OnWindowChanged;
-            popup.Closed -= OnClosed;
-        }
-
-        window.PropertyChanged += OnWindowChanged;
-        popup.Closed += OnClosed;
-    }
-
-    private static void Fit(Popup popup)
-    {
-        if(!popup.IsOpen || popup is not { PlacementTarget: Control target, Child: Control child } || TopLevel.GetTopLevel(target) is not { } window)
+        if(window == null)
             return;
 
         child.ClearValue(Avalonia.Layout.Layoutable.MaxHeightProperty);
-        var available = Math.Max(0, window.Bounds.Width - (2 * _edge));
-        child.MaxWidth = available;
-        foreach(var surface in child.GetVisualDescendants().OfType<Border>().Prepend(child as Border).OfType<Border>().Where(candidate => candidate.Classes.Contains("picker")))
-        {
-            surface.MaxWidth = available;
-            surface.MinWidth = Math.Min(GetLeast(surface), available);
-        }
-
+        FitWidth(child, window);
         child.Measure(Size.Infinity);
         KeepFromTheSides(popup, target, child, window);
         var wanted = child.DesiredSize.Height;
         var scroller = target.FindAncestorOfType<ScrollViewer>();
+
         if(scroller != null)
         {
             ReleaseRoom(scroller);
@@ -122,9 +96,11 @@ internal static class PickerRoom
         }
 
         var room = RoomBelow(target, window);
+
         if(wanted > room && scroller != null)
         {
             room += ScrollUp(scroller, target);
+
             if(wanted > room)
             {
                 GiveRoom(scroller, wanted - room);
@@ -139,24 +115,122 @@ internal static class PickerRoom
     }
 
     /// <summary>
+    /// Takes the room a picker was given at the end of the sheet back, when the picker's token stands in a sheet that scrolls.
+    /// </summary>
+    /// <param name="popup">The popup that closed.</param>
+    public static void ReleaseRoomOf(Popup popup)
+    {
+        var target = popup.PlacementTarget;
+
+        if(target == null)
+            return;
+
+        var scroller = target.FindAncestorOfType<ScrollViewer>();
+
+        if(scroller != null)
+            ReleaseRoom(scroller);
+    }
+
+    private static void OnLeastChanged(Border surface, AvaloniaPropertyChangedEventArgs args)
+    {
+        surface.MinWidth = (double)args.NewValue;
+    }
+
+    private static void OnFitsChanged(Popup popup, AvaloniaPropertyChangedEventArgs args)
+    {
+        if(args.NewValue is bool fits && fits)
+        {
+            popup.Opened += OnOpened;
+        }
+        else
+        {
+            popup.Opened -= OnOpened;
+        }
+    }
+
+    private static void OnOpened(object sender, EventArgs e)
+    {
+        var popup = sender as Popup;
+
+        if(popup == null)
+            return;
+
+        var target = popup.PlacementTarget as Control;
+
+        if(target == null)
+            return;
+
+        var window = TopLevel.GetTopLevel(target);
+
+        if(window == null)
+            return;
+
+        var fit = new PickerFit(popup, window);
+
+        fit.Start();
+    }
+
+    private static void FitWidth(Control child, TopLevel window)
+    {
+        var available = Math.Max(0, window.Bounds.Width - (2 * Edge));
+
+        child.MaxWidth = available;
+
+        foreach(var surface in PickerSurfaces(child))
+        {
+            surface.MaxWidth = available;
+            surface.MinWidth = Math.Min(GetLeast(surface), available);
+        }
+    }
+
+    private static List<Border> PickerSurfaces(Control child)
+    {
+        var surfaces = new List<Border>();
+        var own = child as Border;
+
+        if(own != null && own.Classes.Contains("picker"))
+            surfaces.Add(own);
+
+        foreach(var candidate in child.GetVisualDescendants().OfType<Border>())
+        {
+            if(candidate.Classes.Contains("picker"))
+                surfaces.Add(candidate);
+        }
+
+        return surfaces;
+    }
+
+    private static Point TranslatedOrZero(Visual from, Point point, Visual to)
+    {
+        var translated = from.TranslatePoint(point, to);
+
+        if(translated.HasValue)
+            return translated.Value;
+
+        return default;
+    }
+
+    /// <summary>
     /// The picker's left edge stands in line with its token's; when the picker would come closer than 8 to the window's edge it moves
     /// left (or right) just so far.
     /// </summary>
     private static void KeepFromTheSides(Popup popup, Control target, Control child, TopLevel window)
     {
-        var left = target.TranslatePoint(default, window)?.X ?? 0;
+        var left = TranslatedOrZero(target, default, window).X;
         var wide = child.DesiredSize.Width;
         var offset = 0.0;
-        if(left + wide > window.Bounds.Width - _edge)
-            offset = window.Bounds.Width - _edge - wide - left;
 
-        popup.HorizontalOffset = Math.Max(offset, _edge - left);
+        if(left + wide > window.Bounds.Width - Edge)
+            offset = window.Bounds.Width - Edge - wide - left;
+
+        popup.HorizontalOffset = Math.Max(offset, Edge - left);
     }
 
     private static double RoomBelow(Control target, TopLevel window)
     {
-        var bottom = target.TranslatePoint(new Point(0, target.Bounds.Height), window)?.Y ?? 0;
-        return window.Bounds.Height - _edge - bottom - _under;
+        var bottom = TranslatedOrZero(target, new Point(0, target.Bounds.Height), window).Y;
+
+        return window.Bounds.Height - Edge - bottom - Under;
     }
 
     /// <summary>
@@ -164,12 +238,14 @@ internal static class PickerRoom
     /// </summary>
     private static void ScrollIntoView(ScrollViewer scroller, Control target)
     {
-        var top = target.TranslatePoint(default, scroller)?.Y ?? 0;
+        var top = TranslatedOrZero(target, default, scroller).Y;
+
         if(top >= 0 && top + target.Bounds.Height <= scroller.Viewport.Height)
             return;
 
         var most = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
-        var offset = Math.Clamp(scroller.Offset.Y + top - _clauseFromTop, 0, most);
+        var offset = Math.Clamp(scroller.Offset.Y + top - ClauseFromTop, 0, most);
+
         scroller.Offset = new Vector(scroller.Offset.X, offset);
         scroller.UpdateLayout();
     }
@@ -180,10 +256,11 @@ internal static class PickerRoom
     /// </summary>
     private static double ScrollUp(ScrollViewer scroller, Control target)
     {
-        var anchor = target.GetVisualAncestors().OfType<Grid>().FirstOrDefault(candidate => candidate.Classes.Contains("clause")) ?? target;
-        var anchorTop = anchor.TranslatePoint(default, scroller)?.Y ?? 0;
+        var anchor = ClauseOf(target);
+        var anchorTop = TranslatedOrZero(anchor, default, scroller).Y;
         var canScroll = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height - scroller.Offset.Y);
-        var by = Math.Clamp(anchorTop - _clauseFromTop, 0, canScroll);
+        var by = Math.Clamp(anchorTop - ClauseFromTop, 0, canScroll);
+
         if(by <= 0)
             return 0;
 
@@ -192,16 +269,30 @@ internal static class PickerRoom
         return by;
     }
 
+    private static Control ClauseOf(Control target)
+    {
+        foreach(var candidate in target.GetVisualAncestors().OfType<Grid>())
+        {
+            if(candidate.Classes.Contains("clause"))
+                return candidate;
+        }
+
+        return target;
+    }
+
     /// <summary>
     /// Adds the room a picker still lacks as space at the end of the sheet, so that the sheet can scroll up as far as the picker needs;
     /// the space goes when the picker closes.
     /// </summary>
     private static void GiveRoom(ScrollViewer scroller, double missing)
     {
-        if(scroller.Content is not Control content)
+        var content = scroller.Content as Control;
+
+        if(content == null)
             return;
 
         var margin = content.Margin;
+
         content.SetValue(_keptMarginProperty, margin);
         content.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + missing);
         scroller.UpdateLayout();
@@ -209,11 +300,18 @@ internal static class PickerRoom
 
     private static void ReleaseRoom(ScrollViewer scroller)
     {
-        if(scroller.Content is Control content && content.GetValue(_keptMarginProperty) is { } kept)
-        {
-            content.Margin = kept;
-            content.ClearValue(_keptMarginProperty);
-        }
+        var content = scroller.Content as Control;
+
+        if(content == null)
+            return;
+
+        var kept = content.GetValue(_keptMarginProperty);
+
+        if(!kept.HasValue)
+            return;
+
+        content.Margin = kept.Value;
+        content.ClearValue(_keptMarginProperty);
     }
 
     /// <summary>

@@ -8,5 +8,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifSuppressionDto
 {
     [JsonPropertyName("kind")]
-    public string? Kind { get; set; }
+    public string Kind { get; set; }
 }

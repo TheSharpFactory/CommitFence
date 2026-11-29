@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
 
@@ -15,12 +17,26 @@ internal static class FileReadings
     public static IReadOnlyList<FileReading> Find(UnitGraph graph, BuildPlan plan, string treeFolder, IReadOnlyList<ChangedFile> changedFiles)
     {
         var readings = new List<FileReading>();
-        var reviewed = graph.Units.Where(unit => plan.ReviewedKeys.Contains(unit.Key)).ToList();
-        foreach(var file in changedFiles.Where(IsSourceFileToRead))
+        var reviewed = new List<ProjectUnit>();
+
+        foreach(var unit in graph.Units)
         {
+            if(plan.ReviewedKeys.Contains(unit.Key))
+                reviewed.Add(unit);
+        }
+
+        foreach(var file in changedFiles)
+        {
+            if(!IsSourceFileToRead(file))
+                continue;
+
             var fullPath = ToolchainPaths.Combine(treeFolder, file.Path);
-            foreach(var unit in reviewed.Where(candidate => candidate.CompileFiles.Contains(fullPath)))
-                readings.Add(new FileReading(file.Path, unit.Project.DisplayName, unit.Framework, unit.DefineConstants));
+
+            foreach(var unit in reviewed)
+            {
+                if(unit.CompileFiles.Contains(fullPath))
+                    readings.Add(new FileReading(file.Path, unit.Project.DisplayName, unit.Framework, unit.DefineConstants));
+            }
         }
 
         return readings;

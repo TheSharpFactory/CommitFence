@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 
 namespace CF.App.Rules.Page;
@@ -7,17 +8,22 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class PathPiece : UserControl
 {
-    private const string _plainTip = "Files the rule applies to";
+    private static string PlainTip { get; } = "Files the rule applies to";
 
     public PathPiece()
     {
         InitializeComponent();
         Value.ShortenedChanged += ShowWholePattern;
-        DataContextChanged += (_, _) => ShowWholePattern();
+        DataContextChanged += OnPathChanged;
+    }
+
+    private void OnPathChanged(object sender, EventArgs e)
+    {
+        ShowWholePattern();
     }
 
     private void ShowWholePattern()
     {
-        ToolTip.SetTip(PathButton, Value.IsShortened ? Value.WholeText : _plainTip);
+        ToolTip.SetTip(PathButton, Value.IsShortened ? Value.WholeText : PlainTip);
     }
 }

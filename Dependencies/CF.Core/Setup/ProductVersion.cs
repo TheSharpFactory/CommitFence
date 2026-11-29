@@ -1,3 +1,5 @@
+using System;
+using System.Buffers;
 using System.Globalization;
 
 namespace CF.Core.Setup;
@@ -8,8 +10,10 @@ namespace CF.Core.Setup;
 /// </summary>
 public sealed class ProductVersion
 {
-    private const int _partCount = 4;
-    private const int _longestPart = 6;
+    private static readonly SearchValues<char> _labelStarts = SearchValues.Create("+-");
+
+    private static int PartCount { get; } = 4;
+    private static int LongestPart { get; } = 6;
 
     private readonly int[] _parts;
 
@@ -24,9 +28,11 @@ public sealed class ProductVersion
     /// <remarks>
     /// This is how a repository's value is read. Returns nothing when the text is not a version.
     /// </remarks>
-    public static ProductVersion? TryParse(string text)
+    /// <param name="text">The version as it is written in the repository's settings.</param>
+    /// <returns>The version, or nothing when the text is not a version.</returns>
+    public static ProductVersion TryParse(string text)
     {
-        return ReadNumbers(text);
+        return ReadNumbers(text.AsSpan());
     }
 
     /// <summary>
@@ -36,24 +42,36 @@ public sealed class ProductVersion
     /// <remarks>
     /// Returns nothing when the text is not a version.
     /// </remarks>
-    public static ProductVersion? TryParseOwn(string text)
+    /// <param name="text">The version as the build wrote it.</param>
+    /// <returns>The version, or nothing when the text is not a version.</returns>
+    public static ProductVersion TryParseOwn(string text)
     {
-        return ReadNumbers(DropLabel(text.Trim()));
+        return ReadNumbers(DropLabel(text.AsSpan().Trim()));
     }
 
-    private static ProductVersion? ReadNumbers(string text)
+    private static ProductVersion ReadNumbers(ReadOnlySpan<char> text)
     {
-        var numbers = text.Split('.');
-        if(numbers.Length > _partCount)
-            return null;
+        var parts = new int[PartCount];
+        var remaining = text;
+        var count = 0;
+        var more = true;
 
-        var parts = new int[_partCount];
-        for(var index = 0; index < numbers.Length; index++)
+        while(more)
         {
-            if(!IsWholeNumber(numbers[index]))
+            if(count == PartCount)
                 return null;
 
-            parts[index] = int.Parse(numbers[index], CultureInfo.InvariantCulture);
+            var dot = remaining.IndexOf('.');
+            var number = dot < 0 ? remaining : remaining.Slice(0, dot);
+
+            more = dot >= 0;
+            remaining = more ? remaining.Slice(dot + 1) : ReadOnlySpan<char>.Empty;
+
+            if(!IsWholeNumber(number))
+                return null;
+
+            parts[count] = int.Parse(number, CultureInfo.InvariantCulture);
+            count++;
         }
 
         return new ProductVersion(parts);
@@ -62,11 +80,14 @@ public sealed class ProductVersion
     /// <summary>
     /// Compares part by part, from the first.
     /// </summary>
+    /// <param name="other">The version to compare with.</param>
+    /// <returns>Less than zero when this version is older, zero when they are the same, more than zero when it is newer.</returns>
     public int CompareTo(ProductVersion other)
     {
-        for(var index = 0; index < _partCount; index++)
+        for(var i = 0; i < PartCount; i++)
         {
-            var difference = _parts[index].CompareTo(other._parts[index]);
+            var difference = _parts[i].CompareTo(other._parts[i]);
+
             if(difference != 0)
                 return difference;
         }
@@ -77,19 +98,30 @@ public sealed class ProductVersion
     /// <summary>
     /// The four numbers separated by dots.
     /// </summary>
+    /// <returns>The version as text.</returns>
     public override string ToString()
     {
         return string.Join(".", _parts);
     }
 
-    private static string DropLabel(string text)
+    private static ReadOnlySpan<char> DropLabel(ReadOnlySpan<char> text)
     {
-        var end = text.IndexOfAny(new[] { '+', '-' });
-        return end < 0 ? text : text.Substring(0, end);
+        var end = text.IndexOfAny(_labelStarts);
+
+        return end < 0 ? text : text.Slice(0, end);
     }
 
-    private static bool IsWholeNumber(string text)
+    private static bool IsWholeNumber(ReadOnlySpan<char> text)
     {
-        return text.Length > 0 && text.Length <= _longestPart && text.All(char.IsAsciiDigit);
+        if(text.Length == 0 || text.Length > LongestPart)
+            return false;
+
+        foreach(var character in text)
+        {
+            if(!char.IsAsciiDigit(character))
+                return false;
+        }
+
+        return true;
     }
 }

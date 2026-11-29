@@ -1,3 +1,5 @@
+using System;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -9,39 +11,27 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class PanelFileViewModel : ObservableObject
 {
-    private readonly Action<FileGroupViewModel>? _show;
+    private readonly Action<FileGroupViewModel> _show;
 
-    public PanelFileViewModel(string path, FileGroupViewModel? group, Action<FileGroupViewModel>? show, string? notReviewedReason, bool hasOtherRulesFindings = false)
+    public PanelFileViewModel(PanelFileParts parts)
     {
-        Path = path;
-        Group = group;
-        _show = show;
-        NotReviewedReason = notReviewedReason;
-        HasOtherRulesFindings = hasOtherRulesFindings;
-        if(group != null)
-        {
-            group.PropertyChanged += (_, e) =>
-            {
-                if(e.PropertyName == nameof(FileGroupViewModel.SpokenCounts))
-                    OnPropertyChanged(nameof(SpokenName));
-                if(e.PropertyName is nameof(FileGroupViewModel.HasBlock) or nameof(FileGroupViewModel.HasWarn))
-                {
-                    OnPropertyChanged(nameof(StatusIsBlock));
-                    OnPropertyChanged(nameof(StatusIsWarn));
-                    OnPropertyChanged(nameof(StatusIsDone));
-                }
-            };
-        }
+        Path = parts.Path;
+        Group = parts.Group;
+        _show = parts.Show;
+        NotReviewedReason = parts.NotReviewedReason;
+        HasOtherRulesFindings = parts.HasOtherRulesFindings;
+        if(parts.Group != null)
+            parts.Group.PropertyChanged += OnGroupChanged;
     }
 
-    public FileGroupViewModel? Group { get; }
+    public FileGroupViewModel Group { get; }
 
     public string Path { get; }
 
     /// <summary>
     /// Why the file was not reviewed, null for a file that was.
     /// </summary>
-    public string? NotReviewedReason { get; }
+    public string NotReviewedReason { get; }
 
     /// <summary>
     /// Whether the file has findings that the rule chosen in a folder review leaves out of the list.
@@ -61,17 +51,17 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     /// </summary>
     public bool StatusIsBlock
     {
-        get { return Group is { HasBlock: true }; }
+        get { return Group != null && Group.HasBlock; }
     }
 
     public bool StatusIsWarn
     {
-        get { return Group is { HasBlock: false, HasWarn: true }; }
+        get { return Group != null && !Group.HasBlock && Group.HasWarn; }
     }
 
     public bool StatusIsDone
     {
-        get { return IsClean || Group is { HasBlock: false, HasWarn: false }; }
+        get { return IsClean || (Group != null && !Group.HasBlock && !Group.HasWarn); }
     }
 
     public bool IsClean
@@ -112,10 +102,23 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         }
     }
 
+    private void OnGroupChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if(string.CompareOrdinal(e.PropertyName, nameof(FileGroupViewModel.SpokenCounts)) == 0)
+            OnPropertyChanged(nameof(SpokenName));
+        if(string.CompareOrdinal(e.PropertyName, nameof(FileGroupViewModel.HasBlock)) == 0 ||
+            string.CompareOrdinal(e.PropertyName, nameof(FileGroupViewModel.HasWarn)) == 0)
+        {
+            OnPropertyChanged(nameof(StatusIsBlock));
+            OnPropertyChanged(nameof(StatusIsWarn));
+            OnPropertyChanged(nameof(StatusIsDone));
+        }
+    }
+
     [RelayCommand]
     private void Show()
     {
-        if(Group != null)
-            _show?.Invoke(Group);
+        if(Group != null && _show != null)
+            _show(Group);
     }
 }

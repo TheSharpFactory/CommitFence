@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Services;
 using CF.Core.Setup;
@@ -6,35 +9,46 @@ using CF.Core.Setup;
 namespace CF.Cli.Commands;
 
 /// <summary>Prints the shared Doctor report in plain text.</summary>
-internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
+internal sealed class DoctorCommand
 {
+    private readonly IDoctorService _doctor;
+    private readonly TextWriter _output;
+
+    public DoctorCommand(IDoctorService doctor, TextWriter output)
+    {
+        _doctor = doctor;
+        _output = output;
+    }
+
     public ExitCode Run(string folder)
     {
-        var report = doctor.Check(folder);
-        output.WriteLine(report.Heading);
-        output.WriteLine(report.Verdict);
+        var report = _doctor.Check(folder);
+
+        _output.WriteLine(report.Heading);
+        _output.WriteLine(report.Verdict);
         ShowChecks(report.Checks);
         ShowMachine(report.Machine);
-        output.WriteLine();
-        output.WriteLine(FormattableString.Invariant($"Checked {report.CheckedAt:yyyy-MM-dd HH:mm:ss zzz}, in {report.Duration.TotalSeconds:0.0} s"));
+        _output.WriteLine();
+        _output.WriteLine(FormattableString.Invariant($"Checked {report.CheckedAt:yyyy-MM-dd HH:mm:ss zzz}, in {report.Duration.TotalSeconds:0.0} s"));
 
         return report.Ready ? ExitCode.Passed : ExitCode.Blocked;
     }
 
     private void ShowChecks(IReadOnlyList<DoctorCheckResult> checks)
     {
-        string? group = null;
+        var group = (string)null;
+
         foreach(var check in checks)
         {
             if(group != check.Group)
             {
                 group = check.Group;
-                output.WriteLine();
-                output.WriteLine(group);
+                _output.WriteLine();
+                _output.WriteLine(group);
             }
 
-            output.WriteLine($"{Mark(check.Outcome)} {check.Title}");
-            output.WriteLine($"  {check.Found}");
+            _output.WriteLine($"{Mark(check.Outcome)} {check.Title}");
+            _output.WriteLine($"  {check.Found}");
             if(check.Fix != null)
                 ShowFix(check.Fix);
         }
@@ -42,36 +56,36 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
 
     private void ShowFix(DoctorFix fix)
     {
-        output.WriteLine($"  Fix: {fix.Text}");
+        _output.WriteLine($"  Fix: {fix.Text}");
         if(fix.Excerpt != null)
         {
-            output.WriteLine($"  {fix.Excerpt.Path}");
+            _output.WriteLine($"  {fix.Excerpt.Path}");
             if(fix.AfterMove != null || fix.Addition != null)
-                output.WriteLine($"  {DoctorFix.NowHeading}");
+                _output.WriteLine($"  {DoctorFix.NowHeading}");
 
             ShowExcerpt(fix.Excerpt);
         }
 
         if(fix.AfterMove != null)
         {
-            output.WriteLine($"  {DoctorFix.AfterMoveHeading}");
+            _output.WriteLine($"  {DoctorFix.AfterMoveHeading}");
             ShowExcerpt(fix.AfterMove);
         }
 
         if(fix.Addition != null)
         {
-            output.WriteLine($"  {DoctorFix.AfterAddingHeading}");
+            _output.WriteLine($"  {DoctorFix.AfterAddingHeading}");
             ShowExcerpt(fix.Addition.After);
         }
 
         foreach(var action in fix.Actions)
         {
-            if(action.Kind is not (DoctorActionKind.OpenFile or DoctorActionKind.OpenFolder))
-                output.WriteLine($"  {action.Label}: {action.Value}");
+            if(action.Kind != DoctorActionKind.OpenFile && action.Kind != DoctorActionKind.OpenFolder)
+                _output.WriteLine($"  {action.Label}: {action.Value}");
         }
 
         if(fix.EntryHint != null)
-            output.WriteLine($"  {fix.EntryHint}");
+            _output.WriteLine($"  {fix.EntryHint}");
     }
 
     private void ShowExcerpt(DoctorExcerpt excerpt)
@@ -79,29 +93,42 @@ internal sealed class DoctorCommand(IDoctorService doctor, TextWriter output)
         foreach(var line in excerpt.Lines)
         {
             var mark = excerpt.Marks(line.Number) ? '>' : ' ';
-            output.WriteLine($"  {mark} {line.Number.ToString(CultureInfo.InvariantCulture)} | {line.Text}");
+
+            _output.WriteLine($"  {mark} {line.Number.ToString(CultureInfo.InvariantCulture)} | {line.Text}");
         }
     }
 
     private void ShowMachine(DoctorMachineFacts machine)
     {
-        output.WriteLine();
-        output.WriteLine("This machine");
-        output.WriteLine($"  Program   {machine.ProgramPath}");
-        output.WriteLine($"  Version   {machine.ProgramVersion}");
-        output.WriteLine($"  Git       {machine.GitVersion ?? "Not found"}");
-        output.WriteLine($"  .NET SDK  {machine.SdkVersion ?? "Unknown"}");
-        output.WriteLine($"  Data      {machine.DataFolder ?? "Unknown"}");
+        _output.WriteLine();
+        _output.WriteLine("This machine");
+        _output.WriteLine($"  Program   {machine.ProgramPath}");
+        _output.WriteLine($"  Version   {machine.ProgramVersion}");
+        _output.WriteLine($"  Git       {TextOr(machine.GitVersion, "Not found")}");
+        _output.WriteLine($"  .NET SDK  {TextOr(machine.SdkVersion, "Unknown")}");
+        _output.WriteLine($"  Data      {TextOr(machine.DataFolder, "Unknown")}");
+    }
+
+    private static string TextOr(string text, string fallback)
+    {
+        if(text == null)
+            return fallback;
+
+        return text;
     }
 
     private static string Mark(DoctorOutcome outcome)
     {
-        return outcome switch
+        switch(outcome)
         {
-            DoctorOutcome.Passes => "[Pass]",
-            DoctorOutcome.Fails => "[Fail]",
-            DoctorOutcome.NotChecked => "[Not checked]",
-            _ => throw new ArgumentOutOfRangeException(nameof(outcome))
-        };
+            case DoctorOutcome.Passes:
+                return "[Pass]";
+            case DoctorOutcome.Fails:
+                return "[Fail]";
+            case DoctorOutcome.NotChecked:
+                return "[Not checked]";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
     }
 }

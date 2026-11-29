@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -92,7 +94,7 @@ internal static class DocumentationCompleteness
         return true;
     }
 
-    private static bool CoversTypeParameters(TypeParameterListSyntax? typeParameterList, IReadOnlyList<SyntaxTrivia> comments)
+    private static bool CoversTypeParameters(TypeParameterListSyntax typeParameterList, IReadOnlyList<SyntaxTrivia> comments)
     {
         if(typeParameterList == null || typeParameterList.Parameters.Count == 0)
             return true;
@@ -163,7 +165,7 @@ internal static class DocumentationCompleteness
         return names;
     }
 
-    private static XmlNameSyntax? TopLevelElementName(XmlNodeSyntax node)
+    private static XmlNameSyntax TopLevelElementName(XmlNodeSyntax node)
     {
         if(node is XmlElementSyntax element)
             return element.StartTag.Name;
@@ -185,7 +187,7 @@ internal static class DocumentationCompleteness
         return default;
     }
 
-    private static bool IsPlainName(XmlNameSyntax? name, string expected)
+    private static bool IsPlainName(XmlNameSyntax name, string expected)
     {
         if(name == null || name.Prefix != null)
             return false;
@@ -193,11 +195,12 @@ internal static class DocumentationCompleteness
         return string.CompareOrdinal(name.LocalName.ValueText, expected) == 0;
     }
 
-    private static string? ReadNameAttribute(SyntaxList<XmlAttributeSyntax> attributes)
+    private static string ReadNameAttribute(SyntaxList<XmlAttributeSyntax> attributes)
     {
         for(var i = 0; i < attributes.Count; i++)
         {
             var attribute = attributes[i];
+
             if(!IsPlainName(attribute.Name, NameAttribute))
                 continue;
 
@@ -246,7 +249,7 @@ internal static class DocumentationCompleteness
         return string.CompareOrdinal(name, ValueTaskTypeName) != 0;
     }
 
-    private static SimpleNameSyntax? RightmostSimpleName(TypeSyntax type)
+    private static SimpleNameSyntax RightmostSimpleName(TypeSyntax type)
     {
         if(type is SimpleNameSyntax simple)
             return simple;

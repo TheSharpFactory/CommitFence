@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using CF.Core.Findings;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -11,8 +14,13 @@ namespace CF.App.Tests.Support;
 /// </summary>
 internal sealed class FakeSettingsService : ISettingsService
 {
-    private static readonly (string Word, int Count)[] _words =
-        [("error", 41), ("warning", 6), ("suggestion", 20), ("silent, none", 11)];
+    private static readonly StrictnessWordCount[] _words = new StrictnessWordCount[]
+    {
+        new StrictnessWordCount { Word = "error", Count = 41 },
+        new StrictnessWordCount { Word = "warning", Count = 6 },
+        new StrictnessWordCount { Word = "suggestion", Count = 20 },
+        new StrictnessWordCount { Word = "silent, none", Count = 11 }
+    };
 
     private Strictness _current = Strictness.Standard;
     private int _revision;
@@ -20,17 +28,20 @@ internal sealed class FakeSettingsService : ISettingsService
     /// <summary>
     /// The mapping the file holds when it is not a preset: the three words and what each does.
     /// </summary>
-    public Strictness? Custom { get; set; }
+    public Strictness Custom { get; set; }
 
-    public Exception? SaveFailure { get; set; }
+    public Exception SaveFailure { get; set; }
 
     /// <summary>
     /// When set, a save waits for it to be opened before it writes: the test chooses again while a save is in flight.
     /// </summary>
-    public ManualResetEventSlim? SaveGate { get; set; }
+    public ManualResetEventSlim SaveGate { get; set; }
 
     public List<StrictnessPreset> Saved { get; } = new List<StrictnessPreset>();
 
+    /// <summary>
+    /// Changes the revision of the settings file, as an edit made outside the app would.
+    /// </summary>
     public void OutsideEdit()
     {
         _revision++;
@@ -38,73 +49,92 @@ internal sealed class FakeSettingsService : ISettingsService
 
     public StrictnessReport Show(string folder)
     {
-        var current = Custom ?? _current;
+        var current = CurrentMapping();
         var mappings = new List<Strictness> { Strictness.For(StrictnessPreset.Quiet), Strictness.Standard, Strictness.For(StrictnessPreset.Strict) };
+
         if(Custom != null)
             mappings.Add(Custom);
 
-        var rows = _words.Select(word => new StrictnessRow(word.Word, mappings.Select(mapping => mapping.EffectOf(word.Word)).ToList())).ToList();
-        var counts = _words.ToLookup(word => current.EffectOf(word.Word), word => word.Count);
-        return new StrictnessReport(current, mappings.Select(mapping => mapping.Preset).ToList(), rows,
-            counts[Severity.Block].Sum(), counts[Severity.Warn].Sum(), counts[null].Sum());
+        var rows = new List<StrictnessRow>();
+
+        foreach(var word in _words)
+        {
+            var effects = new List<Severity?>();
+
+            foreach(var mapping in mappings)
+            {
+                effects.Add(mapping.EffectOf(word.Word));
+            }
+
+            rows.Add(new StrictnessRow(word.Word, effects));
+        }
+
+        return new StrictnessReport
+        {
+            Current = current,
+            Columns = PresetsOf(mappings),
+            Rows = rows,
+            Blocking = CountWithEffect(current, Severity.Block),
+            Warning = CountWithEffect(current, Severity.Warn),
+            Off = CountWithEffect(current, null)
+        };
     }
 
     public Strictness SetStrictness(string folder, StrictnessPreset preset)
     {
-        return ChangeStrictness(folder, _ => Strictness.For(preset)).After;
+        return ChangeStrictness(folder, new FixedStrictness(Strictness.For(preset)).Change).After;
     }
 
-    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string? expectedRevision = null)
+    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null)
     {
-        SaveGate?.Wait();
+        if(SaveGate != null)
+            SaveGate.Wait();
+
         if(SaveFailure != null)
             throw SaveFailure;
 
         var previousRevision = _revision.ToString(CultureInfo.InvariantCulture);
+
         if(expectedRevision != null && previousRevision != expectedRevision)
             throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
 
-        var before = Custom ?? _current;
+        var before = CurrentMapping();
         var after = change(before);
+
         Saved.Add(after.Preset);
         _current = after;
         Custom = after.Preset == StrictnessPreset.Custom ? after : null;
+
         return new StrictnessChange(before, after, previousRevision, (++_revision).ToString(CultureInfo.InvariantCulture));
     }
-}
 
-/// <summary>
-/// The languages of a build, as the test sets them.
-/// </summary>
-internal sealed class FakeLanguageService : ILanguageService
-{
-    public IReadOnlyList<LanguageReport> Reports { get; set; } = [new LanguageReport("C#", [".cs"], 502, "A full review builds them with the repository's .NET SDK.")];
-
-    public IReadOnlyList<LanguageReport> Show(string folder)
+    private static List<StrictnessPreset> PresetsOf(List<Strictness> mappings)
     {
-        return Reports;
+        var presets = new List<StrictnessPreset>();
+
+        foreach(var mapping in mappings)
+        {
+            presets.Add(mapping.Preset);
+        }
+
+        return presets;
     }
 
-    public IReadOnlyList<string> Tracked { get; set; } = [];
-
-    public PathMatches? FindFiles(string folder, string languageId, string pattern)
+    private Strictness CurrentMapping()
     {
-        var start = pattern.Replace("**", "");
-        return new PathMatches(Tracked.Where(path => path.StartsWith(start.TrimEnd('*'), StringComparison.Ordinal)).ToList());
+        return Custom == null ? _current : Custom;
     }
-}
 
-/// <summary>
-/// What the app keeps about itself on this machine, in memory.
-/// </summary>
-internal sealed class MemoryMachineSettings : Core.Ports.IMachineSettings
-{
-    public string DataFolder { get; set; } = Samples.DataFolder;
-
-    public bool ReduceMotion { get; set; }
-
-    public void SaveReduceMotion(bool reduce)
+    private static int CountWithEffect(Strictness mapping, Severity? effect)
     {
-        ReduceMotion = reduce;
+        var total = 0;
+
+        foreach(var word in _words)
+        {
+            if(mapping.EffectOf(word.Word) == effect)
+                total += word.Count;
+        }
+
+        return total;
     }
 }

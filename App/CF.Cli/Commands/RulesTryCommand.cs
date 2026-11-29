@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -9,24 +11,24 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class RulesTryCommand
 {
-    private const string _standardInputName = "stdin";
+    private static string StandardInputName { get; } = "stdin";
 
     private readonly IRuleService _ruleService;
     private readonly TextReader _input;
     private readonly TextWriter _output;
     private readonly string _settingsPath;
     private readonly string _ruleId;
-    private readonly string? _file;
+    private readonly string _file;
     private readonly string _currentFolder;
 
-    public RulesTryCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, string ruleId, string? file)
+    public RulesTryCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _input = environment.Input;
         _output = environment.Output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _file = file;
+        _ruleId = arguments.RuleId;
+        _file = arguments.File;
         _currentFolder = environment.CurrentFolder;
     }
 
@@ -35,7 +37,8 @@ internal sealed class RulesTryCommand
         var source = ReadSource();
         var name = _file == null ? null : ReportedPath(_file);
         var result = _ruleService.TryRule(_settingsPath, _ruleId, source, name);
-        Print(result, name ?? _standardInputName);
+
+        Print(result, name == null ? StandardInputName : name);
 
         return result.Status == TryStatus.Tried ? ExitCode.Passed : ExitCode.Incomplete;
     }
@@ -57,7 +60,11 @@ internal sealed class RulesTryCommand
 
     private string ReportedPath(string file)
     {
-        var repositoryFolder = Path.GetDirectoryName(_settingsPath) ?? _currentFolder;
+        var repositoryFolder = Path.GetDirectoryName(_settingsPath);
+
+        if(repositoryFolder == null)
+            repositoryFolder = _currentFolder;
+
         return Path.GetRelativePath(repositoryFolder, Path.GetFullPath(file, _currentFolder)).Replace('\\', '/');
     }
 
@@ -87,7 +94,9 @@ internal sealed class RulesTryCommand
     private void PrintVerdicts(RuleTryResult result, string name)
     {
         foreach(var verdict in result.Verdicts)
+        {
             _output.WriteLine($"{name}({verdict.Span.StartLine},{verdict.Span.StartColumn}): {FormatOutcome(verdict.Outcome)}: {verdict.Reason}");
+        }
 
         if(result.Verdicts.Count == 0)
             _output.WriteLine("No artifact of the rule's type in this code.");

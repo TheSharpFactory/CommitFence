@@ -1,5 +1,6 @@
-using System.Security.Cryptography;
-using System.Text;
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Core.Ports;
 using CF.Core.Setup;
@@ -17,7 +18,7 @@ internal sealed class GitSandbox : IDisposable
     private static readonly TimeSpan _timeLimit = TimeSpan.FromMinutes(10);
 
     private readonly ProcessRunner _runner = new ProcessRunner();
-    private readonly Dictionary<string, string?> _environment;
+    private readonly Dictionary<string, string> _environment;
     private readonly string _real;
 
     public GitSandbox()
@@ -33,9 +34,10 @@ internal sealed class GitSandbox : IDisposable
         }
 
         var home = Path.Combine(Root, "home");
+
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(Root, "gitconfig"), "[user]\n\tname = Check Runner\n\temail = check@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tlongpaths = true\n[advice]\n\tdetachedHead = false\n");
-        _environment = new Dictionary<string, string?>
+        _environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["GIT_CONFIG_GLOBAL"] = Path.Combine(Root, "gitconfig"),
             ["GIT_CONFIG_NOSYSTEM"] = "1",
@@ -86,9 +88,16 @@ internal sealed class GitSandbox : IDisposable
     /// Starts the program and waits for it. The extra variables are set for this process only; a value of nothing removes
     /// the variable.
     /// </summary>
-    public ProcessResult Run(string program, string? folder, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?>? extra = null)
+    public ProcessResult Run(string program, string folder, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> extra = null)
     {
-        return _runner.Run(new ProcessRequest(program, arguments, folder, WithSandbox(extra), null, _timeLimit));
+        return _runner.Run(new ProcessRequest
+        {
+            FileName = program,
+            Arguments = arguments,
+            WorkingFolder = folder,
+            Environment = WithSandbox(extra),
+            TimeLimit = _timeLimit
+        });
     }
 
     /// <summary>
@@ -96,7 +105,15 @@ internal sealed class GitSandbox : IDisposable
     /// </summary>
     public ProcessResult Execute(ProcessRequest request)
     {
-        return _runner.Run(new ProcessRequest(request.FileName, request.Arguments, request.WorkingFolder, WithSandbox(request.Environment), request.StandardInput, request.TimeLimit));
+        return _runner.Run(new ProcessRequest
+        {
+            FileName = request.FileName,
+            Arguments = request.Arguments,
+            WorkingFolder = request.WorkingFolder,
+            Environment = WithSandbox(request.Environment),
+            StandardInput = request.StandardInput,
+            TimeLimit = request.TimeLimit
+        });
     }
 
     public ProcessResult RunProgram(string folder, params string[] arguments)
@@ -104,7 +121,7 @@ internal sealed class GitSandbox : IDisposable
         return Run(ProgramPath, folder, arguments);
     }
 
-    public ProcessResult RunProgramWith(string folder, IReadOnlyDictionary<string, string?> extra, params string[] arguments)
+    public ProcessResult RunProgramWith(string folder, IReadOnlyDictionary<string, string> extra, params string[] arguments)
     {
         return Run(ProgramPath, folder, arguments, extra);
     }
@@ -117,7 +134,7 @@ internal sealed class GitSandbox : IDisposable
         return Run("git", folder, arguments);
     }
 
-    public ProcessResult RunGitWith(string folder, IReadOnlyDictionary<string, string?> extra, params string[] arguments)
+    public ProcessResult RunGitWith(string folder, IReadOnlyDictionary<string, string> extra, params string[] arguments)
     {
         return Run("git", folder, arguments, extra);
     }
@@ -128,6 +145,7 @@ internal sealed class GitSandbox : IDisposable
     public string Git(string folder, params string[] arguments)
     {
         var result = Run("git", folder, arguments);
+
         Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} ended with {result.ExitCode}: {result.Error}");
 
         return result.Output.TrimEnd('\r', '\n');
@@ -152,6 +170,7 @@ internal sealed class GitSandbox : IDisposable
     {
         var remote = Path.Combine(Root, "remotes", name + ".git");
         var folder = Path.Combine(Root, "repositories", name);
+
         Directory.CreateDirectory(remote);
         Directory.CreateDirectory(folder);
         Git(remote, "init", "--bare");
@@ -161,11 +180,17 @@ internal sealed class GitSandbox : IDisposable
         return new SandboxRepository(this, folder, remote);
     }
 
-    private Dictionary<string, string?> WithSandbox(IReadOnlyDictionary<string, string?>? extra)
+    private Dictionary<string, string> WithSandbox(IReadOnlyDictionary<string, string> extra)
     {
-        var environment = new Dictionary<string, string?>(_environment);
-        foreach(var variable in extra ?? new Dictionary<string, string?>())
+        var environment = new Dictionary<string, string>(_environment, comparer: StringComparer.Ordinal);
+
+        if(extra == null)
+            return environment;
+
+        foreach(var variable in extra)
+        {
             environment[variable.Key] = variable.Value;
+        }
 
         return environment;
     }
@@ -180,145 +205,10 @@ internal sealed class GitSandbox : IDisposable
 
         // git keeps its objects read-only, which a plain delete does not remove on Windows
         foreach(var entry in Directory.EnumerateFileSystemEntries(_real, "*", SearchOption.AllDirectories))
+        {
             File.SetAttributes(entry, FileAttributes.Normal);
+        }
 
         Directory.Delete(_real, true);
-    }
-}
-
-/// <summary>
-/// Starts what the product asks for, with the environment of a <see cref="GitSandbox" /> on top of what the request sets.
-/// </summary>
-internal sealed class SandboxRunner : IProcessRunner
-{
-    private readonly GitSandbox _sandbox;
-
-    public SandboxRunner(GitSandbox sandbox)
-    {
-        _sandbox = sandbox;
-    }
-
-    public ProcessResult Run(ProcessRequest request)
-    {
-        return _sandbox.Execute(request);
-    }
-}
-
-/// <summary>
-/// A repository of a <see cref="GitSandbox" /> and the bare repository it pushes to.
-/// </summary>
-internal sealed class SandboxRepository
-{
-    private readonly GitSandbox _sandbox;
-
-    public SandboxRepository(GitSandbox sandbox, string folder, string remote)
-    {
-        _sandbox = sandbox;
-        Folder = folder;
-        Remote = remote;
-    }
-
-    public string Folder { get; }
-
-    public string Remote { get; }
-
-    public void Write(string path, string text)
-    {
-        var full = Path.Combine(Folder, path);
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        File.WriteAllText(full, text);
-    }
-
-    public string Git(params string[] arguments)
-    {
-        return _sandbox.Git(Folder, arguments);
-    }
-
-    public string Commit(string message)
-    {
-        Git("add", "-A");
-        Git("commit", "-q", "-m", message);
-
-        return Git("rev-parse", "HEAD");
-    }
-
-    /// <summary>
-    /// What the remote holds: each ref and its object, one to a line.
-    /// </summary>
-    public string RemoteRefs()
-    {
-        return _sandbox.Git(Remote, "for-each-ref", "--format=%(refname) %(objectname)");
-    }
-
-    /// <summary>
-    /// The team's hook: the line installed by init, followed by a command that
-    /// succeeds, so that a failure that is lost on the way shows as a push that goes through.
-    /// </summary>
-    public void InstallTeamHook()
-    {
-        var init = _sandbox.RunProgram(Folder, "init");
-        Assert.True(init.ExitCode == 0, "init ended with " + init.ExitCode + ": " + init.Error);
-        var hook = Path.Combine(Folder, ".git", "hooks", "pre-push");
-        Assert.StartsWith("#!/bin/sh\n" + HookLine.PrePush + "\n", File.ReadAllText(hook), StringComparison.Ordinal);
-        File.AppendAllText(hook, "exit 0\n");
-    }
-
-    /// <summary>
-    /// A project that builds and a team's rules, committed with the source files given.
-    /// </summary>
-    public void WriteProject(string rules, params (string Path, string Text)[] files)
-    {
-        Write("Demo.csproj", ReviewSources.ProjectFile + "\n");
-        Write(".gitignore", "bin/\nobj/\n");
-        Write("README.txt", "readme\n");
-        Write("commitfence.json", rules);
-        foreach(var file in files)
-            Write(file.Path, file.Text);
-    }
-
-    /// <summary>
-    /// What the developer owns, as one text: the index, the settings, the hooks, every ref but the remote's, the stash,
-    /// every file of the working folder and the status. Taking it changes none of them.
-    /// </summary>
-    public string CaptureDeveloperState()
-    {
-        var state = new StringBuilder();
-        state.AppendLine("index " + HashOf(Path.Combine(Folder, ".git", "index")));
-        state.AppendLine("config " + HashOf(Path.Combine(Folder, ".git", "config")));
-        AppendFiles(state, "hook", Path.Combine(Folder, ".git", "hooks"));
-        state.AppendLine("head " + Git("rev-parse", "HEAD"));
-        state.AppendLine("branch " + Git("symbolic-ref", "-q", "HEAD"));
-        state.AppendLine("refs " + Git("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags", "refs/stash"));
-        state.AppendLine("stash " + Git("stash", "list"));
-        AppendFiles(state, "file", Folder, ".git");
-        state.AppendLine("status " + Git("status", "--porcelain"));
-
-        return state.ToString();
-    }
-
-    /// <summary>
-    /// An unstaged edit, an untracked file and an entry in the stash.
-    /// </summary>
-    public void LeaveWorkInProgress()
-    {
-        File.AppendAllText(Path.Combine(Folder, "README.txt"), "stashed\n");
-        Git("stash");
-        File.AppendAllText(Path.Combine(Folder, "README.txt"), "unstaged edit\n");
-        Write("notes.txt", "untracked\n");
-    }
-
-    private static void AppendFiles(StringBuilder state, string label, string folder, string? skippedFolder = null)
-    {
-        if(!Directory.Exists(folder))
-            return;
-
-        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/')).Where(path => skippedFolder == null || !path.StartsWith(skippedFolder + "/", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
-        foreach(var file in files)
-            state.AppendLine($"{label} {file} {HashOf(Path.Combine(folder, file))}");
-    }
-
-    private static string HashOf(string path)
-    {
-        return File.Exists(path) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) : "absent";
     }
 }

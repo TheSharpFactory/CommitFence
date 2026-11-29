@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Code;
@@ -11,7 +13,7 @@ namespace CF.Core.Services;
 /// <inheritdoc cref="ISettingsService" />
 public sealed class SettingsService : ISettingsService
 {
-    private static readonly IReadOnlyList<string> _words = ["error", "warning", "suggestion", "silent, none"];
+    private static readonly IReadOnlyList<string> _words = new string[] { "error", "warning", "suggestion", "silent, none" };
 
     private readonly ISettingsLock _settingsLock;
     private readonly SettingsFile _file;
@@ -19,10 +21,14 @@ public sealed class SettingsService : ISettingsService
     private readonly FileRules _fileRules;
 
     /// <summary>Creates a settings service for the installed languages.</summary>
+    /// <param name="fileSystem">The file system used to read and save settings.</param>
+    /// <param name="settingsLock">The lock that serializes settings changes.</param>
+    /// <param name="languages">The languages whose rules are listed.</param>
     public SettingsService(IFileSystem fileSystem, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages)
     {
         _settingsLock = settingsLock;
         var reader = new SettingsReader(languages);
+
         _file = new SettingsFile(fileSystem, reader);
         _saver = new SettingsSaver(fileSystem, reader);
         _fileRules = new FileRules(languages);
@@ -37,40 +43,136 @@ public sealed class SettingsService : ISettingsService
         {
             Strictness.For(StrictnessPreset.Quiet), Strictness.Standard, Strictness.For(StrictnessPreset.Strict)
         };
+
         if(strictness.Preset == StrictnessPreset.Custom)
             mappings.Add(strictness);
 
-        var places = _fileRules.List(path, strictness).SelectMany(listing => listing.Rules).Select(rule => rule.ListedPlace).OfType<FileRulePlace>().ToList();
-        var rows = _words.Select(word => new StrictnessRow(word, mappings.Select(mapping => mapping.EffectOf(word)).ToList())).ToList();
-        return new StrictnessReport(strictness, mappings.Select(mapping => mapping.Preset).ToList(), rows,
-            places.Count(place => place.Severity == Severity.Block), places.Count(place => place.Severity == Severity.Warn),
-            places.Count(place => place.State == FileRuleState.Off));
+        var places = ListedPlaces(path, strictness);
+        var rows = Rows(mappings);
+
+        return new StrictnessReport
+        {
+            Current = strictness,
+            Columns = PresetsOf(mappings),
+            Rows = rows,
+            Blocking = CountWithSeverity(places, Severity.Block),
+            Warning = CountWithSeverity(places, Severity.Warn),
+            Off = CountOff(places)
+        };
     }
 
     /// <inheritdoc />
     public Strictness SetStrictness(string folder, StrictnessPreset preset)
     {
-        return ChangeStrictness(folder, _ => Strictness.For(preset)).After;
+        return ChangeStrictness(folder, null, null, preset).After;
     }
 
     /// <inheritdoc />
-    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string? expectedRevision = null)
+    public StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null)
+    {
+        return ChangeStrictness(folder, change, expectedRevision, null);
+    }
+
+    private StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision, StrictnessPreset? preset)
     {
         var path = SettingsFileName.PathIn(folder);
-        using var held = SettingsSaver.TakeLock(_settingsLock, path);
-        var (text, previousRevision) = _file.ReadVersion(path);
-        if(expectedRevision != null && expectedRevision != previousRevision)
-            throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
 
-        var settings = _file.ParseAt(path, text);
-        var before = settings.Strictness;
-        var after = change(before);
-        if(after == settings.ConfiguredStrictness)
-            return new StrictnessChange(before, after, previousRevision, previousRevision);
+        using(var held = SettingsSaver.TakeLock(_settingsLock, path))
+        {
+            var version = _file.ReadVersion(path);
+            var text = version.Text;
+            var previousRevision = version.Revision;
 
-        var saved = _saver.SaveStrictness(path, text, settings.WithStrictness(after), previousRevision);
-        // The file system port writes UTF-8 without a byte order mark.
-        var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(saved)));
-        return new StrictnessChange(before, after, previousRevision, revision);
+            if(expectedRevision != null && string.CompareOrdinal(expectedRevision, previousRevision) != 0)
+                throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");
+
+            var settings = _file.ParseAt(path, text);
+            var before = settings.Strictness;
+            var after = preset.HasValue ? Strictness.For(preset.Value) : change(before);
+
+            if(after == settings.ConfiguredStrictness)
+                return new StrictnessChange(before, after, previousRevision, previousRevision);
+
+            var saved = _saver.SaveStrictness(path, text, settings.WithStrictness(after), previousRevision);
+            // The file system port writes UTF-8 without a byte order mark.
+            var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(saved)));
+
+            return new StrictnessChange(before, after, previousRevision, revision);
+        }
+    }
+
+    private List<FileRulePlace> ListedPlaces(string path, Strictness strictness)
+    {
+        var places = new List<FileRulePlace>();
+
+        foreach(var listing in _fileRules.List(path, strictness))
+        {
+            foreach(var rule in listing.Rules)
+            {
+                var place = rule.ListedPlace;
+
+                if(place != null)
+                    places.Add(place);
+            }
+        }
+
+        return places;
+    }
+
+    private static List<StrictnessRow> Rows(List<Strictness> mappings)
+    {
+        var rows = new List<StrictnessRow>();
+
+        foreach(var word in _words)
+        {
+            var effects = new List<Severity?>();
+
+            foreach(var mapping in mappings)
+            {
+                effects.Add(mapping.EffectOf(word));
+            }
+
+            rows.Add(new StrictnessRow(word, effects));
+        }
+
+        return rows;
+    }
+
+    private static List<StrictnessPreset> PresetsOf(List<Strictness> mappings)
+    {
+        var presets = new List<StrictnessPreset>();
+
+        foreach(var mapping in mappings)
+        {
+            presets.Add(mapping.Preset);
+        }
+
+        return presets;
+    }
+
+    private static int CountWithSeverity(List<FileRulePlace> places, Severity severity)
+    {
+        var count = 0;
+
+        foreach(var place in places)
+        {
+            if(place.Severity == severity)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static int CountOff(List<FileRulePlace> places)
+    {
+        var count = 0;
+
+        foreach(var place in places)
+        {
+            if(place.State == FileRuleState.Off)
+                count++;
+        }
+
+        return count;
     }
 }

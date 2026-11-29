@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -6,9 +8,16 @@ using CF.Languages.CSharp.Toolchain;
 namespace CF.Languages.CSharp.Fixer;
 
 /// <summary>Runs the C# formatter on a single reviewed file and rule.</summary>
-internal sealed class CSharpFixer(DotnetTool dotnet) : IFixer
+internal sealed class CSharpFixer : IFixer
 {
     private static readonly TimeSpan _timeLimit = TimeSpan.FromSeconds(60);
+
+    private readonly DotnetTool _dotnet;
+
+    public CSharpFixer(DotnetTool dotnet)
+    {
+        _dotnet = dotnet;
+    }
 
     public FixAttempt Change(string treeFolder, Finding finding)
     {
@@ -17,13 +26,15 @@ internal sealed class CSharpFixer(DotnetTool dotnet) : IFixer
 
         var command = CommandFor(finding.RuleId);
         var arguments = new List<string> { "format", command, finding.ProjectFile, "--no-restore", "--include", finding.File };
-        if(command != "whitespace")
-            arguments.AddRange(["--diagnostics", finding.RuleId, "--severity", "info"]);
+
+        if(string.CompareOrdinal(command, "whitespace") != 0)
+            arguments.AddRange(new string[] { "--diagnostics", finding.RuleId, "--severity", "info" });
 
         if(finding.BuildFramework != null)
-            arguments.AddRange(["--framework", finding.BuildFramework]);
+            arguments.AddRange(new string[] { "--framework", finding.BuildFramework });
 
-        var result = dotnet.Run(treeFolder, arguments, _timeLimit);
+        var result = _dotnet.Run(treeFolder, arguments, _timeLimit);
+
         if(result.TimedOut)
             return new FixAttempt(true, "The formatter did not finish within 60 seconds.");
 
@@ -44,7 +55,7 @@ internal sealed class CSharpFixer(DotnetTool dotnet) : IFixer
 
     private static string CommandFor(string ruleId)
     {
-        if(ruleId == "IDE0055")
+        if(string.CompareOrdinal(ruleId, "IDE0055") == 0)
             return "whitespace";
 
         return IsNumberedRule(ruleId, "IDE") ? "style" : "analyzers";

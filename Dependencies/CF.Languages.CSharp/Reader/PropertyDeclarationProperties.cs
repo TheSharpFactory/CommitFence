@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -48,7 +50,7 @@ internal static class PropertyDeclarationProperties
             .ToList();
     }
 
-    private static string ContainingTypeWrittenAccess(TypeDeclarationSyntax? containingType)
+    private static string ContainingTypeWrittenAccess(TypeDeclarationSyntax containingType)
     {
         if(containingType == null)
             return CSharpNames.None;
@@ -56,7 +58,7 @@ internal static class PropertyDeclarationProperties
         return AccessRules.WrittenAccess(containingType.Modifiers);
     }
 
-    private static AccessorDeclarationSyntax? FindSetterAccessor(AccessorListSyntax? accessorList)
+    private static AccessorDeclarationSyntax FindSetterAccessor(AccessorListSyntax accessorList)
     {
         if(accessorList == null)
             return null;
@@ -72,7 +74,7 @@ internal static class PropertyDeclarationProperties
         return null;
     }
 
-    private static string ResolveSetterAccess(AccessorDeclarationSyntax? setter, string propertyAccess, TypeDeclarationSyntax? containingType)
+    private static string ResolveSetterAccess(AccessorDeclarationSyntax setter, string propertyAccess, TypeDeclarationSyntax containingType)
     {
         if(setter == null)
             return CSharpNames.None;

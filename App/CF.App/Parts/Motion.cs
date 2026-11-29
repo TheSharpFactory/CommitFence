@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 
 namespace CF.App.Parts;
@@ -8,7 +9,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal static partial class Motion
 {
-    private const uint _getClientAreaAnimation = 0x1042;
+    private static int GetClientAreaAnimation { get; } = 0x1042;
 
     /// <summary>
     /// Where the answer comes from. The tests give their own.
@@ -34,10 +35,11 @@ internal static partial class Motion
             return ReducedOnThisMachine;
 
         var enabled = 1;
-        return SystemParametersInfo(_getClientAreaAnimation, 0, ref enabled, 0) && enabled == 0;
+
+        return SystemParametersInfo(GetClientAreaAnimation, 0, ref enabled, 0) && enabled == 0;
     }
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SystemParametersInfo(uint action, uint parameter, ref int value, uint flags);
+    private static partial bool SystemParametersInfo(int action, int parameter, ref int value, int flags);
 }

@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -19,19 +21,19 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class TryItView : UserControl
 {
-    private const double _rowHeight = 20;
-    private const double _boxChrome = 2 + 36 + 8 + 10;
-    private const int _fewestRows = 4;
-    private const double _emptyBoxLeast = 232;
-    private const int _mostRows = 24;
-    private const double _headGap = 12;
-    private const double _codeSize = 13;
+    private static double RowHeight { get; } = 20;
+    private static double BoxChrome { get; } = 2 + 36 + 8 + 10;
+    private static int FewestRows { get; } = 4;
+    private static double EmptyBoxLeast { get; } = 232;
+    private static int MostRows { get; } = 24;
+    private static double HeadGap { get; } = 12;
+    private static double CodeSize { get; } = 13;
 
     private readonly VerdictLines _lines = new VerdictLines();
     private readonly TokenColorizer _colorizer;
     private readonly ArtifactPillGenerator _pills;
     private readonly CodeMargin _margin;
-    private TryItViewModel? _try;
+    private TryItViewModel _try;
     private bool _escaped;
     private bool _syncing;
 
@@ -39,14 +41,15 @@ internal sealed partial class TryItView : UserControl
     {
         InitializeComponent();
         _colorizer = new TokenColorizer(this);
-        _pills = new ArtifactPillGenerator(_lines, reason => _try?.InPageWords(reason) ?? reason);
+        _pills = new ArtifactPillGenerator(_lines, InPageWordsOf);
         var typeface = new Typeface("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace");
+
         _margin = new CodeMargin(_lines, typeface);
         SetUpEditor();
         DataContextChanged += OnDataContextChanged;
-        ActualThemeVariantChanged += (_, _) => ApplyTheme();
-        AttachedToVisualTree += (_, _) => ApplyTheme();
-        Head.SizeChanged += (_, _) => PlaceHead();
+        ActualThemeVariantChanged += OnThemeChanged;
+        AttachedToVisualTree += OnAttached;
+        Head.SizeChanged += OnHeadSizeChanged;
         PasteButton.Click += OnPaste;
         ClearButton.Click += OnClear;
     }
@@ -58,10 +61,11 @@ internal sealed partial class TryItView : UserControl
     /// </summary>
     public void Fill(double room)
     {
-        var rows = Math.Clamp(Editor.Document.LineCount, _fewestRows, _mostRows);
-        var least = Editor.Document.TextLength == 0 ? _emptyBoxLeast : _boxChrome + (rows * _rowHeight);
+        var rows = Math.Clamp(Editor.Document.LineCount, FewestRows, MostRows);
+        var least = Editor.Document.TextLength == 0 ? EmptyBoxLeast : BoxChrome + (rows * RowHeight);
         var noteHeight = PathsNote.IsVisible ? PathsNote.Bounds.Height + PathsNote.Margin.Top : 0;
         var height = Math.Max(least, room - Box.Bounds.Top - noteHeight);
+
         if(double.IsNaN(Box.Height) || Math.Abs(Box.Height - height) > 0.5)
             Box.Height = height;
     }
@@ -77,15 +81,17 @@ internal sealed partial class TryItView : UserControl
     private void SetUpEditor()
     {
         var options = Editor.Options;
+
         options.ConvertTabsToSpaces = true;
         options.IndentationSize = 4;
         options.EnableHyperlinks = false;
         options.EnableEmailHyperlinks = false;
         options.HighlightCurrentLine = false;
         options.AllowScrollBelowDocument = false;
-        options.LineHeightFactor = _rowHeight / NaturalLineHeight();
+        options.LineHeightFactor = RowHeight / NaturalLineHeight();
         Editor.Document = new TextDocument();
         var area = Editor.TextArea;
+
         area.LeftMargins.Clear();
         area.LeftMargins.Add(_margin);
         area.SelectionBorder = null;
@@ -98,18 +104,52 @@ internal sealed partial class TryItView : UserControl
         area.CaretBrush = Brushes.Transparent;
         area.TextView.BackgroundRenderers.Add(new CaretRenderer(area));
         Editor.Document.TextChanged += OnTextChanged;
-        area.GotFocus += (_, _) => BoxPanel.Classes.Set("editing", true);
-        area.LostFocus += (_, _) => BoxPanel.Classes.Set("editing", false);
+        area.GotFocus += OnAreaGotFocus;
+        area.LostFocus += OnAreaLostFocus;
         Editor.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private string InPageWordsOf(string reason)
+    {
+        if(_try == null)
+            return reason;
+
+        return _try.InPageWords(reason);
+    }
+
+    private void OnThemeChanged(object sender, EventArgs e)
+    {
+        ApplyTheme();
+    }
+
+    private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
+    {
+        ApplyTheme();
+    }
+
+    private void OnHeadSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PlaceHead();
+    }
+
+    private void OnAreaGotFocus(object sender, RoutedEventArgs e)
+    {
+        BoxPanel.Classes.Set("editing", true);
+    }
+
+    private void OnAreaLostFocus(object sender, RoutedEventArgs e)
+    {
+        BoxPanel.Classes.Set("editing", false);
     }
 
     private double NaturalLineHeight()
     {
         var typeface = new Typeface(Editor.FontFamily);
-        return new FormattedText("Xg", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, _codeSize, Brushes.Black).Height;
+
+        return new FormattedText("Xg", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, CodeSize, Brushes.Black).Height;
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_try != null)
         {
@@ -119,6 +159,7 @@ internal sealed partial class TryItView : UserControl
         }
 
         _try = DataContext as TryItViewModel;
+
         if(_try == null)
             return;
 
@@ -130,7 +171,7 @@ internal sealed partial class TryItView : UserControl
         OnShown();
     }
 
-    private void OnTryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnTryPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(TryItViewModel.Code))
             TakeCodeFromModel();
@@ -144,10 +185,12 @@ internal sealed partial class TryItView : UserControl
         Editor.Document.Text = _try.Code;
     }
 
-    private void OnTextChanged(object? sender, EventArgs e)
+    private void OnTextChanged(object sender, EventArgs e)
     {
         var text = Editor.Document.Text;
+
         _colorizer.Scan(text);
+
         if(_try == null)
             return;
 
@@ -192,7 +235,8 @@ internal sealed partial class TryItView : UserControl
     {
         MessageText.TextWrapping = TextWrapping.NoWrap;
         HeadRight.Measure(Size.Infinity);
-        var fits = Heading.DesiredSize.Width + HeadRight.DesiredSize.Width + _headGap <= Head.Bounds.Width || Head.Bounds.Width == 0;
+        var fits = Heading.DesiredSize.Width + HeadRight.DesiredSize.Width + HeadGap <= Head.Bounds.Width || Head.Bounds.Width == 0;
+
         Grid.SetRow(HeadRight, fits ? 0 : 1);
         Grid.SetColumn(HeadRight, fits ? 1 : 0);
         Grid.SetColumnSpan(HeadRight, fits ? 1 : 2);
@@ -201,25 +245,34 @@ internal sealed partial class TryItView : UserControl
         MessageText.TextWrapping = fits ? TextWrapping.NoWrap : TextWrapping.Wrap;
     }
 
-    private async void OnPaste(object? sender, RoutedEventArgs e)
+    private async void OnPaste(object sender, RoutedEventArgs e)
     {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if(topLevel == null)
+            return;
+
+        var clipboard = topLevel.Clipboard;
+
         if(clipboard == null)
             return;
 
-        using var data = await clipboard.TryGetDataAsync();
-        var text = data == null ? null : await data.TryGetTextAsync();
-        if(!string.IsNullOrEmpty(text))
-            Editor.Document.Text = text;
+        using(var data = await clipboard.TryGetDataAsync())
+        {
+            var text = data == null ? null : await data.TryGetTextAsync();
+
+            if(!string.IsNullOrEmpty(text))
+                Editor.Document.Text = text;
+        }
     }
 
-    private void OnClear(object? sender, RoutedEventArgs e)
+    private void OnClear(object sender, RoutedEventArgs e)
     {
         Editor.Document.Text = string.Empty;
         FocusCode();
     }
 
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Escape)
         {
@@ -229,7 +282,9 @@ internal sealed partial class TryItView : UserControl
         }
 
         var leaving = _escaped && e.Key == Key.Tab;
+
         _escaped = false;
+
         if(!leaving)
             return;
 
@@ -244,11 +299,13 @@ internal sealed partial class TryItView : UserControl
     private void LeaveCode(bool backwards)
     {
         var page = this.FindAncestorOfType<RulePageView>();
+
         if(page == null)
             return;
 
         var stops = page.TabStops().ToList();
         var next = stops.IndexOf(Editor.TextArea) + (backwards ? -1 : 1);
+
         if(next >= 0 && next < stops.Count)
             stops[next].Focus(NavigationMethod.Tab);
     }

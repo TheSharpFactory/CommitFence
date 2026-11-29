@@ -1,9 +1,12 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using AvaloniaEdit.Rendering;
 using CF.Core.Rules;
+using CF.Core.Texts;
 
 namespace CF.App.Rules.Page.Code;
 
@@ -16,8 +19,8 @@ namespace CF.App.Rules.Page.Code;
 /// </summary>
 internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
 {
-    private const double _gap = 24;
-    private const double _slotHeight = 4;
+    private static double Gap { get; } = 24;
+    private static double SlotHeight { get; } = 4;
 
     private readonly VerdictLines _lines;
     private readonly Func<string, string> _inPageWords;
@@ -35,9 +38,16 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     /// </summary>
     public void Shown(IReadOnlyList<ArtifactVerdict> verdicts)
     {
-        var now = verdicts.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+        var now = KeysOf(verdicts);
+
         _fresh.Clear();
-        _fresh.UnionWith(now.Where(key => !_seen.Contains(key)));
+
+        foreach(var key in now)
+        {
+            if(!_seen.Contains(key))
+                _fresh.Add(key);
+        }
+
         _seen.Clear();
         _seen.UnionWith(now);
     }
@@ -45,13 +55,15 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     public override int GetFirstInterestedOffset(int startOffset)
     {
         var line = CurrentContext.Document.GetLineByOffset(startOffset);
+
         return _lines.StartingAt(line.LineNumber) != null && line.EndOffset >= startOffset ? line.EndOffset : -1;
     }
 
-    public override VisualLineElement? ConstructElement(int offset)
+    public override VisualLineElement ConstructElement(int offset)
     {
         var line = CurrentContext.Document.GetLineByOffset(offset);
         var verdict = _lines.StartingAt(line.LineNumber);
+
         if(verdict == null)
             return null;
 
@@ -62,15 +74,17 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
             Reason = verdict.Outcome == TryOutcome.FollowsIt ? string.Empty : FirstClause(_inPageWords(verdict.Reason)),
             InCode = true,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(_gap, 0, 0, 0)
+            Margin = new Thickness(Gap, 0, 0, 0)
         };
         var spoken = $"{WordOf(verdict.Outcome)}: {_inPageWords(verdict.Reason)}";
+
         ToolTip.SetTip(label, spoken);
         AutomationProperties.SetName(label, spoken);
+
         if(_fresh.Remove(KeyOf(verdict)))
             label.Appear();
 
-        return new InlineObjectElement(0, new Border { Height = _slotHeight, Child = label });
+        return new InlineObjectElement(0, new Border { Height = SlotHeight, Child = label });
     }
 
     /// <summary>
@@ -79,8 +93,21 @@ internal sealed class ArtifactPillGenerator : VisualLineElementGenerator
     /// </summary>
     private static string FirstClause(string reason)
     {
-        var comma = reason.IndexOf(',', StringComparison.Ordinal);
-        return comma < 0 ? reason : reason[..comma];
+        var remaining = reason.AsSpan();
+
+        return TextPieces.TakeNext(ref remaining, ',').ToString();
+    }
+
+    private static HashSet<string> KeysOf(IReadOnlyList<ArtifactVerdict> verdicts)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var verdict in verdicts)
+        {
+            keys.Add(KeyOf(verdict));
+        }
+
+        return keys;
     }
 
     private static string KeyOf(ArtifactVerdict verdict)

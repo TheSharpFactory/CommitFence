@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.App.Rules.Page;
 
 /// <summary>
@@ -8,8 +10,9 @@ internal sealed class PathFileLine
     public PathFileLine(string path)
     {
         var cut = path.LastIndexOf('/') + 1;
-        Folders = Breakable(path[..cut]);
-        Name = path[cut..];
+
+        Folders = Breakable(path.AsSpan(0, cut).ToString());
+        Name = path.AsSpan(cut).ToString();
     }
 
     public string Folders { get; }

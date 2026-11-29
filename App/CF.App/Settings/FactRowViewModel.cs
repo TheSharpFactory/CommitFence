@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CF.App.Settings;
@@ -8,9 +9,9 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed partial class FactRowViewModel : ObservableObject
 {
-    private readonly Action<bool>? _onSwitched;
+    private readonly Action<bool> _onSwitched;
 
-    public FactRowViewModel(string name, string value, bool isCode, string? second = null)
+    public FactRowViewModel(string name, string value, bool isCode, string second = null)
     {
         Name = name;
         Value = value;
@@ -39,7 +40,7 @@ internal sealed partial class FactRowViewModel : ObservableObject
     /// </summary>
     public bool IsCode { get; }
 
-    public string? Second { get; }
+    public string Second { get; }
 
     public bool HasSwitch { get; }
 
@@ -70,6 +71,7 @@ internal sealed partial class FactRowViewModel : ObservableObject
     partial void OnIsOnChanged(bool value)
     {
         OnPropertyChanged(nameof(SpokenName));
-        _onSwitched?.Invoke(value);
+        if(_onSwitched != null)
+            _onSwitched(value);
     }
 }

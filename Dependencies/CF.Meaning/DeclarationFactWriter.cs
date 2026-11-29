@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -15,17 +16,20 @@ namespace CF.Meaning;
 /// </remarks>
 internal static class DeclarationFactWriter
 {
-    public static string? Write(SemanticModel model, SyntaxNode node, CancellationToken cancellation)
+    public static string Write(SemanticModel model, SyntaxNode node, CancellationToken cancellation)
     {
         var kind = KindOf(node);
+
         if(kind == null)
             return null;
 
         var symbol = model.GetDeclaredSymbol(node, cancellation);
+
         if(symbol == null)
             return null;
 
         var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
+
         return FactText.Join(
             "D",
             model.SyntaxTree.FilePath,
@@ -45,7 +49,7 @@ internal static class DeclarationFactWriter
         return SymbolText.Access(symbol.ContainingType.DeclaredAccessibility);
     }
 
-    private static string? KindOf(SyntaxNode node)
+    private static string KindOf(SyntaxNode node)
     {
         switch(node.Kind())
         {

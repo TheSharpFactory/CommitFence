@@ -8,6 +8,10 @@ public sealed class ProcessResult
     /// <summary>
     /// Creates a result.
     /// </summary>
+    /// <param name="exitCode">The process exit code, -1 when it could not start, or -2 when it timed out.</param>
+    /// <param name="output">The text written to standard output before exit or timeout.</param>
+    /// <param name="error">The text written to standard error, or the failure reason.</param>
+    /// <param name="timedOut"><c>true</c> if the process exceeded its time limit and was stopped; otherwise, <c>false</c>.</param>
     public ProcessResult(int exitCode, string output, string error, bool timedOut = false)
     {
         ExitCode = exitCode;

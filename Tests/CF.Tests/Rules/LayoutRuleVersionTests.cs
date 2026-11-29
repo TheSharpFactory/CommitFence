@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Review;
 using CF.Tests.Rules.Support;
 using Xunit;

@@ -1,9 +1,15 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using CF.Adapters.Storage;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
+using CF.Core.Texts;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -16,7 +22,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class RulesEditingTests
 {
-    private const string _three = """
+    private static string Three { get; } = """
         namespace Sample;
 
         public class Three
@@ -40,7 +46,7 @@ public sealed class RulesEditingTests
 
         """;
 
-    private const string _methods = """
+    private static string Methods { get; } = """
         public class Keys : KeysBase
         {
             protected override void OnKeyDown(int key)
@@ -54,56 +60,85 @@ public sealed class RulesEditingTests
 
         """;
 
-    private const string _untidySettings = /*lang=json,strict*/ "{\"structure\":{\"directions\":{\"forbid\":[\"alpha -> beta\"],\"allow\":[\"beta -> alpha\"]},\"modules\":{\"alpha\":[\"namespace:Alpha\"],\"beta\":[\"namespace:Beta\",\"folder:src/beta/**\"]}},\r\n\"rules\":[{\"for\":\"if-statement\",\"id\":\"TEAM010\",\"language\":\"csharp\",\"severity\":\"block\",\"title\":\"No braces\",\"where\":{\"statementsInBody\":1},\"require\":{\"braces\":false}},\r\n{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Tidy > ünïcode\",\"where\":{\"isOverride\":false},\"require\":{\"writtenAccess\":[\"public\",\"private\"]},\"paths\":[\"src/**\"],\"why\":\"because\"}],\r\n\"requires\":\"1.0.0.0\"}\r\n";
+    private static string UntidySettings { get; } = /*lang=json,strict*/ "{\"structure\":{\"directions\":{\"forbid\":[\"alpha -> beta\"],\"allow\":[\"beta -> alpha\"]},\"modules\":{\"alpha\":[\"namespace:Alpha\"],\"beta\":[\"namespace:Beta\",\"folder:src/beta/**\"]}},\r\n\"rules\":[{\"for\":\"if-statement\",\"id\":\"TEAM010\",\"language\":\"csharp\",\"severity\":\"block\",\"title\":\"No braces\",\"where\":{\"statementsInBody\":1},\"require\":{\"braces\":false}},\r\n{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Tidy > ünïcode\",\"where\":{\"isOverride\":false},\"require\":{\"writtenAccess\":[\"public\",\"private\"]},\"paths\":[\"src/**\"],\"why\":\"because\"}],\r\n\"requires\":\"1.0.0.0\"}\r\n";
 
-    public static TheoryData<string, string> InvalidEdits { get; } = new TheoryData<string, string>
+    private static readonly string[] _onlyTeam010 = new string[] { "TEAM010" };
+    private static readonly string[] _settingsFiles = new string[] { "commitfence.json" };
+    private static readonly string[] _settingsAndTempFiles = new string[] { "commitfence.json", "commitfence.json.new" };
+    private static readonly string[] _insertedAndCopiedIds = new string[] { "odd id", "TEAM020", "TEAM011", "TEAM014" };
+
+    private static readonly InvalidEditCase[] _invalidEditCases = new InvalidEditCase[]
     {
-        new TheoryDataRow<string, string>("rules|disable|NOPE", "NOPE") { TestDisplayName = "disable a rule that is not there" },
-        new TheoryDataRow<string, string>("rules|add|X1|--for|if-statement|--title|t|--require|braces=banana", "true or false") { TestDisplayName = "a value of the wrong type" },
-        new TheoryDataRow<string, string>("rules|add|TEAM010|--for|if-statement|--title|t|--require|braces=true", "already used") { TestDisplayName = "an id that is taken" },
-        new TheoryDataRow<string, string>("rules|set|TEAM010|--for|method", "statementsInBody") { TestDisplayName = "a type that breaks a condition of the rule" },
-        new TheoryDataRow<string, string>("rules|copy|TEAM010|bad id", "is not a rule id") { TestDisplayName = "a copy under an id that is not an id" }
+        new InvalidEditCase { Name = "disable a rule that is not there", Command = "rules|disable|NOPE", MustSay = "NOPE" },
+        new InvalidEditCase { Name = "a value of the wrong type", Command = "rules|add|X1|--for|if-statement|--title|t|--require|braces=banana", MustSay = "true or false" },
+        new InvalidEditCase { Name = "an id that is taken", Command = "rules|add|TEAM010|--for|if-statement|--title|t|--require|braces=true", MustSay = "already used" },
+        new InvalidEditCase { Name = "a type that breaks a condition of the rule", Command = "rules|set|TEAM010|--for|method", MustSay = "statementsInBody" },
+        new InvalidEditCase { Name = "a copy under an id that is not an id", Command = "rules|copy|TEAM010|bad id", MustSay = "is not a rule id" }
     };
 
-    private static int LineOf(string text, string marker)
+    /// <summary>
+    /// Invalid rule editing case names.
+    /// </summary>
+    /// <returns>The test case names.</returns>
+    public static TheoryData<string> InvalidEdits()
     {
-        return Array.FindIndex(text.Split('\n'), line => line.Contains(marker, StringComparison.Ordinal)) + 1;
+        return NamedCases.Names(_invalidEditCases);
     }
 
     private static CommandResult Review(RulesFixture fixture, params string[] files)
     {
-        return fixture.Commands.Run(new[] { "review", "--files" }.Concat(files).Concat(new[] { "--settings", "commitfence.json" }).ToArray());
+        var arguments = new List<string>(files.Length + 4);
+
+        arguments.Add("review");
+        arguments.Add("--files");
+        arguments.AddRange(files);
+        arguments.Add("--settings");
+        arguments.Add("commitfence.json");
+
+        return fixture.Commands.Run(arguments.ToArray());
     }
 
     private static List<string> Describe(IEnumerable<RuleCondition> conditions)
     {
-        return conditions.Select(condition => condition.PropertyName + "=" + string.Join(",", condition.ExpectedValues)).ToList();
+        var items = new List<string>();
+
+        foreach(var condition in conditions)
+        {
+            items.Add(condition.PropertyName + "=" + string.Join(",", condition.ExpectedValues));
+        }
+
+        return items;
     }
 
+    /// <summary>
+    /// Adding, modifying, changing severity, disabling, enabling, and removing rules affect subsequent reviews as expected.
+    /// </summary>
     [Fact]
     public void SavedEditsChangeTheNextReview()
     {
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule))
         {
-            fixture.Write("Three.cs", _three);
-            fixture.Write("Methods.cs", _methods);
+            fixture.Write("Three.cs", Three);
+            fixture.Write("Methods.cs", Methods);
             var commands = fixture.Commands;
-            var helper = LineOf(_methods, "Helper");
-            var keyDown = LineOf(_methods, "OnKeyDown");
+            var helper = ReviewSources.LineOf(Methods, "Helper");
+            var keyDown = ReviewSources.LineOf(Methods, "OnKeyDown");
 
             var original = Review(fixture, "Three.cs");
 
             Assert.Equal(ExitCode.Blocked, original.ExitCode);
-            Assert.Contains($"Three.cs({LineOf(_three, "value > 0")},9): error TEAM010", original.Output, StringComparison.Ordinal);
-            Assert.DoesNotContain($"Three.cs({LineOf(_three, "value < 0")},", original.Output, StringComparison.Ordinal);
+            Assert.Contains($"Three.cs({ReviewSources.LineOf(Three, "value > 0")},9): error TEAM010", original.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain($"Three.cs({ReviewSources.LineOf(Three, "value < 0")},", original.Output, StringComparison.Ordinal);
 
             // a new rule: its filter and requirement are shown back, and the next review applies it to the method that breaks it
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "add", "TEAM016", "--for", "method", "--title", "Public methods only", "--where", "isOverride=false", "--require", "writtenAccess=public", "--why", "Keep the surface small").ExitCode);
             var shown = commands.Run("rules", "show", "TEAM016").Output;
+
             Assert.Contains("isOverride", shown, StringComparison.Ordinal);
             Assert.Contains("writtenAccess", shown, StringComparison.Ordinal);
             Assert.Contains("Keep the surface small", shown, StringComparison.Ordinal);
             var added = Review(fixture, "Methods.cs");
+
             Assert.Equal(ExitCode.Blocked, added.ExitCode);
             Assert.Contains($"Methods.cs({helper},", added.Output, StringComparison.Ordinal);
             Assert.DoesNotContain($"Methods.cs({keyDown},", added.Output, StringComparison.Ordinal);
@@ -111,21 +146,24 @@ public sealed class RulesEditingTests
             // the filter changes and the finding moves to the other method
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "set", "TEAM016", "--where", "isOverride=true").ExitCode);
             var moved = Review(fixture, "Methods.cs");
+
             Assert.Contains($"Methods.cs({keyDown},", moved.Output, StringComparison.Ordinal);
             Assert.DoesNotContain($"Methods.cs({helper},", moved.Output, StringComparison.Ordinal);
 
             // a warning does not stop the push
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "severity", "TEAM016", "warn").ExitCode);
             var warned = Review(fixture, "Methods.cs");
+
             Assert.Equal(ExitCode.Passed, warned.ExitCode);
             Assert.Contains("warning TEAM016", warned.Output, StringComparison.Ordinal);
 
             // off: nothing is found, the listings say it is off, and a rule that needs a build still leaves the review incomplete
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "disable", "TEAM016").ExitCode);
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "add", "TEAM017", "--for", "usage", "--title", "No clock", "--where", "target=System.DateTime.Now", "--forbid").ExitCode);
-            Assert.Contains(commands.Run("rules", "list").Output.Split('\n'), line => line.Contains("TEAM016", StringComparison.Ordinal) && line.Contains("(off)", StringComparison.Ordinal));
+            Assert.True(HasLineWithBoth(commands.Run("rules", "list").Output, "TEAM016", "(off)"));
             Assert.Contains("off", commands.Run("rules", "show", "TEAM016").Output, StringComparison.Ordinal);
             var disabled = Review(fixture, "Methods.cs");
+
             Assert.Equal(ExitCode.Incomplete, disabled.ExitCode);
             Assert.DoesNotContain("TEAM016", disabled.Output, StringComparison.Ordinal);
             Assert.Contains("not run: TEAM017", disabled.Output, StringComparison.Ordinal);
@@ -136,17 +174,21 @@ public sealed class RulesEditingTests
             // removed, the rules are the original ones again and a review applies only them
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "remove", "TEAM016").ExitCode);
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "remove", "TEAM017").ExitCode);
-            Assert.Equal(new[] { "TEAM010" }, fixture.RuleIds());
+            Assert.Equal(_onlyTeam010, fixture.RuleIds());
             var removed = Review(fixture, "Methods.cs");
+
             Assert.Equal(ExitCode.Passed, removed.ExitCode);
             Assert.DoesNotContain("TEAM016", removed.Output, StringComparison.Ordinal);
         }
     }
 
+    /// <summary>
+    /// Editing a rule preserves unrelated settings, line endings, Unicode text, and neighbouring files.
+    /// </summary>
     [Fact]
     public void EditingPreservesUnrelatedSettingsAndNeighbourFiles()
     {
-        using(var fixture = new RulesFixture(_untidySettings))
+        using(var fixture = new RulesFixture(UntidySettings))
         {
             fixture.Write("commitfence.json.new", "KEEP");
             var before = fixture.Settings();
@@ -155,19 +197,43 @@ public sealed class RulesEditingTests
 
             // everything but the one value is what it was: the requirement, the other rule, the modules and both lists of directions
             Assert.Equal(ExitCode.Passed, result.ExitCode);
-            var expected = new RuleSettings(before.Requires, before.Rules.Select(rule => rule.Id == "TEAM011" ? rule.WithSeverity(Severity.Warn) : rule).ToList(), before.Structure);
+
+            var updatedRules = new List<RuleDefinition>(before.Rules.Count);
+
+            foreach(var rule in before.Rules)
+            {
+                if(string.CompareOrdinal(rule.Id, "TEAM011") == 0)
+                {
+                    updatedRules.Add(rule.WithSeverity(Severity.Warn));
+                }
+                else
+                {
+                    updatedRules.Add(rule);
+                }
+            }
+
+            var expected = new RuleSettings(updatedRules)
+            {
+                Requires = before.Requires,
+                Structure = before.Structure
+            };
+
             Assert.Equal(new SettingsWriter("\n").Write(expected), new SettingsWriter("\n").Write(fixture.Settings()));
-            Assert.Equal("Tidy > ünïcode", fixture.Settings().FindRule("TEAM011")!.Title);
+            Assert.Equal("Tidy > ünïcode", fixture.Settings().FindRule("TEAM011").Title);
 
             // the file keeps its line ends, and nothing was left or touched beside it
             var text = fixture.SettingsText();
+
             Assert.Contains("\r\n", text, StringComparison.Ordinal);
             Assert.DoesNotContain("\n", text.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
             Assert.Equal("KEEP", File.ReadAllText(Path.Combine(fixture.Folder, "commitfence.json.new"), Encoding.UTF8));
-            Assert.Equal(new[] { "commitfence.json", "commitfence.json.new" }, fixture.FilesBesideSettings());
+            Assert.Equal(_settingsAndTempFiles, fixture.FilesBesideSettings());
         }
     }
 
+    /// <summary>
+    /// Concurrent rule edits serialize through the settings lock and keep both updates.
+    /// </summary>
     [Fact]
     public async Task ConcurrentEditorsRetainBothSuccessfulChanges()
     {
@@ -179,43 +245,57 @@ public sealed class RulesEditingTests
             var second = new GatedLock(realLock, false);
             var firstCommands = new CommandHarness(fixture.Folder, null, first);
             var secondCommands = new CommandHarness(fixture.Folder, null, second);
+            var disableWork = new CommandWork(firstCommands, "rules", "disable", "TEAM010");
+            var severityWork = new CommandWork(secondCommands, "rules", "severity", "TEAM011", "warn");
 
-            var disabling = Task.Run(() => firstCommands.Run("rules", "disable", "TEAM010"), TestContext.Current.CancellationToken);
+            var disabling = Task.Run(disableWork.Run, TestContext.Current.CancellationToken);
+
             Assert.True(first.Held.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
-            var warning = Task.Run(() => secondCommands.Run("rules", "severity", "TEAM011", "warn"), TestContext.Current.CancellationToken);
+            var warning = Task.Run(severityWork.Run, TestContext.Current.CancellationToken);
+
             Assert.True(second.Requested.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
             first.Release.Set();
 
             Assert.Equal(ExitCode.Passed, (await disabling).ExitCode);
             Assert.Equal(ExitCode.Passed, (await warning).ExitCode);
             var settings = fixture.Settings();
-            Assert.False(settings.FindRule("TEAM010")!.Enabled);
-            Assert.Equal(Severity.Warn, settings.FindRule("TEAM011")!.Severity);
+
+            Assert.False(settings.FindRule("TEAM010").Enabled);
+            Assert.Equal(Severity.Warn, settings.FindRule("TEAM011").Severity);
         }
     }
 
+    /// <summary>
+    /// Invalid rule edits fail without altering the settings file or leaving temporary files.
+    /// </summary>
+    /// <param name="caseName">The name of the invalid edit case to run.</param>
     [Theory]
     [MemberData(nameof(InvalidEdits))]
-    public void InvalidEditLeavesSettingsIntact(string command, string mustSay)
+    public void InvalidEditLeavesSettingsIntact(string caseName)
     {
+        var testCase = NamedCases.Find(_invalidEditCases, caseName);
+
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.MethodRule))
         {
             var before = fixture.SettingsBytes();
-
-            var result = fixture.Commands.Run(command.Split('|'));
+            var result = fixture.Commands.Run(TextPieces.PiecesOf(testCase.Command, '|').ToArray());
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, result.ExitCode);
             Assert.Equal(string.Empty, result.Output);
-            Assert.Contains(mustSay, result.Error, StringComparison.Ordinal);
+            Assert.Contains(testCase.MustSay, result.Error, StringComparison.Ordinal);
             Assert.Equal(before, fixture.SettingsBytes());
-            Assert.Equal(new[] { "commitfence.json" }, fixture.FilesBesideSettings());
+            Assert.Equal(_settingsFiles, fixture.FilesBesideSettings());
         }
     }
 
+    /// <summary>
+    /// Inserting a rule before another and copying a rule preserve order and rule properties.
+    /// </summary>
     [Fact]
     public void InsertAndCopyPreserveRuleOrderAndContents()
     {
         var legacy = RulesFixture.BracedIfRule.Replace("TEAM010", "odd id", StringComparison.Ordinal);
+
         using(var fixture = RulesFixture.Canonical(legacy, RulesFixture.MethodRule))
         {
             var commands = fixture.Commands;
@@ -225,9 +305,10 @@ public sealed class RulesEditingTests
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "copy", "TEAM011", "TEAM014").ExitCode);
 
             // the id with a space is still listed, the new rule sits where it was asked, the copy right after its original
-            Assert.Equal(new[] { "odd id", "TEAM020", "TEAM011", "TEAM014" }, fixture.RuleIds());
-            var original = fixture.Settings().FindRule("TEAM011")!;
-            var copy = fixture.Settings().FindRule("TEAM014")!;
+            Assert.Equal(_insertedAndCopiedIds, fixture.RuleIds());
+            var original = fixture.Settings().FindRule("TEAM011");
+            var copy = fixture.Settings().FindRule("TEAM014");
+
             Assert.Equal("Copy of " + original.Title, copy.Title);
             Assert.False(copy.Enabled);
             Assert.Equal(original.ArtifactType, copy.ArtifactType);
@@ -236,5 +317,16 @@ public sealed class RulesEditingTests
             Assert.Equal(Describe(original.Require), Describe(copy.Require));
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "list").ExitCode);
         }
+    }
+
+    private static bool HasLineWithBoth(string text, string first, string second)
+    {
+        foreach(var line in TextPieces.PiecesOf(text, '\n'))
+        {
+            if(line.Contains(first, StringComparison.Ordinal) && line.Contains(second, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 }

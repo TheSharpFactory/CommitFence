@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 
 namespace CF.Core.Rules;
@@ -9,111 +10,95 @@ namespace CF.Core.Rules;
 public sealed class RuleDefinition
 {
     /// <summary>
-    /// Creates a rule. Forbid and a non-empty require are never both given.
-    /// </summary>
-    public RuleDefinition(
-        string id,
-        string language,
-        string artifactType,
-        Severity severity,
-        string title,
-        IReadOnlyList<RuleCondition> where,
-        IReadOnlyList<RuleCondition> require,
-        bool forbid,
-        IReadOnlyList<string> paths,
-        string? message,
-        string? why,
-        bool enabled,
-        string? sharedFrom = null)
-    {
-        Id = id;
-        Language = language;
-        ArtifactType = artifactType;
-        Severity = severity;
-        Title = title;
-        Where = where;
-        Require = require;
-        Forbid = forbid;
-        Paths = paths;
-        Message = message;
-        Why = why;
-        Enabled = enabled;
-        SharedFrom = sharedFrom;
-    }
-
-    /// <summary>
     /// The team's own identifier of the rule, such as TEAM010.
     /// </summary>
-    public string Id { get; }
+    public string Id { get; init; }
 
     /// <summary>
     /// The identifier of the language the rule is for, such as csharp.
     /// </summary>
-    public string Language { get; }
+    public string Language { get; init; }
 
     /// <summary>
     /// The artifact type the rule is attached to (the for key), such as method.
     /// </summary>
-    public string ArtifactType { get; }
+    public string ArtifactType { get; init; }
 
     /// <summary>
     /// Whether a break blocks the push or only warns.
     /// </summary>
-    public Severity Severity { get; }
+    public Severity Severity { get; init; }
 
     /// <summary>
     /// What the rule says, in a line.
     /// </summary>
-    public string Title { get; }
+    public string Title { get; init; }
 
     /// <summary>
     /// Which artifacts the rule looks at; all of them when empty. Every condition must hold.
     /// </summary>
-    public IReadOnlyList<RuleCondition> Where { get; }
+    public IReadOnlyList<RuleCondition> Where { get; init; }
 
     /// <summary>
     /// What must hold of those artifacts. Every condition must hold.
     /// </summary>
-    public IReadOnlyList<RuleCondition> Require { get; }
+    public IReadOnlyList<RuleCondition> Require { get; init; }
 
     /// <summary>
     /// True when no such artifact may exist at all.
     /// </summary>
-    public bool Forbid { get; }
+    public bool Forbid { get; init; }
 
     /// <summary>
     /// The files the rule applies to, as patterns with * and ** and ?; all files when empty.
     /// </summary>
-    public IReadOnlyList<string> Paths { get; }
+    public IReadOnlyList<string> Paths { get; init; }
 
     /// <summary>
     /// The message of a finding, when the team wants other words than the title.
     /// </summary>
-    public string? Message { get; }
+    public string Message { get; init; }
 
     /// <summary>
     /// Why the team has the rule.
     /// </summary>
-    public string? Why { get; }
+    public string Why { get; init; }
 
     /// <summary>
     /// Whether the rule is evaluated in a review. A rule that is off stays in the settings file and is shown, but is
     /// never run.
     /// </summary>
-    public bool Enabled { get; }
+    public bool Enabled { get; init; }
 
     /// <summary>
     /// The shared rule file this rule comes from, as the repository's <c>extends</c> names it; nothing for a rule the
     /// repository file holds itself. A shared rule is changed in its own file, never from the repository.
     /// </summary>
-    public string? SharedFrom { get; }
+    public string SharedFrom { get; init; }
 
     /// <summary>
     /// The same rule with another severity.
     /// </summary>
+    /// <param name="severity">The new severity.</param>
+    /// <returns>A copy of the rule with the severity replaced.</returns>
     public RuleDefinition WithSeverity(Severity severity)
     {
-        return new RuleDefinition(Id, Language, ArtifactType, severity, Title, Where, Require, Forbid, Paths, Message, Why, Enabled, SharedFrom);
+        return new RuleDefinition
+        {
+            Id = Id,
+            Language = Language,
+            ArtifactType = ArtifactType,
+            Severity = severity,
+            Title = Title,
+            Where = Where,
+            Require = Require,
+            Forbid = Forbid,
+            Paths = Paths,
+            Message = Message,
+            Why = Why,
+            Enabled = Enabled,
+            SharedFrom = SharedFrom
+        };
     }
 
     /// <summary>
@@ -121,14 +106,46 @@ public sealed class RuleDefinition
     /// </summary>
     internal RuleDefinition FromSharedFile(string path)
     {
-        return new RuleDefinition(Id, Language, ArtifactType, Severity, Title, Where, Require, Forbid, Paths, Message, Why, Enabled, path);
+        return new RuleDefinition
+        {
+            Id = Id,
+            Language = Language,
+            ArtifactType = ArtifactType,
+            Severity = Severity,
+            Title = Title,
+            Where = Where,
+            Require = Require,
+            Forbid = Forbid,
+            Paths = Paths,
+            Message = Message,
+            Why = Why,
+            Enabled = Enabled,
+            SharedFrom = path
+        };
     }
 
     /// <summary>
     /// The same rule, switched on or off.
     /// </summary>
+    /// <param name="enabled">Whether the rule is on.</param>
+    /// <returns>A copy of the rule, on or off.</returns>
     public RuleDefinition WithEnabled(bool enabled)
     {
-        return new RuleDefinition(Id, Language, ArtifactType, Severity, Title, Where, Require, Forbid, Paths, Message, Why, enabled, SharedFrom);
+        return new RuleDefinition
+        {
+            Id = Id,
+            Language = Language,
+            ArtifactType = ArtifactType,
+            Severity = Severity,
+            Title = Title,
+            Where = Where,
+            Require = Require,
+            Forbid = Forbid,
+            Paths = Paths,
+            Message = Message,
+            Why = Why,
+            Enabled = enabled,
+            SharedFrom = SharedFrom
+        };
     }
 }

@@ -8,9 +8,10 @@ namespace CF.Meaning;
 /// </summary>
 internal sealed class UseTarget
 {
-    private UseTarget(string used, INamedTypeSymbol type)
+    private UseTarget(string used, INamedTypeSymbol type, bool isTuple)
     {
         Used = used;
+        IsTuple = isTuple;
         TypeName = SymbolText.TypeName(type);
         Namespace = SymbolText.NamespaceName(type.ContainingNamespace);
         Assembly = type.ContainingAssembly == null ? string.Empty : type.ContainingAssembly.Name;
@@ -27,13 +28,16 @@ internal sealed class UseTarget
 
     public string File { get; }
 
+    /// <summary>Whether what is used is a tuple type itself, and not a member of one.</summary>
+    public bool IsTuple { get; }
+
     /// <summary>
     /// The target of a symbol, or nothing when the symbol is not a type or a member of a type that can be named.
     /// </summary>
     /// <remarks>
     /// These are a namespace, a local, a parameter, a type parameter, a lambda, a local function, an unresolved name.
     /// </remarks>
-    public static UseTarget? From(ISymbol? symbol)
+    public static UseTarget From(ISymbol symbol)
     {
         if(symbol is IAliasSymbol alias)
             symbol = alias.Target;
@@ -50,16 +54,17 @@ internal sealed class UseTarget
         return null;
     }
 
-    private static UseTarget? FromType(INamedTypeSymbol type)
+    private static UseTarget FromType(INamedTypeSymbol type)
     {
         if(type.TypeKind == TypeKind.Error || type.IsAnonymousType)
             return null;
 
         var definition = type.OriginalDefinition;
-        return new UseTarget(SymbolText.TypeName(definition), definition);
+
+        return new UseTarget(SymbolText.TypeName(definition), definition, type.IsTupleType);
     }
 
-    private static UseTarget? FromMethod(IMethodSymbol method)
+    private static UseTarget FromMethod(IMethodSymbol method)
     {
         if(method.MethodKind == MethodKind.LocalFunction || method.MethodKind == MethodKind.AnonymousFunction || method.ContainingType == null)
             return null;
@@ -75,12 +80,12 @@ internal sealed class UseTarget
         return FromMember(method);
     }
 
-    private static UseTarget? FromMember(ISymbol member)
+    private static UseTarget FromMember(ISymbol member)
     {
         if(member.ContainingType == null || member.ContainingType.TypeKind == TypeKind.Error || member.ContainingType.IsAnonymousType)
             return null;
 
-        return new UseTarget(SymbolText.MemberName(member.OriginalDefinition), member.ContainingType.OriginalDefinition);
+        return new UseTarget(SymbolText.MemberName(member.OriginalDefinition), member.ContainingType.OriginalDefinition, false);
     }
 
     private static string FindFile(INamedTypeSymbol type)

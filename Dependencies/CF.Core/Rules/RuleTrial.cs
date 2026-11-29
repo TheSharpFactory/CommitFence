@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Structure;
 
@@ -9,24 +10,26 @@ namespace CF.Core.Rules;
 /// </summary>
 internal static class RuleTrial
 {
-    public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string? fileName)
+    public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string fileName)
     {
         var verdicts = new List<ArtifactVerdict>();
+
         foreach(var artifact in artifacts)
         {
-            if(artifact.Type == rule.ArtifactType)
+            if(string.CompareOrdinal(artifact.Type, rule.ArtifactType) == 0)
                 verdicts.Add(JudgeArtifact(rule, artifact, fileName));
         }
 
         return verdicts;
     }
 
-    private static ArtifactVerdict JudgeArtifact(RuleDefinition rule, Artifact artifact, string? fileName)
+    private static ArtifactVerdict JudgeArtifact(RuleDefinition rule, Artifact artifact, string fileName)
     {
         if(fileName != null && !PathFilter.Matches(rule.Paths, fileName))
             return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, "the file is outside the paths of the rule");
 
         var leftOut = FindFailure(rule.Where, artifact, "the rule looks only at");
+
         if(leftOut != null)
             return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, leftOut);
 
@@ -34,17 +37,19 @@ internal static class RuleTrial
             return new ArtifactVerdict(TryOutcome.BreaksIt, artifact.Span, "the rule forbids this " + rule.ArtifactType);
 
         var broken = FindFailure(rule.Require, artifact, "the rule requires");
+
         if(broken != null)
             return new ArtifactVerdict(TryOutcome.BreaksIt, artifact.Span, broken);
 
         return new ArtifactVerdict(TryOutcome.FollowsIt, artifact.Span, "every required condition holds");
     }
 
-    private static string? FindFailure(IReadOnlyList<RuleCondition> conditions, Artifact artifact, string verb)
+    private static string FindFailure(IReadOnlyList<RuleCondition> conditions, Artifact artifact, string verb)
     {
         foreach(var condition in conditions)
         {
             var actual = RuleEvaluator.ValueOf(condition.PropertyName, artifact);
+
             if(!condition.IsMetBy(actual))
                 return $"{condition.PropertyName} is {actual}, {verb} {Describe(condition)}";
         }
@@ -55,12 +60,18 @@ internal static class RuleTrial
     private static string Describe(RuleCondition condition)
     {
         var values = string.Join(", ", condition.ExpectedValues);
-        return condition.Comparison switch
+
+        switch(condition.Comparison)
         {
-            Comparison.Is => values,
-            Comparison.IsOneOf => "one of " + values,
-            Comparison.IsNot or Comparison.AtMost or Comparison.AtLeast or Comparison.Matches => "that " + RuleSentence.Condition(condition),
-            _ => values
-        };
+            case Comparison.IsOneOf:
+                return "one of " + values;
+            case Comparison.IsNot:
+            case Comparison.AtMost:
+            case Comparison.AtLeast:
+            case Comparison.Matches:
+                return "that " + RuleSentence.Condition(condition);
+            default:
+                return values;
+        }
     }
 }

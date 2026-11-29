@@ -8,48 +8,35 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class RulesArguments
 {
-    public RulesArguments(string subcommand, string ruleId, string? settingsPath, Severity? severity, string? file, RuleFieldArguments fields, string? before, string? newRuleId, string? error)
-    {
-        Subcommand = subcommand;
-        RuleId = ruleId;
-        SettingsPath = settingsPath;
-        Severity = severity;
-        File = file;
-        Fields = fields;
-        Before = before;
-        NewRuleId = newRuleId;
-        Error = error;
-    }
+    public string Subcommand { get; init; }
 
-    public string Subcommand { get; }
+    public string RuleId { get; init; }
 
-    public string RuleId { get; }
-
-    public string? SettingsPath { get; }
+    public string SettingsPath { get; init; }
 
     /// <summary>
     /// The severity rules severity was given.
     /// </summary>
-    public Severity? Severity { get; }
+    public Severity? Severity { get; init; }
 
     /// <summary>
     /// The file rules try reads, or nothing for standard input.
     /// </summary>
-    public string? File { get; }
+    public string File { get; init; }
 
-    public RuleFieldArguments Fields { get; }
+    public RuleFieldArguments Fields { get; init; }
 
     /// <summary>
     /// The rule that rules add puts the new rule before, or nothing for the end.
     /// </summary>
-    public string? Before { get; }
+    public string Before { get; init; }
 
     /// <summary>
     /// The id rules copy gives the copy.
     /// </summary>
-    public string? NewRuleId { get; }
+    public string NewRuleId { get; init; }
 
-    public string? Error { get; }
+    public string Error { get; init; }
 
     public static RulesArguments Parse(string[] args)
     {

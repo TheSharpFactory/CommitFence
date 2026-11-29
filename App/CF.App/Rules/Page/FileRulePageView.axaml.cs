@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -10,12 +12,12 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class FileRulePageView : UserControl
 {
-    private const double _contentMost = 900;
+    private static double ContentMost { get; } = 900;
 
     public FileRulePageView()
     {
         InitializeComponent();
-        Sheet.SizeChanged += (_, _) => Fit();
+        Sheet.SizeChanged += OnSheetSizeChanged;
     }
 
     /// <summary>
@@ -29,12 +31,18 @@ internal sealed partial class FileRulePageView : UserControl
         Grid.SetColumnSpan(StatePanel, onePane ? 2 : 1);
     }
 
+    private void OnSheetSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Fit();
+    }
+
     private void Fit()
     {
         // as wide as the page of a team rule: the whole room up to 900
         var room = Sheet.Bounds.Width - Sheet.Padding.Left - Sheet.Padding.Right;
+
         if(room > 0)
-            SheetContent.Width = Math.Min(_contentMost, room);
+            SheetContent.Width = Math.Min(ContentMost, room);
     }
 
     /// <summary>
@@ -43,6 +51,20 @@ internal sealed partial class FileRulePageView : UserControl
     public void FocusEntry()
     {
         var back = this.FindControl<Button>("BackButton");
-        (back is { IsEffectivelyVisible: true } ? back : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible))?.Focus(NavigationMethod.Tab);
+
+        if(back != null && back.IsEffectivelyVisible)
+        {
+            back.Focus(NavigationMethod.Tab);
+            return;
+        }
+
+        foreach(var button in this.GetVisualDescendants().OfType<Button>())
+        {
+            if(button.IsEffectivelyVisible)
+            {
+                button.Focus(NavigationMethod.Tab);
+                return;
+            }
+        }
     }
 }

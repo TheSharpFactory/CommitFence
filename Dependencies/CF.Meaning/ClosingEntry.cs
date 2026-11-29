@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,11 +16,14 @@ namespace CF.Meaning;
 /// </remarks>
 internal static class ClosingEntry
 {
-    public const string FormatVersion = "3";
+    public static string FormatVersion { get; } = "4";
 
     public static string Create(IEnumerable<string> facts, string assembly, int analyzedFiles)
     {
-        var sorted = facts.OrderBy(fact => fact, StringComparer.Ordinal).ToList();
+        var sorted = new List<string>(facts);
+
+        sorted.Sort(StringComparer.Ordinal);
+
         var checksum = Checksum(sorted);
 
         return FactText.Join("END", FormatVersion, assembly, analyzedFiles.ToString(CultureInfo.InvariantCulture), sorted.Count.ToString(CultureInfo.InvariantCulture), checksum);
@@ -30,8 +35,11 @@ internal static class ClosingEntry
         {
             var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", sortedFacts)));
             var text = new StringBuilder();
+
             foreach(var value in hash)
+            {
                 text.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            }
 
             return text.ToString();
         }

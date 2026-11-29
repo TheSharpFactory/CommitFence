@@ -8,6 +8,8 @@ public sealed class RepositoryLocation
     /// <summary>
     /// Creates a location.
     /// </summary>
+    /// <param name="workFolder">The top folder of the developer's working tree.</param>
+    /// <param name="gitDirectory">The absolute path to git's objects, refs, and index directory.</param>
     public RepositoryLocation(string workFolder, string gitDirectory)
     {
         WorkFolder = workFolder;

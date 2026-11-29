@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,17 +11,17 @@ namespace CF.Core.Rules.Settings;
 internal sealed class StructureDto
 {
     [JsonPropertyName("modules")]
-    public Dictionary<string, List<string>>? Modules { get; set; }
+    public Dictionary<string, List<string>> Modules { get; set; }
 
     [JsonPropertyName("directions")]
-    public DirectionsDto? Directions { get; set; }
+    public DirectionsDto Directions { get; set; }
 
     [JsonPropertyName("references")]
-    public List<JsonElement>? References { get; set; }
+    public List<JsonElement> References { get; set; }
 
     [JsonPropertyName("layout")]
-    public List<JsonElement>? Layout { get; set; }
+    public List<JsonElement> Layout { get; set; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonElement>? UnknownKeys { get; set; }
+    public Dictionary<string, JsonElement> UnknownKeys { get; set; }
 }

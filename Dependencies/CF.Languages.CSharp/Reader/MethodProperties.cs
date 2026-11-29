@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Languages.CSharp.Reader;
@@ -19,8 +22,10 @@ internal static class MethodProperties
             .Syntax(CSharpNames.WrittenAccess, AccessRules.WrittenAccess(node.Modifiers))
             .Syntax(CSharpNames.Modifiers, DeclarationFacts.ModifierText(node.Modifiers))
             .Syntax(CSharpNames.IsOverride, DeclarationFacts.IsOverride(node.Modifiers))
+            .Syntax(CSharpNames.IsPartial, node.Modifiers.Any(SyntaxKind.PartialKeyword))
+            .Syntax(CSharpNames.HasBody, node.Body != null || node.ExpressionBody != null)
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(containingType))
-            .Syntax(CSharpNames.ContainingTypeName, containingType?.Identifier.ValueText ?? string.Empty)
+            .Syntax(CSharpNames.ContainingTypeName, containingType == null ? string.Empty : containingType.Identifier.ValueText)
             .Syntax(CSharpNames.ContainingTypeWrittenAccess, ContainingTypeWrittenAccess(containingType))
             .Syntax(CSharpNames.ParameterCount, node.ParameterList.Parameters.Count)
             .Syntax(CSharpNames.NestingDepth, node.Body == null ? 0 : NestingDepth(node.Body, 0))
@@ -42,9 +47,10 @@ internal static class MethodProperties
             depth++;
 
         var deepest = depth;
+
         foreach(var child in node.ChildNodes())
         {
-            if(child is StatementSyntax or ElseClauseSyntax or SwitchSectionSyntax or CatchClauseSyntax or FinallyClauseSyntax)
+            if(child is StatementSyntax || child is ElseClauseSyntax || child is SwitchSectionSyntax || child is CatchClauseSyntax || child is FinallyClauseSyntax)
                 deepest = Math.Max(deepest, NestingDepth(child, depth));
         }
 
@@ -53,13 +59,23 @@ internal static class MethodProperties
 
     private static bool HoldsNestedStatements(SyntaxNode node)
     {
-        return node is IfStatementSyntax { Parent: not ElseClauseSyntax }
-            or ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax
-            or SwitchStatementSyntax or TryStatementSyntax or UsingStatementSyntax or LockStatementSyntax
-            or FixedStatementSyntax or CheckedStatementSyntax or UnsafeStatementSyntax;
+        if(node is IfStatementSyntax ifStatement)
+            return !(ifStatement.Parent is ElseClauseSyntax);
+
+        return node is ForStatementSyntax
+            || node is CommonForEachStatementSyntax
+            || node is WhileStatementSyntax
+            || node is DoStatementSyntax
+            || node is SwitchStatementSyntax
+            || node is TryStatementSyntax
+            || node is UsingStatementSyntax
+            || node is LockStatementSyntax
+            || node is FixedStatementSyntax
+            || node is CheckedStatementSyntax
+            || node is UnsafeStatementSyntax;
     }
 
-    private static string ContainingTypeWrittenAccess(TypeDeclarationSyntax? containingType)
+    private static string ContainingTypeWrittenAccess(TypeDeclarationSyntax containingType)
     {
         if(containingType == null)
             return CSharpNames.None;

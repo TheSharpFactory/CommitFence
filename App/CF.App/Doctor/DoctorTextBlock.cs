@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -15,23 +17,23 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed class DoctorTextBlock : TextBlock
 {
-    public static readonly StyledProperty<IReadOnlyList<DoctorTextPart>?> PartsProperty = AvaloniaProperty.Register<DoctorTextBlock, IReadOnlyList<DoctorTextPart>?>(nameof(Parts));
+    public static readonly StyledProperty<IReadOnlyList<DoctorTextPart>> PartsProperty = AvaloniaProperty.Register<DoctorTextBlock, IReadOnlyList<DoctorTextPart>>(nameof(Parts));
 
-    public static readonly StyledProperty<string?> FailureDetailProperty = AvaloniaProperty.Register<DoctorTextBlock, string?>(nameof(FailureDetail));
+    public static readonly StyledProperty<string> FailureDetailProperty = AvaloniaProperty.Register<DoctorTextBlock, string>(nameof(FailureDetail));
 
     static DoctorTextBlock()
     {
-        PartsProperty.Changed.AddClassHandler<DoctorTextBlock>((text, _) => text.Rebuild());
-        FailureDetailProperty.Changed.AddClassHandler<DoctorTextBlock>((text, _) => text.Rebuild());
+        PartsProperty.Changed.AddClassHandler<DoctorTextBlock>(OnTextPropertyChanged);
+        FailureDetailProperty.Changed.AddClassHandler<DoctorTextBlock>(OnTextPropertyChanged);
     }
 
     public DoctorTextBlock()
     {
         TextWrapping = TextWrapping.Wrap;
-        ActualThemeVariantChanged += (_, _) => Rebuild();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
     }
 
-    public IReadOnlyList<DoctorTextPart>? Parts
+    public IReadOnlyList<DoctorTextPart> Parts
     {
         get
         {
@@ -43,7 +45,7 @@ internal sealed class DoctorTextBlock : TextBlock
         }
     }
 
-    public string? FailureDetail
+    public string FailureDetail
     {
         get { return GetValue(FailureDetailProperty); }
         set { SetValue(FailureDetailProperty, value); }
@@ -55,13 +57,26 @@ internal sealed class DoctorTextBlock : TextBlock
         Rebuild();
     }
 
+    private static void OnTextPropertyChanged(DoctorTextBlock text, AvaloniaPropertyChangedEventArgs e)
+    {
+        text.Rebuild();
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        Rebuild();
+    }
+
     private void Rebuild()
     {
-        Inlines?.Clear();
+        if(Inlines != null)
+            Inlines.Clear();
+
         if(Parts == null || Inlines == null)
             return;
 
         var code = CodeStyle();
+
         foreach(var part in Parts)
         {
             if(!part.IsCode)
@@ -71,13 +86,14 @@ internal sealed class DoctorTextBlock : TextBlock
             }
 
             var run = new Run(PathBreaks.After(part.Text));
+
             if(!Classes.Contains("error"))
                 run.Foreground = ThemeBrushes.Find(this, "ink");
 
             if(code.Family != null)
                 run.FontFamily = code.Family;
 
-            if(code.Size != null)
+            if(code.Size.HasValue)
                 run.FontSize = code.Size.Value;
 
             Inlines.Add(run);
@@ -90,21 +106,34 @@ internal sealed class DoctorTextBlock : TextBlock
     /// <summary>
     /// The family and the size of the design's <c>code</c> style, read from where the style is defined.
     /// </summary>
-    private (FontFamily? Family, double? Size) CodeStyle()
+    private DoctorCodeStyle CodeStyle()
     {
-        if(!this.TryFindResource("code", out var found) || found is not ControlTheme theme)
-            return (null, null);
+        if(!ResourceNodeExtensions.TryFindResource(this, "code", out var found))
+            return new DoctorCodeStyle(null, null);
 
-        FontFamily? family = null;
-        double? size = null;
-        foreach(var setter in theme.Setters.OfType<Setter>())
+        var theme = found as ControlTheme;
+
+        if(theme == null)
+            return new DoctorCodeStyle(null, null);
+
+        var family = (FontFamily)null;
+        var size = (double?)null;
+
+        foreach(var item in theme.Setters)
         {
+            if(!(item is Setter setter))
+                continue;
+
             if(setter.Property == FontFamilyProperty && setter.Value is FontFamily setFamily)
+            {
                 family = setFamily;
+            }
             else if(setter.Property == FontSizeProperty && setter.Value is double setSize)
+            {
                 size = setSize;
+            }
         }
 
-        return (family, size);
+        return new DoctorCodeStyle(family, size);
     }
 }

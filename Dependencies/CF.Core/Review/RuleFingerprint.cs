@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Rules;
 
@@ -9,17 +10,17 @@ namespace CF.Core.Review;
 /// </summary>
 internal static class RuleFingerprint
 {
-    private const char _separator = '\u001f';
+    private static char Separator { get; } = '\u001f';
 
-    public static string Of(ReviewedRule? rule)
+    public static string Of(ReviewedRule rule)
     {
         if(rule == null)
             return string.Empty;
 
-        return Of(rule.Team) + _separator + Of(rule.File);
+        return Of(rule.Team) + Separator + Of(rule.File);
     }
 
-    private static string Of(RuleDefinition? rule)
+    private static string Of(RuleDefinition rule)
     {
         if(rule == null)
             return string.Empty;
@@ -27,24 +28,44 @@ internal static class RuleFingerprint
         var parts = new List<string>
         {
             rule.Id, rule.Language, rule.ArtifactType, rule.Severity.ToString(), rule.Title, rule.Forbid.ToString(), rule.Enabled.ToString(),
-            rule.Message ?? string.Empty, rule.Why ?? string.Empty, string.Join(",", rule.Paths),
+            rule.Message == null ? string.Empty : rule.Message, rule.Why == null ? string.Empty : rule.Why, string.Join(",", rule.Paths),
             Of(rule.Where), Of(rule.Require)
         };
-        return string.Join(_separator, parts);
+
+        return string.Join(Separator, parts);
     }
 
     private static string Of(IReadOnlyList<RuleCondition> conditions)
     {
-        return string.Join(";", conditions.Select(condition =>
-            $"{condition.PropertyName} {condition.Comparison} {string.Join(",", condition.ExpectedValues.Select(value => value.ToString()))}"));
+        var descriptions = new List<string>();
+
+        foreach(var condition in conditions)
+        {
+            var values = new List<string>();
+
+            foreach(var value in condition.ExpectedValues)
+            {
+                values.Add(value.ToString());
+            }
+
+            descriptions.Add($"{condition.PropertyName} {condition.Comparison} {string.Join(",", values)}");
+        }
+
+        return string.Join(";", descriptions);
     }
 
-    private static string Of(FileRule? rule)
+    private static string Of(FileRule rule)
     {
         if(rule == null)
             return string.Empty;
 
-        var places = rule.Places.Select(place => $"{place.Pattern}={place.Setting}");
-        return rule.Id + _separator + rule.Title + _separator + string.Join(";", places);
+        var places = new List<string>();
+
+        foreach(var place in rule.Places)
+        {
+            places.Add($"{place.Pattern}={place.Setting}");
+        }
+
+        return rule.Id + Separator + rule.Title + Separator + string.Join(";", places);
     }
 }

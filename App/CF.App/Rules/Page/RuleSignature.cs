@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
@@ -9,7 +12,7 @@ namespace CF.App.Rules.Page;
 internal sealed class RuleSignature : IEquatable<RuleSignature>
 {
     private readonly string _title;
-    private readonly string? _artifactType;
+    private readonly string _artifactType;
     private readonly bool _forbid;
     private readonly string _message;
     private readonly string _why;
@@ -17,19 +20,40 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     private readonly IReadOnlyList<ConditionSignature> _where;
     private readonly IReadOnlyList<ConditionSignature> _require;
 
-    public RuleSignature(string title, string? artifactType, bool forbid, string message, string why, IReadOnlyList<string> paths, IReadOnlyList<ConditionSignature> where, IReadOnlyList<ConditionSignature> require)
+    public RuleSignature(RuleSignatureParts parts)
     {
-        _title = title;
-        _artifactType = artifactType;
-        _forbid = forbid;
-        _message = message;
-        _why = why;
-        _paths = paths;
-        _where = where;
-        _require = require;
+        _title = parts.Title;
+        _artifactType = parts.ArtifactType;
+        _forbid = parts.Forbid;
+        _message = parts.Message;
+        _why = parts.Why;
+        _paths = parts.Paths;
+        _where = parts.Where;
+        _require = parts.Require;
     }
 
-    public bool Equals(RuleSignature? other)
+    /// <summary>
+    /// The signature of a rule as the settings file holds it, its conditions merged into ranges as the page shows them.
+    /// </summary>
+    public static RuleSignature Of(RuleDefinition rule)
+    {
+        var where = SignaturesOf(ConditionRanges.Merge(rule.Where));
+        var require = rule.Forbid ? new List<ConditionSignature>() : SignaturesOf(ConditionRanges.Merge(rule.Require));
+
+        return new RuleSignature(new RuleSignatureParts
+        {
+            Title = rule.Title,
+            ArtifactType = rule.ArtifactType,
+            Forbid = rule.Forbid,
+            Message = TextOrEmpty.Of(rule.Message),
+            Why = TextOrEmpty.Of(rule.Why),
+            Paths = rule.Paths,
+            Where = where,
+            Require = require
+        });
+    }
+
+    public bool Equals(RuleSignature other)
     {
         return other != null
             && _title == other._title
@@ -42,7 +66,7 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
             && _require.SequenceEqual(other._require);
     }
 
-    public override bool Equals(object? obj)
+    public override bool Equals(object obj)
     {
         return Equals(obj as RuleSignature);
     }
@@ -51,38 +75,21 @@ internal sealed class RuleSignature : IEquatable<RuleSignature>
     {
         return HashCode.Combine(_title, _artifactType, _forbid, _paths.Count, _where.Count, _require.Count);
     }
-}
 
-/// <summary>
-/// One condition of a rule, kept as its property, its comparison, its form and each of its values on its own.
-/// </summary>
-internal sealed class ConditionSignature : IEquatable<ConditionSignature>
-{
-    private readonly string? _propertyName;
-    private readonly Comparison _comparison;
-    private readonly bool _isList;
-    private readonly IReadOnlyList<string> _values;
-
-    public ConditionSignature(string? propertyName, Comparison comparison, bool isList, IReadOnlyList<string> values)
+    private static List<ConditionSignature> SignaturesOf(IReadOnlyList<ConditionShape> conditions)
     {
-        _propertyName = propertyName;
-        _comparison = comparison;
-        _isList = isList;
-        _values = values;
+        var signatures = new List<ConditionSignature>();
+
+        foreach(var condition in conditions)
+        {
+            signatures.Add(ConditionSignatureOf(condition));
+        }
+
+        return signatures;
     }
 
-    public bool Equals(ConditionSignature? other)
+    private static ConditionSignature ConditionSignatureOf(ConditionShape condition)
     {
-        return other != null && _propertyName == other._propertyName && _comparison == other._comparison && _isList == other._isList && _values.SequenceEqual(other._values);
-    }
-
-    public override bool Equals(object? obj)
-    {
-        return Equals(obj as ConditionSignature);
-    }
-
-    public override int GetHashCode()
-    {
-        return HashCode.Combine(_propertyName, _comparison, _isList, _values.Count);
+        return new ConditionSignature(condition.PropertyName, condition.Comparison, condition.IsList, condition.Values);
     }
 }

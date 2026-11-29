@@ -1,4 +1,6 @@
+using System;
 using Avalonia;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit.Editing;
@@ -13,8 +15,8 @@ namespace CF.App.Rules.Page.Code;
 /// </summary>
 internal sealed class CaretRenderer : IBackgroundRenderer
 {
-    private const double _width = 2;
-    private const double _height = 16;
+    private static double Width { get; } = 2;
+    private static double Height { get; } = 16;
     private static readonly TimeSpan _blink = TimeSpan.FromMilliseconds(530);
 
     private readonly TextArea _area;
@@ -24,10 +26,10 @@ internal sealed class CaretRenderer : IBackgroundRenderer
     public CaretRenderer(TextArea area)
     {
         _area = area;
-        _timer.Tick += (_, _) => Flip();
-        _area.GotFocus += (_, _) => Restart();
-        _area.LostFocus += (_, _) => Stop();
-        _area.Caret.PositionChanged += (_, _) => Restart();
+        _timer.Tick += OnTick;
+        _area.GotFocus += OnGotFocus;
+        _area.LostFocus += OnLostFocus;
+        _area.Caret.PositionChanged += OnCaretMoved;
     }
 
     public KnownLayer Layer
@@ -44,7 +46,28 @@ internal sealed class CaretRenderer : IBackgroundRenderer
             return;
 
         var rectangle = _area.Caret.CalculateCaretRectangle();
-        drawingContext.DrawRectangle(ThemeBrushes.Find(textView, "ink"), null, new Rect(rectangle.X, rectangle.Y + ((rectangle.Height - _height) / 2), _width, _height));
+
+        drawingContext.DrawRectangle(ThemeBrushes.Find(textView, "ink"), null, new Rect(rectangle.X, rectangle.Y + ((rectangle.Height - Height) / 2), Width, Height));
+    }
+
+    private void OnTick(object sender, EventArgs e)
+    {
+        Flip();
+    }
+
+    private void OnGotFocus(object sender, RoutedEventArgs e)
+    {
+        Restart();
+    }
+
+    private void OnLostFocus(object sender, RoutedEventArgs e)
+    {
+        Stop();
+    }
+
+    private void OnCaretMoved(object sender, EventArgs e)
+    {
+        Restart();
     }
 
     private void Flip()

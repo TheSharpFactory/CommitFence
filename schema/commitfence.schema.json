@@ -1035,6 +1035,14 @@
           "description": "Whether the method is written with the override keyword.",
           "$ref": "#/$defs/booleanCondition"
         },
+        "isPartial": {
+          "description": "Whether the method is written with the partial keyword. Needs CommitFence 1.0.0.9 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "hasBody": {
+          "description": "Whether the method has a body, a block or an expression. An abstract or extern method, a method an interface only declares, and the declaring part of a partial method have none. Needs CommitFence 1.0.0.9 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
         "declaredAccess": {
           "description": "The access the method really has, as the compiler says: the language's default applied when none is written.",
           "anyOf": [

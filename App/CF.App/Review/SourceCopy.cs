@@ -1,29 +1,8 @@
+using System;
+using System.IO;
+using CF.Core.Texts;
+
 namespace CF.App.Review;
-
-/// <summary>
-/// How the copy of a file on disk stands to the text the review read: the same, found again on a line of its own, not found, found
-/// more than once, gone, or not compared at all because it could not be read.
-/// </summary>
-internal enum SourceCopyState
-{
-    Same,
-    Found,
-    Lost,
-    Ambiguous,
-    Gone,
-    NotCompared
-}
-
-/// <summary>
-/// What the comparison of the reviewed text with the copy on disk found.
-/// </summary>
-/// <param name="State">The state of the copy.</param>
-/// <param name="Line">The line the code is on now: the finding's own line unless it was found on another. Meaningless when the code is
-/// lost: the file then opens at its top.</param>
-/// <param name="Disk">The lines of the copy on disk, trimmed, when the code was found on another line of it; nothing otherwise.</param>
-/// <param name="Reason">Why the copy was not compared, when it was not; nothing otherwise.</param>
-/// <param name="ChangedElsewhere">For a copy that is the same where the finding is: the file differs from the reviewed one, but not in these lines.</param>
-internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOnlyList<string>? Disk = null, string? Reason = null, bool ChangedElsewhere = false);
 
 /// <summary>
 /// Compares the text a review read with the file on disk, as the fix does before it writes: when the two differ the finding's
@@ -31,22 +10,23 @@ internal sealed record SourceCopyAnswer(SourceCopyState State, int Line, IReadOn
 /// </summary>
 internal static class SourceCopy
 {
-    private const int _linesAround = 1;
+    private static int LinesAround { get; } = 1;
 
-    public const string ReviewedCopyMissing = "The reviewed copy is not available";
+    public static string ReviewedCopyMissing { get; } = "The reviewed copy is not available";
 
-    public static SourceCopyAnswer Compare(string? reviewed, string path, int line)
+    public static SourceCopyAnswer Compare(string reviewed, string path, int line)
     {
-        string disk;
+        var disk = (string)null;
+
         try
         {
             disk = File.ReadAllText(path);
         }
-        catch(Exception exception) when(exception is FileNotFoundException or DirectoryNotFoundException)
+        catch(Exception exception) when(exception is FileNotFoundException || exception is DirectoryNotFoundException)
         {
-            return new SourceCopyAnswer(SourceCopyState.Gone, line);
+            return new SourceCopyAnswer { State = SourceCopyState.Gone, Line = line };
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             return NotCompared(line, exception.Message);
         }
@@ -55,22 +35,25 @@ internal static class SourceCopy
             return NotCompared(line, ReviewedCopyMissing);
 
         if(string.Equals(disk, reviewed, StringComparison.Ordinal))
-            return new SourceCopyAnswer(SourceCopyState.Same, line);
+            return new SourceCopyAnswer { State = SourceCopyState.Same, Line = line };
 
         var onDisk = Lines(disk);
         var found = FindAgain(Lines(reviewed), onDisk, line);
-        return found.Kind switch
+
+        switch(found.Kind)
         {
-            MatchKind.None => new SourceCopyAnswer(SourceCopyState.Lost, line),
-            MatchKind.Several => new SourceCopyAnswer(SourceCopyState.Ambiguous, line),
-            MatchKind.One => AtLine(found.Line, line, onDisk),
-            _ => new SourceCopyAnswer(SourceCopyState.Lost, line)
-        };
+            case SourceCopyMatchKind.Several:
+                return new SourceCopyAnswer { State = SourceCopyState.Ambiguous, Line = line };
+            case SourceCopyMatchKind.One:
+                return AtLine(found.Line, line, onDisk);
+            default:
+                return new SourceCopyAnswer { State = SourceCopyState.Lost, Line = line };
+        }
     }
 
     private static SourceCopyAnswer NotCompared(int line, string reason)
     {
-        return new SourceCopyAnswer(SourceCopyState.NotCompared, line, null, reason);
+        return new SourceCopyAnswer { State = SourceCopyState.NotCompared, Line = line, Reason = reason };
     }
 
     /// <summary>
@@ -78,45 +61,59 @@ internal static class SourceCopy
     /// </summary>
     private static SourceCopyAnswer AtLine(int found, int line, string[] onDisk)
     {
-        return found == line ? new SourceCopyAnswer(SourceCopyState.Same, line, ChangedElsewhere: true) : new SourceCopyAnswer(SourceCopyState.Found, found, onDisk);
+        if(found == line)
+            return new SourceCopyAnswer { State = SourceCopyState.Same, Line = line, ChangedElsewhere = true };
+
+        return new SourceCopyAnswer { State = SourceCopyState.Found, Line = found, Disk = onDisk };
     }
 
     private static string[] Lines(string text)
     {
-        return text.Split('\n').Select(line => line.Trim()).ToArray();
+        var lines = TextPieces.PiecesOf(text, '\n');
+
+        for(var i = 0; i < lines.Count; i++)
+        {
+            lines[i] = lines[i].Trim();
+        }
+
+        return lines.ToArray();
     }
 
-    private enum MatchKind
+    private static bool IsBlank(ReadOnlySpan<string> lines)
     {
-        None,
-        One,
-        Several
-    }
+        foreach(var line in lines)
+        {
+            if(line.Length > 0)
+                return false;
+        }
 
-    private readonly record struct Match(MatchKind Kind, int Line = 0);
+        return true;
+    }
 
     /// <summary>
     /// The line of the copy on disk where the finding's line and the lines beside it are found together: none, one, or several
     /// (a block that occurs twice does not say which of the two it was).
     /// </summary>
-    private static Match FindAgain(string[] reviewed, string[] disk, int line)
+    private static SourceCopyMatch FindAgain(string[] reviewed, string[] disk, int line)
     {
-        var first = Math.Max(0, line - 1 - _linesAround);
-        var last = Math.Min(reviewed.Length - 1, line - 1 + _linesAround);
-        var block = reviewed[first..(last + 1)];
-        if(block.Length == 0 || block.All(text => text.Length == 0))
-            return new Match(MatchKind.None);
+        var first = Math.Max(0, line - 1 - LinesAround);
+        var last = Math.Min(reviewed.Length - 1, line - 1 + LinesAround);
+        var block = reviewed.AsSpan().Slice(first, last + 1 - first);
 
-        var found = new Match(MatchKind.None);
-        for(var start = 0; start + block.Length <= disk.Length; start++)
+        if(IsBlank(block))
+            return new SourceCopyMatch(SourceCopyMatchKind.None);
+
+        var found = new SourceCopyMatch(SourceCopyMatchKind.None);
+
+        for(var i = 0; i + block.Length <= disk.Length; i++)
         {
-            if(!block.AsSpan().SequenceEqual(disk.AsSpan(start, block.Length)))
+            if(!block.SequenceEqual(disk.AsSpan(i, block.Length)))
                 continue;
 
-            if(found.Kind == MatchKind.One)
-                return new Match(MatchKind.Several);
+            if(found.Kind == SourceCopyMatchKind.One)
+                return new SourceCopyMatch(SourceCopyMatchKind.Several);
 
-            found = new Match(MatchKind.One, start + (line - 1 - first) + 1);
+            found = new SourceCopyMatch(SourceCopyMatchKind.One, i + (line - 1 - first) + 1);
         }
 
         return found;

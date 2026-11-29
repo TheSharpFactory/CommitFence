@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Ports;
 
@@ -15,6 +17,8 @@ public sealed class ChangeResolver
     /// <summary>
     /// Creates the resolver.
     /// </summary>
+    /// <param name="git">Answers the questions about the repository.</param>
+    /// <param name="languages">The languages that give each file its identifier.</param>
     public ChangeResolver(IGit git, IReadOnlyList<ILanguage> languages)
     {
         _git = git;
@@ -25,6 +29,9 @@ public sealed class ChangeResolver
     /// One change set for each pushed ref, or one for the staged content or the range. There is always at least one; a
     /// change set that has nothing to review says why.
     /// </summary>
+    /// <param name="repository">The repository the scope is in.</param>
+    /// <param name="scope">What the review is asked to look at.</param>
+    /// <returns>The change sets of the scope, in the order of its refs.</returns>
     /// <exception cref="ScopeException">The scope cannot be established.</exception>
     /// <exception cref="ReviewTargetException">The folder or project file of a whole review cannot be used.</exception>
     public IReadOnlyList<ChangeSet> Resolve(RepositoryLocation repository, ReviewScope scope)
@@ -42,6 +49,7 @@ public sealed class ChangeResolver
     private IReadOnlyList<ChangeSet> ResolveScope(RepositoryLocation repository, ReviewScope scope)
     {
         var builder = new ChangeSetBuilder(_git, repository, _languages);
+
         switch(scope.Kind)
         {
             case ScopeKind.Push:
@@ -61,19 +69,36 @@ public sealed class ChangeResolver
     {
         var staged = _git.WriteStagedTree(repository);
         var commit = _git.ResolveCommit(repository, "HEAD");
+        var before = commit;
+
+        if(before == null)
+            before = _git.EmptyTree(repository);
 
         // the commit is read once: the tree it is compared with and the commit the result names are the same one
-        return builder.Build("staged changes", commit ?? _git.EmptyTree(repository), staged).WithCommit(commit ?? string.Empty);
+        var changeSet = builder.Build("staged changes", before, staged);
+
+        if(commit == null)
+            return changeSet.WithCommit(string.Empty);
+
+        return changeSet.WithCommit(commit);
     }
 
     private ChangeSet ResolveRange(RepositoryLocation repository, ChangeSetBuilder builder, ReviewScope scope)
     {
-        var baseCommit = _git.ResolveCommit(repository, scope.BaseRevision)
-            ?? throw new ScopeException($"'{scope.BaseRevision}' is not a revision of this repository");
-        var headCommit = _git.ResolveCommit(repository, scope.HeadRevision)
-            ?? throw new ScopeException($"'{scope.HeadRevision}' is not a revision of this repository");
-        var tree = _git.ResolveTree(repository, headCommit)
-            ?? throw new ScopeException($"'{scope.HeadRevision}' has no tree");
+        var baseCommit = _git.ResolveCommit(repository, scope.BaseRevision);
+
+        if(baseCommit == null)
+            throw new ScopeException($"'{scope.BaseRevision}' is not a revision of this repository");
+
+        var headCommit = _git.ResolveCommit(repository, scope.HeadRevision);
+
+        if(headCommit == null)
+            throw new ScopeException($"'{scope.HeadRevision}' is not a revision of this repository");
+
+        var tree = _git.ResolveTree(repository, headCommit);
+
+        if(tree == null)
+            throw new ScopeException($"'{scope.HeadRevision}' has no tree");
 
         return builder.Build($"{scope.BaseRevision}..{scope.HeadRevision}", baseCommit, tree).WithCommit(headCommit);
     }

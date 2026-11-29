@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
@@ -18,6 +19,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     public IReadOnlyList<Artifact> Read(CodeFile file)
     {
         var nonCode = TryReadNonCode(file);
+
         if(nonCode != null)
             return nonCode;
 
@@ -27,14 +29,17 @@ internal sealed class CSharpCodeReader : ICodeReader
     public IReadOnlyList<Artifact> ReadPiece(CodeFile file)
     {
         var nonCode = TryReadNonCode(file);
+
         if(nonCode != null)
             return nonCode;
 
         var whole = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
+
         if(!HasSyntaxErrors(whole))
             return WalkArtifacts(file, whole);
 
         var part = CSharpSyntaxTree.ParseText(file.Content, _scriptOptions, file.Path);
+
         if(HasSyntaxErrors(part))
             RejectSyntaxErrors(whole);
 
@@ -44,6 +49,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     public IReadOnlyList<Artifact> Read(CodeFile file, IReadOnlyList<string> definedSymbols)
     {
         var nonCode = TryReadNonCode(file);
+
         if(nonCode != null)
             return nonCode;
 
@@ -56,12 +62,20 @@ internal sealed class CSharpCodeReader : ICodeReader
             return false;
 
         var tree = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
-        var directives = tree.GetRoot().DescendantTrivia(descendIntoTrivia: true).Where(trivia => trivia.IsDirective).Select(trivia => trivia.GetStructure());
 
-        return directives.OfType<BranchingDirectiveTriviaSyntax>().Any(directive => !directive.BranchTaken);
+        foreach(var trivia in tree.GetRoot().DescendantTrivia(descendIntoTrivia: true))
+        {
+            if(!trivia.IsDirective)
+                continue;
+
+            if(trivia.GetStructure() is BranchingDirectiveTriviaSyntax directive && !directive.BranchTaken)
+                return true;
+        }
+
+        return false;
     }
 
-    private static IReadOnlyList<Artifact>? TryReadNonCode(CodeFile file)
+    private static IReadOnlyList<Artifact> TryReadNonCode(CodeFile file)
     {
         if(ProjectFileReader.IsProjectFile(file.Path))
             return ProjectFileReader.ReadProject(file);
@@ -75,6 +89,7 @@ internal sealed class CSharpCodeReader : ICodeReader
     private static IReadOnlyList<Artifact> ReadWith(CodeFile file, CSharpParseOptions options)
     {
         var tree = CSharpSyntaxTree.ParseText(file.Content, options, file.Path);
+
         RejectSyntaxErrors(tree);
 
         return WalkArtifacts(file, tree);
@@ -83,23 +98,41 @@ internal sealed class CSharpCodeReader : ICodeReader
     private static IReadOnlyList<Artifact> WalkArtifacts(CodeFile file, SyntaxTree tree)
     {
         var walker = new ArtifactWalker(file, new SourceLines(tree));
+
         walker.Visit(tree.GetRoot());
         return walker.Artifacts;
     }
 
     private static bool HasSyntaxErrors(SyntaxTree tree)
     {
-        return tree.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        foreach(var diagnostic in tree.GetDiagnostics())
+        {
+            if(diagnostic.Severity == DiagnosticSeverity.Error)
+                return true;
+        }
+
+        return false;
     }
 
     private static void RejectSyntaxErrors(SyntaxTree tree)
     {
-        var error = tree.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var error = (Diagnostic)null;
+
+        foreach(var diagnostic in tree.GetDiagnostics())
+        {
+            if(diagnostic.Severity == DiagnosticSeverity.Error)
+            {
+                error = diagnostic;
+                break;
+            }
+        }
+
         if(error == null)
             return;
 
         var position = error.Location.GetLineSpan().StartLinePosition;
         var message = error.GetMessage(CultureInfo.InvariantCulture);
+
         throw new CodeReadException(message, position.Line + 1, position.Character + 1);
     }
 }

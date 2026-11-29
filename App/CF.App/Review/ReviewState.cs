@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Review;
 
@@ -14,11 +15,7 @@ internal sealed class ReviewState
 
     public required IReadOnlyList<FileGroupViewModel> FileGroups { get; init; }
 
-    public required IReadOnlyList<PanelFileViewModel> PanelFiles { get; init; }
-
-    public required string PanelHead { get; init; }
-
-    public required CleanFilesViewModel? PanelClean { get; init; }
+    public required ReviewPanelViewModel Panel { get; init; }
 
     public required string FilesLine { get; init; }
 
@@ -28,11 +25,11 @@ internal sealed class ReviewState
 
     public required string RulesHead { get; init; }
 
-    public required string? ChosenRule { get; init; }
+    public required string ChosenRule { get; init; }
 
     public required string ShowAllText { get; init; }
 
-    public required ReviewResult? Result { get; init; }
+    public required ReviewResult Result { get; init; }
 
     public required Dictionary<Finding, RuleInfo> RuleInfos { get; init; }
 
@@ -40,13 +37,7 @@ internal sealed class ReviewState
 
     public required string ResultLabel { get; init; }
 
-    public required bool StartsOpen { get; init; }
-
-    public required IReadOnlyList<ReasonViewModel> Reasons { get; init; }
-
-    public required string ReasonsLine { get; init; }
-
-    public required bool AllReasonsShown { get; init; }
+    public required ReviewReasonsViewModel Reasons { get; init; }
 
     public required string CleanPushLine { get; init; }
 }

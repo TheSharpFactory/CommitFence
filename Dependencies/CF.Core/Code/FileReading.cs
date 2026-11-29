@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -13,6 +15,10 @@ public sealed class FileReading
     /// <summary>
     /// Creates a reading.
     /// </summary>
+    /// <param name="path">The repository-relative file path using forward slashes.</param>
+    /// <param name="project">The project that compiles the file.</param>
+    /// <param name="targetFramework">The target framework moniker for this compilation.</param>
+    /// <param name="symbols">The conditional compilation symbols defined for this compilation.</param>
     public FileReading(string path, string project, string targetFramework, IReadOnlyList<string> symbols)
     {
         Path = path;

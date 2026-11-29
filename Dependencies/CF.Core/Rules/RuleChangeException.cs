@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Rules;
 
 /// <summary>
@@ -9,6 +11,7 @@ public sealed class RuleChangeException : Exception
     /// <summary>
     /// Creates the exception with the plain reason.
     /// </summary>
+    /// <param name="message">The reason the operation was refused.</param>
     public RuleChangeException(string message)
         : base(message)
     {

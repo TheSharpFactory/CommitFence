@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Ports;
 
@@ -9,49 +12,14 @@ namespace CF.Core.Review;
 public sealed class ReviewResult
 {
     /// <summary>
-    /// Creates a result.
-    /// </summary>
-    public ReviewResult(
-        ReviewOutcome outcome,
-        IReadOnlyList<Finding> findings,
-        IReadOnlyList<Coverage> coverage,
-        IReadOnlyList<string> skipped,
-        string summary,
-        TimeSpan duration)
-        : this(outcome, findings, coverage, skipped, summary, duration, new Dictionary<string, string>())
-    {
-    }
-
-    /// <summary>
-    /// Creates a result that also holds the text of the files that have findings.
-    /// </summary>
-    public ReviewResult(
-        ReviewOutcome outcome,
-        IReadOnlyList<Finding> findings,
-        IReadOnlyList<Coverage> coverage,
-        IReadOnlyList<string> skipped,
-        string summary,
-        TimeSpan duration,
-        IReadOnlyDictionary<string, string> sources)
-    {
-        Outcome = outcome;
-        Findings = findings;
-        Coverage = coverage;
-        Skipped = skipped;
-        Summary = summary;
-        Duration = duration;
-        Sources = sources;
-    }
-
-    /// <summary>
     /// How the review ended.
     /// </summary>
-    public ReviewOutcome Outcome { get; }
+    public ReviewOutcome Outcome { get; init; }
 
     /// <summary>
     /// What was found.
     /// </summary>
-    public IReadOnlyList<Finding> Findings { get; }
+    public IReadOnlyList<Finding> Findings { get; init; }
 
     /// <summary>
     /// The tree the review read, when it reviewed exactly one change; empty otherwise. With <see cref="BaseTreeReviewed" /> it
@@ -76,61 +44,73 @@ public sealed class ReviewResult
     public string RemoteAddress { get; init; } = string.Empty;
 
     /// <summary>The repository of the reviewed trees, when the review used git.</summary>
-    public RepositoryLocation? Repository { get; internal init; }
+    public RepositoryLocation Repository { get; internal init; }
 
     internal IReadOnlyDictionary<Finding, IReadOnlyList<string>> FindingTrees { get; init; } = new Dictionary<Finding, IReadOnlyList<string>>();
 
     /// <summary>All distinct trees where the review reported this finding.</summary>
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The trees that reported the finding, or an empty list when no tree was recorded.</returns>
     public IReadOnlyList<string> TreesOf(Finding finding)
     {
-        return FindingTrees.GetValueOrDefault(finding) ?? [];
+        var trees = FindingTrees.GetValueOrDefault(finding);
+
+        return trees == null ? Array.Empty<string>() : trees;
     }
 
     /// <summary>The tree a finding was produced from, when the review reported it in just one tree.</summary>
-    public string? TreeOf(Finding finding)
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The tree identifier, or null when the finding was not reported in exactly one tree.</returns>
+    public string TreeOf(Finding finding)
     {
         var trees = TreesOf(finding);
+
         return trees.Count == 1 ? trees[0] : null;
     }
 
     internal IReadOnlyDictionary<Finding, ReviewedRule> ReviewedRules { get; set; } = new Dictionary<Finding, ReviewedRule>();
 
-    internal IReadOnlyDictionary<Finding, string?> ReportedTrees { get; init; } = new Dictionary<Finding, string?>();
+    internal IReadOnlyDictionary<Finding, string> ReportedTrees { get; init; } = new Dictionary<Finding, string>();
 
-    internal IReadOnlyDictionary<(string? Tree, string Path), string> ReviewedSources { get; init; } = new Dictionary<(string? Tree, string Path), string>();
+    internal IReadOnlyDictionary<SourceKey, string> ReviewedSources { get; init; } = new Dictionary<SourceKey, string>();
 
     /// <summary>Gets the definition used for this finding, when one was available.</summary>
-    public ReviewedRule? RuleOf(Finding finding)
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The rule definition used for the finding, or null when unavailable.</returns>
+    public ReviewedRule RuleOf(Finding finding)
     {
         return ReviewedRules.GetValueOrDefault(finding);
     }
 
     /// <summary>Gets the source from the tree that supplied this finding.</summary>
-    public string? SourceOf(Finding finding)
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The text of the finding's file as the review read it; null when the finding names no file.</returns>
+    public string SourceOf(Finding finding)
     {
         if(finding.File == null)
             return null;
 
-        return ReportedTrees.TryGetValue(finding, out var tree)
-            ? ReviewedSources.GetValueOrDefault((tree, finding.File))
-            : Sources.GetValueOrDefault(finding.File);
+        if(ReportedTrees.TryGetValue(finding, out var tree))
+            return ReviewedSources.GetValueOrDefault(new SourceKey(tree, finding.File));
+
+        return Sources.GetValueOrDefault(finding.File);
     }
 
     /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>
-    public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = [];
+    public IReadOnlyList<ExemptedFinding> ExemptedFindings { get; init; } = Array.Empty<ExemptedFinding>();
 
     /// <summary>The completed judgment of layer directions, when the review judged them.</summary>
-    public StructureJudgment? StructureJudgment { get; internal init; }
+    public StructureJudgment StructureJudgment { get; internal init; }
 
     /// <summary>
     /// What was covered.
     /// </summary>
-    public IReadOnlyList<Coverage> Coverage { get; }
+    public IReadOnlyList<Coverage> Coverage { get; init; }
 
     /// <summary>
     /// What was left out, one plain sentence each, such as a rule that was not run.
     /// </summary>
-    public IReadOnlyList<string> Skipped { get; }
+    public IReadOnlyList<string> Skipped { get; init; }
 
     /// <summary>Whether the review intentionally omitted the checks that require a build.</summary>
     public bool IsQuick { get; internal init; }
@@ -138,29 +118,29 @@ public sealed class ReviewResult
     /// <summary>
     /// A short account of the review.
     /// </summary>
-    public string Summary { get; }
+    public string Summary { get; init; }
 
     /// <summary>
     /// What the review noticed about the shared rule files it read, one plain sentence each: which files, and an on/off
     /// entry for a rule no shared file has. The plain report says them before any finding. Empty when the review read none.
     /// </summary>
-    public IReadOnlyList<string> SharedRuleNotes { get; init; } = [];
+    public IReadOnlyList<string> SharedRuleNotes { get; init; } = Array.Empty<string>();
 
     /// <summary>
     /// The summary without <see cref="SharedRuleNotes" />, for a report that has already said them; nothing when the result
     /// was not made by a review run, and then the summary is the whole account.
     /// </summary>
-    public string? SummaryAfterSharedNotes { get; init; }
+    public string SummaryAfterSharedNotes { get; init; }
 
     /// <summary>
     /// How long the review took.
     /// </summary>
-    public TimeSpan Duration { get; }
+    public TimeSpan Duration { get; init; }
 
     /// <summary>
     /// Source text supplied by path for a result constructed without tree data. Use <see cref="SourceOf" /> for a finding.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Sources { get; }
+    public IReadOnlyDictionary<string, string> Sources { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>
     /// Whether the working folder held changes that were not committed when a folder was reviewed: they are not part of the review.
@@ -170,13 +150,52 @@ public sealed class ReviewResult
     /// <summary>
     /// How many findings each rule has, the rule with the most first and rules with as many by identifier.
     /// </summary>
+    /// <returns>The count per rule, highest first, with ties ordered by rule identifier.</returns>
     public IReadOnlyList<RuleCount> CountByRule()
     {
-        return Findings.GroupBy(finding => finding.RuleId, StringComparer.Ordinal)
-            .Select(group => new RuleCount(group.Key, group.Count()))
-            .OrderByDescending(count => count.Count)
-            .ThenBy(count => count.RuleId, StringComparer.Ordinal)
-            .ToList();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var ruleIds = new List<string>();
+        var missingIdCount = 0;
+
+        foreach(var finding in Findings)
+        {
+            var ruleId = finding.RuleId;
+
+            if(ruleId == null)
+            {
+                missingIdCount++;
+                continue;
+            }
+
+            if(!counts.TryGetValue(ruleId, out var count))
+                ruleIds.Add(ruleId);
+
+            counts[ruleId] = count + 1;
+        }
+
+        var result = new List<RuleCount>();
+
+        foreach(var ruleId in ruleIds)
+        {
+            result.Add(new RuleCount(ruleId, counts[ruleId]));
+        }
+
+        if(missingIdCount > 0)
+            result.Add(new RuleCount(null, missingIdCount));
+
+        StableSort.Sort(result, CompareRuleCounts);
+
+        return result;
+    }
+
+    private static int CompareRuleCounts(RuleCount left, RuleCount right)
+    {
+        var byCount = right.Count.CompareTo(left.Count);
+
+        if(byCount != 0)
+            return byCount;
+
+        return string.CompareOrdinal(left.RuleId, right.RuleId);
     }
 
     /// <summary>

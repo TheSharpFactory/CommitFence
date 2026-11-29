@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
+using CF.Core.Texts;
 
 namespace CF.Tests.Review.Support;
 
@@ -7,7 +10,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal static class ReviewSources
 {
-    public const string Team010 = /*lang=json,strict*/ """
+    public static string Team010 { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM010",
             "language": "csharp",
@@ -19,7 +22,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Team011 = /*lang=json,strict*/ """
+    public static string Team011 { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM011",
             "language": "csharp",
@@ -31,7 +34,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Team011Written = /*lang=json,strict*/ """
+    public static string Team011Written { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM011S",
             "language": "csharp",
@@ -43,7 +46,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Documented = /*lang=json,strict*/ """
+    public static string Documented { get; } = /*lang=json,strict*/ """
         {
             "id": "DOC1",
             "language": "csharp",
@@ -54,7 +57,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string NoRun = /*lang=json,strict*/ """
+    public static string NoRun { get; } = /*lang=json,strict*/ """
         {
             "id": "EXT010",
             "language": "csharp",
@@ -66,7 +69,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string ProjectFile = """
+    public static string ProjectFile { get; } = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
             <TargetFramework>net11.0</TargetFramework>
@@ -75,7 +78,7 @@ internal static class ReviewSources
         </Project>
         """;
 
-    public const string SignBad = """
+    public static string SignBad { get; } = """
         public int Sign(int x)
         {
             if(x > 0)
@@ -87,7 +90,7 @@ internal static class ReviewSources
         }
         """;
 
-    public const string SignOk = """
+    public static string SignOk { get; } = """
         public int Sign(int x)
         {
             if(x > 0)
@@ -97,14 +100,14 @@ internal static class ReviewSources
         }
         """;
 
-    public const string Add = """
+    public static string Add { get; } = """
         public int Add(int a, int b)
         {
             return a + b;
         }
         """;
 
-    public const string Twice = """
+    public static string Twice { get; } = """
         public int Twice(int a)
         {
             return a * 2;
@@ -130,14 +133,24 @@ internal static class ReviewSources
     public static string ClassWith(string header, params string[] methods)
     {
         var text = new StringBuilder();
+
         text.Append("namespace Demo;\n\n").Append(header).Append("\n{\n");
-        for(var index = 0; index < methods.Length; index++)
+        for(var i = 0; i < methods.Length; i++)
         {
-            if(index > 0)
+            if(i > 0)
                 text.Append('\n');
 
-            foreach(var line in methods[index].ReplaceLineEndings("\n").Split('\n'))
-                text.Append(line.Length == 0 ? string.Empty : "    " + line).Append('\n');
+            foreach(var line in TextPieces.LinesOf(methods[i]))
+            {
+                if(line.Length == 0)
+                {
+                    text.Append('\n');
+                }
+                else
+                {
+                    text.Append("    ").Append(line).Append('\n');
+                }
+            }
         }
 
         return text.Append("}\n").ToString();
@@ -146,11 +159,14 @@ internal static class ReviewSources
     /// <summary>
     /// The files of a small project: its project file and the class.
     /// </summary>
-    public static Dictionary<string, string> Project(params (string Path, string Text)[] files)
+    public static Dictionary<string, string> Project(params FileText[] files)
     {
         var all = new Dictionary<string, string>(StringComparer.Ordinal) { ["Demo.csproj"] = ProjectFile + "\n" };
+
         foreach(var file in files)
+        {
             all[file.Path] = file.Text;
+        }
 
         return all;
     }
@@ -160,8 +176,14 @@ internal static class ReviewSources
     /// </summary>
     public static int LineOf(string source, string text)
     {
-        var lines = source.ReplaceLineEndings("\n").Split('\n');
-        var index = Array.FindIndex(lines, line => line.Contains(text, StringComparison.Ordinal));
-        return index < 0 ? throw new InvalidOperationException($"'{text}' is not in the source") : index + 1;
+        var lines = TextPieces.LinesOf(source);
+
+        for(var i = 0; i < lines.Count; i++)
+        {
+            if(lines[i].Contains(text, StringComparison.Ordinal))
+                return i + 1;
+        }
+
+        throw new InvalidOperationException($"'{text}' is not in the source");
     }
 }

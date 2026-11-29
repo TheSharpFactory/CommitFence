@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Core.Rules.Settings;
 
 /// <summary>
@@ -8,9 +11,9 @@ internal sealed class JsonPositions
 {
     private readonly LineIndex _lines;
     private readonly Dictionary<string, TextPosition> _positions;
-    private readonly List<(string Path, TextPosition Position)> _nulls;
+    private readonly List<JsonNullPlace> _nulls;
 
-    public JsonPositions(LineIndex lines, Dictionary<string, TextPosition> positions, List<(string Path, TextPosition Position)> nulls)
+    public JsonPositions(LineIndex lines, Dictionary<string, TextPosition> positions, List<JsonNullPlace> nulls)
     {
         _lines = lines;
         _positions = positions;
@@ -27,6 +30,7 @@ internal sealed class JsonPositions
     public static string Join(string parentPath, string key)
     {
         var escaped = key.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(".", "\\.", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
         if(parentPath.Length == 0)
             return escaped;
 
@@ -39,8 +43,13 @@ internal sealed class JsonPositions
     /// </summary>
     public void RejectNulls()
     {
-        foreach(var item in _nulls.Where(candidate => candidate.Path.Length > 0))
+        foreach(var item in _nulls)
+        {
+            if(item.Path.Length == 0)
+                continue;
+
             throw new SettingsException($"The value at '{item.Path}' is null. Give it a value, or leave it out.", item.Position.Line, item.Position.Column);
+        }
     }
 
     public SettingsException ErrorAt(string path, string message)
@@ -54,6 +63,7 @@ internal sealed class JsonPositions
     public SettingsException ErrorAtLine(long zeroBasedLine, long bytePositionInLine, string message)
     {
         var position = _lines.PositionOfLine(zeroBasedLine, bytePositionInLine);
+
         return new SettingsException(message, position.Line, position.Column);
     }
 }

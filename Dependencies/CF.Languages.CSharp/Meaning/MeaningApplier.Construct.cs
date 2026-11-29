@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.Reader;
@@ -14,21 +15,25 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal sealed partial class MeaningApplier
 {
-    private const string _notApplicable = "none";
+    private static string NotApplicable { get; } = "none";
 
     private List<List<Property>> FindConstructAnswers(CodeFile file, Artifact artifact)
     {
         var kind = artifact.FindProperty(ConstructType.Kind);
         var answers = new List<List<Property>>();
+
         if(kind == null || (kind.Value.Text != ConstructKinds.NullComparison && kind.Value.Text != ConstructKinds.ThisAccess))
         {
-            answers.Add(ConstructAnswer(_notApplicable, _notApplicable));
+            answers.Add(ConstructAnswer(NotApplicable, NotApplicable));
             return answers;
         }
 
         var isNull = kind.Value.Text == ConstructKinds.NullComparison;
+
         foreach(var value in _index.FindConstructValues(file.Path, artifact.Span, kind.Value.Text))
-            answers.Add(isNull ? ConstructAnswer(value, _notApplicable) : ConstructAnswer(_notApplicable, value));
+        {
+            answers.Add(isNull ? ConstructAnswer(value, NotApplicable) : ConstructAnswer(NotApplicable, value));
+        }
 
         return answers;
     }

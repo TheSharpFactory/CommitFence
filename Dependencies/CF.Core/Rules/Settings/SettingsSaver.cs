@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Core.Rules.Settings;
@@ -12,7 +14,7 @@ namespace CF.Core.Rules.Settings;
 /// </remarks>
 internal sealed class SettingsSaver
 {
-    private const string _temporarySuffix = ".new";
+    private static string TemporarySuffix { get; } = ".new";
 
     private readonly IFileSystem _fileSystem;
     private readonly SettingsReader _reader;
@@ -50,7 +52,7 @@ internal sealed class SettingsSaver
 
     public void Save(string settingsPath, string textRead, RuleSettings settings)
     {
-        SaveText(settingsPath, textRead, WriterFor(textRead).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
+        SaveText(settingsPath, new SettingsVersion(textRead, null), WriterFor(textRead).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
     }
 
     public string SaveStructure(string settingsPath, string textRead, RuleSettings settings)
@@ -58,10 +60,11 @@ internal sealed class SettingsSaver
         var writer = WriterFor(textRead);
         var text = writer.ReplaceStructure(textRead, settings.Structure);
         var featureVersion = _reader.HigherFeatureVersion(settings);
+
         if(featureVersion != null)
             text = writer.SetRequires(text, featureVersion);
 
-        SaveText(settingsPath, textRead, text, settings);
+        SaveText(settingsPath, new SettingsVersion(textRead, null), text, settings);
         return text;
     }
 
@@ -73,16 +76,17 @@ internal sealed class SettingsSaver
         var writer = WriterFor(textRead);
         var text = writer.SetStrictness(textRead, settings.Strictness);
         var featureVersion = _reader.HigherFeatureVersion(settings);
+
         if(featureVersion != null)
             text = writer.SetRequires(text, featureVersion);
 
-        SaveText(settingsPath, textRead, text, settings, revisionRead);
+        SaveText(settingsPath, new SettingsVersion(textRead, revisionRead), text, settings);
         return text;
     }
 
     public void Restore(string settingsPath, string textRead, string original)
     {
-        SaveText(settingsPath, textRead, original, _reader.Read(original, LoaderFor(settingsPath)));
+        SaveText(settingsPath, new SettingsVersion(textRead, null), original, _reader.Read(original, LoaderFor(settingsPath)));
     }
 
     private static SettingsWriter WriterFor(string textRead)
@@ -95,18 +99,19 @@ internal sealed class SettingsSaver
         return new SharedFileLoader(_fileSystem, _reader, settingsPath, null);
     }
 
-    private void SaveText(string settingsPath, string textRead, string text, RuleSettings settings, string? revisionRead = null)
+    private void SaveText(string settingsPath, SettingsVersion expected, string text, RuleSettings settings)
     {
         CheckReadsBack(settingsPath, text, settings);
 
-        var temporaryPath = $"{settingsPath}.{Guid.NewGuid():N}{_temporarySuffix}";
+        var temporaryPath = $"{settingsPath}.{Guid.NewGuid():N}{TemporarySuffix}";
         var created = false;
+
         try
         {
             _fileSystem.WriteNewFile(temporaryPath, text);
             created = true;
             CheckReadsBack(settingsPath, _fileSystem.ReadAllText(temporaryPath), settings);
-            CheckUnchanged(settingsPath, textRead, revisionRead);
+            CheckUnchanged(settingsPath, expected.Text, expected.Revision);
             _fileSystem.ReplaceFile(temporaryPath, settingsPath);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
@@ -121,7 +126,7 @@ internal sealed class SettingsSaver
         }
     }
 
-    private void CheckUnchanged(string settingsPath, string textRead, string? revisionRead)
+    private void CheckUnchanged(string settingsPath, string textRead, string revisionRead)
     {
         // another command or a person saved the file after it was read: this edit was made on old text, so writing it
         // would lose theirs
@@ -129,13 +134,15 @@ internal sealed class SettingsSaver
             throw new RuleChangeException($"{settingsPath} changed while this command was working. Nothing was written; run the command again.");
     }
 
-    private bool Matches(string settingsPath, string textRead, string? revisionRead)
+    private bool Matches(string settingsPath, string textRead, string revisionRead)
     {
         if(revisionRead == null)
-            return _fileSystem.ReadAllText(settingsPath) == textRead;
+            return string.CompareOrdinal(_fileSystem.ReadAllText(settingsPath), textRead) == 0;
 
-        using var file = _fileSystem.OpenRead(settingsPath);
-        return SettingsFile.RevisionOf(file) == revisionRead;
+        using(var file = _fileSystem.OpenRead(settingsPath))
+        {
+            return string.CompareOrdinal(SettingsFile.RevisionOf(file), revisionRead) == 0;
+        }
     }
 
     private void RemoveOwnTemporaryFile(string temporaryPath, bool created)
@@ -147,6 +154,7 @@ internal sealed class SettingsSaver
     private void CheckReadsBack(string settingsPath, string text, RuleSettings expected)
     {
         RuleSettings readBack;
+
         try
         {
             readBack = _reader.Read(text, LoaderFor(settingsPath));
@@ -156,7 +164,8 @@ internal sealed class SettingsSaver
             throw new RuleChangeException(exception.Message);
         }
 
-        var sameStructure = readBack.Structure.Describe() == expected.Structure.Describe();
+        var sameStructure = string.CompareOrdinal(readBack.Structure.Describe(), expected.Structure.Describe()) == 0;
+
         if(!sameStructure || !readBack.HasSameRulesAs(expected) || readBack.ConfiguredStrictness != expected.ConfiguredStrictness)
             throw new RuleChangeException("The settings would not read back the same, so nothing was written.");
     }

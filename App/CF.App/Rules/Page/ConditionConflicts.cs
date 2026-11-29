@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using CF.Core.Rules;
 
@@ -15,22 +17,71 @@ internal static class ConditionConflicts
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<ConditionViewModel>> Find(IEnumerable<ConditionViewModel> clause)
     {
-        var groups = clause
-            .Where(condition => condition.IsComplete && !condition.IsInvalid && condition.PropertyName != null)
-            .GroupBy(condition => condition.PropertyName)
-            .Where(group => (group.Count() > 1 || group.Any(condition => condition.IsRange)) && !CanHold(group.ToList()))
-            .Select(group => (IReadOnlyList<ConditionViewModel>)group.ToList())
-            .ToList();
+        var conflicting = new List<IReadOnlyList<ConditionViewModel>>();
+
+        foreach(var group in GroupsByProperty(clause))
+        {
+            if(MayConflict(group) && !CanHold(group))
+                conflicting.Add(group);
+        }
+
+        return conflicting;
+    }
+
+    /// <summary>
+    /// The complete, valid conditions of a clause, one group for each property, in the order the properties first appear.
+    /// </summary>
+    private static List<List<ConditionViewModel>> GroupsByProperty(IEnumerable<ConditionViewModel> clause)
+    {
+        var groups = new List<List<ConditionViewModel>>();
+        var byProperty = new Dictionary<string, List<ConditionViewModel>>(StringComparer.Ordinal);
+
+        foreach(var condition in clause)
+        {
+            if(!condition.IsComplete || condition.IsInvalid || condition.PropertyName == null)
+                continue;
+
+            if(!byProperty.TryGetValue(condition.PropertyName, out var group))
+            {
+                group = new List<ConditionViewModel>();
+                byProperty[condition.PropertyName] = group;
+                groups.Add(group);
+            }
+
+            group.Add(condition);
+        }
 
         return groups;
     }
 
+    /// <summary>
+    /// Whether any of the conditions is a range.
+    /// </summary>
+    /// <param name="conditions">The conditions to look at.</param>
+    /// <returns>True when at least one condition is a range.</returns>
+    public static bool HasRange(IEnumerable<ConditionViewModel> conditions)
+    {
+        foreach(var condition in conditions)
+        {
+            if(condition.IsRange)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool MayConflict(List<ConditionViewModel> group)
+    {
+        return group.Count > 1 || HasRange(group);
+    }
+
     private static bool CanHold(IReadOnlyList<ConditionViewModel> conditions)
     {
-        HashSet<string>? allowed = null;
-        var excluded = new HashSet<string>();
+        var allowed = (HashSet<string>)null;
+        var excluded = new HashSet<string>(StringComparer.Ordinal);
         var low = long.MinValue;
         var high = long.MaxValue;
+
         foreach(var condition in conditions)
         {
             if(condition.IsRange)
@@ -48,7 +99,7 @@ internal static class ConditionConflicts
             {
                 case Comparison.Is:
                 case Comparison.IsOneOf:
-                    allowed = allowed == null ? [.. condition.Values] : [.. allowed.Intersect(condition.Values)];
+                    allowed = Narrowed(allowed, condition.Values);
                     break;
                 case Comparison.IsNot:
                     excluded.UnionWith(condition.Values);
@@ -63,9 +114,36 @@ internal static class ConditionConflicts
         }
 
         if(allowed != null)
-            return allowed.Any(value => !excluded.Contains(value) && Within(value, low, high));
+            return HasAllowedValueWithin(allowed, excluded, low, high);
 
         return low <= high && IntegersLeft(low, high, excluded);
+    }
+
+    private static HashSet<string> Narrowed(HashSet<string> allowed, IReadOnlyList<string> values)
+    {
+        if(allowed == null)
+            return new HashSet<string>(values, StringComparer.Ordinal);
+
+        var narrowed = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var value in values)
+        {
+            if(allowed.Contains(value))
+                narrowed.Add(value);
+        }
+
+        return narrowed;
+    }
+
+    private static bool HasAllowedValueWithin(HashSet<string> allowed, HashSet<string> excluded, long low, long high)
+    {
+        foreach(var value in allowed)
+        {
+            if(!excluded.Contains(value) && Within(value, low, high))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool Within(string value, long low, long high)
@@ -78,8 +156,20 @@ internal static class ConditionConflicts
         if(low == long.MinValue || high == long.MaxValue)
             return true;
 
-        var inside = excluded.Count(value => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number >= low && number <= high);
-        return high - low + 1 > inside;
+        return high - low + 1 > CountWithin(excluded, low, high);
+    }
+
+    private static int CountWithin(HashSet<string> excluded, long low, long high)
+    {
+        var inside = 0;
+
+        foreach(var value in excluded)
+        {
+            if(long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number >= low && number <= high)
+                inside++;
+        }
+
+        return inside;
     }
 
     private static bool TryNumber(IReadOnlyList<string> values, int index, out long number)

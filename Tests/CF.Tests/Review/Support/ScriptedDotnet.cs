@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Core.Ports;
 using CF.Tests.Wire;
@@ -10,60 +13,80 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal static class ScriptedDotnet
 {
-    public const string BuildErrorOfLib = "Lib.cs(4,9): error CS1002: ; expected";
+    public static string BuildErrorOfLib { get; } = "Lib.cs(4,9): error CS1002: ; expected";
 
     public static ScriptedProcessRunner Create(bool appCannotBeEvaluated)
     {
+        var frameworkAnswer = new TargetFrameworkAnswer(appCannotBeEvaluated);
+
         return new ScriptedProcessRunner()
-            .Route(request => request.Arguments.Count == 1 && request.Arguments[0] == "--version", request => ScriptedProcessRunner.Output("11.0.100\n"))
-            .Route(request => request.Arguments[0] == "restore", request => ScriptedProcessRunner.Output(string.Empty))
-            .Route(request => request.Arguments.Contains("-t:Build"), request => ScriptedProcessRunner.Failure(1, BuildErrorOfLib))
-            .Route(request => request.Arguments.Contains("-getProperty:TargetFramework"), request => AnswerFrameworks(request, appCannotBeEvaluated))
-            .Route(request => request.Arguments.Contains("-getItem:Compile"), AnswerItems);
+            .Route(IsVersionRequest, AnswerVersion)
+            .Route(IsNugetRequest, AnswerNuget)
+            .Route(IsRestoreRequest, AnswerRestore)
+            .Route(new RequestWithArgument("-t:Build").Matches, AnswerBuildFailure)
+            .Route(new RequestWithArgument("-getProperty:TargetFramework").Matches, frameworkAnswer.Answer)
+            .Route(new RequestWithArgument("-getItem:Compile").Matches, AnswerItems);
     }
 
-    private static ProcessResult AnswerFrameworks(ProcessRequest request, bool appCannotBeEvaluated)
+    private static bool IsVersionRequest(ProcessRequest request)
     {
-        if(appCannotBeEvaluated && NameOf(request) == "App")
-            return ScriptedProcessRunner.Failure(1, "error MSB4025: The project file could not be loaded.");
+        return request.Arguments.Count == 1 && string.CompareOrdinal(request.Arguments[0], "--version") == 0;
+    }
 
-        var properties = new Dictionary<string, string>
-        {
-            ["TargetFramework"] = "net11.0",
-            ["TargetFrameworks"] = string.Empty
-        };
-        var answer = new MsBuildWire(properties);
+    private static bool IsNugetRequest(ProcessRequest request)
+    {
+        return request.Arguments.Count > 0 && string.CompareOrdinal(request.Arguments[0], "nuget") == 0;
+    }
 
-        return ScriptedProcessRunner.Output(JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire));
+    private static bool IsRestoreRequest(ProcessRequest request)
+    {
+        return request.Arguments.Count > 0 && string.CompareOrdinal(request.Arguments[0], "restore") == 0;
+    }
+
+    private static ProcessResult AnswerVersion(ProcessRequest request)
+    {
+        return ScriptedProcessRunner.Output("11.0.100\n");
+    }
+
+    private static ProcessResult AnswerNuget(ProcessRequest request)
+    {
+        // The restore asks where the machine keeps its packages; with no answer it restores as before.
+        return ScriptedProcessRunner.Failure(1, "the packages folder is not known");
+    }
+
+    private static ProcessResult AnswerRestore(ProcessRequest request)
+    {
+        return ScriptedProcessRunner.Output(string.Empty);
+    }
+
+    private static ProcessResult AnswerBuildFailure(ProcessRequest request)
+    {
+        return ScriptedProcessRunner.Failure(1, BuildErrorOfLib);
     }
 
     private static ProcessResult AnswerItems(ProcessRequest request)
     {
-        var name = NameOf(request);
-        var folder = Path.GetDirectoryName(request.Arguments[1])!;
-        var source = Path.Combine(folder, name == "App" ? "Program.cs" : "Lib.cs");
+        var name = Path.GetFileNameWithoutExtension(request.Arguments[1]);
+        var isApp = string.CompareOrdinal(name, "App") == 0;
+        var folder = Path.GetDirectoryName(request.Arguments[1]);
+        var source = Path.Combine(folder, isApp ? "Program.cs" : "Lib.cs");
         var assembly = Path.Combine(folder, "obj", "Debug", "net11.0", name + ".dll");
-        List<MsBuildItemWire> references = name == "App"
-            ? [new MsBuildItemWire(Path.GetFullPath(Path.Combine(folder, "..", "Lib", "Lib.csproj")))]
-            : [];
-        var properties = new Dictionary<string, string>
+        var references = isApp
+            ? new List<MsBuildItemWire> { new MsBuildItemWire(Path.GetFullPath(Path.Combine(folder, "..", "Lib", "Lib.csproj"))) }
+            : new List<MsBuildItemWire>();
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["DefineConstants"] = string.Empty,
             ["CustomAfterDirectoryBuildTargets"] = string.Empty
         };
-        var items = new Dictionary<string, List<MsBuildItemWire>>
+        var items = new Dictionary<string, List<MsBuildItemWire>>(StringComparer.Ordinal)
         {
-            ["Compile"] = [new MsBuildItemWire(source)],
+            ["Compile"] = new List<MsBuildItemWire> { new MsBuildItemWire(source) },
             ["ProjectReference"] = references,
-            ["IntermediateAssembly"] = [new MsBuildItemWire(assembly)]
+            ["IntermediateAssembly"] = new List<MsBuildItemWire> { new MsBuildItemWire(assembly) }
         };
         var answer = new MsBuildWire(properties, items);
 
         return ScriptedProcessRunner.Output(JsonSerializer.Serialize(answer, WireJsonContext.Default.MsBuildWire));
-    }
-
-    private static string NameOf(ProcessRequest request)
-    {
-        return Path.GetFileNameWithoutExtension(request.Arguments[1]);
     }
 }

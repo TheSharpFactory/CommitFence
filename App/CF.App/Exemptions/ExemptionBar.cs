@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -11,17 +12,17 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed class ExemptionBar : Control
 {
-    private const double _least = 8;
-    private const double _leastRed = 10;
-    private const double _leastNeutral = 4;
+    private static double Least { get; } = 8;
+    private static double LeastRed { get; } = 10;
+    private static double LeastNeutral { get; } = 4;
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<ExemptionBar, double>(nameof(Fraction));
 
     public static readonly StyledProperty<double> RedFractionProperty = AvaloniaProperty.Register<ExemptionBar, double>(nameof(RedFraction));
 
-    public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush?>(nameof(Fill));
+    public static readonly StyledProperty<IBrush> FillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush>(nameof(Fill));
 
-    public static readonly StyledProperty<IBrush?> RedFillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush?>(nameof(RedFill));
+    public static readonly StyledProperty<IBrush> RedFillProperty = AvaloniaProperty.Register<ExemptionBar, IBrush>(nameof(RedFill));
 
     public static readonly StyledProperty<double> ThicknessProperty = AvaloniaProperty.Register<ExemptionBar, double>(nameof(Thickness), 8);
 
@@ -63,7 +64,7 @@ internal sealed class ExemptionBar : Control
     /// <summary>
     /// The part with a reason.
     /// </summary>
-    public IBrush? Fill
+    public IBrush Fill
     {
         get
         {
@@ -78,7 +79,7 @@ internal sealed class ExemptionBar : Control
     /// <summary>
     /// The part with none.
     /// </summary>
-    public IBrush? RedFill
+    public IBrush RedFill
     {
         get
         {
@@ -107,35 +108,42 @@ internal sealed class ExemptionBar : Control
 
     public override void Render(DrawingContext context)
     {
-        var (neutral, red) = SegmentWidths(Bounds.Width);
+        var segments = SegmentWidths(Bounds.Width);
+        var neutral = segments.Neutral;
+        var red = segments.Red;
         var top = (Bounds.Height - Thickness) / 2;
         var radius = Thickness / 2;
+
         if(neutral > 0)
         {
             var corners = red > 0 ? new CornerRadius(radius, 0, 0, radius) : new CornerRadius(radius);
+
             context.DrawRectangle(Fill, null, new RoundedRect(new Rect(0, top, neutral, Thickness), corners));
         }
 
         if(red > 0)
         {
             var corners = neutral > 0 ? new CornerRadius(0, radius, radius, 0) : new CornerRadius(radius);
+
             context.DrawRectangle(RedFill, null, new RoundedRect(new Rect(neutral, top, red, Thickness), corners));
         }
     }
 
-    public (double Neutral, double Red) SegmentWidths(double available)
+    public BarSegments SegmentWidths(double available)
     {
-        var whole = Math.Min(available, Math.Max(_least, Math.Clamp(Fraction, 0, 1) * available));
+        var whole = Math.Min(available, Math.Max(Least, Math.Clamp(Fraction, 0, 1) * available));
+
         if(RedFraction <= 0)
-            return (whole, 0);
+            return new BarSegments(whole, 0);
 
         if(RedFraction >= Fraction)
-            return (0, whole);
+            return new BarSegments(0, whole);
 
         // If the whole bar is shorter than both minima combined, keep the joint within its original length.
-        var red = whole < _leastRed + _leastNeutral
-            ? whole * (_leastRed / (_leastRed + _leastNeutral))
-            : Math.Clamp(RedFraction * available, _leastRed, whole - _leastNeutral);
-        return (whole - red, red);
+        var red = whole < LeastRed + LeastNeutral
+            ? whole * (LeastRed / (LeastRed + LeastNeutral))
+            : Math.Clamp(RedFraction * available, LeastRed, whole - LeastNeutral);
+
+        return new BarSegments(whole - red, red);
     }
 }

@@ -1,19 +1,46 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using CF.Core.Ports;
 
 namespace CF.Core.Services;
 
 /// <summary>The structure settings and the last completed judgment of layer directions.</summary>
-public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Modules, StructureDirectionLists Directions,
-    IReadOnlyList<StructureDirection> AllowedDirections, StructureJudgment? LastJudgment)
+public sealed record StructureReport
 {
+    /// <summary>Creates a structure report.</summary>
+    /// <param name="modules">The modules described by the current settings.</param>
+    /// <param name="directions">The explicitly configured direction lists.</param>
+    /// <param name="allowedDirections">The effective allowed directions.</param>
+    /// <param name="lastJudgment">The last completed judgment, or null when none exists.</param>
+    public StructureReport(IReadOnlyList<StructureModuleReport> modules, StructureDirectionLists directions, IReadOnlyList<StructureDirection> allowedDirections, StructureJudgment lastJudgment)
+    {
+        Modules = modules;
+        Directions = directions;
+        AllowedDirections = allowedDirections;
+        LastJudgment = lastJudgment;
+    }
+
+    /// <summary>The modules described by the current settings.</summary>
+    public IReadOnlyList<StructureModuleReport> Modules { get; init; }
+
+    /// <summary>The explicitly configured direction lists.</summary>
+    public StructureDirectionLists Directions { get; init; }
+
+    /// <summary>The effective allowed directions.</summary>
+    public IReadOnlyList<StructureDirection> AllowedDirections { get; init; }
+
+    /// <summary>The last completed judgment, or null when none exists.</summary>
+    public StructureJudgment LastJudgment { get; init; }
+
     /// <summary>The number of modules and allowed directions.</summary>
     public string CountSentence
     {
         get
         {
             var modules = $"{Modules.Count} {(Modules.Count == 1 ? "module" : "modules")}";
-            return Directions is { Allow: null, Forbid: null } ? modules + ", no directions set: every use is allowed" :
+
+            return HasNoDirectionLists() ? modules + ", no directions set: every use is allowed" :
                 $"{modules}, {AllowedDirections.Count} allowed {(AllowedDirections.Count == 1 ? "direction" : "directions")}";
         }
     }
@@ -23,66 +50,74 @@ public sealed record StructureReport(IReadOnlyList<StructureModuleReport> Module
     {
         get
         {
-            if(LastJudgment == null || Directions is { Allow: null, Forbid: null })
-                return [];
+            if(LastJudgment == null || HasNoDirectionLists())
+                return Array.Empty<StructureBreach>();
 
-            var modules = Modules.Select(module => module.Name).ToHashSet(StringComparer.Ordinal);
-            var allowed = AllowedDirections.ToHashSet();
-            return LastJudgment.Breaches.Where(breach => breach.FromModule != breach.ToModule &&
-                modules.Contains(breach.FromModule) && modules.Contains(breach.ToModule) &&
-                !allowed.Contains(new StructureDirection(breach.FromModule, breach.ToModule))).ToList();
+            var modules = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach(var module in Modules)
+            {
+                modules.Add(module.Name);
+            }
+
+            var allowed = new HashSet<StructureDirection>(AllowedDirections);
+            var active = new List<StructureBreach>();
+
+            foreach(var breach in LastJudgment.Breaches)
+            {
+                if(IsActive(breach, modules, allowed))
+                    active.Add(breach);
+            }
+
+            return active;
         }
     }
 
     /// <summary>The result of the last judgment under current directions, shared by the screen and the command.</summary>
+    /// <param name="now">The current local time used to label the date.</param>
+    /// <returns>A description of the outcome of the last judgment.</returns>
     public string JudgmentSentence(DateTimeOffset now)
     {
         if(LastJudgment == null)
             return "Not judged yet: no review has run";
 
-        return ActiveBreaches.Count switch
+        var count = ActiveBreaches.Count;
+
+        switch(count)
         {
-            0 => "Nothing breaks them in the last " + JudgmentScope(now),
-            1 => "1 use breaks a direction",
-            var count => $"{count} uses break a direction"
-        };
+            case 0:
+                return "Nothing breaks them in the last " + JudgmentScope(now);
+            case 1:
+                return "1 use breaks a direction";
+            default:
+                return $"{count} uses break a direction";
+        }
     }
 
     /// <summary>The kind and time of the review that last judged the directions.</summary>
+    /// <param name="now">The current local time used to label the date.</param>
+    /// <returns>The scope and time of the last judgment, or an empty string if unavailable.</returns>
     public string JudgmentScope(DateTimeOffset now)
     {
-        return LastJudgment == null ? string.Empty : $"review of {LastJudgment.Folder ?? "the changes"}, {TimeOf(LastJudgment.EndedAt, now)}";
+        return LastJudgment == null ? string.Empty : $"review of {(LastJudgment.Folder == null ? "the changes" : LastJudgment.Folder)}, {TimeOf(LastJudgment.EndedAt, now)}";
+    }
+
+    private static bool IsActive(StructureBreach breach, HashSet<string> modules, HashSet<StructureDirection> allowed)
+    {
+        return string.CompareOrdinal(breach.FromModule, breach.ToModule) != 0
+            && modules.Contains(breach.FromModule) && modules.Contains(breach.ToModule)
+            && !allowed.Contains(new StructureDirection(breach.FromModule, breach.ToModule));
+    }
+
+    private bool HasNoDirectionLists()
+    {
+        return Directions != null && Directions.Allow == null && Directions.Forbid == null;
     }
 
     private static string TimeOf(DateTimeOffset ended, DateTimeOffset now)
     {
         var date = ended.Date == now.Date ? "today" : ended.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
         return date + " " + ended.ToString("HH:mm", CultureInfo.InvariantCulture);
-    }
-}
-
-/// <summary>A module with its parts and its incoming and outgoing allowed directions.</summary>
-public sealed record StructureModuleReport(string Name, IReadOnlyList<StructurePart> Parts, IReadOnlyList<string> MayUse, IReadOnlyList<string> UsedBy);
-
-/// <summary>A part of a module, with its kind as written in settings.</summary>
-public sealed record StructurePart(string Kind, string Pattern)
-{
-    /// <inheritdoc />
-    public override string ToString()
-    {
-        return Kind + ":" + Pattern;
-    }
-}
-
-/// <summary>The lists written in settings. An absent list is null and a present list can be empty.</summary>
-public sealed record StructureDirectionLists(IReadOnlyList<StructureDirection>? Allow, IReadOnlyList<StructureDirection>? Forbid);
-
-/// <summary>A direction from one module to another.</summary>
-public sealed record StructureDirection(string From, string To)
-{
-    /// <inheritdoc />
-    public override string ToString()
-    {
-        return From + " -> " + To;
     }
 }

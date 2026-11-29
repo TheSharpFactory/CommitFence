@@ -75,9 +75,9 @@
       </StackPanel>
     </Button>
 
-    <!-- The page, right of the rail, has two rows: the screen, and the update notice while there is one. The screen's sheet ends
-         at the notice's top edge, so the notice covers nothing. -->
-    <Grid Grid.Column="1" RowDefinitions="*,Auto">
+    <!-- The page, right of the rail, has three rows: the screen, the notice of an error nobody expected while there is one, and
+         the update notice while there is one. The screen's sheet ends at the notices' top edge, so they cover nothing. -->
+    <Grid Grid.Column="1" RowDefinitions="*,Auto,Auto">
       <Panel Name="ScreenHost">
         <Panel IsVisible="{Binding ShowsRules}">
           <rules:RulesView Name="RulesScreen" DataContext="{Binding Rules}"/>
@@ -101,7 +101,18 @@
           <doctor:DoctorView Name="DoctorScreen" DataContext="{Binding Doctor}"/>
         </Panel>
       </Panel>
-      <Panel Grid.Row="1" IsVisible="{Binding !ShowsSettings}">
+      <!-- The error notice reads as the banner of Settings does: the words in a warn-tint block, and a quiet button to dismiss it. -->
+      <Border Name="ErrorNoticeBox" Grid.Row="1" DataContext="{Binding ErrorNotice}" x:DataType="shell:ErrorNoticeViewModel"
+              IsVisible="{Binding IsShown}" MaxWidth="684" HorizontalAlignment="Left" Margin="16,0,16,12" Padding="14,10"
+              CornerRadius="12" Background="{DynamicResource warn-tint}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" AutomationProperties.LiveSetting="Polite">
+          <TextBlock Theme="{StaticResource type-body}" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          <Button Grid.Column="1" Classes="cf quiet small" Command="{Binding DismissCommand}" AutomationProperties.Name="Dismiss">
+            <TextBlock Theme="{StaticResource type-meta-strong}" Text="Dismiss"/>
+          </Button>
+        </Grid>
+      </Border>
+      <Panel Grid.Row="2" IsVisible="{Binding !ShowsSettings}">
         <updates:UpdateNoticeView Name="Notice" DataContext="{Binding Updates}"/>
       </Panel>
     </Grid>

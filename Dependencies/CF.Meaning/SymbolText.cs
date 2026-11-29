@@ -40,7 +40,7 @@ internal static class SymbolText
         return symbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
     }
 
-    public static string NamespaceName(INamespaceSymbol? container)
+    public static string NamespaceName(INamespaceSymbol container)
     {
         if(container == null || container.IsGlobalNamespace)
             return string.Empty;

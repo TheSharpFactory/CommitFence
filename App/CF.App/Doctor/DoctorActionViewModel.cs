@@ -1,3 +1,4 @@
+using System;
 using CF.App.Review;
 using CF.Core.Setup;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,15 +15,28 @@ internal sealed partial class DoctorActionViewModel : ObservableObject
     private readonly DoctorAction _action;
     private readonly Action<DoctorAction> _open;
 
-    public DoctorActionViewModel(DoctorAction action, bool isPrimary, Action<DoctorAction> open, Func<ITextClipboard?> clipboard,
-        string? copyName = null, bool isQuiet = false)
+    public DoctorActionViewModel(DoctorActionParts parts)
     {
-        _action = action;
-        _open = open;
-        IsPrimary = isPrimary;
-        IsQuiet = isQuiet;
-        if(action.Kind == DoctorActionKind.CopyText)
-            Copy = new CopyButtonViewModel(action.Label, () => action.Value, clipboard, isPrimary, copyName);
+        _action = parts.Action;
+        _open = parts.Open;
+        IsPrimary = parts.IsPrimary;
+        IsQuiet = parts.IsQuiet;
+        if(parts.Action.Kind == DoctorActionKind.CopyText)
+        {
+            Copy = new CopyButtonViewModel(new CopyButtonParts
+            {
+                Label = parts.Action.Label,
+                Text = CopyText,
+                Clipboard = parts.Clipboard,
+                IsPrimary = parts.IsPrimary,
+                SpokenName = parts.CopyName
+            });
+        }
+    }
+
+    private string CopyText()
+    {
+        return _action.Value;
     }
 
     public bool IsPrimary { get; }
@@ -44,7 +58,7 @@ internal sealed partial class DoctorActionViewModel : ObservableObject
     /// <summary>
     /// The button that copies, for an action that copies; none for the others.
     /// </summary>
-    public CopyButtonViewModel? Copy { get; }
+    public CopyButtonViewModel Copy { get; }
 
     public bool IsCopy
     {

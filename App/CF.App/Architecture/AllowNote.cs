@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -13,14 +14,19 @@ namespace CF.App.Architecture;
 /// </summary>
 internal sealed class AllowNote : TextBlock
 {
-    private const string _wordJoiner = "⁠";
+    private static string WordJoiner { get; } = "⁠";
 
-    public static readonly StyledProperty<StructureBreach?> BreachProperty =
-        AvaloniaProperty.Register<AllowNote, StructureBreach?>(nameof(Breach));
+    public static readonly StyledProperty<StructureBreach> BreachProperty =
+        AvaloniaProperty.Register<AllowNote, StructureBreach>(nameof(Breach));
 
     static AllowNote()
     {
-        BreachProperty.Changed.AddClassHandler<AllowNote>((note, _) => note.Rebuild());
+        BreachProperty.Changed.AddClassHandler<AllowNote>(OnBreachChanged);
+    }
+
+    private static void OnBreachChanged(AllowNote control, AvaloniaPropertyChangedEventArgs change)
+    {
+        control.Rebuild();
     }
 
     public AllowNote()
@@ -30,7 +36,7 @@ internal sealed class AllowNote : TextBlock
         Bind(ForegroundProperty, this.GetResourceObservable("ink-2"));
     }
 
-    public StructureBreach? Breach
+    public StructureBreach Breach
     {
         get { return GetValue(BreachProperty); }
         set { SetValue(BreachProperty, value); }
@@ -49,11 +55,14 @@ internal sealed class AllowNote : TextBlock
 
         Inlines.Clear();
         IsVisible = Breach != null;
-        if(Breach is not { } breach)
+        var breach = Breach;
+
+        if(breach == null)
             return;
 
         this.TryFindResource("code", out var resource);
         var code = resource as ControlTheme;
+
         Inlines.Add(new Run("Allowing it adds "));
         Inlines.Add(ModuleName(breach.FromModule, code));
         Inlines.Add(new Run(" may use "));
@@ -61,9 +70,10 @@ internal sealed class AllowNote : TextBlock
         Inlines.Add(new Run(" to commitfence.json."));
     }
 
-    private static Run ModuleName(string module, ControlTheme? theme)
+    private static Run ModuleName(string module, ControlTheme theme)
     {
-        var run = BreachText.Code(module.Replace("-", "-" + _wordJoiner, StringComparison.Ordinal), theme);
+        var run = BreachText.Code(module.Replace("-", "-" + WordJoiner, StringComparison.Ordinal), theme);
+
         run.Bind(TextElement.ForegroundProperty, run.GetResourceObservable("ink"));
         return run;
     }

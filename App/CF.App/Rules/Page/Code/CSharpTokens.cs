@@ -1,30 +1,7 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.App.Rules.Page.Code;
-
-/// <summary>
-/// What a piece of C# is, as far as the editor's colours tell it apart.
-/// </summary>
-internal enum TokenKind
-{
-    Keyword,
-    Type,
-    String,
-    Comment,
-    Number
-}
-
-/// <summary>
-/// A piece of C# text that has a colour: where it starts, how long it is, and what it is.
-/// </summary>
-internal readonly record struct CodeToken(int Start, int Length, TokenKind Kind)
-{
-    public int End
-    {
-        get
-        {
-            return Start + Length;
-        }
-    }
-}
 
 /// <summary>
 /// Finds the pieces of C# that are coloured: keywords, names of types, strings and characters, comments and numbers. It
@@ -48,6 +25,7 @@ internal static class CSharpTokens
     {
         var tokens = new List<CodeToken>();
         var index = 0;
+
         while(index < text.Length)
             index = ScanFrom(text, index, tokens);
 
@@ -57,6 +35,7 @@ internal static class CSharpTokens
     private static int ScanFrom(string text, int index, List<CodeToken> tokens)
     {
         var letter = text[index];
+
         if(letter == '/' && Next(text, index) == '/')
             return Add(tokens, index, EndOfLine(text, index), TokenKind.Comment);
 
@@ -81,14 +60,20 @@ internal static class CSharpTokens
     private static int ScanWord(string text, int start, List<CodeToken> tokens)
     {
         var end = start;
+
         while(end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
             end++;
 
         var word = text.AsSpan(start, end - start);
+
         if(_keywords.Contains(word.ToString()))
+        {
             tokens.Add(new CodeToken(start, end - start, TokenKind.Keyword));
+        }
         else if(char.IsUpper(word[0]) && !FollowsDot(text, start) && !IsCalled(text, end))
+        {
             tokens.Add(new CodeToken(start, end - start, TokenKind.Type));
+        }
 
         return end;
     }
@@ -107,6 +92,7 @@ internal static class CSharpTokens
     private static bool StartsString(string text, int index)
     {
         var next = Next(text, index);
+
         if(next == '"')
             return true;
 
@@ -116,6 +102,7 @@ internal static class CSharpTokens
     private static int EndOfLine(string text, int index)
     {
         var end = index;
+
         while(end < text.Length && text[end] != '\n' && text[end] != '\r')
             end++;
 
@@ -124,14 +111,16 @@ internal static class CSharpTokens
 
     private static int EndOfBlockComment(string text, int index)
     {
-        var close = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
-        return close < 0 ? text.Length : close + 2;
+        var close = text.AsSpan(index + 2).IndexOf("*/", StringComparison.Ordinal);
+
+        return close < 0 ? text.Length : index + 2 + close + 2;
     }
 
     private static int EndOfString(string text, int index)
     {
         var verbatim = text[index] == '@' || (text[index] == '$' && Next(text, index) == '@');
         var end = index;
+
         while(text[end] != '"')
             end++;
 
@@ -139,16 +128,27 @@ internal static class CSharpTokens
         while(end < text.Length)
         {
             var current = text[end];
+
             if(current == '"' && verbatim && Next(text, end) == '"')
+            {
                 end += 2;
+            }
             else if(current == '"')
+            {
                 return end + 1;
+            }
             else if(current == '\\' && !verbatim)
+            {
                 end += 2;
+            }
             else if((current == '\n' || current == '\r') && !verbatim)
+            {
                 return end;
+            }
             else
+            {
                 end++;
+            }
         }
 
         return text.Length;
@@ -157,6 +157,7 @@ internal static class CSharpTokens
     private static int EndOfCharacter(string text, int index)
     {
         var end = index + 1;
+
         while(end < text.Length && text[end] != '\'' && text[end] != '\n' && text[end] != '\r')
             end += text[end] == '\\' ? 2 : 1;
 
@@ -166,6 +167,7 @@ internal static class CSharpTokens
     private static int EndOfNumber(string text, int index)
     {
         var end = index;
+
         while(end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_' || (text[end] == '.' && end + 1 < text.Length && char.IsDigit(text[end + 1]))))
             end++;
 
@@ -175,6 +177,7 @@ internal static class CSharpTokens
     private static bool FollowsDot(string text, int start)
     {
         var before = start - 1;
+
         while(before >= 0 && (text[before] == ' ' || text[before] == '\t'))
             before--;
 

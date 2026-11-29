@@ -8,6 +8,8 @@ public sealed class SourcePoint
     /// <summary>
     /// Creates a point.
     /// </summary>
+    /// <param name="line">The 1-based line number.</param>
+    /// <param name="column">The 1-based column number.</param>
     public SourcePoint(int line, int column)
     {
         Line = line;

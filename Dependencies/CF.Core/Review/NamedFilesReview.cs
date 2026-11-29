@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -23,6 +26,10 @@ public sealed class NamedFilesReview
     /// <summary>
     /// Creates the review.
     /// </summary>
+    /// <param name="clock">The clock used to measure the review.</param>
+    /// <param name="languages">The languages available to the review.</param>
+    /// <param name="settings">The reader for the review settings.</param>
+    /// <param name="fileReviewer">The reviewer for each named file.</param>
     public NamedFilesReview(IClock clock, IReadOnlyList<ILanguage> languages, SettingsInTree settings, FileReviewer fileReviewer)
     {
         _clock = clock;
@@ -34,18 +41,26 @@ public sealed class NamedFilesReview
     /// <summary>
     /// Reviews the files. A file that cannot be read, or does not parse, makes the result incomplete.
     /// </summary>
+    /// <param name="settingsPath">The path of the settings file.</param>
+    /// <param name="files">The named files to review.</param>
+    /// <param name="quick">Whether to omit the checks that require a build.</param>
+    /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
     public ReviewResult Review(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
     {
         var started = _clock.Now;
         var run = new ReviewRun(quick);
+
         if(_settings.RefusesOlderProgram(settingsPath, run))
             return run.ToResult(_clock.Now - started);
 
         var settings = _settings.Read(settingsPath);
+
         SettingsInTree.NoteSharedRules(settings, run);
         foreach(var file in files)
+        {
             ReviewOne(file, settings.ActiveRules, run);
+        }
 
         if(!quick)
             ReportNotRun(settings, run);
@@ -59,7 +74,7 @@ public sealed class NamedFilesReview
     {
         try
         {
-            _fileReviewer.Review(file, rules, run, null, new List<FileReading>());
+            _fileReviewer.Review(file, rules, run);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -80,11 +95,13 @@ public sealed class NamedFilesReview
     private static void AdviseHowToRunThem(ReviewRun run)
     {
         var count = run.CountNotRun();
+
         if(count == 0)
             return;
 
         var rules = count == 1 ? "1 rule needs" : $"{count} rules need";
         var theyWereNotRun = count == 1 ? "it was not run" : "they were not run";
+
         run.AddAdvice($"{rules} a build, and a review of named files does not run a build, so {theyWereNotRun}: commitfence review --staged or a push runs {(count == 1 ? "it" : "them")}.");
     }
 }

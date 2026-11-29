@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -8,5 +9,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifDriverDto
 {
     [JsonPropertyName("rules")]
-    public List<SarifRuleDto>? Rules { get; set; }
+    public List<SarifRuleDto> Rules { get; set; }
 }

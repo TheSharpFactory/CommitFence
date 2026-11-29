@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
@@ -9,19 +10,19 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class UsageType
 {
     /// <summary>The spelling of the simple name at a use.</summary>
-    internal const string WrittenName = "writtenName";
+    public static string WrittenName { get; } = "writtenName";
 
     /// <summary>Whether the use is a call.</summary>
-    internal const string IsCall = "isCall";
+    public static string IsCall { get; } = "isCall";
 
     /// <summary>The type arguments of what is called.</summary>
-    internal const string TypeArguments = "typeArguments";
+    public static string TypeArguments { get; } = "typeArguments";
 
     /// <summary>The parameter types that receive an argument.</summary>
-    internal const string PassedParameterTypes = "passedParameterTypes";
+    public static string PassedParameterTypes { get; } = "passedParameterTypes";
 
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {

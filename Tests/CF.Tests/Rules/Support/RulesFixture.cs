@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -15,15 +18,15 @@ namespace CF.Tests.Rules.Support;
 /// </summary>
 internal sealed class RulesFixture : IDisposable
 {
-    public const string BracedIfRule = /*lang=json,strict*/ "{\"id\":\"TEAM010\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braces around a single-line if\",\"where\":{\"statementsInBody\":1,\"bodyFitsOnOneLine\":true},\"require\":{\"braces\":false}}";
+    public static string BracedIfRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM010\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braces around a single-line if\",\"where\":{\"statementsInBody\":1,\"bodyFitsOnOneLine\":true},\"require\":{\"braces\":false}}";
 
-    public const string MethodRule = /*lang=json,strict*/ "{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Only public and private methods inside an internal class\",\"where\":{\"containingType\":\"class\",\"containingTypeDeclaredAccess\":\"internal\",\"isOverride\":false},\"require\":{\"declaredAccess\":[\"public\",\"private\"]}}";
+    public static string MethodRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM011\",\"language\":\"csharp\",\"for\":\"method\",\"severity\":\"block\",\"title\":\"Only public and private methods inside an internal class\",\"where\":{\"containingType\":\"class\",\"containingTypeDeclaredAccess\":\"internal\",\"isOverride\":false},\"require\":{\"declaredAccess\":[\"public\",\"private\"]}}";
 
-    public const string ClockRule = /*lang=json,strict*/ "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
+    public static string ClockRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
 
     private readonly TestFolder _folder = new TestFolder();
 
-    public RulesFixture(string settingsText, IProcessRunner? processRunner = null, ISettingsLock? settingsLock = null, IFileSystem? fileSystem = null)
+    public RulesFixture(string settingsText, IProcessRunner processRunner = null, ISettingsLock settingsLock = null, IFileSystem fileSystem = null)
     {
         Write("commitfence.json", settingsText);
         Commands = new CommandHarness(_folder.Path, processRunner, settingsLock, fileSystem);
@@ -48,6 +51,7 @@ internal sealed class RulesFixture : IDisposable
     {
         var fixture = new RulesFixture("{ \"rules\": [ " + string.Join(", ", rules) + " ] }");
         var id = fixture.Settings().Rules[0].Id;
+
         Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "enable", id).ExitCode);
 
         return fixture;
@@ -69,6 +73,7 @@ internal sealed class RulesFixture : IDisposable
     public static RuleSettings Parse(string text)
     {
         var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(TestPaths.Temp), new SystemFileSystem(), new TestDataFolder(TestPaths.Temp)) };
+
         return new SettingsReader(languages).Read(text);
     }
 
@@ -79,7 +84,14 @@ internal sealed class RulesFixture : IDisposable
 
     public IReadOnlyList<string> RuleIds()
     {
-        return Settings().Rules.Select(rule => rule.Id).ToList();
+        var ids = new List<string>();
+
+        foreach(var rule in Settings().Rules)
+        {
+            ids.Add(rule.Id);
+        }
+
+        return ids;
     }
 
     public void Write(string relativePath, string text)
@@ -92,7 +104,16 @@ internal sealed class RulesFixture : IDisposable
     /// </summary>
     public IReadOnlyList<string> FilesBesideSettings()
     {
-        return Directory.EnumerateFiles(_folder.Path).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal).ToList();
+        var names = new List<string>();
+
+        foreach(var path in Directory.EnumerateFiles(_folder.Path))
+        {
+            names.Add(Path.GetFileName(path));
+        }
+
+        names.Sort(StringComparer.Ordinal);
+
+        return names;
     }
 
     public void Dispose()

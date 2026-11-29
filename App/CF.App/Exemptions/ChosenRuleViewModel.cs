@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.App.Review;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.Input;
@@ -69,7 +71,7 @@ internal sealed partial class ChosenRuleViewModel
     /// </summary>
     public string SetIn
     {
-        get { return Rule.FileLine is { } line ? $"Set in .editorconfig, line {line}." : "Set in .editorconfig."; }
+        get { return Rule.FileLine.HasValue ? $"Set in .editorconfig, line {Rule.FileLine.Value}." : "Set in .editorconfig."; }
     }
 
     public bool HasSetIn

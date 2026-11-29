@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
@@ -9,20 +13,31 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class UnitGraph
 {
-    private readonly Dictionary<string, ProjectEvaluation> _byPath;
-    private readonly Dictionary<string, List<ProjectUnit>> _prerequisites = new Dictionary<string, List<ProjectUnit>>();
-    private readonly Dictionary<string, List<ProjectUnit>> _dependents = new Dictionary<string, List<ProjectUnit>>();
+    private readonly Dictionary<string, ProjectEvaluation> _byPath = new Dictionary<string, ProjectEvaluation>(ToolchainPaths.Comparer);
+    private readonly Dictionary<string, List<ProjectUnit>> _prerequisites = new Dictionary<string, List<ProjectUnit>>(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<ProjectUnit>> _dependents = new Dictionary<string, List<ProjectUnit>>(StringComparer.Ordinal);
 
     public UnitGraph(IReadOnlyList<ProjectEvaluation> evaluations)
     {
         Evaluations = evaluations;
-        _byPath = evaluations.ToDictionary(evaluation => evaluation.Project.Path, ToolchainPaths.Comparer);
-        Units = evaluations.SelectMany(evaluation => evaluation.Units).ToList();
+        var units = new List<ProjectUnit>();
+
+        foreach(var evaluation in evaluations)
+        {
+            _byPath.Add(evaluation.Project.Path, evaluation);
+            units.AddRange(evaluation.Units);
+        }
+
+        Units = units;
         foreach(var unit in Units)
+        {
             _dependents[unit.Key] = new List<ProjectUnit>();
+        }
 
         foreach(var unit in Units)
+        {
             LinkPrerequisites(unit);
+        }
     }
 
     public IReadOnlyList<ProjectUnit> Units { get; }
@@ -40,7 +55,21 @@ internal sealed class UnitGraph
     /// </summary>
     public IReadOnlyList<string> AssemblyNames()
     {
-        return Units.Where(unit => unit.IntermediateAssembly.Length > 0).Select(unit => Path.GetFileNameWithoutExtension(unit.IntermediateAssembly)).Distinct(StringComparer.Ordinal).ToList();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var names = new List<string>();
+
+        foreach(var unit in Units)
+        {
+            if(unit.IntermediateAssembly.Length == 0)
+                continue;
+
+            var name = Path.GetFileNameWithoutExtension(unit.IntermediateAssembly);
+
+            if(seen.Add(name))
+                names.Add(name);
+        }
+
+        return names;
     }
 
     public IReadOnlyList<ProjectUnit> PrerequisitesOf(ProjectUnit unit)
@@ -59,7 +88,15 @@ internal sealed class UnitGraph
     /// </summary>
     public IReadOnlyList<ProjectEvaluation> UnreadablePrerequisitesOf(ProjectUnit unit)
     {
-        return unit.ReferencedProjects.Where(path => _byPath.TryGetValue(path, out var evaluation) && evaluation.Failure != null).Select(path => _byPath[path]).ToList();
+        var unreadable = new List<ProjectEvaluation>();
+
+        foreach(var path in unit.ReferencedProjects)
+        {
+            if(_byPath.TryGetValue(path, out var evaluation) && evaluation.Failure != null)
+                unreadable.Add(evaluation);
+        }
+
+        return unreadable;
     }
 
     /// <summary>
@@ -67,12 +104,25 @@ internal sealed class UnitGraph
     /// </summary>
     public IReadOnlyList<string> ReferencedProjectsOf(string projectPath)
     {
-        return UnitsOf(projectPath).SelectMany(unit => unit.ReferencedProjects).Distinct(ToolchainPaths.Comparer).ToList();
+        var seen = new HashSet<string>(ToolchainPaths.Comparer);
+        var references = new List<string>();
+
+        foreach(var unit in UnitsOf(projectPath))
+        {
+            foreach(var path in unit.ReferencedProjects)
+            {
+                if(seen.Add(path))
+                    references.Add(path);
+            }
+        }
+
+        return references;
     }
 
     private void LinkPrerequisites(ProjectUnit unit)
     {
         var prerequisites = new List<ProjectUnit>();
+
         foreach(var path in unit.ReferencedProjects)
         {
             foreach(var prerequisite in PickUnits(UnitsOf(path), unit.Framework))
@@ -87,7 +137,14 @@ internal sealed class UnitGraph
 
     private static IReadOnlyList<ProjectUnit> PickUnits(IReadOnlyList<ProjectUnit> candidates, string framework)
     {
-        var same = candidates.Where(candidate => candidate.Framework == framework).ToList();
+        var same = new List<ProjectUnit>();
+
+        foreach(var candidate in candidates)
+        {
+            if(string.CompareOrdinal(candidate.Framework, framework) == 0)
+                same.Add(candidate);
+        }
+
         return same.Count > 0 ? same : candidates;
     }
 }

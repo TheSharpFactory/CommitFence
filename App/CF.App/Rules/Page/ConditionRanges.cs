@@ -1,12 +1,7 @@
+using System.Collections.Generic;
 using CF.Core.Rules;
 
 namespace CF.App.Rules.Page;
-
-/// <summary>
-/// One condition as the page holds it: a property, a comparison and its values. A range, "at least" with "at most" on one property,
-/// is one of these with both bounds as its two values.
-/// </summary>
-internal sealed record ConditionShape(string PropertyName, Comparison Comparison, bool IsList, IReadOnlyList<string> Values, bool IsRange);
 
 /// <summary>
 /// Reads the conditions of a clause the way the settings file holds them: a range is one object with "atLeast" and "atMost", so the
@@ -22,22 +17,40 @@ internal static class ConditionRanges
     {
         var shapes = new List<ConditionShape>();
         var used = new HashSet<RuleCondition>();
+
         foreach(var condition in conditions)
         {
             if(used.Contains(condition))
                 continue;
 
             var other = Partner(conditions, condition, used);
+
             if(other == null)
             {
-                shapes.Add(new ConditionShape(condition.PropertyName, condition.Comparison, condition.IsList, Values(condition), false));
+                shapes.Add(new ConditionShape
+                {
+                    PropertyName = condition.PropertyName,
+                    Comparison = condition.Comparison,
+                    IsList = condition.IsList,
+                    Values = ConditionValueTexts.Of(condition),
+                    IsRange = false
+                });
                 continue;
             }
 
             used.Add(other);
+
             var lower = condition.Comparison == Comparison.AtLeast ? condition : other;
             var upper = condition.Comparison == Comparison.AtLeast ? other : condition;
-            shapes.Add(new ConditionShape(condition.PropertyName, Comparison.AtLeast, false, [.. Values(lower), .. Values(upper)], true));
+
+            shapes.Add(new ConditionShape
+            {
+                PropertyName = condition.PropertyName,
+                Comparison = Comparison.AtLeast,
+                IsList = false,
+                Values = BothBounds(lower, upper),
+                IsRange = true
+            });
         }
 
         return shapes;
@@ -46,29 +59,44 @@ internal static class ConditionRanges
     /// <summary>
     /// The conditions a page condition stands for: one, or the two bounds of a range.
     /// </summary>
-    public static IEnumerable<ConditionDraft> Drafts(string propertyName, Comparison comparison, bool isList, IReadOnlyList<string> values, bool isRange)
+    public static IEnumerable<ConditionDraft> Drafts(ConditionDraftsRequest request)
     {
-        if(!isRange)
+        if(!request.IsRange)
         {
-            yield return new ConditionDraft(propertyName, values, comparison, isList);
+            yield return new ConditionDraft(request.PropertyName, request.Values, request.Comparison, request.IsList);
             yield break;
         }
 
-        yield return new ConditionDraft(propertyName, [values[0]], Comparison.AtLeast);
-        yield return new ConditionDraft(propertyName, [values[1]], Comparison.AtMost);
+        yield return new ConditionDraft(request.PropertyName, new string[] { request.Values[0] }, Comparison.AtLeast);
+        yield return new ConditionDraft(request.PropertyName, new string[] { request.Values[1] }, Comparison.AtMost);
     }
 
-    private static RuleCondition? Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
+    private static RuleCondition Partner(IReadOnlyList<RuleCondition> conditions, RuleCondition condition, HashSet<RuleCondition> used)
     {
-        if(condition.Comparison is not (Comparison.AtLeast or Comparison.AtMost))
+        if(condition.Comparison != Comparison.AtLeast && condition.Comparison != Comparison.AtMost)
             return null;
 
         var wanted = condition.Comparison == Comparison.AtLeast ? Comparison.AtMost : Comparison.AtLeast;
-        return conditions.FirstOrDefault(other => other != condition && !used.Contains(other) && other.PropertyName == condition.PropertyName && other.Comparison == wanted);
+
+        foreach(var other in conditions)
+        {
+            if(other != condition && !used.Contains(other) && other.PropertyName == condition.PropertyName && other.Comparison == wanted)
+                return other;
+        }
+
+        return null;
     }
 
-    private static List<string> Values(RuleCondition condition)
+    /// <summary>
+    /// The values of a range: the lower bound's, then the upper bound's.
+    /// </summary>
+    private static List<string> BothBounds(RuleCondition lower, RuleCondition upper)
     {
-        return condition.ExpectedValues.Select(value => value.ToString()).ToList();
+        var values = new List<string>();
+
+        values.AddRange(ConditionValueTexts.Of(lower));
+        values.AddRange(ConditionValueTexts.Of(upper));
+
+        return values;
     }
 }

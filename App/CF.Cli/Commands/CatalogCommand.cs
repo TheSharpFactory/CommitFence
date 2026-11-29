@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules;
@@ -13,10 +16,10 @@ internal sealed class CatalogCommand
 {
     private readonly IRuleService _ruleService;
     private readonly TextWriter _output;
-    private readonly string? _languageId;
-    private readonly string? _artifactTypeName;
+    private readonly string _languageId;
+    private readonly string _artifactTypeName;
 
-    public CatalogCommand(IRuleService ruleService, TextWriter output, string? languageId, string? artifactTypeName)
+    public CatalogCommand(IRuleService ruleService, TextWriter output, string languageId, string artifactTypeName)
     {
         _ruleService = ruleService;
         _output = output;
@@ -30,7 +33,9 @@ internal sealed class CatalogCommand
         {
             _output.WriteLine($"{catalog.Id}  {catalog.Name}");
             foreach(var artifactType in catalog.ArtifactTypes)
+            {
                 PrintArtifactType(artifactType);
+            }
         }
 
         return ExitCode.Passed;
@@ -39,13 +44,40 @@ internal sealed class CatalogCommand
     private void PrintArtifactType(ArtifactType artifactType)
     {
         var note = artifactType.KnownOnlyFromMeaning ? " (needs the build)" : string.Empty;
+
         _output.WriteLine($"  {artifactType.Name}{note}: {artifactType.Description}");
-        var width = artifactType.Properties.Max(property => property.Name.Length);
+        var width = WidestName(artifactType);
+
         foreach(var property in artifactType.Properties)
         {
-            var comparisons = RuleComparisons.For(property.ValueType).Select(comparison => RuleSentence.ComparisonWords(comparison));
+            var comparisons = ComparisonWordsOf(property);
+
             _output.WriteLine($"    {property.Name.PadRight(width)}  {FormatValueType(property),-13}  {FormatKind(property),-14}  {property.Description} Comparisons: {string.Join(", ", comparisons)}.");
         }
+    }
+
+    private static int WidestName(ArtifactType artifactType)
+    {
+        var widest = 0;
+
+        foreach(var property in artifactType.Properties)
+        {
+            widest = Math.Max(widest, property.Name.Length);
+        }
+
+        return widest;
+    }
+
+    private static List<string> ComparisonWordsOf(PropertyDescriptor property)
+    {
+        var words = new List<string>();
+
+        foreach(var comparison in RuleComparisons.For(property.ValueType))
+        {
+            words.Add(RuleSentence.ComparisonWords(comparison));
+        }
+
+        return words;
     }
 
     private static string FormatValueType(PropertyDescriptor property)

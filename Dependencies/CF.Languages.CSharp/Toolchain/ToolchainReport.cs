@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Languages.CSharp.Meaning;
@@ -66,14 +68,26 @@ internal sealed class ToolchainReport
     public void AddMeaning(string label, UnitOutcome outcome)
     {
         if(outcome.Facts != null)
+        {
             _facts.Add(outcome.Facts);
+        }
         else if(outcome.Status == CoverageStatus.Reviewed)
+        {
             AddGap($"{label}: {outcome.Reason}");
+        }
     }
 
     public ToolchainResult ToResult()
     {
-        return new ToolchainResult(FindingMerger.Merge(_findings), _coverage, _notes, ToAnswers(), _readings) { RanBuild = RanBuild };
+        return new ToolchainResult
+        {
+            Findings = FindingMerger.Merge(_findings),
+            Coverage = _coverage,
+            Notes = _notes,
+            Meaning = ToAnswers(),
+            Readings = _readings,
+            RanBuild = RanBuild
+        };
     }
 
     public MeaningAnswers ToAnswers()

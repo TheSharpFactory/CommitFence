@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -14,13 +15,13 @@ internal sealed class RulesCopyCommand
     private readonly string _ruleId;
     private readonly string _newRuleId;
 
-    public RulesCopyCommand(IRuleService ruleService, TextWriter output, string settingsPath, string ruleId, string newRuleId)
+    public RulesCopyCommand(IRuleService ruleService, TextWriter output, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _output = output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _newRuleId = newRuleId;
+        _ruleId = arguments.RuleId;
+        _newRuleId = arguments.NewRuleId;
     }
 
     public ExitCode Run()

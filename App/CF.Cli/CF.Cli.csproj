@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- English only: the programs and their messages are in English -->
+    <SatelliteResourceLanguages>en-US;en</SatelliteResourceLanguages>
+    <ResourceLanguages>en</ResourceLanguages>
     <AssemblyName>commitfence</AssemblyName>
     <RootNamespace>CF.Cli</RootNamespace>
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>

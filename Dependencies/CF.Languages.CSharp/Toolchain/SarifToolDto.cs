@@ -8,5 +8,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifToolDto
 {
     [JsonPropertyName("driver")]
-    public SarifDriverDto? Driver { get; set; }
+    public SarifDriverDto Driver { get; set; }
 }

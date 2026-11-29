@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -34,20 +37,20 @@ internal sealed class UnitBuilder
     private readonly bool _isWholeReview;
     private int _built;
 
-    public UnitBuilder(IFileSystem fileSystem, DotnetTool dotnet, string treeFolder, string logFolder, string targetsPath, string meaningPath, EvidenceKey evidenceKey, KeptEvidence keptEvidence, bool isWholeReview)
+    public UnitBuilder(UnitBuilderParts parts)
     {
-        _evidenceKey = evidenceKey;
-        _keptEvidence = keptEvidence;
-        _isWholeReview = isWholeReview;
-        _fileSystem = fileSystem;
-        _dotnet = dotnet;
-        _sarifReader = new SarifReader(fileSystem);
-        _findingBuilder = new SarifFindingBuilder(treeFolder, fileSystem);
+        _evidenceKey = parts.EvidenceKey;
+        _keptEvidence = parts.KeptEvidence;
+        _isWholeReview = parts.IsWholeReview;
+        _fileSystem = parts.FileSystem;
+        _dotnet = parts.Dotnet;
+        _sarifReader = new SarifReader(parts.FileSystem);
+        _findingBuilder = new SarifFindingBuilder(parts.TreeFolder, parts.FileSystem);
         _ruleErrorScanner = new RuleErrorScanner(_sarifReader);
-        _treeFolder = treeFolder;
-        _logFolder = logFolder;
-        _targetsPath = targetsPath;
-        _meaningPath = meaningPath;
+        _treeFolder = parts.TreeFolder;
+        _logFolder = parts.LogFolder;
+        _targetsPath = parts.TargetsPath;
+        _meaningPath = parts.MeaningPath;
     }
 
     public bool RanBuild { get; private set; }
@@ -64,12 +67,14 @@ internal sealed class UnitBuilder
     {
         var mayUseKept = underReview && !ownsChange && _keptEvidence.Has(unit.PartKeyIn(_treeFolder));
         var first = BuildOnce(unit, underReview, new List<string>(), !mayUseKept);
+
         if(first.Refusal != null)
             return first.Refusal;
 
         if(mayUseKept && WasSkipped(first))
         {
             var kept = JudgeKept(unit, first);
+
             if(kept.Succeeded)
                 return kept;
 
@@ -79,12 +84,14 @@ internal sealed class UnitBuilder
         }
 
         var ruleIds = first.Failed ? _ruleErrorScanner.FindRuleErrorIds(first.LogPath) : new List<string>();
+
         if(ruleIds.Count == 0)
             return KeepWhenSucceeded(unit, first, Judge(unit, underReview, first));
 
         // the first log is read before the second build starts: what it found is kept in memory, not read again later
         var firstRuleFindings = ReadPlacedFindingsOf(first.LogPath, unit, ruleIds);
         var second = BuildOnce(unit, underReview, ruleIds, true);
+
         if(second.Refusal != null)
             return second.Refusal;
 
@@ -100,7 +107,7 @@ internal sealed class UnitBuilder
         return attempt.Result != null && !attempt.Result.TimedOut && attempt.Result.ExitCode == 0 && !_fileSystem.FileExists(attempt.LogPath);
     }
 
-    private string? KeyOf(ProjectUnit unit, BuildAttempt attempt)
+    private string KeyOf(ProjectUnit unit, BuildAttempt attempt)
     {
         return _evidenceKey.Create(unit, ManifestPathOf(attempt.LogPath));
     }
@@ -114,10 +121,12 @@ internal sealed class UnitBuilder
     {
         var key = KeyOf(unit, attempt);
         var keptLogPath = key == null ? null : _keptEvidence.Find(unit.PartKeyIn(_treeFolder), key);
+
         if(keptLogPath == null)
             return UnitOutcome.NoEvidence("no log was kept for exactly what this compile reads");
 
         var outcome = JudgeReviewed(unit, new ProcessResult(0, string.Empty, string.Empty), keptLogPath);
+
         return outcome.Succeeded ? outcome.WithReason("taken from the result kept from its last compile, which read exactly what it reads now, so it was not compiled again") : outcome;
     }
 
@@ -133,6 +142,7 @@ internal sealed class UnitBuilder
         try
         {
             var key = KeyOf(unit, attempt);
+
             if(key != null)
                 _keptEvidence.Save(unit.PartKeyIn(_treeFolder), key, attempt.LogPath);
         }
@@ -148,6 +158,7 @@ internal sealed class UnitBuilder
     {
         _built++;
         var logPath = ToolchainPaths.Combine(_logFolder, $"{_built:000}-{Path.GetFileNameWithoutExtension(unit.Project.Path)}.{unit.Framework}.sarif");
+
         if(_fileSystem.FileExists(logPath))
             return BuildAttempt.Refused(UnitOutcome.NoEvidence("a log already existed at the path chosen for it, so it cannot count as evidence from this review"));
 
@@ -164,8 +175,12 @@ internal sealed class UnitBuilder
 
         RanBuild = true;
         var result = _dotnet.Run(_treeFolder, CreateArguments(unit, logPath, letThrough), DotnetTimeLimits.Build);
+        var refusal = ForgetKeptWhenCompiled(unit, logPath);
 
-        return ForgetKeptWhenCompiled(unit, logPath) ?? BuildAttempt.Ran(result, logPath);
+        if(refusal != null)
+            return refusal;
+
+        return BuildAttempt.Ran(result, logPath);
     }
 
     /// <summary>
@@ -173,7 +188,7 @@ internal sealed class UnitBuilder
     /// anything else, so that a kept log always belongs to the newest compile. One that cannot be removed could be
     /// mistaken for this compile by a later review, so the unit then has no evidence.
     /// </summary>
-    private BuildAttempt? ForgetKeptWhenCompiled(ProjectUnit unit, string logPath)
+    private BuildAttempt ForgetKeptWhenCompiled(ProjectUnit unit, string logPath)
     {
         if(!_fileSystem.FileExists(logPath))
             return null;
@@ -191,7 +206,8 @@ internal sealed class UnitBuilder
 
     private UnitOutcome Judge(ProjectUnit unit, bool underReview, BuildAttempt attempt)
     {
-        var result = attempt.Result!;
+        var result = attempt.Result;
+
         return underReview ? JudgeReviewed(unit, result, attempt.LogPath) : JudgeSupport(result);
     }
 
@@ -202,15 +218,31 @@ internal sealed class UnitBuilder
     /// A finding with no place in a file cannot be tied to what the change touched, so it is an old breach like any
     /// other and is left out. In a whole review nothing is old, so it is kept.
     /// </remarks>
-    private IReadOnlyList<Finding> ReadPlacedFindingsOf(string logPath, ProjectUnit unit, IReadOnlyList<string> ruleIds)
+    private List<Finding> ReadPlacedFindingsOf(string logPath, ProjectUnit unit, IReadOnlyList<string> ruleIds)
     {
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var ruleId in ruleIds)
+        {
+            allowed.Add(ruleId);
+        }
+
         var run = _sarifReader.Read(logPath);
-        return _findingBuilder.Build(run, unit).Where(finding => ruleIds.Contains(finding.RuleId) && (_isWholeReview || finding.Reach != null)).ToList();
+        var placed = new List<Finding>();
+
+        foreach(var finding in _findingBuilder.Build(run, unit))
+        {
+            if(allowed.Contains(finding.RuleId) && (_isWholeReview || finding.Reach != null))
+                placed.Add(finding);
+        }
+
+        return placed;
     }
 
     private List<string> CreateArguments(ProjectUnit unit, string logPath, IReadOnlyList<string> letThrough)
     {
         var arguments = new List<string> { "msbuild", unit.Project.Path };
+
         arguments.AddRange(BuildSettings.FixedArguments);
         arguments.Add(BuildProperty.Argument("TargetFramework", unit.Framework));
         arguments.Add(BuildProperty.Argument("CustomAfterDirectoryBuildTargets", _targetsPath));
@@ -246,12 +278,21 @@ internal sealed class UnitBuilder
         {
             var run = _sarifReader.Read(logPath);
             var found = _findingBuilder.Build(run, unit);
-            var unplaced = found.FirstOrDefault(finding => IsOutsideTheTree(finding) && finding.Severity == Severity.Block);
-            if(unplaced != null)
-                return UnitOutcome.NoEvidence($"the compiler reported {unplaced.RuleId} at {unplaced.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
+            var findings = new List<Finding>(found.Count);
 
-            // a warning about a file from outside the tree, such as a source file a package adds to the compile, is not the repository's
-            var findings = found.Where(finding => !IsOutsideTheTree(finding)).ToList();
+            foreach(var finding in found)
+            {
+                if(IsOutsideTheTree(finding))
+                {
+                    if(finding.Severity == Severity.Block)
+                        return UnitOutcome.NoEvidence($"the compiler reported {finding.RuleId} at {finding.File}, which is not inside the private copy ({_treeFolder}), so the finding cannot be placed in the repository and the log cannot be relied on");
+
+                    // a warning about a file from outside the tree, such as a source file a package adds to the compile, is not the repository's
+                    continue;
+                }
+
+                findings.Add(finding);
+            }
 
             return Conclude(unit, result, findings, run);
         }
@@ -271,8 +312,20 @@ internal sealed class UnitBuilder
         if(result.ExitCode == 0)
             return ReadFacts(unit, findings, run);
 
-        var compileErrors = findings.Count(finding => finding.IsCompileError);
-        var ruleErrors = findings.Count(finding => finding.Severity == Severity.Block) - compileErrors;
+        var compileErrors = 0;
+        var blockingErrors = 0;
+
+        foreach(var finding in findings)
+        {
+            if(finding.IsCompileError)
+                compileErrors++;
+
+            if(finding.Severity == Severity.Block)
+                blockingErrors++;
+        }
+
+        var ruleErrors = blockingErrors - compileErrors;
+
         if(compileErrors == 0 && ruleErrors == 0)
             return UnitOutcome.NoEvidence("the build failed without an error in its log: " + DotnetTool.SummarizeErrors(result));
 
@@ -282,9 +335,11 @@ internal sealed class UnitBuilder
     private UnitOutcome ReadFacts(ProjectUnit unit, IReadOnlyList<Finding> findings, SarifRunDto run)
     {
         var notes = SarifMeaningNotes.From(run);
+
         try
         {
             var facts = new MeaningFactReader(_treeFolder).Read(notes.Facts, notes.Closings, unit.PartKeyIn(_treeFolder), unit.CompileFiles.Count);
+
             facts.CompilerWarnings = _findingBuilder.ReadCompilerWarnings(run);
             return UnitOutcome.Fine(findings, facts);
         }

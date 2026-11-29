@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -14,25 +16,30 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class ProgressTrack : Control
 {
-    private const double _pieceShare = 0.28;
-    private const double _pieceCycleSeconds = 1.4;
+    private static double PieceShare { get; } = 0.28;
+    private static double PieceCycleSeconds { get; } = 1.4;
 
     public static readonly StyledProperty<double> FractionProperty = AvaloniaProperty.Register<ProgressTrack, double>(nameof(Fraction));
 
-    public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<ProgressTrack, IBrush?>(nameof(Fill));
+    public static readonly StyledProperty<IBrush> FillProperty = AvaloniaProperty.Register<ProgressTrack, IBrush>(nameof(Fill));
 
-    public static readonly StyledProperty<IBrush?> TrackProperty = AvaloniaProperty.Register<ProgressTrack, IBrush?>(nameof(Track));
+    public static readonly StyledProperty<IBrush> TrackProperty = AvaloniaProperty.Register<ProgressTrack, IBrush>(nameof(Track));
 
     private static readonly StyledProperty<double> _shownProperty = AvaloniaProperty.Register<ProgressTrack, double>("Shown");
 
     private static readonly StyledProperty<double> _phaseProperty = AvaloniaProperty.Register<ProgressTrack, double>("Phase");
 
-    private CancellationTokenSource? _moving;
+    private CancellationTokenSource _moving;
 
     static ProgressTrack()
     {
         AffectsRender<ProgressTrack>(FractionProperty, FillProperty, TrackProperty, _shownProperty, _phaseProperty);
-        FractionProperty.Changed.AddClassHandler<ProgressTrack>((track, _) => track.Follow());
+        FractionProperty.Changed.AddClassHandler<ProgressTrack>(OnFractionChanged);
+    }
+
+    private static void OnFractionChanged(ProgressTrack track, AvaloniaPropertyChangedEventArgs e)
+    {
+        track.Follow();
     }
 
     public ProgressTrack()
@@ -55,7 +62,7 @@ internal sealed class ProgressTrack : Control
         }
     }
 
-    public IBrush? Fill
+    public IBrush Fill
     {
         get
         {
@@ -70,7 +77,7 @@ internal sealed class ProgressTrack : Control
     /// <summary>
     /// The empty part.
     /// </summary>
-    public IBrush? Track
+    public IBrush Track
     {
         get
         {
@@ -96,6 +103,7 @@ internal sealed class ProgressTrack : Control
     public override void Render(DrawingContext context)
     {
         var radius = Bounds.Height / 2;
+
         context.DrawRectangle(Track, null, new RoundedRect(new Rect(Bounds.Size), radius));
         if(Fraction < 0)
         {
@@ -104,14 +112,16 @@ internal sealed class ProgressTrack : Control
         }
 
         var width = Math.Clamp(GetValue(_shownProperty), 0, 1) * Bounds.Width;
+
         if(width > 0)
             context.DrawRectangle(Fill, null, new RoundedRect(new Rect(0, 0, Math.Max(width, Bounds.Height), Bounds.Height), radius));
     }
 
     private void DrawPiece(DrawingContext context, double radius)
     {
-        var width = Bounds.Width * _pieceShare;
+        var width = Bounds.Width * PieceShare;
         var left = Motion.IsReduced ? (Bounds.Width - width) / 2 : (GetValue(_phaseProperty) * (Bounds.Width + width)) - width;
+
         using(context.PushClip(new RoundedRect(new Rect(Bounds.Size), radius)))
         {
             context.DrawRectangle(Fill, null, new RoundedRect(new Rect(left, 0, width, Bounds.Height), radius));
@@ -152,7 +162,10 @@ internal sealed class ProgressTrack : Control
     /// </summary>
     private Transitions SlidingFill()
     {
-        return Transitions ?? new Transitions { new DoubleTransition { Property = _shownProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = CubicBezierEasing.Standard } };
+        if(Transitions != null)
+            return Transitions;
+
+        return new Transitions { new DoubleTransition { Property = _shownProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = CubicBezierEasing.Standard } };
     }
 
     private void StartMoving()
@@ -163,7 +176,7 @@ internal sealed class ProgressTrack : Control
         _moving = new CancellationTokenSource();
         _ = new Animation
         {
-            Duration = TimeSpan.FromSeconds(_pieceCycleSeconds),
+            Duration = TimeSpan.FromSeconds(PieceCycleSeconds),
             IterationCount = IterationCount.Infinite,
             Easing = new LinearEasing(),
             Children =
@@ -176,8 +189,11 @@ internal sealed class ProgressTrack : Control
 
     private void StopMoving()
     {
-        _moving?.Cancel();
-        _moving?.Dispose();
-        _moving = null;
+        if(_moving != null)
+        {
+            _moving.Cancel();
+            _moving.Dispose();
+            _moving = null;
+        }
     }
 }

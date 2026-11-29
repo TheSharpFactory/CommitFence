@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -13,24 +16,24 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class FindingViewModel : ReviewListItemViewModel
 {
-    private readonly FileRulePlace? _place;
-    private readonly Action<int>? _openLine;
+    private readonly FileRulePlace _place;
+    private readonly Action<int> _openLine;
     private readonly Finding _finding;
     private readonly IEnumerable<Finding> _fileFindings;
     private readonly RuleInfo _rule;
-    private readonly string? _content;
+    private readonly string _promptContent;
     private readonly Action<string> _openRule;
-    private readonly Func<Task<FixAnswer>>? _prepare;
-    private readonly ReviewFixQueue? _fixes;
+    private readonly Func<Task<FixAnswer>> _prepare;
+    private readonly ReviewFixQueue _fixes;
 
-    public event Action<FindingViewModel, Fix>? FixFinished;
+    public event Action<FindingViewModel, Fix> FixFinished;
 
-    public Task? Preparation { get; private set; }
+    public Task Preparation { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix), nameof(ReachText), nameof(ByteChangesText))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
-    public partial Fix? Preview { get; private set; }
+    public partial Fix Preview { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoFix), nameof(ShowsFixButton), nameof(FixButtonText))]
@@ -38,16 +41,16 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDiff))]
-    public partial IReadOnlyList<FixDiffLine> Difference { get; private set; } = [];
+    public partial IReadOnlyList<FixDiffLine> Difference { get; private set; } = Array.Empty<FixDiffLine>();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPreparationProblem), nameof(ShowsNoFix))]
-    public partial string? PreparationProblem { get; private set; }
+    public partial string PreparationProblem { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
-    public partial FixApplied? ApplyFailure { get; private set; }
+    public partial FixApplied ApplyFailure { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(ShowsFixButton), nameof(HasPreparationProblem), nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale))]
@@ -101,7 +104,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool IsExcerptStale
     {
-        get { return FileChanged || ApplyFailure?.FileChanged == true; }
+        get { return FileChanged || (ApplyFailure != null && ApplyFailure.FileChanged); }
     }
 
     public bool HasFixNotice
@@ -116,22 +119,36 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
             if(FileChanged)
                 return "A fix changed this file after the review. Review again to prepare a fix for this finding.";
 
-            if(ApplyFailure?.FileChanged == true)
+            var failure = ApplyFailure;
+
+            if(failure == null)
+                return string.Empty;
+
+            if(failure.FileChanged)
                 return "Nothing was written to your file: it changed after the review.";
 
-            var reason = ApplyFailure?.Reason?.Trim().TrimEnd('.');
-            return reason == null ? string.Empty : $"Nothing was written to your file: {reason}.";
+            var reason = failure.Reason;
+
+            if(reason == null)
+                return string.Empty;
+
+            return $"Nothing was written to your file: {reason.Trim().TrimEnd('.')}.";
         }
     }
 
     public string ReachText
     {
-        get { return Preview?.DescribeReach(IsFolderReview) ?? string.Empty; }
+        get { return Preview == null ? string.Empty : Preview.DescribeReach(IsFolderReview); }
     }
 
     public string ByteChangesText
     {
-        get { return Preview?.ByteChanges ?? string.Empty; }
+        get
+        {
+            var changes = Preview == null ? null : Preview.ByteChanges;
+
+            return changes == null ? string.Empty : changes;
+        }
     }
 
     [ObservableProperty]
@@ -141,27 +158,38 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     [NotifyPropertyChangedFor(nameof(HasCode))]
     public partial IReadOnlyList<CodeLineViewModel> Lines { get; set; } = new List<CodeLineViewModel>();
 
-    public FindingViewModel(Finding finding, IEnumerable<Finding> fileFindings, RuleInfo rule, string? content, bool startsOpen, Action<string> openRule, bool isFolderReview, Func<ITextClipboard?> clipboard, Action<int>? openLine = null, ReviewFixQueue? fixes = null, Func<Task<FixAnswer>>? prepare = null)
+    public FindingViewModel(FindingParts parts)
     {
-        Copy = new CopyButtonViewModel("Copy as a prompt", () => AgentPrompt.ForFinding(finding, rule.Prompt, content), clipboard);
-        IsFolderReview = isFolderReview;
-        _finding = finding;
-        _fileFindings = fileFindings;
-        _openLine = openLine;
-        if(finding.Source == FindingSource.EditorConfig && finding.File != null)
-            _place = rule.FileRule?.ForPath(finding.File);
-        _rule = rule;
-        _content = content;
-        _openRule = openRule;
-        _fixes = fixes;
-        _prepare = prepare;
-        IsOpen = startsOpen;
+        _finding = parts.Finding;
+        _rule = parts.Rule;
+        _promptContent = parts.Content;
+        Copy = new CopyButtonViewModel(new CopyButtonParts
+        {
+            Label = "Copy as a prompt",
+            Text = PromptText,
+            Clipboard = parts.Clipboard
+        });
+        IsFolderReview = parts.IsFolderReview;
+        _fileFindings = parts.FileFindings;
+        _openLine = parts.OpenLine;
+        if(_finding.Source == FindingSource.EditorConfig && _finding.File != null && _rule.FileRule != null)
+            _place = _rule.FileRule.ForPath(_finding.File);
+        _openRule = parts.OpenRule;
+        _fixes = parts.Fixes;
+        _prepare = parts.Prepare;
+        Source = new FindingSourceViewModel(parts, BuildLines);
+        IsOpen = parts.StartsOpen;
     }
 
     /// <summary>
     /// The button that puts the prompt for this finding on the clipboard.
     /// </summary>
     public CopyButtonViewModel Copy { get; }
+
+    private string PromptText()
+    {
+        return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent);
+    }
 
     public bool IsBlock
     {
@@ -276,7 +304,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return _finding.Line == null ? string.Empty : "line " + _finding.Line.Value;
+            return !_finding.Line.HasValue ? string.Empty : "line " + _finding.Line.Value;
         }
     }
 
@@ -284,7 +312,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return _finding.Line != null;
+            return _finding.Line.HasValue;
         }
     }
 
@@ -311,7 +339,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool IsScoped
     {
-        get { return _place != null && _place != _rule.FileRule?.Main; }
+        get { return _place != null && _place != _rule.FileRule.Main; }
     }
 
     public string SourceSuffix
@@ -319,6 +347,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get
         {
             var line = _place == null ? string.Empty : $" on line {_place.Line}";
+
             if(IsStagedReview)
                 return line + (IsBlock ? ", where it blocks a push. Once committed, it would stop the push." : ", where it only warns. It would not stop the push.");
 
@@ -365,15 +394,17 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         get
         {
-            return $"Open .editorconfig at line {_place?.Line}";
+            var line = _place == null ? (int?)null : _place.Line;
+
+            return $"Open .editorconfig at line {line}";
         }
     }
 
     [RelayCommand]
     private void OpenLine()
     {
-        if(_place != null)
-            _openLine?.Invoke(_place.Line);
+        if(_place != null && _openLine != null)
+            _openLine(_place.Line);
     }
 
     public bool CanOpenRule
@@ -394,15 +425,27 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get
         {
             var title = HasTitle ? " " + _rule.Title : string.Empty;
+
             return $"{EffectWord}, {Message}, {RuleId}{title}{(HasLine ? ", " + LineText : string.Empty)}, {(IsOpen ? "open" : "folded")}";
         }
+    }
+
+    /// <summary>The reviewed code and its copy on disk.</summary>
+    public FindingSourceViewModel Source { get; }
+
+    private void BuildLines()
+    {
+        var lines = Source.BuildLines(IsBlock);
+
+        if(lines != null)
+            Lines = lines;
     }
 
     partial void OnIsOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(SpokenName));
         if(value)
-            ReadCopy();
+            Source.ReadCopy();
 
         if(value && Lines.Count == 0)
             BuildLines();
@@ -417,6 +460,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         try
         {
             var answer = await prepare();
+
             if(FileChanged || IsFixed)
                 return;
 
@@ -446,14 +490,23 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private async Task ApplyFixAsync()
     {
         var preview = Preview;
+
         if(preview == null || _fixes == null || !OffersFix)
             return;
 
         var applied = await _fixes.ApplyAsync(preview);
+
         if(applied.Succeeded)
-            FixFinished?.Invoke(this, preview);
+        {
+            var finished = FixFinished;
+
+            if(finished != null)
+                finished(this, preview);
+        }
         else if(!IsFixed && !FileChanged)
+        {
             ApplyFailure = applied;
+        }
     }
 
     public void FileWasFixed(bool ruleFixed)

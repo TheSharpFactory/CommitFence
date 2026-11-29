@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CF.Core.Code;
 using CF.Languages.CSharp.Toolchain;
@@ -12,7 +14,7 @@ internal sealed class ConstructFacts
     private static readonly ConditionalWeakTable<MeaningAnswers, ConstructFacts> _answers = new ConditionalWeakTable<MeaningAnswers, ConstructFacts>();
     private static readonly IReadOnlyList<string> _none = new List<string>();
 
-    private readonly Dictionary<string, Dictionary<long, List<ConstructFact>>> _files = new Dictionary<string, Dictionary<long, List<ConstructFact>>>(ToolchainPaths.Comparer);
+    private readonly Dictionary<string, Dictionary<LineColumn, List<ConstructFact>>> _files = new Dictionary<string, Dictionary<LineColumn, List<ConstructFact>>>(ToolchainPaths.Comparer);
 
     /// <summary>Indexes each unit's construct facts.</summary>
     public ConstructFacts(IReadOnlyList<UnitFacts> units)
@@ -33,7 +35,7 @@ internal sealed class ConstructFacts
     }
 
     /// <summary>Gets the index for this set of build answers, if it has one.</summary>
-    public static ConstructFacts? For(MeaningAnswers answers)
+    public static ConstructFacts For(MeaningAnswers answers)
     {
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }
@@ -44,13 +46,14 @@ internal sealed class ConstructFacts
     /// </summary>
     public IReadOnlyList<string> Find(string file, SourceSpan span, string kind)
     {
-        if(!_files.TryGetValue(file, out var inFile) || !inFile.TryGetValue(KeyOf(span.StartLine, span.StartColumn), out var facts))
+        if(!_files.TryGetValue(file, out var inFile) || !inFile.TryGetValue(new LineColumn(span.StartLine, span.StartColumn), out var facts))
             return _none;
 
         var values = new List<string>();
+
         foreach(var fact in facts)
         {
-            if(fact.Kind == kind && !values.Contains(fact.Value))
+            if(string.CompareOrdinal(fact.Kind, kind) == 0 && !values.Contains(fact.Value))
                 values.Add(fact.Value);
         }
 
@@ -62,11 +65,12 @@ internal sealed class ConstructFacts
     {
         if(!_files.TryGetValue(fact.File, out var inFile))
         {
-            inFile = new Dictionary<long, List<ConstructFact>>();
+            inFile = new Dictionary<LineColumn, List<ConstructFact>>();
             _files[fact.File] = inFile;
         }
 
-        var key = KeyOf(fact.Start.Line, fact.Start.Column);
+        var key = new LineColumn(fact.Start.Line, fact.Start.Column);
+
         if(!inFile.TryGetValue(key, out var facts))
         {
             facts = new List<ConstructFact>();
@@ -74,10 +78,5 @@ internal sealed class ConstructFacts
         }
 
         facts.Add(fact);
-    }
-
-    private static long KeyOf(int line, int column)
-    {
-        return ((long)line << 32) | (uint)column;
     }
 }

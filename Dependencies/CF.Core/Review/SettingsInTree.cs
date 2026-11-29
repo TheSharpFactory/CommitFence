@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -19,6 +20,9 @@ public sealed class SettingsInTree
     /// <summary>
     /// Creates the helper.
     /// </summary>
+    /// <param name="fileSystem">The file system used to locate the settings file.</param>
+    /// <param name="settingsFile">The reader for local and shared settings.</param>
+    /// <param name="programVersion">The running program's version.</param>
     public SettingsInTree(IFileSystem fileSystem, SettingsFile settingsFile, string programVersion)
     {
         _fileSystem = fileSystem;
@@ -32,10 +36,11 @@ public sealed class SettingsInTree
     /// files it extends. Returns true when it refused. A shared file that is missing or cannot be read is named first, by a
     /// <see cref="SettingsException" />, whatever the other files ask for and whatever the review is about to read.
     /// </summary>
-    internal bool RefusesOlderProgram(string settingsPath, ReviewRun run, string? workFolder = null)
+    internal bool RefusesOlderProgram(string settingsPath, ReviewRun run, string workFolder = null)
     {
         _settingsFile.CheckSharedFilesAvailable(settingsPath, workFolder);
         var refusal = VersionRequirement.Refusal(_settingsFile.ReadHighestRequires(settingsPath, workFolder), _programVersion);
+
         if(refusal == null)
             return false;
 
@@ -47,7 +52,7 @@ public sealed class SettingsInTree
     /// The settings in the file, which must exist, with the shared rule files it extends. A relative path to a shared file
     /// that leaves the folder of the file, or is not found there, is taken from the work folder when one is given.
     /// </summary>
-    internal RuleSettings Read(string settingsPath, string? workFolder = null)
+    internal RuleSettings Read(string settingsPath, string workFolder = null)
     {
         return _settingsFile.Read(settingsPath, workFolder);
     }
@@ -55,7 +60,7 @@ public sealed class SettingsInTree
     /// <summary>
     /// The settings in the file. When the file is not required and does not exist there are none.
     /// </summary>
-    internal RuleSettings? Load(string settingsPath, bool required, string? workFolder = null)
+    internal RuleSettings Load(string settingsPath, bool required, string workFolder = null)
     {
         if(!required && !_fileSystem.FileExists(settingsPath))
             return null;
@@ -66,15 +71,26 @@ public sealed class SettingsInTree
     /// <summary>
     /// Tells the review which shared rule files its rules came from, and what the merge of shared and own rules noticed.
     /// </summary>
-    internal static void NoteSharedRules(RuleSettings? settings, ReviewRun run)
+    internal static void NoteSharedRules(RuleSettings settings, ReviewRun run)
     {
         if(settings == null)
             return;
 
         if(settings.SharedFiles.Count > 0)
-            run.AddSharedNote("Shared rules read from " + string.Join(", ", settings.SharedFiles.Select(file => file.FullPath)) + ".");
+        {
+            var paths = new List<string>(settings.SharedFiles.Count);
+
+            foreach(var file in settings.SharedFiles)
+            {
+                paths.Add(file.FullPath);
+            }
+
+            run.AddSharedNote("Shared rules read from " + string.Join(", ", paths) + ".");
+        }
 
         foreach(var note in settings.Notes)
+        {
             run.AddSharedNote(note);
+        }
     }
 }

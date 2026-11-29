@@ -1,5 +1,7 @@
+using System;
 using System.Globalization;
 using System.Text;
+using CF.Core.Texts;
 
 namespace CF.Languages.CSharp.Meaning;
 
@@ -14,31 +16,45 @@ internal static class FactLine
 {
     public static string[] Split(string line)
     {
-        return line.Split('|').Select(Unescape).ToArray();
+        var pieces = TextPieces.PiecesOf(line, '|');
+        var fields = new string[pieces.Count];
+
+        for(var i = 0; i < pieces.Count; i++)
+        {
+            fields[i] = pieces[i].Contains('%') ? Unescape(pieces[i]) : pieces[i];
+        }
+
+        return fields;
     }
 
     public static int ReadNumber(string text, string what)
     {
+        return ReadNumber(text.AsSpan(), what);
+    }
+
+    public static int ReadNumber(ReadOnlySpan<char> text, string what)
+    {
         if(!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
-            throw new MeaningLogException($"a fact of the meaning analyzer has '{text}' where {what} should be a number");
+            throw new MeaningLogException($"a fact of the meaning analyzer has '{text.ToString()}' where {what} should be a number");
 
         return number;
     }
 
-    private static string Unescape(string field)
+    private static string Unescape(ReadOnlySpan<char> field)
     {
-        if(!field.Contains('%', StringComparison.Ordinal))
-            return field;
+        if(field.IndexOf('%') < 0)
+            return field.ToString();
 
-        var builder = new StringBuilder();
+        var builder = new StringBuilder(field.Length);
         var index = 0;
+
         while(index < field.Length)
             index += AppendNext(builder, field, index);
 
         return builder.ToString();
     }
 
-    private static int AppendNext(StringBuilder builder, string field, int index)
+    private static int AppendNext(StringBuilder builder, ReadOnlySpan<char> field, int index)
     {
         if(field[index] == '%' && index + 2 < field.Length && TryReadHex(field, index + 1, out var letter))
         {
@@ -50,10 +66,10 @@ internal static class FactLine
         return 1;
     }
 
-    private static bool TryReadHex(string field, int start, out char letter)
+    private static bool TryReadHex(ReadOnlySpan<char> field, int start, out char letter)
     {
         letter = '\0';
-        if(!int.TryParse(field.AsSpan(start, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value))
+        if(!int.TryParse(field.Slice(start, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value))
             return false;
 
         letter = (char)value;

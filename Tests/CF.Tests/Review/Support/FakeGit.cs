@@ -1,5 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using CF.Core.Collections;
 using CF.Core.Ports;
 
 namespace CF.Tests.Review.Support;
@@ -10,14 +16,14 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal sealed class FakeGit : IGit
 {
-    public const string EmptyTreeId = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    public static string EmptyTreeId { get; } = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
     private readonly Lock _syncRoot = new Lock();
     private readonly Dictionary<string, Dictionary<string, string>> _trees = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _treeOfCommit = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _parents = new Dictionary<string, List<string>>(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _revisions = new Dictionary<string, string>(StringComparer.Ordinal);
-    private readonly List<(string Before, string After)> _diffs = new List<(string Before, string After)>();
+    private readonly List<TreeComparison> _diffs = new List<TreeComparison>();
     private readonly List<IReadOnlyList<IReadOnlyList<string>>> _textRequests = new List<IReadOnlyList<IReadOnlyList<string>>>();
     private readonly List<string> _uncommittedChecks = new List<string>();
 
@@ -39,7 +45,7 @@ internal sealed class FakeGit : IGit
     /// <summary>
     /// What happens right after HEAD is read: a test moves HEAD here, as a commit made in the middle of a review does.
     /// </summary>
-    public Action? AfterHeadRead { get; set; }
+    public Action AfterHeadRead { get; set; }
 
     public string StagedTree { get; set; } = EmptyTreeId;
 
@@ -49,31 +55,31 @@ internal sealed class FakeGit : IGit
 
     public List<string> Remotes { get; } = new List<string> { "origin" };
 
-    public string? Branch { get; set; } = "main";
+    public string Branch { get; set; } = "main";
 
-    public BranchUpstream? UpstreamOfBranch { get; set; }
+    public BranchUpstream UpstreamOfBranch { get; set; }
 
     /// <summary>
     /// Whether the working folder holds work that is not committed under the folder it is asked about.
     /// </summary>
-    public Func<string, bool> HasWork { get; set; } = folder => false;
+    public Func<string, bool> HasWork { get; set; } = NoUncommittedWork;
 
     /// <summary>
     /// Replaces the diff between two trees (the ids it is given are the ones the product passes).
     /// </summary>
-    public Func<string, string, string>? DiffAnswer { get; set; }
+    public Func<string, string, string> DiffAnswer { get; set; }
 
     /// <summary>
     /// Replaces the diff of the files read as text.
     /// </summary>
-    public Func<IReadOnlyList<IReadOnlyList<string>>, string>? TextDiffAnswer { get; set; }
+    public Func<IReadOnlyList<IReadOnlyList<string>>, string> TextDiffAnswer { get; set; }
 
     /// <summary>
     /// A test that must never see a diff asked for sets this.
     /// </summary>
     public bool ForbidDiffs { get; set; }
 
-    public IReadOnlyList<(string Before, string After)> Diffs
+    public IReadOnlyList<TreeComparison> Diffs
     {
         get
         {
@@ -128,9 +134,16 @@ internal sealed class FakeGit : IGit
     public string AddCommit(string name, IReadOnlyDictionary<string, string> files, params string[] parents)
     {
         var id = IdOf(name);
+        var parentIds = new List<string>(parents.Length);
+
+        foreach(var parent in parents)
+        {
+            parentIds.Add(IdOf(parent));
+        }
+
         _treeOfCommit[id] = TreeIdOf(name);
         _trees[TreeIdOf(name)] = new Dictionary<string, string>(files, StringComparer.Ordinal);
-        _parents[id] = parents.Select(IdOf).ToList();
+        _parents[id] = parentIds;
         _revisions[name] = id;
         return id;
     }
@@ -145,14 +158,20 @@ internal sealed class FakeGit : IGit
 
     public IReadOnlyDictionary<string, string> FilesOf(string tree)
     {
-        return _trees.TryGetValue(tree, out var files) ? files : throw new GitException($"git has no tree {tree}");
+        if(_trees.TryGetValue(tree, out var files))
+            return files;
+
+        throw new GitException($"git has no tree {tree}");
     }
 
-    public RepositoryLocation? FindRepository(string folder)
+    public RepositoryLocation FindRepository(string folder)
     {
         var full = Path.GetFullPath(folder);
         var relative = Path.GetRelativePath(Repository.WorkFolder, full);
-        var outside = relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative);
+        var outside = string.CompareOrdinal(relative, "..") == 0
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || Path.IsPathRooted(relative);
+
         return outside ? null : Repository;
     }
 
@@ -161,13 +180,16 @@ internal sealed class FakeGit : IGit
         return Shallow;
     }
 
-    public string? ResolveCommit(RepositoryLocation repository, string revision)
+    public string ResolveCommit(RepositoryLocation repository, string revision)
     {
-        if(revision == "HEAD")
+        if(string.CompareOrdinal(revision, "HEAD") == 0)
         {
             HeadReads++;
             var head = _revisions.GetValueOrDefault(revision);
-            AfterHeadRead?.Invoke();
+
+            if(AfterHeadRead != null)
+                AfterHeadRead();
+
             return head;
         }
 
@@ -177,9 +199,10 @@ internal sealed class FakeGit : IGit
         return _treeOfCommit.ContainsKey(revision) ? revision : null;
     }
 
-    public string? ResolveTree(RepositoryLocation repository, string revision)
+    public string ResolveTree(RepositoryLocation repository, string revision)
     {
         var commit = ResolveCommit(repository, revision);
+
         if(commit != null)
             return _treeOfCommit[commit];
 
@@ -196,33 +219,56 @@ internal sealed class FakeGit : IGit
         return RemoteTips;
     }
 
-    public string? CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
+    public string CommonAncestor(RepositoryLocation repository, IReadOnlyList<string> commits)
     {
         var common = AncestorsOf(commits[0]);
-        foreach(var commit in commits.Skip(1))
-            common.IntersectWith(AncestorsOf(commit));
+
+        for(var i = 1; i < commits.Count; i++)
+        {
+            common.IntersectWith(AncestorsOf(commits[i]));
+        }
 
         // the best ones are those that no other common ancestor descends from
-        var best = common.Where(candidate => !common.Any(other => other != candidate && AncestorsOf(other).Contains(candidate))).Order(StringComparer.Ordinal).ToList();
+        var best = new List<string>();
+
+        foreach(var candidate in common)
+        {
+            if(!HasDescendantIn(candidate, common))
+                best.Add(candidate);
+        }
+
+        StableSort.Sort(best, string.CompareOrdinal);
         return best.Count == 0 ? null : best[0];
     }
 
     public bool HasCommitsOutside(RepositoryLocation repository, string tip, IReadOnlyList<string> excluded)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
-        foreach(var commit in excluded)
-            known.UnionWith(AncestorsOf(commit));
 
-        return AncestorsOf(tip).Any(commit => !known.Contains(commit));
+        foreach(var commit in excluded)
+        {
+            known.UnionWith(AncestorsOf(commit));
+        }
+
+        return HasUnknownAncestor(tip, known);
     }
 
     public bool HasUnpublishedLocalCommits(RepositoryLocation repository, string remoteName)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
-        foreach(var commit in RemoteTips)
-            known.UnionWith(AncestorsOf(commit));
 
-        return LocalTips.Any(tip => AncestorsOf(tip).Any(commit => !known.Contains(commit)));
+        foreach(var commit in RemoteTips)
+        {
+            known.UnionWith(AncestorsOf(commit));
+        }
+
+        foreach(var tip in LocalTips)
+        {
+            if(HasUnknownAncestor(tip, known))
+                return true;
+        }
+
+        return false;
     }
 
     public string WriteStagedTree(RepositoryLocation repository)
@@ -230,7 +276,7 @@ internal sealed class FakeGit : IGit
         return StagedTree;
     }
 
-    public string? ReadFile(RepositoryLocation repository, string tree, string path)
+    public string ReadFile(RepositoryLocation repository, string tree, string path)
     {
         return FilesOf(tree).TryGetValue(path, out var text) ? text : null;
     }
@@ -239,13 +285,13 @@ internal sealed class FakeGit : IGit
     {
         lock(_syncRoot)
         {
-            _diffs.Add((before, after));
+            _diffs.Add(new TreeComparison(before, after));
         }
 
         if(ForbidDiffs)
             throw new InvalidOperationException("a diff was asked for, and this review has nothing to compare");
 
-        return DiffAnswer != null ? DiffAnswer(before, after) : UnifiedDiffMaker.Between(FilesOf(ResolveTree(repository, before)!), FilesOf(ResolveTree(repository, after)!));
+        return DiffAnswer != null ? DiffAnswer(before, after) : UnifiedDiffMaker.Between(FilesOf(ResolveTree(repository, before)), FilesOf(ResolveTree(repository, after)));
     }
 
     public string ReadDiffAsText(RepositoryLocation repository, string before, string after, IReadOnlyList<IReadOnlyList<string>> namesOfEachFile)
@@ -261,10 +307,19 @@ internal sealed class FakeGit : IGit
     public IReadOnlyList<string> ListFiles(RepositoryLocation repository, string tree, string folder)
     {
         var prefix = folder + "/";
-        return FilesOf(tree).Keys.Where(path => folder.Length == 0 || path == folder || path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+        var matching = new List<string>();
+
+        foreach(var path in FilesOf(tree).Keys)
+        {
+            if(folder.Length == 0 || string.CompareOrdinal(path, folder) == 0 || path.StartsWith(prefix, StringComparison.Ordinal))
+                matching.Add(path);
+        }
+
+        StableSort.Sort(matching, string.CompareOrdinal);
+        return matching;
     }
 
-    public string? CurrentBranch(RepositoryLocation repository)
+    public string CurrentBranch(RepositoryLocation repository)
     {
         return Branch;
     }
@@ -279,7 +334,7 @@ internal sealed class FakeGit : IGit
         return HasWork(folder);
     }
 
-    public string? CheckedOutBranch(RepositoryLocation repository)
+    public string CheckedOutBranch(RepositoryLocation repository)
     {
         return Branch;
     }
@@ -289,39 +344,70 @@ internal sealed class FakeGit : IGit
         return Remotes;
     }
 
-    public string? RemoteUrl(RepositoryLocation repository, string remoteName)
+    public string RemoteUrl(RepositoryLocation repository, string remoteName)
     {
         return "https://example.invalid/" + remoteName;
     }
 
-    public string? ConfiguredPushRemote(RepositoryLocation repository, string branch)
+    public string ConfiguredPushRemote(RepositoryLocation repository, string branch)
     {
         return null;
     }
 
-    public string? PushDefault(RepositoryLocation repository)
+    public string PushDefault(RepositoryLocation repository)
     {
         return null;
     }
 
-    public BranchUpstream? Upstream(RepositoryLocation repository, string branch)
+    public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         return UpstreamOfBranch;
+    }
+
+    private static bool NoUncommittedWork(string folder)
+    {
+        return false;
+    }
+
+    private bool HasDescendantIn(string candidate, HashSet<string> candidates)
+    {
+        foreach(var other in candidates)
+        {
+            if(string.CompareOrdinal(other, candidate) != 0 && AncestorsOf(other).Contains(candidate))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasUnknownAncestor(string tip, HashSet<string> known)
+    {
+        foreach(var commit in AncestorsOf(tip))
+        {
+            if(!known.Contains(commit))
+                return true;
+        }
+
+        return false;
     }
 
     private HashSet<string> AncestorsOf(string commit)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<string>();
+
         pending.Push(commit);
         while(pending.Count > 0)
         {
             var next = pending.Pop();
+
             if(!found.Add(next) || !_parents.TryGetValue(next, out var parents))
                 continue;
 
             foreach(var parent in parents)
+            {
                 pending.Push(parent);
+            }
         }
 
         return found;

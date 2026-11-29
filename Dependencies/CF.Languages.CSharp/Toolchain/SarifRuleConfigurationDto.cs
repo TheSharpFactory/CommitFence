@@ -8,5 +8,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifRuleConfigurationDto
 {
     [JsonPropertyName("level")]
-    public string? Level { get; set; }
+    public string Level { get; set; }
 }

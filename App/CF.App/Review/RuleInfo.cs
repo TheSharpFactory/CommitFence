@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Prompts;
@@ -12,15 +13,15 @@ internal sealed class RuleInfo
 {
     private static readonly List<SentencePieceViewModel> _noSentence = new List<SentencePieceViewModel>();
 
-    public RuleInfo(FindingSource source, string title, bool canOpen, IReadOnlyList<SentencePieceViewModel>? sentence, PromptRule? prompt = null, FileRule? fileRule = null, string? why = null)
+    public RuleInfo(RuleInfoParts parts)
     {
-        FileRule = fileRule;
-        Source = source;
-        Title = title;
-        CanOpen = canOpen;
-        Sentence = sentence ?? _noSentence;
-        Prompt = prompt;
-        Why = why ?? string.Empty;
+        FileRule = parts.FileRule;
+        Source = parts.Source;
+        Title = parts.Title;
+        CanOpen = parts.CanOpen;
+        Sentence = parts.Sentence == null ? _noSentence : parts.Sentence;
+        Prompt = parts.Prompt;
+        Why = parts.Why == null ? string.Empty : parts.Why;
     }
 
     /// <summary>
@@ -28,7 +29,7 @@ internal sealed class RuleInfo
     /// </summary>
     public string Why { get; }
 
-    public FileRule? FileRule { get; }
+    public FileRule FileRule { get; }
 
     public FindingSource Source { get; }
 
@@ -44,7 +45,7 @@ internal sealed class RuleInfo
     /// <summary>
     /// What the prompt for a finding of this rule says about the rule, when the rule is known.
     /// </summary>
-    public PromptRule? Prompt { get; }
+    public PromptRule Prompt { get; }
 
     /// <summary>
     /// Where the rule comes from, in the words that begin the plain line of a finding (no full stop: the line goes on).

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
@@ -17,7 +20,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class CompilerWarningTests
 {
-    private const string _oneZeroZeroSevenRules = /*lang=json,strict*/ """
+    private static string OneZeroZeroSevenRules { get; } = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -33,7 +36,7 @@ public sealed class CompilerWarningTests
         }
         """;
 
-    private const string _compilerWarningRule = /*lang=json,strict*/ """
+    private static string CompilerWarningRule { get; } = /*lang=json,strict*/ """
         {
             "rules": [
                 {
@@ -78,25 +81,28 @@ public sealed class CompilerWarningTests
             Assert.Contains("not run: W1", result.Output, StringComparison.Ordinal);
         }
 
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
 
-        var added = fixture.Commands.Run("rules", "add", "W1", "--for", "compiler-warning", "--title", "No compiler warnings", "--forbid");
+            var added = fixture.Commands.Run("rules", "add", "W1", "--for", "compiler-warning", "--title", "No compiler warnings", "--forbid");
 
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+        }
     }
 
     /// <summary>Compiler warnings extract id, message, and clamped span, and skip suppressed, external, and unplaced results.</summary>
     [Fact]
     public void ExtractsCompilerWarningsAndSkipsSuppressedExternalAndUnplaced()
     {
-        using var folder = new TestFolder();
-        var tree = Path.Combine(folder.Path, "tree");
-        var inTree = Path.Combine(tree, "src", "Sample.cs");
-        var outsideTree = Path.Combine(folder.Path, "packages", "Generated.cs");
-        var inTreeUri = new Uri(inTree).AbsoluteUri;
-        var outsideUri = new Uri(outsideTree).AbsoluteUri;
-        var json = $$"""
+        using(var folder = new TestFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+            var inTree = Path.Combine(tree, "src", "Sample.cs");
+            var outsideTree = Path.Combine(folder.Path, "packages", "Generated.cs");
+            var inTreeUri = new Uri(inTree).AbsoluteUri;
+            var outsideUri = new Uri(outsideTree).AbsoluteUri;
+            var json = $$"""
             {
                 "version": "2.1.0",
                 "runs": [
@@ -192,36 +198,46 @@ public sealed class CompilerWarningTests
             }
             """;
 
-        var log = JsonSerializer.Deserialize(json, SarifJsonContext.Default.SarifLogDto);
-        Assert.NotNull(log);
-        Assert.NotNull(log.Runs);
-        var warnings = new SarifFindingBuilder(tree, new SystemFileSystem()).ReadCompilerWarnings(log.Runs[0]);
+            var log = JsonSerializer.Deserialize(json, SarifJsonContext.Default.SarifLogDto);
 
-        var warning = Assert.Single(warnings);
-        Assert.Equal("src/Sample.cs", warning.File);
-        Assert.Equal("CS0219", warning.Id);
-        Assert.Equal("The variable 'unused' is assigned but its value is never used", warning.Message);
-        Assert.Equal(12, warning.Span.StartLine);
-        Assert.Equal(1, warning.Span.StartColumn);
-        Assert.Equal(12, warning.Span.EndLine);
-        Assert.Equal(1, warning.Span.EndColumn);
+            Assert.NotNull(log);
+            Assert.NotNull(log.Runs);
+            var warnings = new SarifFindingBuilder(tree, new SystemFileSystem()).ReadCompilerWarnings(log.Runs[0]);
 
-        var unit = new UnitFacts("App.csproj|net11.0", Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
-        {
-            CompilerWarnings = warnings
-        };
-        var answers = MeaningAnswerBuilder.Build(new[] { unit }, Array.Empty<string>(), Array.Empty<string>());
-        var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
-        var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
+            var warning = Assert.Single(warnings);
 
-        var artifact = Assert.Single(artifacts);
-        Assert.Equal("compiler-warning", artifact.Type);
-        var idProperty = artifact.FindProperty("id");
-        var messageProperty = artifact.FindProperty("message");
-        Assert.NotNull(idProperty);
-        Assert.NotNull(messageProperty);
-        Assert.Equal("CS0219", idProperty.Value.Text);
-        Assert.Equal("The variable 'unused' is assigned but its value is never used", messageProperty.Value.Text);
+            Assert.Equal("src/Sample.cs", warning.File);
+            Assert.Equal("CS0219", warning.Id);
+            Assert.Equal("The variable 'unused' is assigned but its value is never used", warning.Message);
+            Assert.Equal(12, warning.Span.StartLine);
+            Assert.Equal(1, warning.Span.StartColumn);
+            Assert.Equal(12, warning.Span.EndLine);
+            Assert.Equal(1, warning.Span.EndColumn);
+
+            var unit = new UnitFacts
+            {
+                PartKey = "App.csproj|net11.0",
+                FactLines = Array.Empty<string>(),
+                ClosingLine = string.Empty,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>(),
+                CompilerWarnings = warnings
+            };
+            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unit }, Array.Empty<string>(), Array.Empty<string>());
+            var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
+            var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
+
+            var artifact = Assert.Single(artifacts);
+
+            Assert.Equal("compiler-warning", artifact.Type);
+            var idProperty = artifact.FindProperty("id");
+            var messageProperty = artifact.FindProperty("message");
+
+            Assert.NotNull(idProperty);
+            Assert.NotNull(messageProperty);
+            Assert.Equal("CS0219", idProperty.Value.Text);
+            Assert.Equal("The variable 'unused' is assigned but its value is never used", messageProperty.Value.Text);
+        }
     }
 
     /// <summary>The same warning across two target frameworks or projects produces one compiler-warning artifact.</summary>
@@ -229,23 +245,35 @@ public sealed class CompilerWarningTests
     public void IdenticalWarningAcrossTwoUnitsProducesOneArtifact()
     {
         var span = new SourceSpan(7, 9, 7, 15);
-        var first = new UnitFacts("App.csproj|net9.0", Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+        var first = new UnitFacts
         {
-            CompilerWarnings = new[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
+            PartKey = "App.csproj|net9.0",
+            FactLines = Array.Empty<string>(),
+            ClosingLine = string.Empty,
+            Declarations = Array.Empty<MeaningDeclaration>(),
+            Uses = Array.Empty<MeaningUse>(),
+            CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
-        var second = new UnitFacts("App.csproj|net11.0", Array.Empty<string>(), string.Empty, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+        var second = new UnitFacts
         {
-            CompilerWarnings = new[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
+            PartKey = "App.csproj|net11.0",
+            FactLines = Array.Empty<string>(),
+            ClosingLine = string.Empty,
+            Declarations = Array.Empty<MeaningDeclaration>(),
+            Uses = Array.Empty<MeaningUse>(),
+            CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
-        var answers = MeaningAnswerBuilder.Build(new[] { first, second }, Array.Empty<string>(), Array.Empty<string>());
+        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, Array.Empty<string>(), Array.Empty<string>());
         var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
         var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 
         var artifact = Assert.Single(artifacts);
+
         Assert.Equal("compiler-warning", artifact.Type);
         var idProperty = artifact.FindProperty("id");
+
         Assert.NotNull(idProperty);
         Assert.Equal("CS0162", idProperty.Value.Text);
     }
@@ -254,16 +282,18 @@ public sealed class CompilerWarningTests
     [Fact]
     public void OnePointZeroSevenRulesKeepPlainWarningAndCompilerWarningRuleReplacesIt()
     {
-        using var folder = new LinkedFolder();
-        var tree = Path.Combine(folder.Path, "tree");
-        TreeFiles.Write(tree, "App/App.csproj", """
+        using(var folder = new LinkedFolder())
+        {
+            var tree = Path.Combine(folder.Path, "tree");
+
+            TreeFiles.Write(tree, "App/App.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
-        TreeFiles.Write(tree, "App/Sample.cs", """
+            TreeFiles.Write(tree, "App/Sample.cs", """
             namespace App;
 
             public sealed class Sample
@@ -275,37 +305,65 @@ public sealed class CompilerWarningTests
                 }
             }
             """);
-        TreeFiles.Write(tree, "commitfence.json", _oneZeroZeroSevenRules);
+            TreeFiles.Write(tree, "commitfence.json", OneZeroZeroSevenRules);
 
-        var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
-        var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-        var files = new List<ChangedFile>
+            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
+            var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            var files = new List<ChangedFile>
         {
-            new ChangedFile("App/App.csproj", "csharp", ChangeStatus.Added, new[] { LineRange.ForWholeFile() }),
-            new ChangedFile("App/Sample.cs", "csharp", ChangeStatus.Added, new[] { LineRange.ForWholeFile() })
+            new ChangedFile
+            {
+                Path = "App/App.csproj",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            },
+            new ChangedFile
+            {
+                Path = "App/Sample.cs",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            }
         };
 
-        var legacyReview = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var legacyReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
-        Assert.Equal(ExitCode.Passed, legacyReview.ExitCode);
-        Assert.Equal(ReviewOutcome.Warned, legacyReview.Outcome);
-        var legacyFinding = Assert.Single(legacyReview.Findings);
-        Assert.Equal("CS0219", legacyFinding.RuleId);
-        Assert.Equal(Severity.Warn, legacyFinding.Severity);
+            Assert.Equal(ExitCode.Passed, legacyReview.ExitCode);
+            Assert.Equal(ReviewOutcome.Warned, legacyReview.Outcome);
+            var legacyFinding = Assert.Single(legacyReview.Findings);
 
-        TreeFiles.Write(tree, "commitfence.json", _compilerWarningRule);
+            Assert.Equal("CS0219", legacyFinding.RuleId);
+            Assert.Equal(Severity.Warn, legacyFinding.Severity);
 
-        var blockedReview = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            TreeFiles.Write(tree, "commitfence.json", CompilerWarningRule);
 
-        Assert.Equal(ExitCode.Blocked, blockedReview.ExitCode);
-        Assert.Equal(ReviewOutcome.Blocked, blockedReview.Outcome);
-        var ruleFinding = Assert.Single(blockedReview.Findings);
-        Assert.Equal("CR25-4", ruleFinding.RuleId);
-        Assert.Equal(Severity.Block, ruleFinding.Severity);
-        Assert.Equal("App/Sample.cs", ruleFinding.File);
-        Assert.Equal(7, ruleFinding.Line);
+            var blockedReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
-        TreeFiles.Write(tree, "App/Sample.cs", """
+            Assert.Equal(ExitCode.Blocked, blockedReview.ExitCode);
+            Assert.Equal(ReviewOutcome.Blocked, blockedReview.Outcome);
+            var ruleFinding = Assert.Single(blockedReview.Findings);
+
+            Assert.Equal("CR25-4", ruleFinding.RuleId);
+            Assert.Equal(Severity.Block, ruleFinding.Severity);
+            Assert.Equal("App/Sample.cs", ruleFinding.File);
+            Assert.Equal(7, ruleFinding.Line);
+
+            TreeFiles.Write(tree, "App/Sample.cs", """
             namespace App;
 
             public sealed class Sample
@@ -320,59 +378,87 @@ public sealed class CompilerWarningTests
             }
             """);
 
-        var suppressedReview = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var suppressedReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
-        Assert.Equal(ExitCode.Passed, suppressedReview.ExitCode);
-        Assert.Equal(ReviewOutcome.Clean, suppressedReview.Outcome);
-        Assert.Empty(suppressedReview.Findings);
+            Assert.Equal(ExitCode.Passed, suppressedReview.ExitCode);
+            Assert.Equal(ReviewOutcome.Clean, suppressedReview.Outcome);
+            Assert.Empty(suppressedReview.Findings);
+        }
     }
 
     /// <summary>Kept answers round-trip warnings (writing [] when empty) and treat a kept file without warnings as a miss.</summary>
     [Fact]
     public void KeptAnswersRoundTripWarningsAndMissWhenWarningsListIsMissing()
     {
-        using var folder = new TestFolder();
-        var tree = Path.Combine(folder.Path, "tree");
-        var data = Path.Combine(folder.Path, "data");
-        Directory.CreateDirectory(tree);
-        Directory.CreateDirectory(data);
-
-        var fileSystem = new SystemFileSystem();
-        var kept = new KeptAnswers(fileSystem, new TestDataFolder(data));
-        var part = "App/App.csproj|net11.0";
-        var closing = SarifLogText.ClosingMessage("App", 0);
-
-        var emptyUnit = new UnitFacts(part, Array.Empty<string>(), closing, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>());
-        kept.Save("empty-key", tree, new[] { emptyUnit });
-        var emptyJson = File.ReadAllText(Path.Combine(data, "csharp", "answers", "empty-key.json"));
-        Assert.Contains("\"warnings\":[]", emptyJson, StringComparison.Ordinal);
-
-        var reloadedEmpty = kept.Find("empty-key", new[] { part });
-        Assert.NotNull(reloadedEmpty);
-        Assert.Empty(reloadedEmpty[0].CompilerWarnings);
-
-        var warnedUnit = new UnitFacts(part, Array.Empty<string>(), closing, Array.Empty<MeaningDeclaration>(), Array.Empty<MeaningUse>())
+        using(var folder = new TestFolder())
         {
-            CompilerWarnings = new[] { new CompilerWarningFact("App/Sample.cs", new SourceSpan(5, 9, 5, 19), "CS0162", "Unreachable code detected") }
-        };
-        kept.Save("warned-key", tree, new[] { warnedUnit });
+            var tree = Path.Combine(folder.Path, "tree");
+            var data = Path.Combine(folder.Path, "data");
 
-        var reloadedWarned = kept.Find("warned-key", new[] { part });
-        Assert.NotNull(reloadedWarned);
-        var restored = Assert.Single(reloadedWarned[0].CompilerWarnings);
-        Assert.Equal("App/Sample.cs", restored.File);
-        Assert.Equal(5, restored.Span.StartLine);
-        Assert.Equal(9, restored.Span.StartColumn);
-        Assert.Equal(5, restored.Span.EndLine);
-        Assert.Equal(19, restored.Span.EndColumn);
-        Assert.Equal("CS0162", restored.Id);
-        Assert.Equal("Unreachable code detected", restored.Message);
+            Directory.CreateDirectory(tree);
+            Directory.CreateDirectory(data);
 
-        // An older kept file without the warnings list must be treated as a cache miss, not zero warnings.
-        var legacyFile = new KeptFileDto
-        {
-            TreeFolder = tree,
-            Parts = new List<KeptPartDto>
+            var fileSystem = new SystemFileSystem();
+            var kept = new KeptAnswers(fileSystem, new TestDataFolder(data));
+            var part = "App/App.csproj|net11.0";
+            var closing = SarifLogText.ClosingMessage("App", 0);
+
+            var emptyUnit = new UnitFacts
+            {
+                PartKey = part,
+                FactLines = Array.Empty<string>(),
+                ClosingLine = closing,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>()
+            };
+
+            kept.Save("empty-key", tree, new UnitFacts[] { emptyUnit });
+            var emptyJson = File.ReadAllText(Path.Combine(data, "csharp", "answers", "empty-key.json"));
+
+            Assert.Contains("\"warnings\":[]", emptyJson, StringComparison.Ordinal);
+
+            var reloadedEmpty = kept.Find("empty-key", new string[] { part });
+
+            Assert.NotNull(reloadedEmpty);
+            Assert.Empty(reloadedEmpty[0].CompilerWarnings);
+
+            var warnedUnit = new UnitFacts
+            {
+                PartKey = part,
+                FactLines = Array.Empty<string>(),
+                ClosingLine = closing,
+                Declarations = Array.Empty<MeaningDeclaration>(),
+                Uses = Array.Empty<MeaningUse>(),
+                CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("App/Sample.cs", new SourceSpan(5, 9, 5, 19), "CS0162", "Unreachable code detected") }
+            };
+
+            kept.Save("warned-key", tree, new UnitFacts[] { warnedUnit });
+
+            var reloadedWarned = kept.Find("warned-key", new string[] { part });
+
+            Assert.NotNull(reloadedWarned);
+            var restored = Assert.Single(reloadedWarned[0].CompilerWarnings);
+
+            Assert.Equal("App/Sample.cs", restored.File);
+            Assert.Equal(5, restored.Span.StartLine);
+            Assert.Equal(9, restored.Span.StartColumn);
+            Assert.Equal(5, restored.Span.EndLine);
+            Assert.Equal(19, restored.Span.EndColumn);
+            Assert.Equal("CS0162", restored.Id);
+            Assert.Equal("Unreachable code detected", restored.Message);
+
+            // An older kept file without the warnings list must be treated as a cache miss, not zero warnings.
+            var legacyFile = new KeptFileDto
+            {
+                TreeFolder = tree,
+                Parts = new List<KeptPartDto>
             {
                 new KeptPartDto
                 {
@@ -382,9 +468,11 @@ public sealed class CompilerWarningTests
                     Warnings = null
                 }
             }
-        };
-        File.WriteAllText(Path.Combine(data, "csharp", "answers", "legacy-key.json"), JsonSerializer.Serialize(legacyFile, KeptJsonContext.Default.KeptFileDto));
+            };
 
-        Assert.Null(kept.Find("legacy-key", new[] { part }));
+            File.WriteAllText(Path.Combine(data, "csharp", "answers", "legacy-key.json"), JsonSerializer.Serialize(legacyFile, KeptJsonContext.Default.KeptFileDto));
+
+            Assert.Null(kept.Find("legacy-key", new string[] { part }));
+        }
     }
 }

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Structure;
 
 /// <summary>
@@ -8,6 +10,8 @@ public sealed class ModuleDefinition
     /// <summary>
     /// Creates a module.
     /// </summary>
+    /// <param name="name">The name layer directions use.</param>
+    /// <param name="selectors">What belongs to the module: code that any selector matches.</param>
     public ModuleDefinition(string name, IReadOnlyList<ModuleSelector> selectors)
     {
         Name = name;
@@ -29,14 +33,35 @@ public sealed class ModuleDefinition
     /// </summary>
     public bool IsNamedByFolder
     {
-        get { return Selectors.Any(selector => selector.Kind == ModuleSelectorKind.Folder); }
+        get { return HasSelectorOfKind(ModuleSelectorKind.Folder); }
     }
 
     /// <summary>
     /// Whether code in this namespace, assembly and file belongs to the module.
     /// </summary>
+    /// <param name="namespaceName">The namespace of the code.</param>
+    /// <param name="assembly">The assembly of the code.</param>
+    /// <param name="file">The file of the code, empty when it is not known.</param>
+    /// <returns>True when any selector matches the code.</returns>
     public bool Contains(string namespaceName, string assembly, string file)
     {
-        return Selectors.Any(selector => selector.Matches(namespaceName, assembly, file));
+        foreach(var selector in Selectors)
+        {
+            if(selector.Matches(namespaceName, assembly, file))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasSelectorOfKind(ModuleSelectorKind kind)
+    {
+        foreach(var selector in Selectors)
+        {
+            if(selector.Kind == kind)
+                return true;
+        }
+
+        return false;
     }
 }

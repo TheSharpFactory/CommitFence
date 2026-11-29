@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CF.Core.Code;
 using CF.Languages.CSharp.Toolchain;
@@ -12,10 +14,10 @@ internal sealed class ProjectFacts
     private static readonly ConditionalWeakTable<MeaningAnswers, ProjectFacts> _answers = new ConditionalWeakTable<MeaningAnswers, ProjectFacts>();
 
     [ThreadStatic]
-    private static string? _lastTreeFolder;
+    private static string _lastTreeFolder;
 
     [ThreadStatic]
-    private static Dictionary<string, ProjectFact>? _lastEvaluated;
+    private static Dictionary<string, ProjectFact> _lastEvaluated;
 
     private readonly Dictionary<string, ProjectFact> _files = new Dictionary<string, ProjectFact>(ToolchainPaths.Comparer);
 
@@ -23,13 +25,16 @@ internal sealed class ProjectFacts
     public ProjectFacts(IEnumerable<ProjectFact> facts)
     {
         foreach(var fact in facts)
+        {
             _files[fact.File] = fact;
+        }
     }
 
     /// <summary>Records evaluated project facts for the current tree on this thread.</summary>
     public static void RecordEvaluated(string treeFolder, IEnumerable<ProjectFact> facts)
     {
         var normalized = ToolchainPaths.Normalize(treeFolder);
+
         if(_lastEvaluated == null || _lastTreeFolder == null || !string.Equals(_lastTreeFolder, normalized, ToolchainPaths.Comparison))
         {
             _lastTreeFolder = normalized;
@@ -37,24 +42,30 @@ internal sealed class ProjectFacts
         }
 
         foreach(var fact in facts)
+        {
             _lastEvaluated[fact.File] = fact;
+        }
     }
 
     /// <summary>Captures the evaluated project facts matching the compiled units on this thread, if any.</summary>
-    public static ProjectFacts? CaptureFor(IReadOnlyList<UnitFacts> units)
+    public static ProjectFacts CaptureFor(IReadOnlyList<UnitFacts> units)
     {
         if(_lastEvaluated == null || _lastEvaluated.Count == 0)
             return null;
 
         var captured = new List<ProjectFact>();
         var seen = new HashSet<string>(ToolchainPaths.Comparer);
+
         foreach(var unit in units)
         {
-            var separator = unit.PartKey.LastIndexOf('|');
+            var partKey = unit.PartKey.AsSpan();
+            var separator = partKey.LastIndexOf('|');
+
             if(separator <= 0)
                 continue;
 
-            var projectFile = unit.PartKey.Substring(0, separator);
+            var projectFile = partKey.Slice(0, separator).ToString();
+
             if(!seen.Add(projectFile))
                 continue;
 
@@ -72,13 +83,13 @@ internal sealed class ProjectFacts
     }
 
     /// <summary>Gets the project index for this set of build answers, if it has one.</summary>
-    public static ProjectFacts? For(MeaningAnswers answers)
+    public static ProjectFacts For(MeaningAnswers answers)
     {
         return _answers.TryGetValue(answers, out var facts) ? facts : null;
     }
 
     /// <summary>Finds the evaluated project fact for the relative project path, or null when absent.</summary>
-    public ProjectFact? Find(string file)
+    public ProjectFact Find(string file)
     {
         return _files.TryGetValue(file, out var fact) ? fact : null;
     }

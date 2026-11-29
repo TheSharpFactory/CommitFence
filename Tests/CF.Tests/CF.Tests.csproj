@@ -2,10 +2,11 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- English only: the programs and their messages are in English -->
+    <SatelliteResourceLanguages>en-US;en</SatelliteResourceLanguages>
+    <ResourceLanguages>en</ResourceLanguages>
     <IsPackable>false</IsPackable>
     <RootNamespace>CF.Tests</RootNamespace>
-    <!-- a test class has to be public, and the tests need no XML comment on each -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

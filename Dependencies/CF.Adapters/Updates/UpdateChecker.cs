@@ -1,5 +1,9 @@
+using System;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Updates;
 
 namespace CF.Adapters.Updates;
@@ -14,19 +18,19 @@ internal sealed class UpdateChecker
     /// <summary>
     /// Replaces the GitHub address (tests point it at a local server).
     /// </summary>
-    public const string FeedVariable = "COMMITFENCE_UPDATE_FEED";
+    public static string FeedVariable { get; } = "COMMITFENCE_UPDATE_FEED";
 
-    public const string ChecksumsFileName = "SHA256SUMS.txt";
+    public static string ChecksumsFileName { get; } = "SHA256SUMS.txt";
 
-    private const string _gitHubFeed = "https://api.github.com/repos/TheSharpFactory/CommitFence/releases/latest";
+    private static string GitHubFeed { get; } = "https://api.github.com/repos/TheSharpFactory/CommitFence/releases/latest";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
 
     private readonly HttpClient _http;
     private readonly Uri _feed;
     private readonly Version _currentVersion;
-    private readonly string? _packageName;
+    private readonly string _packageName;
 
-    public UpdateChecker(HttpClient http, Uri feed, Version currentVersion, string? packageName)
+    public UpdateChecker(HttpClient http, Uri feed, Version currentVersion, string packageName)
     {
         _http = http;
         _feed = feed;
@@ -40,7 +44,8 @@ internal sealed class UpdateChecker
     public static Uri GetFeedUri()
     {
         var feed = Environment.GetEnvironmentVariable(FeedVariable);
-        return new Uri(string.IsNullOrWhiteSpace(feed) ? _gitHubFeed : feed);
+
+        return new Uri(string.IsNullOrWhiteSpace(feed) ? GitHubFeed : feed);
     }
 
     /// <summary>
@@ -49,35 +54,33 @@ internal sealed class UpdateChecker
     /// executable), or
     /// null when there is none.
     /// </summary>
-    public static string? GetPackageName(string runtimeIdentifier, PackageKind kind)
+    public static string GetPackageName(string runtimeIdentifier, PackageKind kind)
     {
-        switch(runtimeIdentifier)
-        {
-            case "win-x64":
-            case "win-arm64":
-                return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.zip";
-            case "osx-x64":
-            case "osx-arm64":
-                return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.tar.gz";
-            case "linux-x64":
-                return kind == PackageKind.App ? "CommitFence-linux-x64.tar.gz" : "commitfence-cli-linux-x64.tar.gz";
-            default:
-                return null;
-        }
+        if(runtimeIdentifier == "win-x64" || runtimeIdentifier == "win-arm64")
+            return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.zip";
+
+        if(runtimeIdentifier == "osx-x64" || runtimeIdentifier == "osx-arm64")
+            return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.tar.gz";
+
+        if(runtimeIdentifier == "linux-x64")
+            return kind == PackageKind.App ? "CommitFence-linux-x64.tar.gz" : "commitfence-cli-linux-x64.tar.gz";
+
+        return null;
     }
 
     /// <summary>
     /// Reads "v1.2.0.3" or "1.2.0.3" as a four-part version ("1.2" is 1.2.0.0).
     /// </summary>
-    public static bool TryParseVersion(string? text, out Version version)
+    public static bool TryParseVersion(string text, out Version version)
     {
         version = new Version(0, 0, 0, 0);
         if(string.IsNullOrWhiteSpace(text))
             return false;
 
         var trimmed = text.Trim();
+
         if(trimmed.StartsWith('v') || trimmed.StartsWith('V'))
-            trimmed = trimmed.Substring(1);
+            trimmed = trimmed.AsSpan(1).ToString();
 
         if(!Version.TryParse(trimmed, out var parsed))
             return false;
@@ -102,6 +105,7 @@ internal sealed class UpdateChecker
                             return Fail($"GitHub answered {(int)response.StatusCode} ({response.ReasonPhrase}).");
 
                         var json = await response.Content.ReadAsStringAsync(timeout.Token);
+
                         return ReadRelease(json, _currentVersion, _packageName);
                     }
                 }
@@ -124,6 +128,7 @@ internal sealed class UpdateChecker
     public static HttpRequestMessage CreateRequest(Uri uri, Version currentVersion)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, uri);
+
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("CommitFence", currentVersion.ToString()));
         return request;
     }
@@ -131,16 +136,18 @@ internal sealed class UpdateChecker
     /// <summary>
     /// Reads GitHub's release JSON: tag_name, html_url, body and the downloads (assets).
     /// </summary>
-    public static UpdateCheckResult ReadRelease(string json, Version currentVersion, string? packageName)
+    public static UpdateCheckResult ReadRelease(string json, Version currentVersion, string packageName)
     {
         try
         {
             var answer = JsonSerializer.Deserialize(json, GitHubReleaseJsonContext.Default.GitHubReleaseDto);
+
             if(answer == null || !TryParseVersion(answer.TagName, out var version))
                 return Fail("GitHub's answer has no release version.");
 
             var release = ReadAssets(answer, version, packageName);
             var status = version > currentVersion ? UpdateCheckStatus.Available : UpdateCheckStatus.UpToDate;
+
             return new UpdateCheckResult { Status = status, Release = release };
         }
         catch(JsonException)
@@ -149,11 +156,12 @@ internal sealed class UpdateChecker
         }
     }
 
-    private static ReleaseInfo ReadAssets(GitHubReleaseDto answer, Version version, string? packageName)
+    private static ReleaseInfo ReadAssets(GitHubReleaseDto answer, Version version, string packageName)
     {
-        Uri? packageUri = null;
-        Uri? checksumsUri = null;
-        Uri? signatureUri = null;
+        var packageUri = (Uri)null;
+        var checksumsUri = (Uri)null;
+        var signatureUri = (Uri)null;
+
         if(answer.Assets != null)
         {
             foreach(var asset in answer.Assets)
@@ -162,11 +170,17 @@ internal sealed class UpdateChecker
                     continue;
 
                 if(packageName != null && string.Equals(asset.Name, packageName, StringComparison.Ordinal))
+                {
                     packageUri = GetUri(asset.BrowserDownloadUrl);
+                }
                 else if(string.Equals(asset.Name, ChecksumsFileName, StringComparison.Ordinal))
+                {
                     checksumsUri = GetUri(asset.BrowserDownloadUrl);
+                }
                 else if(string.Equals(asset.Name, UpdateSignature.SignatureFileName, StringComparison.Ordinal))
+                {
                     signatureUri = GetUri(asset.BrowserDownloadUrl);
+                }
             }
         }
 
@@ -185,7 +199,7 @@ internal sealed class UpdateChecker
     /// <summary>
     /// An https address (http only for a local test server), or null.
     /// </summary>
-    private static Uri? GetUri(string? text)
+    private static Uri GetUri(string text)
     {
         if(text == null || !Uri.TryCreate(text, UriKind.Absolute, out var uri))
             return null;

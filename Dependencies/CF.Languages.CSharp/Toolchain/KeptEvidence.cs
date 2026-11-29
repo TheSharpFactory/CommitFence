@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,8 +18,8 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class KeptEvidence
 {
-    private const string _logExtension = ".sarif";
-    private const string _keyExtension = ".key.json";
+    private static string LogExtension { get; } = ".sarif";
+    private static string KeyExtension { get; } = ".key.json";
 
     private readonly IFileSystem _fileSystem;
     private readonly string _folder;
@@ -32,23 +35,25 @@ internal sealed class KeptEvidence
     /// </summary>
     public bool Has(string partKey)
     {
-        return _fileSystem.FileExists(PathOf(partKey, _keyExtension)) && _fileSystem.FileExists(PathOf(partKey, _logExtension));
+        return _fileSystem.FileExists(PathOf(partKey, KeyExtension)) && _fileSystem.FileExists(PathOf(partKey, LogExtension));
     }
 
     /// <summary>
     /// The path of the kept log of the part, when its key is exactly this one and the log is the very one that was kept.
     /// </summary>
-    public string? Find(string partKey, string key)
+    public string Find(string partKey, string key)
     {
-        var keyPath = PathOf(partKey, _keyExtension);
-        var logPath = PathOf(partKey, _logExtension);
+        var keyPath = PathOf(partKey, KeyExtension);
+        var logPath = PathOf(partKey, LogExtension);
+
         if(!_fileSystem.FileExists(keyPath) || !_fileSystem.FileExists(logPath))
             return null;
 
         try
         {
             var kept = JsonSerializer.Deserialize(_fileSystem.ReadAllText(keyPath), KeptEvidenceJsonContext.Default.KeptEvidenceKeyDto);
-            return kept?.Key == key && kept.LogHash == HashOf(logPath) ? logPath : null;
+
+            return kept != null && string.CompareOrdinal(kept.Key, key) == 0 && string.CompareOrdinal(kept.LogHash, HashOf(logPath)) == 0 ? logPath : null;
         }
         catch(Exception exception) when(exception is JsonException || exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -62,10 +67,11 @@ internal sealed class KeptEvidence
     public void Save(string partKey, string key, string logPath)
     {
         _fileSystem.CreateFolder(_folder);
-        _fileSystem.DeleteFile(PathOf(partKey, _keyExtension));
-        _fileSystem.WriteAllText(PathOf(partKey, _logExtension), _fileSystem.ReadAllText(logPath));
-        var entry = new KeptEvidenceKeyDto { Key = key, LogHash = HashOf(PathOf(partKey, _logExtension)) };
-        _fileSystem.WriteAllText(PathOf(partKey, _keyExtension), JsonSerializer.Serialize(entry, KeptEvidenceJsonContext.Default.KeptEvidenceKeyDto));
+        _fileSystem.DeleteFile(PathOf(partKey, KeyExtension));
+        _fileSystem.WriteAllText(PathOf(partKey, LogExtension), _fileSystem.ReadAllText(logPath));
+        var entry = new KeptEvidenceKeyDto { Key = key, LogHash = HashOf(PathOf(partKey, LogExtension)) };
+
+        _fileSystem.WriteAllText(PathOf(partKey, KeyExtension), JsonSerializer.Serialize(entry, KeptEvidenceJsonContext.Default.KeptEvidenceKeyDto));
     }
 
     private string HashOf(string path)
@@ -81,8 +87,8 @@ internal sealed class KeptEvidence
     /// </summary>
     public void Remove(string partKey)
     {
-        _fileSystem.DeleteFile(PathOf(partKey, _keyExtension));
-        _fileSystem.DeleteFile(PathOf(partKey, _logExtension));
+        _fileSystem.DeleteFile(PathOf(partKey, KeyExtension));
+        _fileSystem.DeleteFile(PathOf(partKey, LogExtension));
     }
 
     /// <summary>
@@ -90,10 +96,20 @@ internal sealed class KeptEvidence
     /// </summary>
     public void RemoveExcept(IEnumerable<string> partKeys)
     {
-        var wanted = partKeys.Select(NameOf).ToHashSet(StringComparer.Ordinal);
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var partKey in partKeys)
+        {
+            wanted.Add(NameOf(partKey));
+        }
+
         foreach(var path in FindEntryFiles())
         {
-            if(!wanted.Contains(Path.GetFileName(path).Split('.')[0]))
+            var fileName = Path.GetFileName(path).AsSpan();
+            var dot = fileName.IndexOf('.');
+            var stem = dot < 0 ? fileName : fileName.Slice(0, dot);
+
+            if(!wanted.Contains(stem.ToString()))
                 _fileSystem.DeleteFile(path);
         }
     }
@@ -103,7 +119,11 @@ internal sealed class KeptEvidence
         try
         {
             var none = new List<string>();
-            return _fileSystem.FindFiles(_folder, _logExtension, none).Concat(_fileSystem.FindFiles(_folder, _keyExtension, none)).ToList();
+            var files = new List<string>();
+
+            files.AddRange(_fileSystem.FindFiles(_folder, LogExtension, none));
+            files.AddRange(_fileSystem.FindFiles(_folder, KeyExtension, none));
+            return files;
         }
         catch(DirectoryNotFoundException)
         {
@@ -118,6 +138,6 @@ internal sealed class KeptEvidence
 
     private static string NameOf(string text)
     {
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant().Substring(0, 32);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant().AsSpan(0, 32).ToString();
     }
 }

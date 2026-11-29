@@ -1,3 +1,4 @@
+using System;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,22 +12,22 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class ReasonViewModel : ObservableObject
 {
-    private const int _longestPathParts = 3;
-    private const string _machineNotReady = "The machine is not ready";
+    private static int LongestPathParts { get; } = 3;
+    private static string MachineNotReady { get; } = "The machine is not ready";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
     public partial bool IsOpen { get; set; }
 
-    private readonly Action? _openDoctor;
+    private readonly Action _openDoctor;
 
-    public ReasonViewModel(string about, string failed, string? message, bool startsOpen, Action? openDoctor = null)
+    public ReasonViewModel(ReasonParts parts)
     {
-        _openDoctor = openDoctor;
-        About = about;
-        Failed = failed;
-        Message = message ?? string.Empty;
-        IsOpen = startsOpen && HasMessage;
+        _openDoctor = parts.OpenDoctor;
+        About = parts.About;
+        Failed = parts.Failed;
+        Message = parts.Message == null ? string.Empty : parts.Message;
+        IsOpen = parts.StartsOpen && HasMessage;
     }
 
     public string About { get; }
@@ -64,6 +65,7 @@ internal sealed partial class ReasonViewModel : ObservableObject
         get
         {
             var state = HasMessage ? (IsOpen ? ", expanded" : ", folded") : string.Empty;
+
             return $"{Failed}, {About}{state}";
         }
     }
@@ -72,12 +74,21 @@ internal sealed partial class ReasonViewModel : ObservableObject
     /// Cuts the body's string into its three parts. What it is about is the part before the first colon and space; of the rest,
     /// the part up to its first colon and space is what failed (its first letter raised) and the part after is the message.
     /// </summary>
-    public static ReasonViewModel Parse(string about, string reason, bool startsOpen, Action? openDoctor = null)
+    public static ReasonViewModel Parse(string about, string reason, bool startsOpen, Action openDoctor = null)
     {
-        var split = reason.IndexOf(": ", StringComparison.Ordinal);
-        var failed = split < 0 ? reason : reason.Substring(0, split);
-        var message = split < 0 ? null : reason.Substring(split + 2).Trim();
-        return new ReasonViewModel(CutPaths(about), Raise(CutPaths(failed)), message == null || message.Length == 0 ? null : CutPaths(message), startsOpen, reason.StartsWith(_machineNotReady, StringComparison.Ordinal) ? openDoctor : null);
+        var text = reason.AsSpan();
+        var split = text.IndexOf(": ", StringComparison.Ordinal);
+        var failed = split < 0 ? reason : text.Slice(0, split).ToString();
+        var message = split < 0 ? ReadOnlySpan<char>.Empty : text.Slice(split + 2).Trim();
+
+        return new ReasonViewModel(new ReasonParts
+        {
+            About = CutPaths(about),
+            Failed = Raise(CutPaths(failed)),
+            Message = message.IsEmpty ? null : CutPaths(message.ToString()),
+            StartsOpen = startsOpen,
+            OpenDoctor = reason.StartsWith(MachineNotReady, StringComparison.Ordinal) ? openDoctor : null
+        });
     }
 
     /// <summary>
@@ -86,21 +97,38 @@ internal sealed partial class ReasonViewModel : ObservableObject
     /// </summary>
     public static string CutPaths(string text)
     {
-        return PathPattern().Replace(text, match => CutPath(match.Value));
+        return PathPattern().Replace(text, CutMatchedPath);
     }
 
     private static readonly char[] _pathSeparators = { '\\', '/' };
 
-    private static string CutPath(string path)
+    private static string CutMatchedPath(Match match)
     {
-        var separator = path.Contains('\\', StringComparison.Ordinal) ? '\\' : '/';
-        var parts = path.Split(_pathSeparators, StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length <= _longestPathParts ? path : "..." + separator + parts[^2] + separator + parts[^1];
+        var path = match.Value;
+        var text = path.AsSpan();
+        var separator = text.Contains('\\') ? '\\' : '/';
+        var previous = ReadOnlySpan<char>.Empty;
+        var last = ReadOnlySpan<char>.Empty;
+        var parts = 0;
+
+        foreach(var range in text.SplitAny(_pathSeparators.AsSpan()))
+        {
+            var piece = text.Slice(range.Start.Value, range.End.Value - range.Start.Value);
+
+            if(piece.IsEmpty)
+                continue;
+
+            previous = last;
+            last = piece;
+            parts++;
+        }
+
+        return parts <= LongestPathParts ? path : $"...{separator}{previous}{separator}{last}";
     }
 
     private static string Raise(string text)
     {
-        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
+        return text.Length == 0 ? text : $"{char.ToUpperInvariant(text[0])}{text.AsSpan(1)}";
     }
 
     [GeneratedRegex(@"(?:(?<![A-Za-z0-9])[A-Za-z]:\\|(?<![A-Za-z0-9.\)])/)(?:[^\\/\s'""<>|:()]+[\\/])+[^\\/\s'""<>|:()]*")]
@@ -109,7 +137,8 @@ internal sealed partial class ReasonViewModel : ObservableObject
     [RelayCommand]
     private void OpenDoctor()
     {
-        _openDoctor?.Invoke();
+        if(_openDoctor != null)
+            _openDoctor();
     }
 
     [RelayCommand]

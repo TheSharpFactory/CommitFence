@@ -13,7 +13,7 @@
   <!-- Rules: the list column, then the page. Two panes from a window 1304 wide, one pane under it,
        where the page comes over the list. -->
   <UserControl.Resources>
-    <DataTemplate x:Key="SetupPage" x:DataType="local:RulesViewModel">
+    <DataTemplate x:Key="SetupPage" x:DataType="local:RulesSetupViewModel">
       <StackPanel MaxWidth="600" HorizontalAlignment="Stretch">
         <Grid Height="48" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Border Background="{DynamicResource hover}" CornerRadius="7" Height="24" Padding="7,0,9,0">
@@ -64,7 +64,7 @@
                 <TextBlock Grid.Column="2" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center"
                            Text="{Binding SettingsLocation}" TextWrapping="Wrap"/>
                 <Button Grid.Column="3" Classes="cf outlined small" IsVisible="{Binding !NeedsSetup}"
-                        Command="{Binding OpenSettingsFileCommand}" AutomationProperties.Name="Open file">
+                        Command="{Binding Model.OpenSettingsFileCommand}" AutomationProperties.Name="Open file">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <parts:Icon Data="{StaticResource i-open}" Width="14" Height="14" Stroke="{Binding $parent[Button].Foreground}"/>
                     <TextBlock Theme="{StaticResource type-meta-strong}" Text="Open file"/>
@@ -106,8 +106,8 @@
                      Margin="0,8,0,12" TextWrapping="Wrap"
                      Text="A rule is a sentence. Write the first one with New rule, at the top of the list. One reads like this:"/>
           <Border Background="{DynamicResource well}" CornerRadius="16" Padding="20,16,20,10" Margin="0,4,0,0"
-                  AutomationProperties.Name="{Binding SpecimenSpokenName}">
-            <review:SentencePieces Pieces="{Binding Specimen}" IsHitTestVisible="False"/>
+                  AutomationProperties.Name="{Binding Model.Specimen.SpokenName}">
+            <review:SentencePieces Pieces="{Binding Model.Specimen.Pieces}" IsHitTestVisible="False"/>
           </Border>
         </StackPanel>
       </StackPanel>
@@ -373,12 +373,12 @@
         </Border>
 
         <!-- A rule was removed: its id, and a way to bring it back. It goes after 10 seconds or on Undo. -->
-        <Border Grid.Row="2" IsVisible="{Binding HasUndo}" MaxWidth="684" Margin="16,0,16,12" Padding="14,6,8,6"
+        <Border Grid.Row="2" IsVisible="{Binding Undo.IsShown}" MaxWidth="684" Margin="16,0,16,12" Padding="14,6,8,6"
                 CornerRadius="12" Background="{DynamicResource warn-tint}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock Theme="{StaticResource type-body}" Text="{Binding UndoText}" VerticalAlignment="Center"
+            <TextBlock Theme="{StaticResource type-body}" Text="{Binding Undo.Text}" VerticalAlignment="Center"
                        AutomationProperties.LiveSetting="Polite"/>
-            <Button Grid.Column="1" Classes="cf quiet small" Command="{Binding UndoRemoveCommand}" AutomationProperties.Name="Undo">
+            <Button Grid.Column="1" Classes="cf quiet small" Command="{Binding Undo.UndoCommand}" AutomationProperties.Name="Undo">
               <TextBlock Theme="{StaticResource type-meta-strong}" Text="Undo"/>
             </Button>
           </Grid>
@@ -387,7 +387,7 @@
         <!-- The head: the name of the screen and New rule. -->
         <Grid Grid.Row="3" MaxWidth="684" Margin="16,4,16,12" ColumnDefinitions="Auto,*">
           <TextBlock Theme="{StaticResource type-h1}" Text="Rules" VerticalAlignment="Center"/>
-          <Button Name="NewRuleButton" Grid.Column="1" Classes="cf rulehead" Classes.main="{Binding !NeedsSetup}" Classes.outlined="{Binding NeedsSetup}"
+          <Button Name="NewRuleButton" Grid.Column="1" Classes="cf rulehead" Classes.main="{Binding !Setup.NeedsSetup}" Classes.outlined="{Binding Setup.NeedsSetup}"
                   Command="{Binding NewRuleFromHeadCommand}"
                   AutomationProperties.Name="New rule">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -467,15 +467,15 @@
                     <TextBlock IsVisible="{Binding FollowsFilter}" Theme="{StaticResource type-meta}"
                                Foreground="{DynamicResource ink-2}" Text="{Binding Text}"/>
                     <Panel IsVisible="{Binding OffersSetup}">
-                      <Panel IsVisible="{Binding Setup.IsOnePane}">
-                        <ContentControl IsVisible="{Binding Setup.ShowsSetup}" Content="{Binding Setup}" ContentTemplate="{StaticResource SetupPage}"/>
-                        <TextBlock IsVisible="{Binding !Setup.ShowsSetup}" Theme="{StaticResource type-body}"
+                      <Panel IsVisible="{Binding Model.IsOnePane}">
+                        <ContentControl IsVisible="{Binding Model.Setup.ShowsSetup}" Content="{Binding Model.Setup}" ContentTemplate="{StaticResource SetupPage}"/>
+                        <TextBlock IsVisible="{Binding !Model.Setup.ShowsSetup}" Theme="{StaticResource type-body}"
                                    Foreground="{DynamicResource ink-2}" Text="No custom rules yet."/>
                       </Panel>
-                      <Panel IsVisible="{Binding !Setup.IsOnePane}">
-                        <TextBlock IsVisible="{Binding Setup.NeedsSetup}" Theme="{StaticResource type-body}"
+                      <Panel IsVisible="{Binding !Model.IsOnePane}">
+                        <TextBlock IsVisible="{Binding Model.Setup.NeedsSetup}" Theme="{StaticResource type-body}"
                                    Foreground="{DynamicResource ink-2}" Text="{Binding Text}"/>
-                        <TextBlock IsVisible="{Binding !Setup.NeedsSetup}" Theme="{StaticResource type-body}"
+                        <TextBlock IsVisible="{Binding !Model.Setup.NeedsSetup}" Theme="{StaticResource type-body}"
                                    Foreground="{DynamicResource ink-2}" Text="No custom rules yet."/>
                       </Panel>
                     </Panel>
@@ -753,24 +753,24 @@
       <Panel Margin="0,36,0,0">
         <Panel Name="PageHost"/>
         <Panel IsVisible="{Binding ShowsNoRuleBlock}">
-          <ScrollViewer IsVisible="{Binding ShowsSetup}" Padding="32,4,32,32" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer IsVisible="{Binding Setup.ShowsSetup}" Padding="32,4,32,32" HorizontalScrollBarVisibility="Disabled">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="600"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SetupPage}" HorizontalContentAlignment="Stretch"/>
+              <ContentControl Content="{Binding Setup}" ContentTemplate="{StaticResource SetupPage}" HorizontalContentAlignment="Stretch"/>
             </Grid>
           </ScrollViewer>
           <!-- The list has no rule to open. -->
-          <StackPanel Name="NoRuleBlock" IsVisible="{Binding !ShowsSetup}" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Top"
+          <StackPanel Name="NoRuleBlock" IsVisible="{Binding !Setup.ShowsSetup}" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Top"
                       Margin="32,32,32,0">
             <TextBlock Theme="{StaticResource type-title}" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding NoRuleHeading}"/>
             <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"
                        Text="{Binding NoRuleLead}"/>
             <Border Background="{DynamicResource well}" CornerRadius="16" Padding="20,16" HorizontalAlignment="Center" Margin="0,16,0,0"
-                    AutomationProperties.Name="{Binding SpecimenSpokenName}">
-              <review:SentencePieces Pieces="{Binding Specimen}" IsHitTestVisible="False"/>
+                    AutomationProperties.Name="{Binding Specimen.SpokenName}">
+              <review:SentencePieces Pieces="{Binding Specimen.Pieces}" IsHitTestVisible="False"/>
             </Border>
             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextAlignment="Center" TextWrapping="Wrap"
                        Margin="0,24,0,0" IsVisible="{Binding ShowsEmptyRules}" Text="Write it with New rule, at the top of the list."/>

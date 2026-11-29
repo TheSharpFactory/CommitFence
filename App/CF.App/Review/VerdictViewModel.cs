@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.App.Rules.Page;
 
 namespace CF.App.Review;
@@ -11,13 +13,13 @@ internal sealed class VerdictViewModel
     private static readonly List<CountPieceViewModel> _noCounts = new List<CountPieceViewModel>();
     private static readonly List<FactViewModel> _noFacts = new List<FactViewModel>();
 
-    public VerdictViewModel(VerdictKind kind, string heading, string lead, IReadOnlyList<CountPieceViewModel> counts, IReadOnlyList<FactViewModel> facts)
+    public VerdictViewModel(VerdictParts parts)
     {
-        Kind = kind;
-        Heading = heading;
-        Lead = lead;
-        Counts = counts;
-        Facts = facts;
+        Kind = parts.Kind;
+        Heading = parts.Heading;
+        Lead = parts.Lead;
+        Counts = parts.Counts;
+        Facts = parts.Facts;
     }
 
     public VerdictKind Kind { get; }
@@ -91,7 +93,7 @@ internal sealed class VerdictViewModel
     /// </summary>
     public bool ShowsResultHead
     {
-        get { return Kind is VerdictKind.StagedReady or VerdictKind.NothingStaged or VerdictKind.StagedUnreadable; }
+        get { return Kind == VerdictKind.StagedReady || Kind == VerdictKind.NothingStaged || Kind == VerdictKind.StagedUnreadable; }
     }
 
     /// <summary>
@@ -112,7 +114,7 @@ internal sealed class VerdictViewModel
     /// </summary>
     public bool IsStagedResult
     {
-        get { return Kind is VerdictKind.StagedFindings or VerdictKind.StagedClean; }
+        get { return Kind == VerdictKind.StagedFindings || Kind == VerdictKind.StagedClean; }
     }
 
     public bool ShowsBlockTile
@@ -207,12 +209,30 @@ internal sealed class VerdictViewModel
 
     public string LeadBefore
     {
-        get { return LeadCode.Length == 0 ? Lead : Lead[..Lead.IndexOf(LeadCode, StringComparison.Ordinal)]; }
+        get
+        {
+            if(LeadCode.Length == 0)
+                return Lead;
+
+            var lead = Lead.AsSpan();
+            var codeAt = lead.IndexOf(LeadCode, StringComparison.Ordinal);
+
+            return lead.Slice(0, codeAt).ToString();
+        }
     }
 
     public string LeadAfter
     {
-        get { return LeadCode.Length == 0 ? string.Empty : Lead[(Lead.IndexOf(LeadCode, StringComparison.Ordinal) + LeadCode.Length)..]; }
+        get
+        {
+            if(LeadCode.Length == 0)
+                return string.Empty;
+
+            var lead = Lead.AsSpan();
+            var codeAt = lead.IndexOf(LeadCode, StringComparison.Ordinal);
+
+            return lead.Slice(codeAt + LeadCode.Length).ToString();
+        }
     }
 
     public bool HasTail
@@ -230,7 +250,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.NoReview or VerdictKind.StagedReady or VerdictKind.NothingStaged;
+            return Kind == VerdictKind.NoReview || Kind == VerdictKind.StagedReady || Kind == VerdictKind.NothingStaged;
         }
     }
 
@@ -238,7 +258,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.NoReview or VerdictKind.StagedReady;
+            return Kind == VerdictKind.NoReview || Kind == VerdictKind.StagedReady;
         }
     }
 
@@ -257,7 +277,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.FolderFindings or VerdictKind.StagedFindings;
+            return Kind == VerdictKind.FolderFindings || Kind == VerdictKind.StagedFindings;
         }
     }
 
@@ -301,7 +321,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.Running or VerdictKind.Refused or VerdictKind.AllowedWithWarnings or VerdictKind.AllowedClean or VerdictKind.Incomplete or VerdictKind.FolderFindings or VerdictKind.FolderClean or VerdictKind.StagedFindings or VerdictKind.StagedClean;
+            return Kind == VerdictKind.Running || Kind == VerdictKind.Refused || Kind == VerdictKind.AllowedWithWarnings || Kind == VerdictKind.AllowedClean || Kind == VerdictKind.Incomplete || Kind == VerdictKind.FolderFindings || Kind == VerdictKind.FolderClean || Kind == VerdictKind.StagedFindings || Kind == VerdictKind.StagedClean;
         }
     }
 
@@ -317,7 +337,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind is VerdictKind.AllowedWithWarnings or VerdictKind.AllowedClean or VerdictKind.FolderClean or VerdictKind.StagedClean;
+            return Kind == VerdictKind.AllowedWithWarnings || Kind == VerdictKind.AllowedClean || Kind == VerdictKind.FolderClean || Kind == VerdictKind.StagedClean;
         }
     }
 
@@ -339,11 +359,25 @@ internal sealed class VerdictViewModel
 
     public static VerdictViewModel Blank(VerdictKind kind, string heading, string lead)
     {
-        return new VerdictViewModel(kind, heading, lead, _noCounts, _noFacts);
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = kind,
+            Heading = heading,
+            Lead = lead,
+            Counts = _noCounts,
+            Facts = _noFacts
+        });
     }
 
     public static VerdictViewModel Running()
     {
-        return new VerdictViewModel(VerdictKind.Running, "Reviewing", string.Empty, _noCounts, _noFacts);
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = VerdictKind.Running,
+            Heading = "Reviewing",
+            Lead = string.Empty,
+            Counts = _noCounts,
+            Facts = _noFacts
+        });
     }
 }

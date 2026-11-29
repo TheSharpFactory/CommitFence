@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Text.Json;
 using CF.Core.Ports;
 
@@ -8,13 +10,14 @@ namespace CF.Adapters.Machine;
 /// </summary>
 public sealed class FileMachineSettings : IMachineSettings
 {
-    private const string _fileName = "machine.json";
+    private static string FileName { get; } = "machine.json";
 
     private readonly IDataFolder _dataFolder;
 
     /// <summary>
     /// Creates the settings that live in this data folder.
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the settings file lives.</param>
     public FileMachineSettings(IDataFolder dataFolder)
     {
         _dataFolder = dataFolder;
@@ -50,7 +53,12 @@ public sealed class FileMachineSettings : IMachineSettings
     {
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(PathOfFile()), MachineSettingsJsonContext.Default.MachineSettingsDto)?.ReduceMotion ?? false;
+            var settings = JsonSerializer.Deserialize(File.ReadAllText(PathOfFile()), MachineSettingsJsonContext.Default.MachineSettingsDto);
+
+            if(settings == null)
+                return false;
+
+            return settings.ReduceMotion;
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException || exception is JsonException)
         {
@@ -60,6 +68,6 @@ public sealed class FileMachineSettings : IMachineSettings
 
     private string PathOfFile()
     {
-        return Path.Combine(_dataFolder.RootFolder, _fileName);
+        return Path.Combine(_dataFolder.RootFolder, FileName);
     }
 }

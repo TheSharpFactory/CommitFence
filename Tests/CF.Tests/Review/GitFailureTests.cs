@@ -1,6 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Git;
 using CF.Core.Changes;
-using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Tests.Review.Support;
@@ -14,6 +16,12 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class GitFailureTests
 {
+    private static readonly string[] _prePushHookCommand = new string[] { "review", "--hook", "pre-push", "origin", "local" };
+
+    /// <summary>
+    /// A git diff or checkout failure marks the review incomplete and names the failing command.
+    /// </summary>
+    /// <param name="scenario">The git failure scenario under test.</param>
     [Theory]
     [InlineData("MissingObjectInTheDiff")]
     [InlineData("CheckoutThatTimesOut")]
@@ -23,17 +31,22 @@ public sealed class GitFailureTests
         {
             var runner = CreateGitScript(harness, scenario);
             var dataFolder = new FolderOfTest(Path.Combine(harness.Scratch, "data"));
+
             harness.Git = new GitCommandLine(runner, dataFolder);
             harness.Snapshots = new GitSnapshotStore(runner, dataFolder);
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("base", "head"), null);
 
             Assert.Equal(ExitCode.Incomplete, result.ExitCode);
-            var failed = Assert.Single(result.Coverage, entry => entry.Status == CoverageStatus.Failed);
-            if(scenario == "MissingObjectInTheDiff")
+
+            var failed = ReviewResults.SingleFailedCoverage(result.Coverage);
+
+            if(string.CompareOrdinal(scenario, "MissingObjectInTheDiff") == 0)
             {
                 Assert.Contains("git diff failed", failed.Reason, StringComparison.Ordinal);
-                var request = Assert.Single(runner.Requests, candidate => candidate.Arguments.Contains("diff"));
+
+                var request = SingleRequestWithArgument(runner.Requests, "diff");
+
                 Assert.Equal("1", request.Environment["GIT_NO_LAZY_FETCH"]);
                 return;
             }
@@ -43,25 +56,30 @@ public sealed class GitFailureTests
         }
     }
 
+    /// <summary>
+    /// A checkout timeout on an earlier pushed ref leaves the lock clean so later refs still review.
+    /// </summary>
     [Fact]
     public void ACheckoutTimeoutDoesNotPreventReviewingTheNextPushedRef()
     {
         using(var harness = new ReviewHarness())
         {
-            var slow = harness.Fake.AddCommit("slow", new Dictionary<string, string> { ["about.txt"] = "first ref\n" });
-            var breaking = harness.Fake.AddCommit("breaking", new Dictionary<string, string>
+            var slow = harness.Fake.AddCommit("slow", new Dictionary<string, string>(StringComparer.Ordinal) { ["about.txt"] = "first ref\n" });
+            var breaking = harness.Fake.AddCommit("breaking", new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010),
                 ["Core.cs"] = ReviewSources.Class("Core", ReviewSources.SignBad)
             });
+            var checkout = new SlowRefCheckoutScript(harness.Fake);
             var runner = new ScriptedProcessRunner()
-                .Route(request => request.Arguments.Contains("read-tree"), request => CheckoutForPush(harness.Fake, request))
-                .Route(request => request.Arguments.Contains("diff-files"), _ => ScriptedProcessRunner.Output(string.Empty));
+                .Route(new RequestWithArgument("read-tree").Matches, checkout.Run)
+                .Route(new RequestWithArgument("diff-files").Matches, AnswerEmptyOutput);
+
             harness.Snapshots = new GitSnapshotStore(runner, new FolderOfTest(Path.Combine(harness.Scratch, "data")));
             var zero = new string('0', 40);
             var input = $"refs/heads/slow {slow} refs/heads/slow {zero}\nrefs/heads/main {breaking} refs/heads/main {zero}\n";
 
-            var review = harness.RunWithInput(["review", "--hook", "pre-push", "origin", "local"], input);
+            var review = harness.RunWithInput(_prePushHookCommand, input);
 
             Assert.Contains("refs/heads/slow: incomplete: git read-tree failed: checkout timed out", review.Text, StringComparison.Ordinal);
             Assert.Contains("error TEAM010", review.Text, StringComparison.Ordinal);
@@ -69,40 +87,48 @@ public sealed class GitFailureTests
         }
     }
 
-    private static ProcessResult CheckoutForPush(FakeGit git, ProcessRequest request)
+    private static ProcessRequest SingleRequestWithArgument(IReadOnlyList<ProcessRequest> requests, string argument)
     {
-        var lockPath = request.Environment["GIT_INDEX_FILE"] + ".lock";
-        var folder = request.Environment["GIT_WORK_TREE"]!;
-        var partialPath = Path.Combine(folder, "partially-checked-out.txt");
-        var tree = request.Arguments[^1];
-        if(tree == FakeGit.TreeIdOf("slow"))
+        var matcher = new RequestWithArgument(argument);
+        var matches = new List<ProcessRequest>();
+
+        foreach(var candidate in requests)
         {
-            File.WriteAllText(lockPath, string.Empty);
-            File.WriteAllText(partialPath, "a file written before git stopped");
-            return new ProcessResult(-2, string.Empty, "checkout timed out", true);
+            if(matcher.Matches(candidate))
+                matches.Add(candidate);
         }
 
-        if(File.Exists(lockPath))
-            return ScriptedProcessRunner.Failure(128, "the private index is still locked");
+        return Assert.Single(matches);
+    }
 
-        Assert.False(File.Exists(partialPath));
-        foreach(var file in git.FilesOf(tree))
-            File.WriteAllText(Path.Combine(folder, file.Key), file.Value);
-
+    private static ProcessResult AnswerEmptyOutput(ProcessRequest request)
+    {
         return ScriptedProcessRunner.Output(string.Empty);
+    }
+
+    private static ProcessResult AnswerVerify(ProcessRequest request)
+    {
+        return ScriptedProcessRunner.Output(ResolveRevision(request.Arguments[request.Arguments.Count - 1]) + "\n");
+    }
+
+    private static ProcessResult AnswerReadTreeTimeout(ProcessRequest request)
+    {
+        return new ProcessResult(-2, string.Empty, "git did not finish within 120 seconds and was stopped", true);
     }
 
     private static ScriptedProcessRunner CreateGitScript(ReviewHarness harness, string scenario)
     {
-        var diff = scenario == "MissingObjectInTheDiff"
+        var diff = string.CompareOrdinal(scenario, "MissingObjectInTheDiff") == 0
             ? ScriptedProcessRunner.Failure(128, "fatal: unable to read the object of this commit")
             : ScriptedProcessRunner.Output("diff --git a/src/Core.cs b/src/Core.cs\n--- a/src/Core.cs\n+++ b/src/Core.cs\n@@ -1 +1 @@\n-before\n+after\n");
+        var topLevel = new RepositoryTopLevelAnswer(harness.RepositoryFolder);
+        var diffAnswer = new FixedProcessAnswer(diff);
 
         return new ScriptedProcessRunner()
-            .Route(request => request.Arguments.Contains("--show-toplevel"), request => ScriptedProcessRunner.Output(harness.RepositoryFolder + "\n" + Path.Combine(harness.RepositoryFolder, ".git") + "\n"))
-            .Route(request => request.Arguments.Contains("--verify"), request => ScriptedProcessRunner.Output(ResolveRevision(request.Arguments[^1]) + "\n"))
-            .Route(request => request.Arguments.Contains("diff"), request => diff)
-            .Route(request => request.Arguments.Contains("read-tree"), request => new ProcessResult(-2, string.Empty, "git did not finish within 120 seconds and was stopped", true));
+            .Route(new RequestWithArgument("--show-toplevel").Matches, topLevel.Answer)
+            .Route(new RequestWithArgument("--verify").Matches, AnswerVerify)
+            .Route(new RequestWithArgument("diff").Matches, diffAnswer.Answer)
+            .Route(new RequestWithArgument("read-tree").Matches, AnswerReadTreeTimeout);
     }
 
     /// <summary>
@@ -110,8 +136,11 @@ public sealed class GitFailureTests
     /// </summary>
     private static string ResolveRevision(string expression)
     {
-        var cut = expression.IndexOf('^', StringComparison.Ordinal);
-        var name = expression.Substring(0, cut);
-        return FakeGit.IdOf(expression.Substring(cut) == "^{tree}" ? "tree of " + name : name);
+        var span = expression.AsSpan();
+        var cut = span.IndexOf('^');
+        var name = span.Slice(0, cut).ToString();
+        var suffix = span.Slice(cut);
+
+        return FakeGit.IdOf(suffix.Equals("^{tree}", StringComparison.Ordinal) ? "tree of " + name : name);
     }
 }

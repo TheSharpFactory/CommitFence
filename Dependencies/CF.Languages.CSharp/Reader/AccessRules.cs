@@ -1,3 +1,4 @@
+using System.Linq;
 using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

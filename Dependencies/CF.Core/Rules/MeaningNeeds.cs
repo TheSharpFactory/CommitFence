@@ -1,3 +1,4 @@
+using System.Linq;
 using CF.Core.Code;
 
 namespace CF.Core.Rules;
@@ -12,12 +13,21 @@ internal static class MeaningNeeds
     public static bool Has(RuleDefinition rule, ILanguage language)
     {
         var artifactType = language.Catalog.FindArtifactType(rule.ArtifactType);
+
         if(artifactType == null)
             return false;
 
         if(artifactType.KnownOnlyFromMeaning)
             return true;
 
-        return rule.Where.Concat(rule.Require).Any(condition => artifactType.FindProperty(condition.PropertyName)?.Kind == PropertyKind.Meaning);
+        foreach(var condition in rule.Where.Concat(rule.Require))
+        {
+            var property = artifactType.FindProperty(condition.PropertyName);
+
+            if(property != null && property.Kind == PropertyKind.Meaning)
+                return true;
+        }
+
+        return false;
     }
 }

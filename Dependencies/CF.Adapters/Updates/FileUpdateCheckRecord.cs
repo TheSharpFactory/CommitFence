@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Updates;
@@ -15,6 +17,8 @@ public sealed class FileUpdateCheckRecord : IUpdateCheckRecord
     /// <summary>
     /// Creates the record of the program with this name (commitfence or commitfenceapp).
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the record lives.</param>
+    /// <param name="programName">The name of the program: commitfence or commitfenceapp.</param>
     public FileUpdateCheckRecord(IDataFolder dataFolder, string programName)
     {
         _dataFolder = dataFolder;
@@ -46,6 +50,7 @@ public sealed class FileUpdateCheckRecord : IUpdateCheckRecord
         try
         {
             var text = File.ReadAllText(PathOfFile());
+
             if(DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time))
                 return time.ToUniversalTime();
 

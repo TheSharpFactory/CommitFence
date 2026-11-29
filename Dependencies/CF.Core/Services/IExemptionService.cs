@@ -1,3 +1,6 @@
+using System;
+using System.Threading;
+
 namespace CF.Core.Services;
 
 /// <summary>Finds the lines that set a rule aside in the last commit of a repository.</summary>
@@ -12,6 +15,7 @@ public interface IExemptionService
     /// <param name="folder">Any folder of the repository's working tree.</param>
     /// <param name="withLines">Whether to cut the lines around each exemption: the screen shows them, the command does not.</param>
     /// <param name="cancellationToken">Stops the scan.</param>
+    /// <returns>The scan of the last commit, or a scan indicating that there is no commit.</returns>
     /// <exception cref="ExemptionScanException">The folder is not in a repository, or git cannot be asked.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     ExemptionScan Scan(string folder, bool withLines, CancellationToken cancellationToken);

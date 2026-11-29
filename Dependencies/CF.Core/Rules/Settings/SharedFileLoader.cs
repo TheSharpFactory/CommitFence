@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Core.Rules.Settings;
@@ -15,13 +17,13 @@ internal sealed class SharedFileLoader
     private readonly IFileSystem _fileSystem;
     private readonly SettingsReader _reader;
     private readonly string _settingsFolder;
-    private readonly string? _workFolder;
+    private readonly string _workFolder;
 
-    public SharedFileLoader(IFileSystem fileSystem, SettingsReader reader, string settingsPath, string? workFolder)
+    public SharedFileLoader(IFileSystem fileSystem, SettingsReader reader, string settingsPath, string workFolder)
     {
         _fileSystem = fileSystem;
         _reader = reader;
-        _settingsFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
+        _settingsFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
         _workFolder = workFolder;
     }
 
@@ -33,11 +35,12 @@ internal sealed class SharedFileLoader
     {
         var fullPath = Locate(path);
         string text;
+
         try
         {
             text = ReadText(fullPath);
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             throw new SettingsException($"The shared rule file {fullPath} cannot be read: {exception.Message}");
         }
@@ -55,14 +58,15 @@ internal sealed class SharedFileLoader
     /// <summary>
     /// The requires key of the shared file, read leniently; nothing when the file is missing, cannot be read or says none.
     /// </summary>
-    public string? TryReadRequires(string path)
+    public string TryReadRequires(string path)
     {
         try
         {
             var fullPath = Locate(path);
+
             return _fileSystem.FileExists(fullPath) ? SettingsReader.ReadRequires(_fileSystem.ReadAllText(fullPath)) : null;
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or SettingsException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException || exception is SettingsException)
         {
             return null;
         }
@@ -75,11 +79,12 @@ internal sealed class SharedFileLoader
     public void CheckAvailable(string path)
     {
         var fullPath = Locate(path);
+
         try
         {
             ReadText(fullPath);
         }
-        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             throw new SettingsException($"The shared rule file {fullPath} cannot be read: {exception.Message}");
         }
@@ -99,6 +104,7 @@ internal sealed class SharedFileLoader
             return FullPathOf(path, null);
 
         var beside = FullPathOf(path, _settingsFolder);
+
         if(_workFolder == null || (StaysInside(beside) && _fileSystem.FileExists(beside)))
             return beside;
 
@@ -109,13 +115,13 @@ internal sealed class SharedFileLoader
     /// The full path, or a <see cref="SettingsException" /> that names the path as the file writes it when it cannot be a
     /// path at all.
     /// </summary>
-    private static string FullPathOf(string path, string? folder)
+    private static string FullPathOf(string path, string folder)
     {
         try
         {
             return folder == null ? Path.GetFullPath(path) : Path.GetFullPath(path, folder);
         }
-        catch(Exception exception) when(exception is ArgumentException or NotSupportedException or PathTooLongException)
+        catch(Exception exception) when(exception is ArgumentException || exception is NotSupportedException || exception is PathTooLongException)
         {
             throw new SettingsException($"The shared rule file {path.Replace("\0", "\\0", StringComparison.Ordinal)} cannot be read: it is not a valid path ({exception.Message}).");
         }
@@ -124,7 +130,8 @@ internal sealed class SharedFileLoader
     private bool StaysInside(string fullPath)
     {
         var relative = Path.GetRelativePath(_settingsFolder, fullPath);
-        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+
+        return !Path.IsPathRooted(relative) && string.CompareOrdinal(relative, "..") != 0 && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
     }
 }

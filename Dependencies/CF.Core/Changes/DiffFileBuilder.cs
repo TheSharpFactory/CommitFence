@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -12,12 +14,12 @@ internal sealed class DiffFileBuilder
 
     public string Path { get; set; }
 
-    public string? OldPath { get; set; }
+    public string OldPath { get; set; }
 
     /// <summary>
     /// For a renamed file, the path it had before.
     /// </summary>
-    public string? RenamedFrom { get; set; }
+    public string RenamedFrom { get; set; }
 
     public ChangeStatus Status { get; set; } = ChangeStatus.Modified;
 

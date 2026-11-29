@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using CF.Core.Collections;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Storage;
@@ -10,13 +14,14 @@ namespace CF.Adapters.Storage;
 /// </remarks>
 public sealed class ReviewLogFolders : IReviewLogs
 {
-    private const int _foldersKept = 5;
+    private static int FoldersKept { get; } = 5;
 
     private readonly IDataFolder _dataFolder;
 
     /// <summary>
     /// Creates the store.
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the logs live.</param>
     public ReviewLogFolders(IDataFolder dataFolder)
     {
         _dataFolder = dataFolder;
@@ -26,8 +31,11 @@ public sealed class ReviewLogFolders : IReviewLogs
     public string CreateFolder(RepositoryLocation repository)
     {
         var logs = Path.Combine(RepositoryDataFolder.For(_dataFolder.RootFolder, repository), "logs");
+
         Directory.CreateDirectory(logs);
-        var folder = Path.Combine(logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N").Substring(0, 8)}");
+        var random = Guid.NewGuid().ToString("N").AsSpan(0, 8).ToString();
+        var folder = Path.Combine(logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{random}");
+
         Directory.CreateDirectory(folder);
         RemoveOld(logs);
 
@@ -36,9 +44,19 @@ public sealed class ReviewLogFolders : IReviewLogs
 
     private static void RemoveOld(string logs)
     {
-        var old = Directory.EnumerateDirectories(logs).OrderByDescending(folder => Path.GetFileName(folder), StringComparer.Ordinal).Skip(_foldersKept);
-        foreach(var folder in old)
-            TryDelete(folder);
+        var folders = new List<string>(Directory.EnumerateDirectories(logs));
+
+        StableSort.Sort(folders, CompareNewestFirst);
+
+        for(var i = FoldersKept; i < folders.Count; i++)
+        {
+            TryDelete(folders[i]);
+        }
+    }
+
+    private static int CompareNewestFirst(string left, string right)
+    {
+        return string.CompareOrdinal(Path.GetFileName(right), Path.GetFileName(left));
     }
 
     private static void TryDelete(string folder)

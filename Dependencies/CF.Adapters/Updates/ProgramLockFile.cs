@@ -1,4 +1,8 @@
+using System;
 using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace CF.Adapters.Updates;
 
@@ -9,7 +13,7 @@ namespace CF.Adapters.Updates;
 /// </summary>
 internal static class ProgramLockFile
 {
-    public const string FileName = ".program-lock";
+    public static string FileName { get; } = ".program-lock";
 
     private static readonly TimeSpan _retryInterval = TimeSpan.FromMilliseconds(50);
 
@@ -26,10 +30,11 @@ internal static class ProgramLockFile
     /// <paramref name="waitLimit" />. A folder that cannot be written to has no lock file and nothing can update it
     /// from here, so there it is given at once, as a lock that holds nothing.
     /// </summary>
-    public static IDisposable? TryHoldShared(string folder, TimeSpan waitLimit)
+    public static IDisposable TryHoldShared(string folder, TimeSpan waitLimit)
     {
         // a stopwatch, not the time of day: the wait must not grow when the machine's clock is set back
         var waited = Stopwatch.StartNew();
+
         while(true)
         {
             try
@@ -56,9 +61,10 @@ internal static class ProgramLockFile
     /// Takes the lock alone, as an update does, once every running review has ended; null when one still ran after
     /// <paramref name="waitLimit" />. Cancel ends the wait with an <see cref="OperationCanceledException" />.
     /// </summary>
-    public static async Task<FileStream?> TryHoldAloneAsync(string folder, TimeSpan waitLimit, CancellationToken cancellationToken)
+    public static async Task<FileStream> TryHoldAloneAsync(string folder, TimeSpan waitLimit, CancellationToken cancellationToken)
     {
         var waited = Stopwatch.StartNew();
+
         while(true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -75,16 +81,6 @@ internal static class ProgramLockFile
                 return null;
 
             await Task.Delay(_retryInterval, cancellationToken);
-        }
-    }
-
-    /// <summary>
-    /// A lock that holds nothing, for a folder that has no lock file.
-    /// </summary>
-    public sealed class NothingHeld : IDisposable
-    {
-        public void Dispose()
-        {
         }
     }
 }

@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Ports;
 
 /// <summary>
@@ -10,5 +12,7 @@ public interface ISettingsLock
     /// Waits for the lock of this settings file and takes it. Disposing the result gives it back. Throws
     /// <see cref="TimeoutException" /> when it cannot be had within a bounded time.
     /// </summary>
+    /// <param name="settingsPath">The path to the settings file being locked.</param>
+    /// <returns>A handle whose disposal releases the settings file lock.</returns>
     IDisposable Take(string settingsPath);
 }

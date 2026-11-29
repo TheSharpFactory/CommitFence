@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Code;
+using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Review;
+using CF.Core.Texts;
 using CF.Languages.CSharp.Meaning;
 using CF.Tests.Meaning.Support;
 using Xunit;
@@ -13,7 +18,13 @@ namespace CF.Tests.Meaning;
 /// </summary>
 public sealed class MeaningLayerTests
 {
-    private const string _secret = """
+    private static readonly string[] _consumerModule = new string[] { "project:Shop.Consumer" };
+    private static readonly string[] _forbiddenFolder = new string[] { "folder:src/Shop.Shared/Forbidden/**" };
+    private static readonly string[] _allowedFolder = new string[] { "folder:src/Shop.Shared/Allowed/**" };
+    private static readonly string[] _forbiddenNamespace = new string[] { "namespace:Shop.Shared.Forbidden" };
+    private static readonly string[] _allowedNamespace = new string[] { "namespace:Shop.Shared.Allowed" };
+
+    private static string Secret { get; } = """
         using System;
 
         namespace Shop.Infrastructure;
@@ -28,7 +39,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _factory = """
+    private static string Factory { get; } = """
         using System;
         using Shop.Infrastructure;
 
@@ -44,7 +55,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _serviceBefore = """
+    private static string ServiceBefore { get; } = """
         using System;
         using Shop.Factory;
         using Shop.Infrastructure;
@@ -66,7 +77,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _serviceAfter = """
+    private static string ServiceAfter { get; } = """
         using System;
         using Shop.Factory;
         using Shop.Infrastructure;
@@ -95,7 +106,7 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private const string _forms = """
+    private static string Forms { get; } = """
         using System;
         using Shop.Domain;
         using Shop.Factory;
@@ -133,56 +144,103 @@ public sealed class MeaningLayerTests
 
         """;
 
-    private static readonly IReadOnlyDictionary<string, string[]> _namespaceModules = new Dictionary<string, string[]>
+    private static Dictionary<string, string[]> CreateNamespaceModules()
     {
-        ["infrastructure"] = new[] { "namespace:Shop.Infrastructure" },
-        ["factory"] = new[] { "namespace:Shop.Factory" },
-        ["reports"] = new[] { "namespace:Shop.Reports" }
-    };
+        return new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["infrastructure"] = new string[] { "namespace:Shop.Infrastructure" },
+            ["factory"] = new string[] { "namespace:Shop.Factory" },
+            ["reports"] = new string[] { "namespace:Shop.Reports" }
+        };
+    }
 
     private static MeaningUse Use(string usedFile)
     {
-        return new MeaningUse("src/Shop.Consumer/Consumer.cs", "Shop.Consumer.Consumer.Go", "Shop.Consumer", "Shop.Consumer", "Shop.Shared.Forbidden.Secret.Value", "Shop.Shared.Forbidden.Secret", "Shop.Shared.Forbidden", "Shop.Shared", usedFile, new List<SourcePoint> { new SourcePoint(9, 20) });
+        return new MeaningUse
+        {
+            File = "src/Shop.Consumer/Consumer.cs",
+            Member = "Shop.Consumer.Consumer.Go",
+            MemberNamespace = "Shop.Consumer",
+            MemberAssembly = "Shop.Consumer",
+            Used = "Shop.Shared.Forbidden.Secret.Value",
+            UsedType = "Shop.Shared.Forbidden.Secret",
+            UsedNamespace = "Shop.Shared.Forbidden",
+            UsedAssembly = "Shop.Shared",
+            UsedFile = usedFile,
+            Places = new List<SourcePoint> { new SourcePoint(9, 20) }
+        };
     }
 
     private static MeaningAnswers Answers(MeaningUse use)
     {
-        return new MeaningAnswers("csharp", new List<MeaningDeclaration>(), new List<MeaningUse> { use }, new List<string> { "src/Shop.Consumer/Shop.Consumer.csproj|net11.0" }, new List<string>(), new List<string> { "Shop.Consumer", "Shop.Shared" });
+        return new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = new List<MeaningDeclaration>(),
+            Uses = new List<MeaningUse> { use },
+            Parts = new List<string> { "src/Shop.Consumer/Shop.Consumer.csproj|net11.0" },
+            Gaps = new List<string>(),
+            TreeAssemblies = new List<string> { "Shop.Consumer", "Shop.Shared" }
+        };
     }
 
     private static List<int?> LinesOf(IEnumerable<Finding> findings)
     {
-        return findings.Select(finding => finding.Line).Order().ToList();
+        var lines = new List<int?>();
+
+        foreach(var finding in findings)
+        {
+            lines.Add(finding.Line);
+        }
+
+        StableSort.Sort(lines, CompareLines);
+
+        return lines;
     }
 
     private static List<int?> MarkedLines(string text, string marker)
     {
-        var lines = text.Split('\n');
-        return Enumerable.Range(0, lines.Length).Where(index => lines[index].EndsWith(marker, StringComparison.Ordinal)).Select(index => (int?)(index + 1)).ToList();
+        var lines = TextPieces.PiecesOf(text, '\n');
+        var marked = new List<int?>();
+
+        for(var i = 0; i < lines.Count; i++)
+        {
+            if(lines[i].EndsWith(marker, StringComparison.Ordinal))
+                marked.Add(i + 1);
+        }
+
+        return marked;
     }
 
+    /// <summary>Baseline comparison reports only new member dependencies.</summary>
     [Fact]
     public void OnlyNewMemberDependenciesSurviveBaselineComparison()
     {
         var folder = Path.Combine(TestPaths.Temp, "cf-meaning-baseline");
-        var before = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string> { ["Infrastructure/Secret.cs"] = _secret, ["Factory/Source.cs"] = _factory, ["Reports/Service.cs"] = _serviceBefore });
-        var after = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string> { ["Infrastructure/Secret.cs"] = _secret, ["Factory/Source.cs"] = _factory, ["Reports/Service.cs"] = _serviceAfter });
+        var before = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["Infrastructure/Secret.cs"] = Secret, ["Factory/Source.cs"] = Factory, ["Reports/Service.cs"] = ServiceBefore });
+        var after = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["Infrastructure/Secret.cs"] = Secret, ["Factory/Source.cs"] = Factory, ["Reports/Service.cs"] = ServiceAfter });
         var harness = new MeaningHarness();
+
         harness.Before.Before = MeaningCompiler.Answers(before);
-        var settings = MeaningSettings.Layers(_namespaceModules, "factory -> infrastructure", "reports -> factory");
+        var settings = MeaningSettings.Layers(CreateNamespaceModules(), "factory -> infrastructure", "reports -> factory");
 
         var result = harness.Layers(settings, MeaningCompiler.Answers(after));
 
         // the second field, the second event and the new method; the old uses, the property and the edited initializer are not new
-        Assert.All(result.Findings, finding => Assert.Equal("Reports/Service.cs", finding.File));
-        Assert.Equal(MarkedLines(_serviceAfter, "// new"), LinesOf(result.Findings));
+        foreach(var finding in result.Findings)
+        {
+            Assert.Equal("Reports/Service.cs", finding.File);
+        }
+
+        Assert.Equal(MarkedLines(ServiceAfter, "// new"), LinesOf(result.Findings));
         Assert.Equal(ExitCode.Blocked, result.ExitCode);
     }
 
+    /// <summary>A layer rule finds dependencies even when the source never writes the type name.</summary>
     [Fact]
     public void LayerRuleFindsDependenciesWithoutATypeName()
     {
-        var sources = new Dictionary<string, string>
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Infrastructure/Rich.cs"] = """
                 namespace Shop.Infrastructure;
@@ -233,51 +291,91 @@ public sealed class MeaningLayerTests
                     }
                 }
                 """,
-            ["Reports/Forms.cs"] = _forms
+            ["Reports/Forms.cs"] = Forms
         };
         var analysis = MeaningCompiler.Analyze("Shop", Path.Combine(TestPaths.Temp, "cf-meaning-forms"), sources);
-        var modules = new Dictionary<string, string[]>(_namespaceModules) { ["domain"] = new[] { "namespace:Shop.Domain" } };
+        var modules = CreateNamespaceModules();
+
+        modules["domain"] = new string[] { "namespace:Shop.Domain" };
         var settings = MeaningSettings.Layers(modules, "infrastructure -> domain", "factory -> infrastructure", "factory -> domain", "reports -> domain", "reports -> factory");
 
         var result = new MeaningHarness().Layers(settings, MeaningCompiler.Answers(analysis), true);
 
         // one finding for each member that depends on the forbidden layer without ever writing its name, and none for the allowed one
-        Assert.All(result.Findings, finding => Assert.Equal("ARCH001", finding.RuleId));
-        Assert.All(result.Findings, finding => Assert.Equal("Reports/Forms.cs", finding.File));
-        Assert.Equal(MarkedLines(_forms, "// L"), LinesOf(result.Findings));
+        foreach(var finding in result.Findings)
+        {
+            Assert.Equal("ARCH001", finding.RuleId);
+            Assert.Equal("Reports/Forms.cs", finding.File);
+        }
+
+        Assert.Equal(MarkedLines(Forms, "// L"), LinesOf(result.Findings));
         Assert.Empty(result.Skipped);
     }
 
+    /// <summary>Both referencing assemblies resolve the same linked declaration.</summary>
     [Fact]
     public void LinkedDeclarationsResolveInBothReferencingAssemblies()
     {
         var first = Units("Shop.A", "Shop.CA", "src/Shop.CA/Consumer.cs");
         var second = Units("Shop.B", "Shop.CB", "src/Shop.CB/Consumer.cs");
 
-        var answers = MeaningAnswerBuilder.Build(new[] { first, second }, new List<string>(), new List<string> { "Shop.A", "Shop.B", "Shop.CA", "Shop.CB" });
+        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, new List<string>(), new List<string> { "Shop.A", "Shop.B", "Shop.CA", "Shop.CB" });
 
         // the same file is compiled into two assemblies: a use of the type in either of them is placed in that file
         Assert.Equal(2, answers.Declarations.Count);
         Assert.Equal(2, answers.Uses.Count);
-        Assert.All(answers.Uses, use => Assert.Equal("src/Shared/Linked.cs", use.UsedFile));
+
+        foreach(var use in answers.Uses)
+        {
+            Assert.Equal("src/Shared/Linked.cs", use.UsedFile);
+        }
     }
 
     private static UnitFacts Units(string assembly, string consumerAssembly, string consumerFile)
     {
-        var declaration = new MeaningDeclaration("src/Shared/Linked.cs", new SourcePoint(3, 1), "class", "Shared.Linked", assembly, "public", "public");
-        var use = new MeaningUse(consumerFile, "Consumer.Run", "Shop.Consumer", consumerAssembly, "Shared.Linked.Value", "Shared.Linked", "Shared", assembly, string.Empty, new List<SourcePoint> { new SourcePoint(7, 16) });
+        var declaration = new MeaningDeclaration
+        {
+            File = "src/Shared/Linked.cs",
+            Start = new SourcePoint(3, 1),
+            Kind = "class",
+            Name = "Shared.Linked",
+            Assembly = assembly,
+            Access = "public",
+            ContainerAccess = "public"
+        };
+        var use = new MeaningUse
+        {
+            File = consumerFile,
+            Member = "Consumer.Run",
+            MemberNamespace = "Shop.Consumer",
+            MemberAssembly = consumerAssembly,
+            Used = "Shared.Linked.Value",
+            UsedType = "Shared.Linked",
+            UsedNamespace = "Shared",
+            UsedAssembly = assembly,
+            UsedFile = string.Empty,
+            Places = new List<SourcePoint> { new SourcePoint(7, 16) }
+        };
 
-        return new UnitFacts(consumerAssembly + "|net11.0", new List<string>(), string.Empty, new List<MeaningDeclaration> { declaration }, new List<MeaningUse> { use });
+        return new UnitFacts
+        {
+            PartKey = consumerAssembly + "|net11.0",
+            FactLines = new List<string>(),
+            ClosingLine = string.Empty,
+            Declarations = new List<MeaningDeclaration> { declaration },
+            Uses = new List<MeaningUse> { use }
+        };
     }
 
+    /// <summary>The layer review judges dependencies only when it can place them in a module.</summary>
     [Fact]
     public void LayerReviewOnlyJudgesDependenciesItCanPlace()
     {
         var byFolder = MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "folder:src/Shop.Shared/Forbidden/**" }, ["allowed"] = new[] { "folder:src/Shop.Shared/Allowed/**" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = _consumerModule, ["forbidden"] = _forbiddenFolder, ["allowed"] = _allowedFolder },
             "consumer -> allowed");
         var byNamespace = MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "namespace:Shop.Shared.Forbidden" }, ["allowed"] = new[] { "namespace:Shop.Shared.Allowed" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = _consumerModule, ["forbidden"] = _forbiddenNamespace, ["allowed"] = _allowedNamespace },
             "consumer -> allowed");
 
         // the file of the type is unknown (its project was not compiled): the folder cannot say where the type is
@@ -286,6 +384,7 @@ public sealed class MeaningLayerTests
         Assert.Equal(ExitCode.Incomplete, unplaced.ExitCode);
         Assert.Empty(unplaced.Findings);
         var reason = Assert.Single(unplaced.Skipped);
+
         Assert.Contains("ARCH001", reason, StringComparison.Ordinal);
         Assert.Contains("src/Shop.Consumer/Consumer.cs", reason, StringComparison.Ordinal);
         Assert.Contains("Shop.Consumer.Consumer.Go", reason, StringComparison.Ordinal);
@@ -307,11 +406,12 @@ public sealed class MeaningLayerTests
         Assert.Empty(placed.Skipped);
     }
 
+    /// <summary>A first push treats every violation as new.</summary>
     [Fact]
     public void FirstPushTreatsEveryViolationAsNew()
     {
         var settings = MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["consumer"] = new[] { "project:Shop.Consumer" }, ["forbidden"] = new[] { "namespace:Shop.Shared.Forbidden" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = _consumerModule, ["forbidden"] = _forbiddenNamespace },
             "forbidden -> consumer");
         var harness = new MeaningHarness();
 
@@ -319,17 +419,28 @@ public sealed class MeaningLayerTests
 
         Assert.Equal(ExitCode.Blocked, first.ExitCode);
         Assert.Equal(9, Assert.Single(first.Findings).Line);
-        Assert.All(first.Coverage, entry => Assert.Equal(CoverageStatus.Reviewed, entry.Status));
+
+        foreach(var entry in first.Coverage)
+        {
+            Assert.Equal(CoverageStatus.Reviewed, entry.Status);
+        }
+
         Assert.Empty(first.Skipped);
         Assert.Empty(harness.Before.Requests);
         Assert.Empty(harness.Snapshots.Moves);
 
         // the same use in a push whose tree before has it already is old, and that tree is built
         var later = new MeaningHarness();
+
         later.Before.Before = Answers(Use("src/Shop.Shared/Forbidden/Secret.cs"));
         var second = later.Layers(settings, Answers(Use("src/Shop.Shared/Forbidden/Secret.cs")));
 
         Assert.Empty(second.Findings);
         Assert.Single(later.Before.Requests);
+    }
+
+    private static int CompareLines(int? left, int? right)
+    {
+        return Nullable.Compare(left, right);
     }
 }

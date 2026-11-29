@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.Input;
 
 namespace CF.App.Exemptions;

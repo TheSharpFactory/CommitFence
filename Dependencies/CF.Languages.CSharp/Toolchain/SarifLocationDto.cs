@@ -8,5 +8,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifLocationDto
 {
     [JsonPropertyName("physicalLocation")]
-    public SarifPhysicalLocationDto? PhysicalLocation { get; set; }
+    public SarifPhysicalLocationDto PhysicalLocation { get; set; }
 }

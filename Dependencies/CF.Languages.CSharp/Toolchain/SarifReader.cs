@@ -24,11 +24,11 @@ internal sealed class SarifReader
         using(var stream = _fileSystem.OpenRead(path))
         {
             var log = JsonSerializer.Deserialize(stream, SarifJsonContext.Default.SarifLogDto);
-            var run = log?.Runs?.FirstOrDefault();
-            if(run == null)
+
+            if(log == null || log.Runs == null || log.Runs.Count == 0 || log.Runs[0] == null)
                 throw new JsonException("the log has no run");
 
-            return run;
+            return log.Runs[0];
         }
     }
 }

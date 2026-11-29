@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
@@ -9,16 +10,16 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class CompilerWarningType
 {
     /// <summary>The name of the compiler-warning artifact.</summary>
-    internal const string Name = "compiler-warning";
+    public static string Name { get; } = "compiler-warning";
 
     /// <summary>The compiler's diagnostic identifier, such as CS0162.</summary>
-    internal const string Id = "id";
+    public static string Id { get; } = "id";
 
     /// <summary>The compiler's diagnostic message.</summary>
-    internal const string Message = "message";
+    public static string Message { get; } = "message";
 
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {

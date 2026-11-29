@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,14 +10,14 @@ namespace CF.Core.Rules.Settings;
 internal sealed class DirectionsDto
 {
     [JsonPropertyName("allow")]
-    public List<string>? Allow { get; set; }
+    public List<string> Allow { get; set; }
 
     [JsonPropertyName("forbid")]
-    public List<string>? Forbid { get; set; }
+    public List<string> Forbid { get; set; }
 
     [JsonPropertyName("noCycles")]
     public bool? NoCycles { get; set; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonElement>? UnknownKeys { get; set; }
+    public Dictionary<string, JsonElement> UnknownKeys { get; set; }
 }

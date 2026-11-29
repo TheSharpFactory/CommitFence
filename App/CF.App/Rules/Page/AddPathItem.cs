@@ -24,6 +24,6 @@ internal sealed partial class AddPathItem : ObservableObject, ITokenAdd
     [RelayCommand]
     private void Add()
     {
-        _page.AddPath();
+        _page.Edits.AddPath();
     }
 }

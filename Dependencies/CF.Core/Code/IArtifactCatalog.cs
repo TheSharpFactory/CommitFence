@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -13,5 +15,7 @@ public interface IArtifactCatalog
     /// <summary>
     /// The artifact type with this name, or nothing.
     /// </summary>
-    ArtifactType? FindArtifactType(string name);
+    /// <param name="name">The artifact type name to look up.</param>
+    /// <returns>The matching <see cref="ArtifactType"/>, or <c>null</c> if none exists.</returns>
+    ArtifactType FindArtifactType(string name);
 }

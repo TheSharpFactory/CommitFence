@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -28,18 +31,21 @@ internal sealed class KeptAnswers
     /// The kept facts of every part asked for, or nothing when the key has no file, the file cannot be trusted, or some
     /// part is not in it.
     /// </summary>
-    public IReadOnlyList<UnitFacts>? Find(string key, IReadOnlyList<string> parts)
+    public IReadOnlyList<UnitFacts> Find(string key, IReadOnlyList<string> parts)
     {
         var file = ReadFile(key);
-        if(file?.Parts == null || file.TreeFolder == null)
+
+        if(file == null || file.Parts == null || file.TreeFolder == null)
             return null;
 
         var reader = new MeaningFactReader(file.TreeFolder);
         var found = new List<UnitFacts>();
+
         foreach(var part in parts)
         {
-            var kept = file.Parts.FirstOrDefault(candidate => candidate.Part == part);
+            var kept = FindPart(file.Parts, part);
             var facts = kept == null ? null : TryRead(reader, kept);
+
             if(facts == null)
                 return null;
 
@@ -55,17 +61,48 @@ internal sealed class KeptAnswers
     public void Save(string key, string treeFolder, IReadOnlyList<UnitFacts> units)
     {
         var existing = ReadFile(key);
-        var parts = existing?.TreeFolder == treeFolder && existing.Parts != null ? existing.Parts : new List<KeptPartDto>();
-        parts.RemoveAll(part => units.Any(unit => unit.PartKey == part.Part));
-        parts.AddRange(units.Select(ToDto));
+        var updatedKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var unit in units)
+        {
+            updatedKeys.Add(unit.PartKey);
+        }
+
+        var parts = new List<KeptPartDto>();
+
+        if(existing != null && string.CompareOrdinal(existing.TreeFolder, treeFolder) == 0 && existing.Parts != null)
+        {
+            foreach(var existingPart in existing.Parts)
+            {
+                if(!updatedKeys.Contains(existingPart.Part))
+                    parts.Add(existingPart);
+            }
+        }
+
+        foreach(var unit in units)
+        {
+            parts.Add(ToDto(unit));
+        }
 
         _fileSystem.CreateFolder(_folder);
-        _fileSystem.WriteAllText(PathOf(key), JsonSerializer.Serialize(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }, KeptJsonContext.Default.KeptFileDto));
+        new OneStepFile(_fileSystem).Put(PathOf(key), JsonSerializer.Serialize(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }, KeptJsonContext.Default.KeptFileDto));
+    }
+
+    private static KeptPartDto FindPart(List<KeptPartDto> parts, string partKey)
+    {
+        foreach(var candidate in parts)
+        {
+            if(string.CompareOrdinal(candidate.Part, partKey) == 0)
+                return candidate;
+        }
+
+        return null;
     }
 
     private static KeptPartDto ToDto(UnitFacts unit)
     {
         var warnings = new List<KeptWarningDto>(unit.CompilerWarnings.Count);
+
         foreach(var warning in unit.CompilerWarnings)
         {
             warnings.Add(new KeptWarningDto
@@ -80,21 +117,26 @@ internal sealed class KeptAnswers
             });
         }
 
-        return new KeptPartDto { Part = unit.PartKey, Facts = unit.FactLines.ToList(), Closing = unit.ClosingLine, Warnings = warnings };
+        var factLines = new List<string>(unit.FactLines.Count);
+
+        factLines.AddRange(unit.FactLines);
+        return new KeptPartDto { Part = unit.PartKey, Facts = factLines, Closing = unit.ClosingLine, Warnings = warnings };
     }
 
-    private static UnitFacts? TryRead(MeaningFactReader reader, KeptPartDto kept)
+    private static UnitFacts TryRead(MeaningFactReader reader, KeptPartDto kept)
     {
         if(kept.Part == null || kept.Facts == null || kept.Closing == null || kept.Warnings == null)
             return null;
 
         var warnings = ReadWarnings(kept.Warnings);
+
         if(warnings == null)
             return null;
 
         try
         {
             var facts = reader.Read(kept.Facts, new List<string> { kept.Closing }, kept.Part, 0);
+
             facts.CompilerWarnings = warnings;
             return facts;
         }
@@ -104,9 +146,10 @@ internal sealed class KeptAnswers
         }
     }
 
-    private static List<CompilerWarningFact>? ReadWarnings(List<KeptWarningDto> dtos)
+    private static List<CompilerWarningFact> ReadWarnings(List<KeptWarningDto> dtos)
     {
         var warnings = new List<CompilerWarningFact>(dtos.Count);
+
         foreach(var dto in dtos)
         {
             if(dto.File == null || Path.IsPathRooted(dto.File) || dto.Id == null || dto.Message == null)
@@ -116,15 +159,49 @@ internal sealed class KeptAnswers
                 return null;
 
             var span = new SourceSpan(dto.StartLine, dto.StartColumn, dto.EndLine, dto.EndColumn);
+
             warnings.Add(new CompilerWarningFact(dto.File, span, dto.Id, dto.Message));
         }
 
         return warnings;
     }
 
-    private KeptFileDto? ReadFile(string key)
+    /// <summary>
+    /// Drops the kept facts of every tree that was built in this folder: the private copy that was there is gone.
+    /// </summary>
+    public void RemoveOf(string treeFolder)
     {
-        var path = PathOf(key);
+        var gone = ToolchainPaths.Normalize(treeFolder);
+
+        foreach(var path in FindKeptFiles())
+        {
+            var file = ReadPath(path);
+            var isOfTheFolder = file != null && file.TreeFolder != null && string.Equals(ToolchainPaths.Normalize(file.TreeFolder), gone, ToolchainPaths.Comparison);
+
+            if(isOfTheFolder)
+                _fileSystem.DeleteFile(path);
+        }
+    }
+
+    private IReadOnlyList<string> FindKeptFiles()
+    {
+        try
+        {
+            return _fileSystem.FindFiles(_folder, ".json", new List<string>());
+        }
+        catch(DirectoryNotFoundException)
+        {
+            return new List<string>();
+        }
+    }
+
+    private KeptFileDto ReadFile(string key)
+    {
+        return ReadPath(PathOf(key));
+    }
+
+    private KeptFileDto ReadPath(string path)
+    {
         if(!_fileSystem.FileExists(path))
             return null;
 

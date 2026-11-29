@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -14,18 +15,19 @@ internal sealed class RulesShowCommand
     private readonly string _settingsPath;
     private readonly string _ruleId;
 
-    public RulesShowCommand(IRuleService ruleService, TextWriter output, TextWriter error, string settingsPath, string ruleId)
+    public RulesShowCommand(IRuleService ruleService, CommandEnvironment environment, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
-        _output = output;
-        _error = error;
+        _output = environment.Output;
+        _error = environment.Error;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
+        _ruleId = arguments.RuleId;
     }
 
     public ExitCode Run()
     {
         var rule = _ruleService.ShowRule(_settingsPath, _ruleId);
+
         if(rule == null)
             return ShowFileRule();
 
@@ -39,6 +41,7 @@ internal sealed class RulesShowCommand
     private ExitCode ShowFileRule()
     {
         var fileRule = _ruleService.ShowFileRule(_settingsPath, _ruleId);
+
         if(fileRule == null)
         {
             _error.WriteLine($"The settings file has no rule '{_ruleId}'.");

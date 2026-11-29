@@ -13,5 +13,7 @@ public interface IDoctorCheck
     string NeedsGit { get; }
 
     /// <summary>Runs the check once.</summary>
+    /// <param name="context">The repository and the machine the check looks at.</param>
+    /// <returns>The result of the check.</returns>
     DoctorCheckResult Run(DoctorContext context);
 }

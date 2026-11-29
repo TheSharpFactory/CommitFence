@@ -17,9 +17,9 @@ internal sealed class FocusRing : Control
 
     public static readonly StyledProperty<double> LineThicknessProperty = AvaloniaProperty.Register<FocusRing, double>(nameof(LineThickness), 2);
 
-    public static readonly StyledProperty<IBrush?> GapBrushProperty = AvaloniaProperty.Register<FocusRing, IBrush?>(nameof(GapBrush));
+    public static readonly StyledProperty<IBrush> GapBrushProperty = AvaloniaProperty.Register<FocusRing, IBrush>(nameof(GapBrush));
 
-    public static readonly StyledProperty<IBrush?> LineBrushProperty = AvaloniaProperty.Register<FocusRing, IBrush?>(nameof(LineBrush));
+    public static readonly StyledProperty<IBrush> LineBrushProperty = AvaloniaProperty.Register<FocusRing, IBrush>(nameof(LineBrush));
 
     static FocusRing()
     {
@@ -69,7 +69,7 @@ internal sealed class FocusRing : Control
         }
     }
 
-    public IBrush? GapBrush
+    public IBrush GapBrush
     {
         get
         {
@@ -81,7 +81,7 @@ internal sealed class FocusRing : Control
         }
     }
 
-    public IBrush? LineBrush
+    public IBrush LineBrush
     {
         get
         {
@@ -95,18 +95,19 @@ internal sealed class FocusRing : Control
 
     public override void Render(DrawingContext context)
     {
-        var edge = new Rect(Bounds.Size);
-        DrawBand(context, GapBrush, edge, 0, GapThickness);
-        DrawBand(context, LineBrush, edge, GapThickness, LineThickness);
+        DrawBand(context, GapBrush, 0, GapThickness);
+        DrawBand(context, LineBrush, GapThickness, LineThickness);
     }
 
-    private void DrawBand(DrawingContext context, IBrush? brush, Rect edge, double distance, double thickness)
+    private void DrawBand(DrawingContext context, IBrush brush, double distance, double thickness)
     {
         if(brush == null)
             return;
 
+        var edge = new Rect(Bounds.Size);
         var middle = distance + (thickness / 2);
         var radius = ControlRadius + middle;
+
         context.DrawRectangle(null, new Pen(brush, thickness), edge.Inflate(middle), radius, radius);
     }
 }

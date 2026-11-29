@@ -6,5 +6,5 @@ namespace CF.Core.Structure;
 /// </summary>
 internal static class StructureRuleInfo
 {
-    public const string LayerDirectionId = "ARCH001";
+    public static string LayerDirectionId { get; } = "ARCH001";
 }

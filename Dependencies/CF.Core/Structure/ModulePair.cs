@@ -9,6 +9,8 @@ public sealed class ModulePair
     /// <summary>
     /// Creates a pair.
     /// </summary>
+    /// <param name="from">The module whose code uses.</param>
+    /// <param name="to">The module whose code is used.</param>
     public ModulePair(string from, string to)
     {
         From = from;
@@ -28,6 +30,9 @@ public sealed class ModulePair
     /// <summary>
     /// Whether this pair is the direction from the first module to the second.
     /// </summary>
+    /// <param name="from">The module whose code uses.</param>
+    /// <param name="to">The module whose code is used.</param>
+    /// <returns>True when this pair names that direction.</returns>
     public bool Is(string from, string to)
     {
         return From == from && To == to;
@@ -36,6 +41,7 @@ public sealed class ModulePair
     /// <summary>
     /// The pair as it is written in the settings file.
     /// </summary>
+    /// <returns>The two modules with an arrow between them.</returns>
     public override string ToString()
     {
         return From + " -> " + To;

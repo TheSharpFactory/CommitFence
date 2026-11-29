@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Xml;
 using System.Xml.Linq;
 using CF.Core.Ports;
@@ -22,7 +25,7 @@ internal sealed class ProjectSketch
 
     private readonly IFileSystem _files;
     private readonly string _treeFolder;
-    private readonly Dictionary<string, ProjectText> _texts = new Dictionary<string, ProjectText>(ToolchainPaths.Comparer);
+    private readonly Dictionary<string, ProjectSketchText> _texts = new Dictionary<string, ProjectSketchText>(ToolchainPaths.Comparer);
 
     public ProjectSketch(IFileSystem files, string treeFolder)
     {
@@ -30,15 +33,16 @@ internal sealed class ProjectSketch
         _treeFolder = ToolchainPaths.Normalize(treeFolder);
     }
 
-    public Sketch Read(ProjectFile project, IReadOnlySet<string> changes)
+    public ProjectSketchResult Read(ProjectFile project, IReadOnlySet<string> changes)
     {
         var folder = ToolchainPaths.FolderOf(project.Path);
         var pending = new Stack<string>();
+
         pending.Push(project.Path);
         AddDirectoryBuildFiles(folder, pending);
         var seen = new HashSet<string>(ToolchainPaths.Comparer);
-        var references = new HashSet<string>(ToolchainPaths.Comparer);
-        var reachable = changes.Any(path => TouchesFolder(folder, path));
+        var targets = new ProjectSketchTargets(folder, pending);
+        var reachable = AnyTouchesFolder(folder, changes);
 
         while(pending.TryPop(out var path))
         {
@@ -46,14 +50,26 @@ internal sealed class ProjectSketch
                 continue;
 
             var text = ReadText(path);
+
             if(changes.Contains(path) || text.Uncertain || (string.Equals(path, project.Path, ToolchainPaths.Comparison) && text.Document == null))
                 reachable = true;
 
-            if(text.Document != null && ReadPaths(text.Document, path, folder, pending, references))
+            if(text.Document != null && ReadPaths(text.Document, path, targets))
                 reachable = true;
         }
 
-        return new Sketch(project, reachable, references);
+        return new ProjectSketchResult(project, reachable, targets.References);
+    }
+
+    private static bool AnyTouchesFolder(string folder, IReadOnlySet<string> changes)
+    {
+        foreach(var path in changes)
+        {
+            if(TouchesFolder(folder, path))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool TouchesFolder(string folder, string path)
@@ -69,6 +85,7 @@ internal sealed class ProjectSketch
             pending.Push(ToolchainPaths.Combine(folder, "Directory.Build.props"));
             pending.Push(ToolchainPaths.Combine(folder, "Directory.Build.targets"));
             var parent = Path.GetDirectoryName(folder);
+
             if(parent == null)
                 break;
 
@@ -76,73 +93,105 @@ internal sealed class ProjectSketch
         }
     }
 
-    private ProjectText ReadText(string path)
+    private ProjectSketchText ReadText(string path)
     {
         if(_texts.TryGetValue(path, out var known))
             return known;
 
         var text = LoadText(path);
+
         _texts.Add(path, text);
         return text;
     }
 
-    private ProjectText LoadText(string path)
+    private ProjectSketchText LoadText(string path)
     {
         try
         {
-            using var stream = _files.OpenRead(path);
-            using var reader = XmlReader.Create(stream);
-            var document = XDocument.Load(reader);
-            return new ProjectText(document, !string.Equals(document.Root?.Name.LocalName, "Project", StringComparison.OrdinalIgnoreCase));
+            using(var stream = _files.OpenRead(path))
+            {
+                using(var reader = XmlReader.Create(stream))
+                {
+                    var document = XDocument.Load(reader);
+                    var isProject = document.Root != null && string.Equals(document.Root.Name.LocalName, "Project", StringComparison.OrdinalIgnoreCase);
+
+                    return new ProjectSketchText(document, !isProject);
+                }
+            }
         }
         catch(Exception exception) when(exception is FileNotFoundException || exception is DirectoryNotFoundException)
         {
             // A literal import with no file cannot supply any items in this tree.
-            return new ProjectText(null, false);
+            return new ProjectSketchText(null, false);
         }
         catch(Exception exception) when(exception is XmlException || exception is IOException || exception is UnauthorizedAccessException)
         {
-            return new ProjectText(null, true);
+            return new ProjectSketchText(null, true);
         }
     }
 
-    private bool ReadPaths(XDocument document, string path, string folder, Stack<string> pending, HashSet<string> references)
+    private bool ReadPaths(XDocument document, string path, ProjectSketchTargets targets)
     {
-        var sdk = (string?)document.Root?.Attribute("Sdk");
+        var sdk = document.Root != null ? (string)document.Root.Attribute("Sdk") : null;
         var uncertain = sdk != null && !string.Equals(sdk, "Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase);
+
         foreach(var element in document.Descendants())
         {
             var name = element.Name.LocalName;
+
             if(string.Equals(name, "Import", StringComparison.OrdinalIgnoreCase))
-                uncertain |= !AddImport(element, path, pending);
+            {
+                uncertain |= !AddImport(element, path, targets.Pending);
+            }
             else if(IsTrackedItem(name))
-                uncertain |= ReadItemPaths(element, folder, references);
-            else if(string.Equals(name, "Output", StringComparison.OrdinalIgnoreCase) && IsTrackedItem((string?)element.Attribute("ItemName")))
+            {
+                uncertain |= ReadItemPaths(element, targets);
+            }
+            else if(string.Equals(name, "Output", StringComparison.OrdinalIgnoreCase) && IsTrackedItem((string)element.Attribute("ItemName")))
+            {
                 uncertain = true;
+            }
             else if(_implicitInputElements.Contains(name) || name.StartsWith("_DirectoryBuild", StringComparison.OrdinalIgnoreCase))
+            {
                 uncertain = true;
+            }
         }
 
         return uncertain;
     }
 
-    private static bool IsTrackedItem(string? name)
+    private static bool IsTrackedItem(string name)
     {
         return string.Equals(name, "Compile", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "ProjectReference", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsItemPathAttribute(string name)
+    {
+        foreach(var candidate in _itemPathAttributes)
+        {
+            if(string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     private bool AddImport(XElement element, string path, Stack<string> pending)
     {
-        var import = ((string?)element.Attribute("Project"))?.Trim();
+        var rawImport = (string)element.Attribute("Project");
+        var import = rawImport != null ? rawImport.Trim() : null;
+
         if(string.IsNullOrEmpty(import) || element.Attribute("Sdk") != null || HasExpression(import) || import.AsSpan().IndexOfAny(';', '*', '?') >= 0)
             return false;
 
         var fullPath = Resolve(ToolchainPaths.FolderOf(path), import);
+
         if(fullPath == null || !ToolchainPaths.IsUnder(_treeFolder, fullPath))
             return false;
 
         // A linked import can contain the same changed text under a different path.
         var realPath = ToolchainPaths.Normalize(_files.ResolveRealPath(fullPath));
+
         if(!string.Equals(realPath, fullPath, ToolchainPaths.Comparison))
             return false;
 
@@ -150,32 +199,55 @@ internal sealed class ProjectSketch
         return true;
     }
 
-    private bool ReadItemPaths(XElement item, string folder, HashSet<string> references)
+    private bool ReadItemPaths(XElement item, ProjectSketchTargets targets)
     {
         var isReference = string.Equals(item.Name.LocalName, "ProjectReference", StringComparison.OrdinalIgnoreCase);
         var uncertain = false;
-        foreach(var attribute in item.Attributes().Where(attribute => _itemPathAttributes.Contains(attribute.Name.LocalName, StringComparer.OrdinalIgnoreCase)))
+
+        foreach(var attribute in item.Attributes())
         {
+            if(!IsItemPathAttribute(attribute.Name.LocalName))
+                continue;
+
             var isInclude = string.Equals(attribute.Name.LocalName, "Include", StringComparison.OrdinalIgnoreCase);
-            foreach(var path in attribute.Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            var remaining = attribute.Value.AsSpan();
+
+            while(remaining.Length > 0)
             {
+                var separator = remaining.IndexOf(';');
+                var raw = separator < 0 ? remaining : remaining.Slice(0, separator);
+
+                remaining = separator < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(separator + 1);
+
+                var trimmed = raw.Trim();
+
+                if(trimmed.IsEmpty)
+                    continue;
+
+                var itemPath = trimmed.ToString();
+
                 if(isReference)
-                    uncertain |= !ReadReferencePath(path, folder, isInclude, references);
+                {
+                    uncertain |= !ReadReferencePath(itemPath, targets, isInclude);
+                }
                 else
-                    uncertain |= !IsLocalCompilePath(path, folder);
+                {
+                    uncertain |= !IsLocalCompilePath(itemPath, targets.Folder);
+                }
             }
         }
 
         return uncertain;
     }
 
-    private bool ReadReferencePath(string path, string folder, bool isInclude, HashSet<string> references)
+    private bool ReadReferencePath(string path, ProjectSketchTargets targets, bool isInclude)
     {
         // A glob does not give the sketch a complete list of prerequisites.
         if(HasExpression(path) || path.AsSpan().IndexOfAny('*', '?') >= 0)
             return false;
 
-        var fullPath = Resolve(folder, path);
+        var fullPath = Resolve(targets.Folder, path);
+
         if(fullPath == null || !ToolchainPaths.IsUnder(_treeFolder, fullPath))
             return false;
 
@@ -184,7 +256,7 @@ internal sealed class ProjectSketch
             return false;
 
         if(isInclude)
-            references.Add(fullPath);
+            targets.AddReference(fullPath);
 
         return true;
     }
@@ -195,19 +267,42 @@ internal sealed class ProjectSketch
             return false;
 
         var path = itemPath.Replace('\\', '/');
-        var wildcard = path.IndexOfAny('*', '?');
+        var span = path.AsSpan();
+        var wildcard = span.IndexOfAny('*', '?');
+
         if(wildcard >= 0)
         {
-            if(path.Substring(wildcard).Split('/').Contains("..", StringComparer.Ordinal))
+            if(HasParentSegment(span.Slice(wildcard)))
                 return false;
 
-            var slash = path.LastIndexOf('/', wildcard);
-            var prefix = slash < 0 ? folder : Resolve(folder, path.Substring(0, slash + 1));
+            var slash = span.Slice(0, wildcard).LastIndexOf('/');
+            var prefix = slash < 0 ? folder : Resolve(folder, span.Slice(0, slash + 1).ToString());
+
             return prefix != null && (string.Equals(prefix.TrimEnd('/'), folder.TrimEnd('/'), ToolchainPaths.Comparison) || ToolchainPaths.IsUnder(folder, prefix));
         }
 
         var fullPath = Resolve(folder, path);
+
         return fullPath != null && ToolchainPaths.IsUnder(folder, fullPath);
+    }
+
+    private static bool HasParentSegment(ReadOnlySpan<char> path)
+    {
+        var remaining = path;
+
+        while(true)
+        {
+            var slash = remaining.IndexOf('/');
+            var segment = slash < 0 ? remaining : remaining.Slice(0, slash);
+
+            if(segment.SequenceEqual("..".AsSpan()))
+                return true;
+
+            if(slash < 0)
+                return false;
+
+            remaining = remaining.Slice(slash + 1);
+        }
     }
 
     private static bool HasExpression(string path)
@@ -215,9 +310,10 @@ internal sealed class ProjectSketch
         return path.Contains("$(", StringComparison.Ordinal) || path.Contains("@(", StringComparison.Ordinal) || path.Contains('%');
     }
 
-    private static string? Resolve(string folder, string path)
+    private static string Resolve(string folder, string path)
     {
         var localPath = path.Replace('\\', '/');
+
         if((Path.IsPathRooted(localPath) && !Path.IsPathFullyQualified(localPath)) || (!OperatingSystem.IsWindows() && localPath.Contains(':')))
             return null;
 
@@ -230,8 +326,4 @@ internal sealed class ProjectSketch
             return null;
         }
     }
-
-    public sealed record Sketch(ProjectFile Project, bool Reachable, IReadOnlySet<string> References);
-
-    private sealed record ProjectText(XDocument? Document, bool Uncertain);
 }

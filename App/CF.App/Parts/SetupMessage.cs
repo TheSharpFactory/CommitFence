@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Setup;
 
 namespace CF.App.Parts;
@@ -7,10 +9,17 @@ internal static class SetupMessage
 {
     public static IReadOnlyList<DoctorTextPart> WithFileName(string message, string name)
     {
-        var start = message.IndexOf(name, StringComparison.Ordinal);
-        if(start < 0)
-            return [message];
+        var span = message.AsSpan();
+        var start = span.IndexOf(name.AsSpan(), StringComparison.Ordinal);
 
-        return [message[..start], DoctorTextPart.CodeText(name), message[(start + name.Length)..]];
+        if(start < 0)
+            return new DoctorTextPart[] { message };
+
+        return new DoctorTextPart[]
+        {
+            span.Slice(0, start).ToString(),
+            DoctorTextPart.CodeText(name),
+            span.Slice(start + name.Length).ToString()
+        };
     }
 }

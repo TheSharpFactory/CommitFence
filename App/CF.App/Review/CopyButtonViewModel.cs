@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,9 +15,9 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     private static readonly TimeSpan _copiedTime = TimeSpan.FromMilliseconds(1600);
 
     private readonly Func<string> _text;
-    private readonly Func<ITextClipboard?> _clipboard;
+    private readonly Func<ITextClipboard> _clipboard;
     private string IdleSpokenName { get; }
-    private DispatcherTimer? _timer;
+    private DispatcherTimer _timer;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
@@ -25,13 +27,13 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CopyCommand))]
     public partial bool IsAvailable { get; set; } = true;
 
-    public CopyButtonViewModel(string label, Func<string> text, Func<ITextClipboard?> clipboard, bool isPrimary = false, string? spokenName = null)
+    public CopyButtonViewModel(CopyButtonParts parts)
     {
-        Label = label;
-        IdleSpokenName = spokenName ?? label;
-        IsPrimary = isPrimary;
-        _text = text;
-        _clipboard = clipboard;
+        Label = parts.Label;
+        IdleSpokenName = parts.SpokenName == null ? parts.Label : parts.SpokenName;
+        IsPrimary = parts.IsPrimary;
+        _text = parts.Text;
+        _clipboard = parts.Clipboard;
     }
 
     /// <summary>
@@ -54,7 +56,9 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
     /// </summary>
     public void EndCopied()
     {
-        _timer?.Stop();
+        if(_timer != null)
+            _timer.Stop();
+
         IsCopied = false;
     }
 
@@ -65,6 +69,7 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
             return;
 
         var clipboard = _clipboard();
+
         if(clipboard == null)
             return;
 
@@ -73,12 +78,17 @@ internal sealed partial class CopyButtonViewModel : ObservableObject
         StartTimer();
     }
 
+    private void OnCopiedTime(object sender, EventArgs args)
+    {
+        EndCopied();
+    }
+
     private void StartTimer()
     {
         if(_timer == null)
         {
             _timer = new DispatcherTimer { Interval = _copiedTime };
-            _timer.Tick += (_, _) => EndCopied();
+            _timer.Tick += OnCopiedTime;
         }
 
         _timer.Stop();

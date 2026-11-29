@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Threading.Tasks;
 using CF.App.Parts;
 using CF.App.Shell;
 using CF.App.Updates;
-using CF.Composition;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
@@ -19,7 +23,7 @@ namespace CF.App.Settings;
 /// </summary>
 internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 {
-    private static readonly string[] _numberWords = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+    private static readonly string[] _numberWords = new string[] { "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" };
 
     private readonly ISettingsService _settings;
     private readonly ILanguageService _languageReports;
@@ -33,44 +37,49 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     private Task _choosing = Task.CompletedTask;
 
-    private StrictnessChange? _undo;
-    private StrictnessReport? _report;
-    private StrictnessWrite? _refusedWrite;
+    private StrictnessChange _undo;
+    private StrictnessReport _report;
+    private IStrictnessWrite _refusedWrite;
 
-    public SettingsViewModel(CommitFenceServices services, OpenedFolder folder, UpdatesViewModel updates, string installFolder, bool? followsSystemMotion = null)
+    public SettingsViewModel(SettingsParts parts)
     {
-        _settings = services.Settings;
-        _languageReports = services.LanguageReports;
-        _machine = services.Machine;
-        RepositoryName = folder.Name;
-        _folderPath = Path.GetDirectoryName(folder.SettingsPath)!;
-        _settingsPath = folder.SettingsPath;
-        _followsSystemMotion = followsSystemMotion ?? OperatingSystem.IsWindows();
-        VersionTitle = services.ProductInfo.Name + " " + services.ProductInfo.Version;
-        Updates = updates;
+        _settings = parts.Services.Settings;
+        _languageReports = parts.Services.LanguageReports;
+        _machine = parts.Services.Machine;
+        RepositoryName = parts.Folder.Name;
+        _folderPath = Path.GetDirectoryName(parts.Folder.SettingsPath);
+        _settingsPath = parts.Folder.SettingsPath;
+        _followsSystemMotion = parts.FollowsSystemMotion.HasValue ? parts.FollowsSystemMotion.Value : OperatingSystem.IsWindows();
+        VersionTitle = parts.Services.ProductInfo.Name + " " + parts.Services.ProductInfo.Version;
+        Updates = parts.Updates;
         EffectEditors = new List<EffectEditorViewModel>
         {
             new EffectEditorViewModel("error", ChangeEffect),
             new EffectEditorViewModel("warning", ChangeEffect),
             new EffectEditorViewModel("suggestion", ChangeEffect)
         };
-        Status = new UpdateStatusViewModel(updates, services.UpdateChecks, services.Clock);
-        Notes = new ReleaseNotesViewModel(updates, services.ProductInfo);
-        Facts = FactsOf(installFolder);
-        Status.PropertyChanged += (_, _) => AgainCommand.NotifyCanExecuteChanged();
+        Status = new UpdateStatusViewModel(parts.Updates, parts.Services.UpdateChecks, parts.Services.Clock);
+        Notes = new ReleaseNotesViewModel(parts.Updates, parts.Services.ProductInfo);
+        Facts = FactsOf(parts.InstallFolder);
+        Status.PropertyChanged += OnStatusChanged;
         Notes.PropertyChanged += OnNotesChanged;
+    }
+
+    private void OnStatusChanged(object sender, PropertyChangedEventArgs e)
+    {
+        AgainCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
     /// Asked for when "What's new" in the update notice opens this screen: the screen scrolls to the version row and puts the
     /// keyboard on "Update now".
     /// </summary>
-    public event Action? VersionRevealRequested;
+    public event Action VersionRevealRequested;
 
     /// <summary>
     /// The window opens the settings file, from the banner.
     /// </summary>
-    public event Action<string>? OpenFileRequested;
+    public event Action<string> OpenFileRequested;
 
     public UpdatesViewModel Updates { get; }
 
@@ -92,8 +101,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     /// <summary>
     /// The three presets and the choice to edit the mapping.
     /// </summary>
-    public IReadOnlyList<StrictnessChoiceViewModel> Choices { get; } =
-        Enum.GetValues<StrictnessPreset>().Select(preset => new StrictnessChoiceViewModel(preset)).ToList();
+    public IReadOnlyList<StrictnessChoiceViewModel> Choices { get; } = BuildChoices();
 
     public IReadOnlyList<EffectEditorViewModel> EffectEditors { get; }
 
@@ -103,27 +111,27 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWriteFailure))]
     [NotifyPropertyChangedFor(nameof(ShowsUndo))]
-    public partial string? WriteFailure { get; private set; }
+    public partial string WriteFailure { get; private set; }
 
     [ObservableProperty]
-    public partial string? FailureDetail { get; private set; }
+    public partial string FailureDetail { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUndo))]
     [NotifyPropertyChangedFor(nameof(ShowsUndo))]
-    public partial string? UndoText { get; private set; }
+    public partial string UndoText { get; private set; }
 
     public bool HasWriteFailure { get { return WriteFailure != null; } }
     public bool HasUndo { get { return UndoText != null; } }
     public bool ShowsUndo { get { return HasUndo && !HasWriteFailure; } }
 
-    public event Action<string>? StrictnessAnnounced;
+    public event Action<string> StrictnessAnnounced;
 
     [ObservableProperty]
-    public partial StrictnessChoiceViewModel? SelectedChoice { get; set; }
+    public partial StrictnessChoiceViewModel SelectedChoice { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = [];
+    public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = Array.Empty<StrictnessRowViewModel>();
 
     /// <summary>
     /// "With Standard, **41** rules of the file block a push, ...", the numbers marked bold.
@@ -133,10 +141,10 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBanner))]
-    public partial string? BannerText { get; private set; }
+    public partial string BannerText { get; private set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<LanguageCardViewModel> LanguageCards { get; private set; } = [];
+    public partial IReadOnlyList<LanguageCardViewModel> LanguageCards { get; private set; } = Array.Empty<LanguageCardViewModel>();
 
     [ObservableProperty]
     public partial string LanguagesNote { get; private set; } = string.Empty;
@@ -162,7 +170,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     public bool IsCustom
     {
-        get { return _report?.Current.Preset == StrictnessPreset.Custom; }
+        get { return _report != null && _report.Current.Preset == StrictnessPreset.Custom; }
     }
 
     /// <summary>
@@ -179,7 +187,8 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     public void ShowVersionNotes()
     {
         ShowsNotes = true;
-        VersionRevealRequested?.Invoke();
+        if(VersionRevealRequested != null)
+            VersionRevealRequested();
     }
 
     /// <summary>
@@ -205,10 +214,41 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     {
         BannerText = null;
         var report = await ReadReportAsync();
-        var languages = await Task.Run(() => _languageReports.Show(_folderPath));
+        var languages = await Task.Run(ReadLanguages);
+
         ShowReport(report);
-        LanguageCards = languages.Select(language => new LanguageCardViewModel(language, RepositoryName)).ToList();
+        LanguageCards = BuildLanguageCards(languages);
         LanguagesNote = $"Each language comes as a plug-in. This version has {WordOf(languages.Count)}.";
+    }
+
+    private IReadOnlyList<LanguageReport> ReadLanguages()
+    {
+        return _languageReports.Show(_folderPath);
+    }
+
+    private List<LanguageCardViewModel> BuildLanguageCards(IReadOnlyList<LanguageReport> languages)
+    {
+        var cards = new List<LanguageCardViewModel>(languages.Count);
+
+        foreach(var language in languages)
+        {
+            cards.Add(new LanguageCardViewModel(language, RepositoryName));
+        }
+
+        return cards;
+    }
+
+    private static List<StrictnessChoiceViewModel> BuildChoices()
+    {
+        var values = Enum.GetValues<StrictnessPreset>();
+        var choices = new List<StrictnessChoiceViewModel>(values.Length);
+
+        foreach(var preset in values)
+        {
+            choices.Add(new StrictnessChoiceViewModel(preset));
+        }
+
+        return choices;
     }
 
     /// <summary>
@@ -236,22 +276,21 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     [RelayCommand]
     private void OpenSettingsFile()
     {
-        OpenFileRequested?.Invoke(_settingsPath);
+        if(OpenFileRequested != null)
+            OpenFileRequested(_settingsPath);
     }
 
-    partial void OnSelectedChoiceChanged(StrictnessChoiceViewModel? value)
+    partial void OnSelectedChoiceChanged(StrictnessChoiceViewModel value)
     {
         if(_showingChoice || value == null)
             return;
 
-        QueueWrite(current => value.Preset == StrictnessPreset.Custom
-            ? current with { Preset = StrictnessPreset.Custom }
-            : Strictness.For(value.Preset));
+        QueueWrite(new PresetStrictnessWrite(value.Preset));
     }
 
     private void ChangeEffect(string word, Severity? effect)
     {
-        QueueWrite(current => EditEffect(current, word, effect), word);
+        QueueWrite(new EffectStrictnessWrite(word, effect));
     }
 
     [RelayCommand]
@@ -263,32 +302,37 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     [RelayCommand]
     private void RetryStrictness()
     {
-        if(_refusedWrite is not { } write)
+        if(_refusedWrite == null)
             return;
+
+        var write = _refusedWrite;
 
         _refusedWrite = null;
         _choosing = WriteAfterAsync(_choosing, write);
     }
 
-    private void QueueWrite(Func<Strictness, Strictness> change, string? word = null)
+    private void QueueWrite(IStrictnessWrite write)
     {
-        _choosing = WriteAfterAsync(_choosing, new StrictnessWrite(change, word));
+        _choosing = WriteAfterAsync(_choosing, write);
     }
 
     private async Task UndoAfterAsync(Task previous)
     {
         await previous;
-        if(_undo is { } undo)
-            await WriteAfterAsync(Task.CompletedTask, new StrictnessWrite(_ => undo.Before, null, undo.Revision));
+        if(_undo != null)
+            await WriteAfterAsync(Task.CompletedTask, new UndoStrictnessWrite(_undo.Before, _undo.Revision));
     }
 
-    private async Task WriteAfterAsync(Task previous, StrictnessWrite write)
+    private async Task WriteAfterAsync(Task previous, IStrictnessWrite write)
     {
         await previous;
-        string? failure = null;
+        var failure = (string)null;
+
         try
         {
-            var saved = await Task.Run(() => _settings.ChangeStrictness(_folderPath, write.Change, write.UndoRevision));
+            var work = new StrictnessChangeWork(_settings, _folderPath, write);
+            var saved = await Task.Run(work.Run);
+
             RememberUndo(saved, write.UndoRevision != null);
         }
         catch(SettingsException exception)
@@ -302,57 +346,54 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
         BannerText = null;
         var report = await ReadReportAsync();
+
         ShowReport(report);
-        UndoText = _undo is { } retained && report != null && !IsCustom ? DescribeUndo(retained.Before, report.Current) : null;
+        UndoText = _undo != null && report != null && !IsCustom ? DescribeUndo(_undo.Before, report.Current) : null;
         _refusedWrite = failure == null ? null : write;
-        FailureDetail = failure == null ? null : DescribeRefusal(report?.Current, write.Word);
+        FailureDetail = failure == null ? null : DescribeRefusal(report != null ? report.Current : null, write.Word);
         WriteFailure = failure;
 
         if(failure != null)
         {
-            StrictnessAnnounced?.Invoke($"{failure} {FailureDetail}");
+            if(StrictnessAnnounced != null)
+                StrictnessAnnounced($"{failure} {FailureDetail}");
+
             return;
         }
 
         if(report == null)
         {
-            StrictnessAnnounced?.Invoke($"Saved at once. {BannerText}");
+            if(StrictnessAnnounced != null)
+                StrictnessAnnounced($"Saved at once. {BannerText}");
+
             return;
         }
 
         var announcement = write.Word == null
             ? $"{ChoiceName(report.Current.Preset)}. Saved at once."
             : $"{EffectSentence(write.Word, report.Current.EffectOf(write.Word))}. Saved at once.";
-        StrictnessAnnounced?.Invoke(UndoText ?? announcement);
-    }
 
-    private sealed record StrictnessWrite(Func<Strictness, Strictness> Change, string? Word, string? UndoRevision = null);
+        if(StrictnessAnnounced != null)
+            StrictnessAnnounced(UndoText != null ? UndoText : announcement);
+    }
 
     private void RememberUndo(StrictnessChange saved, bool restored)
     {
         if(restored)
-            _undo = null;
-        else if(saved.Before.Preset == StrictnessPreset.Custom && saved.After.Preset != StrictnessPreset.Custom)
-            _undo = saved;
-        else if(_undo is { } undo && undo.Revision == saved.PreviousRevision)
-            _undo = undo with { Revision = saved.Revision };
-    }
-
-    private static Strictness EditEffect(Strictness current, string word, Severity? effect)
-    {
-        if(current.Preset != StrictnessPreset.Custom)
-            throw new RuleChangeException("Could not write commitfence.json: Your own is no longer chosen.");
-
-        return word switch
         {
-            "error" => current with { Error = effect },
-            "warning" => current with { Warning = effect },
-            "suggestion" => current with { Suggestion = effect },
-            _ => throw new ArgumentOutOfRangeException(nameof(word))
-        };
+            _undo = null;
+        }
+        else if(saved.Before.Preset == StrictnessPreset.Custom && saved.After.Preset != StrictnessPreset.Custom)
+        {
+            _undo = saved;
+        }
+        else if(_undo != null && _undo.Revision == saved.PreviousRevision)
+        {
+            _undo = _undo with { Revision = saved.Revision };
+        }
     }
 
-    private static string DescribeRefusal(Strictness? current, string? word)
+    private static string DescribeRefusal(Strictness current, string word)
     {
         if(current == null)
             return "Your change was not kept.";
@@ -364,20 +405,32 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
     private string DescribeUndo(Strictness previous, Strictness current)
     {
-        var differences = EffectEditors.Where(editor => previous.EffectOf(editor.Word) != current.EffectOf(editor.Word))
-            .Select(editor => EffectSentence(editor.Word, previous.EffectOf(editor.Word), past: true)).ToList();
+        var differences = new List<string>();
+
+        foreach(var editor in EffectEditors)
+        {
+            if(previous.EffectOf(editor.Word) != current.EffectOf(editor.Word))
+                differences.Add(EffectSentence(editor.Word, previous.EffectOf(editor.Word), past: true));
+        }
+
         var lead = $"{ChoiceName(current.Preset)} replaced your own";
+
         return differences.Count == 0 ? lead + "." : $"{lead}, in which {string.Join(", ", differences)}.";
     }
 
     private static string EffectSentence(string word, Severity? effect, string still = "", bool past = false)
     {
-        var verb = effect switch
+        var verb = past ? "was off" : "is off";
+
+        if(effect == Severity.Block)
         {
-            Severity.Block => past ? "blocked a push" : "blocks a push",
-            Severity.Warn => past ? "warned" : "warns",
-            _ => past ? "was off" : "is off"
-        };
+            verb = past ? "blocked a push" : "blocks a push";
+        }
+        else if(effect == Severity.Warn)
+        {
+            verb = past ? "warned" : "warns";
+        }
+
         return word + still + " " + verb;
     }
 
@@ -390,26 +443,29 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     /// What the file says about strictness, read off the interface's thread. A file that cannot be read shows as the banner and the
     /// table is left empty.
     /// </summary>
-    private async Task<StrictnessReport?> ReadReportAsync()
+    private async Task<StrictnessReport> ReadReportAsync()
     {
-        var (report, error) = await Task.Run(() =>
-        {
-            try
-            {
-                return (_settings.Show(_folderPath), (string?)null);
-            }
-            catch(SettingsException exception)
-            {
-                return ((StrictnessReport?)null, SettingsFileName.FormatError(_settingsPath, exception));
-            }
-        });
-        if(error != null)
-            BannerText = error;
+        var result = await Task.Run(ReadReport);
 
-        return report;
+        if(result.Error != null)
+            BannerText = result.Error;
+
+        return result.Report;
     }
 
-    private void ShowReport(StrictnessReport? report)
+    private StrictnessReadResult ReadReport()
+    {
+        try
+        {
+            return new StrictnessReadResult(_settings.Show(_folderPath), null);
+        }
+        catch(SettingsException exception)
+        {
+            return new StrictnessReadResult(null, SettingsFileName.FormatError(_settingsPath, exception));
+        }
+    }
+
+    private void ShowReport(StrictnessReport report)
     {
         _report = report;
         _showingChoice = true;
@@ -426,29 +482,75 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         OnPropertyChanged(nameof(IsCustom));
     }
 
-    private void ShowTable(StrictnessReport? report)
+    private void ShowTable(StrictnessReport report)
     {
-        SelectedChoice = report == null ? null : Choices.Single(choice => choice.Preset == report.Current.Preset);
+        SelectedChoice = report == null ? null : FindChoice(report.Current.Preset);
         foreach(var choice in Choices)
+        {
             choice.IsCurrent = ReferenceEquals(choice, SelectedChoice);
+        }
 
         if(report == null)
             return;
 
         var current = report.Current;
         var custom = current.Preset == StrictnessPreset.Custom;
-        Rows = report.Rows.Select(row => new StrictnessRowViewModel(row.Word, row.Effects.Take(3).Select((effect, column) =>
-            new StrictnessCellViewModel(effect, report.Columns[column] == current.Preset))
-            .Append(new StrictnessCellViewModel(current.EffectOf(row.Word), custom, isPreview: !custom, isAlwaysOff: custom && row.Word == "silent, none")).ToList())).ToList();
+
+        Rows = BuildRows(report, current, custom);
         foreach(var editor in EffectEditors)
+        {
             editor.Cell = new StrictnessCellViewModel(current.EffectOf(editor.Word), custom);
+        }
 
         PresetNote = custom
             ? "Your own: choose what each word does, in its column. Saved at once."
             : $"Your own would start as {ChoiceName(current.Preset)}, shown in grey. Choose it to set each word yourself.";
         var name = custom ? "your own" : ChoiceName(current.Preset);
         var off = custom ? "silent and none mean a rule is never reported, so they stay off in your own too. " : string.Empty;
+
         Sentence = $"{off}With {name}, **{report.Blocking}** rules of the file block a push, **{report.Warning}** only warn and **{report.Off}** are off. A rule whose effect was changed on Rules keeps it, and team rules keep the effect they were given.";
+    }
+
+    private StrictnessChoiceViewModel FindChoice(StrictnessPreset preset)
+    {
+        var found = (StrictnessChoiceViewModel)null;
+
+        foreach(var choice in Choices)
+        {
+            if(choice.Preset != preset)
+                continue;
+
+            if(found != null)
+                throw new InvalidOperationException($"More than one strictness choice matches {preset}.");
+
+            found = choice;
+        }
+
+        if(found == null)
+            throw new InvalidOperationException($"No strictness choice matches {preset}.");
+
+        return found;
+    }
+
+    private static List<StrictnessRowViewModel> BuildRows(StrictnessReport report, Strictness current, bool custom)
+    {
+        var rows = new List<StrictnessRowViewModel>(report.Rows.Count);
+
+        foreach(var row in report.Rows)
+        {
+            var presetColumns = Math.Min(3, row.Effects.Count);
+            var cells = new List<StrictnessCellViewModel>(presetColumns + 1);
+
+            for(var i = 0; i < presetColumns; i++)
+            {
+                cells.Add(new StrictnessCellViewModel(row.Effects[i], report.Columns[i] == current.Preset));
+            }
+
+            cells.Add(new StrictnessCellViewModel(current.EffectOf(row.Word), custom, isPreview: !custom, isAlwaysOff: custom && row.Word == "silent, none"));
+            rows.Add(new StrictnessRowViewModel(row.Word, cells));
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -457,12 +559,12 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     private List<FactRowViewModel> FactsOf(string installFolder)
     {
         return
-        [
+        new List<FactRowViewModel> {
             new FactRowViewModel("Folder", installFolder, true),
             new FactRowViewModel("Updates", "Looks for a new version once a day while the app runs. A hook never does.", false),
             MotionRow(),
             new FactRowViewModel("Data", _machine.DataFolder, true, "The history of reviews and the private copies of repositories.")
-        ];
+        };
     }
 
     private FactRowViewModel MotionRow()
@@ -473,6 +575,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         var reduced = Motion.IsReduced;
         var state = reduced ? "off" : "on";
         var change = reduced ? "on" : "off";
+
         return new FactRowViewModel("Motion", $"Follows Windows: animations are {state}.", false, $"Turn them {change} in Windows Settings, Accessibility, Visual effects.");
     }
 
@@ -485,7 +588,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         _machine.SaveReduceMotion(reduce);
     }
 
-    private void OnNotesChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnNotesChanged(object sender, PropertyChangedEventArgs e)
     {
         if(e.PropertyName == nameof(ReleaseNotesViewModel.IsShown) || string.IsNullOrEmpty(e.PropertyName))
             OnPropertyChanged(nameof(ShowsNotes));

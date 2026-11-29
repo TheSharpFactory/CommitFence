@@ -8,6 +8,8 @@ public sealed class InstallOptions
     /// <summary>
     /// Creates the options.
     /// </summary>
+    /// <param name="dryRun">True to only say what would be done.</param>
+    /// <param name="changePath">False to leave the PATH alone.</param>
     public InstallOptions(bool dryRun, bool changePath)
     {
         DryRun = dryRun;

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -11,29 +13,34 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
 {
     public CleanFilesViewModel(IReadOnlyList<string> files, bool withOthers)
     {
-        Rows = files.Select(path => new PanelFileViewModel(path, null, null, null)).ToList();
+        var rows = new List<PanelFileViewModel>(files.Count);
+
+        foreach(var path in files)
+        {
+            rows.Add(new PanelFileViewModel(new PanelFileParts { Path = path }));
+        }
+
+        Rows = rows;
         VisibleRows = Rows;
         CountText = files.Count.ToString(CultureInfo.CurrentCulture);
-        CountSuffix = (withOthers, files.Count == 1) switch
-        {
-            (true, true) => " more file, clean",
-            (true, false) => " more files, all clean",
-            (false, true) => " file, clean",
-            _ => " files, all clean"
-        };
+        CountSuffix = Suffix(withOthers, files.Count == 1);
         ListName = files.Count == 1 ? "1 clean file" : $"{files.Count} clean files";
         FilterPlaceholder = files.Count == 1 ? "Filter 1 file" : $"Filter {files.Count} files";
     }
 
     public static string ScopeName(ReviewKind kind, string push = "the push")
     {
-        return kind switch
+        switch(kind)
         {
-            ReviewKind.Staged => "the staged changes",
-            ReviewKind.Folder => "the folder",
-            ReviewKind.Push => push,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
-        };
+            case ReviewKind.Staged:
+                return "the staged changes";
+            case ReviewKind.Folder:
+                return "the folder";
+            case ReviewKind.Push:
+                return push;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind));
+        }
     }
 
     /// <summary>
@@ -70,7 +77,7 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FilterCountText), nameof(ClosingText), nameof(HasRowsShown))]
-    public partial IReadOnlyList<PanelFileViewModel> VisibleRows { get; set; } = [];
+    public partial IReadOnlyList<PanelFileViewModel> VisibleRows { get; set; } = Array.Empty<PanelFileViewModel>();
 
     /// <summary>
     /// Whether the list has more files than the panel can show. The view sets it from the room it has; the filter shows only then,
@@ -112,10 +119,36 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
         }
     }
 
+    private static string Suffix(bool withOthers, bool one)
+    {
+        if(withOthers)
+            return one ? " more file, clean" : " more files, all clean";
+
+        return one ? " file, clean" : " files, all clean";
+    }
+
+    private IReadOnlyList<PanelFileViewModel> MatchingRows(string query)
+    {
+        if(query.Length == 0)
+            return Rows;
+
+        var matches = new List<PanelFileViewModel>();
+
+        foreach(var row in Rows)
+        {
+            // The filter matches a partial path regardless of case, as its search box promises.
+            if(row.Path.Contains(query, StringComparison.OrdinalIgnoreCase))
+                matches.Add(row);
+        }
+
+        return matches;
+    }
+
     partial void OnFilterTextChanged(string value)
     {
         var query = value.Trim();
-        VisibleRows = query.Length == 0 ? Rows : Rows.Where(row => row.Path.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        VisibleRows = MatchingRows(query);
         OnPropertyChanged(nameof(FilterShown));
     }
 }

@@ -10,7 +10,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class ExtensionBlockMemberTests
 {
-    private const string _source = """
+    private static string Source { get; } = """
         namespace Sample;
 
         public static class StringExtensions
@@ -33,6 +33,9 @@ public sealed class ExtensionBlockMemberTests
         }
         """;
 
+    /// <summary>
+    /// A method inside an extension block reports the enclosing static class as its containing type and access.
+    /// </summary>
     [Fact]
     public void AMethodInAnExtensionBlockBelongsToTheClassAroundTheBlock()
     {
@@ -43,6 +46,9 @@ public sealed class ExtensionBlockMemberTests
         Assert.Equal("public", Text(method, "containingTypeWrittenAccess"));
     }
 
+    /// <summary>
+    /// A property inside an extension block reports the enclosing static class as its containing type and access.
+    /// </summary>
     [Fact]
     public void APropertyInAnExtensionBlockBelongsToTheClassAroundTheBlock()
     {
@@ -52,12 +58,15 @@ public sealed class ExtensionBlockMemberTests
         Assert.Equal("public", Text(property, "containingTypeWrittenAccess"));
     }
 
+    /// <summary>
+    /// The enclosing class header line is included in the reach dependencies of an extension block member.
+    /// </summary>
     [Fact]
     public void TheClassHeaderIsInTheReachOfAMemberOfAnExtensionBlock()
     {
         var method = Single("method");
-
         var header = false;
+
         foreach(var span in method.Reach.DependsOn)
         {
             if(span.StartLine <= 3 && span.EndLine >= 3)
@@ -67,10 +76,13 @@ public sealed class ExtensionBlockMemberTests
         Assert.True(header);
     }
 
+    /// <summary>
+    /// An extension block construct is not classified as a primary constructor.
+    /// </summary>
     [Fact]
     public void AnExtensionBlockIsNotAPrimaryConstructor()
     {
-        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));
+        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", Source));
 
         foreach(var artifact in artifacts)
         {
@@ -81,8 +93,9 @@ public sealed class ExtensionBlockMemberTests
 
     private static Artifact Single(string type)
     {
-        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", _source));
-        Artifact? found = null;
+        var artifacts = new CSharpCodeReader().Read(new CodeFile("src/StringExtensions.cs", "csharp", Source));
+        var found = (Artifact)null;
+
         foreach(var artifact in artifacts)
         {
             if(string.CompareOrdinal(artifact.Type, type) != 0)
@@ -99,6 +112,7 @@ public sealed class ExtensionBlockMemberTests
     private static string Text(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Text;
     }

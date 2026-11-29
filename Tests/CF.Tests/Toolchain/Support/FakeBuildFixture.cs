@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -18,7 +21,7 @@ internal sealed class FakeBuildFixture : IDisposable
     private int _runs;
 
     public FakeBuildFixture(string settings, params FakeProject[] projects)
-        : this(settings, _ => projects)
+        : this(settings, new FixedProjects(projects).Describe)
     {
     }
 
@@ -28,6 +31,7 @@ internal sealed class FakeBuildFixture : IDisposable
     public FakeBuildFixture(string settings, Func<string, FakeProject[]> describeProjects)
     {
         var projects = describeProjects(_root.Path);
+
         Tree = Path.Combine(_root.Path, "tree");
         Data = Path.Combine(_root.Path, "data");
         Directory.CreateDirectory(Data);
@@ -60,11 +64,20 @@ internal sealed class FakeBuildFixture : IDisposable
     public ToolchainResult RunToolchain(IFileSystem fileSystem, params ChangedFile[] files)
     {
         var language = new CSharpLanguage(Dotnet, fileSystem, new TestDataFolder(Data));
+
         _runs++;
         var logFolder = Path.Combine(Data, "toolchain-logs", _runs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
         Directory.CreateDirectory(logFolder);
 
-        return language.Toolchain!.Run(new ToolchainRequest("tree-after", Tree, logFolder, files, false));
+        return language.Toolchain.Run(new ToolchainRequest
+        {
+            Tree = "tree-after",
+            TreeFolder = Tree,
+            LogFolder = logFolder,
+            ChangedFiles = files,
+            IsWholeReview = false
+        });
     }
 
     /// <summary>
@@ -73,7 +86,15 @@ internal sealed class FakeBuildFixture : IDisposable
     public ReviewResult Review(params ChangedFile[] files)
     {
         var harness = ReviewHarness.ForCSharp(Dotnet, Data, new FolderSnapshots(Tree), _git);
-        return harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", files, new List<string>(), string.Empty));
+
+        return harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+        {
+            Label = "the change",
+            BeforeTree = "tree-before",
+            Tree = "tree-after",
+            Files = files,
+            Note = string.Empty
+        }, new List<string>()));
     }
 
     public string FullPath(string relative)

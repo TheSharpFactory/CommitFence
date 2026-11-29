@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Code;
@@ -23,6 +26,7 @@ internal sealed class RuleServiceDouble : IRuleService
         var fileSystem = new SystemFileSystem();
         var dataFolderPort = new FixedDataFolder(dataFolder);
         var languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), fileSystem, dataFolderPort) };
+
         _inner = new RuleService(fileSystem, new FileSettingsLock(dataFolderPort), languages);
     }
 
@@ -34,12 +38,12 @@ internal sealed class RuleServiceDouble : IRuleService
     /// <summary>
     /// When set, the listing of .editorconfig answers with this refusal.
     /// </summary>
-    public string? FileListingRefusal { get; set; }
+    public string FileListingRefusal { get; set; }
 
     /// <summary>
     /// When set, the listing of .editorconfig waits for it on the thread that asks.
     /// </summary>
-    public ManualResetEventSlim? FileListingGate { get; set; }
+    public ManualResetEventSlim FileListingGate { get; set; }
 
     /// <summary>
     /// Set each time a listing of .editorconfig has begun.
@@ -65,7 +69,10 @@ internal sealed class RuleServiceDouble : IRuleService
         }
 
         FileListingStarted.Release();
-        FileListingGate?.Wait();
+
+        if(FileListingGate != null)
+            FileListingGate.Wait();
+
         if(FileListingRefusal != null)
             throw new RuleChangeException(FileListingRefusal);
 
@@ -82,7 +89,7 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.ReadSettings(settingsPath);
     }
 
-    public string? ReadRequires(string settingsPath)
+    public string ReadRequires(string settingsPath)
     {
         return _inner.ReadRequires(settingsPath);
     }
@@ -92,17 +99,27 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.ParseSettings(text);
     }
 
-    public RuleDefinition? ShowRule(string settingsPath, string ruleId)
+    public RuleDefinition ShowRule(string settingsPath, string ruleId)
     {
         return _inner.ShowRule(settingsPath, ruleId);
     }
 
-    public FileRule? ShowFileRule(string settingsPath, string ruleId)
+    public FileRule ShowFileRule(string settingsPath, string ruleId)
     {
-        return FileListings.SelectMany(listing => listing.Rules).FirstOrDefault(rule => string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase));
+        foreach(var listing in FileListings)
+        {
+            foreach(var rule in listing.Rules)
+            {
+                // a rule id is found without regard to the case it is written in
+                if(string.Equals(rule.Id, ruleId, StringComparison.OrdinalIgnoreCase))
+                    return rule;
+            }
+        }
+
+        return null;
     }
 
-    public IReadOnlyList<LanguageCatalog> ListCatalogs(string? languageId, string? artifactTypeName)
+    public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)
     {
         return _inner.ListCatalogs(languageId, artifactTypeName);
     }
@@ -147,17 +164,17 @@ internal sealed class RuleServiceDouble : IRuleService
         _inner.RemoveRule(settingsPath, ruleId);
     }
 
-    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string? fileName)
+    public RuleTryResult TryChangedRule(RuleTrialRequest request)
     {
-        return _inner.TryChangedRule(settingsPath, ruleId, change, sourceText, fileName);
+        return _inner.TryChangedRule(request);
     }
 
-    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string? fileName)
+    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)
     {
         return _inner.TryNewRule(settingsPath, draft, sourceText, fileName);
     }
 
-    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string? fileName)
+    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
     {
         return _inner.TryRule(settingsPath, ruleId, sourceText, fileName);
     }

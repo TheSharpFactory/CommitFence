@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Languages.CSharp.Catalog;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -10,9 +11,12 @@ namespace CF.Languages.CSharp.Reader;
 /// </summary>
 internal static class DeclarationFacts
 {
-    public static string KindOfType(SyntaxNode? type)
+    public static string KindOfType(SyntaxNode type)
     {
-        switch(type?.Kind())
+        if(type == null)
+            return CSharpNames.None;
+
+        switch(type.Kind())
         {
             case SyntaxKind.ClassDeclaration:
                 return "class";
@@ -32,9 +36,10 @@ internal static class DeclarationFacts
     /// The type a member is declared in. A member of an extension block (<c>extension(string value) { ... }</c>)
     /// belongs to the static class around the block, not to the block.
     /// </summary>
-    public static TypeDeclarationSyntax? ContainingType(SyntaxNode node)
+    public static TypeDeclarationSyntax ContainingType(SyntaxNode node)
     {
         var parent = node.Parent;
+
         while(parent != null && parent.IsKind(SyntaxKind.ExtensionBlockDeclaration))
             parent = parent.Parent;
 
@@ -43,7 +48,14 @@ internal static class DeclarationFacts
 
     public static string ModifierText(SyntaxTokenList modifiers)
     {
-        return string.Join(" ", modifiers.Select(modifier => modifier.Text));
+        var texts = new List<string>(modifiers.Count);
+
+        foreach(var modifier in modifiers)
+        {
+            texts.Add(modifier.Text);
+        }
+
+        return string.Join(" ", texts);
     }
 
     public static bool IsOverride(SyntaxTokenList modifiers)
@@ -53,7 +65,16 @@ internal static class DeclarationFacts
 
     public static string AttributeNames(SyntaxList<AttributeListSyntax> attributeLists)
     {
-        var names = attributeLists.SelectMany(list => list.Attributes).Select(attribute => NameText(attribute.Name));
+        var names = new List<string>();
+
+        foreach(var list in attributeLists)
+        {
+            foreach(var attribute in list.Attributes)
+            {
+                names.Add(NameText(attribute.Name));
+            }
+        }
+
         return string.Join(", ", names);
     }
 
@@ -63,19 +84,19 @@ internal static class DeclarationFacts
     /// </summary>
     private static string NameText(NameSyntax name)
     {
-        switch(name)
-        {
-            case IdentifierNameSyntax identifier:
-                return identifier.Identifier.ValueText;
-            case QualifiedNameSyntax qualified:
-                return NameText(qualified.Left) + "." + NameText(qualified.Right);
-            case AliasQualifiedNameSyntax aliased:
-                return aliased.Alias.Identifier.ValueText + "::" + NameText(aliased.Name);
-            case GenericNameSyntax generic:
-                return generic.Identifier.ValueText + generic.TypeArgumentList;
-            default:
-                return name.ToString();
-        }
+        if(name is IdentifierNameSyntax identifier)
+            return identifier.Identifier.ValueText;
+
+        if(name is QualifiedNameSyntax qualified)
+            return NameText(qualified.Left) + "." + NameText(qualified.Right);
+
+        if(name is AliasQualifiedNameSyntax aliased)
+            return aliased.Alias.Identifier.ValueText + "::" + NameText(aliased.Name);
+
+        if(name is GenericNameSyntax generic)
+            return generic.Identifier.ValueText + generic.TypeArgumentList;
+
+        return name.ToString();
     }
 
     public static bool HasDocumentation(MemberDeclarationSyntax node)
@@ -90,11 +111,23 @@ internal static class DeclarationFacts
     /// </summary>
     public static IReadOnlyList<SyntaxTrivia> DocumentationComments(MemberDeclarationSyntax node)
     {
-        var comments = node.GetLeadingTrivia().Where(IsDocumentationComment).ToList();
+        var comments = new List<SyntaxTrivia>();
+
+        foreach(var trivia in node.GetLeadingTrivia())
+        {
+            if(IsDocumentationComment(trivia))
+                comments.Add(trivia);
+        }
+
         if(node.AttributeLists.Count > 0)
         {
             var afterAttributes = node.AttributeLists[node.AttributeLists.Count - 1].GetLastToken().GetNextToken();
-            comments.AddRange(afterAttributes.LeadingTrivia.Where(IsDocumentationComment));
+
+            foreach(var trivia in afterAttributes.LeadingTrivia)
+            {
+                if(IsDocumentationComment(trivia))
+                    comments.Add(trivia);
+            }
         }
 
         return comments;

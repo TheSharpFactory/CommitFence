@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
@@ -15,8 +16,8 @@ namespace CF.Languages.CSharp.Meaning;
 internal sealed class CSharpMeaningSource : IMeaningSource
 {
     private readonly CSharpToolchain _toolchain;
-    private MeaningAnswers? _laidOut;
-    private MeaningApplier? _applier;
+    private MeaningAnswers _laidOut;
+    private MeaningApplier _applier;
 
     public CSharpMeaningSource(CSharpToolchain toolchain)
     {
@@ -39,12 +40,13 @@ internal sealed class CSharpMeaningSource : IMeaningSource
         return _applier.Apply(file, artifacts);
     }
 
-    public string? FindMissingCoverage(CodeFile file, MeaningAnswers answers)
+    public string FindMissingCoverage(CodeFile file, MeaningAnswers answers)
     {
         if(!ProjectFileReader.IsProjectFile(file.Path))
             return null;
 
         var facts = ProjectFacts.For(answers);
+
         if(facts != null && facts.Find(file.Path) != null)
             return null;
 

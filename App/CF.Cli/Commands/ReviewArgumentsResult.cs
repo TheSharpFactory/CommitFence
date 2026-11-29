@@ -5,7 +5,7 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class ReviewArgumentsResult
 {
-    private ReviewArgumentsResult(ReviewArguments? arguments, string error)
+    private ReviewArgumentsResult(ReviewArguments arguments, string error)
     {
         Arguments = arguments;
         Error = error;
@@ -14,7 +14,7 @@ internal sealed class ReviewArgumentsResult
     /// <summary>
     /// The arguments, or nothing when they are wrong.
     /// </summary>
-    public ReviewArguments? Arguments { get; }
+    public ReviewArguments Arguments { get; }
 
     /// <summary>
     /// What is wrong, or an empty text when nothing is.

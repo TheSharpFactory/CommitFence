@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -25,10 +27,12 @@ internal sealed class RulesRunner
     public ExitCode Run(string[] args)
     {
         var arguments = RulesArguments.Parse(args);
+
         if(arguments.Error != null)
             return Fail(arguments.Error + Environment.NewLine + UsageText.Text);
 
         var settingsPath = arguments.SettingsPath == null ? _defaultSettingsPath() : Path.GetFullPath(arguments.SettingsPath, _environment.CurrentFolder);
+
         try
         {
             return RunSubcommand(arguments, settingsPath);
@@ -46,31 +50,39 @@ internal sealed class RulesRunner
     private ExitCode RunSubcommand(RulesArguments arguments, string settingsPath)
     {
         var output = _environment.Output;
-        switch(arguments.Subcommand)
-        {
-            case "list":
-                return new RulesListCommand(_ruleService, output, settingsPath).Run();
-            case "enable":
-                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments.RuleId, true).Run();
-            case "disable":
-                return new RulesEnableCommand(_ruleService, output, settingsPath, arguments.RuleId, false).Run();
-            case "severity":
-                return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Severity!.Value).Run();
-            case "add":
-                return new RulesAddCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Fields, arguments.Before).Run();
-            case "copy":
-                return new RulesCopyCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.NewRuleId!).Run();
-            case "set":
-                return new RulesSetCommand(_ruleService, output, settingsPath, arguments.RuleId, arguments.Fields).Run();
-            case "remove":
-                return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
-            case "try":
-                return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments.RuleId, arguments.File).Run();
-            case "show":
-                return new RulesShowCommand(_ruleService, output, _environment.Error, settingsPath, arguments.RuleId).Run();
-            default:
-                return Fail($"rules {arguments.Subcommand} is not a command." + Environment.NewLine + UsageText.Text);
-        }
+        var subcommand = arguments.Subcommand;
+
+        if(subcommand == "list")
+            return new RulesListCommand(_ruleService, output, settingsPath).Run();
+
+        if(subcommand == "enable")
+            return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(true);
+
+        if(subcommand == "disable")
+            return new RulesEnableCommand(_ruleService, output, settingsPath, arguments).Run(false);
+
+        if(subcommand == "severity")
+            return new RulesSeverityCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "add")
+            return new RulesAddCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "copy")
+            return new RulesCopyCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "set")
+            return new RulesSetCommand(_ruleService, output, settingsPath, arguments).Run();
+
+        if(subcommand == "remove")
+            return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
+
+        if(subcommand == "try")
+            return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments).Run();
+
+        if(subcommand == "show")
+            return new RulesShowCommand(_ruleService, _environment, settingsPath, arguments).Run();
+
+        return Fail($"rules {subcommand} is not a command." + Environment.NewLine + UsageText.Text);
     }
 
     private ExitCode Fail(string message)

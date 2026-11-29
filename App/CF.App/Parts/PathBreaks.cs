@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Data.Converters;
 
 namespace CF.App.Parts;
@@ -8,21 +9,26 @@ namespace CF.App.Parts;
 /// </summary>
 internal static class PathBreaks
 {
-    private const string _break = "\u200B";
-    private const string _join = "\u2060";
+    private static string Break { get; } = "\u200B";
+    private static string Join { get; } = "\u2060";
 
-    public static readonly FuncValueConverter<string, string> Display = new FuncValueConverter<string, string>(text => After(text ?? string.Empty));
+    public static readonly FuncValueConverter<string, string> Display = new FuncValueConverter<string, string>(FormatDisplay);
+
+    private static string FormatDisplay(string text)
+    {
+        return After(text != null ? text : string.Empty);
+    }
 
     public static string After(string text)
     {
-        return text.Replace("-", _join + "-" + _join, StringComparison.Ordinal)
-            .Replace(" ", _join + " " + _join, StringComparison.Ordinal)
-            .Replace("\\", _join + "\\" + _break, StringComparison.Ordinal)
-            .Replace("/", _join + "/" + _break, StringComparison.Ordinal);
+        return text.Replace("-", Join + "-" + Join, StringComparison.Ordinal)
+            .Replace(" ", Join + " " + Join, StringComparison.Ordinal)
+            .Replace("\\", Join + "\\" + Break, StringComparison.Ordinal)
+            .Replace("/", Join + "/" + Break, StringComparison.Ordinal);
     }
 
     public static string Without(string text)
     {
-        return text.Replace(_break, string.Empty, StringComparison.Ordinal).Replace(_join, string.Empty, StringComparison.Ordinal);
+        return text.Replace(Break, string.Empty, StringComparison.Ordinal).Replace(Join, string.Empty, StringComparison.Ordinal);
     }
 }

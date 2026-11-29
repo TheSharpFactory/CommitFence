@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Storage;
@@ -16,6 +18,7 @@ public sealed class FileSettingsLock : ISettingsLock
     /// <summary>
     /// Creates the lock.
     /// </summary>
+    /// <param name="dataFolder">Names the folder of the product's own data, where the lock files live.</param>
     public FileSettingsLock(IDataFolder dataFolder)
     {
         _dataFolder = dataFolder;
@@ -25,9 +28,15 @@ public sealed class FileSettingsLock : ISettingsLock
     public IDisposable Take(string settingsPath)
     {
         var folder = Path.Combine(_dataFolder.RootFolder, "settings-locks");
+
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, PathHash.Of(settingsPath) + ".lock");
 
-        return HeldFile.TryHold(path, _waitLimit, _retryInterval) ?? throw new TimeoutException($"another command has held the lock of {settingsPath} for more than {_waitLimit.TotalSeconds:0} seconds ({path})");
+        var held = HeldFile.TryHold(path, _waitLimit, _retryInterval);
+
+        if(held == null)
+            throw new TimeoutException($"another command has held the lock of {settingsPath} for more than {_waitLimit.TotalSeconds:0} seconds ({path})");
+
+        return held;
     }
 }

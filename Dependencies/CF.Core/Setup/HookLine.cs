@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Setup;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace CF.Core.Setup;
 /// </remarks>
 public static class HookLine
 {
-    internal const string PrePushCommand =
+    internal static string PrePushCommand { get; } =
         """
         p="$(git config --get commitfence.path)"; [ -n "$p" ] && [ -f "$p" ] || { echo "CommitFence is not set up on this machine: run commitfence install from the folder you unpacked it to." >&2; exit 1; }; "$p" review --hook pre-push "$@"
         """;
@@ -17,7 +19,7 @@ public static class HookLine
     /// <summary>
     /// The line, word for word.
     /// </summary>
-    public const string PrePush = PrePushCommand + " || exit $?";
+    public static string PrePush { get; } = PrePushCommand + " || exit $?";
 
     internal static readonly string PreCommitCommand = PrePushCommand.Replace("--hook pre-push", "--hook pre-commit --quick", StringComparison.Ordinal);
 
@@ -32,5 +34,5 @@ public static class HookLine
     /// <summary>
     /// The name of the user's git setting that holds the full path of the program.
     /// </summary>
-    public const string PathSetting = "commitfence.path";
+    public static string PathSetting { get; } = "commitfence.path";
 }

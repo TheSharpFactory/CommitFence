@@ -1,6 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
@@ -10,11 +14,6 @@ using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
 
 namespace CF.Tests.Toolchain.Support;
-
-/// <summary>
-/// What a command printed and the code it ended with.
-/// </summary>
-internal sealed record CommandResult(ExitCode ExitCode, string Output, string Error);
 
 /// <summary>
 /// The command line of the product over its real rule and review services and the real C# plug-in, in a folder of the test:
@@ -28,13 +27,13 @@ internal sealed class CommandHarness
     private readonly IProcessRunner _processRunner;
     private readonly IFileSystem _fileSystem;
 
-    public CommandHarness(string folder, IProcessRunner? processRunner = null, ISettingsLock? settingsLock = null, IFileSystem? fileSystem = null)
+    public CommandHarness(string folder, IProcessRunner processRunner = null, ISettingsLock settingsLock = null, IFileSystem fileSystem = null)
     {
         _folder = folder;
-        _fileSystem = fileSystem ?? new SystemFileSystem();
-        _processRunner = processRunner ?? new FakeDotnet(folder);
+        _fileSystem = fileSystem == null ? new SystemFileSystem() : fileSystem;
+        _processRunner = processRunner == null ? new FakeDotnet(folder) : processRunner;
         DataFolder = new TestDataFolder(Path.Combine(folder, "data"));
-        _settingsLock = settingsLock ?? new FileSettingsLock(DataFolder);
+        _settingsLock = settingsLock == null ? new FileSettingsLock(DataFolder) : settingsLock;
     }
 
     public TestDataFolder DataFolder { get; }
@@ -50,11 +49,31 @@ internal sealed class CommandHarness
         var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), languages, settings, new FileReviewer(_fileSystem, languages));
         var output = new StringWriter();
         var error = new StringWriter();
-        var environment = new CommandEnvironment(_folder, _folder, Path.Combine(_folder, "commitfence"), new StringReader(input), output, error, false);
-        var runner = new CommandRunner(null!, new RuleService(_fileSystem, _settingsLock, languages), new ReviewService(namedFiles, null!, null!), null!, null!, environment,
-            settings: new SettingsService(_fileSystem, _settingsLock, languages),
-            structure: new StructureService(_fileSystem, _settingsLock, languages, new FakeGit(_folder), new FileStructureJudgments(DataFolder, _fileSystem)),
-            clock: new FixedClock(DateTimeOffset.UnixEpoch));
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = _folder,
+            ProgramFolder = _folder,
+            ProgramPath = Path.Combine(_folder, "commitfence"),
+            Input = new StringReader(input),
+            Output = output,
+            Error = error,
+            ShowTrace = false
+        };
+        var runner = new CommandRunner(new CommitFenceServices
+        {
+            Rules = new RuleService(_fileSystem, _settingsLock, languages),
+            Review = new ReviewService(namedFiles, null, null),
+            Settings = new SettingsService(_fileSystem, _settingsLock, languages),
+            Structure = new StructureService(new StructureServiceParts
+            {
+                Files = _fileSystem,
+                SettingsLock = _settingsLock,
+                Languages = languages,
+                Git = new FakeGit(_folder),
+                Judgments = new FileStructureJudgments(DataFolder, _fileSystem)
+            }),
+            Clock = new FixedClock(DateTimeOffset.UnixEpoch)
+        }, environment);
 
         var exitCode = runner.Run(arguments);
 

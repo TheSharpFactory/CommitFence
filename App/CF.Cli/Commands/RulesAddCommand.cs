@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -13,24 +14,28 @@ internal sealed class RulesAddCommand
     private readonly string _settingsPath;
     private readonly string _ruleId;
     private readonly RuleFieldArguments _fields;
-    private readonly string? _before;
+    private readonly string _before;
 
-    public RulesAddCommand(IRuleService ruleService, TextWriter output, string settingsPath, string ruleId, RuleFieldArguments fields, string? before)
+    public RulesAddCommand(IRuleService ruleService, TextWriter output, string settingsPath, RulesArguments arguments)
     {
         _ruleService = ruleService;
         _output = output;
         _settingsPath = settingsPath;
-        _ruleId = ruleId;
-        _fields = fields;
-        _before = before;
+        _ruleId = arguments.RuleId;
+        _fields = arguments.Fields;
+        _before = arguments.Before;
     }
 
     public ExitCode Run()
     {
         if(_before == null)
+        {
             _ruleService.AddRule(_settingsPath, _fields.ToDraft(_ruleId));
+        }
         else
+        {
             _ruleService.AddRuleBefore(_settingsPath, _fields.ToDraft(_ruleId), _before);
+        }
 
         _output.WriteLine(_before == null ? $"Added rule {_ruleId}." : $"Added rule {_ruleId} before {_before}.");
 

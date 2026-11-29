@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.App.Shell;
+using CF.App.Tests.Support.Review;
 using CF.Composition;
-using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Services;
 
@@ -14,27 +17,56 @@ internal sealed class ShellHost : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
 
-    public ShellHost(string? settings = SettingsText.Four, IReadOnlyList<FileRule>? fileRules = null, string repositoryName = "invoicing", IFixService? fixes = null, string? parentFolder = null, ISetupService? setup = null)
+    public ShellHost()
+        : this(new ShellHostParts())
     {
-        RepositoryPath = Path.Combine(parentFolder ?? _folder.Path, repositoryName);
+    }
+
+    public ShellHost(ShellHostParts parts)
+    {
+        var parentFolder = _folder.Path;
+
+        if(parts.ParentFolder != null)
+            parentFolder = parts.ParentFolder;
+
+        RepositoryPath = Path.Combine(parentFolder, parts.RepositoryName);
         Directory.CreateDirectory(RepositoryPath);
-        if(settings != null)
-            File.WriteAllText(Path.Combine(RepositoryPath, "commitfence.json"), settings);
+        if(parts.Settings != null)
+            File.WriteAllText(Path.Combine(RepositoryPath, "commitfence.json"), parts.Settings);
 
         Rules = new RuleServiceDouble(Path.Combine(_folder.Path, "data"));
-        if(fileRules != null)
-            Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", fileRules, new List<string>()) };
+        if(parts.FileRules != null)
+            Rules.FileListings = new List<FileRuleListing> { new FileRuleListing("csharp", ".editorconfig", parts.FileRules, new List<string>()) };
 
         Review.UseRules(Rules, RepositoryPath);
-        Services = new CommitFenceServices(new ProductInfoService(), Clock, new List<ILanguage>(), Rules, Review, setup!, new FixedFolderService(Samples.Folder(RepositoryPath, name: repositoryName)), Updater, Record, Doctor, SettingsService, Structure, Languages, Machine, Exemptions, Stats, fixes);
-        Model = new MainWindowViewModel(Services, RepositoryPath, Samples.InstallFolder);
+        Services = new CommitFenceServices
+        {
+            ProductInfo = new ProductInfoService(),
+            Clock = Clock,
+            Languages = new List<ILanguage>(),
+            Rules = Rules,
+            Review = Review,
+            Setup = parts.Setup,
+            Folders = new FixedFolderService(Samples.Folder(RepositoryPath, name: parts.RepositoryName)),
+            Updater = Updater,
+            UpdateChecks = Record,
+            Doctor = Doctor,
+            Settings = SettingsService,
+            Structure = Structure,
+            LanguageReports = Languages,
+            Machine = Machine,
+            Exemptions = Exemptions,
+            Stats = Stats,
+            Fixes = parts.Fixes
+        };
+        Model = new MainWindowViewModel(Services, RepositoryPath, Samples.InstallFolder, new ErrorReport(null));
     }
 
     public CommitFenceServices Services { get; }
 
     public string RepositoryPath { get; }
 
-    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", PushedRefs.None), "main", "origin") };
+    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = new FixedPushScope(Samples.PushToOrigin()).Answer };
 
     public RuleServiceDouble Rules { get; }
 
@@ -64,20 +96,5 @@ internal sealed class ShellHost : IDisposable
     {
         Model.Dispose();
         _folder.Dispose();
-    }
-
-    private sealed class FixedFolderService : IFolderService
-    {
-        private readonly OpenedFolder _folder;
-
-        public FixedFolderService(OpenedFolder folder)
-        {
-            _folder = folder;
-        }
-
-        public OpenedFolder Open(string folder)
-        {
-            return _folder;
-        }
     }
 }

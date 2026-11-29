@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using CF.Core.Code;
+using CF.Core.Collections;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,13 +15,15 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ConditionViewModel : ObservableObject
 {
-    private const string _quickGroup = "Read from the file: runs in quick mode";
-    private const string _buildGroup = "Needs the build: full review only";
+    private static string QuickGroup { get; } = "Read from the file: runs in quick mode";
+    private static string BuildGroup { get; } = "Needs the build: full review only";
+    private static string CountSuffix { get; } = " count";
+    private static string DepthSuffix { get; } = " depth";
 
     private readonly RulePageViewModel _page;
 
     [ObservableProperty]
-    public partial string? PropertyName { get; set; }
+    public partial string PropertyName { get; set; }
 
     public bool IsOneOf
     {
@@ -55,7 +60,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public bool HasOtherConditionsOnProperty
     {
-        get { return PropertyName != null && _page.OtherConditionsOn(this, PropertyName).Count > 0; }
+        get { return PropertyName != null && _page.Edits.OtherConditionsOn(this, PropertyName).Count > 0; }
     }
 
     public bool CanEditComparison
@@ -116,7 +121,12 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     private bool ValuesAreTypedNames
     {
-        get { return Descriptor is { ValueType: PropertyValueType.Text, AllowedValues.Count: 0 } && Values.Count > 0; }
+        get
+        {
+            var descriptor = Descriptor;
+
+            return descriptor != null && descriptor.ValueType == PropertyValueType.Text && descriptor.AllowedValues != null && descriptor.AllowedValues.Count == 0 && Values.Count > 0;
+        }
     }
 
     public bool ValueIsNotCode
@@ -146,16 +156,16 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsWhereClause { get; set; }
 
-    public ConditionViewModel(RulePageViewModel page, ClauseKind clause, string? propertyName, Comparison comparison, IReadOnlyList<string> values, bool isList = false, bool isRange = false)
+    public ConditionViewModel(ConditionParts parts)
     {
-        _page = page;
-        Clause = clause;
-        PropertyName = propertyName;
-        Comparison = comparison;
-        IsRange = isRange;
-        IsList = !isRange && (isList || IsOneOf);
-        Values = values;
-        IsWhereClause = clause == ClauseKind.Where;
+        _page = parts.Page;
+        Clause = parts.Clause;
+        PropertyName = parts.PropertyName;
+        Comparison = parts.Comparison;
+        IsRange = parts.IsRange;
+        IsList = !parts.IsRange && (parts.IsList || IsOneOf);
+        Values = parts.Values;
+        IsWhereClause = parts.Clause == ClauseKind.Where;
         PropertyPicker = new PickerViewModel("Property", 340, "Find a property", "No property matches.");
         PropertyPicker.Chosen += OnPropertyChosen;
         PropertyPicker.Dismissed += OnPropertyDismissed;
@@ -168,7 +178,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
     public ComparisonPickerViewModel ComparisonPicker { get; }
 
-    public PropertyDescriptor? Descriptor
+    public PropertyDescriptor Descriptor
     {
         get
         {
@@ -210,7 +220,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     {
         get
         {
-            return PropertyName != null && Values.Count > 0 && Values.All(value => (!CanEditComparison || value.Length > 0) && FitsKind(value));
+            return PropertyName != null && Values.Count > 0 && AllValuesFit();
         }
     }
 
@@ -252,9 +262,9 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// <summary>
     /// The whole reason this condition is refused, while it is; the comparison's picker carries it.
     /// </summary>
-    public string? ConflictReason
+    public string ConflictReason
     {
-        get { return _page.ReasonForCondition(this); }
+        get { return _page.Reasons.ReasonForCondition(this); }
     }
 
     public string RemoveTip
@@ -273,16 +283,23 @@ internal sealed partial class ConditionViewModel : ObservableObject
                 return $"between {RangeLow} and {RangeHigh}";
 
             var values = SentenceWords.Value(Values);
-            return Comparison switch
+
+            switch(Comparison)
             {
-                Comparison.AtMost => $"at most {values}",
-                Comparison.AtLeast => $"at least {values}",
-                Comparison.IsNot => IsList ? $"none of {values}" : $"not {values}",
-                Comparison.IsOneOf => $"one of {values}",
-                Comparison.Matches => $"matching {values}",
-                Comparison.Is => $"equal to {values}",
-                _ => $"equal to {values}"
-            };
+                case Comparison.AtMost:
+                    return $"at most {values}";
+                case Comparison.AtLeast:
+                    return $"at least {values}";
+                case Comparison.IsNot:
+                    return IsList ? $"none of {values}" : $"not {values}";
+                case Comparison.IsOneOf:
+                    return $"one of {values}";
+                case Comparison.Matches:
+                    return $"matching {values}";
+                case Comparison.Is:
+                default:
+                    return $"equal to {values}";
+            }
         }
     }
 
@@ -310,10 +327,11 @@ internal sealed partial class ConditionViewModel : ObservableObject
         get
         {
             var words = PropertyWords;
-            if(words.EndsWith(" count", StringComparison.Ordinal))
-                return words[..^" count".Length] + "s";
 
-            return words.EndsWith(" depth", StringComparison.Ordinal) ? "levels of " + words[..^" depth".Length] : words;
+            if(words.EndsWith(CountSuffix, StringComparison.Ordinal))
+                return words.AsSpan(0, words.Length - CountSuffix.Length).ToString() + "s";
+
+            return words.EndsWith(DepthSuffix, StringComparison.Ordinal) ? "levels of " + words.AsSpan(0, words.Length - DepthSuffix.Length).ToString() : words;
         }
     }
 
@@ -362,7 +380,14 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public IEnumerable<ConditionDraft> ToDrafts()
     {
-        return ConditionRanges.Drafts(PropertyName ?? string.Empty, Comparison, IsList, Values, IsRange);
+        return ConditionRanges.Drafts(new ConditionDraftsRequest
+        {
+            PropertyName = TextOrEmpty.Of(PropertyName),
+            Comparison = Comparison,
+            IsList = IsList,
+            Values = Values,
+            IsRange = IsRange
+        });
     }
 
     public ConditionSignature Signature()
@@ -395,11 +420,21 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void OpenPropertyPicker(bool byKeyboard)
     {
         var entries = new List<PickerEntryViewModel>();
-        foreach(var property in _page.PropertiesOffered().OrderBy(property => property.Kind))
+
+        foreach(var property in PropertiesInKindOrder())
         {
-            var group = property.Kind == PropertyKind.Syntax ? _quickGroup : _buildGroup;
+            var group = property.Kind == PropertyKind.Syntax ? QuickGroup : BuildGroup;
             var full = property.Name != PropertyName && IsFullOn(property.Name);
-            entries.Add(new PickerEntryViewModel(property.Name, RuleCatalog.Words(property.Name), full ? "already has its range here" : RuleCatalog.ValueKind(property), group, property.Name == PropertyName, full));
+
+            entries.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = property.Name,
+                Name = RuleCatalog.Words(property.Name),
+                KindText = full ? "already has its range here" : RuleCatalog.ValueKind(property),
+                Group = group,
+                IsCurrent = property.Name == PropertyName,
+                IsDisabled = full
+            }));
         }
 
         PropertyPicker.Open(entries, byKeyboard);
@@ -410,15 +445,33 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     private bool IsFullOn(string propertyName)
     {
-        var others = _page.OtherConditionsOn(this, propertyName);
-        return others.Any(other => other.IsRange) || others.Count >= 2;
+        var others = _page.Edits.OtherConditionsOn(this, propertyName);
+
+        return ConditionConflicts.HasRange(others) || others.Count >= 2;
+    }
+
+    /// <summary>
+    /// The properties the artifact type offers, those of syntax before those of meaning, each kind in the order it was offered.
+    /// </summary>
+    private List<PropertyDescriptor> PropertiesInKindOrder()
+    {
+        var properties = new List<PropertyDescriptor>(_page.PropertiesOffered());
+
+        StableSort.Sort(properties, CompareByKind);
+
+        return properties;
+    }
+
+    private static int CompareByKind(PropertyDescriptor left, PropertyDescriptor right)
+    {
+        return left.Kind.CompareTo(right.Kind);
     }
 
     /// <summary>
     /// Opens the picker of the comparison and the value. Typed text goes into the value field when there is one that takes it;
     /// the answer is whether it did.
     /// </summary>
-    public bool OpenComparisonPicker(bool byKeyboard, string? typed = null)
+    public bool OpenComparisonPicker(bool byKeyboard, string typed = null)
     {
         if(!CanEditComparison)
             return false;
@@ -431,7 +484,9 @@ internal sealed partial class ConditionViewModel : ObservableObject
     /// </summary>
     public bool FlipBoolean()
     {
-        if(Descriptor?.ValueType != PropertyValueType.Boolean || Values.Count != 1)
+        var descriptor = Descriptor;
+
+        if(descriptor == null || descriptor.ValueType != PropertyValueType.Boolean || Values.Count != 1)
             return false;
 
         SetValues(new List<string> { Values[0] == "true" ? "false" : "true" });
@@ -461,10 +516,12 @@ internal sealed partial class ConditionViewModel : ObservableObject
         if(!CanEditComparison || (Comparison == comparison && !IsRange))
             return;
 
-        var keepsMany = comparison is Comparison.IsOneOf or Comparison.IsNot;
+        var keepsMany = comparison == Comparison.IsOneOf || comparison == Comparison.IsNot;
         var keptEnd = IsRange && comparison == Comparison.AtMost && Values.Count > 1 ? 1 : 0;
+
         IsRange = false;
         Comparison = comparison;
+
         if(!keepsMany && Values.Count > 1)
             Values = new List<string> { Values[keptEnd] };
 
@@ -498,6 +555,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
 
         var first = Values.Count > 0 && long.TryParse(Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? Values[0] : "0";
         var low = Comparison == Comparison.AtMost ? "0" : first;
+
         Comparison = Comparison.AtLeast;
         IsList = false;
         IsRange = true;
@@ -521,8 +579,10 @@ internal sealed partial class ConditionViewModel : ObservableObject
     public void SetProperty(string name)
     {
         var before = Descriptor;
+
         PropertyName = name;
         var after = Descriptor;
+
         if(before == null || after == null || before.ValueType != after.ValueType)
         {
             Comparison = Comparison.Is;
@@ -534,25 +594,43 @@ internal sealed partial class ConditionViewModel : ObservableObject
         Changed();
     }
 
-    private static string FirstValueFor(PropertyDescriptor? property)
+    private static string FirstValueFor(PropertyDescriptor property)
     {
-        if(property?.ValueType == PropertyValueType.Boolean)
+        if(property == null)
+            return string.Empty;
+
+        if(property.ValueType == PropertyValueType.Boolean)
             return "true";
 
-        if(property?.ValueType == PropertyValueType.Number)
+        if(property.ValueType == PropertyValueType.Number)
             return "0";
 
-        return property?.AllowedValues.Count > 0 ? property.AllowedValues[0] : string.Empty;
+        return property.AllowedValues.Count > 0 ? property.AllowedValues[0] : string.Empty;
     }
 
     private bool FitsKind(string value)
     {
         var property = Descriptor;
-        if(property?.ValueType == PropertyValueType.Number)
+
+        if(property == null)
+            return true;
+
+        if(property.ValueType == PropertyValueType.Number)
             return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
 
-        if(property?.ValueType == PropertyValueType.Boolean)
+        if(property.ValueType == PropertyValueType.Boolean)
             return value == "true" || value == "false";
+
+        return true;
+    }
+
+    private bool AllValuesFit()
+    {
+        foreach(var value in Values)
+        {
+            if((CanEditComparison && value.Length == 0) || !FitsKind(value))
+                return false;
+        }
 
         return true;
     }
@@ -587,7 +665,7 @@ internal sealed partial class ConditionViewModel : ObservableObject
     private void OnPropertyDismissed()
     {
         if(IsJustAdded && IsEmpty)
-            _page.RemoveCondition(this);
+            _page.Edits.RemoveCondition(this);
     }
 
     private void OnPropertyChosen(PickerEntryViewModel entry)
@@ -611,6 +689,6 @@ internal sealed partial class ConditionViewModel : ObservableObject
     [RelayCommand]
     private void Remove()
     {
-        _page.RemoveByButton(this);
+        _page.Edits.RemoveByButton(this);
     }
 }

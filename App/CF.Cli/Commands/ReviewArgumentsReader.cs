@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace CF.Cli.Commands;
 
 /// <summary>
@@ -6,27 +10,27 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class ReviewArgumentsReader
 {
-    private const string _settingsOption = "--settings";
-    private const string _filesOption = "--files";
-    private const string _stagedOption = "--staged";
-    private const string _quickOption = "--quick";
-    private const string _hookOption = "--hook";
-    private const string _pushOption = "--push";
-    private const string _baseOption = "--base";
-    private const string _allOption = "--all";
-    private const string _headOption = "--head";
-    private const string _formatOption = "--format";
-    private const string _outputOption = "--output";
-    private const string _textFormat = "text";
-    private const string _promptFormat = "prompt";
-    private const string _sarifFormat = "sarif";
-    private const string _prePushHook = "pre-push";
-    private const string _defaultHead = "HEAD";
-    private const int _hookValueCount = 3;
+    private static string SettingsOption { get; } = "--settings";
+    private static string FilesOption { get; } = "--files";
+    private static string StagedOption { get; } = "--staged";
+    private static string QuickOption { get; } = "--quick";
+    private static string HookOption { get; } = "--hook";
+    private static string PushOption { get; } = "--push";
+    private static string BaseOption { get; } = "--base";
+    private static string AllOption { get; } = "--all";
+    private static string HeadOption { get; } = "--head";
+    private static string FormatOption { get; } = "--format";
+    private static string OutputOption { get; } = "--output";
+    private static string TextFormat { get; } = "text";
+    private static string PromptFormat { get; } = "prompt";
+    private static string SarifFormat { get; } = "sarif";
+    private static string PrePushHook { get; } = "pre-push";
+    private static string DefaultHead { get; } = "HEAD";
+    private static int HookValueCount { get; } = 3;
 
-    private static readonly string[] _forms = { _filesOption, _stagedOption, _hookOption, _pushOption, _baseOption, _allOption };
+    private static readonly string[] _forms = new string[] { FilesOption, StagedOption, HookOption, PushOption, BaseOption, AllOption };
 
-    private static readonly string[] _optionsWithValue = { _settingsOption, _baseOption, _headOption, _formatOption, _outputOption };
+    private static readonly string[] _optionsWithValue = new string[] { SettingsOption, BaseOption, HeadOption, FormatOption, OutputOption };
 
     private readonly string[] _args;
     private readonly bool _allowPushHead;
@@ -41,50 +45,55 @@ internal sealed class ReviewArgumentsReader
     public ReviewArgumentsResult Read()
     {
         var given = new GivenArguments();
+
         for(_position = 1; _position < _args.Length; _position++)
         {
             var error = ReadCurrent(given);
+
             if(error != null)
                 return ReviewArgumentsResult.Wrong(error);
         }
 
         var decided = Decide(given);
+
         if(decided.Arguments != null)
         {
-            decided.Arguments.AsPrompt = given.Values.TryGetValue(_formatOption, out var format) && format == _promptFormat;
-            decided.Arguments.AsSarif = format == _sarifFormat;
-            decided.Arguments.OutputPath = given.Values.GetValueOrDefault(_outputOption);
-            decided.Arguments.Quick = given.PreCommit || given.Options.Contains(_quickOption);
+            decided.Arguments.AsPrompt = given.Values.TryGetValue(FormatOption, out var format) && format == PromptFormat;
+            decided.Arguments.AsSarif = format == SarifFormat;
+            decided.Arguments.OutputPath = given.Values.GetValueOrDefault(OutputOption);
+            decided.Arguments.Quick = given.PreCommit || given.Options.Contains(QuickOption);
         }
 
         return decided;
     }
 
-    private string? ReadCurrent(GivenArguments given)
+    private string ReadCurrent(GivenArguments given)
     {
         var argument = _args[_position];
+
         if(!argument.StartsWith("--", StringComparison.Ordinal))
         {
             given.Plain.Add(argument);
             return null;
         }
 
-        if(!_forms.Contains(argument) && !_optionsWithValue.Contains(argument) && (argument != _quickOption || _allowPushHead))
+        if(!_forms.Contains(argument) && !_optionsWithValue.Contains(argument) && (argument != QuickOption || _allowPushHead))
             return $"'{argument}' is not understood here.";
 
         if(!given.Options.Add(argument))
             return $"{argument} was given twice.";
 
-        if(argument == _hookOption)
+        if(argument == HookOption)
             return ReadHook(given);
 
         return _optionsWithValue.Contains(argument) ? ReadValue(given, argument) : null;
     }
 
-    private string? ReadValue(GivenArguments given, string option)
+    private string ReadValue(GivenArguments given, string option)
     {
         // an option where the value should stand is a forgotten value, never the value
         var isWithoutValue = _position + 1 >= _args.Length || _args[_position + 1].StartsWith("--", StringComparison.Ordinal);
+
         if(isWithoutValue)
             return $"{option} needs one value.";
 
@@ -93,7 +102,7 @@ internal sealed class ReviewArgumentsReader
         return null;
     }
 
-    private string? ReadHook(GivenArguments given)
+    private string ReadHook(GivenArguments given)
     {
         if(!_allowPushHead && _position + 1 < _args.Length && _args[_position + 1] == "pre-commit")
         {
@@ -102,54 +111,79 @@ internal sealed class ReviewArgumentsReader
             return null;
         }
 
-        if(_position + _hookValueCount >= _args.Length || _args[_position + 1] != _prePushHook)
+        if(_position + HookValueCount >= _args.Length || _args[_position + 1] != PrePushHook)
             return "--hook needs pre-push, the remote's name and the remote's address, as git gives them to the hook.";
 
         given.RemoteName = _args[_position + 2];
         given.RemoteUrl = _args[_position + 3];
-        _position += _hookValueCount;
+        _position += HookValueCount;
         return null;
     }
 
     private ReviewArgumentsResult Decide(GivenArguments given)
     {
-        if(given.Values.TryGetValue(_formatOption, out var format) && format != _textFormat && format != _promptFormat && format != _sarifFormat)
-            return ReviewArgumentsResult.Wrong($"--format knows three words: {_textFormat}, the default, {_promptFormat} and {_sarifFormat}; '{format}' is not one of them.");
+        if(given.Values.TryGetValue(FormatOption, out var format) && format != TextFormat && format != PromptFormat && format != SarifFormat)
+            return ReviewArgumentsResult.Wrong($"--format knows three words: {TextFormat}, the default, {PromptFormat} and {SarifFormat}; '{format}' is not one of them.");
 
         var besideAll = FindWhatStandsBesideAll(given);
+
         if(besideAll != null)
             return ReviewArgumentsResult.Wrong(besideAll);
 
-        var forms = _forms.Where(given.Options.Contains).ToList();
+        var forms = FindForms(given);
+
         if(forms.Count != 1)
             return ReviewArgumentsResult.Wrong("review needs exactly one of --files, --staged, --hook, --push, --base or --all.");
 
-        if(given.Options.Contains(_headOption) && !given.Options.Contains(_baseOption) && !(_allowPushHead && forms[0] == _pushOption))
+        if(given.Options.Contains(HeadOption) && !given.Options.Contains(BaseOption) && !(_allowPushHead && forms[0] == PushOption))
             return ReviewArgumentsResult.Wrong("--head needs --base.");
 
-        if(given.Options.Contains(_quickOption) && forms[0] is not (_stagedOption or _filesOption) && !given.PreCommit)
+        if(given.Options.Contains(QuickOption) && forms[0] != StagedOption && forms[0] != FilesOption && !given.PreCommit)
             return ReviewArgumentsResult.Wrong("--quick needs --staged, --files or --hook pre-commit.");
 
         return DecideForm(given, forms[0]);
     }
 
-    private static ReviewArgumentsResult DecideForm(GivenArguments given, string form)
+    /// <summary>
+    /// The forms the arguments named, in the order the forms are listed.
+    /// </summary>
+    private static List<string> FindForms(GivenArguments given)
     {
-        given.Values.TryGetValue(_settingsOption, out var settingsPath);
-        switch(form)
+        var forms = new List<string>();
+
+        foreach(var form in _forms)
         {
-            case _filesOption:
-                return given.Plain.Count == 0
-                    ? ReviewArgumentsResult.Wrong("review needs --files with at least one path.")
-                    : ReviewArgumentsResult.Valid(ReviewArguments.ForFiles(given.Plain, settingsPath));
-            case _allOption:
-                return DecideAll(given, settingsPath);
-            default:
-                return RefusePlainArguments(given) ?? ReviewArgumentsResult.Valid(CreateForm(given, form, settingsPath));
+            if(given.Options.Contains(form))
+                forms.Add(form);
         }
+
+        return forms;
     }
 
-    private static ReviewArgumentsResult DecideAll(GivenArguments given, string? settingsPath)
+    private static ReviewArgumentsResult DecideForm(GivenArguments given, string form)
+    {
+        given.Values.TryGetValue(SettingsOption, out var settingsPath);
+
+        if(form == FilesOption)
+        {
+            if(given.Plain.Count == 0)
+                return ReviewArgumentsResult.Wrong("review needs --files with at least one path.");
+
+            return ReviewArgumentsResult.Valid(ReviewArguments.ForFiles(given.Plain, settingsPath));
+        }
+
+        if(form == AllOption)
+            return DecideAll(given, settingsPath);
+
+        var refused = RefusePlainArguments(given);
+
+        if(refused != null)
+            return refused;
+
+        return ReviewArgumentsResult.Valid(CreateForm(given, form, settingsPath));
+    }
+
+    private static ReviewArgumentsResult DecideAll(GivenArguments given, string settingsPath)
     {
         if(given.Plain.Count > 1)
             return ReviewArgumentsResult.Wrong($"--all takes at most one folder or project file, and got '{given.Plain[0]}' and '{given.Plain[1]}'.");
@@ -157,26 +191,31 @@ internal sealed class ReviewArgumentsReader
         return ReviewArgumentsResult.Valid(ReviewArguments.ForAll(given.Plain.Count == 0 ? string.Empty : given.Plain[0], settingsPath));
     }
 
-    private static ReviewArguments CreateForm(GivenArguments given, string form, string? settingsPath)
+    private static ReviewArguments CreateForm(GivenArguments given, string form, string settingsPath)
     {
-        switch(form)
+        if(form == PushOption)
+            return ReviewArguments.ForPush(settingsPath, given.Values.GetValueOrDefault(HeadOption, string.Empty));
+
+        if(form == HookOption)
+            return given.PreCommit ? ReviewArguments.ForStaged(settingsPath) : ReviewArguments.ForHook(given.RemoteName, given.RemoteUrl, settingsPath);
+
+        if(form == BaseOption)
         {
-            case _pushOption:
-                return ReviewArguments.ForPush(settingsPath, given.Values.GetValueOrDefault(_headOption, string.Empty));
-            case _hookOption:
-                return given.PreCommit ? ReviewArguments.ForStaged(settingsPath) : ReviewArguments.ForHook(given.RemoteName, given.RemoteUrl, settingsPath);
-            case _baseOption:
-                given.Values.TryGetValue(_headOption, out var head);
-                return ReviewArguments.ForRange(given.Values[_baseOption], head ?? _defaultHead, settingsPath);
-            default:
-                return ReviewArguments.ForStaged(settingsPath);
+            var head = DefaultHead;
+
+            if(given.Values.TryGetValue(HeadOption, out var givenHead) && givenHead != null)
+                head = givenHead;
+
+            return ReviewArguments.ForRange(given.Values[BaseOption], head, settingsPath);
         }
+
+        return ReviewArguments.ForStaged(settingsPath);
     }
 
     /// <summary>
     /// A plain argument in a form that takes none is not understood.
     /// </summary>
-    private static ReviewArgumentsResult? RefusePlainArguments(GivenArguments given)
+    private static ReviewArgumentsResult RefusePlainArguments(GivenArguments given)
     {
         return given.Plain.Count == 0 ? null : ReviewArgumentsResult.Wrong($"'{given.Plain[0]}' is not understood here.");
     }
@@ -184,33 +223,20 @@ internal sealed class ReviewArgumentsReader
     /// <summary>
     /// What --all cannot be combined with: it stands alone, and a hook never runs it.
     /// </summary>
-    private static string? FindWhatStandsBesideAll(GivenArguments given)
+    private static string FindWhatStandsBesideAll(GivenArguments given)
     {
-        if(!given.Options.Contains(_allOption))
+        if(!given.Options.Contains(AllOption))
             return null;
 
-        if(given.Options.Contains(_hookOption) || given.Options.Contains(_pushOption))
+        if(given.Options.Contains(HookOption) || given.Options.Contains(PushOption))
             return "--all is never run by a hook: a hook reviews what is being pushed, and the whole of a folder is reviewed on command.";
 
-        var other = new[] { _stagedOption, _baseOption, _filesOption, _headOption }.FirstOrDefault(given.Options.Contains);
-        return other == null ? null : $"--all stands alone: it cannot be combined with {other}.";
-    }
+        foreach(var other in new string[] { StagedOption, BaseOption, FilesOption, HeadOption })
+        {
+            if(given.Options.Contains(other))
+                return $"--all stands alone: it cannot be combined with {other}.";
+        }
 
-    /// <summary>
-    /// What was given, before anyone says what it means.
-    /// </summary>
-    private sealed class GivenArguments
-    {
-        public HashSet<string> Options { get; } = new HashSet<string>(StringComparer.Ordinal);
-
-        public Dictionary<string, string> Values { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        public List<string> Plain { get; } = new List<string>();
-
-        public bool PreCommit { get; set; }
-
-        public string RemoteName { get; set; } = string.Empty;
-
-        public string RemoteUrl { get; set; } = string.Empty;
+        return null;
     }
 }

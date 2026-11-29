@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Ports;
 using CF.Core.Rules.Settings;
@@ -31,6 +33,7 @@ internal static class ReviewBoundary
     public static bool IsExpected(Exception exception)
     {
         var cause = Unwrap(exception);
+
         return cause is GitException || cause is IOException || cause is UnauthorizedAccessException;
     }
 
@@ -41,6 +44,7 @@ internal static class ReviewBoundary
     public static string MessageOf(Exception exception)
     {
         var cause = Unwrap(exception);
+
         return IsExpected(cause) ? cause.Message : cause.GetType().Name + ": " + cause.Message;
     }
 

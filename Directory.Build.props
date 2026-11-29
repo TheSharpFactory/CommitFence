@@ -7,8 +7,6 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
   <!-- the repository's .editorconfig is enforced by the build: a breach of a rule set to warning or error fails it -->

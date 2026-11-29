@@ -1,12 +1,31 @@
+using System.Collections.Generic;
+using System.Text;
+
 namespace CF.App.Review;
 
 /// <summary>A line in the patch, including its gutter and the changed span in its code.</summary>
-internal sealed class FixDiffLine(int? oldLine, int? newLine, IReadOnlyList<CodeSegment> parts)
+internal sealed class FixDiffLine
 {
-    public int? OldLine { get; } = oldLine;
-    public int? NewLine { get; } = newLine;
-    public IReadOnlyList<CodeSegment> Parts { get; } = parts;
-    public string Text { get; } = string.Concat(parts.Select(part => part.Text));
+    public FixDiffLine(int? oldLine, int? newLine, IReadOnlyList<CodeSegment> parts)
+    {
+        OldLine = oldLine;
+        NewLine = newLine;
+        Parts = parts;
+
+        var text = new StringBuilder();
+
+        foreach(var part in parts)
+        {
+            text.Append(part.Text);
+        }
+
+        Text = text.ToString();
+    }
+
+    public int? OldLine { get; }
+    public int? NewLine { get; }
+    public IReadOnlyList<CodeSegment> Parts { get; }
+    public string Text { get; }
     public int MarkStart { get; private set; }
     public int MarkLength { get; private set; }
     public string PlaceLabel { get; set; } = string.Empty;
@@ -18,12 +37,12 @@ internal sealed class FixDiffLine(int? oldLine, int? newLine, IReadOnlyList<Code
 
     public bool IsAdded
     {
-        get { return OldLine == null; }
+        get { return !OldLine.HasValue; }
     }
 
     public bool IsRemoved
     {
-        get { return NewLine == null; }
+        get { return !NewLine.HasValue; }
     }
 
     public void Mark(int start, int length)

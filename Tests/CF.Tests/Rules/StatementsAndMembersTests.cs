@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Languages.CSharp.Reader;
@@ -11,10 +12,13 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class StatementsAndMembersTests
 {
+    /// <summary>
+    /// Reads a <c>for</c> loop nested inside a <c>foreach</c> loop with <c>forDepth</c> zero and counter <c>i</c>.
+    /// </summary>
     [Fact]
     public void ReadsForLoopInsideForeachWithForDepthZeroAndCounterI()
     {
-        const string source = """
+        var source = """
             class Sample
             {
                 void Run(int[] items)
@@ -30,11 +34,12 @@ public sealed class StatementsAndMembersTests
             }
             """;
         var artifacts = Read(source);
-        var loops = artifacts.Where(artifact => artifact.Type == "loop").ToList();
+        var loops = FilterByType(artifacts, "loop");
 
         Assert.Equal(2, loops.Count);
         var outer = loops[0];
         var inner = loops[1];
+
         Assert.Equal("foreach", Text(outer, "kind"));
         Assert.Equal("for", Text(inner, "kind"));
         Assert.Equal("i", Text(inner, "counter"));
@@ -44,10 +49,13 @@ public sealed class StatementsAndMembersTests
         Assert.Equal(4, Number(inner, "lines"));
     }
 
+    /// <summary>
+    /// Nested <c>for</c> loops increment <c>forDepth</c> and reset to zero inside lambdas and local functions.
+    /// </summary>
     [Fact]
     public void ReadsNestedForLoopWithForDepthOneAndResetsInsideLambdasAndLocalFunctions()
     {
-        const string source = """
+        var source = """
             class Sample
             {
                 void Run()
@@ -73,7 +81,7 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
-        var loops = Read(source).Where(artifact => artifact.Type == "loop").ToList();
+        var loops = FilterByType(Read(source), "loop");
 
         Assert.Equal(4, loops.Count);
         Assert.Equal(0, Number(loops[0], "forDepth"));
@@ -85,10 +93,13 @@ public sealed class StatementsAndMembersTests
         Assert.Equal(0, Number(loops[3], "forDepth"));
     }
 
+    /// <summary>
+    /// Reads a <c>for</c> loop that does not start at zero with <c>startsAtZero</c> false.
+    /// </summary>
     [Fact]
     public void ReadsForLoopNotStartingAtZero()
     {
-        const string source = """
+        var source = """
             class Sample
             {
                 void Run(int last)
@@ -100,13 +111,17 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
-        var loop = Assert.Single(Read(source), artifact => artifact.Type == "loop");
+        var loop = SingleByType(Read(source), "loop");
 
         Assert.Equal("line", Text(loop, "counter"));
         Assert.False(Flag(loop, "startsAtZero"));
         Assert.Equal(0, Number(loop, "forDepth"));
     }
 
+    /// <summary>
+    /// Both standard and tuple-deconstructing <c>foreach</c> statements without braces are read accurately.
+    /// </summary>
+    /// <param name="statement">The <c>foreach</c> statement snippet under test.</param>
     [Theory]
     [InlineData("foreach(var item in items) Step(item);")]
     [InlineData("foreach(var (a, b) in items) Step(a);")]
@@ -121,7 +136,7 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
-        var loop = Assert.Single(Read(source), artifact => artifact.Type == "loop");
+        var loop = SingleByType(Read(source), "loop");
 
         Assert.Equal("foreach", Text(loop, "kind"));
         Assert.False(Flag(loop, "braces"));
@@ -129,6 +144,12 @@ public sealed class StatementsAndMembersTests
         Assert.False(Flag(loop, "startsAtZero"));
     }
 
+    /// <summary>
+    /// Reads <c>while</c> and <c>do</c> loops with and without braces.
+    /// </summary>
+    /// <param name="statement">The loop statement snippet under test.</param>
+    /// <param name="kind">The expected loop <c>kind</c> property value.</param>
+    /// <param name="braces">Whether the loop body uses braces.</param>
     [Theory]
     [InlineData("while(ready) Step();", "while", false)]
     [InlineData("do Step(); while(ready);", "do", false)]
@@ -145,7 +166,7 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
-        var loop = Assert.Single(Read(source), artifact => artifact.Type == "loop");
+        var loop = SingleByType(Read(source), "loop");
 
         Assert.Equal(kind, Text(loop, "kind"));
         Assert.Equal(braces, Flag(loop, "braces"));
@@ -153,10 +174,13 @@ public sealed class StatementsAndMembersTests
         Assert.False(Flag(loop, "startsAtZero"));
     }
 
+    /// <summary>
+    /// Reads all four <c>elseBody</c> classifications: <c>if</c>, <c>block</c>, <c>statement</c>, and <c>none</c>.
+    /// </summary>
     [Fact]
     public void ReadsAllFourElseBodyValues()
     {
-        const string source = """
+        var source = """
             class Sample
             {
                 void Run(bool a, bool b, bool c)
@@ -183,21 +207,25 @@ public sealed class StatementsAndMembersTests
                 }
             }
             """;
-        var ifs = Read(source).Where(artifact => artifact.Type == "if-statement").ToList();
+        var ifs = FilterByType(Read(source), "if-statement");
 
         Assert.Equal(3, ifs.Count);
         Assert.Equal("if", Text(ifs[0], "elseBody"));
         Assert.Equal("block", Text(ifs[1], "elseBody"));
         Assert.Equal("statement", Text(ifs[2], "elseBody"));
 
-        var noElse = Assert.Single(Read("class C { void M(bool a) { if(a) { } } }"), artifact => artifact.Type == "if-statement");
+        var noElse = SingleByType(Read("class C { void M(bool a) { if(a) { } } }"), "if-statement");
+
         Assert.Equal("none", Text(noElse, "elseBody"));
     }
 
+    /// <summary>
+    /// Reads field variable counts, <c>const</c>, <c>static</c>, <c>readonly</c>, modifiers, and containing types.
+    /// </summary>
     [Fact]
     public void ReadsFieldVariablesConstModifiersAndContainingType()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 private int _first, _second;
@@ -208,7 +236,7 @@ public sealed class StatementsAndMembersTests
                 private static readonly string _name = "x";
             }
             """;
-        var fields = Read(source).Where(artifact => artifact.Type == "field").ToList();
+        var fields = FilterByType(Read(source), "field");
 
         Assert.Equal(3, fields.Count);
 
@@ -237,10 +265,13 @@ public sealed class StatementsAndMembersTests
         Assert.Equal("private static readonly", Text(fields[2], "modifiers"));
     }
 
+    /// <summary>
+    /// Reads constructor parameters, access, static flag, and excludes primary constructors.
+    /// </summary>
     [Fact]
     public void ReadsConstructorParametersAccessAndExcludesPrimaryConstructors()
     {
-        const string source = """
+        var source = """
             internal class Sample
             {
                 static Sample()
@@ -255,7 +286,7 @@ public sealed class StatementsAndMembersTests
 
             public class Primary(int x);
             """;
-        var constructors = Read(source).Where(artifact => artifact.Type == "constructor").ToList();
+        var constructors = FilterByType(Read(source), "constructor");
 
         Assert.Equal(2, constructors.Count);
 
@@ -278,6 +309,11 @@ public sealed class StatementsAndMembersTests
         Assert.Equal(3, Number(constructors[1], "lines"));
     }
 
+    /// <summary>
+    /// Adding rules for loops, else bodies, fields, or constructors raises <c>requires</c> to 1.0.0.8.
+    /// </summary>
+    /// <param name="type">The target artifact type.</param>
+    /// <param name="condition">The requirement condition passed to <c>--require</c>.</param>
     [Theory]
     [InlineData("loop", "kind=for")]
     [InlineData("if-statement", "elseBody=block")]
@@ -285,18 +321,22 @@ public sealed class StatementsAndMembersTests
     [InlineData("constructor", "parameterCount<=4")]
     public void RulesUsingNewTypesOrPropertiesAskForVersion1008(string type, string condition)
     {
-        using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+        {
+            var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
 
-        var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
-
-        Assert.Equal(ExitCode.Passed, added.ExitCode);
-        Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            Assert.Equal(ExitCode.Passed, added.ExitCode);
+            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+        }
     }
 
+    /// <summary>
+    /// Field and constructor reaches include the containing type header and documentation span.
+    /// </summary>
     [Fact]
     public void FieldAndConstructorReachesIncludeContainingTypeHeaderAndDocumentation()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 /// <summary>The field.</summary>
@@ -311,14 +351,16 @@ public sealed class StatementsAndMembersTests
             }
             """;
         var artifacts = Read(source);
-        var field = Assert.Single(artifacts, artifact => artifact.Type == "field");
-        var constructor = Assert.Single(artifacts, artifact => artifact.Type == "constructor");
+        var field = SingleByType(artifacts, "field");
+        var constructor = SingleByType(artifacts, "constructor");
 
         var fieldHeader = Assert.Single(field.Reach.DependsOn);
+
         Assert.Equal(1, fieldHeader.StartLine);
         Assert.Equal(3, Assert.IsType<SourceSpan>(field.Reach.Documentation).StartLine);
 
         var ctorHeader = Assert.Single(constructor.Reach.DependsOn);
+
         Assert.Equal(1, ctorHeader.StartLine);
         Assert.Equal(7, Assert.IsType<SourceSpan>(constructor.Reach.Documentation).StartLine);
         Assert.True(Flag(constructor, "documentationPresent"));
@@ -329,22 +371,45 @@ public sealed class StatementsAndMembersTests
         return new CSharpCodeReader().Read(new CodeFile("src/Sample.cs", "csharp", source));
     }
 
-    private static string? Text(Artifact artifact, string property)
+    private static List<Artifact> FilterByType(IReadOnlyList<Artifact> artifacts, string type)
     {
-        return artifact.FindProperty(property)?.Value.Text;
+        var matches = new List<Artifact>();
+
+        foreach(var artifact in artifacts)
+        {
+            if(string.CompareOrdinal(artifact.Type, type) == 0)
+                matches.Add(artifact);
+        }
+
+        return matches;
+    }
+
+    private static Artifact SingleByType(IReadOnlyList<Artifact> artifacts, string type)
+    {
+        return Assert.Single(FilterByType(artifacts, type));
+    }
+
+    private static string Text(Artifact artifact, string property)
+    {
+        var found = artifact.FindProperty(property);
+
+        Assert.NotNull(found);
+        return found.Value.Text;
     }
 
     private static bool Flag(Artifact artifact, string property)
     {
-        var value = artifact.FindProperty(property)?.Value;
-        Assert.NotNull(value);
-        return value.Flag;
+        var found = artifact.FindProperty(property);
+
+        Assert.NotNull(found);
+        return found.Value.Flag;
     }
 
     private static long Number(Artifact artifact, string property)
     {
-        var value = artifact.FindProperty(property)?.Value;
-        Assert.NotNull(value);
-        return value.Number;
+        var found = artifact.FindProperty(property);
+
+        Assert.NotNull(found);
+        return found.Value.Number;
     }
 }

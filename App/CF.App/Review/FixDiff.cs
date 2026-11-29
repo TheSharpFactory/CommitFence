@@ -1,6 +1,6 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
-using CF.App.Rules.Page.Code;
-using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 
@@ -9,97 +9,141 @@ namespace CF.App.Review;
 /// <summary>Lines of a complete git patch, with syntax colour and the changed characters marked.</summary>
 internal sealed class FixDiff
 {
+    private readonly Finding _finding;
+    private readonly IEnumerable<Finding> _fileFindings;
+    private readonly bool _isFolderReview;
+    private readonly List<FixDiffLine> _rows = new List<FixDiffLine>();
+    private readonly List<FixDiffLine> _removed = new List<FixDiffLine>();
+    private readonly List<FixDiffLine> _added = new List<FixDiffLine>();
+
+    private FixDiff(Finding finding, IEnumerable<Finding> fileFindings, bool isFolderReview)
+    {
+        _finding = finding;
+        _fileFindings = fileFindings;
+        _isFolderReview = isFolderReview;
+    }
+
     public static IReadOnlyList<FixDiffLine> Read(Fix fix, Finding finding, IEnumerable<Finding> fileFindings, bool isFolderReview)
     {
-        var before = new Source(fix.Before);
-        var after = new Source(fix.After);
-        var rows = new List<FixDiffLine>();
-        var removed = new List<FixDiffLine>();
-        var added = new List<FixDiffLine>();
+        var diff = new FixDiff(finding, fileFindings, isFolderReview);
+
+        return diff.ReadPatch(fix);
+    }
+
+    private List<FixDiffLine> ReadPatch(Fix fix)
+    {
+        var before = new FixDiffSource(fix.Before);
+        var after = new FixDiffSource(fix.After);
         var oldLine = 0;
         var newLine = 0;
         var inHunk = false;
-        foreach(var line in fix.Patch.Split('\n'))
+        var patch = fix.Patch.AsSpan();
+        Span<Range> ranges = stackalloc Range[4];
+
+        foreach(var segment in patch.Split('\n'))
         {
+            var line = patch.Slice(segment.Start.Value, segment.End.Value - segment.Start.Value);
+
             if(line.StartsWith("@@ ", StringComparison.Ordinal))
             {
                 FinishPlace();
-                var ranges = line.Split(' ', 4);
-                oldLine = FirstLine(ranges[1]);
-                newLine = FirstLine(ranges[2]);
+                var count = line.Split(ranges, ' ');
+
+                oldLine = FirstLine(HunkRange(line, ranges.Slice(0, count), 1));
+                newLine = FirstLine(HunkRange(line, ranges.Slice(0, count), 2));
                 inHunk = true;
+                continue;
             }
-            else if(inHunk && line.Length > 0)
+
+            if(!inHunk || line.IsEmpty)
+                continue;
+
+            if(line[0] == ' ')
             {
-                switch(line[0])
-                {
-                    case ' ':
-                        FinishPlace();
-                        rows.Add(after.Row(oldLine++, newLine++));
-                        break;
-                    case '-':
-                        var deletion = before.Row(oldLine++, null);
-                        removed.Add(deletion);
-                        rows.Add(deletion);
-                        break;
-                    case '+':
-                        var insertion = after.Row(null, newLine++);
-                        added.Add(insertion);
-                        rows.Add(insertion);
-                        break;
-                }
+                FinishPlace();
+                _rows.Add(after.Row(oldLine++, newLine++));
+            }
+            else if(line[0] == '-')
+            {
+                var deletion = before.Row(oldLine++, null);
+
+                _removed.Add(deletion);
+                _rows.Add(deletion);
+            }
+            else if(line[0] == '+')
+            {
+                var insertion = after.Row(null, newLine++);
+
+                _added.Add(insertion);
+                _rows.Add(insertion);
             }
         }
 
         FinishPlace();
-        return rows;
 
-        void FinishPlace()
-        {
-            if(removed.Count > 0)
-            {
-                var firstChanged = rows[rows.Count - removed.Count - added.Count];
-                firstChanged.PlaceLabel = PlaceLabel(finding, fileFindings, isFolderReview, removed[0].OldLine!.Value, removed[^1].OldLine!.Value);
-            }
-
-            MarkChanges(removed, added);
-        }
+        return _rows;
     }
 
-    private static string PlaceLabel(Finding finding, IEnumerable<Finding> fileFindings, bool isFolderReview, int first, int last)
+    private static ReadOnlySpan<char> HunkRange(ReadOnlySpan<char> line, ReadOnlySpan<Range> ranges, int index)
     {
-        if(ContainsLine(finding))
+        var range = ranges[index];
+
+        return line.Slice(range.Start.Value, range.End.Value - range.Start.Value);
+    }
+
+    private void FinishPlace()
+    {
+        if(_removed.Count > 0)
+        {
+            var firstChanged = _rows[_rows.Count - _removed.Count - _added.Count];
+
+            firstChanged.PlaceLabel = PlaceLabel(_removed[0].OldLine.Value, _removed[_removed.Count - 1].OldLine.Value);
+        }
+
+        MarkChanges(_removed, _added);
+    }
+
+    private string PlaceLabel(int first, int last)
+    {
+        if(ContainsLine(_finding, first, last))
             return "This finding";
 
-        var other = fileFindings.FirstOrDefault(ContainsLine);
-        if(other == null)
-            return string.Empty;
-
-        var effect = FindingViewModel.ReviewEffectWord(other.Severity, isFolderReview);
-        return string.Create(CultureInfo.InvariantCulture, $"Also line {other.Line}, {effect}");
-
-        bool ContainsLine(Finding candidate)
+        foreach(var other in _fileFindings)
         {
-            return candidate.Line is int line && line >= first && line <= last;
+            if(!ContainsLine(other, first, last))
+                continue;
+
+            var effect = FindingViewModel.ReviewEffectWord(other.Severity, _isFolderReview);
+
+            return string.Create(CultureInfo.InvariantCulture, $"Also line {other.Line}, {effect}");
         }
+
+        return string.Empty;
     }
 
-    private static int FirstLine(string range)
+    private static bool ContainsLine(Finding candidate, int first, int last)
     {
-        var comma = range.IndexOf(',', StringComparison.Ordinal);
+        return candidate.Line.HasValue && candidate.Line.Value >= first && candidate.Line.Value <= last;
+    }
+
+    private static int FirstLine(ReadOnlySpan<char> range)
+    {
+        var comma = range.IndexOf(',');
         var end = comma < 0 ? range.Length : comma;
-        return int.Parse(range.AsSpan(1, end - 1), CultureInfo.InvariantCulture);
+
+        return int.Parse(range.Slice(1, end - 1), CultureInfo.InvariantCulture);
     }
 
     private static void MarkChanges(List<FixDiffLine> removed, List<FixDiffLine> added)
     {
-        for(var index = 0; index < Math.Max(removed.Count, added.Count); index++)
+        for(var i = 0; i < Math.Max(removed.Count, added.Count); i++)
         {
-            var old = index < removed.Count ? removed[index] : null;
-            var updated = index < added.Count ? added[index] : null;
+            var old = i < removed.Count ? removed[i] : null;
+            var updated = i < added.Count ? added[i] : null;
+
             if(old == null || updated == null)
             {
-                MarkLine(old ?? updated!);
+                MarkLine(old == null ? updated : old);
                 continue;
             }
 
@@ -107,6 +151,7 @@ internal sealed class FixDiff
             var after = updated.Text;
             var prefix = before.AsSpan().CommonPrefixLength(after);
             var suffix = CommonSuffix(before.AsSpan(prefix), after.AsSpan(prefix));
+
             old.Mark(prefix, before.Length - prefix - suffix);
             updated.Mark(prefix, after.Length - prefix - suffix);
         }
@@ -119,41 +164,24 @@ internal sealed class FixDiff
     {
         var text = line.Text.AsSpan();
         var content = text.TrimStart();
+
         if(content.IsEmpty)
+        {
             line.Mark(0, text.Length);
+        }
         else
+        {
             line.Mark(text.Length - content.Length, content.Length);
+        }
     }
 
     private static int CommonSuffix(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
     {
         var count = 0;
-        while(count < before.Length && count < after.Length && before[^(count + 1)] == after[^(count + 1)])
+
+        while(count < before.Length && count < after.Length && before[before.Length - 1 - count] == after[after.Length - 1 - count])
             count++;
 
         return count;
-    }
-
-    private sealed class Source
-    {
-        private readonly string _text;
-        private readonly IReadOnlyList<int> _starts;
-        private readonly IReadOnlyList<CodeToken> _tokens;
-
-        public Source(ReadOnlyMemory<byte> bytes)
-        {
-            using var input = new MemoryStream(bytes.ToArray());
-            using var reader = new StreamReader(input);
-            _text = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-            _starts = Excerpt.LineStarts(_text);
-            _tokens = CSharpTokens.Scan(_text);
-        }
-
-        public FixDiffLine Row(int? oldLine, int? newLine)
-        {
-            var excerpt = Excerpt.Around(_text, _starts, newLine ?? oldLine!.Value, 0);
-            var segments = excerpt.Count > 0 ? CodeAround.Segments(_text, excerpt[0].Start, excerpt[0].End, _tokens) : new List<CodeSegment>();
-            return new FixDiffLine(oldLine, newLine, segments);
-        }
     }
 }

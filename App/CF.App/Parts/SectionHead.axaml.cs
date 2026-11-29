@@ -11,15 +11,25 @@ internal sealed partial class SectionHead : UserControl
 {
     public static readonly StyledProperty<string> TitleProperty = AvaloniaProperty.Register<SectionHead, string>(nameof(Title), string.Empty);
 
-    public static readonly StyledProperty<string?> NoteProperty = AvaloniaProperty.Register<SectionHead, string?>(nameof(Note));
+    public static readonly StyledProperty<string> NoteProperty = AvaloniaProperty.Register<SectionHead, string>(nameof(Note));
 
-    public static readonly StyledProperty<object?> ActionProperty = AvaloniaProperty.Register<SectionHead, object?>(nameof(Action));
+    public static readonly StyledProperty<object> ActionProperty = AvaloniaProperty.Register<SectionHead, object>(nameof(Action));
 
     static SectionHead()
     {
-        TitleProperty.Changed.AddClassHandler<SectionHead>((head, _) => head.ShowWords());
-        NoteProperty.Changed.AddClassHandler<SectionHead>((head, _) => head.ShowWords());
-        ActionProperty.Changed.AddClassHandler<SectionHead>((head, _) => head.ActionPlace.Content = head.Action);
+        TitleProperty.Changed.AddClassHandler<SectionHead>(OnWordsChanged);
+        NoteProperty.Changed.AddClassHandler<SectionHead>(OnWordsChanged);
+        ActionProperty.Changed.AddClassHandler<SectionHead>(OnActionChanged);
+    }
+
+    private static void OnWordsChanged(SectionHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ShowWords();
+    }
+
+    private static void OnActionChanged(SectionHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ActionPlace.Content = head.Action;
     }
 
     public SectionHead()
@@ -43,7 +53,7 @@ internal sealed partial class SectionHead : UserControl
     /// <summary>
     /// A note about the section, in one line; none when the section has none.
     /// </summary>
-    public string? Note
+    public string Note
     {
         get
         {
@@ -58,7 +68,7 @@ internal sealed partial class SectionHead : UserControl
     /// <summary>
     /// The small button at the right end, if the section has one.
     /// </summary>
-    public object? Action
+    public object Action
     {
         get
         {

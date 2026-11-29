@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -30,7 +34,7 @@ internal sealed partial class MainWindow : Window
         [Key.NumPad7] = Screen.Doctor
     };
 
-    private MainWindowViewModel? _model;
+    private MainWindowViewModel _model;
 
     public MainWindow()
     {
@@ -44,7 +48,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>
     /// The window is up: the updates learn how to restart the app and open a page, then look for a newer version.
     /// </summary>
-    private void OnOpened(object? sender, EventArgs e)
+    private void OnOpened(object sender, EventArgs e)
     {
         if(Model == null)
             return;
@@ -54,12 +58,13 @@ internal sealed partial class MainWindow : Window
         Model.Updates.Start();
     }
 
-    private void OnActivated(object? sender, EventArgs e)
+    private void OnActivated(object sender, EventArgs e)
     {
-        Model?.RefreshFolder();
+        if(Model != null)
+            Model.RefreshFolder();
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
             _model.PropertyChanging -= OnModelChanging;
@@ -69,19 +74,36 @@ internal sealed partial class MainWindow : Window
             _model.PropertyChanging += OnModelChanging;
     }
 
-    private void OnModelChanging(object? sender, PropertyChangingEventArgs e)
+    private void OnModelChanging(object sender, PropertyChangingEventArgs e)
     {
-        if(e.PropertyName != nameof(MainWindowViewModel.CurrentScreen) || FocusManager?.GetFocusedElement() is not Control focused)
+        if(e.PropertyName != nameof(MainWindowViewModel.CurrentScreen) || FocusManager == null)
+            return;
+
+        var focused = FocusManager.GetFocusedElement() as Control;
+
+        if(focused == null)
             return;
 
         if(!focused.GetVisualAncestors().Contains(Notice) && !focused.GetVisualAncestors().Contains(SettingsScreen))
             return;
 
-        Dispatcher.UIThread.Post(() =>
-        {
-            if(!focused.IsEffectivelyVisible && FocusManager.GetFocusedElement() is not Control { IsEffectivelyVisible: true })
-                FirstStop(Rail)?.Focus(NavigationMethod.Tab);
-        }, DispatcherPriority.Loaded);
+        var restore = new FocusRestoreWork(this, focused);
+
+        Dispatcher.UIThread.Post(restore.Run, DispatcherPriority.Loaded);
+    }
+
+    public void RestoreFocusAfterScreenChange(Control focused)
+    {
+        if(focused.IsEffectivelyVisible)
+            return;
+
+        if(FocusManager != null && FocusManager.GetFocusedElement() is Control current && current.IsEffectivelyVisible)
+            return;
+
+        var stop = FirstStop(Rail);
+
+        if(stop != null)
+            stop.Focus(NavigationMethod.Tab);
     }
 
     private bool StartAndExit(ProcessStartInfo startInfo)
@@ -106,7 +128,7 @@ internal sealed partial class MainWindow : Window
         await Launcher.LaunchUriAsync(uri);
     }
 
-    private MainWindowViewModel? Model
+    private MainWindowViewModel Model
     {
         get
         {
@@ -118,7 +140,7 @@ internal sealed partial class MainWindow : Window
     /// Ctrl+1 to Ctrl+7 open the screens in the rail's order, F5 does the "again" of a screen that has one, F6 moves between the
     /// regions of the window.
     /// </summary>
-    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
         if(Model == null)
             return;
@@ -126,6 +148,7 @@ internal sealed partial class MainWindow : Window
         if(e.Key == Key.F5 && Model.CurrentModel != null)
         {
             var again = Model.CurrentModel.AgainCommand;
+
             if(again.CanExecute(null))
                 again.Execute(null);
 
@@ -143,9 +166,11 @@ internal sealed partial class MainWindow : Window
         if(!e.KeyModifiers.HasFlag(KeyModifiers.Control))
             return;
 
-        if(ScreenOfKey(e.Key) is Screen screen)
+        var screen = ScreenOfKey(e.Key);
+
+        if(screen.HasValue)
         {
-            Model.CurrentScreen = screen;
+            Model.CurrentScreen = screen.Value;
             e.Handled = true;
             return;
         }
@@ -212,17 +237,27 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     private Control ScreenInView()
     {
-        return (Model?.CurrentScreen ?? Screen.Rules) switch
+        var screen = Model != null ? Model.CurrentScreen : Screen.Rules;
+
+        switch(screen)
         {
-            Screen.Rules => RulesScreen,
-            Screen.Review => ReviewScreen,
-            Screen.Dashboard => DashboardScreen,
-            Screen.Exemptions => ExemptionsScreen,
-            Screen.Architecture => ArchitectureScreen,
-            Screen.Settings => SettingsScreen,
-            Screen.Doctor => DoctorScreen,
-            _ => throw new ArgumentOutOfRangeException(nameof(Model))
-        };
+            case Screen.Rules:
+                return RulesScreen;
+            case Screen.Review:
+                return ReviewScreen;
+            case Screen.Dashboard:
+                return DashboardScreen;
+            case Screen.Exemptions:
+                return ExemptionsScreen;
+            case Screen.Architecture:
+                return ArchitectureScreen;
+            case Screen.Settings:
+                return SettingsScreen;
+            case Screen.Doctor:
+                return DoctorScreen;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(Model));
+        }
     }
 
     /// <summary>
@@ -233,11 +268,16 @@ internal sealed partial class MainWindow : Window
     {
         var regions = new List<Control> { Rail };
         var screen = ScreenInView();
-        var frame = screen.GetVisualDescendants().OfType<ScreenFrame>().FirstOrDefault();
+        var frame = FindScreenFrame(screen);
+
         if(frame != null)
+        {
             regions.AddRange(frame.Regions);
+        }
         else
+        {
             regions.Add(screen);
+        }
 
         if(Notice.IsEffectivelyVisible)
             regions.Add(Notice);
@@ -250,24 +290,72 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     private void MoveToNextRegion(int step)
     {
-        var targets = Regions().Select(region => (Region: region, Target: FirstStop(region))).Where(pair => pair.Target != null).ToList();
+        var regions = Regions();
+        var targets = new List<RegionFocusStop>();
+
+        foreach(var region in regions)
+        {
+            var stop = FirstStop(region);
+
+            if(stop != null)
+                targets.Add(new RegionFocusStop(region, stop));
+        }
+
         if(targets.Count == 0)
             return;
 
-        var focused = FocusManager?.GetFocusedElement() as Visual;
-        var at = targets.FindIndex(pair => focused != null && (ReferenceEquals(focused, pair.Region) || focused.GetVisualAncestors().Contains(pair.Region)));
+        var focused = FocusManager != null ? FocusManager.GetFocusedElement() as Visual : null;
+        var at = FindFocusedRegion(targets, focused);
         var next = at < 0 ? (step > 0 ? 0 : targets.Count - 1) : (at + step + targets.Count) % targets.Count;
-        targets[next].Target!.Focus(NavigationMethod.Tab);
+
+        targets[next].Target.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>
     /// The first thing in a region that takes the keyboard: the chosen item of the rail, or the first stop inside.
     /// </summary>
-    private Control? FirstStop(Control region)
+    private Control FirstStop(Control region)
     {
         if(ReferenceEquals(region, Rail))
-            return Rail.ContainerFromIndex(Rail.SelectedIndex) as Control ?? Rail;
+        {
+            var selected = Rail.ContainerFromIndex(Rail.SelectedIndex) as Control;
 
-        return region.GetVisualDescendants().OfType<Control>().FirstOrDefault(control => control.Focusable && control.IsTabStop && control.IsEffectivelyEnabled && control.IsEffectivelyVisible);
+            return selected != null ? selected : Rail;
+        }
+
+        foreach(var visual in region.GetVisualDescendants())
+        {
+            if(visual is Control control && control.Focusable && control.IsTabStop && control.IsEffectivelyEnabled && control.IsEffectivelyVisible)
+                return control;
+        }
+
+        return null;
+    }
+
+    private static ScreenFrame FindScreenFrame(Visual screen)
+    {
+        foreach(var visual in screen.GetVisualDescendants())
+        {
+            if(visual is ScreenFrame frame)
+                return frame;
+        }
+
+        return null;
+    }
+
+    private static int FindFocusedRegion(List<RegionFocusStop> targets, Visual focused)
+    {
+        if(focused == null)
+            return -1;
+
+        for(var i = 0; i < targets.Count; i++)
+        {
+            var region = targets[i].Region;
+
+            if(ReferenceEquals(focused, region) || focused.GetVisualAncestors().Contains(region))
+                return i;
+        }
+
+        return -1;
     }
 }

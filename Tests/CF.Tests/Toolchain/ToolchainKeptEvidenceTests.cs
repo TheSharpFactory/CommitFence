@@ -1,10 +1,10 @@
-using System.Text;
-using CF.Adapters.Machine;
-using CF.Core.Code;
+using System;
+using System.Collections.Generic;
+using CF.Core.Collections;
 using CF.Core.Findings;
-using CF.Core.Ports;
 using CF.Tests.Toolchain.Support;
 using Xunit;
+using ReviewResults = CF.Tests.Review.Support.ReviewResults;
 
 namespace CF.Tests.Toolchain;
 
@@ -14,6 +14,9 @@ namespace CF.Tests.Toolchain;
 /// </summary>
 public sealed class ToolchainKeptEvidenceTests
 {
+    private static string ConsumerUnit { get; } = "Consumer (net9.0)";
+
+    /// <summary>The inputs that can invalidate a kept compile.</summary>
     public static TheoryData<string> ChangesOfTheKey { get; } = new TheoryData<string>
     {
         "a source",
@@ -28,6 +31,7 @@ public sealed class ToolchainKeptEvidenceTests
         "the analyzer version"
     };
 
+    /// <summary>The kinds of damaged evidence and their expected compile counts.</summary>
     public static TheoryData<string, int> EvidenceThatCannotBeUsed { get; } = new TheoryData<string, int>
     {
         { "unreadable log", 2 },
@@ -41,40 +45,63 @@ public sealed class ToolchainKeptEvidenceTests
 
     private static List<string> Summary(IEnumerable<Finding> findings)
     {
-        return findings.Select(finding => $"{finding.RuleId}@{finding.File}:{finding.Line}").Order(StringComparer.Ordinal).ToList();
+        var summary = new List<string>();
+
+        foreach(var finding in findings)
+        {
+            summary.Add($"{finding.RuleId}@{finding.File}:{finding.Line}");
+        }
+
+        StableSort.Sort(summary, string.CompareOrdinal);
+
+        return summary;
     }
 
     private static List<string> Statuses(IEnumerable<Coverage> coverage)
     {
-        return coverage.Select(entry => $"{entry.What}={entry.Status}").Order(StringComparer.Ordinal).ToList();
+        var statuses = new List<string>();
+
+        foreach(var entry in coverage)
+        {
+            statuses.Add($"{entry.What}={entry.Status}");
+        }
+
+        StableSort.Sort(statuses, string.CompareOrdinal);
+
+        return statuses;
     }
 
+    /// <summary>A second review reuses evidence for the unchanged dependent.</summary>
     [Fact]
     public void SecondReviewOfUnchangedDependentStartsNoCompileOfIt()
     {
-        using(var scenario = new Scenario())
+        using(var scenario = new KeptEvidenceScenario())
         {
             var first = scenario.Run("Library/Greeter.cs");
+
             scenario.Skipped.Add("Consumer");
             scenario.Calls.Clear();
 
             var second = scenario.Run("Library/Greeter.cs");
 
-            var consumerCall = Assert.Single(scenario.Calls, call => call.Project == "Consumer");
+            var consumerCall = Assert.Single(ConsumerCalls(scenario.Calls));
+
             Assert.True(consumerCall.OutputExisted, "the build was not made to compile again");
             Assert.NotEmpty(first.Findings);
             Assert.Equal(Summary(first.Findings), Summary(second.Findings));
             Assert.Equal(Statuses(first.Coverage), Statuses(second.Coverage));
-            Assert.Equal(string.Empty, first.Coverage.Single(entry => entry.What == "Consumer (net9.0)").Reason);
-            Assert.Contains("kept", second.Coverage.Single(entry => entry.What == "Consumer (net9.0)").Reason, StringComparison.Ordinal);
+            Assert.Equal(string.Empty, BuildCoverage.SingleNamed(first.Coverage, ConsumerUnit).Reason);
+            Assert.Contains("kept", BuildCoverage.SingleNamed(second.Coverage, ConsumerUnit).Reason, StringComparison.Ordinal);
         }
     }
 
+    /// <summary>A change to any part of the evidence key makes the project compile again.</summary>
+    /// <param name="change">The build input to change.</param>
     [Theory]
     [MemberData(nameof(ChangesOfTheKey))]
     public void EachPartOfTheKeyMakesTheProjectCompileAgain(string change)
     {
-        using(var scenario = new Scenario())
+        using(var scenario = new KeptEvidenceScenario())
         {
             scenario.Run("Library/Greeter.cs");
             scenario.Skipped.Add("Consumer");
@@ -83,21 +110,26 @@ public sealed class ToolchainKeptEvidenceTests
 
             var second = scenario.Run(fileSystem, "Library/Greeter.cs");
 
-            var consumerCall = scenario.Calls.Last(call => call.Project == "Consumer");
+            var consumerCall = LastConsumerCall(scenario.Calls);
+
             Assert.False(consumerCall.OutputExisted, "the build was made to compile again");
-            var entry = second.Coverage.Single(candidate => candidate.What.StartsWith("Consumer", StringComparison.Ordinal));
+            var entry = ConsumerCoverage(second.Coverage);
+
             Assert.DoesNotContain("kept", entry.Reason, StringComparison.Ordinal);
             Assert.Equal(CoverageStatus.Failed, entry.Status);
         }
     }
 
+    /// <summary>A review rejects kept evidence when the compile or its records cannot be trusted.</summary>
+    /// <param name="damage">How the evidence is damaged.</param>
+    /// <param name="consumerBuilds">The expected number of consumer build calls.</param>
     [Theory]
     [MemberData(nameof(EvidenceThatCannotBeUsed))]
     public void KeptEvidenceThatCannotBeTrustedIsNotUsed(string damage, int consumerBuilds)
     {
-        using(var scenario = new Scenario())
+        using(var scenario = new KeptEvidenceScenario())
         {
-            if(damage == "failed compile")
+            if(string.CompareOrdinal(damage, "failed compile") == 0)
                 scenario.Answers["Consumer"] = scenario.CompileError("Consumer/Use.cs");
 
             scenario.Run("Library/Greeter.cs");
@@ -105,253 +137,78 @@ public sealed class ToolchainKeptEvidenceTests
             scenario.Skipped.Add("Consumer");
             scenario.Calls.Clear();
             scenario.Damage(damage);
-            if(damage == "a compile that wrote its log somewhere else")
+            if(string.CompareOrdinal(damage, "a compile that wrote its log somewhere else") == 0)
                 scenario.LogElsewhere.Add("Consumer");
 
-            if(damage == "a manifest cut short")
+            if(string.CompareOrdinal(damage, "a manifest cut short") == 0)
                 scenario.CutShort.Add("Consumer");
 
             var second = scenario.Run("Library/Greeter.cs");
 
-            Assert.Equal(consumerBuilds, scenario.Calls.Count(call => call.Project == "Consumer"));
-            var entry = second.Coverage.Single(candidate => candidate.What == "Consumer (net9.0)");
+            Assert.Equal(consumerBuilds, ConsumerCalls(scenario.Calls).Count);
+            var entry = BuildCoverage.SingleNamed(second.Coverage, ConsumerUnit);
+
             Assert.Equal(CoverageStatus.Failed, entry.Status);
             Assert.DoesNotContain("kept", entry.Reason, StringComparison.Ordinal);
-            Assert.DoesNotContain(second.Findings, finding => finding.RuleId == "IDE0044");
+            Assert.False(ReviewResults.HasFinding(second.Findings, "IDE0044"));
         }
     }
 
+    /// <summary>A project that owns a changed file compiles even when it has kept evidence.</summary>
     [Fact]
     public void ProjectThatOwnsAChangedFileIsCompiledAlthoughEvidenceIsKept()
     {
-        using(var scenario = new Scenario())
+        using(var scenario = new KeptEvidenceScenario())
         {
             scenario.Run("Consumer/Use.cs");
             scenario.Calls.Clear();
 
             var second = scenario.Run("Consumer/Use.cs");
 
-            var consumerCall = Assert.Single(scenario.Calls, call => call.Project == "Consumer");
+            var consumerCall = Assert.Single(ConsumerCalls(scenario.Calls));
+
             Assert.False(consumerCall.OutputExisted, "the build was made to compile again");
-            var entry = second.Coverage.Single(candidate => candidate.What == "Consumer (net9.0)");
+            var entry = BuildCoverage.SingleNamed(second.Coverage, ConsumerUnit);
+
             Assert.Equal(CoverageStatus.Reviewed, entry.Status);
             Assert.Equal(string.Empty, entry.Reason);
         }
     }
 
-    private sealed record Call(string Project, bool OutputExisted);
-
-    private sealed class Scenario : IDisposable
+    private static List<KeptBuildCall> ConsumerCalls(IReadOnlyList<KeptBuildCall> calls)
     {
-        private readonly FakeBuildFixture _fixture;
-        private readonly Dictionary<string, string> _assemblies = new Dictionary<string, string> { ["Library"] = "library surface", ["Consumer"] = "consumer surface" };
-        private string _nullable = "enable";
-        private bool _hasRuleSet;
+        var matches = new List<KeptBuildCall>();
 
-        public Scenario()
+        foreach(var call in calls)
         {
-            var library = Project("Library", "net9.0", "Library/Greeter.cs");
-            var consumer = Project("Consumer", "net9.0", "Consumer/Use.cs", "Library");
-            _fixture = new FakeBuildFixture(TreeFiles.NoRules, library, consumer);
-            _fixture.Dotnet.BuildAnswerFor = Answer;
-            _fixture.Dotnet.ManifestAdditions = ManifestOf;
-            _fixture.Dotnet.LogIsAsked = call => !LogElsewhere.Contains(call.Project);
-            _fixture.Dotnet.ManifestIsClosed = call => !CutShort.Contains(call.Project);
-            TreeFiles.Write(_fixture.Tree, "Consumer/.editorconfig", "root = true\n");
-            TreeFiles.Write(_fixture.Tree, "Consumer/rules.txt", "rules for an analyzer\n");
-            TreeFiles.Write(_fixture.Tree, "Consumer/obj/Generated.cs", "namespace N;\n");
-            Answers["Consumer"] = new BuildAnswer(0, new SarifLogText().Rule("IDE0044", "suggestion", false).Result("IDE0044", "warning", "Make field readonly.", _fixture.FullPath("Consumer/Use.cs"), 3, 5).Closing("Consumer", 1).ToString());
+            if(string.CompareOrdinal(call.Project, "Consumer") == 0)
+                matches.Add(call);
         }
 
-        public HashSet<string> Skipped { get; } = new HashSet<string>();
-
-        public HashSet<string> LogElsewhere { get; } = new HashSet<string>();
-
-        public HashSet<string> CutShort { get; } = new HashSet<string>();
-
-        public Dictionary<string, BuildAnswer> Answers { get; } = new Dictionary<string, BuildAnswer>();
-
-        public List<Call> Calls { get; } = new List<Call>();
-
-        public ToolchainResult Run(string changedFile)
-        {
-            return _fixture.RunToolchain(ReviewHarness.Changed(changedFile));
-        }
-
-        public ToolchainResult Run(IFileSystem fileSystem, string changedFile)
-        {
-            return _fixture.RunToolchain(fileSystem, ReviewHarness.Changed(changedFile));
-        }
-
-        public BuildAnswer CompileError(string file)
-        {
-            var log = new SarifLogText().Rule("CS0103", "error", true).Result("CS0103", "error", "The name 'missing' does not exist in the current context.", _fixture.FullPath(file), 7, 5).Closing("Consumer", 1);
-            return new BuildAnswer(1, log.ToString());
-        }
-
-        /// <summary>
-        /// Changes one thing the compile reads and returns the file system the next run reads through.
-        /// </summary>
-        public IFileSystem Change(string change)
-        {
-            switch(change)
-            {
-                case "a source":
-                    TreeFiles.Write(_fixture.Tree, "Consumer/Use.cs", "namespace N;\n\npublic class Other\n{\n}\n");
-                    break;
-                case "a reference":
-                    _assemblies["Library"] = "library with a new public type";
-                    break;
-                case "a source a target adds before the compile":
-                    TreeFiles.Write(_fixture.Tree, "Consumer/obj/Generated.cs", "namespace N;\n\npublic class Generated\n{\n}\n");
-                    break;
-                case "an option":
-                    TreeFiles.Write(_fixture.Tree, "Consumer/.editorconfig", "root = true\n\n[*.cs]\ndotnet_diagnostic.IDE0044.severity = warning\n");
-                    break;
-                case "a file given to an analyzer":
-                    TreeFiles.Write(_fixture.Tree, "Consumer/rules.txt", "other rules for an analyzer\n");
-                    break;
-                case "a rule set":
-                    _hasRuleSet = true;
-                    break;
-                case "a property the compiler reads":
-                    _nullable = "disable";
-                    break;
-                case "the framework":
-                    _fixture.Dotnet.Replace(Project("Consumer", "net11.0", "Consumer/Use.cs", "Library"));
-                    break;
-                case "the compiler version":
-                    _fixture.Dotnet.VersionAnswer = new ProcessResult(0, "11.0.200\n", string.Empty);
-                    break;
-                case "the analyzer version":
-                    return new AnalyzerSwappedFileSystem();
-            }
-
-            return new SystemFileSystem();
-        }
-
-        /// <summary>
-        /// Spoils what was kept, the way a crash, a full disk or a hand would.
-        /// </summary>
-        public void Damage(string damage)
-        {
-            foreach(var path in Directory.GetFiles(Path.Combine(_fixture.Data, "csharp", "evidence"), "*", SearchOption.AllDirectories))
-            {
-                if(damage == "unreadable log" && path.EndsWith(".sarif", StringComparison.Ordinal))
-                    File.WriteAllText(path, "{ not a log");
-                else if(damage == "log without its closing entry" && path.EndsWith(".sarif", StringComparison.Ordinal))
-                    File.WriteAllText(path, new SarifLogText().ToString());
-                else if(damage == "a kept log whose bytes changed" && path.EndsWith(".sarif", StringComparison.Ordinal))
-                    File.AppendAllText(path, "\n");
-                else if(damage == "unreadable key" && path.EndsWith(".key.json", StringComparison.Ordinal))
-                    File.WriteAllText(path, "not json");
-            }
-        }
-
-        public void Dispose()
-        {
-            _fixture.Dispose();
-        }
-
-        /// <summary>
-        /// What the build's target lists besides the sources and the references: the files the compiler is given for the
-        /// consumer, and a property.
-        /// </summary>
-        private List<string> ManifestOf(BuildCall call)
-        {
-            var lines = new List<string> { "prop|Nullable=" + _nullable };
-            if(_hasRuleSet)
-                lines.Add("nokey|ruleset");
-
-            if(call.Project == "Consumer")
-            {
-                lines.Add("editorconfig|" + _fixture.FullPath("Consumer/.editorconfig"));
-                lines.Add("additional|" + _fixture.FullPath("Consumer/rules.txt"));
-                lines.Add("source|" + _fixture.FullPath("Consumer/obj/Generated.cs"));
-            }
-
-            return lines;
-        }
-
-        private static FakeProject Project(string name, string framework, string source, params string[] references)
-        {
-            return new FakeProject(name + "/" + name + ".csproj", new FakeUnit(framework, new[] { source }, references.Select(reference => reference + "/" + reference + ".csproj").ToList(), null, name + "/obj/Debug/" + framework + "/" + name + ".dll"));
-        }
-
-        private BuildAnswer? Answer(BuildCall call)
-        {
-            var output = _fixture.FullPath(call.Project + "/obj/Debug/" + call.Framework + "/" + call.Project + ".dll");
-            Calls.Add(new Call(call.Project, File.Exists(output)));
-            if(Skipped.Contains(call.Project))
-                return new BuildAnswer(0, null);
-
-            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-            File.WriteAllText(output, _assemblies[call.Project]);
-
-            return Answers.GetValueOrDefault(call.Project);
-        }
+        return matches;
     }
 
-    /// <summary>
-    /// The real file system, except that the analyzer of ours is another build of it.
-    /// </summary>
-    private sealed class AnalyzerSwappedFileSystem : IFileSystem
+    private static KeptBuildCall LastConsumerCall(List<KeptBuildCall> calls)
     {
-        private readonly SystemFileSystem _inner = new SystemFileSystem();
-
-        public bool FileExists(string path)
+        for(var i = calls.Count - 1; i >= 0; i--)
         {
-            return _inner.FileExists(path);
+            if(string.CompareOrdinal(calls[i].Project, "Consumer") == 0)
+                return calls[i];
         }
 
-        public bool FolderExists(string path)
+        throw new InvalidOperationException("The build never asked to compile Consumer.");
+    }
+
+    private static Coverage ConsumerCoverage(IReadOnlyList<Coverage> coverage)
+    {
+        var matches = new List<Coverage>();
+
+        foreach(var entry in coverage)
         {
-            return _inner.FolderExists(path);
+            if(entry.What.StartsWith("Consumer", StringComparison.Ordinal))
+                matches.Add(entry);
         }
 
-        public string ReadAllText(string path)
-        {
-            return _inner.ReadAllText(path);
-        }
-
-        public Stream OpenRead(string path)
-        {
-            return path.EndsWith("analyzers/CF.Meaning.dll", StringComparison.Ordinal) || path.EndsWith("analyzers\\CF.Meaning.dll", StringComparison.Ordinal) ? new MemoryStream(Encoding.UTF8.GetBytes("another build of the analyzer")) : _inner.OpenRead(path);
-        }
-
-        public void WriteAllText(string path, string content)
-        {
-            _inner.WriteAllText(path, content);
-        }
-
-        public void WriteNewFile(string path, string content)
-        {
-            _inner.WriteNewFile(path, content);
-        }
-
-        public void ReplaceFile(string source, string destination)
-        {
-            _inner.ReplaceFile(source, destination);
-        }
-
-        public void CreateFolder(string path)
-        {
-            _inner.CreateFolder(path);
-        }
-
-        public void DeleteFile(string path)
-        {
-            _inner.DeleteFile(path);
-        }
-
-        public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)
-        {
-            return _inner.FindFiles(folder, extension, skippedFolderNames);
-        }
-
-        public string ResolveRealPath(string path)
-        {
-            return _inner.ResolveRealPath(path);
-        }
+        return Assert.Single(matches);
     }
 }

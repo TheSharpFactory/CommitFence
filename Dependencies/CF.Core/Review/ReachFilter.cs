@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -17,12 +19,28 @@ internal static class ReachFilter
 {
     public static IReadOnlyList<Finding> Keep(IReadOnlyList<Finding> findings, ChangedFile file)
     {
-        return findings.Where(finding => IsTouched(finding, file)).ToList();
+        var kept = new List<Finding>();
+
+        foreach(var finding in findings)
+        {
+            if(IsTouched(finding, file))
+                kept.Add(finding);
+        }
+
+        return kept;
     }
 
     public static IReadOnlyList<Finding> Keep(IReadOnlyList<Finding> findings, IReadOnlyList<ChangedFile> changedFiles)
     {
-        return findings.Where(finding => IsKept(finding, changedFiles)).ToList();
+        var kept = new List<Finding>();
+
+        foreach(var finding in findings)
+        {
+            if(IsKept(finding, changedFiles))
+                kept.Add(finding);
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -37,20 +55,29 @@ internal static class ReachFilter
     private static bool IsKept(Finding finding, IReadOnlyList<ChangedFile> changedFiles)
     {
         var file = FindFile(finding.File, changedFiles);
+
         if(finding.Reach == null)
             return finding.File == null || file != null || finding.IsCompileError;
 
         return file != null && IsTouched(finding, file);
     }
 
-    public static ChangedFile? FindFile(string? path, IReadOnlyList<ChangedFile> changedFiles)
+    public static ChangedFile FindFile(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
-        return FindExactly(path, changedFiles) ?? FindByTheOnlySpellingThatDiffersInCase(path, changedFiles);
+        var match = FindExactly(path, changedFiles);
+
+        return match == null ? FindByTheOnlySpellingThatDiffersInCase(path, changedFiles) : match;
     }
 
-    private static ChangedFile? FindExactly(string? path, IReadOnlyList<ChangedFile> changedFiles)
+    private static ChangedFile FindExactly(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
-        return changedFiles.FirstOrDefault(candidate => string.Equals(candidate.Path, path, StringComparison.Ordinal));
+        foreach(var candidate in changedFiles)
+        {
+            if(string.CompareOrdinal(candidate.Path, path) == 0)
+                return candidate;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -61,10 +88,22 @@ internal static class ReachFilter
     /// Such a finding is still matched, but only when one changed file answers to the name: two files that differ by
     /// case alone never share their changed lines.
     /// </remarks>
-    private static ChangedFile? FindByTheOnlySpellingThatDiffersInCase(string? path, IReadOnlyList<ChangedFile> changedFiles)
+    private static ChangedFile FindByTheOnlySpellingThatDiffersInCase(string path, IReadOnlyList<ChangedFile> changedFiles)
     {
-        var candidates = changedFiles.Where(candidate => string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase)).ToList();
-        return candidates.Count == 1 ? candidates[0] : null;
+        var match = (ChangedFile)null;
+
+        foreach(var candidate in changedFiles)
+        {
+            if(!string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if(match != null)
+                return null;
+
+            match = candidate;
+        }
+
+        return match;
     }
 
     private static bool IsTouched(Finding finding, ChangedFile file)
@@ -72,10 +111,16 @@ internal static class ReachFilter
         if(finding.Reach == null)
             return true;
 
-        if(finding.Reach.IsWholeFile && file.Status is ChangeStatus.Added or ChangeStatus.Renamed)
+        if(finding.Reach.IsWholeFile && (file.Status == ChangeStatus.Added || file.Status == ChangeStatus.Renamed))
             return true;
 
-        return file.ChangedLines.Any(range => Touches(range, finding.Reach));
+        foreach(var range in file.ChangedLines)
+        {
+            if(Touches(range, finding.Reach))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool Touches(LineRange range, ArtifactReach reach)
@@ -83,8 +128,11 @@ internal static class ReachFilter
         if(reach.IsWholeFile || range.Touches(reach.Own.StartLine, reach.Own.EndLine))
             return true;
 
-        if(reach.DependsOn.Any(span => range.Touches(span.StartLine, span.EndLine)))
-            return true;
+        foreach(var span in reach.DependsOn)
+        {
+            if(range.Touches(span.StartLine, span.EndLine))
+                return true;
+        }
 
         return reach.Documentation != null && range.TouchesDocumentation(reach.Documentation.StartLine, reach.Documentation.EndLine);
     }

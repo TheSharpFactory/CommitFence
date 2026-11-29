@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Review;
 
@@ -12,12 +13,16 @@ public sealed class ReviewService : IReviewService
     private readonly NamedFilesReview _namedFiles;
     private readonly TreeReview _tree;
     private readonly PushScopeFinder _pushScope;
-    private readonly StagedScopeFinder? _staged;
+    private readonly StagedScopeFinder _staged;
 
     /// <summary>
     /// Creates the service.
     /// </summary>
-    public ReviewService(NamedFilesReview namedFiles, TreeReview tree, PushScopeFinder pushScope, StagedScopeFinder? staged = null)
+    /// <param name="namedFiles">The reviewer for files supplied by name.</param>
+    /// <param name="tree">The reviewer for a repository tree.</param>
+    /// <param name="pushScope">The resolver for changes a push would send.</param>
+    /// <param name="staged">The resolver for staged changes, or null when unavailable.</param>
+    public ReviewService(NamedFilesReview namedFiles, TreeReview tree, PushScopeFinder pushScope, StagedScopeFinder staged = null)
     {
         _namedFiles = namedFiles;
         _tree = tree;
@@ -32,7 +37,7 @@ public sealed class ReviewService : IReviewService
     }
 
     /// <inheritdoc />
-    public ReviewResult ReviewChanges(string folder, ReviewScope scope, string? settingsPath)
+    public ReviewResult ReviewChanges(string folder, ReviewScope scope, string settingsPath)
     {
         return _tree.Review(folder, scope, settingsPath);
     }
@@ -46,7 +51,9 @@ public sealed class ReviewService : IReviewService
     /// <inheritdoc />
     public StagedAnswer FindStaged(string folder)
     {
-        return _staged?.Find(folder) ?? StagedAnswer.Unknown("The staged changes cannot be read here.");
+        var staged = _staged == null ? null : _staged.Find(folder);
+
+        return staged == null ? StagedAnswer.Unknown("The staged changes cannot be read here.") : staged;
     }
 
     /// <inheritdoc />

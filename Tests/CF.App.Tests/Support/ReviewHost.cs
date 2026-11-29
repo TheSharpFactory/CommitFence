@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
 using CF.App.Review;
-using CF.Core.Changes;
+using CF.App.Shell;
+using CF.App.Tests.Support.Review;
 
 namespace CF.App.Tests.Support;
 
@@ -11,19 +16,26 @@ internal sealed class ReviewHost : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
 
-    public ReviewHost(bool insideRepository = true, string settings = SettingsText.Four)
+    public ReviewHost(bool insideRepository = true, string settings = SettingsText.Four, ErrorReport errors = null)
     {
         RepositoryPath = Path.Combine(_folder.Path, "invoicing");
         Directory.CreateDirectory(RepositoryPath);
         File.WriteAllText(Path.Combine(RepositoryPath, "commitfence.json"), settings);
         Rules = new RuleServiceDouble(Path.Combine(_folder.Path, "data"));
         Review.UseRules(Rules, RepositoryPath);
-        Model = new ReviewViewModel(Review, Clock, Samples.Folder(RepositoryPath, insideRepository), ShownRules.Add);
+        Model = new ReviewViewModel(new ReviewParts
+        {
+            Review = Review,
+            Clock = Clock,
+            Folder = Samples.Folder(RepositoryPath, insideRepository),
+            ShowRule = ShownRules.Add,
+            Errors = Samples.ErrorsOrNone(errors)
+        });
     }
 
     public string RepositoryPath { get; }
 
-    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", PushedRefs.None), "main", "origin") };
+    public FakeReviewService Review { get; } = new FakeReviewService { PushScope = new FixedPushScope(Samples.PushToOrigin()).Answer };
 
     public RuleServiceDouble Rules { get; }
 

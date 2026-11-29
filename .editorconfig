@@ -360,7 +360,7 @@ dotnet_diagnostic.IDE0004.severity = none
 
 #parenthesis
 dotnet_diagnostic.IDE0047.severity = none
-dotnet_diagnostic.IDE0048.severity = none
+dotnet_diagnostic.IDE0048.severity = error
 
 #remove unused parameter
 dotnet_diagnostic.IDE0060.severity = none
@@ -368,8 +368,8 @@ dotnet_diagnostic.IDE0060.severity = none
 #Remove unnecessary equality operator
 dotnet_diagnostic.IDE0100.severity = error
 
-#This is some bug in net so remove this error
-dotnet_diagnostic.IDE0005.severity = suggestion
+#unused usings; a build reports them only when GenerateDocumentationFile is true
+dotnet_diagnostic.IDE0005.severity = error
 
 # Lambda expression can be removed
 dotnet_diagnostic.IDE0200.severity = error
@@ -379,6 +379,9 @@ dotnet_diagnostic.IDE0055.severity = error
 
 # duplicate namespace using statements
 dotnet_diagnostic.CS0105.severity = error
+
+# nullable annotation (string?) outside a nullable context
+dotnet_diagnostic.CS8632.severity = error
 dotnet_diagnostic.CA1000.severity = none # CA1000: Do not declare static members on generic types
 dotnet_diagnostic.CA1001.severity = none # CA1001: Types that own disposable fields should be disposable
 dotnet_diagnostic.CA1010.severity = warning # CA1010: Collections should implement generic interface

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Ports;
 
@@ -29,24 +33,32 @@ internal sealed class WholeFolderResolver
         _builder = builder;
     }
 
-    /// <summary>
-    /// The folder to review and the files the last commit holds under it.
-    /// </summary>
-    private sealed record Target(string Folder, IReadOnlyList<string> Paths);
-
     /// <exception cref="ScopeException">The repository has no commit.</exception>
     /// <exception cref="ReviewTargetException">The target cannot be used.</exception>
     public ChangeSet Resolve(string targetPath)
     {
         var relative = targetPath.Length == 0 ? string.Empty : RelativeToRepository(targetPath);
-        var commit = _git.ResolveCommit(_repository, "HEAD")
-            ?? throw new ScopeException("this repository has no commit yet, so there is nothing to review");
-        var tree = _git.ResolveTree(_repository, commit)
-            ?? throw new ScopeException("the last commit has no tree");
+        var commit = _git.ResolveCommit(_repository, "HEAD");
+
+        if(commit == null)
+            throw new ScopeException("this repository has no commit yet, so there is nothing to review");
+
+        var tree = _git.ResolveTree(_repository, commit);
+
+        if(tree == null)
+            throw new ScopeException("the last commit has no tree");
 
         var target = FindTarget(relative, tree);
         var label = "the whole of " + (target.Folder.Length == 0 ? "the repository" : target.Folder);
-        var changeSet = _builder.BuildWhole(label, commit, tree, target.Paths, target.Folder);
+        var request = new WholeChangeSetRequest
+        {
+            Label = label,
+            Commit = commit,
+            Tree = tree,
+            Folder = target.Folder,
+            Paths = target.Paths
+        };
+        var changeSet = _builder.BuildWhole(request);
 
         return NoteUncommittedWork(changeSet, target.Folder).WithCommit(commit);
     }
@@ -55,15 +67,17 @@ internal sealed class WholeFolderResolver
     /// The target as typed, or, when the commit holds nothing under it, the one tracked spelling that differs in letter
     /// case only.
     /// </summary>
-    private Target FindTarget(string relative, string tree)
+    private WholeFolderTarget FindTarget(string relative, string tree)
     {
         var folder = FolderOf(relative, tree);
         var paths = _git.ListFiles(_repository, tree, folder);
+
         if(folder.Length == 0 || paths.Count > 0)
-            return new Target(folder, paths);
+            return new WholeFolderTarget(folder, paths);
 
         var tracked = FolderOf(ChooseTrackedSpelling(relative, tree), tree);
-        return new Target(tracked, _git.ListFiles(_repository, tree, tracked));
+
+        return new WholeFolderTarget(tracked, _git.ListFiles(_repository, tree, tracked));
     }
 
     private ChangeSet NoteUncommittedWork(ChangeSet changeSet, string folder)
@@ -81,11 +95,26 @@ internal sealed class WholeFolderResolver
         if(relative.Length == 0 || _git.ReadFile(_repository, tree, relative) == null)
             return relative;
 
-        if(!_languages.Any(language => language.Toolchain != null && language.Toolchain.IsProjectFile(relative)))
+        if(!IsProjectFile(relative))
             throw new ReviewTargetException($"'{relative}' is a file but not a project file; name a folder or a project file");
 
         var bar = relative.LastIndexOf('/');
-        return bar < 0 ? string.Empty : relative.Substring(0, bar);
+
+        if(bar < 0)
+            return string.Empty;
+
+        return relative.AsSpan(0, bar).ToString();
+    }
+
+    private bool IsProjectFile(string path)
+    {
+        foreach(var language in _languages)
+        {
+            if(language.Toolchain != null && language.Toolchain.IsProjectFile(path))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -94,17 +123,38 @@ internal sealed class WholeFolderResolver
     /// </summary>
     private string ChooseTrackedSpelling(string relative, string tree)
     {
-        var spellings = new HashSet<string>(StringComparer.Ordinal);
-        foreach(var path in _git.ListFiles(_repository, tree, string.Empty).Where(candidate => IsAtOrUnder(candidate, relative)))
-            spellings.Add(path.Substring(0, relative.Length));
+        var spellings = new List<string>();
+
+        foreach(var path in _git.ListFiles(_repository, tree, string.Empty))
+        {
+            if(!IsAtOrUnder(path, relative))
+                continue;
+
+            var spelling = path.AsSpan(0, relative.Length).ToString();
+
+            if(!spellings.Contains(spelling))
+                spellings.Add(spelling);
+        }
 
         if(spellings.Count == 0)
             throw new ReviewTargetException($"'{relative}' has no files in the last commit (no tracked folder has this name in another letter case either), so there is nothing to review there");
 
         if(spellings.Count > 1)
-            throw new ReviewTargetException($"'{relative}' matches several tracked paths apart from case: {string.Join(", ", spellings.Order(StringComparer.Ordinal).Select(spelling => $"'{spelling}'"))}; name one of them exactly");
+            throw new ReviewTargetException($"'{relative}' matches several tracked paths apart from case: {string.Join(", ", QuotedInOrder(spellings))}; name one of them exactly");
 
-        return spellings.First();
+        return spellings[0];
+    }
+
+    private static List<string> QuotedInOrder(List<string> spellings)
+    {
+        var quoted = new List<string>();
+
+        foreach(var spelling in spellings.Order(StringComparer.Ordinal))
+        {
+            quoted.Add($"'{spelling}'");
+        }
+
+        return quoted;
     }
 
     /// <summary>
@@ -122,6 +172,7 @@ internal sealed class WholeFolderResolver
     {
         var relative = Path.GetRelativePath(Path.GetFullPath(_repository.WorkFolder), Path.GetFullPath(targetPath));
         var outside = relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative);
+
         if(outside)
             throw new ReviewTargetException($"'{targetPath}' is outside the repository at {_repository.WorkFolder}");
 

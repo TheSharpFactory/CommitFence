@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- English only: the programs and their messages are in English -->
+    <SatelliteResourceLanguages>en-US;en</SatelliteResourceLanguages>
+    <ResourceLanguages>en</ResourceLanguages>
     <AssemblyName>commitfenceapp</AssemblyName>
     <RootNamespace>CF.App</RootNamespace>
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>

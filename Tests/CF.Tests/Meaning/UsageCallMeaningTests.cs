@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Code;
+using CF.Core.Collections;
 using CF.Core.Review;
 using CF.Tests.Meaning.Support;
 using CF.Tests.Rules.Support;
@@ -9,8 +13,8 @@ namespace CF.Tests.Meaning;
 /// <summary>Whether a use is a call, with which type arguments, and which parameters got an argument.</summary>
 public sealed class UsageCallMeaningTests
 {
-    private const string _file = "Examples.cs";
-    private const string _source = """
+    private static string ExampleFile { get; } = "Examples.cs";
+    private static string Source { get; } = """
         using System;
         using System.Collections.Frozen;
         using System.Collections.Generic;
@@ -33,65 +37,94 @@ public sealed class UsageCallMeaningTests
         }
         """;
 
+    /// <summary>Calls retain their type arguments and passed parameters separately from references.</summary>
     [Fact]
     public void CallsAreToldFromReferencesAndKeepTheirTypeArgumentsAndPassedParameters()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _source);
+        var artifacts = BuildChecksFixture.Read(ExampleFile, Source);
 
-        var creation = CallAt(artifacts, 12, "Dictionary");
+        var creation = BuildChecksFixture.CallAt(artifacts, 12, "Dictionary");
+
         Assert.Equal("System.String, System.Int32", BuildChecksFixture.Text(creation, "typeArguments"));
         Assert.Equal(string.Empty, BuildChecksFixture.Text(creation, "passedParameterTypes"));
 
-        var guarded = CallAt(artifacts, 13, "Dictionary");
+        var guarded = BuildChecksFixture.CallAt(artifacts, 13, "Dictionary");
+
         Assert.Equal("System.Collections.Generic.IEqualityComparer<System.String>", BuildChecksFixture.Text(guarded, "passedParameterTypes"));
 
-        var frozen = CallAt(artifacts, 15, "ToFrozenDictionary");
+        var frozen = BuildChecksFixture.CallAt(artifacts, 15, "ToFrozenDictionary");
+
         Assert.Equal("System.String, System.String, System.Int32", BuildChecksFixture.Text(frozen, "typeArguments"));
         Assert.DoesNotContain("IEqualityComparer", BuildChecksFixture.Text(frozen, "passedParameterTypes"), StringComparison.Ordinal);
 
-        var ordered = CallAt(artifacts, 16, "ToFrozenDictionary");
+        var ordered = BuildChecksFixture.CallAt(artifacts, 16, "ToFrozenDictionary");
+
         Assert.Contains("System.Collections.Generic.IEqualityComparer<System.String>", BuildChecksFixture.Text(ordered, "passedParameterTypes"), StringComparison.Ordinal);
 
         // an argument that is the constant null, and a parameter left to its default, are not passed
-        Assert.Equal(string.Empty, BuildChecksFixture.Text(CallAt(artifacts, 17, "Dictionary"), "passedParameterTypes"));
-        Assert.Equal("System.Int32", BuildChecksFixture.Text(CallAt(artifacts, 18, "HashSet"), "passedParameterTypes"));
+        Assert.Equal(string.Empty, BuildChecksFixture.Text(BuildChecksFixture.CallAt(artifacts, 17, "Dictionary"), "passedParameterTypes"));
+        Assert.Equal("System.Int32", BuildChecksFixture.Text(BuildChecksFixture.CallAt(artifacts, 18, "HashSet"), "passedParameterTypes"));
     }
 
+    /// <summary>The place where a type name appears is recorded as a reference.</summary>
     [Fact]
     public void ThePlaceOfATypeNameIsAReferenceAndNotACall()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _source);
+        var artifacts = BuildChecksFixture.Read(ExampleFile, Source);
 
-        var names = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => usage.Span.StartLine == 12 && BuildChecksFixture.Text(usage, "writtenName") == "Dictionary").ToList();
+        var names = new List<Artifact>();
+
+        foreach(var usage in BuildChecksFixture.OfType(artifacts, "usage"))
+        {
+            if(usage.Span.StartLine == 12 && string.CompareOrdinal(BuildChecksFixture.Text(usage, "writtenName"), "Dictionary") == 0)
+                names.Add(usage);
+        }
 
         var reference = Assert.Single(names);
+
         Assert.False(BuildChecksFixture.Flag(reference, "isCall"));
         Assert.Equal(string.Empty, BuildChecksFixture.Text(reference, "typeArguments"));
         Assert.Equal(string.Empty, BuildChecksFixture.Text(reference, "passedParameterTypes"));
-        Assert.Contains(BuildChecksFixture.OfType(artifacts, "usage"), usage => usage.Span.StartLine == 12 && BuildChecksFixture.Flag(usage, "isCall"));
+        Assert.True(HasCallOnLine(artifacts, 12));
     }
 
+    /// <summary>Calls to the same constructor within a member keep their own argument details.</summary>
     [Fact]
     public void TwoCallsToTheSameConstructorInOneMemberKeepTheirOwnDetails()
     {
-        var artifacts = BuildChecksFixture.Read(_file, _source);
+        var artifacts = BuildChecksFixture.Read(ExampleFile, Source);
 
-        var calls = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "target") == "System.Collections.Generic.Dictionary<TKey, TValue>").ToList();
+        var calls = new List<Artifact>();
+        var lines = new List<int>();
+
+        foreach(var usage in BuildChecksFixture.OfType(artifacts, "usage"))
+        {
+            if(!BuildChecksFixture.Flag(usage, "isCall"))
+                continue;
+
+            if(string.CompareOrdinal(BuildChecksFixture.Text(usage, "target"), "System.Collections.Generic.Dictionary<TKey, TValue>") != 0)
+                continue;
+
+            calls.Add(usage);
+            lines.Add(usage.Span.StartLine);
+        }
 
         // four creations of a dictionary, each with what it was passed
         Assert.Equal(4, calls.Count);
-        var expectedLines = new[] { 12, 13, 14, 17 };
-        Assert.Equal(expectedLines, calls.Select(call => call.Span.StartLine).ToArray());
+        var expectedLines = new int[] { 12, 13, 14, 17 };
+
+        Assert.Equal(expectedLines, lines);
         Assert.Equal(string.Empty, BuildChecksFixture.Text(calls[0], "passedParameterTypes"));
         Assert.NotEqual(string.Empty, BuildChecksFixture.Text(calls[1], "passedParameterTypes"));
     }
 
+    /// <summary>A meaning rule finds string-keyed collections created without a comparer.</summary>
     [Fact]
     public void ARuleCanFindStringKeyedCollectionsMadeWithoutAComparer()
     {
-        var sources = new Dictionary<string, string> { [_file] = _source };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [ExampleFile] = Source };
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-comparer"), sources, new CompileSettings());
-        const string rule = /*lang=json,strict*/ """
+        var rule = /*lang=json,strict*/ """
             {
                 "id": "CR27",
                 "language": "csharp",
@@ -110,28 +143,52 @@ public sealed class UsageCallMeaningTests
         var findings = new MeaningHarness().RuleFindings(MeaningSettings.Rules(rule), analysis);
 
         // new Dictionary<string, int>() on line 12, ToFrozenDictionary with no comparer on line 15, and the null comparer on line 17
-        var expectedLines = new[] { 12, 15, 17 };
-        Assert.Equal(expectedLines, findings.Select(finding => finding.Line ?? 0).Distinct().Order().ToArray());
+        var expectedLines = new int[] { 12, 15, 17 };
+
+        var seen = new HashSet<int>();
+
+        foreach(var finding in findings)
+        {
+            seen.Add(finding.Line.GetValueOrDefault());
+        }
+
+        var lines = new List<int>(seen);
+
+        StableSort.Sort(lines, CompareLines);
+
+        Assert.Equal(expectedLines, lines);
     }
 
+    /// <summary>A rule using the new usage properties requires the version that introduced them.</summary>
     [Fact]
     public void AddingARuleOnTheNewUsagePropertiesRequiresTheCoverageVersion()
     {
-        foreach(var condition in new[] { "isCall=true", "typeArguments~System.String*", "passedParameterTypes~*Comparer*" })
+        foreach(var condition in new string[] { "isCall=true", "typeArguments~System.String*", "passedParameterTypes~*Comparer*" })
         {
-            using var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}""");
+            using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
+            {
 
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", "usage", "--title", "Rule", "--require", condition);
+                var added = fixture.Commands.Run("rules", "add", "R", "--for", "usage", "--title", "Rule", "--require", condition);
 
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+                Assert.Equal(ExitCode.Passed, added.ExitCode);
+                Assert.Equal("1.0.0.8", fixture.Settings().Requires);
+            }
         }
     }
 
-    private static Artifact CallAt(IReadOnlyList<Artifact> artifacts, int line, string targetPart)
+    private static bool HasCallOnLine(IReadOnlyList<Artifact> artifacts, int line)
     {
-        var found = BuildChecksFixture.OfType(artifacts, "usage").Where(usage => usage.Span.StartLine == line && BuildChecksFixture.Flag(usage, "isCall") && BuildChecksFixture.Text(usage, "target").Contains(targetPart, StringComparison.Ordinal)).ToList();
+        foreach(var usage in BuildChecksFixture.OfType(artifacts, "usage"))
+        {
+            if(usage.Span.StartLine == line && BuildChecksFixture.Flag(usage, "isCall"))
+                return true;
+        }
 
-        return Assert.Single(found);
+        return false;
+    }
+
+    private static int CompareLines(int left, int right)
+    {
+        return left.CompareTo(right);
     }
 }

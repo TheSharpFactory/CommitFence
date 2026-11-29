@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -17,6 +20,8 @@ public sealed class ToolchainStage
     /// <summary>
     /// Creates the stage.
     /// </summary>
+    /// <param name="languages">The languages whose toolchains can be run.</param>
+    /// <param name="reviewLogs">The review log folder provider.</param>
     public ToolchainStage(IReadOnlyList<ILanguage> languages, IReviewLogs reviewLogs)
     {
         _languages = languages;
@@ -29,15 +34,24 @@ public sealed class ToolchainStage
     internal List<ToolchainWork> FindWork(TreeUnderReview tree)
     {
         var work = new List<ToolchainWork>();
-        // the team's own settings file is read by CommitFence, never by a build: a push of it alone starts no build
-        var changed = tree.ChangeSet.Files.Where(file => !string.Equals(Path.GetFileName(file.Path), SettingsFileName.Default, StringComparison.OrdinalIgnoreCase)).ToList();
+        var changed = new List<ChangedFile>();
+
+        foreach(var file in tree.ChangeSet.Files)
+        {
+            // The settings file may live on a case-insensitive file system. A push of that file alone starts no build.
+            if(!string.Equals(Path.GetFileName(file.Path), SettingsFileName.Default, StringComparison.OrdinalIgnoreCase))
+                changed.Add(file);
+        }
+
         foreach(var language in _languages)
         {
             var toolchain = language.Toolchain;
+
             if(toolchain == null)
                 continue;
 
             var files = toolchain.FilesOfConcern(tree.Folder, changed);
+
             if(files.Count > 0)
                 work.Add(new ToolchainWork(language, toolchain, files));
         }
@@ -50,23 +64,48 @@ public sealed class ToolchainStage
     /// </summary>
     internal static int CountNotLookedAt(TreeUnderReview tree, IReadOnlyList<ToolchainWork> work)
     {
-        var concerns = work.SelectMany(item => item.Files).Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
-        return tree.ChangeSet.Files.Count(file => file.Language == null && !concerns.Contains(file.Path));
+        var concerns = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var item in work)
+        {
+            foreach(var file in item.Files)
+            {
+                concerns.Add(file.Path);
+            }
+        }
+
+        var count = 0;
+
+        foreach(var file in tree.ChangeSet.Files)
+        {
+            if(file.Language == null && !concerns.Contains(file.Path))
+                count++;
+        }
+
+        return count;
     }
 
     internal List<ToolchainOutcome> Run(TreeUnderReview tree, IReadOnlyList<ToolchainWork> work, bool needsAllAssemblyNames)
     {
         var outcomes = new List<ToolchainOutcome>();
+
         if(work.Count == 0)
             return outcomes;
 
         var logFolder = _reviewLogs.CreateFolder(tree.Repository);
+
         foreach(var item in work)
         {
-            var request = new ToolchainRequest(tree.ChangeSet.Tree, tree.Folder, logFolder, item.Files, tree.ChangeSet.IsWholeReview)
+            var request = new ToolchainRequest
             {
+                Tree = tree.ChangeSet.Tree,
+                TreeFolder = tree.Folder,
+                LogFolder = logFolder,
+                ChangedFiles = item.Files,
+                IsWholeReview = tree.ChangeSet.IsWholeReview,
                 NeedsAllAssemblyNames = needsAllAssemblyNames
             };
+
             outcomes.Add(new ToolchainOutcome(item, RunToolchain(item, request)));
         }
 
@@ -89,7 +128,15 @@ public sealed class ToolchainStage
             var reason = "the build could not be run: " + ReviewBoundary.MessageOf(exception);
             var coverage = new List<Coverage> { new Coverage(label, CoverageStatus.Failed, reason, CoverageKind.Build) };
             var meaning = MeaningAnswers.Missing(item.Language.Id, $"{label}: {reason}");
-            return new ToolchainResult(new List<Finding>(), coverage, new List<string>(), meaning, new List<FileReading>());
+
+            return new ToolchainResult
+            {
+                Findings = new List<Finding>(),
+                Coverage = coverage,
+                Notes = new List<string>(),
+                Meaning = meaning,
+                Readings = new List<FileReading>()
+            };
         }
     }
 
@@ -98,7 +145,14 @@ public sealed class ToolchainStage
     /// </summary>
     internal static IReadOnlyList<FileReading> ReadingsOf(IReadOnlyList<ToolchainOutcome> outcomes)
     {
-        return outcomes.SelectMany(outcome => outcome.Result.Readings).ToList();
+        var readings = new List<FileReading>();
+
+        foreach(var outcome in outcomes)
+        {
+            readings.AddRange(outcome.Result.Readings);
+        }
+
+        return readings;
     }
 
     /// <summary>
@@ -108,13 +162,18 @@ public sealed class ToolchainStage
     internal static List<LanguageAnswers> Record(IReadOnlyList<ToolchainOutcome> outcomes, ChangeSet changeSet, ReviewRun run)
     {
         var answers = new List<LanguageAnswers>();
+
         foreach(var outcome in outcomes)
         {
             foreach(var note in outcome.Result.Notes)
+            {
                 run.AddNote(note);
+            }
 
             foreach(var entry in outcome.Result.Coverage)
+            {
                 run.AddCoverage(entry);
+            }
 
             run.AddFindings(ReachFilter.Keep(outcome.Result.Findings, changeSet.Files));
             answers.Add(new LanguageAnswers(outcome.Work.Language, outcome.Result.Meaning));

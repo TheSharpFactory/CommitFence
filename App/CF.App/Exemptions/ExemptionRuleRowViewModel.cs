@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -92,6 +93,7 @@ internal sealed partial class ExemptionRuleRowViewModel : ObservableObject
             var source = Rule.IsCustom ? "Custom rule" : (Rule.IsFromFile ? "Rule of .editorconfig" : "Rule the repository does not have");
             var red = HasWithoutReason ? $", {WithoutReasonText}" : string.Empty;
             var state = IsChosen ? ", chosen: press to show all again" : string.Empty;
+
             return $"{Title}, {Rule.Id}, {Count} {(Count == 1 ? "exemption" : "exemptions")}{red}{state}, {source}";
         }
     }

@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Ports;
 
 /// <summary>
@@ -13,5 +15,6 @@ public interface IUpdateCheckRecord
     /// <summary>
     /// Keeps the time of a check. A record that cannot be written is not an error: the next start asks again.
     /// </summary>
+    /// <param name="checkedUtc">The UTC timestamp when the update check ran.</param>
     void Save(DateTime checkedUtc);
 }

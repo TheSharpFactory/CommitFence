@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Threading;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -16,14 +18,14 @@ namespace CF.App.Updates;
 /// </summary>
 internal sealed partial class UpdateNoticeView : UserControl
 {
-    private const double _arriveMilliseconds = 180;
-    private const double _leaveMilliseconds = 140;
-    private const double _barWidth = 280;
-    private const double _barGap = 24;
-    private const double _rowGap = 10;
+    private static double ArriveMilliseconds { get; } = 180;
+    private static double LeaveMilliseconds { get; } = 140;
+    private static double BarWidth { get; } = 280;
+    private static double BarGap { get; } = 24;
+    private static double RowGap { get; } = 10;
 
-    private UpdatesViewModel? _model;
-    private CancellationTokenSource? _moving;
+    private UpdatesViewModel _model;
+    private CancellationTokenSource _moving;
 
     // whether the notice is shown as far as the arrival and the leaving know: a download raises the notice's properties on every percent,
     // and only a change between shown and hidden may move it
@@ -33,8 +35,8 @@ internal sealed partial class UpdateNoticeView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        ActualThemeVariantChanged += (_, _) => LogoEdge.IsVisible = ActualThemeVariant == ThemeVariant.Dark;
-        SizeChanged += (_, _) => ApplyLayout();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
+        SizeChanged += OnSizeChanged;
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Bubble);
         ApplyLayout();
     }
@@ -49,7 +51,7 @@ internal sealed partial class UpdateNoticeView : UserControl
     /// </summary>
     public int Arrivals { get; private set; }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    private void OnDataContextChanged(object sender, EventArgs e)
     {
         if(_model != null)
             _model.PropertyChanged -= OnModelChanged;
@@ -60,26 +62,40 @@ internal sealed partial class UpdateNoticeView : UserControl
 
         StopMoving();
         Slot.Height = double.NaN;
-        _isShown = _model?.IsNoticeVisible ?? false;
+        _isShown = _model != null && _model.IsNoticeVisible;
         IsVisible = _isShown;
     }
 
-    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        LogoEdge.IsVisible = ActualThemeVariant == ThemeVariant.Dark;
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyLayout();
+    }
+
+    private void OnModelChanged(object sender, PropertyChangedEventArgs e)
     {
         if(e.PropertyName != nameof(UpdatesViewModel.IsNoticeVisible) || _model == null || _model.IsNoticeVisible == _isShown)
             return;
 
         _isShown = _model.IsNoticeVisible;
         if(_isShown)
+        {
             Arrive();
+        }
         else
+        {
             Leave();
+        }
     }
 
     /// <summary>
     /// Esc with the keyboard in the notice: Later or Close, and nothing while an update runs.
     /// </summary>
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Escape && _model != null && _model.EscapePressed())
             e.Handled = true;
@@ -97,7 +113,7 @@ internal sealed partial class UpdateNoticeView : UserControl
         }
 
         Strip.Measure(new Size(Bounds.Width, double.PositiveInfinity));
-        Slide(0, Strip.DesiredSize.Height, _arriveMilliseconds, () => Slot.Height = double.NaN);
+        Slide(0, Strip.DesiredSize.Height, ArriveMilliseconds, FinishArrive);
     }
 
     private void Leave()
@@ -110,17 +126,25 @@ internal sealed partial class UpdateNoticeView : UserControl
             return;
         }
 
-        Slide(Slot.Bounds.Height, 0, _leaveMilliseconds, () =>
-        {
-            IsVisible = false;
-            Slot.Height = double.NaN;
-        });
+        Slide(Slot.Bounds.Height, 0, LeaveMilliseconds, FinishLeave);
+    }
+
+    private void FinishArrive()
+    {
+        Slot.Height = double.NaN;
+    }
+
+    private void FinishLeave()
+    {
+        IsVisible = false;
+        Slot.Height = double.NaN;
     }
 
     private async void Slide(double from, double to, double milliseconds, Action done)
     {
         _moving = new CancellationTokenSource();
         var token = _moving.Token;
+
         Slot.Height = from;
         var animation = new Animation
         {
@@ -133,6 +157,7 @@ internal sealed partial class UpdateNoticeView : UserControl
                 new KeyFrame { Cue = new Cue(1), Setters = { new Setter(HeightProperty, to) } }
             }
         };
+
         try
         {
             await animation.RunAsync(Slot, token);
@@ -148,9 +173,12 @@ internal sealed partial class UpdateNoticeView : UserControl
 
     private void StopMoving()
     {
-        _moving?.Cancel();
-        _moving?.Dispose();
-        _moving = null;
+        if(_moving != null)
+        {
+            _moving.Cancel();
+            _moving.Dispose();
+            _moving = null;
+        }
     }
 
     /// <summary>
@@ -160,22 +188,25 @@ internal sealed partial class UpdateNoticeView : UserControl
     private void ApplyLayout()
     {
         var twoPanes = PageLayout.IsTwoPanes(PageLayout.WindowWidthOf(Bounds.Width));
+
         IsOnePane = !twoPanes;
         Classes.Set("onepane", !twoPanes);
         var side = PageLayout.Side(twoPanes);
+
         Strip.Padding = new Thickness(side, 12);
         Inner.MaxWidth = PageLayout.FrameMost(twoPanes);
         // Keep the original gutter at the end of the narrow column and before the wide actions.
         var gutter = Layout.ColumnSpacing;
+
         Layout.Margin = twoPanes ? default : new Thickness(0, 0, gutter, 0);
         Layout.ColumnDefinitions[2].Width = twoPanes ? GridLength.Auto : new GridLength(0);
         MarkHost.VerticalAlignment = twoPanes ? VerticalAlignment.Center : VerticalAlignment.Top;
         Message.HorizontalAlignment = twoPanes ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         WordsWide.IsVisible = twoPanes;
         WordsStacked.IsVisible = !twoPanes;
-        Place(BarHost, twoPanes ? 0 : 1, twoPanes ? 1 : 0, twoPanes ? new Thickness(_barGap, 0, 0, 0) : new Thickness(0, _rowGap, 0, 0));
-        Place(ButtonsHost, twoPanes ? 0 : 1, twoPanes ? 2 : 1, twoPanes ? new Thickness(gutter, 0, 0, 0) : new Thickness(0, _rowGap, 0, 0));
-        BarHost.Width = twoPanes ? _barWidth : double.NaN;
+        Place(BarHost, twoPanes ? 0 : 1, twoPanes ? 1 : 0, twoPanes ? new Thickness(BarGap, 0, 0, 0) : new Thickness(0, RowGap, 0, 0));
+        Place(ButtonsHost, twoPanes ? 0 : 1, twoPanes ? 2 : 1, twoPanes ? new Thickness(gutter, 0, 0, 0) : new Thickness(0, RowGap, 0, 0));
+        BarHost.Width = twoPanes ? BarWidth : double.NaN;
         ButtonsHost.HorizontalAlignment = twoPanes ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     }
 

@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Setup;
 
 namespace CF.Cli.Commands;

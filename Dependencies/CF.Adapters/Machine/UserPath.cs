@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Runtime.Versioning;
 using CF.Core.Ports;
+using CF.Core.Texts;
 using Microsoft.Win32;
 
 namespace CF.Adapters.Machine;
@@ -15,9 +19,9 @@ namespace CF.Adapters.Machine;
 /// </remarks>
 public sealed class UserPath : IUserPath
 {
-    private const string _redirectVariable = "COMMITFENCE_USER_PATH_FILE";
-    private const string _environmentKey = "Environment";
-    private const string _pathValue = "Path";
+    private static string RedirectVariable { get; } = "COMMITFENCE_USER_PATH_FILE";
+    private static string EnvironmentKey { get; } = "Environment";
+    private static string PathValue { get; } = "Path";
 
     /// <inheritdoc />
     public bool CanChange
@@ -29,7 +33,15 @@ public sealed class UserPath : IUserPath
     public bool Contains(string folder)
     {
         var wanted = Normalize(folder);
-        return ReadEntries().Any(entry => string.Equals(Normalize(entry), wanted, StringComparison.OrdinalIgnoreCase));
+
+        // Windows names a folder in any letter case, so the case is ignored here
+        foreach(var entry in ReadEntries())
+        {
+            if(string.Equals(Normalize(entry), wanted, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -37,12 +49,14 @@ public sealed class UserPath : IUserPath
     {
         var current = ReadText().TrimEnd(Path.PathSeparator);
         var changed = current.Length == 0 ? folder : current + Path.PathSeparator + folder;
+
         WriteText(changed);
     }
 
-    private static string? RedirectFile()
+    private static string RedirectFile()
     {
-        var file = Environment.GetEnvironmentVariable(_redirectVariable);
+        var file = Environment.GetEnvironmentVariable(RedirectVariable);
+
         return string.IsNullOrWhiteSpace(file) ? null : Path.GetFullPath(file);
     }
 
@@ -51,14 +65,26 @@ public sealed class UserPath : IUserPath
         return folder.Trim().Replace('\\', '/').TrimEnd('/');
     }
 
-    private static IEnumerable<string> ReadEntries()
+    private static List<string> ReadEntries()
     {
-        return ReadText().Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var entries = new List<string>();
+        var remaining = ReadText().AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var entry = TextPieces.TakeNext(ref remaining, Path.PathSeparator).Trim();
+
+            if(entry.Length > 0)
+                entries.Add(entry.ToString());
+        }
+
+        return entries;
     }
 
     private static string ReadText()
     {
         var file = RedirectFile();
+
         if(file != null)
             return File.Exists(file) ? File.ReadAllText(file).Trim() : string.Empty;
 
@@ -68,10 +94,15 @@ public sealed class UserPath : IUserPath
     private static void WriteText(string text)
     {
         var file = RedirectFile();
+
         if(file == null)
+        {
             WriteRegistry(text);
+        }
         else
+        {
             File.WriteAllText(file, text);
+        }
     }
 
     private static string ReadRegistry()
@@ -79,9 +110,17 @@ public sealed class UserPath : IUserPath
         if(!OperatingSystem.IsWindows())
             return string.Empty;
 
-        using(var key = Registry.CurrentUser.OpenSubKey(_environmentKey))
+        using(var key = Registry.CurrentUser.OpenSubKey(EnvironmentKey))
         {
-            return key?.GetValue(_pathValue, string.Empty, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? string.Empty;
+            if(key == null)
+                return string.Empty;
+
+            var value = key.GetValue(PathValue, string.Empty, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+
+            if(value == null)
+                return string.Empty;
+
+            return value;
         }
     }
 
@@ -90,7 +129,7 @@ public sealed class UserPath : IUserPath
         if(!OperatingSystem.IsWindows())
             throw new IOException("this system has no user PATH that can be changed");
 
-        using(var key = Registry.CurrentUser.CreateSubKey(_environmentKey))
+        using(var key = Registry.CurrentUser.CreateSubKey(EnvironmentKey))
         {
             SetPath(key, text);
         }
@@ -108,7 +147,8 @@ public sealed class UserPath : IUserPath
     [SupportedOSPlatform("windows")]
     private static void SetPath(RegistryKey key, string text)
     {
-        var kind = key.GetValue(_pathValue) == null ? RegistryValueKind.ExpandString : key.GetValueKind(_pathValue);
-        key.SetValue(_pathValue, text, kind == RegistryValueKind.ExpandString ? RegistryValueKind.ExpandString : RegistryValueKind.String);
+        var kind = key.GetValue(PathValue) == null ? RegistryValueKind.ExpandString : key.GetValueKind(PathValue);
+
+        key.SetValue(PathValue, text, kind == RegistryValueKind.ExpandString ? RegistryValueKind.ExpandString : RegistryValueKind.String);
     }
 }

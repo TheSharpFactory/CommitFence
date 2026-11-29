@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
@@ -8,15 +9,15 @@ namespace CF.Languages.CSharp.Catalog.Types;
 /// </summary>
 internal static class FieldType
 {
-    internal const string Field = "field";
-    internal const string IsConst = "isConst";
-    internal const string IsStatic = "isStatic";
-    internal const string IsReadonly = "isReadonly";
-    internal const string Variables = "variables";
-    internal const string NeededAsConstant = "neededAsConstant";
+    public static string Field { get; } = "field";
+    public static string IsConst { get; } = "isConst";
+    public static string IsStatic { get; } = "isStatic";
+    public static string IsReadonly { get; } = "isReadonly";
+    public static string Variables { get; } = "variables";
+    public static string NeededAsConstant { get; } = "neededAsConstant";
 
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {

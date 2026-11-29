@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Collections;
+using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -12,7 +16,7 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class DiffReadingTests
 {
-    private const string _documentedMethod = """
+    private static string DocumentedMethod { get; } = """
         /// <summary>
         /// Says it.
         /// </summary>
@@ -22,14 +26,14 @@ public sealed class DiffReadingTests
         }
         """;
 
-    private const string _undocumentedMethod = """
+    private static string UndocumentedMethod { get; } = """
         public int Documented()
         {
             return 1;
         }
         """;
 
-    private const string _otherBad = """
+    private static string OtherBad { get; } = """
         public int Other(int y)
         {
             if(y > 0)
@@ -41,6 +45,10 @@ public sealed class DiffReadingTests
         }
         """;
 
+    /// <summary>
+    /// Range review reports findings only on declarations reached by the changed lines.
+    /// </summary>
+    /// <param name="scenario">The declaration reach scenario under test.</param>
     [Theory]
     [InlineData("ContainingTypeHeaderChanges")]
     [InlineData("DocumentationIsDeleted")]
@@ -54,76 +62,129 @@ public sealed class DiffReadingTests
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
 
-            Assert.Equal(expected, result.Findings.OrderBy(finding => finding.RuleId, StringComparer.Ordinal).ThenBy(finding => finding.Line).Select(finding => (finding.RuleId, finding.File, finding.Line)).ToList());
+            Assert.Equal(expected, OrderedLocations(result.Findings));
             Assert.Equal(expected.Count == 0 ? ReviewOutcome.Clean : ReviewOutcome.Blocked, result.Outcome);
         }
     }
 
+    /// <summary>
+    /// Diff lines inside a hunk that begin with <c>---</c> or <c>+++</c> do not replace the file path or line ranges.
+    /// </summary>
     [Fact]
     public void HeaderLikeSourceInsideHunkKeepsItsFileAndRange()
     {
         var diff = string.Join('\n', "diff --git a/src/Foo.cs b/src/Foo.cs", "index 1111111..2222222 100644", "--- a/src/Foo.cs", "+++ b/src/Foo.cs", "@@ -3 +3 @@", "--- an old line that starts with two dashes", "+++ a new line that starts with two pluses", "@@ -10 +10 @@", "-before", "+after", string.Empty);
 
-        var files = UnifiedDiffParser.Parse(diff, path => "csharp");
+        var files = UnifiedDiffParser.Parse(diff, CSharpLanguageId);
 
         var file = Assert.Single(files);
+
         Assert.Equal("src/Foo.cs", file.Path);
         Assert.Equal(ChangeStatus.Modified, file.Status);
-        Assert.Equal(new[] { (3, 3), (10, 10) }, file.ChangedLines.Select(range => (range.StartLine, range.EndLine)).ToArray());
+        Assert.Equal(2, file.ChangedLines.Count);
+        Assert.Equal(3, file.ChangedLines[0].StartLine);
+        Assert.Equal(3, file.ChangedLines[0].EndLine);
+        Assert.Equal(10, file.ChangedLines[1].StartLine);
+        Assert.Equal(10, file.ChangedLines[1].EndLine);
     }
 
+    /// <summary>
+    /// Retrying a binary diff as text preserves a renamed path containing <c>b/</c> and judges only the touched lines.
+    /// </summary>
     [Fact]
     public void TextRetryKeepsRenameAndTouchedLines()
     {
-        const string destination = "src b/Foo.cs";
+        var destination = "src b/Foo.cs";
         var oldText = ReviewSources.Class("Foo", ReviewSources.SignBad);
-        var newText = ReviewSources.Class("Foo", ReviewSources.SignBad, _otherBad);
+        var newText = ReviewSources.Class("Foo", ReviewSources.SignBad, OtherBad);
+
         using(var harness = new ReviewHarness())
         {
-            harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["old/Foo.cs"] = oldText, ["Foo.cs"] = oldText });
-            harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), [destination] = newText, ["Foo.cs"] = oldText }, "old");
-            harness.Fake.DiffAnswer = (before, after) => string.Join('\n', "diff --git a/old/Foo.cs b/src b/Foo.cs", "similarity index 90%", "rename from old/Foo.cs", "rename to " + destination, "Binary files a/old/Foo.cs and b/src b/Foo.cs differ", string.Empty);
-            harness.Fake.TextDiffAnswer = names => "diff --git a/old/Foo.cs b/src b/Foo.cs\nsimilarity index 90%\nrename from old/Foo.cs\nrename to " + destination + "\n--- a/old/Foo.cs\n+++ b/" + destination + "\n" + HunksOf(oldText, newText);
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["old/Foo.cs"] = oldText, ["Foo.cs"] = oldText });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), [destination] = newText, ["Foo.cs"] = oldText }, "old");
+            var diffAnswer = new FixedDiffAnswer(string.Join('\n', "diff --git a/old/Foo.cs b/src b/Foo.cs", "similarity index 90%", "rename from old/Foo.cs", "rename to " + destination, "Binary files a/old/Foo.cs and b/src b/Foo.cs differ", string.Empty));
+            var textDiffAnswer = new FixedTextDiffAnswer("diff --git a/old/Foo.cs b/src b/Foo.cs\nsimilarity index 90%\nrename from old/Foo.cs\nrename to " + destination + "\n--- a/old/Foo.cs\n+++ b/" + destination + "\n" + HunksOf(oldText, newText));
+
+            harness.Fake.DiffAnswer = diffAnswer.Answer;
+            harness.Fake.TextDiffAnswer = textDiffAnswer.Answer;
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
 
             var request = Assert.Single(harness.Fake.TextRequests);
-            Assert.Equal(new[] { destination, "old/Foo.cs" }, Assert.Single(request));
+
+            Assert.Equal(new string[] { destination, "old/Foo.cs" }, Assert.Single(request));
+
             var finding = Assert.Single(result.Findings);
+
             Assert.Equal("TEAM010", finding.RuleId);
             Assert.Equal(destination, finding.File);
             Assert.Equal(ReviewSources.LineOf(newText, "if(y > 0)"), finding.Line);
         }
     }
 
+    private static string CSharpLanguageId(string path)
+    {
+        return "csharp";
+    }
+
+    private static List<ExpectedFindingLocation> OrderedLocations(IReadOnlyList<Finding> findings)
+    {
+        var sorted = new List<Finding>(findings);
+
+        StableSort.Sort(sorted, CompareByRuleAndLine);
+
+        var locations = new List<ExpectedFindingLocation>(sorted.Count);
+
+        foreach(var finding in sorted)
+        {
+            locations.Add(new ExpectedFindingLocation(finding.RuleId, finding.File, finding.Line));
+        }
+
+        return locations;
+    }
+
+    private static int CompareByRuleAndLine(Finding left, Finding right)
+    {
+        var byRule = string.CompareOrdinal(left.RuleId, right.RuleId);
+
+        if(byRule != 0)
+            return byRule;
+
+        return Nullable.Compare(left.Line, right.Line);
+    }
+
     private static string HunksOf(string oldText, string newText)
     {
-        var diff = UnifiedDiffMaker.Between(new Dictionary<string, string> { ["x"] = oldText }, new Dictionary<string, string> { ["x"] = newText });
-        return diff.Substring(diff.IndexOf("@@", StringComparison.Ordinal));
+        var diff = UnifiedDiffMaker.Between(new Dictionary<string, string>(StringComparer.Ordinal) { ["x"] = oldText }, new Dictionary<string, string>(StringComparer.Ordinal) { ["x"] = newText });
+        var span = diff.AsSpan();
+        var start = span.IndexOf("@@", StringComparison.Ordinal);
+
+        return span.Slice(start).ToString();
     }
 
     /// <summary>
     /// Builds the repository of the scenario and returns the findings the change reaches: the rule, the file and the line.
     /// </summary>
-    private static List<(string RuleId, string? File, int? Line)> Arrange(ReviewHarness harness, string scenario)
+    private static List<ExpectedFindingLocation> Arrange(ReviewHarness harness, string scenario)
     {
-        switch(scenario)
+        if(string.CompareOrdinal(scenario, "ContainingTypeHeaderChanges") == 0)
+            return ArrangeHeader(harness);
+
+        if(string.CompareOrdinal(scenario, "DocumentationIsDeleted") == 0)
         {
-            case "ContainingTypeHeaderChanges":
-                return ArrangeHeader(harness);
-            case "DocumentationIsDeleted":
-                AddChange(harness, ReviewSources.Documented, ReviewSources.Class("Doc", _documentedMethod), ReviewSources.Class("Doc", _undocumentedMethod));
-                return new List<(string, string?, int?)> { ("DOC1", "src/Doc.cs", ReviewSources.LineOf(ReviewSources.Class("Doc", _undocumentedMethod), "public int Documented")) };
-            case "MethodBodyChangesBesideAnUntouchedSibling":
-                return ArrangeBody(harness);
-            default:
-                return ArrangeInsertion(harness);
+            AddChange(harness, ReviewSources.Documented, ReviewSources.Class("Doc", DocumentedMethod), ReviewSources.Class("Doc", UndocumentedMethod));
+            return new List<ExpectedFindingLocation> { new ExpectedFindingLocation("DOC1", "src/Doc.cs", ReviewSources.LineOf(ReviewSources.Class("Doc", UndocumentedMethod), "public int Documented")) };
         }
+
+        if(string.CompareOrdinal(scenario, "MethodBodyChangesBesideAnUntouchedSibling") == 0)
+            return ArrangeBody(harness);
+
+        return ArrangeInsertion(harness);
     }
 
-    private static List<(string RuleId, string? File, int? Line)> ArrangeHeader(ReviewHarness harness)
+    private static List<ExpectedFindingLocation> ArrangeHeader(ReviewHarness harness)
     {
-        const string protectedMethod = """
+        var protectedMethod = """
             /// <summary>
             /// The size.
             /// </summary>
@@ -137,29 +198,62 @@ public sealed class DiffReadingTests
         var line = ReviewSources.LineOf(after, "protected int Size");
         var declarations = new List<MeaningDeclaration>
         {
-            new MeaningDeclaration("src/Doc.cs", new SourcePoint(3, 1), "class", "Box", "Demo", "internal", string.Empty),
-            new MeaningDeclaration("src/Doc.cs", new SourcePoint(line, 5), "method", "Size", "Demo", "protected", "internal")
+            new MeaningDeclaration
+            {
+                File = "src/Doc.cs",
+                Start = new SourcePoint(3, 1),
+                Kind = "class",
+                Name = "Box",
+                Assembly = "Demo",
+                Access = "internal",
+                ContainerAccess = string.Empty
+            },
+            new MeaningDeclaration
+            {
+                File = "src/Doc.cs",
+                Start = new SourcePoint(line, 5),
+                Kind = "method",
+                Name = "Size",
+                Assembly = "Demo",
+                Access = "protected",
+                ContainerAccess = "internal"
+            }
         };
-        var answers = new MeaningAnswers("csharp", declarations, new List<MeaningUse>(), new List<string>(), new List<string>(), new List<string>());
-        var toolchain = new FakeToolchain { Answer = request => new ToolchainResult(new List<Core.Findings.Finding>(), new List<Core.Findings.Coverage>(), new List<string>(), answers, new List<FileReading>()) };
+        var answers = new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = declarations,
+            Uses = new List<MeaningUse>(),
+            Parts = new List<string>(),
+            Gaps = new List<string>(),
+            TreeAssemblies = new List<string>()
+        };
+        var toolchainAnswer = new FixedToolchainAnswer(new List<Finding>(), answers);
+        var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
+
         harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
         AddChange(harness, string.Join(",", ReviewSources.Team011Written, ReviewSources.Team011), before, after);
 
-        return new List<(string, string?, int?)> { ("TEAM011", "src/Doc.cs", line), ("TEAM011S", "src/Doc.cs", line) };
+        return new List<ExpectedFindingLocation>
+        {
+            new ExpectedFindingLocation("TEAM011", "src/Doc.cs", line),
+            new ExpectedFindingLocation("TEAM011S", "src/Doc.cs", line)
+        };
     }
 
-    private static List<(string RuleId, string? File, int? Line)> ArrangeBody(ReviewHarness harness)
+    private static List<ExpectedFindingLocation> ArrangeBody(ReviewHarness harness)
     {
         var before = ReviewSources.Class("Wide", MethodReturning("First", 1), MethodReturning("Second", 2));
         var after = ReviewSources.Class("Wide", MethodReturning("First", 11), MethodReturning("Second", 2));
+
         AddChange(harness, ReviewSources.Documented, before, after);
 
-        return new List<(string, string?, int?)> { ("DOC1", "src/Doc.cs", ReviewSources.LineOf(after, "public int First")) };
+        return new List<ExpectedFindingLocation> { new ExpectedFindingLocation("DOC1", "src/Doc.cs", ReviewSources.LineOf(after, "public int First")) };
     }
 
-    private static List<(string RuleId, string? File, int? Line)> ArrangeInsertion(ReviewHarness harness)
+    private static List<ExpectedFindingLocation> ArrangeInsertion(ReviewHarness harness)
     {
-        const string inserted = """
+        var inserted = """
             /// <summary>
             /// A new method above the old ones.
             /// </summary>
@@ -170,9 +264,10 @@ public sealed class DiffReadingTests
             """;
         var before = ReviewSources.Class("Wide", MethodReturning("First", 1), MethodReturning("Second", 2));
         var after = ReviewSources.Class("Wide", inserted, MethodReturning("First", 1), MethodReturning("Second", 2));
+
         AddChange(harness, ReviewSources.Documented, before, after);
 
-        return new List<(string, string?, int?)>();
+        return new List<ExpectedFindingLocation>();
     }
 
     private static string MethodReturning(string name, int value)
@@ -183,7 +278,8 @@ public sealed class DiffReadingTests
     private static void AddChange(ReviewHarness harness, string rules, string before, string after)
     {
         var settings = "{ \"rules\": [" + rules + "] }\n";
-        harness.Fake.AddCommit("old", new Dictionary<string, string> { ["commitfence.json"] = settings, ["src/Doc.cs"] = before });
-        harness.Fake.AddCommit("new", new Dictionary<string, string> { ["commitfence.json"] = settings, ["src/Doc.cs"] = after }, "old");
+
+        harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Doc.cs"] = before });
+        harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Doc.cs"] = after }, "old");
     }
 }

@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -15,27 +18,37 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class HangingText : TextBlock
 {
-    private const int _fewestAfterIndent = 4;
+    private static int FewestAfterIndent { get; } = 4;
 
     public static readonly StyledProperty<string> LineProperty = AvaloniaProperty.Register<HangingText, string>(nameof(Line), string.Empty);
 
-    public static readonly StyledProperty<IReadOnlyList<CodeSegment>?> SegmentsProperty = AvaloniaProperty.Register<HangingText, IReadOnlyList<CodeSegment>?>(nameof(Segments));
+    public static readonly StyledProperty<IReadOnlyList<CodeSegment>> SegmentsProperty = AvaloniaProperty.Register<HangingText, IReadOnlyList<CodeSegment>>(nameof(Segments));
 
     public static readonly StyledProperty<int> ContinuationIndentProperty = AvaloniaProperty.Register<HangingText, int>(nameof(ContinuationIndent), 4);
 
-    private string? _builtFor;
+    private string _builtFor;
 
     static HangingText()
     {
-        LineProperty.Changed.AddClassHandler<HangingText>((text, _) => text.Rebuild());
-        SegmentsProperty.Changed.AddClassHandler<HangingText>((text, _) => text.Rebuild());
-        ContinuationIndentProperty.Changed.AddClassHandler<HangingText>((text, _) => text.Rebuild());
+        LineProperty.Changed.AddClassHandler<HangingText>(OnTextPropertyChanged);
+        SegmentsProperty.Changed.AddClassHandler<HangingText>(OnTextPropertyChanged);
+        ContinuationIndentProperty.Changed.AddClassHandler<HangingText>(OnTextPropertyChanged);
     }
 
     public HangingText()
     {
         TextWrapping = TextWrapping.NoWrap;
-        ActualThemeVariantChanged += (_, _) => Rebuild();
+        ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    private static void OnTextPropertyChanged(HangingText text, AvaloniaPropertyChangedEventArgs e)
+    {
+        text.Rebuild();
+    }
+
+    private void OnThemeVariantChanged(object sender, EventArgs e)
+    {
+        Rebuild();
     }
 
     /// <summary>
@@ -53,7 +66,7 @@ internal sealed class HangingText : TextBlock
         }
     }
 
-    public IReadOnlyList<CodeSegment>? Segments
+    public IReadOnlyList<CodeSegment> Segments
     {
         get
         {
@@ -84,6 +97,7 @@ internal sealed class HangingText : TextBlock
     {
         var width = availableSize.Width - Padding.Left - Padding.Right;
         var columns = double.IsInfinity(width) ? int.MaxValue : Math.Max(1, (int)Math.Floor(width / CharacterWidth()));
+
         Fill(columns);
         return base.MeasureOverride(availableSize);
     }
@@ -98,6 +112,7 @@ internal sealed class HangingText : TextBlock
     {
         var typeface = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
         var width = new FormattedText("M", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, null).Width;
+
         return width > 0 ? width : FontSize * 0.6;
     }
 
@@ -106,48 +121,77 @@ internal sealed class HangingText : TextBlock
     /// </summary>
     private void Fill(int columns)
     {
-        var segments = Segments ?? new List<CodeSegment> { new CodeSegment(Line, null) };
-        var text = string.Concat(segments.Select(segment => segment.Text));
-        var key = $"{columns}|{ActualThemeVariant}|{text}|{ContinuationIndent}|{string.Join('\u0001', segments.Select(segment => segment.BrushName))}";
+        var segments = Segments != null ? Segments : new List<CodeSegment> { new CodeSegment(Line, null) };
+        var text = ConcatText(segments);
+        var key = $"{columns}|{ActualThemeVariant}|{text}|{ContinuationIndent}|{JoinBrushNames(segments)}";
+
         if(key == _builtFor || Inlines == null)
             return;
 
         _builtFor = key;
         Inlines.Clear();
         var indent = text.Length - text.TrimStart(' ').Length;
-        var continuedIndent = Math.Min(indent + ContinuationIndent, Math.Max(0, columns - _fewestAfterIndent));
+        var continuedIndent = Math.Min(indent + ContinuationIndent, Math.Max(0, columns - FewestAfterIndent));
         var breaks = WrapPoints(text, columns, indent, continuedIndent);
         var prefix = new string(' ', continuedIndent);
         var position = 0;
+
         foreach(var segment in segments)
         {
+            var span = segment.Text.AsSpan();
             var start = 0;
-            for(var index = 0; index < segment.Text.Length; index++)
+
+            for(var i = 0; i < span.Length; i++)
             {
-                if(!breaks.Contains(position + index))
+                if(!breaks.Contains(position + i))
                     continue;
 
-                AddRun(segment.Text[start..index], segment.BrushName);
+                AddRun(span.Slice(start, i - start).ToString(), segment.BrushName);
                 Inlines.Add(new LineBreak());
                 Inlines.Add(new Run(prefix));
-                start = index;
+                start = i;
             }
 
-            AddRun(segment.Text[start..], segment.BrushName);
-            position += segment.Text.Length;
+            AddRun(span.Slice(start).ToString(), segment.BrushName);
+            position += span.Length;
         }
     }
 
-    private void AddRun(string text, string? brushName)
+    private static string ConcatText(IReadOnlyList<CodeSegment> segments)
+    {
+        var builder = new StringBuilder();
+
+        foreach(var segment in segments)
+        {
+            builder.Append(segment.Text);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string JoinBrushNames(IReadOnlyList<CodeSegment> segments)
+    {
+        var names = new string[segments.Count];
+
+        for(var i = 0; i < segments.Count; i++)
+        {
+            names[i] = segments[i].BrushName;
+        }
+
+        return string.Join('\u0001', names);
+    }
+
+    private void AddRun(string text, string brushName)
     {
         if(text.Length == 0)
             return;
 
         var run = new Run(text);
+
         if(brushName != null)
             run.Foreground = ThemeBrushes.Find(this, brushName);
 
-        Inlines!.Add(run);
+        Inlines.Add(run);
     }
 
     /// <summary>
@@ -160,11 +204,13 @@ internal sealed class HangingText : TextBlock
         var start = 0;
         var room = columns;
         var later = columns - continuedIndent;
+
         while(text.Length - start > room)
         {
             var end = start + room;
             var floor = start == 0 ? Math.Min(indent, end) : start;
             var next = end;
+
             while(next > floor && !CanBreakAfter(text[next - 1]))
                 next--;
 
@@ -185,6 +231,6 @@ internal sealed class HangingText : TextBlock
 
     private static bool CanBreakAfter(char character)
     {
-        return character is ' ' or '/' or '\\';
+        return character == ' ' || character == '/' || character == '\\';
     }
 }

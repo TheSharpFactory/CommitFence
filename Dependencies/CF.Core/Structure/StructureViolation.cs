@@ -12,41 +12,29 @@ namespace CF.Core.Structure;
 public sealed class StructureViolation
 {
     /// <summary>
-    /// Creates a violation.
-    /// </summary>
-    public StructureViolation(string language, string fromModule, string toModule, MeaningUse use, SourcePoint place)
-    {
-        Language = language;
-        FromModule = fromModule;
-        ToModule = toModule;
-        Use = use;
-        Place = place;
-    }
-
-    /// <summary>
     /// The identifier of the language of the code, such as csharp.
     /// </summary>
-    public string Language { get; }
+    public string Language { get; init; }
 
     /// <summary>
     /// The module whose code uses.
     /// </summary>
-    public string FromModule { get; }
+    public string FromModule { get; init; }
 
     /// <summary>
     /// The module whose code is used.
     /// </summary>
-    public string ToModule { get; }
+    public string ToModule { get; init; }
 
     /// <summary>
     /// The use.
     /// </summary>
-    public MeaningUse Use { get; }
+    public MeaningUse Use { get; init; }
 
     /// <summary>
     /// Where the use is written: its first place in the file.
     /// </summary>
-    public SourcePoint Place { get; }
+    public SourcePoint Place { get; init; }
 
     /// <summary>
     /// The identity, as one text.

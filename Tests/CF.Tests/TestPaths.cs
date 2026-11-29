@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Adapters.Machine;
 
 namespace CF.Tests;

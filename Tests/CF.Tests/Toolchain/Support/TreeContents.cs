@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Security.Cryptography;
+using CF.Core.Collections;
 
 namespace CF.Tests.Toolchain.Support;
 
@@ -12,7 +16,22 @@ internal static class TreeContents
     /// </summary>
     public static List<string> OutsideBuildOutputs(string tree)
     {
-        var files = Directory.EnumerateFiles(tree, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(tree, path).Replace('\\', '/')).Where(path => !path.Contains("/obj/", StringComparison.Ordinal) && !path.Contains("/bin/", StringComparison.Ordinal));
-        return files.Select(path => path + "=" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(tree, path))))).Order(StringComparer.Ordinal).ToList();
+        var files = new List<string>();
+
+        foreach(var fullPath in Directory.EnumerateFiles(tree, "*", SearchOption.AllDirectories))
+        {
+            var path = Path.GetRelativePath(tree, fullPath).Replace('\\', '/');
+
+            if(path.Contains("/obj/", StringComparison.Ordinal) || path.Contains("/bin/", StringComparison.Ordinal))
+                continue;
+
+            var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(tree, path))));
+
+            files.Add(path + "=" + hash);
+        }
+
+        StableSort.Sort(files, string.CompareOrdinal);
+
+        return files;
     }
 }

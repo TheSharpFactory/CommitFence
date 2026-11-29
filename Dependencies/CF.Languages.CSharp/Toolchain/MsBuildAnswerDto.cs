@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -6,7 +7,7 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class MsBuildAnswerDto
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, List<MsBuildItemDto>>? Items { get; init; }
+    public Dictionary<string, List<MsBuildItemDto>> Items { get; init; }
 
     public required Dictionary<string, string> Properties { get; init; }
 }

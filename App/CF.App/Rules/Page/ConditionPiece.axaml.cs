@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 
 namespace CF.App.Rules.Page;
@@ -8,13 +9,18 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ConditionPiece : UserControl
 {
-    private const string _plainTip = "Comparison and value";
+    private static string PlainTip { get; } = "Comparison and value";
 
     public ConditionPiece()
     {
         InitializeComponent();
         Value.ShortenedChanged += ShowWholeValue;
-        DataContextChanged += (_, _) => ShowWholeValue();
+        DataContextChanged += OnConditionChanged;
+    }
+
+    private void OnConditionChanged(object sender, EventArgs e)
+    {
+        ShowWholeValue();
     }
 
     /// <summary>
@@ -23,7 +29,8 @@ internal sealed partial class ConditionPiece : UserControl
     /// </summary>
     private void ShowWholeValue()
     {
-        var whole = DataContext is ConditionViewModel condition && Value.IsShortened ? $"{condition.ComparisonWord} {Value.WholeText}" : _plainTip;
+        var whole = DataContext is ConditionViewModel condition && Value.IsShortened ? $"{condition.ComparisonWord} {Value.WholeText}" : PlainTip;
+
         ToolTip.SetTip(ComparisonButton, whole);
     }
 }

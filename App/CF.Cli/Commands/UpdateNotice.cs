@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using System.Threading;
 using CF.Core.Ports;
 using CF.Core.Updates;
 
@@ -45,17 +48,19 @@ internal sealed class UpdateNotice
             return;
 
         var now = _clock.Now.UtcDateTime;
+
         if(!UpdateSchedule.IsCheckDue(_record.LastCheckUtc, now))
             return;
 
         // the day's check counts whatever it finds: offline, it is not asked again at every command
         _record.Save(now);
         var result = Check();
+
         if(result != null && result.Status == UpdateCheckStatus.Available && result.Release != null)
             _environment.Error.WriteLine($"CommitFence {result.Release.Version} is available: run commitfence update");
     }
 
-    private UpdateCheckResult? Check()
+    private UpdateCheckResult Check()
     {
         using(var timeLimit = new CancellationTokenSource(_checkTimeLimit))
         {
@@ -70,7 +75,10 @@ internal sealed class UpdateNotice
         }
     }
 
-    private static bool IsHookRun(string[] args)
+    /// <summary>
+    /// Whether the arguments are a review that git started from a hook, which must never wait for anything else.
+    /// </summary>
+    public static bool IsHookRun(string[] args)
     {
         return args.Length > 0 && args[0] == CommandRunner.ReviewCommandName && args.Contains("--hook", StringComparer.Ordinal);
     }

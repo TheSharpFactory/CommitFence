@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
@@ -25,12 +28,18 @@ internal static class ToolchainPaths
 
     public static string FolderOf(string path)
     {
-        return Normalize(Path.GetDirectoryName(Normalize(path)) ?? string.Empty);
+        var directory = Path.GetDirectoryName(Normalize(path));
+
+        if(directory == null)
+            directory = string.Empty;
+
+        return Normalize(directory);
     }
 
     public static bool IsUnder(string folder, string path)
     {
         var prefix = folder.TrimEnd('/') + "/";
+
         return path.StartsWith(prefix, Comparison);
     }
 
@@ -38,6 +47,7 @@ internal static class ToolchainPaths
     {
         var normalizedFolder = Normalize(folder).TrimEnd('/');
         var normalizedPath = Normalize(path);
-        return IsUnder(normalizedFolder, normalizedPath) ? normalizedPath.Substring(normalizedFolder.Length + 1) : normalizedPath;
+
+        return IsUnder(normalizedFolder, normalizedPath) ? normalizedPath.AsSpan(normalizedFolder.Length + 1).ToString() : normalizedPath;
     }
 }

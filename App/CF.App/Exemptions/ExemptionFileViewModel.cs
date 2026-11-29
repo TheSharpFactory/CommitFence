@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,22 +13,24 @@ namespace CF.App.Exemptions;
 /// </summary>
 internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 {
-    private readonly Action<ExemptionFileViewModel> _toggled = _ => { };
+    private readonly Action<ExemptionFileViewModel> _toggled;
 
-    public ExemptionFileViewModel(ExemptionFileGroup file, IReadOnlyList<ExemptionRowViewModel> rows, int totalInFile, bool startsOpen, Action<ExemptionFileViewModel> toggled)
+    public ExemptionFileViewModel(ExemptionFileParts parts)
     {
-        Path = file.Path;
-        Rows = rows;
-        ShownInFile = file.Exemptions.Count;
-        TotalInFile = totalInFile;
-        Findings = file.Exemptions.Count(entry => entry.IsFinding);
-        var slash = Path.LastIndexOf('/');
-        Folders = slash < 0 ? string.Empty : Path[..(slash + 1)];
-        Name = Path[(slash + 1)..];
-        IsOpen = startsOpen;
+        Path = parts.File.Path;
+        Rows = parts.Rows;
+        ShownInFile = parts.File.Exemptions.Count;
+        TotalInFile = parts.TotalInFile;
+        Findings = CountFindings(parts.File.Exemptions);
+        var pathSpan = Path.AsSpan();
+        var slash = pathSpan.LastIndexOf('/');
+
+        Folders = slash < 0 ? string.Empty : pathSpan.Slice(0, slash + 1).ToString();
+        Name = slash < 0 ? Path : pathSpan.Slice(slash + 1).ToString();
+        IsOpen = parts.StartsOpen;
 
         // the list is told of a change the person makes, not of how the line starts
-        _toggled = toggled;
+        _toggled = parts.Toggled;
     }
 
     [ObservableProperty]
@@ -87,6 +91,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
         get
         {
             var word = TotalInFile == 1 ? "exemption" : "exemptions";
+
             return IsPartial ? $"of {TotalInFile.ToString(CultureInfo.InvariantCulture)} {word}" : word;
         }
     }
@@ -96,6 +101,7 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
         get
         {
             var findings = HasFindings ? $", {FindingsText}" : string.Empty;
+
             return $"{Path}, {TallyNumber} {TallyWords}, {(IsOpen ? "expanded" : "folded")}{findings}";
         }
     }
@@ -108,6 +114,20 @@ internal sealed partial class ExemptionFileViewModel : ExemptionListItem
 
     partial void OnIsOpenChanged(bool value)
     {
-        _toggled(this);
+        if(_toggled != null)
+            _toggled(this);
+    }
+
+    private static int CountFindings(IReadOnlyList<ExemptionEntry> entries)
+    {
+        var count = 0;
+
+        foreach(var entry in entries)
+        {
+            if(entry.IsFinding)
+                count++;
+        }
+
+        return count;
     }
 }

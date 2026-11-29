@@ -10,7 +10,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed partial class FileLines : UserControl
 {
-    public static readonly StyledProperty<IEnumerable?> ItemsSourceProperty = AvaloniaProperty.Register<FileLines, IEnumerable?>(nameof(ItemsSource));
+    public static readonly StyledProperty<IEnumerable> ItemsSourceProperty = AvaloniaProperty.Register<FileLines, IEnumerable>(nameof(ItemsSource));
 
     public static readonly StyledProperty<double> NumberWidthProperty = AvaloniaProperty.Register<FileLines, double>(nameof(NumberWidth), 52);
 
@@ -24,9 +24,24 @@ internal sealed partial class FileLines : UserControl
 
     static FileLines()
     {
-        ItemsSourceProperty.Changed.AddClassHandler<FileLines>((lines, _) => lines.Rows.ItemsSource = lines.ItemsSource);
-        NumberGapProperty.Changed.AddClassHandler<FileLines>((lines, _) => lines.SetValue(GapMarginProperty, new Thickness(lines.NumberGap, 0, 0, 0)));
-        SignWidthProperty.Changed.AddClassHandler<FileLines>((lines, _) => lines.SetValue(NumberMarginProperty, lines.SignWidth > 0 ? new Thickness(0, 0, 14, 0) : default));
+        ItemsSourceProperty.Changed.AddClassHandler<FileLines>(OnItemsSourceChanged);
+        NumberGapProperty.Changed.AddClassHandler<FileLines>(OnNumberGapChanged);
+        SignWidthProperty.Changed.AddClassHandler<FileLines>(OnSignWidthChanged);
+    }
+
+    private static void OnItemsSourceChanged(FileLines lines, AvaloniaPropertyChangedEventArgs e)
+    {
+        lines.Rows.ItemsSource = lines.ItemsSource;
+    }
+
+    private static void OnNumberGapChanged(FileLines lines, AvaloniaPropertyChangedEventArgs e)
+    {
+        lines.SetValue(GapMarginProperty, new Thickness(lines.NumberGap, 0, 0, 0));
+    }
+
+    private static void OnSignWidthChanged(FileLines lines, AvaloniaPropertyChangedEventArgs e)
+    {
+        lines.SetValue(NumberMarginProperty, lines.SignWidth > 0 ? new Thickness(0, 0, 14, 0) : default);
     }
 
     public FileLines()
@@ -37,7 +52,7 @@ internal sealed partial class FileLines : UserControl
     /// <summary>
     /// The lines, as <see cref="FileLineViewModel"/>.
     /// </summary>
-    public IEnumerable? ItemsSource
+    public IEnumerable ItemsSource
     {
         get
         {

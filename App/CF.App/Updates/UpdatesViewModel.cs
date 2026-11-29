@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using CF.Core.Ports;
 using CF.Core.Updates;
@@ -14,29 +18,29 @@ namespace CF.App.Updates;
 /// </summary>
 internal sealed partial class UpdatesViewModel : ObservableObject
 {
-    private const int _notesLength = 1500;
+    private static int NotesLength { get; } = 1500;
     private static readonly TimeSpan _timerInterval = TimeSpan.FromHours(1);
 
     private static readonly string[] _noticeProperties =
-    [
+    new string[] {
         nameof(NoticeState), nameof(IsNoticeVisible), nameof(Title), nameof(Line), nameof(Mark), nameof(ShowsBar), nameof(ShowsPercent), nameof(PercentText),
         nameof(BarFraction), nameof(Buttons), nameof(ShowsLater), nameof(ShowsWhatsNew), nameof(ShowsCancel), nameof(ShowsClose),
         nameof(ShowsReleasePage), nameof(ShowsTryAgain), nameof(ShowsUpdateNow), nameof(IsFinished), nameof(IsRunning), nameof(CanDismiss),
         nameof(CanUpdate), nameof(CanOpenReleasePage), nameof(HasUpdate), nameof(ProblemText), nameof(HasProblem), nameof(NotesLines), nameof(HasNotes),
         nameof(IsBusyMark), nameof(IsLogoMark), nameof(IsTickMark), nameof(IsFailureMark)
-    ];
+    };
 
     private readonly IUpdater _updater;
     private readonly IUpdateCheckRecord _record;
     private readonly IClock _clock;
     private readonly string _folderPath;
-    private DispatcherTimer? _timer;
+    private DispatcherTimer _timer;
 
     // set while an update downloads: Cancel stops it
-    private UpdateCancellation? _installCancellation;
+    private UpdateCancellation _installCancellation;
 
     // the version the user sent away with Later: an automatic check does not bring it back
-    private Version? _dismissedVersion;
+    private Version _dismissedVersion;
 
     public UpdatesViewModel(IUpdater updater, IUpdateCheckRecord record, IClock clock, string folderPath)
     {
@@ -60,27 +64,12 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Why a check the user asked for could not finish, in the sentence the body gave; null while that check has not failed.
     /// </summary>
-    public string? CheckProblem { get; private set; }
-
-    /// <summary>
-    /// Where an update that was started has got to.
-    /// </summary>
-    private enum InstallPhase
-    {
-        None,
-        Downloading,
-        Cancelling,
-        Replacing,
-        Installed,
-        CouldNotRestart,
-        Cancelled,
-        Failed
-    }
+    public string CheckProblem { get; private set; }
 
     /// <summary>
     /// Asked for by "What's new": the window opens Settings, where the notes of the version are shown.
     /// </summary>
-    public event Action? WhatsNewRequested;
+    public event Action WhatsNewRequested;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
@@ -103,10 +92,10 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatus))]
-    public partial string? StatusText { get; set; }
+    public partial string StatusText { get; set; }
 
     [ObservableProperty]
-    public partial ReleaseInfo? AvailableRelease { get; set; }
+    public partial ReleaseInfo AvailableRelease { get; set; }
 
     /// <summary>
     /// 0 to 100 while downloading; -1 when the size is not known.
@@ -124,12 +113,12 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Starts the app again from where it is and ends this run: false when it could not start. The window gives it.
     /// </summary>
-    public Func<ProcessStartInfo, bool>? StartAndExit { get; set; }
+    public Func<ProcessStartInfo, bool> StartAndExit { get; set; }
 
     /// <summary>
     /// Opens an address in the browser. The window gives it.
     /// </summary>
-    public Func<Uri, Task>? OpenUri { get; set; }
+    public Func<Uri, Task> OpenUri { get; set; }
 
     public Version CurrentVersion
     {
@@ -153,18 +142,27 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     {
         get
         {
-            return Phase switch
+            switch(Phase)
             {
-                InstallPhase.Downloading => IsDownloadPercentKnown ? UpdateNoticeState.Downloading : UpdateNoticeState.SizeNotKnown,
-                InstallPhase.Cancelling => UpdateNoticeState.Cancelling,
-                InstallPhase.Replacing => UpdateNoticeState.Replacing,
-                InstallPhase.Installed => UpdateNoticeState.Installed,
-                InstallPhase.CouldNotRestart => UpdateNoticeState.InstalledCouldNotRestart,
-                InstallPhase.Cancelled => UpdateNoticeState.Cancelled,
-                InstallPhase.Failed => UpdateNoticeState.Failed,
-                InstallPhase.None => WaitingState(),
-                _ => throw new ArgumentOutOfRangeException(nameof(Phase))
-            };
+                case InstallPhase.Downloading:
+                    return IsDownloadPercentKnown ? UpdateNoticeState.Downloading : UpdateNoticeState.SizeNotKnown;
+                case InstallPhase.Cancelling:
+                    return UpdateNoticeState.Cancelling;
+                case InstallPhase.Replacing:
+                    return UpdateNoticeState.Replacing;
+                case InstallPhase.Installed:
+                    return UpdateNoticeState.Installed;
+                case InstallPhase.CouldNotRestart:
+                    return UpdateNoticeState.InstalledCouldNotRestart;
+                case InstallPhase.Cancelled:
+                    return UpdateNoticeState.Cancelled;
+                case InstallPhase.Failed:
+                    return UpdateNoticeState.Failed;
+                case InstallPhase.None:
+                    return WaitingState();
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Phase));
+            }
         }
     }
 
@@ -180,19 +178,32 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     {
         get
         {
-            var version = AvailableRelease?.Version;
-            return NoticeState switch
+            var version = AvailableRelease != null ? AvailableRelease.Version : null;
+
+            switch(NoticeState)
             {
-                UpdateNoticeState.Available or UpdateNoticeState.CannotUpdate => $"CommitFence {version} is available.",
-                UpdateNoticeState.Downloading or UpdateNoticeState.SizeNotKnown => $"Downloading {version}",
-                UpdateNoticeState.Cancelling => "Cancelling the update",
-                UpdateNoticeState.Replacing => $"Replacing the files with {version}",
-                UpdateNoticeState.Installed or UpdateNoticeState.InstalledCouldNotRestart => $"{version} is installed.",
-                UpdateNoticeState.Cancelled => "The update was cancelled.",
-                UpdateNoticeState.Failed => "The update failed.",
-                UpdateNoticeState.None => string.Empty,
-                _ => throw new ArgumentOutOfRangeException(nameof(NoticeState))
-            };
+                case UpdateNoticeState.Available:
+                case UpdateNoticeState.CannotUpdate:
+                    return $"CommitFence {version} is available.";
+                case UpdateNoticeState.Downloading:
+                case UpdateNoticeState.SizeNotKnown:
+                    return $"Downloading {version}";
+                case UpdateNoticeState.Cancelling:
+                    return "Cancelling the update";
+                case UpdateNoticeState.Replacing:
+                    return $"Replacing the files with {version}";
+                case UpdateNoticeState.Installed:
+                case UpdateNoticeState.InstalledCouldNotRestart:
+                    return $"{version} is installed.";
+                case UpdateNoticeState.Cancelled:
+                    return "The update was cancelled.";
+                case UpdateNoticeState.Failed:
+                    return "The update failed.";
+                case UpdateNoticeState.None:
+                    return string.Empty;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(NoticeState));
+            }
         }
     }
 
@@ -203,20 +214,32 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     {
         get
         {
-            return NoticeState switch
+            switch(NoticeState)
             {
-                UpdateNoticeState.Available => $"You have {CurrentVersion}. Nothing is downloaded until you say so.",
-                UpdateNoticeState.CannotUpdate => $"You have {CurrentVersion}. {ProblemText}",
-                UpdateNoticeState.Downloading or UpdateNoticeState.SizeNotKnown => "The app restarts when it is in place.",
-                UpdateNoticeState.Cancelling => $"You will keep {CurrentVersion}.",
-                UpdateNoticeState.Replacing => "Too late to cancel. It takes a moment.",
-                UpdateNoticeState.Installed => "Restarting.",
-                UpdateNoticeState.InstalledCouldNotRestart => "Close the app and start it again to use it.",
-                UpdateNoticeState.Cancelled => $"You still have {CurrentVersion}.",
-                UpdateNoticeState.Failed => $"{Failure} You still have {CurrentVersion}.",
-                UpdateNoticeState.None => string.Empty,
-                _ => throw new ArgumentOutOfRangeException(nameof(NoticeState))
-            };
+                case UpdateNoticeState.Available:
+                    return $"You have {CurrentVersion}. Nothing is downloaded until you say so.";
+                case UpdateNoticeState.CannotUpdate:
+                    return $"You have {CurrentVersion}. {ProblemText}";
+                case UpdateNoticeState.Downloading:
+                case UpdateNoticeState.SizeNotKnown:
+                    return "The app restarts when it is in place.";
+                case UpdateNoticeState.Cancelling:
+                    return $"You will keep {CurrentVersion}.";
+                case UpdateNoticeState.Replacing:
+                    return "Too late to cancel. It takes a moment.";
+                case UpdateNoticeState.Installed:
+                    return "Restarting.";
+                case UpdateNoticeState.InstalledCouldNotRestart:
+                    return "Close the app and start it again to use it.";
+                case UpdateNoticeState.Cancelled:
+                    return $"You still have {CurrentVersion}.";
+                case UpdateNoticeState.Failed:
+                    return $"{Failure} You still have {CurrentVersion}.";
+                case UpdateNoticeState.None:
+                    return string.Empty;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(NoticeState));
+            }
         }
     }
 
@@ -224,14 +247,26 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     {
         get
         {
-            return NoticeState switch
+            switch(NoticeState)
             {
-                UpdateNoticeState.Cancelling or UpdateNoticeState.Replacing => UpdateMark.Ring,
-                UpdateNoticeState.Installed or UpdateNoticeState.InstalledCouldNotRestart => UpdateMark.Tick,
-                UpdateNoticeState.Failed => UpdateMark.Failure,
-                UpdateNoticeState.None or UpdateNoticeState.Available or UpdateNoticeState.CannotUpdate or UpdateNoticeState.Downloading or UpdateNoticeState.SizeNotKnown or UpdateNoticeState.Cancelled => UpdateMark.Logo,
-                _ => throw new ArgumentOutOfRangeException(nameof(NoticeState))
-            };
+                case UpdateNoticeState.Cancelling:
+                case UpdateNoticeState.Replacing:
+                    return UpdateMark.Ring;
+                case UpdateNoticeState.Installed:
+                case UpdateNoticeState.InstalledCouldNotRestart:
+                    return UpdateMark.Tick;
+                case UpdateNoticeState.Failed:
+                    return UpdateMark.Failure;
+                case UpdateNoticeState.None:
+                case UpdateNoticeState.Available:
+                case UpdateNoticeState.CannotUpdate:
+                case UpdateNoticeState.Downloading:
+                case UpdateNoticeState.SizeNotKnown:
+                case UpdateNoticeState.Cancelled:
+                    return UpdateMark.Logo;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(NoticeState));
+            }
         }
     }
 
@@ -260,7 +295,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     public bool ShowsBar
     {
-        get { return NoticeState is UpdateNoticeState.Downloading or UpdateNoticeState.SizeNotKnown; }
+        get { return NoticeState == UpdateNoticeState.Downloading || NoticeState == UpdateNoticeState.SizeNotKnown; }
     }
 
     /// <summary>
@@ -292,6 +327,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         get
         {
             var buttons = new List<UpdateButton>();
+
             AddIf(buttons, ShowsLater, UpdateButton.Later);
             AddIf(buttons, ShowsWhatsNew, UpdateButton.WhatsNew);
             AddIf(buttons, ShowsCancel, UpdateButton.Cancel);
@@ -305,7 +341,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
     public bool ShowsLater
     {
-        get { return NoticeState is UpdateNoticeState.Available or UpdateNoticeState.CannotUpdate; }
+        get { return NoticeState == UpdateNoticeState.Available || NoticeState == UpdateNoticeState.CannotUpdate; }
     }
 
     public bool ShowsWhatsNew
@@ -315,17 +351,17 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
     public bool ShowsCancel
     {
-        get { return NoticeState is UpdateNoticeState.Downloading or UpdateNoticeState.SizeNotKnown; }
+        get { return NoticeState == UpdateNoticeState.Downloading || NoticeState == UpdateNoticeState.SizeNotKnown; }
     }
 
     public bool ShowsClose
     {
-        get { return NoticeState is UpdateNoticeState.InstalledCouldNotRestart or UpdateNoticeState.Cancelled or UpdateNoticeState.Failed; }
+        get { return NoticeState == UpdateNoticeState.InstalledCouldNotRestart || NoticeState == UpdateNoticeState.Cancelled || NoticeState == UpdateNoticeState.Failed; }
     }
 
     public bool ShowsReleasePage
     {
-        get { return NoticeState is UpdateNoticeState.CannotUpdate or UpdateNoticeState.Failed && AvailableRelease?.PageUri != null; }
+        get { return (NoticeState == UpdateNoticeState.CannotUpdate || NoticeState == UpdateNoticeState.Failed) && AvailableRelease != null && AvailableRelease.PageUri != null; }
     }
 
     public bool ShowsTryAgain
@@ -343,7 +379,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     public bool IsFinished
     {
-        get { return NoticeState is UpdateNoticeState.InstalledCouldNotRestart or UpdateNoticeState.Cancelled or UpdateNoticeState.Failed; }
+        get { return NoticeState == UpdateNoticeState.InstalledCouldNotRestart || NoticeState == UpdateNoticeState.Cancelled || NoticeState == UpdateNoticeState.Failed; }
     }
 
     /// <summary>
@@ -359,7 +395,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<ReleaseNoteLine> NotesLines
     {
-        get { return AvailableRelease == null ? new List<ReleaseNoteLine>() : ReleaseNotes.Lines(AvailableRelease.Notes, _notesLength); }
+        get { return AvailableRelease == null ? new List<ReleaseNoteLine>() : ReleaseNotes.Lines(AvailableRelease.Notes, NotesLength); }
     }
 
     public bool HasNotes
@@ -370,7 +406,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>
     /// Why the app cannot install the release here, or null when it can.
     /// </summary>
-    public string? ProblemText
+    public string ProblemText
     {
         get { return AvailableRelease == null ? null : _updater.FindProblem(AvailableRelease); }
     }
@@ -393,7 +429,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// </summary>
     public bool CanOpenReleasePage
     {
-        get { return HasUpdate && ProblemText != null && AvailableRelease?.PageUri != null; }
+        get { return HasUpdate && ProblemText != null && AvailableRelease != null && AvailableRelease.PageUri != null; }
     }
 
     /// <summary>
@@ -446,7 +482,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         _ = CheckIfDueAsync();
     }
 
-    private void OnTimerTick(object? sender, EventArgs e)
+    private void OnTimerTick(object sender, EventArgs e)
     {
         _ = CheckIfDueAsync();
     }
@@ -491,7 +527,8 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     [RelayCommand]
     private void WhatsNew()
     {
-        WhatsNewRequested?.Invoke();
+        if(WhatsNewRequested != null)
+            WhatsNewRequested();
     }
 
     /// <summary>
@@ -508,7 +545,8 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         if(userAsked)
             StatusText = "Checking for updates…";
 
-        UpdateCheckResult result;
+        var result = (UpdateCheckResult)null;
+
         try
         {
             result = await _updater.CheckAsync(CancellationToken.None);
@@ -520,8 +558,17 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
         if(result.Status == UpdateCheckStatus.Failed || result.Release == null)
         {
-            CheckProblem = userAsked ? result.Problem ?? string.Empty : null;
-            StatusText = userAsked ? $"Could not check for updates. {result.Problem}" : null;
+            if(userAsked)
+            {
+                CheckProblem = result.Problem != null ? result.Problem : string.Empty;
+                StatusText = $"Could not check for updates. {result.Problem}";
+            }
+            else
+            {
+                CheckProblem = null;
+                StatusText = null;
+            }
+
             return;
         }
 
@@ -547,6 +594,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     public async Task InstallAsync()
     {
         var release = AvailableRelease;
+
         if(release == null || !IsIdle || _updater.FindProblem(release) != null)
             return;
 
@@ -559,15 +607,11 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             _installCancellation = cancellation;
 
             // Progress posts its reports to this thread, so one can arrive after the install has returned: it must change nothing
-            var ended = false;
+            var work = new UpdateInstallWork(_updater, release, cancellation, OnInstallProgress);
+
             try
             {
-                var progress = new Progress<UpdateProgress>(report =>
-                {
-                    if(!ended)
-                        OnInstallProgress(report);
-                });
-                await Task.Run(() => _updater.InstallAsync(release, progress, cancellation));
+                await Task.Run(work.RunAsync);
             }
             catch(OperationCanceledException) when(cancellation.IsCancelled)
             {
@@ -582,7 +626,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             }
             finally
             {
-                ended = true;
+                work.StopReporting();
                 _installCancellation = null;
             }
         }
@@ -624,7 +668,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         if(IsInstalling)
             return;
 
-        _dismissedVersion = AvailableRelease?.Version;
+        _dismissedVersion = AvailableRelease != null ? AvailableRelease.Version : null;
         StatusText = null;
         Phase = InstallPhase.None;
         IsDismissed = true;
@@ -645,7 +689,8 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenReleasePageAsync()
     {
-        var page = AvailableRelease?.PageUri;
+        var page = AvailableRelease != null ? AvailableRelease.PageUri : null;
+
         if(page != null && OpenUri != null)
             await OpenUri(page);
     }
@@ -655,10 +700,13 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         RaiseNotice();
     }
 
-    partial void OnAvailableReleaseChanged(ReleaseInfo? oldValue, ReleaseInfo? newValue)
+    partial void OnAvailableReleaseChanged(ReleaseInfo oldValue, ReleaseInfo newValue)
     {
+        var oldVersion = oldValue != null ? oldValue.Version : null;
+        var newVersion = newValue != null ? newValue.Version : null;
+
         // the end of an update describes that release only: when another is found, the notice offers it instead
-        if(!IsInstalling && !Equals(oldValue?.Version, newValue?.Version))
+        if(!IsInstalling && !Equals(oldVersion, newVersion))
             Phase = InstallPhase.None;
 
         RaiseNotice();

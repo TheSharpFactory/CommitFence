@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -10,7 +11,7 @@ namespace CF.App.Parts;
 /// </summary>
 internal sealed class EffectMark : Control
 {
-    private const double _box = 16;
+    private static double Box { get; } = 16;
 
     private static readonly Geometry _stopShape = Geometry.Parse("M5.1 1.5h5.8L15 5.6v4.8l-4.1 4.1H5.1L1 10.4V5.6z");
     private static readonly Geometry _stopSign = Geometry.Parse("M4.6 8h6.8");
@@ -21,9 +22,9 @@ internal sealed class EffectMark : Control
 
     public static readonly StyledProperty<EffectKind> KindProperty = AvaloniaProperty.Register<EffectMark, EffectKind>(nameof(Kind));
 
-    public static readonly StyledProperty<IBrush?> ShapeProperty = AvaloniaProperty.Register<EffectMark, IBrush?>(nameof(Shape));
+    public static readonly StyledProperty<IBrush> ShapeProperty = AvaloniaProperty.Register<EffectMark, IBrush>(nameof(Shape));
 
-    public static readonly StyledProperty<IBrush?> SignProperty = AvaloniaProperty.Register<EffectMark, IBrush?>(nameof(Sign));
+    public static readonly StyledProperty<IBrush> SignProperty = AvaloniaProperty.Register<EffectMark, IBrush>(nameof(Sign));
 
     static EffectMark()
     {
@@ -42,7 +43,7 @@ internal sealed class EffectMark : Control
         }
     }
 
-    public IBrush? Shape
+    public IBrush Shape
     {
         get
         {
@@ -54,7 +55,7 @@ internal sealed class EffectMark : Control
         }
     }
 
-    public IBrush? Sign
+    public IBrush Sign
     {
         get
         {
@@ -68,7 +69,8 @@ internal sealed class EffectMark : Control
 
     public override void Render(DrawingContext context)
     {
-        var scale = Math.Min(Bounds.Width, Bounds.Height) / _box;
+        var scale = Math.Min(Bounds.Width, Bounds.Height) / Box;
+
         using(context.PushTransform(Matrix.CreateScale(scale, scale)))
         {
             switch(Kind)
@@ -106,7 +108,7 @@ internal sealed class EffectMark : Control
         context.DrawGeometry(null, RoundPen(Shape, 1.5), _offShape);
     }
 
-    private static Pen RoundPen(IBrush? brush, double thickness)
+    private static Pen RoundPen(IBrush brush, double thickness)
     {
         return new Pen(brush, thickness, null, PenLineCap.Round, PenLineJoin.Round);
     }

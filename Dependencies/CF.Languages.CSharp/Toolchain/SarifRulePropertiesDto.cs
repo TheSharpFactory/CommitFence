@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -8,5 +9,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifRulePropertiesDto
 {
     [JsonPropertyName("tags")]
-    public List<string>? Tags { get; set; }
+    public List<string> Tags { get; set; }
 }

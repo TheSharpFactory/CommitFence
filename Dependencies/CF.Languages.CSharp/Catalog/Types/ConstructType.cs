@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using CF.Core.Code;
 using CF.Languages.CSharp.Reader;
@@ -8,16 +10,16 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class ConstructType
 {
     /// <summary>The artifact name used in a rule's for key.</summary>
-    public const string Name = "construct";
+    public static string Name { get; } = "construct";
 
     /// <summary>The property that names the kind of construct.</summary>
-    public const string Kind = "kind";
+    public static string Kind { get; } = "kind";
 
     /// <summary>The property that says what the other side of a comparison with null is.</summary>
-    public const string OperandKind = "operandKind";
+    public static string OperandKind { get; } = "operandKind";
 
     /// <summary>The property that says what a member accessed through this is.</summary>
-    public const string MemberKind = "memberKind";
+    public static string MemberKind { get; } = "memberKind";
 
     private static readonly string[] _operandKinds = { "nullable-value", "reference", "type-parameter", "other", "none" };
     private static readonly string[] _memberKinds = { "field", "property", "method", "extension-method", "event", "other", "none" };
@@ -26,12 +28,12 @@ internal static class ConstructType
     public static ArtifactType Create()
     {
         return new ArtifactType(Name, "A piece of C# syntax a team may forbid, one per place it is written.",
-        [
+        new PropertyDescriptor[] {
             CreateKindProperty(),
             CatalogProperties.CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the construct's own syntax occupies.", CatalogProperties.NoValues),
             CatalogProperties.CoverageMeaning(OperandKind, PropertyValueType.Text, "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _operandKinds),
             CatalogProperties.CoverageMeaning(MemberKind, PropertyValueType.Text, "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _memberKinds)
-        ])
+        })
         {
             RuleVersion = CatalogProperties.CoverageRuleVersion
         };
@@ -52,7 +54,7 @@ internal static class ConstructType
     /// <summary>Describes each allowed kind in the catalog's description of the kind property.</summary>
     private static PropertyDescriptor CreateKindProperty()
     {
-        var kinds = new[]
+        var kinds = new KeyValuePair<string, string>[]
         {
             KeyValuePair.Create(ConstructKinds.ConditionalAccess, "Conditional member or element access (a?.b or a?[0])."),
             KeyValuePair.Create(ConstructKinds.Coalesce, "Null-coalescing (a ?? b)."),
@@ -89,9 +91,11 @@ internal static class ConstructType
         };
         var values = new string[kinds.Length];
         var description = new StringBuilder("The kind of C# syntax.");
+
         for(var i = 0; i < kinds.Length; i++)
         {
             var kind = kinds[i];
+
             values[i] = kind.Key;
             description.Append(' ').Append(kind.Key).Append(" — ").Append(kind.Value);
         }

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Reader;
 using Xunit;
@@ -50,7 +52,7 @@ public sealed class ConstructTests
                 int Value { get; }
             }
             """;
-        var expected = new[]
+        var expected = new string[]
         {
             "nullable-directive 1:1-1",
             "primary-constructor 2:8-2",
@@ -87,11 +89,13 @@ public sealed class ConstructTests
 
         var constructs = ReadConstructs(source);
         var actual = new List<string>();
+
         foreach(var construct in constructs)
         {
             var kind = Assert.IsType<Property>(construct.FindProperty("kind"));
             var lines = Assert.IsType<Property>(construct.FindProperty("lines"));
             var span = construct.Span;
+
             actual.Add(FormattableString.Invariant($"{kind.Value.Text} {span.StartLine}:{span.StartColumn}-{span.EndLine}"));
 
             Assert.Equal(span.EndLine - span.StartLine + 1, lines.Value.Number);
@@ -146,6 +150,7 @@ public sealed class ConstructTests
         var construct = Assert.Single(ReadConstructs(source));
 
         var kind = Assert.IsType<Property>(construct.FindProperty("kind"));
+
         Assert.Equal("nullable-directive", kind.Value.Text);
         Assert.Equal(4, construct.Span.StartLine);
         Assert.Equal(4, construct.Span.EndLine);
@@ -156,6 +161,7 @@ public sealed class ConstructTests
     {
         var artifacts = new CSharpCodeReader().Read(new CodeFile("src/C.cs", "csharp", source));
         var constructs = new List<Artifact>();
+
         foreach(var artifact in artifacts)
         {
             if(string.CompareOrdinal(artifact.Type, "construct") == 0)

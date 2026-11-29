@@ -1,37 +1,47 @@
+using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Core.Ports;
 
-/// <summary>The facts kept from a completed review of a push.</summary>
-public sealed record ReviewRecord(
-    [property: JsonRequired] int Format,
-    [property: JsonRequired] DateTimeOffset EndedAt,
-    [property: JsonRequired] ReviewSource Source,
-    [property: JsonRequired] RecordedReviewOutcome Outcome,
-    [property: JsonRequired] long DurationMilliseconds,
-    [property: JsonRequired] bool Full,
-    [property: JsonRequired] int FilesReviewed,
-    [property: JsonRequired] IReadOnlyList<RecordedRuleCount> Findings)
+/// <summary>
+/// The facts kept from a completed review of a push: one line of the history of reviews. Every value is written and
+/// must be read back; a line that lacks one is not read.
+/// </summary>
+public sealed class ReviewRecord
 {
     /// <summary>The format this version writes.</summary>
-    public const int CurrentFormat = 1;
+    public static int CurrentFormat { get; } = 1;
+
+    /// <summary>The format of the line; <see cref="CurrentFormat"/> for a line this version writes.</summary>
+    [JsonRequired]
+    public int Format { get; init; }
+
+    /// <summary>When the review ended, in universal time.</summary>
+    [JsonRequired]
+    public DateTimeOffset EndedAt { get; init; }
+
+    /// <summary>What started the review.</summary>
+    [JsonRequired]
+    public ReviewSource Source { get; init; }
+
+    /// <summary>How the review ended.</summary>
+    [JsonRequired]
+    public RecordedReviewOutcome Outcome { get; init; }
+
+    /// <summary>How long the review took, in milliseconds.</summary>
+    [JsonRequired]
+    public long DurationMilliseconds { get; init; }
+
+    /// <summary>Whether the review built the code, rather than a quick review that builds nothing.</summary>
+    [JsonRequired]
+    public bool Full { get; init; }
+
+    /// <summary>How many files were reviewed.</summary>
+    [JsonRequired]
+    public int FilesReviewed { get; init; }
+
+    /// <summary>How many findings each rule made; empty when there were none, never null.</summary>
+    [JsonRequired]
+    public IReadOnlyList<RecordedRuleCount> Findings { get; init; }
 }
-
-/// <summary>How a push review ended, as kept in the history format.</summary>
-public enum RecordedReviewOutcome
-{
-    /// <summary>The review found nothing.</summary>
-    Clean,
-
-    /// <summary>The review found warnings.</summary>
-    Warned,
-
-    /// <summary>The review refused the push.</summary>
-    Blocked,
-
-    /// <summary>The review could not finish.</summary>
-    Incomplete
-}
-
-/// <summary>The number of findings recorded for one rule.</summary>
-public sealed record RecordedRuleCount(string RuleId, int Count);

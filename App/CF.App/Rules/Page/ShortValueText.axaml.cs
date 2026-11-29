@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -10,11 +12,11 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal partial class ShortValueText : UserControl
 {
-    private const double _moreGap = 8;
-    private const double _morePadding = 14;
+    private static double MoreGap { get; } = 8;
+    private static double MorePadding { get; } = 14;
 
-    public static readonly StyledProperty<IReadOnlyList<string>?> ValuesProperty =
-        AvaloniaProperty.Register<ShortValueText, IReadOnlyList<string>?>(nameof(Values));
+    public static readonly StyledProperty<IReadOnlyList<string>> ValuesProperty =
+        AvaloniaProperty.Register<ShortValueText, IReadOnlyList<string>>(nameof(Values));
 
     public static readonly StyledProperty<bool> IsListProperty = AvaloniaProperty.Register<ShortValueText, bool>(nameof(IsList));
 
@@ -23,7 +25,7 @@ internal partial class ShortValueText : UserControl
     static ShortValueText()
     {
         AffectsMeasure<ShortValueText>(ValuesProperty, IsListProperty, IsCodeProperty);
-        IsCodeProperty.Changed.AddClassHandler<ShortValueText>((view, _) => view.Classes.Set("code", view.IsCode));
+        IsCodeProperty.Changed.AddClassHandler<ShortValueText>(OnIsCodeChanged);
     }
 
     public ShortValueText()
@@ -34,7 +36,7 @@ internal partial class ShortValueText : UserControl
     /// <summary>
     /// The values of the condition, or the one pattern of a path.
     /// </summary>
-    public IReadOnlyList<string>? Values
+    public IReadOnlyList<string> Values
     {
         get { return GetValue(ValuesProperty); }
         set { SetValue(ValuesProperty, value); }
@@ -70,17 +72,18 @@ internal partial class ShortValueText : UserControl
     /// </summary>
     public string WholeText
     {
-        get { return ValueShortening.Whole(Values ?? [], IsList); }
+        get { return ValueShortening.Whole(ValuesToShow(), IsList); }
     }
 
     /// <summary>
     /// Raised when what the tooltip says changes: the value starts or stops being shortened, or a shortened value is replaced by another.
     /// </summary>
-    public event Action? ShortenedChanged;
+    public event Action ShortenedChanged;
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var values = Values ?? [];
+        var values = ValuesToShow();
+
         if(values.Count == 0)
         {
             Text.Text = string.Empty;
@@ -89,12 +92,36 @@ internal partial class ShortValueText : UserControl
             return base.MeasureOverride(availableSize);
         }
 
-        var shown = ValueShortening.Shorten(values, IsList, availableSize.Width, WidthOf, MoreWidth);
+        var shown = ValueShortening.Shorten(new ShortenRequest
+        {
+            Values = values,
+            IsList = IsList,
+            Room = availableSize.Width,
+            Measure = WidthOf,
+            MoreWidth = MoreWidth
+        });
+
         Text.Text = shown.Text;
         MoreText.Text = "+" + shown.More;
         More.IsVisible = shown.More > 0;
         Announce(shown.Text != WholeText ? WholeText : string.Empty);
+
         return base.MeasureOverride(availableSize);
+    }
+
+    private static void OnIsCodeChanged(ShortValueText view, AvaloniaPropertyChangedEventArgs args)
+    {
+        view.Classes.Set("code", view.IsCode);
+    }
+
+    private IReadOnlyList<string> ValuesToShow()
+    {
+        var values = Values;
+
+        if(values == null)
+            return Array.Empty<string>();
+
+        return values;
     }
 
     /// <summary>
@@ -103,17 +130,20 @@ internal partial class ShortValueText : UserControl
     private void Announce(string whole)
     {
         IsShortened = whole.Length > 0;
+
         if(string.Equals(whole, _announced, StringComparison.Ordinal))
             return;
 
         _announced = whole;
-        ShortenedChanged?.Invoke();
+        if(ShortenedChanged != null)
+            ShortenedChanged();
     }
 
     private double WidthOf(string text)
     {
         Text.Text = text;
         Text.Measure(Size.Infinity);
+
         return Text.DesiredSize.Width;
     }
 
@@ -121,6 +151,7 @@ internal partial class ShortValueText : UserControl
     {
         MoreText.Text = "+" + count;
         MoreText.Measure(Size.Infinity);
-        return _moreGap + _morePadding + MoreText.DesiredSize.Width;
+
+        return MoreGap + MorePadding + MoreText.DesiredSize.Width;
     }
 }

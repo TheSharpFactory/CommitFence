@@ -12,18 +12,33 @@ internal sealed partial class ScreenHead : UserControl
 {
     public static readonly StyledProperty<string> TitleProperty = AvaloniaProperty.Register<ScreenHead, string>(nameof(Title), string.Empty);
 
-    public static readonly StyledProperty<string?> MetaProperty = AvaloniaProperty.Register<ScreenHead, string?>(nameof(Meta));
+    public static readonly StyledProperty<string> MetaProperty = AvaloniaProperty.Register<ScreenHead, string>(nameof(Meta));
 
-    public static readonly StyledProperty<object?> ActionsProperty = AvaloniaProperty.Register<ScreenHead, object?>(nameof(Actions));
+    public static readonly StyledProperty<object> ActionsProperty = AvaloniaProperty.Register<ScreenHead, object>(nameof(Actions));
 
     public static readonly StyledProperty<bool> IsOnePaneProperty = AvaloniaProperty.Register<ScreenHead, bool>(nameof(IsOnePane));
 
     static ScreenHead()
     {
-        TitleProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.ShowWords());
-        MetaProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.ShowWords());
-        ActionsProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.ActionsHost.Content = head.Actions);
-        IsOnePaneProperty.Changed.AddClassHandler<ScreenHead>((head, _) => head.Fit());
+        TitleProperty.Changed.AddClassHandler<ScreenHead>(OnWordsChanged);
+        MetaProperty.Changed.AddClassHandler<ScreenHead>(OnWordsChanged);
+        ActionsProperty.Changed.AddClassHandler<ScreenHead>(OnActionsChanged);
+        IsOnePaneProperty.Changed.AddClassHandler<ScreenHead>(OnIsOnePaneChanged);
+    }
+
+    private static void OnWordsChanged(ScreenHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ShowWords();
+    }
+
+    private static void OnActionsChanged(ScreenHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.ActionsHost.Content = head.Actions;
+    }
+
+    private static void OnIsOnePaneChanged(ScreenHead head, AvaloniaPropertyChangedEventArgs e)
+    {
+        head.Fit();
     }
 
     public ScreenHead()
@@ -50,7 +65,7 @@ internal sealed partial class ScreenHead : UserControl
     /// <summary>
     /// What the screen shows, in one line; none when the screen has nothing to say yet.
     /// </summary>
-    public string? Meta
+    public string Meta
     {
         get
         {
@@ -65,7 +80,7 @@ internal sealed partial class ScreenHead : UserControl
     /// <summary>
     /// The screen's actions: buttons, 8 apart.
     /// </summary>
-    public object? Actions
+    public object Actions
     {
         get
         {
@@ -110,6 +125,7 @@ internal sealed partial class ScreenHead : UserControl
     private void Fit()
     {
         var side = PageLayout.Side(!IsOnePane);
+
         Hairline.Padding = new Thickness(side, 4, side, 12);
         Row.MaxWidth = PageLayout.FrameMost(!IsOnePane);
     }

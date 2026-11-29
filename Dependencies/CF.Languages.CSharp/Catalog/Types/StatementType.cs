@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 

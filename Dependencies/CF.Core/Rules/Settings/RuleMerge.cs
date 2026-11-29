@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Core.Rules.Settings;
 
 /// <summary>
@@ -14,24 +17,40 @@ internal static class RuleMerge
         var rules = SharedRules(sharedFiles);
         var notes = new List<string>();
         var sharedFilesAreRead = sharedFiles.Count == extends.Count;
+
         foreach(var entry in entries)
         {
-            var index = rules.FindIndex(rule => rule.Id == entry.Id);
+            var index = IndexOfRule(rules, entry.Id);
+
             if(!entry.IsSwitch)
-                Place(rules, index, entry.Rule!);
+            {
+                Place(rules, index, entry.Rule);
+            }
             else if(index >= 0)
+            {
                 rules[index] = rules[index].WithEnabled(entry.SwitchedOn);
+            }
             else if(sharedFilesAreRead)
+            {
                 notes.Add($"commitfence.json switches {entry.Id} on or off, but no shared file has a rule with that id.");
+            }
         }
 
-        return new RuleLayers(extends, sharedFiles, entries, rules, notes);
+        return new RuleLayers
+        {
+            Extends = extends,
+            SharedFiles = sharedFiles,
+            Entries = entries,
+            Rules = rules,
+            Notes = notes
+        };
     }
 
     private static List<RuleDefinition> SharedRules(IReadOnlyList<SharedRuleFile> sharedFiles)
     {
         var rules = new List<RuleDefinition>();
         var owners = new Dictionary<string, SharedRuleFile>(StringComparer.Ordinal);
+
         foreach(var file in sharedFiles)
         {
             foreach(var rule in file.Rules)
@@ -47,11 +66,26 @@ internal static class RuleMerge
         return rules;
     }
 
+    private static int IndexOfRule(List<RuleDefinition> rules, string id)
+    {
+        for(var i = 0; i < rules.Count; i++)
+        {
+            if(string.CompareOrdinal(rules[i].Id, id) == 0)
+                return i;
+        }
+
+        return -1;
+    }
+
     private static void Place(List<RuleDefinition> rules, int index, RuleDefinition rule)
     {
         if(index >= 0)
+        {
             rules[index] = rule;
+        }
         else
+        {
             rules.Add(rule);
+        }
     }
 }

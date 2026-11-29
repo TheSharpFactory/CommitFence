@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -8,22 +10,22 @@ namespace CF.App.Review;
 /// <summary>Draws the rounded marks behind the selectable code without intercepting selection.</summary>
 internal sealed class DiffMarks : Control
 {
-    public static readonly StyledProperty<DiffCode?> CodeProperty = AvaloniaProperty.Register<DiffMarks, DiffCode?>(nameof(Code));
-    public static readonly StyledProperty<IReadOnlyList<FixDiffLine>?> LinesProperty =
-        AvaloniaProperty.Register<DiffMarks, IReadOnlyList<FixDiffLine>?>(nameof(Lines));
+    public static readonly StyledProperty<DiffCode> CodeProperty = AvaloniaProperty.Register<DiffMarks, DiffCode>(nameof(Code));
+    public static readonly StyledProperty<IReadOnlyList<FixDiffLine>> LinesProperty =
+        AvaloniaProperty.Register<DiffMarks, IReadOnlyList<FixDiffLine>>(nameof(Lines));
 
     static DiffMarks()
     {
         AffectsRender<DiffMarks>(CodeProperty, LinesProperty);
     }
 
-    public DiffCode? Code
+    public DiffCode Code
     {
         get { return GetValue(CodeProperty); }
         set { SetValue(CodeProperty, value); }
     }
 
-    public IReadOnlyList<FixDiffLine>? Lines
+    public IReadOnlyList<FixDiffLine> Lines
     {
         get { return GetValue(LinesProperty); }
         set { SetValue(LinesProperty, value); }
@@ -35,20 +37,25 @@ internal sealed class DiffMarks : Control
             return;
 
         var layout = Code.TextLayout;
-        for(var index = 0; index < Math.Min(Lines.Count, layout.TextLines.Count); index++)
+
+        for(var i = 0; i < Math.Min(Lines.Count, layout.TextLines.Count); i++)
         {
-            var line = Lines[index];
+            var line = Lines[i];
+
             if(line.MarkLength == 0)
                 continue;
 
-            var start = layout.TextLines[index].FirstTextSourceIndex + line.MarkStart;
+            var start = layout.TextLines[i].FirstTextSourceIndex + line.MarkStart;
             var mark = ThemeBrushes.Find(this, line.IsAdded ? "diff-add-mark" : "diff-del-mark");
-            Rect? markBounds = null;
-            foreach(var bounds in layout.HitTestTextRange(start, line.MarkLength))
-                markBounds = markBounds?.Union(bounds) ?? bounds;
+            var markBounds = (Rect?)null;
 
-            if(markBounds is { } rectangle)
-                context.DrawRectangle(mark, null, rectangle.Deflate(new Thickness(0, 1)), 4, 4);
+            foreach(var bounds in layout.HitTestTextRange(start, line.MarkLength))
+            {
+                markBounds = markBounds.HasValue ? markBounds.Value.Union(bounds) : bounds;
+            }
+
+            if(markBounds.HasValue)
+                context.DrawRectangle(mark, null, markBounds.Value.Deflate(new Thickness(0, 1)), 4, 4);
         }
     }
 }

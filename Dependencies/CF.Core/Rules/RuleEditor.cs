@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using CF.Core.Code;
 
 namespace CF.Core.Rules;
@@ -24,7 +27,7 @@ internal sealed class RuleEditor
     /// </summary>
     public static void CheckNewId(string id)
     {
-        if(RuleId.NewRuleProblem(id, []) != null)
+        if(RuleId.NewRuleProblem(id, Array.Empty<RuleDefinition>()) != null)
             throw new RuleChangeException($"'{id}' is not a rule id. An id is letters, digits, '-', '_' and '.', with no space.");
     }
 
@@ -35,47 +38,65 @@ internal sealed class RuleEditor
         var where = ToConditions(draft.Where, language, draft.ArtifactType, "require");
         var require = ToConditions(draft.Require, language, draft.ArtifactType, "where");
 
-        return new RuleDefinition(draft.Id, language, draft.ArtifactType, draft.Severity, draft.Title, where, require, draft.Forbid, draft.Paths, NothingWhenEmpty(draft.Message), NothingWhenEmpty(draft.Why), draft.Enabled);
+        return new RuleDefinition
+        {
+            Id = draft.Id,
+            Language = language,
+            ArtifactType = draft.ArtifactType,
+            Severity = draft.Severity,
+            Title = draft.Title,
+            Where = where,
+            Require = require,
+            Forbid = draft.Forbid,
+            Paths = draft.Paths,
+            Message = NothingWhenEmpty(draft.Message),
+            Why = NothingWhenEmpty(draft.Why),
+            Enabled = draft.Enabled
+        };
     }
 
     public RuleDefinition Change(RuleDefinition rule, RuleChange change)
     {
-        var artifactType = change.ArtifactType ?? rule.ArtifactType;
+        var artifactType = change.ArtifactType == null ? rule.ArtifactType : change.ArtifactType;
         var where = change.Where == null ? rule.Where : ToConditions(change.Where, rule.Language, artifactType, "require");
         var require = change.Require == null ? rule.Require : ToConditions(change.Require, rule.Language, artifactType, "where");
-        (var forbid, require) = ReconcileForbidAndRequire(rule, change, require);
 
-        return new RuleDefinition(rule.Id, rule.Language, artifactType, rule.Severity, change.Title ?? rule.Title, where, require, forbid, change.Paths ?? rule.Paths, Replace(rule.Message, change.Message), Replace(rule.Why, change.Why), rule.Enabled);
-    }
+        // A change that says forbid decides it; a change that gives requirements turns a forbidding rule into a requiring
+        // one; otherwise the rule keeps what it had. A rule made to forbid, with no requirements given in the same change,
+        // loses the requirements it had.
+        var forbid = change.Forbid.HasValue ? change.Forbid.Value : change.Require == null && rule.Forbid;
 
-    /// <summary>
-    /// Whether the changed rule forbids, and what it requires.
-    /// </summary>
-    /// <remarks>
-    /// A change that says forbid decides it; a change that gives requirements turns a forbidding rule into a requiring
-    /// one; otherwise the rule keeps what it had. A rule that is made to forbid, with no requirements given in the same
-    /// change, loses the requirements it had.
-    /// </remarks>
-    private static (bool Forbid, IReadOnlyList<RuleCondition> Require) ReconcileForbidAndRequire(RuleDefinition rule, RuleChange change, IReadOnlyList<RuleCondition> require)
-    {
-        var forbid = change.Forbid ?? (change.Require == null && rule.Forbid);
         if(change.Forbid == true && change.Require == null)
-            return (forbid, new List<RuleCondition>());
+            require = new List<RuleCondition>();
 
-        return (forbid, require);
+        return new RuleDefinition
+        {
+            Id = rule.Id,
+            Language = rule.Language,
+            ArtifactType = artifactType,
+            Severity = rule.Severity,
+            Title = change.Title == null ? rule.Title : change.Title,
+            Where = where,
+            Require = require,
+            Forbid = forbid,
+            Paths = change.Paths == null ? rule.Paths : change.Paths,
+            Message = Replace(rule.Message, change.Message),
+            Why = Replace(rule.Why, change.Why),
+            Enabled = rule.Enabled
+        };
     }
 
-    private static string? Replace(string? current, string? replacement)
+    private static string Replace(string current, string replacement)
     {
         return replacement == null ? current : NothingWhenEmpty(replacement);
     }
 
-    private static string? NothingWhenEmpty(string? text)
+    private static string NothingWhenEmpty(string text)
     {
         return string.IsNullOrEmpty(text) ? null : text;
     }
 
-    private string ChooseLanguage(string? languageId)
+    private string ChooseLanguage(string languageId)
     {
         if(!string.IsNullOrWhiteSpace(languageId))
             return languageId;
@@ -83,23 +104,43 @@ internal sealed class RuleEditor
         if(_languages.Count == 1)
             return _languages[0].Id;
 
-        throw new RuleChangeException($"Say which language the rule is for. Languages: {string.Join(", ", _languages.Select(language => language.Id))}.");
+        throw new RuleChangeException($"Say which language the rule is for. Languages: {RuleLanguages.Describe(_languages)}.");
     }
 
     private List<RuleCondition> ToConditions(IReadOnlyList<ConditionDraft> drafts, string languageId, string artifactTypeName, string otherClause)
     {
         var refusal = ClauseShape.Refusal(drafts, otherClause);
+
         if(refusal != null)
             throw new RuleChangeException(refusal);
 
-        var artifactType = _languages.FirstOrDefault(language => language.Id == languageId)?.Catalog.FindArtifactType(artifactTypeName);
-        return drafts.Select(draft => ToCondition(draft, artifactType)).ToList();
+        var artifactType = FindArtifactType(languageId, artifactTypeName);
+        var conditions = new List<RuleCondition>();
+
+        foreach(var draft in drafts)
+        {
+            conditions.Add(ToCondition(draft, artifactType));
+        }
+
+        return conditions;
     }
 
-    private static RuleCondition ToCondition(ConditionDraft draft, ArtifactType? artifactType)
+    private ArtifactType FindArtifactType(string languageId, string artifactTypeName)
     {
-        var descriptor = artifactType?.FindProperty(draft.PropertyName);
-        var values = draft.Values.Select(text => ToValue(text, descriptor)).ToList();
+        var language = RuleLanguages.Find(_languages, languageId);
+
+        return language == null ? null : language.Catalog.FindArtifactType(artifactTypeName);
+    }
+
+    private static RuleCondition ToCondition(ConditionDraft draft, ArtifactType artifactType)
+    {
+        var descriptor = artifactType == null ? null : artifactType.FindProperty(draft.PropertyName);
+        var values = new List<PropertyValue>();
+
+        foreach(var text in draft.Values)
+        {
+            values.Add(ToValue(text, descriptor));
+        }
 
         return new RuleCondition(draft.PropertyName, draft.Comparison, values, draft.IsList);
     }
@@ -108,12 +149,12 @@ internal sealed class RuleEditor
     /// A typed text becomes the kind of value its property holds. A text that does not fit stays text, and the strict
     /// reader then refuses it with the property's own message.
     /// </summary>
-    private static PropertyValue ToValue(string text, PropertyDescriptor? descriptor)
+    private static PropertyValue ToValue(string text, PropertyDescriptor descriptor)
     {
-        if(descriptor?.ValueType == PropertyValueType.Number && long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number))
+        if(descriptor != null && descriptor.ValueType == PropertyValueType.Number && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
             return PropertyValue.FromNumber(number);
 
-        if(descriptor?.ValueType == PropertyValueType.Boolean && bool.TryParse(text, out var flag))
+        if(descriptor != null && descriptor.ValueType == PropertyValueType.Boolean && bool.TryParse(text, out var flag))
             return PropertyValue.FromBoolean(flag);
 
         return PropertyValue.FromText(text);

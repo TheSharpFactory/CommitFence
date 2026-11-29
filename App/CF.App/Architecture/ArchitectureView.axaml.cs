@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -11,16 +14,17 @@ using Avalonia.Threading;
 using CF.App.Parts;
 using CF.App.Rules.Page;
 using CF.Core.Services;
+using CF.Core.Texts;
 
 namespace CF.App.Architecture;
 
 /// <summary>Connects the structure editor, module picker, diagram and direction table to the screen frame.</summary>
 internal sealed partial class ArchitectureView : UserControl
 {
-    private ArchitectureViewModel? _model;
+    private ArchitectureViewModel _model;
     private readonly EmptyBlock _empty;
-    private string? _partKind;
-    private string? _partModule;
+    private string _partKind;
+    private string _partModule;
     private bool _editing;
     private bool _diagramWider;
 
@@ -28,27 +32,61 @@ internal sealed partial class ArchitectureView : UserControl
     {
         InitializeComponent();
         _empty = MakeEmpty();
-        DataContextChanged += (_, _) => FollowModel();
-        Frame.SizeChanged += (_, _) =>
-        {
-            if(!Frame.IsOnePane && ReferenceEquals(PickerPopup.PlacementTarget, SwitchModule))
-                PickerPopup.IsOpen = false;
-
-            Fit();
-        };
-        PickerPopup.Closed += (_, _) => SwitchModule.Classes.Remove("open");
-        ModulePanel.SizeChanged += (_, _) => FitPanel();
-        Diagram.WidthNeeded += wider =>
-        {
-            _diagramWider = wider;
-            ScrollCue.IsVisible = Diagram.IsVisible && wider;
-        };
+        DataContextChanged += OnDataContextChanged;
+        Frame.SizeChanged += OnFrameSizeChanged;
+        PickerPopup.Closed += OnPickerClosed;
+        ModulePanel.SizeChanged += OnPanelSizeChanged;
+        Diagram.WidthNeeded += OnDiagramWidthNeeded;
         AddHandler(KeyDownEvent, OnScreenKey, RoutingStrategies.Tunnel);
     }
 
     public void OpenModuleSwitcher()
     {
         OnSwitchModule(SwitchModule, new RoutedEventArgs());
+    }
+
+    private void OnDataContextChanged(object sender, EventArgs args)
+    {
+        FollowModel();
+    }
+
+    private void OnFrameSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if(!Frame.IsOnePane && ReferenceEquals(PickerPopup.PlacementTarget, SwitchModule))
+            PickerPopup.IsOpen = false;
+
+        Fit();
+    }
+
+    private void OnPickerClosed(object sender, EventArgs args)
+    {
+        SwitchModule.Classes.Remove("open");
+    }
+
+    private void OnPanelSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        FitPanel();
+    }
+
+    private void OnDiagramWidthNeeded(bool wider)
+    {
+        _diagramWider = wider;
+        ScrollCue.IsVisible = Diagram.IsVisible && wider;
+    }
+
+    private void FocusName()
+    {
+        NameField.Focus();
+    }
+
+    private void FocusMore()
+    {
+        More.Focus(NavigationMethod.Directional);
+    }
+
+    private void FocusPart()
+    {
+        PartField.Focus();
     }
 
     private void FollowModel()
@@ -78,7 +116,7 @@ internal sealed partial class ArchitectureView : UserControl
         NewButton.IsVisible = _model.HasModules;
         Frame.Empty = _model.HasModules || _model.HasBanner || _model.HasUndo ? null : _empty;
         Frame.Panel = _model.HasModules ? ModulePanel : null;
-        if(!_model.CanEdit || _partModule != _model.SelectedName)
+        if(!_model.CanEdit || string.CompareOrdinal(_partModule, _model.SelectedName) != 0)
             ClosePart();
 
         WriteCount(_model);
@@ -87,33 +125,36 @@ internal sealed partial class ArchitectureView : UserControl
         {
             NameField.Text = _model.SelectedName;
             NameField.CaretIndex = NameField.Text.Length;
-            Dispatcher.UIThread.Post(() => NameField.Focus(), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(FocusName, DispatcherPriority.Loaded);
         }
 
         if(_editing && !_model.EditingName)
-            Dispatcher.UIThread.Post(() => More.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(FocusMore, DispatcherPriority.Loaded);
 
         _editing = _model.EditingName;
     }
 
     private void WriteCount(ArchitectureViewModel model)
     {
-        var text = model.Count.Split(' ');
-        CountText.Inlines!.Clear();
-        for(var i = 0; i < text.Length; i++)
+        var index = 0;
+
+        CountText.Inlines.Clear();
+        foreach(var word in TextPieces.PiecesOf(model.Count, ' '))
         {
-            var run = new Run((i == 0 ? string.Empty : " ") + text[i]);
-            if(i == 0 || i == 2)
+            var run = new Run((index == 0 ? string.Empty : " ") + word);
+
+            if(index == 0 || index == 2)
             {
                 run.FontWeight = FontWeight.SemiBold;
                 run.Bind(TextElement.ForegroundProperty, run.GetResourceObservable("ink"));
             }
 
             CountText.Inlines.Add(run);
+            index++;
         }
     }
 
-    private void OnModeChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnModeChanged(object sender, SelectionChangedEventArgs e)
     {
         if(_model != null)
         {
@@ -134,6 +175,7 @@ internal sealed partial class ArchitectureView : UserControl
 
         var onePane = Frame.IsOnePane;
         var showsList = Mode.SelectedIndex == 1;
+
         DiagramLabel.Text = onePane ? "One module" : "Diagram";
         SwitchModule.IsVisible = onePane && !showsList;
         Every.IsVisible = showsList;
@@ -149,6 +191,7 @@ internal sealed partial class ArchitectureView : UserControl
     {
         Legend.Children.Clear();
         var name = model.SelectedName;
+
         if(showsList)
         {
             WriteListLegend(model, name);
@@ -169,6 +212,7 @@ internal sealed partial class ArchitectureView : UserControl
         AddKey(NotLinkedSample(), "Not linked");
         var rows = model.Layers.Rows.Count;
         var layers = rows == 1 ? "The row is layer 1" : $"The rows are the layers 1 to {rows}";
+
         Foot.Text = $"{layers} of Every direction: each module stands above the ones it may use. The lines of {name} are drawn; choose any module to see its own.";
     }
 
@@ -185,13 +229,16 @@ internal sealed partial class ArchitectureView : UserControl
     private static Border KeyToken(string text, bool breaks)
     {
         var token = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0) };
+
         if(breaks)
         {
             token.Bind(Border.BackgroundProperty, token.GetResourceObservable("block"));
             var mark = new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, VerticalAlignment = VerticalAlignment.Center };
+
             mark.Bind(EffectMark.ShapeProperty, mark.GetResourceObservable("on-block"));
             mark.Bind(EffectMark.SignProperty, mark.GetResourceObservable("block"));
             var word = ArchitectureVisuals.Text(text, "type-label", "on-block");
+
             token.Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { mark, word } };
             return token;
         }
@@ -207,9 +254,11 @@ internal sealed partial class ArchitectureView : UserControl
     private static Border NotLinkedSample()
     {
         var sample = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0), BorderThickness = new Thickness(1) };
+
         sample.Bind(Border.BackgroundProperty, sample.GetResourceObservable("page"));
         sample.Bind(Border.BorderBrushProperty, sample.GetResourceObservable("line-control"));
         var word = ArchitectureVisuals.Text("module", "code", "ink");
+
         word.LineHeight = 18;
         sample.Child = word;
         return sample;
@@ -218,6 +267,7 @@ internal sealed partial class ArchitectureView : UserControl
     private void AddKey(Control mark, string text)
     {
         var item = new StackPanel { Classes = { "arch-key" }, Orientation = Orientation.Horizontal, Spacing = 6 };
+
         mark.VerticalAlignment = VerticalAlignment.Center;
         item.Children.Add(mark);
         item.Children.Add(new TextBlock { Text = text });
@@ -227,6 +277,7 @@ internal sealed partial class ArchitectureView : UserControl
     private static Avalonia.Controls.Shapes.Path LineSample(string brush, double width, bool dashed = false)
     {
         var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0 4h22"), Width = 22, Height = 8, StrokeThickness = width };
+
         path.Bind(Shape.StrokeProperty, path.GetResourceObservable(brush));
         if(dashed)
             path.StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 6 / width, 3 / width };
@@ -237,16 +288,19 @@ internal sealed partial class ArchitectureView : UserControl
     private static EmptyBlock MakeEmpty()
     {
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+
         foreach(var name in new List<string> { "web", "app", "domain" })
         {
             if(stack.Children.Count != 0)
             {
                 var arrow = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M5 0h2v13h4l-5 7-5-7h4z"), Width = 12, Height = 20, HorizontalAlignment = HorizontalAlignment.Center };
+
                 arrow.Bind(Shape.FillProperty, arrow.GetResourceObservable("ink-3"));
                 stack.Children.Add(arrow);
             }
 
             var box = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center };
+
             box.Bind(Border.BackgroundProperty, box.GetResourceObservable("page"));
             box.Bind(Border.BorderBrushProperty, box.GetResourceObservable("ink-3"));
             box.Child = ArchitectureVisuals.Text(name, "code-strong", "ink");
@@ -254,6 +308,7 @@ internal sealed partial class ArchitectureView : UserControl
         }
 
         var specimen = new Border { Child = stack, Padding = new Thickness(20, 16), CornerRadius = new CornerRadius(16) };
+
         specimen.Bind(Border.BackgroundProperty, specimen.GetResourceObservable("well"));
         var block = new EmptyBlock
         {
@@ -262,61 +317,109 @@ internal sealed partial class ArchitectureView : UserControl
             ButtonText = "New module",
             Lead = "Name the parts of CommitFence as modules, then say which may use which. A push that makes a part use one it may not is refused."
         };
+
         block.Bind(EmptyBlock.ButtonIconProperty, block.GetResourceObservable("i-plus"));
         return block;
     }
 
-    private void OnSwitchModule(object? sender, RoutedEventArgs e)
+    private void OnSwitchModule(object sender, RoutedEventArgs e)
     {
-        if(_model == null || sender is not Button button)
+        if(_model == null || !(sender is Button button))
             return;
 
-        var modules = _model.Report.Modules.ToDictionary(module => module.Name, StringComparer.Ordinal);
-        var entries = _model.Layers.Order.Select(name =>
+        var modules = new Dictionary<string, StructureModuleReport>(StringComparer.Ordinal);
+        var entries = new List<PickerEntryViewModel>();
+
+        foreach(var module in _model.Report.Modules)
+        {
+            modules.Add(module.Name, module);
+        }
+
+        foreach(var name in _model.Layers.Order)
         {
             var module = modules[name];
-            return Entry(name, name, $"uses {module.MayUse.Count}, used by {module.UsedBy.Count}", name == _model.SelectedName);
-        }).ToList();
-        OpenPicker(button, "Modules", entries, true, _model.Choose);
+            var note = $"uses {module.MayUse.Count}, used by {module.UsedBy.Count}";
+            var current = string.CompareOrdinal(name, _model.SelectedName) == 0;
+
+            entries.Add(Entry(name, name, note, current));
+        }
+
+        OpenPicker(new ArchitecturePickerRequest
+        {
+            Button = button,
+            Title = "Modules",
+            Choices = entries,
+            Find = true,
+            Choose = _model.Choose
+        });
     }
 
-    private void OnSwitchKey(object? sender, KeyEventArgs e)
+    private void OnSwitchKey(object sender, KeyEventArgs e)
     {
-        if(_model?.Selected == null || (e.Key != Key.Up && e.Key != Key.Down))
+        if(_model == null || _model.Selected == null || (e.Key != Key.Up && e.Key != Key.Down))
             return;
 
-        var order = _model.Layers.Order.ToList();
+        var order = new List<string>(_model.Layers.Order);
         var index = Math.Clamp(order.IndexOf(_model.SelectedName) + (e.Key == Key.Up ? -1 : 1), 0, order.Count - 1);
+
         _model.Choose(order[index]);
         e.Handled = true;
     }
 
-    private void OnAddPart(object? sender, RoutedEventArgs e)
+    private void OnAddPart(object sender, RoutedEventArgs e)
     {
-        if(sender is not Button button || _model == null)
+        if(!(sender is Button button) || _model == null)
             return;
 
-        OpenPicker(button, "Add a part", [Entry("namespace", "A namespace"), Entry("project", "A project"), Entry("folder", "A folder")],
-            false, OpenPart);
+        OpenPicker(new ArchitecturePickerRequest
+        {
+            Button = button,
+            Title = "Add a part",
+            Choices = new PickerEntryViewModel[] { Entry("namespace", "A namespace"), Entry("project", "A project"), Entry("folder", "A folder") },
+            Choose = OpenPart
+        });
     }
 
-    private void OnAllowAnother(object? sender, RoutedEventArgs e)
+    private void OnAllowAnother(object sender, RoutedEventArgs e)
     {
-        if(sender is not Button button || _model is not { } model)
+        var model = _model;
+
+        if(!(sender is Button button) || model == null)
             return;
 
         var from = model.SelectedName;
-        var entries = model.Layers.Order.Where(name => !model.IsAllowed(from, name) && model.DirectionRefusal(from, name) == null)
-            .Select(name => Entry(name, name)).ToList();
-        OpenPicker(button, "Allow another module", entries, false, to => model.SetDirection(from, to, true));
+        var entries = new List<PickerEntryViewModel>();
+        var direction = new DirectionAllowance(model, from);
+
+        foreach(var name in model.Layers.Order)
+        {
+            if(!model.IsAllowed(from, name) && model.DirectionRefusal(from, name) == null)
+                entries.Add(Entry(name, name));
+        }
+
+        OpenPicker(new ArchitecturePickerRequest
+        {
+            Button = button,
+            Title = "Allow another module",
+            Choices = entries,
+            Choose = direction.Choose
+        });
     }
 
     private static PickerEntryViewModel Entry(string key, string text, string note = "", bool current = false)
     {
-        return new PickerEntryViewModel(key, text, note, string.Empty, current, false);
+        return new PickerEntryViewModel(new PickerEntryParts
+        {
+            Key = key,
+            Name = text,
+            KindText = note,
+            Group = string.Empty,
+            IsCurrent = current,
+            IsDisabled = false
+        });
     }
 
-    private void OpenPicker(Button button, string title, IReadOnlyList<PickerEntryViewModel> choices, bool find, Action<string> choose)
+    private void OpenPicker(ArchitecturePickerRequest request)
     {
         if(PickerPopup.IsOpen)
         {
@@ -324,35 +427,39 @@ internal sealed partial class ArchitectureView : UserControl
             return;
         }
 
-        var picker = new PickerViewModel(title, 340, "Find a module", "No matching modules.") { AlwaysFind = find };
-        PickerPopup.PlacementTarget = button;
+        var picker = new PickerViewModel(request.Title, 340, "Find a module", "No matching modules.") { AlwaysFind = request.Find };
+        var links = new ArchitecturePickerSession(picker, PickerPopup, request);
+
+        PickerPopup.PlacementTarget = request.Button;
         PickerPopup.Child = new PickerPanel { DataContext = picker, Classes = { "arch-picker" } };
-        picker.PropertyChanged += (_, args) =>
-        {
-            if(args.PropertyName == nameof(PickerViewModel.IsOpen) && !picker.IsOpen)
-                PickerPopup.IsOpen = false;
-        };
-        picker.Chosen += entry =>
-        {
-            button.Focus(NavigationMethod.Directional);
-            choose(entry.Key);
-        };
-        picker.Open(choices, true);
-        if(!choices.Any(choice => choice.IsCurrent))
+        links.Connect();
+        picker.Open(request.Choices, true);
+        if(!HasCurrentChoice(request.Choices))
             picker.MoveHighlight(1);
 
-        SwitchModule.Classes.Set("open", button == SwitchModule);
+        SwitchModule.Classes.Set("open", request.Button == SwitchModule);
         PickerPopup.IsOpen = true;
+    }
+
+    private static bool HasCurrentChoice(IReadOnlyList<PickerEntryViewModel> choices)
+    {
+        foreach(var choice in choices)
+        {
+            if(choice.IsCurrent)
+                return true;
+        }
+
+        return false;
     }
 
     private void OpenPart(string kind)
     {
         _partKind = kind;
-        _partModule = _model?.SelectedName;
+        _partModule = _model == null ? null : _model.SelectedName;
         PartField.Text = string.Empty;
         PartField.PlaceholderText = kind;
         PartField.IsVisible = true;
-        Dispatcher.UIThread.Post(() => PartField.Focus(), DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(FocusPart, DispatcherPriority.Loaded);
     }
 
     private void ClosePart()
@@ -362,12 +469,12 @@ internal sealed partial class ArchitectureView : UserControl
         _partModule = null;
     }
 
-    private void OnPartKey(object? sender, KeyEventArgs e)
+    private void OnPartKey(object sender, KeyEventArgs e)
     {
         if(e.Key != Key.Escape && e.Key != Key.Enter)
             return;
 
-        if(e.Key == Key.Escape || (_partKind != null && _model?.SavePart(_partKind, PartField.Text ?? string.Empty) == true))
+        if(e.Key == Key.Escape || SavePart())
         {
             ClosePart();
             AddPart.Focus(NavigationMethod.Directional);
@@ -376,62 +483,86 @@ internal sealed partial class ArchitectureView : UserControl
         e.Handled = true;
     }
 
-    private void OnScreenKey(object? sender, KeyEventArgs e)
+    private bool SavePart()
     {
-        if(e.Key != Key.F2 || _model?.CanEdit != true || !_model.HasModules)
+        if(_partKind == null || _model == null)
+            return false;
+
+        var text = PartField.Text;
+
+        return _model.SavePart(_partKind, text == null ? string.Empty : text);
+    }
+
+    private void OnScreenKey(object sender, KeyEventArgs e)
+    {
+        if(e.Key != Key.F2 || _model == null || !_model.CanEdit || !_model.HasModules)
             return;
 
         _model.StartRename();
         e.Handled = true;
     }
 
-    private void OnNameKey(object? sender, KeyEventArgs e)
+    private void OnNameKey(object sender, KeyEventArgs e)
     {
         if(e.Key == Key.Enter)
-            _model?.FinishName(NameField.Text ?? string.Empty);
+        {
+            var text = NameField.Text;
+
+            if(_model != null)
+                _model.FinishName(text == null ? string.Empty : text);
+        }
         else if(e.Key == Key.Escape)
-            _model?.CancelName();
+        {
+            if(_model != null)
+                _model.CancelName();
+        }
         else
+        {
             return;
+        }
 
         e.Handled = true;
     }
 
-    private void OnRename(object? sender, RoutedEventArgs e)
+    private void OnRename(object sender, RoutedEventArgs e)
     {
-        _model?.StartRename();
+        if(_model != null)
+            _model.StartRename();
     }
 
-    private void OnDelete(object? sender, KeyEventArgs e)
+    private void OnDelete(object sender, KeyEventArgs e)
     {
-        if(e.Key != Key.Delete || sender is not Button button || !button.IsEffectivelyEnabled)
+        if(e.Key != Key.Delete || !(sender is Button button) || !button.IsEffectivelyEnabled)
             return;
 
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         e.Handled = true;
     }
 
-    private void OnRemovePart(object? sender, RoutedEventArgs e)
+    private void OnRemovePart(object sender, RoutedEventArgs e)
     {
-        if(sender is Button { DataContext: StructurePart part })
-            _model?.RemovePart(part);
+        if(_model != null && sender is Button button && button.DataContext is StructurePart part)
+            _model.RemovePart(part);
     }
 
-    private void OnStopAllowing(object? sender, RoutedEventArgs e)
+    private void OnStopAllowing(object sender, RoutedEventArgs e)
     {
-        if(sender is Button { DataContext: string to } && _model is { } model)
-            model.SetDirection(model.SelectedName, to, false);
+        if(_model != null && sender is Button button && button.DataContext is string to)
+            _model.SetDirection(_model.SelectedName, to, false);
     }
 
-    private void OnChooseUser(object? sender, RoutedEventArgs e)
+    private void OnChooseUser(object sender, RoutedEventArgs e)
     {
-        if(sender is Button { DataContext: string user })
-            _model?.Choose(user);
+        if(_model != null && sender is Button button && button.DataContext is string user)
+            _model.Choose(user);
     }
 
     private async void OnOpenFile(string path)
     {
-        if(TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+        var top = TopLevel.GetTopLevel(this);
+        var launcher = top == null ? null : top.Launcher;
+
+        if(launcher != null)
             await launcher.LaunchFileInfoAsync(new FileInfo(path));
     }
 }

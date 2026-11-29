@@ -1,3 +1,4 @@
+using System.IO;
 using CF.Cli.Console;
 using CF.Core.Changes;
 using CF.Core.Review;
@@ -18,11 +19,11 @@ internal sealed class ChangesReviewCommand
     private readonly TextWriter _error;
     private readonly string _currentFolder;
     private readonly string _programFolder;
-    private readonly string? _settingsPath;
+    private readonly string _settingsPath;
     private readonly ReviewArguments _arguments;
     private readonly CommandEnvironment _environment;
 
-    public ChangesReviewCommand(IProductInfoService productInfo, IReviewService reviewService, CommandEnvironment environment, string? settingsPath, ReviewArguments arguments)
+    public ChangesReviewCommand(IProductInfoService productInfo, IReviewService reviewService, CommandEnvironment environment, ReviewCommandRequest request)
     {
         _productInfo = productInfo;
         _reviewService = reviewService;
@@ -31,8 +32,8 @@ internal sealed class ChangesReviewCommand
         _error = environment.Error;
         _currentFolder = environment.CurrentFolder;
         _programFolder = environment.ProgramFolder;
-        _settingsPath = settingsPath;
-        _arguments = arguments;
+        _settingsPath = request.SettingsPath;
+        _arguments = request.Arguments;
         _environment = environment;
     }
 
@@ -42,6 +43,7 @@ internal sealed class ChangesReviewCommand
             _output.WriteLine($"{_productInfo.Name} {_productInfo.Version} ({_programFolder})");
 
         var scope = CreateScope();
+
         if(scope == null)
             return ExitCode.BadSettingsOrUsage;
 
@@ -52,10 +54,17 @@ internal sealed class ChangesReviewCommand
 
     private ExitCode Report(ReviewResult result)
     {
-        return new ReviewReportWriter(_arguments, _environment, _arguments.AsSarif ? _productInfo.Version : string.Empty, _currentFolder, countByRule: _arguments.Mode == ReviewMode.All).Write(result);
+        var options = new ReviewReportOptions
+        {
+            Version = _arguments.AsSarif ? _productInfo.Version : string.Empty,
+            RepositoryFolder = _currentFolder,
+            CountByRule = _arguments.Mode == ReviewMode.All
+        };
+
+        return new ReviewReportWriter(_arguments, _environment, options).Write(result);
     }
 
-    private ReviewScope? CreateScope()
+    private ReviewScope CreateScope()
     {
         switch(_arguments.Mode)
         {
@@ -72,9 +81,10 @@ internal sealed class ChangesReviewCommand
         }
     }
 
-    private ReviewScope? FindPushScope()
+    private ReviewScope FindPushScope()
     {
         var answer = _reviewService.FindPushScope(_currentFolder);
+
         if(!answer.HasPush)
             (_arguments.ReplacesConsoleText ? _error : _output).WriteLine("No push to review: " + answer.Reason);
 

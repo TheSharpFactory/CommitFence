@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace CF.Tests.Toolchain.Support;
 
 /// <summary>

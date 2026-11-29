@@ -23,13 +23,13 @@ internal sealed class LanguageCardViewModel
     private static string DetailOf(LanguageReport report, string repositoryName)
     {
         var endings = string.Join(", ", report.FileEndings);
-        var count = report.FileCount switch
-        {
-            null => string.Empty,
-            0 => $": none in {repositoryName}",
-            var files => $": {files} in {repositoryName}"
-        };
+        var count = string.Empty;
+
+        if(report.FileCount.HasValue)
+            count = report.FileCount.Value == 0 ? $": none in {repositoryName}" : $": {report.FileCount.Value} in {repositoryName}";
+
         var note = string.IsNullOrEmpty(report.FullReviewNote) ? string.Empty : " " + report.FullReviewNote;
+
         return $"Files ending in {endings}{count}.{note}";
     }
 }

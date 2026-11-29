@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.App.Parts;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -52,8 +54,11 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
 
     public TeamRuleRowViewModel(RuleDefinition rule, string languageName, IRuleChanges changes)
     {
+        var split = new RuleIdSplit(rule.Id);
+
         Id = rule.Id;
-        (IdFamily, IdNumber) = SplitId(rule.Id);
+        IdFamily = split.Family;
+        IdNumber = split.Number;
         LanguageName = languageName;
         _changes = changes;
         Entries = new List<EffectMenuEntry> { new EffectMenuEntry(Severity.Block), new EffectMenuEntry(Severity.Warn) };
@@ -236,7 +241,9 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
         IsOn = rule.Enabled;
         Severity = rule.Severity;
         foreach(var entry in Entries)
+        {
             entry.IsCurrent = entry.Severity == rule.Severity;
+        }
 
         OnPropertyChanged(nameof(ArtifactText));
         OnPropertyChanged(nameof(SpokenName));
@@ -269,7 +276,9 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
     public void OpenEffectMenu()
     {
         foreach(var entry in Entries)
+        {
             entry.IsHighlighted = entry.IsCurrent;
+        }
 
         IsEffectMenuOpen = true;
     }
@@ -281,17 +290,32 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
 
     public void MoveHighlight(int step)
     {
-        var current = Entries.ToList().FindIndex(entry => entry.IsHighlighted);
+        var current = IndexOfHighlighted();
         var next = Math.Clamp(current + step, 0, Entries.Count - 1);
-        for(var index = 0; index < Entries.Count; index++)
-            Entries[index].IsHighlighted = index == next;
+
+        for(var i = 0; i < Entries.Count; i++)
+        {
+            Entries[i].IsHighlighted = i == next;
+        }
     }
 
     public void ChooseHighlighted()
     {
-        var entry = Entries.FirstOrDefault(candidate => candidate.IsHighlighted);
-        if(entry != null)
-            Choose(entry);
+        var index = IndexOfHighlighted();
+
+        if(index >= 0)
+            Choose(Entries[index]);
+    }
+
+    private int IndexOfHighlighted()
+    {
+        for(var i = 0; i < Entries.Count; i++)
+        {
+            if(Entries[i].IsHighlighted)
+                return i;
+        }
+
+        return -1;
     }
 
     [RelayCommand]
@@ -310,7 +334,9 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
         }
 
         foreach(var entry in Entries)
+        {
             entry.IsHighlighted = false;
+        }
 
         IsEffectMenuOpen = true;
     }
@@ -320,11 +346,5 @@ internal sealed partial class TeamRuleRowViewModel : RuleListItemViewModel
     {
         CloseEffectMenu();
         _changes.SetSeverity(Id, entry.Severity);
-    }
-
-    private static (string Family, string Number) SplitId(string id)
-    {
-        var letters = id.TakeWhile(char.IsLetter).Count();
-        return (id.Substring(0, letters), id.Substring(letters));
     }
 }

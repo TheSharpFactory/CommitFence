@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Rules.Settings;
 
 /// <summary>
@@ -8,7 +10,11 @@ public sealed class SharedRuleFile
     /// <summary>
     /// Creates the shared file.
     /// </summary>
-    public SharedRuleFile(string path, string fullPath, string? requires, IReadOnlyList<RuleDefinition> rules)
+    /// <param name="path">The path as written in the repository settings.</param>
+    /// <param name="fullPath">The absolute path of the shared file.</param>
+    /// <param name="requires">The minimum version the file requires, or null.</param>
+    /// <param name="rules">The rules in file order.</param>
+    public SharedRuleFile(string path, string fullPath, string requires, IReadOnlyList<RuleDefinition> rules)
     {
         Path = path;
         FullPath = fullPath;
@@ -29,7 +35,7 @@ public sealed class SharedRuleFile
     /// <summary>
     /// The lowest version of the product the shared file accepts; nothing when it does not say.
     /// </summary>
-    public string? Requires { get; }
+    public string Requires { get; }
 
     /// <summary>
     /// The rules of the file, in its order.

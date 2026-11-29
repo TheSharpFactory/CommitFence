@@ -8,21 +8,21 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </summary>
 internal sealed class BuildAttempt
 {
-    private BuildAttempt(ProcessResult? result, string logPath, UnitOutcome? refusal)
+    private BuildAttempt(ProcessResult result, string logPath, UnitOutcome refusal)
     {
         Result = result;
         LogPath = logPath;
         Refusal = refusal;
     }
 
-    public ProcessResult? Result { get; }
+    public ProcessResult Result { get; }
 
     public string LogPath { get; }
 
     /// <summary>
     /// Why the build was not started, or nothing when it was.
     /// </summary>
-    public UnitOutcome? Refusal { get; }
+    public UnitOutcome Refusal { get; }
 
     /// <summary>
     /// Whether the build ended by itself with an error: a build that was stopped at the time limit is not one that

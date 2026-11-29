@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Cli.Commands;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace CF.Cli.Commands;
 /// </summary>
 internal sealed class ReviewArguments
 {
-    private ReviewArguments(ReviewMode mode, string? settingsPath)
+    private ReviewArguments(ReviewMode mode, string settingsPath)
     {
         Mode = mode;
         SettingsPath = settingsPath;
@@ -15,7 +17,7 @@ internal sealed class ReviewArguments
 
     public ReviewMode Mode { get; }
 
-    public string? SettingsPath { get; }
+    public string SettingsPath { get; }
 
     public IReadOnlyList<string> Files { get; private init; } = new List<string>();
 
@@ -38,7 +40,7 @@ internal sealed class ReviewArguments
     public bool AsSarif { get; internal set; }
 
     /// <summary>The file the report is written to (--output); the console then keeps the plain text.</summary>
-    public string? OutputPath { get; internal set; }
+    public string OutputPath { get; internal set; }
 
     /// <summary>Whether the report is printed in place of the plain text: a prompt or a SARIF log with no file to go to.</summary>
     public bool ReplacesConsoleText
@@ -53,32 +55,32 @@ internal sealed class ReviewArguments
         return new ReviewArgumentsReader(args, allowPushHead).Read();
     }
 
-    public static ReviewArguments ForFiles(IReadOnlyList<string> files, string? settingsPath)
+    public static ReviewArguments ForFiles(IReadOnlyList<string> files, string settingsPath)
     {
         return new ReviewArguments(ReviewMode.Files, settingsPath) { Files = files };
     }
 
-    public static ReviewArguments ForHook(string remoteName, string remoteUrl, string? settingsPath)
+    public static ReviewArguments ForHook(string remoteName, string remoteUrl, string settingsPath)
     {
         return new ReviewArguments(ReviewMode.Hook, settingsPath) { RemoteName = remoteName, RemoteUrl = remoteUrl };
     }
 
-    public static ReviewArguments ForPush(string? settingsPath, string headRevision = "")
+    public static ReviewArguments ForPush(string settingsPath, string headRevision = "")
     {
         return new ReviewArguments(ReviewMode.Push, settingsPath) { HeadRevision = headRevision };
     }
 
-    public static ReviewArguments ForStaged(string? settingsPath)
+    public static ReviewArguments ForStaged(string settingsPath)
     {
         return new ReviewArguments(ReviewMode.Staged, settingsPath);
     }
 
-    public static ReviewArguments ForRange(string baseRevision, string headRevision, string? settingsPath)
+    public static ReviewArguments ForRange(string baseRevision, string headRevision, string settingsPath)
     {
         return new ReviewArguments(ReviewMode.Range, settingsPath) { BaseRevision = baseRevision, HeadRevision = headRevision };
     }
 
-    public static ReviewArguments ForAll(string target, string? settingsPath)
+    public static ReviewArguments ForAll(string target, string settingsPath)
     {
         return new ReviewArguments(ReviewMode.All, settingsPath) { Target = target };
     }

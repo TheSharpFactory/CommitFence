@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -6,45 +8,33 @@ namespace CF.Core.Code;
 public sealed class PropertyDescriptor
 {
     /// <summary>
-    /// Creates a descriptor. When the allowed values are not empty, a text property takes only those.
-    /// </summary>
-    public PropertyDescriptor(string name, PropertyKind kind, PropertyValueType valueType, string description, IReadOnlyList<string> allowedValues)
-    {
-        Name = name;
-        Kind = kind;
-        ValueType = valueType;
-        Description = description;
-        AllowedValues = allowedValues;
-    }
-
-    /// <summary>
     /// The name a rule uses.
     /// </summary>
-    public string Name { get; }
+    public string Name { get; init; }
 
     /// <summary>
     /// Whether the value comes from syntax or from meaning.
     /// </summary>
-    public PropertyKind Kind { get; }
+    public PropertyKind Kind { get; init; }
 
     /// <summary>
     /// The kind of value the property holds.
     /// </summary>
-    public PropertyValueType ValueType { get; }
+    public PropertyValueType ValueType { get; init; }
 
     /// <summary>
     /// What the property means, in a sentence.
     /// </summary>
-    public string Description { get; }
+    public string Description { get; init; }
 
     /// <summary>
     /// The texts a text property may hold; empty when any text will do.
     /// </summary>
-    public IReadOnlyList<string> AllowedValues { get; }
+    public IReadOnlyList<string> AllowedValues { get; init; }
 
     /// <summary>Whether the property reads the source file's name.</summary>
     public bool ReadsFileName { get; init; }
 
     /// <summary>The first CommitFence version that accepts this property in a rule, when a floor is needed.</summary>
-    public string? RuleVersion { get; init; }
+    public string RuleVersion { get; init; }
 }

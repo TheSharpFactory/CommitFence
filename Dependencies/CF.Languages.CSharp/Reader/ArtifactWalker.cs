@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -31,7 +32,7 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     /// Called once for a file that has preprocessor directives, before its members are visited. Nothing happens until a
     /// partial file implements it.
     /// </summary>
-    partial void VisitDirectives(CompilationUnitSyntax node);
+    private partial void VisitDirectives(CompilationUnitSyntax node);
 
     /// <summary>
     /// Adds an artifact whose parent is the nearest artifact around it, and makes it the parent of what is inside it. The
@@ -40,6 +41,7 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     private void Enter(string type, SyntaxNode node, IReadOnlyList<Property> properties, ArtifactReach reach)
     {
         var artifact = Add(type, properties, reach);
+
         _parents.Push(artifact);
     }
 
@@ -55,7 +57,17 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     private Artifact Add(string type, IReadOnlyList<Property> properties, ArtifactReach reach)
     {
         var parent = _parents.Count == 0 ? null : _parents.Peek();
-        var artifact = new Artifact(type, _file.Language, _file.Path, reach.Own, parent, properties, reach);
+        var artifact = new Artifact
+        {
+            Type = type,
+            Language = _file.Language,
+            File = _file.Path,
+            Span = reach.Own,
+            Parent = parent,
+            Properties = properties,
+            Reach = reach
+        };
+
         _artifacts.Add(artifact);
         return artifact;
     }

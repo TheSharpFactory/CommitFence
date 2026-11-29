@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -11,7 +12,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed class ConditionFlow : Panel
 {
-    private const double _gap = 2;
+    private static double Gap { get; } = 2;
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -20,11 +21,14 @@ internal sealed class ConditionFlow : Panel
 
         var property = Children[0];
         var tail = Children[1];
+
         property.Measure(Size.Infinity);
         var propertyWidth = property.DesiredSize.Width;
-        var gap = property.IsVisible ? _gap : 0;
+        var gap = property.IsVisible ? Gap : 0;
+
         tail.Measure(new Size(Math.Max(0, availableSize.Width - propertyWidth - gap), double.PositiveInfinity));
         var tailWidth = tail.DesiredSize.Width;
+
         return new Size(propertyWidth + (tailWidth > 0 ? gap : 0) + tailWidth, Math.Max(property.DesiredSize.Height, tail.DesiredSize.Height));
     }
 
@@ -35,8 +39,10 @@ internal sealed class ConditionFlow : Panel
 
         var property = Children[0];
         var tail = Children[1];
+
         property.Arrange(new Rect(0, 0, property.DesiredSize.Width, finalSize.Height));
-        var left = property.DesiredSize.Width + (tail.DesiredSize.Width > 0 ? _gap : 0);
+        var left = property.DesiredSize.Width + (tail.DesiredSize.Width > 0 ? Gap : 0);
+
         tail.Arrange(new Rect(left, 0, tail.DesiredSize.Width, finalSize.Height));
         return finalSize;
     }

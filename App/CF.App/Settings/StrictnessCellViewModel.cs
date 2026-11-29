@@ -1,3 +1,4 @@
+using System;
 using CF.App.Parts;
 using CF.Core.Findings;
 
@@ -10,12 +11,19 @@ internal sealed class StrictnessCellViewModel
 {
     public StrictnessCellViewModel(Severity? effect, bool isInForce, bool isPreview = false, bool isAlwaysOff = false)
     {
-        Kind = effect switch
+        if(effect == Severity.Block)
         {
-            Severity.Block => EffectKind.Block,
-            Severity.Warn => EffectKind.Warn,
-            _ => EffectKind.Off
-        };
+            Kind = EffectKind.Block;
+        }
+        else if(effect == Severity.Warn)
+        {
+            Kind = EffectKind.Warn;
+        }
+        else
+        {
+            Kind = EffectKind.Off;
+        }
+
         IsInForce = isInForce;
         IsPreview = isPreview;
         IsAlwaysOff = isAlwaysOff;
@@ -31,13 +39,18 @@ internal sealed class StrictnessCellViewModel
     {
         get
         {
-            return Kind switch
+            switch(Kind)
             {
-                EffectKind.Block => "Blocks",
-                EffectKind.Warn => "Warns",
-                EffectKind.Off or EffectKind.Unset => IsAlwaysOff ? "Off, always" : "Off",
-                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
-            };
+                case EffectKind.Block:
+                    return "Blocks";
+                case EffectKind.Warn:
+                    return "Warns";
+                case EffectKind.Off:
+                case EffectKind.Unset:
+                    return IsAlwaysOff ? "Off, always" : "Off";
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Kind));
+            }
         }
     }
 

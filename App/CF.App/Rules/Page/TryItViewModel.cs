@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using CF.App.Review;
+using CF.Core.Collections;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,12 +18,12 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class TryItViewModel : ObservableObject
 {
-    private const string _unfinished = "Finish the rule to try it.";
-    private const string _noArtifactYet = "the artifact";
+    private static string Unfinished { get; } = "Finish the rule to try it.";
+    private static string NoArtifactYet { get; } = "the artifact";
 
-    private TryPlan? _plan;
+    private TryPlan _plan;
     private IReadOnlyList<string> _propertyNames = new List<string>();
-    private string _artifactWords = _noArtifactYet;
+    private string _artifactWords = NoArtifactYet;
     private int _wanted;
 
     /// <summary>
@@ -64,14 +69,19 @@ internal sealed partial class TryItViewModel : ObservableObject
 
     public TryItViewModel()
     {
-        Copy = new CopyButtonViewModel("Copy", () => Command, () => Clipboard);
-        Copy.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CopySpokenName));
+        Copy = new CopyButtonViewModel(new CopyButtonParts
+        {
+            Label = "Copy",
+            Text = CommandText,
+            Clipboard = CurrentClipboard
+        });
+        Copy.PropertyChanged += OnCopyChanged;
     }
 
     /// <summary>
     /// Raised on the window's thread each time what Try it shows has changed.
     /// </summary>
-    public event Action? Shown;
+    public event Action Shown;
 
     /// <summary>
     /// Whether the rule reads what pasted code does not have, the name of the file: it is tried on a file, from a terminal, and the
@@ -117,7 +127,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// <summary>
     /// Where the Copy button puts the command; the window gives it.
     /// </summary>
-    public ITextClipboard? Clipboard { get; set; }
+    public ITextClipboard Clipboard { get; set; }
 
     /// <summary>
     /// The id of the rule, which the command names.
@@ -190,7 +200,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
     }
 
-    public string? Example
+    public string Example
     {
         get
         {
@@ -231,17 +241,20 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// <summary>
     /// Raised when "Load an example" has put the example in the box: the view moves the keyboard to the box, caret at the start.
     /// </summary>
-    public event Action? ExampleLoaded;
+    public event Action ExampleLoaded;
 
     [RelayCommand]
     private void LoadExample()
     {
         var example = Example;
+
         if(example == null)
             return;
 
         Code = example;
-        ExampleLoaded?.Invoke();
+
+        if(ExampleLoaded != null)
+            ExampleLoaded();
     }
 
     /// <summary>
@@ -269,7 +282,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         get
         {
-            return Phase is TryPhase.Unfinished or TryPhase.Refused or TryPhase.NeedsBuild or TryPhase.NoArtifact;
+            return Phase == TryPhase.Unfinished || Phase == TryPhase.Refused || Phase == TryPhase.NeedsBuild || Phase == TryPhase.NoArtifact;
         }
     }
 
@@ -344,9 +357,10 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// The sentence changed: what the rule is for, and the rule ready to run, or nothing when the sentence is not complete.
     /// A sentence that has not changed since the last call starts nothing.
     /// </summary>
-    public void SentenceChanged(string artifactWords, IReadOnlyList<string> propertyNames, TryPlan? plan)
+    public void SentenceChanged(string artifactWords, IReadOnlyList<string> propertyNames, TryPlan plan)
     {
         _propertyNames = propertyNames;
+
         if(artifactWords != _artifactWords)
         {
             _artifactWords = artifactWords;
@@ -356,7 +370,7 @@ internal sealed partial class TryItViewModel : ObservableObject
             OnPropertyChanged(nameof(HasExample));
         }
 
-        if(Equals(plan?.Key, _plan?.Key) && (plan == null) == (_plan == null))
+        if(IsSamePlan(plan, _plan))
             return;
 
         _plan = plan;
@@ -398,19 +412,63 @@ internal sealed partial class TryItViewModel : ObservableObject
     public string InPageWords(string reason)
     {
         var said = reason;
-        foreach(var name in _propertyNames.OrderByDescending(name => name.Length))
+
+        foreach(var name in LongestFirst(_propertyNames))
+        {
             said = Regex.Replace(said, $@"\b{Regex.Escape(name)}\b", RuleCatalog.Words(name));
+        }
 
         return said;
     }
 
     private static string PlaceholderFor(string artifactWords)
     {
-        if(artifactWords == _noArtifactYet)
+        if(artifactWords == NoArtifactYet)
             return "The code to try the rule on";
 
         var article = Article(artifactWords);
-        return $"{char.ToUpperInvariant(article[0])}{article[1..]} {artifactWords}, or the {Around(artifactWords)} around it";
+
+        return $"{char.ToUpperInvariant(article[0])}{article.AsSpan(1)} {artifactWords}, or the {Around(artifactWords)} around it";
+    }
+
+    private static bool IsSamePlan(TryPlan plan, TryPlan current)
+    {
+        if(plan == null || current == null)
+            return plan == null && current == null;
+
+        return Equals(plan.Key, current.Key);
+    }
+
+    /// <summary>
+    /// The names longest first, so that a name that holds another is replaced whole; names of the same length keep their order.
+    /// </summary>
+    private static List<string> LongestFirst(IReadOnlyList<string> names)
+    {
+        var longestFirst = new List<string>(names);
+
+        StableSort.Sort(longestFirst, CompareLength);
+
+        return longestFirst;
+    }
+
+    private static int CompareLength(string left, string right)
+    {
+        return right.Length.CompareTo(left.Length);
+    }
+
+    private string CommandText()
+    {
+        return Command;
+    }
+
+    private ITextClipboard CurrentClipboard()
+    {
+        return Clipboard;
+    }
+
+    private void OnCopyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(CopySpokenName));
     }
 
     private static string Article(string artifactWords)
@@ -426,6 +484,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     private void Request()
     {
         _wanted++;
+
         if(IsBusy)
             return;
 
@@ -438,6 +497,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         IsBusy = true;
         OnPropertyChanged(nameof(IsBusy));
+
         try
         {
             while(true)
@@ -445,9 +505,10 @@ internal sealed partial class TryItViewModel : ObservableObject
                 var wanted = _wanted;
                 var plan = _plan;
                 var code = Code;
-                TryAnswer? answer = null;
+                var answer = (TryAnswer)null;
+
                 if(plan != null && !string.IsNullOrWhiteSpace(code))
-                    answer = await Task.Run(() => plan.Run(code));
+                    answer = await Task.Run(new TryWork(plan, code).Run);
 
                 if(wanted == _wanted)
                 {
@@ -463,7 +524,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
     }
 
-    private void Show(TryPlan? plan, string code, TryAnswer? answer)
+    private void Show(TryPlan plan, string code, TryAnswer answer)
     {
         Verdicts = new List<ArtifactVerdict>();
         Breaks = 0;
@@ -472,10 +533,12 @@ internal sealed partial class TryItViewModel : ObservableObject
         Message = string.Empty;
         ParseText = string.Empty;
         Describe(plan, code, answer);
-        Shown?.Invoke();
+
+        if(Shown != null)
+            Shown();
     }
 
-    private void Describe(TryPlan? plan, string code, TryAnswer? answer)
+    private void Describe(TryPlan plan, string code, TryAnswer answer)
     {
         if(ReadsFileName)
         {
@@ -485,7 +548,7 @@ internal sealed partial class TryItViewModel : ObservableObject
 
         if(plan == null)
         {
-            Message = _unfinished;
+            Message = Unfinished;
             Phase = TryPhase.Unfinished;
             return;
         }
@@ -503,12 +566,13 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         if(answer.Result == null)
         {
-            Message = answer.Refusal ?? string.Empty;
+            Message = TextOrEmpty.Of(answer.Refusal);
             Phase = TryPhase.Refused;
             return;
         }
 
         var result = answer.Result;
+
         if(result.Status == TryStatus.NeedsBuild)
         {
             Message = Sentence(result.Reason);
@@ -516,7 +580,7 @@ internal sealed partial class TryItViewModel : ObservableObject
         }
         else if(result.Status == TryStatus.DoesNotParse)
         {
-            ParseText = result.Line == null ? "Does not parse" : $"Does not parse: line {result.Line}";
+            ParseText = !result.Line.HasValue ? "Does not parse" : $"Does not parse: line {result.Line}";
             Phase = TryPhase.DoesNotParse;
         }
         else if(result.Verdicts.Count == 0)
@@ -542,6 +606,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     private static string Sentence(string reason)
     {
         var text = reason.Trim().TrimEnd('.');
-        return text.Length == 0 ? text : $"{char.ToUpperInvariant(text[0])}{text[1..]}.";
+
+        return text.Length == 0 ? text : $"{char.ToUpperInvariant(text[0])}{text.AsSpan(1)}.";
     }
 }

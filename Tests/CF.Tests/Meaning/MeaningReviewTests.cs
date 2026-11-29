@@ -1,9 +1,11 @@
-using CF.Core.Changes;
+using System;
+using System.Collections.Generic;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Tests.Meaning.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
+using ReviewResults = CF.Tests.Review.Support.ReviewResults;
 
 namespace CF.Tests.Meaning;
 
@@ -12,6 +14,12 @@ namespace CF.Tests.Meaning;
 /// </summary>
 public sealed class MeaningReviewTests
 {
+    private static readonly string[] _reportsModule = new string[] { "namespace:Shop.Reports" };
+    private static readonly string[] _infrastructureModule = new string[] { "namespace:Shop.Infrastructure" };
+
+    private static readonly string[] _goodSources = new string[] { "Good/Secret.cs", "Good/Report.cs" };
+    private static readonly string[] _badSources = new string[] { "Bad/Other.cs" };
+
     private static string RulesAndLayers()
     {
         return /*lang=json,strict*/ """
@@ -56,41 +64,35 @@ public sealed class MeaningReviewTests
     private static string LayerSettings()
     {
         return MeaningSettings.Layers(
-            new Dictionary<string, string[]> { ["reports"] = new[] { "namespace:Shop.Reports" }, ["infrastructure"] = new[] { "namespace:Shop.Infrastructure" } },
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["reports"] = _reportsModule, ["infrastructure"] = _infrastructureModule },
             "infrastructure -> reports");
     }
 
+    /// <summary>A compiler log without its closing entry leaves the structure review incomplete.</summary>
     [Fact]
     public void MissingClosingEntryMakesStructureReviewIncomplete()
     {
-        var good = new FakeProject("Good/Good.csproj", new FakeUnit("net11.0", new[] { "Good/Secret.cs", "Good/Report.cs" }, new List<string>()));
-        var bad = new FakeProject("Bad/Bad.csproj", new FakeUnit("net11.0", new[] { "Bad/Other.cs" }, new List<string>()));
+        var good = new FakeProject("Good/Good.csproj", new FakeUnit("net11.0", _goodSources, new List<string>()));
+        var bad = new FakeProject("Bad/Bad.csproj", new FakeUnit("net11.0", _badSources, new List<string>()));
+
         using(var fixture = new FakeBuildFixture(LayerSettings(), good, bad))
         {
             // the project Good breaks a layer direction; the project Bad has facts in its log and no closing entry of the analyzer
-            fixture.Dotnet.BuildAnswerFor = call =>
-            {
-                var isGood = call.Project == "Good";
-                var sources = isGood
-                    ? new Dictionary<string, string> { ["Good/Secret.cs"] = "namespace Shop.Infrastructure;\n\npublic class Secret\n{\n    public int Value()\n    {\n        return 1;\n    }\n}\n", ["Good/Report.cs"] = "namespace Shop.Reports;\n\npublic class Report\n{\n    public int Run()\n    {\n        return new Shop.Infrastructure.Secret().Value();\n    }\n}\n" }
-                    : new Dictionary<string, string> { ["Bad/Other.cs"] = "namespace Shop.Other;\n\npublic class Other\n{\n    public int Value()\n    {\n        return 2;\n    }\n}\n" };
-                var analysis = MeaningCompiler.Analyze(call.Project, fixture.Tree, sources);
-                Assert.NotEmpty(analysis.Facts);
-
-                return new BuildAnswer(0, analysis.LogText(isGood));
-            };
+            fixture.Dotnet.BuildAnswerFor = new StructureBuildAnswer(fixture.Tree).Answer;
 
             var review = fixture.Review(ReviewHarness.Changed("Good/Report.cs"), ReviewHarness.Changed("Bad/Other.cs"));
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
-            var entry = Assert.Single(review.Coverage, candidate => candidate.Kind == CoverageKind.Build && candidate.Status == CoverageStatus.Failed);
+            var entry = FailedBuild(review.Coverage);
+
             Assert.Equal("Bad (net11.0)", entry.What);
             Assert.Contains("closing entry", entry.Reason, StringComparison.Ordinal);
-            Assert.Contains(review.Skipped, sentence => sentence.StartsWith("ARCH001 was not run", StringComparison.Ordinal));
-            Assert.DoesNotContain(review.Findings, finding => finding.RuleId == "ARCH001");
+            Assert.True(SkippedLayerRule(review.Skipped));
+            Assert.False(ReviewResults.HasFinding(review.Findings, "ARCH001"));
         }
     }
 
+    /// <summary>A file review names unrun rules and gives blocking findings priority.</summary>
     [Fact]
     public void FileReviewNamesUnrunRulesAndPrioritizesBlockingFindings()
     {
@@ -107,15 +109,42 @@ public sealed class MeaningReviewTests
             // nothing found is still not a pass: three rules need a build that a review of named files does not run, and it says which
             Assert.Equal(ExitCode.Incomplete, clean.ExitCode);
             Assert.DoesNotContain(" error ", clean.Output, StringComparison.Ordinal);
-            foreach(var output in new[] { clean.Output, braced.Output })
+
+            foreach(var output in new string[] { clean.Output, braced.Output })
             {
-                foreach(var unrun in new[] { "TEAM011", "TEAM012", "ARCH001" })
+                foreach(var unrun in new string[] { "TEAM011", "TEAM012", "ARCH001" })
+                {
                     Assert.Contains($"not run: {unrun}", output, StringComparison.Ordinal);
+                }
             }
 
             // a finding that blocks outweighs the rules that were not run
             Assert.Equal(ExitCode.Blocked, braced.ExitCode);
             Assert.Contains("Braced.cs(7,9): error TEAM010", braced.Output, StringComparison.Ordinal);
         }
+    }
+
+    private static Coverage FailedBuild(IReadOnlyList<Coverage> coverage)
+    {
+        var matches = new List<Coverage>();
+
+        foreach(var entry in coverage)
+        {
+            if(entry.Kind == CoverageKind.Build && entry.Status == CoverageStatus.Failed)
+                matches.Add(entry);
+        }
+
+        return Assert.Single(matches);
+    }
+
+    private static bool SkippedLayerRule(IReadOnlyList<string> skipped)
+    {
+        foreach(var sentence in skipped)
+        {
+            if(sentence.StartsWith("ARCH001 was not run", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 }

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +13,9 @@ namespace CF.Tests.Toolchain.Support;
 /// </summary>
 internal sealed class SarifLogText
 {
+    private static readonly string[] _compilerTags = new string[] { "Compiler" };
+    private static readonly string[] _styleTags = new string[] { "Style" };
+
     private readonly List<object> _rules = new List<object>();
     private readonly List<object> _results = new List<object>();
 
@@ -29,6 +34,7 @@ internal sealed class SarifLogText
     public static string ClosingMessage(string assembly, int filesAnalyzed)
     {
         var checksum = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Empty))).ToLowerInvariant();
+
         return string.Join("|", "END", CF.Meaning.ClosingEntry.FormatVersion, assembly, filesAnalyzed.ToString(CultureInfo.InvariantCulture), "0", checksum);
     }
 
@@ -37,17 +43,26 @@ internal sealed class SarifLogText
     /// </summary>
     public SarifLogText Rule(string id, string defaultLevel, bool isCompilerRule)
     {
-        _rules.Add(new { id, defaultConfiguration = new { level = defaultLevel }, properties = new { tags = isCompilerRule ? new[] { "Compiler" } : new[] { "Style" } } });
+        _rules.Add(new { id, defaultConfiguration = new { level = defaultLevel }, properties = new { tags = isCompilerRule ? _compilerTags : _styleTags } });
         return this;
     }
 
     /// <summary>
-    /// A result of a rule at a place in a file, given by its full path, or without a place.
+    /// A result of a rule without a place in a file.
     /// </summary>
-    public SarifLogText Result(string ruleId, string level, string message, string? fullPath, int line, int column, bool suppressed = false)
+    public SarifLogText Result(string ruleId, string level, string message)
     {
-        var locations = fullPath == null ? null : new[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(fullPath).AbsoluteUri }, region = new { startLine = line, startColumn = column, endLine = line, endColumn = column + 1 } } } };
-        var suppressions = suppressed ? new[] { new { kind = "inSource" } } : null;
+        return Result(ruleId, level, message, null);
+    }
+
+    /// <summary>
+    /// A result of a rule at a place in a file; without a place when the place is null.
+    /// </summary>
+    public SarifLogText Result(string ruleId, string level, string message, SarifResultPlace place)
+    {
+        var locations = place == null ? null : new object[] { new { physicalLocation = new { artifactLocation = new { uri = new Uri(place.FullPath).AbsoluteUri }, region = new { startLine = place.Line, startColumn = place.Column, endLine = place.Line, endColumn = place.Column + 1 } } } };
+        var suppressions = place != null && place.Suppressed ? new object[] { new { kind = "inSource" } } : null;
+
         _results.Add(new { ruleId, level, message = new { text = message }, locations, suppressions });
         return this;
     }
@@ -60,6 +75,6 @@ internal sealed class SarifLogText
 
     public override string ToString()
     {
-        return JsonSerializer.Serialize(new { version = "2.1.0", runs = new[] { new { tool = new { driver = new { rules = _rules } }, results = _results } } });
+        return JsonSerializer.Serialize(new { version = "2.1.0", runs = new object[] { new { tool = new { driver = new { rules = _rules } }, results = _results } } });
     }
 }

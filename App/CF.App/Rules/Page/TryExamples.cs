@@ -6,7 +6,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class TryExamples
 {
-    private const string _ifStatement = """
+    private static string IfStatement { get; } = """
         public void Send(Invoice invoice)
         {
             if(invoice == null)
@@ -25,7 +25,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _method = """
+    private static string Method { get; } = """
         internal class InvoiceMailer
         {
             public void Send(Invoice invoice)
@@ -45,7 +45,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _class = """
+    private static string Class { get; } = """
         /// <summary>Sends invoices by mail.</summary>
         public sealed class InvoiceMailer
         {
@@ -63,7 +63,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _construct = """
+    private static string Construct { get; } = """
         public string FormatCustomer(Invoice invoice)
         {
             var name = invoice?.Customer ?? "Cash";
@@ -72,7 +72,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _loop = """
+    private static string Loop { get; } = """
         public void ProcessBatch(Invoice[] invoices)
         {
             for(var i = 0; i < invoices.Length; i++)
@@ -88,7 +88,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _field = """
+    private static string Field { get; } = """
         internal class InvoiceBatch
         {
             /// <summary>Maximum number of invoices in one batch.</summary>
@@ -98,7 +98,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _statement = """
+    private static string Statement { get; } = """
         public static class InvoiceTotals
         {
             public static int Sum(int[] amounts)
@@ -116,7 +116,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _property = """
+    private static string Property { get; } = """
         internal class InvoiceBatch
         {
             /// <summary>The batch's number.</summary>
@@ -126,7 +126,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _constructor = """
+    private static string Constructor { get; } = """
         public class InvoiceBatch
         {
             static InvoiceBatch()
@@ -146,7 +146,7 @@ internal static class TryExamples
         }
         """;
 
-    private const string _switchStatement = """
+    private static string SwitchStatement { get; } = """
         internal class InvoiceStatus
         {
             public string DescribeCode(int code)
@@ -179,21 +179,38 @@ internal static class TryExamples
     /// The example for an artifact named in words ("if statement", "method", "class", "construct", "loop", "field",
     /// "constructor", "switch statement", "statement", "property"), or null when there is none.
     /// </summary>
-    public static string? For(string artifactWords)
+    public static string For(string artifactWords)
     {
-        return artifactWords switch
-        {
-            "if statement" => _ifStatement,
-            "method" => _method,
-            "class" => _class,
-            "construct" => _construct,
-            "loop" => _loop,
-            "field" => _field,
-            "constructor" => _constructor,
-            "switch statement" => _switchStatement,
-            "statement" => _statement,
-            "property" => _property,
-            _ => null
-        };
+        if(string.CompareOrdinal(artifactWords, "if statement") == 0)
+            return IfStatement;
+
+        if(string.CompareOrdinal(artifactWords, "method") == 0)
+            return Method;
+
+        if(string.CompareOrdinal(artifactWords, "class") == 0)
+            return Class;
+
+        if(string.CompareOrdinal(artifactWords, "construct") == 0)
+            return Construct;
+
+        if(string.CompareOrdinal(artifactWords, "loop") == 0)
+            return Loop;
+
+        if(string.CompareOrdinal(artifactWords, "field") == 0)
+            return Field;
+
+        if(string.CompareOrdinal(artifactWords, "constructor") == 0)
+            return Constructor;
+
+        if(string.CompareOrdinal(artifactWords, "switch statement") == 0)
+            return SwitchStatement;
+
+        if(string.CompareOrdinal(artifactWords, "statement") == 0)
+            return Statement;
+
+        if(string.CompareOrdinal(artifactWords, "property") == 0)
+            return Property;
+
+        return null;
     }
 }

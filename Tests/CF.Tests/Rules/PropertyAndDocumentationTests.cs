@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
@@ -13,10 +15,13 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class PropertyAndDocumentationTests
 {
+    /// <summary>
+    /// Reads basic property attributes, modifiers, access levels, and containing types.
+    /// </summary>
     [Fact]
     public void ReadsPropertyBasicPropertiesModifiersAndContainingTypes()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 /// <summary>The limit.</summary>
@@ -45,6 +50,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(4, properties.Count);
 
         var maxCount = properties[0];
+
         Assert.Equal("MaxCount", Text(maxCount, "name"));
         Assert.Equal("public", Text(maxCount, "writtenAccess"));
         Assert.Equal("public static", Text(maxCount, "modifiers"));
@@ -58,6 +64,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(1, Number(maxCount, "lines"));
 
         var nameProperty = properties[1];
+
         Assert.Equal("Name", Text(nameProperty, "name"));
         Assert.Equal("public", Text(nameProperty, "writtenAccess"));
         Assert.Equal("public", Text(nameProperty, "modifiers"));
@@ -69,12 +76,14 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(2, Number(nameProperty, "lines"));
 
         var totalProperty = properties[2];
+
         Assert.Equal("Total", Text(totalProperty, "name"));
         Assert.Equal("none", Text(totalProperty, "setterAccess"));
         Assert.False(Flag(totalProperty, "hasInit"));
         Assert.Equal(7, Number(totalProperty, "lines"));
 
         var pointX = properties[3];
+
         Assert.Equal("X", Text(pointX, "name"));
         Assert.Equal("record", Text(pointX, "containingType"));
         Assert.Equal("internal", Text(pointX, "containingTypeWrittenAccess"));
@@ -82,10 +91,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(pointX, "hasInit"));
     }
 
+    /// <summary>
+    /// Reads override and explicit interface property declarations and setter visibility.
+    /// </summary>
     [Fact]
     public void ReadsOverridePropertyAndExplicitInterfaceProperty()
     {
-        const string source = """
+        var source = """
             internal class CustomEnumerator : BaseEnumerator, IEnumerator
             {
                 protected override int Limit { get; set; }
@@ -107,6 +119,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(3, properties.Count);
 
         var overrideProperty = properties[0];
+
         Assert.Equal("Limit", Text(overrideProperty, "name"));
         Assert.Equal("protected", Text(overrideProperty, "writtenAccess"));
         Assert.Equal("protected override", Text(overrideProperty, "modifiers"));
@@ -115,6 +128,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("protected", Text(overrideProperty, "setterAccess"));
 
         var explicitGetOnly = properties[1];
+
         Assert.Equal("Current", Text(explicitGetOnly, "name"));
         Assert.Equal("none", Text(explicitGetOnly, "writtenAccess"));
         Assert.Equal(string.Empty, Text(explicitGetOnly, "modifiers"));
@@ -122,15 +136,19 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("none", Text(explicitGetOnly, "setterAccess"));
 
         var explicitWithSetter = properties[2];
+
         Assert.Equal("Value", Text(explicitWithSetter, "name"));
         Assert.Equal("none", Text(explicitWithSetter, "writtenAccess"));
         Assert.Equal("private", Text(explicitWithSetter, "setterAccess"));
     }
 
+    /// <summary>
+    /// Verifies setter access inheritance across interfaces, structs, and records.
+    /// </summary>
     [Fact]
     public void ReadsSetterAccessInheritanceInClassStructRecordAndInterface()
     {
-        const string source = """
+        var source = """
             public interface IContract
             {
                 int ReadOnly { get; }
@@ -199,10 +217,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal("private protected", Text(properties[12], "setterAccess"));
     }
 
+    /// <summary>
+    /// Reads indexers as property artifacts named <c>this</c> with their access and line counts.
+    /// </summary>
     [Fact]
     public void ReadsIndexerAsPropertyNamedThis()
     {
-        const string source = """
+        var source = """
             public class Table
             {
                 /// <summary>Gets or sets an entry.</summary>
@@ -231,6 +252,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(3, properties.Count);
 
         var publicIndexer = properties[0];
+
         Assert.Equal("this", Text(publicIndexer, "name"));
         Assert.Equal("public", Text(publicIndexer, "writtenAccess"));
         Assert.Equal("private", Text(publicIndexer, "setterAccess"));
@@ -241,6 +263,7 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(10, Number(publicIndexer, "lines"));
 
         var expressionIndexer = properties[1];
+
         Assert.Equal("this", Text(expressionIndexer, "name"));
         Assert.Equal("none", Text(expressionIndexer, "writtenAccess"));
         Assert.Equal("none", Text(expressionIndexer, "setterAccess"));
@@ -248,16 +271,20 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(1, Number(expressionIndexer, "lines"));
 
         var interfaceIndexer = properties[2];
+
         Assert.Equal("this", Text(interfaceIndexer, "name"));
         Assert.Equal("interface", Text(interfaceIndexer, "containingType"));
         Assert.Equal("none", Text(interfaceIndexer, "writtenAccess"));
         Assert.Equal("public", Text(interfaceIndexer, "setterAccess"));
     }
 
+    /// <summary>
+    /// Includes the enclosing type header and attribute-adjacent doc comments in property reach.
+    /// </summary>
     [Fact]
     public void PropertyReachIncludesContainingTypeHeaderAndAttributeAwareDocumentation()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 /// <summary>Above attribute.</summary>
@@ -275,20 +302,25 @@ public sealed class PropertyAndDocumentationTests
         Assert.Equal(2, properties.Count);
 
         var firstHeader = Assert.Single(properties[0].Reach.DependsOn);
+
         Assert.Equal(1, firstHeader.StartLine);
         Assert.Equal(3, Assert.IsType<SourceSpan>(properties[0].Reach.Documentation).StartLine);
         Assert.True(Flag(properties[0], "documentationPresent"));
 
         var secondHeader = Assert.Single(properties[1].Reach.DependsOn);
+
         Assert.Equal(1, secondHeader.StartLine);
         Assert.Equal(8, Assert.IsType<SourceSpan>(properties[1].Reach.Documentation).StartLine);
         Assert.True(Flag(properties[1], "documentationPresent"));
     }
 
+    /// <summary>
+    /// Evaluates <c>documentationComplete</c> on methods with missing docs or top-level vs nested <c>inheritdoc</c> tags.
+    /// </summary>
     [Fact]
     public void MethodDocumentationCompleteHandlesNoDocAndAllInheritDocSpellings()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 public void Undocumented()
@@ -345,10 +377,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.False(Flag(methods[6], "documentationComplete"));
     }
 
+    /// <summary>
+    /// Evaluates <c>documentationComplete</c> on methods for summaries, parameters, type parameters, and return tags.
+    /// </summary>
     [Fact]
     public void MethodDocumentationCompleteChecksSummaryParamsTypeParamsAndReturns()
     {
-        const string source = """
+        var source = """
             using System.Threading.Tasks;
 
             public class Sample
@@ -462,10 +497,13 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(methods[13], "documentationComplete"));
     }
 
+    /// <summary>
+    /// Evaluates <c>documentationComplete</c> on constructors for missing docs, <c>inheritdoc</c>, summary, and parameters.
+    /// </summary>
     [Fact]
     public void ConstructorDocumentationCompleteChecksNoDocInheritDocSummaryAndParams()
     {
-        const string source = """
+        var source = """
             public class Sample
             {
                 public Sample()
@@ -511,6 +549,11 @@ public sealed class PropertyAndDocumentationTests
         Assert.True(Flag(constructors[5], "documentationComplete"));
     }
 
+    /// <summary>
+    /// Adding rules that reference property or documentation completeness raises <c>requires</c> to 1.0.0.8.
+    /// </summary>
+    /// <param name="type">The target artifact type.</param>
+    /// <param name="condition">The condition expression passed to <c>--require</c>.</param>
     [Theory]
     [InlineData("property", "writtenAccess=public")]
     [InlineData("property", "setterAccess=private")]
@@ -528,10 +571,13 @@ public sealed class PropertyAndDocumentationTests
         }
     }
 
+    /// <summary>
+    /// Evaluates director target rules for property access and member documentation completeness in a full review.
+    /// </summary>
     [Fact]
     public void DirectorTargetRulesEvaluatePropertiesAndDocumentationComplete()
     {
-        const string settings = /*lang=json,strict*/ """
+        var settings = /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -581,7 +627,7 @@ public sealed class PropertyAndDocumentationTests
             }
             """;
 
-        const string source = """
+        var source = """
             using System.Collections;
             using System.Threading.Tasks;
 
@@ -627,16 +673,30 @@ public sealed class PropertyAndDocumentationTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, "commitfence.json", settings);
             TreeFiles.Write(tree, "src/Sample.cs", source);
 
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
             {
-                new ChangedFile("src/Sample.cs", "csharp", ChangeStatus.Added, new List<LineRange> { LineRange.ForWholeFile() })
+                new ChangedFile
+                {
+                    Path = "src/Sample.cs",
+                    Language = "csharp",
+                    Status = ChangeStatus.Added,
+                    ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
+                }
             };
 
-            var review = harness.Review(ChangeSet.ForWholeReview("whole tree", "before", "after", files, string.Empty));
+            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
             Assert.Equal(4, review.Findings.Count);
@@ -647,10 +707,13 @@ public sealed class PropertyAndDocumentationTests
         }
     }
 
+    /// <summary>
+    /// Existing repositories without the newer property or documentation rules keep reviewing identically.
+    /// </summary>
     [Fact]
     public void RepositoryWithoutNewRulesReviewsUnchanged()
     {
-        const string settings = /*lang=json,strict*/ """
+        var settings = /*lang=json,strict*/ """
             {
                 "rules": [
                     {
@@ -674,7 +737,7 @@ public sealed class PropertyAndDocumentationTests
             }
             """;
 
-        const string source = """
+        var source = """
             public class Sample
             {
                 public int UndocumentedProperty { get; set; }
@@ -702,21 +765,36 @@ public sealed class PropertyAndDocumentationTests
         using(var folder = new TestFolder())
         {
             var tree = Path.Combine(folder.Path, "tree");
+
             TreeFiles.Write(tree, "commitfence.json", settings);
             TreeFiles.Write(tree, "src/Sample.cs", source);
 
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
             {
-                new ChangedFile("src/Sample.cs", "csharp", ChangeStatus.Added, new List<LineRange> { LineRange.ForWholeFile() })
+                new ChangedFile
+                {
+                    Path = "src/Sample.cs",
+                    Language = "csharp",
+                    Status = ChangeStatus.Added,
+                    ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
+                }
             };
 
-            var review = harness.Review(ChangeSet.ForWholeReview("whole tree", "before", "after", files, string.Empty));
+            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
             Assert.Equal(ReviewOutcome.Blocked, review.Outcome);
             Assert.Empty(review.Skipped);
             var finding = Assert.Single(review.Findings);
+
             Assert.Equal("TEAM010", finding.RuleId);
             Assert.Equal("src/Sample.cs", finding.File);
         }
@@ -756,6 +834,7 @@ public sealed class PropertyAndDocumentationTests
     private static string Text(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Text;
     }
@@ -763,6 +842,7 @@ public sealed class PropertyAndDocumentationTests
     private static bool Flag(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Flag;
     }
@@ -770,6 +850,7 @@ public sealed class PropertyAndDocumentationTests
     private static long Number(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);
+
         Assert.NotNull(found);
         return found.Value.Number;
     }

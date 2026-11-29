@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -27,9 +29,11 @@ internal sealed partial class MeaningApplier
     {
         var result = new List<Artifact>();
         var replaced = new Dictionary<Artifact, Artifact>();
+
         foreach(var artifact in artifacts)
         {
             var enriched = Enrich(file, artifact, replaced);
+
             if(enriched.Count == 0)
                 continue;
 
@@ -47,8 +51,20 @@ internal sealed partial class MeaningApplier
     {
         var parent = artifact.Parent != null && replaced.TryGetValue(artifact.Parent, out var newParent) ? newParent : artifact.Parent;
         var enriched = new List<Artifact>();
+
         foreach(var extra in FindMeaningAnswers(file, artifact))
-            enriched.Add(new Artifact(artifact.Type, artifact.Language, artifact.File, artifact.Span, parent, artifact.Properties.Concat(extra).ToList(), artifact.Reach));
+        {
+            enriched.Add(new Artifact
+            {
+                Type = artifact.Type,
+                Language = artifact.Language,
+                File = artifact.File,
+                Span = artifact.Span,
+                Parent = parent,
+                Properties = artifact.Properties.Concat(extra).ToList(),
+                Reach = artifact.Reach
+            });
+        }
 
         return enriched;
     }
@@ -64,13 +80,14 @@ internal sealed partial class MeaningApplier
 
         var answers = new List<List<Property>>();
         var only = FindMeaningProperties(file, artifact);
+
         if(only != null)
             answers.Add(only);
 
         return answers;
     }
 
-    private List<Property>? FindMeaningProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindMeaningProperties(CodeFile file, Artifact artifact)
     {
         if(artifact.Type == CSharpNames.Class)
             return FindClassProperties(file, artifact);
@@ -87,18 +104,20 @@ internal sealed partial class MeaningApplier
         return new List<Property>();
     }
 
-    private List<Property>? FindClassProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindClassProperties(CodeFile file, Artifact artifact)
     {
         var declaration = _index.FindDeclaration(file.Path, artifact.Span, "class");
+
         if(declaration == null)
             return null;
 
         return new List<Property> { Text(CSharpNames.DeclaredAccess, declaration.Access) };
     }
 
-    private List<Property>? FindMethodProperties(CodeFile file, Artifact artifact)
+    private List<Property> FindMethodProperties(CodeFile file, Artifact artifact)
     {
         var declaration = _index.FindDeclaration(file.Path, artifact.Span, "method");
+
         if(declaration == null)
             return null;
 
@@ -112,10 +131,13 @@ internal sealed partial class MeaningApplier
     private List<Artifact> CreateUsages(CodeFile file)
     {
         var usages = new List<Artifact>();
+
         foreach(var use in _index.FindUses(file.Path))
         {
             foreach(var place in use.Places)
+            {
                 usages.Add(CreateUsage(file, use, place));
+            }
         }
 
         return usages;
@@ -124,8 +146,11 @@ internal sealed partial class MeaningApplier
     private List<List<Property>> FindSwitchAnswers(CodeFile file, Artifact artifact)
     {
         var answers = new List<List<Property>>();
+
         foreach(var kind in _index.FindSwitchKinds(file.Path, artifact.Span))
+        {
             answers.Add(new List<Property> { Text(SwitchStatementType.GoverningKind, kind) });
+        }
 
         return answers;
     }
@@ -144,7 +169,17 @@ internal sealed partial class MeaningApplier
             Text(UsageType.PassedParameterTypes, detail.PassedParameterTypes)
         };
 
-        return new Artifact(CSharpNames.Usage, file.Language, file.Path, new SourceSpan(place.Line, place.Column, place.Line, place.Column), null, properties);
+        var span = new SourceSpan(place.Line, place.Column, place.Line, place.Column);
+
+        return new Artifact
+        {
+            Type = CSharpNames.Usage,
+            Language = file.Language,
+            File = file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = ArtifactReach.OfSpan(span)
+        };
     }
 
     private static Property Text(string name, string value)

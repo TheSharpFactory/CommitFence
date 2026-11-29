@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Xml;
 using System.Xml.Linq;
 using CF.Core.Code;
@@ -47,9 +50,7 @@ internal static class ProjectFileReader
     {
         var document = ParseXml(file.Content);
         var root = document.Root;
-        var sdk = root != null && string.Equals(root.Name.LocalName, "Project", StringComparison.Ordinal)
-            ? root.Attribute("Sdk")?.Value ?? string.Empty
-            : string.Empty;
+        var sdk = ReadSdkAttribute(root);
         var span = WholeFileSpan(file.Content, root);
         var reach = new ArtifactReach(span, Array.Empty<SourceSpan>(), null) { IsWholeFile = true };
         var properties = new PropertyList()
@@ -57,14 +58,23 @@ internal static class ProjectFileReader
             .Syntax(ProjectType.Sdk, sdk)
             .ToList();
 
-        return new List<Artifact> { new Artifact(ProjectType.Name, file.Language, file.Path, span, null, properties, reach) };
+        return new List<Artifact> { new Artifact
+        {
+            Type = ProjectType.Name,
+            Language = file.Language,
+            File = file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = reach
+        } };
     }
 
     /// <summary>Reads a .slnx or .sln file into a single whole-file solution artifact.</summary>
     public static IReadOnlyList<Artifact> ReadSolution(CodeFile file)
     {
         var isSlnx = IsSlnxFile(file.Path);
-        XElement? root = null;
+        var root = (XElement)null;
+
         if(isSlnx)
             root = ParseXml(file.Content).Root;
 
@@ -74,7 +84,28 @@ internal static class ProjectFileReader
             .Syntax(SolutionType.Format, isSlnx ? "slnx" : "sln")
             .ToList();
 
-        return new List<Artifact> { new Artifact(SolutionType.Name, file.Language, file.Path, span, null, properties, reach) };
+        return new List<Artifact> { new Artifact
+        {
+            Type = SolutionType.Name,
+            Language = file.Language,
+            File = file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = reach
+        } };
+    }
+
+    private static string ReadSdkAttribute(XElement root)
+    {
+        if(root == null || string.CompareOrdinal(root.Name.LocalName, "Project") != 0)
+            return string.Empty;
+
+        var attribute = root.Attribute("Sdk");
+
+        if(attribute == null || attribute.Value == null)
+            return string.Empty;
+
+        return attribute.Value;
     }
 
     private static XDocument ParseXml(string content)
@@ -87,14 +118,16 @@ internal static class ProjectFileReader
         {
             var line = exception.LineNumber > 0 ? exception.LineNumber : (int?)null;
             var column = exception.LinePosition > 0 ? exception.LinePosition : (int?)null;
+
             throw new CodeReadException(exception.Message, line, column);
         }
     }
 
-    private static SourceSpan WholeFileSpan(string content, XElement? root)
+    private static SourceSpan WholeFileSpan(string content, XElement root)
     {
         var startLine = 1;
         var startColumn = 1;
+
         if(root is IXmlLineInfo info && info.HasLineInfo())
         {
             startLine = Math.Max(1, info.LineNumber);
@@ -105,6 +138,7 @@ internal static class ProjectFileReader
         var endLine = Math.Max(startLine, lines.Count);
         var lastLine = lines[lines.Count - 1];
         var endColumn = lastLine.End - lastLine.Start + 1;
+
         if(endLine == startLine && endColumn < startColumn)
             endColumn = startColumn;
 

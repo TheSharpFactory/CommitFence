@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -8,8 +9,8 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifRunDto
 {
     [JsonPropertyName("results")]
-    public List<SarifResultDto>? Results { get; set; }
+    public List<SarifResultDto> Results { get; set; }
 
     [JsonPropertyName("tool")]
-    public SarifToolDto? Tool { get; set; }
+    public SarifToolDto Tool { get; set; }
 }

@@ -6,7 +6,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </summary>
 internal sealed class SdkCheckResult
 {
-    private SdkCheckResult(string version, string? problem)
+    private SdkCheckResult(string version, string problem)
     {
         Version = version;
         Problem = problem;
@@ -14,7 +14,7 @@ internal sealed class SdkCheckResult
 
     public string Version { get; }
 
-    public string? Problem { get; }
+    public string Problem { get; }
 
     public static SdkCheckResult Ready(string version)
     {

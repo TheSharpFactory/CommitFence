@@ -5,11 +5,11 @@ namespace CF.App.Doctor;
 /// </summary>
 internal sealed class MachineRowViewModel
 {
-    public MachineRowViewModel(string name, string? value, bool hasLine = true)
+    public MachineRowViewModel(string name, string value, bool hasLine = true)
     {
         Name = name;
         HasLine = hasLine;
-        Value = value ?? string.Empty;
+        Value = value != null ? value : string.Empty;
         IsKnown = value != null;
     }
 

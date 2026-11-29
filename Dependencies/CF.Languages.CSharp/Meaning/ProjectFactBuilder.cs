@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Languages.CSharp.Meaning;
 
 /// <summary>
@@ -55,9 +58,10 @@ internal sealed class ProjectFactBuilder
     }
 
     /// <summary>Records one PackageReference item and whether its version or central PackageVersion is pinned to an exact range.</summary>
-    public void AddPackage(string name, string? version, string? versionOverride, bool centrallyPinned = false)
+    public void AddPackage(string name, string version, string versionOverride, bool centrallyPinned = false)
     {
         var trimmed = name.Trim();
+
         if(trimmed.Length > 0)
             _packages.Add(trimmed);
 
@@ -69,6 +73,7 @@ internal sealed class ProjectFactBuilder
     public ProjectFact Build()
     {
         var sorted = new List<string>(_packages);
+
         sorted.Sort(StringComparer.Ordinal);
 
         return new ProjectFact
@@ -99,6 +104,7 @@ internal sealed class ProjectFactBuilder
             return string.Empty;
 
         var first = values[0];
+
         for(var i = 1; i < values.Count; i++)
         {
             if(string.CompareOrdinal(values[i], first) != 0)
@@ -117,16 +123,18 @@ internal sealed class ProjectFactBuilder
     }
 
     /// <summary>Whether an MSBuild version range is an exact pin such as [1.2.3].</summary>
-    public static bool IsExactPin(string? version)
+    public static bool IsExactPin(string version)
     {
         if(string.IsNullOrWhiteSpace(version))
             return false;
 
         var trimmed = version.AsSpan().Trim();
+
         if(trimmed.Length <= 2 || trimmed[0] != '[' || trimmed[trimmed.Length - 1] != ']')
             return false;
 
         var inner = trimmed.Slice(1, trimmed.Length - 2).Trim();
+
         return !inner.IsEmpty && inner.IndexOf(',') < 0;
     }
 

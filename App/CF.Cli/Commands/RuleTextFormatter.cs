@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -11,14 +12,27 @@ internal static class RuleTextFormatter
 {
     public static string FormatListLine(RuleDefinition rule, int idWidth)
     {
-        var hasNewComparisons = rule.Where.Concat(rule.Require).Any(condition => condition.Comparison is not (Comparison.Is or Comparison.IsOneOf));
+        var hasNewComparisons = HasNewComparison(rule.Where) || HasNewComparison(rule.Require);
         var sentence = hasNewComparisons ? "  " + RuleSentence.Of(rule) : string.Empty;
+
         return $"{rule.Id.PadRight(idWidth)}  {FormatSeverity(rule.Severity),-5}  {rule.Language}  {rule.ArtifactType}  {rule.Title}{(rule.Enabled ? string.Empty : "  (off)")}{sentence}";
+    }
+
+    private static bool HasNewComparison(IReadOnlyList<RuleCondition> conditions)
+    {
+        foreach(var condition in conditions)
+        {
+            if(condition.Comparison != Comparison.Is && condition.Comparison != Comparison.IsOneOf)
+                return true;
+        }
+
+        return false;
     }
 
     public static string FormatDetail(RuleDefinition rule)
     {
         var builder = new StringBuilder();
+
         builder.AppendLine($"{rule.Id}  {rule.Title}");
         AppendLine(builder, "severity", FormatSeverity(rule.Severity));
         if(!rule.Enabled)
@@ -55,12 +69,15 @@ internal static class RuleTextFormatter
 
         AppendLine(builder, label, RuleSentence.Condition(conditions[0]));
         for(var index = 1; index < conditions.Count; index++)
+        {
             AppendLine(builder, string.Empty, RuleSentence.Condition(conditions[index]));
+        }
     }
 
     private static void AppendLine(StringBuilder builder, string label, string text)
     {
         var heading = label.Length == 0 ? string.Empty : label + ":";
+
         builder.AppendLine($"  {heading,-9} {text}");
     }
 }

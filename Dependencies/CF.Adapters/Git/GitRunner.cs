@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Git;
@@ -8,21 +11,7 @@ namespace CF.Adapters.Git;
 /// </summary>
 internal sealed class GitRunner
 {
-    private const string _gitProgram = "git";
-
-    private static readonly IReadOnlyDictionary<string, string?> _baseEnvironment = new Dictionary<string, string?>
-    {
-        ["GIT_DIR"] = null,
-        ["GIT_WORK_TREE"] = null,
-        ["GIT_TERMINAL_PROMPT"] = "0",
-        ["GIT_OPTIONAL_LOCKS"] = "0",
-        ["GIT_LFS_SKIP_SMUDGE"] = "1",
-
-        // In a partial clone git fetches a missing object from the remote by itself (a lazy fetch). Git 2.44 (February
-        // 2024) introduced this variable to stop that: the command fails with the missing object instead. Older git
-        // does not know the variable and ignores it, so there a partial clone can still reach the network.
-        ["GIT_NO_LAZY_FETCH"] = "1"
-    };
+    private static readonly FrozenDictionary<string, string> _baseEnvironment = CreateBaseEnvironment();
 
     private readonly IProcessRunner _processRunner;
 
@@ -31,31 +20,50 @@ internal sealed class GitRunner
         _processRunner = processRunner;
     }
 
-    public string? ReadVersion()
+    private static string GitProgram { get; } = "git";
+
+    private static string VersionPrefix { get; } = "git version ";
+
+    public string ReadVersion()
     {
         var arguments = new List<string> { "--version" };
-        var result = _processRunner.Run(new ProcessRequest(_gitProgram, arguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = arguments,
+            Environment = _baseEnvironment,
+            TimeLimit = GitTimeLimits.Query
+        });
+
         if(result.ExitCode == -1)
             return null;
 
-        const string prefix = "git version ";
-        if(result.ExitCode == 0 && result.Output.StartsWith(prefix, StringComparison.Ordinal))
-            return result.Output.Substring(prefix.Length).Trim();
+        if(result.ExitCode == 0 && result.Output.StartsWith(VersionPrefix, StringComparison.Ordinal))
+            return result.Output.AsSpan(VersionPrefix.Length).Trim().ToString();
 
         throw new GitException(Describe(arguments, result));
     }
 
     public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments)
     {
-        return Run(repository, arguments, new Dictionary<string, string?>(), null);
+        return Run(repository, arguments, new Dictionary<string, string>(StringComparer.Ordinal), null);
     }
 
-    public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, string? standardInput)
+    public ProcessResult Run(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, string standardInput)
     {
         var fullArguments = new List<string> { "--git-dir=" + repository.GitDirectory };
+
         fullArguments.AddRange(arguments);
 
-        var result = _processRunner.Run(new ProcessRequest(_gitProgram, fullArguments, repository.WorkFolder, MergeEnvironment(environment), standardInput, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = fullArguments,
+            WorkingFolder = repository.WorkFolder,
+            Environment = MergeEnvironment(environment),
+            StandardInput = standardInput,
+            TimeLimit = GitTimeLimits.Query
+        });
 
         return RefuseTimeout(arguments, result);
     }
@@ -63,25 +71,41 @@ internal sealed class GitRunner
     public ProcessResult RunOutsideRepository(string folder, IReadOnlyList<string> arguments)
     {
         var fullArguments = new List<string> { "-C", folder };
+
         fullArguments.AddRange(arguments);
 
-        var result = _processRunner.Run(new ProcessRequest(_gitProgram, fullArguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = fullArguments,
+            Environment = _baseEnvironment,
+            TimeLimit = GitTimeLimits.Query
+        });
 
         return RefuseTimeout(arguments, result);
     }
 
     public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments)
     {
-        return RunChecked(repository, arguments, new Dictionary<string, string?>(), null);
+        return RunChecked(repository, arguments, new Dictionary<string, string>(StringComparer.Ordinal), null);
     }
 
-    public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, string? standardInput)
+    public string RunChecked(RepositoryLocation repository, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, string standardInput)
     {
         var result = Run(repository, arguments, environment, standardInput);
+
         if(result.ExitCode != 0)
             throw new GitException(Describe(arguments, result));
 
         return result.Output;
+    }
+
+    public static string Describe(IReadOnlyList<string> arguments, ProcessResult result)
+    {
+        var command = FindCommandName(arguments);
+        var reason = string.IsNullOrWhiteSpace(result.Error) ? $"exit code {result.ExitCode}" : result.Error.Trim();
+
+        return $"git {command} failed: {reason}";
     }
 
     /// <summary>
@@ -96,19 +120,46 @@ internal sealed class GitRunner
         return result;
     }
 
-    public static string Describe(IReadOnlyList<string> arguments, ProcessResult result)
+    /// <summary>
+    /// The first argument that is neither an option nor a setting: the name of the git command. Empty when there is none.
+    /// </summary>
+    private static string FindCommandName(IReadOnlyList<string> arguments)
     {
-        var command = string.Join(" ", arguments.Where(argument => !argument.StartsWith('-') && !argument.Contains('=')).Take(1));
-        var reason = string.IsNullOrWhiteSpace(result.Error) ? $"exit code {result.ExitCode}" : result.Error.Trim();
+        foreach(var argument in arguments)
+        {
+            if(!argument.StartsWith('-') && !argument.Contains('='))
+                return argument;
+        }
 
-        return $"git {command} failed: {reason}";
+        return string.Empty;
     }
 
-    private static IReadOnlyDictionary<string, string?> MergeEnvironment(IReadOnlyDictionary<string, string?> environment)
+    private static FrozenDictionary<string, string> CreateBaseEnvironment()
     {
-        var merged = new Dictionary<string, string?>(_baseEnvironment);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        environment["GIT_DIR"] = null;
+        environment["GIT_WORK_TREE"] = null;
+        environment["GIT_TERMINAL_PROMPT"] = "0";
+        environment["GIT_OPTIONAL_LOCKS"] = "0";
+        environment["GIT_LFS_SKIP_SMUDGE"] = "1";
+
+        // In a partial clone git fetches a missing object from the remote by itself (a lazy fetch). Git 2.44 (February
+        // 2024) introduced this variable to stop that: the command fails with the missing object instead. Older git
+        // does not know the variable and ignores it, so there a partial clone can still reach the network.
+        environment["GIT_NO_LAZY_FETCH"] = "1";
+
+        return environment.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    private static Dictionary<string, string> MergeEnvironment(IReadOnlyDictionary<string, string> environment)
+    {
+        var merged = new Dictionary<string, string>(_baseEnvironment, comparer: StringComparer.Ordinal);
+
         foreach(var variable in environment)
+        {
             merged[variable.Key] = variable.Value;
+        }
 
         return merged;
     }

@@ -1,0 +1,1080 @@
+{
+    "$schema": "https://commitfence.com/schema/commitfence.schema.json",
+    "requires": "1.0.0.9",
+    "rules": [
+        {
+            "id": "CR01-1",
+            "language": "csharp",
+            "for": "file",
+            "severity": "block",
+            "title": "Rule 1: LF line endings",
+            "require": {
+                "lineEndings": [
+                    "lf",
+                    "none"
+                ]
+            }
+        },
+        {
+            "id": "CR03-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 3: do not qualify members with this.",
+            "where": {
+                "kind": "this-access",
+                "memberKind": {
+                    "not": "extension-method"
+                }
+            },
+            "forbid": true,
+            "why": "C# needs this. to call an extension method on the current object; that case is allowed."
+        },
+        {
+            "id": "CR03-2",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 3: use the C# keyword (int, string, bool), not the .NET name (Int32, String, Boolean)",
+            "where": {
+                "target": [
+                    "System.Boolean",
+                    "System.Byte",
+                    "System.SByte",
+                    "System.Char",
+                    "System.Decimal",
+                    "System.Double",
+                    "System.Single",
+                    "System.Int16",
+                    "System.Int32",
+                    "System.Int64",
+                    "System.UInt16",
+                    "System.UInt32",
+                    "System.UInt64",
+                    "System.Object",
+                    "System.String"
+                ],
+                "writtenName": [
+                    "Boolean",
+                    "Byte",
+                    "SByte",
+                    "Char",
+                    "Decimal",
+                    "Double",
+                    "Single",
+                    "Int16",
+                    "Int32",
+                    "Int64",
+                    "UInt16",
+                    "UInt32",
+                    "UInt64",
+                    "Object",
+                    "String"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR04-1",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 4: a method writes its access modifier",
+            "where": {
+                "containingType": {
+                    "not": "interface"
+                },
+                "isPartial": false
+            },
+            "require": {
+                "writtenAccess": {
+                    "not": "none"
+                }
+            }
+        },
+        {
+            "id": "CR04-2",
+            "language": "csharp",
+            "for": "class",
+            "severity": "block",
+            "title": "Rule 4: a class writes its access modifier",
+            "require": {
+                "writtenAccess": {
+                    "not": "none"
+                }
+            }
+        },
+        {
+            "id": "CR04-3",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 4: a partial method writes its access modifier where it is declared",
+            "where": {
+                "isPartial": true,
+                "hasBody": false
+            },
+            "require": {
+                "writtenAccess": {
+                    "not": "none"
+                }
+            }
+        },
+        {
+            "id": "CR05-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 5: one variable per line",
+            "where": {
+                "kind": "multiple-variables"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR05-2",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "Rule 5: one field per line",
+            "require": {
+                "variables": {
+                    "atMost": 1
+                }
+            }
+        },
+        {
+            "id": "CR06-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 6: name the type in new: new Person(), never new()",
+            "where": {
+                "kind": "target-typed-new"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR06-2",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 6: no collection expressions ([...])",
+            "where": {
+                "kind": "collection-expression"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR07-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 7: no primary constructors",
+            "where": {
+                "kind": "primary-constructor"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR07-2",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 7: braced using(var x = ...) { }, never using var",
+            "where": {
+                "kind": "using-declaration"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR08-1",
+            "language": "csharp",
+            "for": "statement",
+            "severity": "block",
+            "title": "Rule 8: a blank line after an early return",
+            "where": {
+                "follows": "early-exit"
+            },
+            "require": {
+                "blankLineBefore": true
+            }
+        },
+        {
+            "id": "CR08-2",
+            "language": "csharp",
+            "for": "statement",
+            "severity": "block",
+            "title": "Rule 8: a blank line between a declaration and its guard",
+            "where": {
+                "guardsPrevious": true
+            },
+            "require": {
+                "blankLineBefore": true
+            }
+        },
+        {
+            "id": "CR08-3",
+            "language": "csharp",
+            "for": "statement",
+            "severity": "block",
+            "title": "Rule 8: a blank line before the first action",
+            "where": {
+                "follows": "opening-declaration",
+                "kind": {
+                    "not": "declaration"
+                },
+                "guardsPrevious": false,
+                "firstAssert": false
+            },
+            "require": {
+                "blankLineBefore": true
+            }
+        },
+        {
+            "id": "CR08-4",
+            "language": "csharp",
+            "for": "statement",
+            "severity": "block",
+            "title": "Rule 8: in tests, a blank line before the assertions",
+            "where": {
+                "firstAssert": true
+            },
+            "require": {
+                "blankLineBefore": true
+            }
+        },
+        {
+            "id": "CR09-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 9: attributes on their own line",
+            "where": {
+                "kind": "inline-attribute"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR09-2",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 9: XML documentation above the attributes",
+            "where": {
+                "kind": "doc-below-attribute"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR10-1",
+            "language": "csharp",
+            "for": "loop",
+            "severity": "block",
+            "title": "Rule 10: a zero-based for loop counts with i",
+            "where": {
+                "kind": "for",
+                "startsAtZero": true,
+                "forDepth": 0
+            },
+            "require": {
+                "counter": "i"
+            }
+        },
+        {
+            "id": "CR10-2",
+            "language": "csharp",
+            "for": "loop",
+            "severity": "block",
+            "title": "Rule 10: the first nested zero-based for loop counts with j",
+            "where": {
+                "kind": "for",
+                "startsAtZero": true,
+                "forDepth": 1
+            },
+            "require": {
+                "counter": "j"
+            }
+        },
+        {
+            "id": "CR10-3",
+            "language": "csharp",
+            "for": "loop",
+            "severity": "block",
+            "title": "Rule 10: the second nested zero-based for loop counts with k",
+            "where": {
+                "kind": "for",
+                "startsAtZero": true,
+                "forDepth": 2
+            },
+            "require": {
+                "counter": "k"
+            }
+        },
+        {
+            "id": "CR11-1",
+            "language": "csharp",
+            "for": "if-statement",
+            "severity": "block",
+            "title": "Rule 11: a multiline if body has braces",
+            "where": {
+                "bodyFitsOnOneLine": false
+            },
+            "require": {
+                "braces": true
+            }
+        },
+        {
+            "id": "CR11-2",
+            "language": "csharp",
+            "for": "if-statement",
+            "severity": "block",
+            "title": "Rule 11: an if followed by an else has braces",
+            "where": {
+                "hasElse": true
+            },
+            "require": {
+                "braces": true
+            }
+        },
+        {
+            "id": "CR11-3",
+            "language": "csharp",
+            "for": "if-statement",
+            "severity": "block",
+            "title": "Rule 11: an else if has braces",
+            "where": {
+                "isElseIf": true
+            },
+            "require": {
+                "braces": true
+            }
+        },
+        {
+            "id": "CR11-4",
+            "language": "csharp",
+            "for": "loop",
+            "severity": "block",
+            "title": "Rule 11: every for and foreach has braces",
+            "where": {
+                "kind": [
+                    "for",
+                    "foreach"
+                ]
+            },
+            "require": {
+                "braces": true
+            }
+        },
+        {
+            "id": "CR11-5",
+            "language": "csharp",
+            "for": "if-statement",
+            "severity": "block",
+            "title": "Rule 11: the last else of a chain has braces",
+            "where": {
+                "hasElse": true
+            },
+            "require": {
+                "elseBody": [
+                    "if",
+                    "block"
+                ]
+            }
+        },
+        {
+            "id": "CR12-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 12: plain operators: no ?., ??, ??=, throw expressions, fancy patterns, ^1 or a..b",
+            "where": {
+                "kind": [
+                    "conditional-access",
+                    "coalesce",
+                    "coalesce-assignment",
+                    "throw-expression",
+                    "recursive-pattern",
+                    "relational-pattern",
+                    "not-pattern",
+                    "and-pattern",
+                    "or-pattern",
+                    "list-pattern",
+                    "constant-pattern",
+                    "index-from-end",
+                    "range"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR12-2",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 12: use .HasValue and .Value on nullable value types, not == null",
+            "where": {
+                "kind": "null-comparison",
+                "operandKind": "nullable-value"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR15-1",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 15: no LINQ lambda chains; write plain for or foreach loops",
+            "where": {
+                "target": [
+                    "System.Linq.Enumerable.Where<TSource>",
+                    "System.Linq.Enumerable.Select<TSource, TResult>",
+                    "System.Linq.Enumerable.SelectMany<TSource, TResult>",
+                    "System.Linq.Enumerable.SelectMany<TSource, TCollection, TResult>",
+                    "System.Linq.Enumerable.All<TSource>",
+                    "System.Linq.Enumerable.OrderBy<TSource, TKey>",
+                    "System.Linq.Enumerable.OrderByDescending<TSource, TKey>",
+                    "System.Linq.Enumerable.ThenBy<TSource, TKey>",
+                    "System.Linq.Enumerable.ThenByDescending<TSource, TKey>",
+                    "System.Linq.Enumerable.GroupBy<TSource, TKey>",
+                    "System.Linq.Enumerable.GroupBy<TSource, TKey, TElement>",
+                    "System.Linq.Enumerable.GroupBy<TSource, TKey, TResult>",
+                    "System.Linq.Enumerable.GroupBy<TSource, TKey, TElement, TResult>",
+                    "System.Linq.Enumerable.Join<TOuter, TInner, TKey, TResult>",
+                    "System.Linq.Enumerable.GroupJoin<TOuter, TInner, TKey, TResult>",
+                    "System.Linq.Enumerable.ToLookup<TSource, TKey>",
+                    "System.Linq.Enumerable.ToLookup<TSource, TKey, TElement>",
+                    "System.Linq.Enumerable.ToDictionary<TSource, TKey>",
+                    "System.Linq.Enumerable.ToDictionary<TSource, TKey, TElement>",
+                    "System.Linq.Enumerable.Aggregate<TSource>",
+                    "System.Linq.Enumerable.Aggregate<TSource, TAccumulate>",
+                    "System.Linq.Enumerable.Aggregate<TSource, TAccumulate, TResult>",
+                    "System.Linq.Enumerable.TakeWhile<TSource>",
+                    "System.Linq.Enumerable.SkipWhile<TSource>",
+                    "System.Linq.Enumerable.DistinctBy<TSource, TKey>",
+                    "System.Linq.Enumerable.MinBy<TSource, TKey>",
+                    "System.Linq.Enumerable.MaxBy<TSource, TKey>",
+                    "System.Linq.Enumerable.ExceptBy<TSource, TKey>",
+                    "System.Linq.Enumerable.IntersectBy<TSource, TKey>",
+                    "System.Linq.Enumerable.UnionBy<TSource, TKey>",
+                    "System.Linq.Enumerable.CountBy<TSource, TKey>",
+                    "System.Linq.Enumerable.AggregateBy<TSource, TKey, TAccumulate>",
+                    "System.Linq.Enumerable.Sum<TSource>",
+                    "System.Linq.Enumerable.Average<TSource>",
+                    "System.Linq.Enumerable.Min<TSource, TResult>",
+                    "System.Linq.Enumerable.Max<TSource, TResult>",
+                    "System.Linq.Enumerable.Zip<TFirst, TSecond, TResult>"
+                ]
+            },
+            "forbid": true,
+            "why": "Each of these LINQ methods always takes a lambda or a delegate."
+        },
+        {
+            "id": "CR15-2",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "warn",
+            "title": "Rule 15: check this LINQ call passes no lambda; write a plain loop if it does",
+            "where": {
+                "target": [
+                    "System.Linq.Enumerable.Any<TSource>",
+                    "System.Linq.Enumerable.First<TSource>",
+                    "System.Linq.Enumerable.FirstOrDefault<TSource>",
+                    "System.Linq.Enumerable.Last<TSource>",
+                    "System.Linq.Enumerable.LastOrDefault<TSource>",
+                    "System.Linq.Enumerable.Single<TSource>",
+                    "System.Linq.Enumerable.SingleOrDefault<TSource>",
+                    "System.Linq.Enumerable.Count<TSource>",
+                    "System.Linq.Enumerable.LongCount<TSource>",
+                    "System.Linq.Enumerable.Min<TSource>",
+                    "System.Linq.Enumerable.Max<TSource>"
+                ]
+            },
+            "forbid": true,
+            "why": "These LINQ methods are written the same way with and without a lambda, so CommitFence cannot tell which one is used."
+        },
+        {
+            "id": "CR15-3",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 15: no lambdas, anonymous methods, local functions or query syntax",
+            "where": {
+                "kind": [
+                    "lambda",
+                    "anonymous-method",
+                    "local-function",
+                    "query-expression"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR16-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 16: no switch expressions",
+            "where": {
+                "kind": "switch-expression"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR16-2",
+            "language": "csharp",
+            "for": "switch-statement",
+            "severity": "block",
+            "title": "Rule 16: switch only on enums and integers",
+            "require": {
+                "governingKind": [
+                    "enum",
+                    "integer"
+                ]
+            }
+        },
+        {
+            "id": "CR17-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 17: no tuples or tuple deconstruction",
+            "where": {
+                "kind": [
+                    "tuple-type",
+                    "tuple-literal",
+                    "deconstruction"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR17-2",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 17: no tuples; use a small named class",
+            "where": {
+                "target": {
+                    "matches": "(*)"
+                }
+            },
+            "forbid": true,
+            "why": "CommitFence names a value tuple type the way C# writes it, such as (T1, T2). The rule asks for the tuple type itself and not for its members, so a line that also reads a field of the tuple is found once."
+        },
+        {
+            "id": "CR17-3",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 17: no System.Tuple",
+            "where": {
+                "targetType": {
+                    "matches": "System.Tuple*"
+                }
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR18-1",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "warn",
+            "title": "Rule 18: int for ordinary integers; uint only past int.MaxValue or for interop",
+            "where": {
+                "targetType": "System.UInt32"
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR19-1",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "Rule 19: a static get-only property instead of const, unless the language needs a constant",
+            "where": {
+                "isConst": true,
+                "neededAsConstant": false
+            },
+            "forbid": true,
+            "why": "A const is needed when it is used in an attribute argument, a case label or pattern, a default parameter value, an enum member, a fixed buffer or another needed const. Uses in other projects are not seen: exempt a public const that another project needs."
+        },
+        {
+            "id": "CR20-1",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 20: at most four parameters",
+            "require": {
+                "parameterCount": {
+                    "atMost": 4
+                }
+            }
+        },
+        {
+            "id": "CR20-2",
+            "language": "csharp",
+            "for": "constructor",
+            "severity": "block",
+            "title": "Rule 20: a constructor has at most four parameters",
+            "require": {
+                "parameterCount": {
+                    "atMost": 4
+                }
+            }
+        },
+        {
+            "id": "CR21-1",
+            "language": "csharp",
+            "for": "file",
+            "severity": "block",
+            "title": "Rule 21: Program.cs declares a Program class, not top-level statements",
+            "where": {
+                "name": "Program.cs"
+            },
+            "require": {
+                "typesInFile": {
+                    "atLeast": 1
+                }
+            }
+        },
+        {
+            "id": "CR21-2",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 21: Main is static",
+            "where": {
+                "name": "Main",
+                "containingTypeName": "Program"
+            },
+            "require": {
+                "modifiers": {
+                    "matches": "*static*"
+                }
+            }
+        },
+        {
+            "id": "CR22-1",
+            "language": "csharp",
+            "for": "file",
+            "severity": "block",
+            "title": "Rule 22: one type per file",
+            "require": {
+                "typesInFile": {
+                    "atMost": 1
+                }
+            }
+        },
+        {
+            "id": "CR22-2",
+            "language": "csharp",
+            "for": "file",
+            "severity": "block",
+            "title": "Rule 22: the file is named after its type",
+            "where": {
+                "typesInFile": {
+                    "atLeast": 1
+                }
+            },
+            "require": {
+                "hasTypeNamedLikeFile": true
+            }
+        },
+        {
+            "id": "CR23-1",
+            "language": "csharp",
+            "for": "file",
+            "severity": "warn",
+            "title": "Rule 23: aim for at most 1,000 lines per file",
+            "require": {
+                "lines": {
+                    "atMost": 1000
+                }
+            }
+        },
+        {
+            "id": "CR23-2",
+            "language": "csharp",
+            "for": "file",
+            "severity": "block",
+            "title": "Rule 23: never more than 1,500 lines per file",
+            "require": {
+                "lines": {
+                    "atMost": 1500
+                }
+            }
+        },
+        {
+            "id": "CR24-1",
+            "language": "csharp",
+            "for": "class",
+            "severity": "block",
+            "title": "Rule 24: a JsonSerializerContext lives in the JsonContexts folder",
+            "where": {
+                "baseTypes": {
+                    "matches": "*JsonSerializerContext*"
+                }
+            },
+            "require": {
+                "folder": {
+                    "matches": "*/JsonContexts"
+                }
+            }
+        },
+        {
+            "id": "CR25-1",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 25: inside an internal class, methods are public or private",
+            "where": {
+                "containingType": "class",
+                "containingTypeDeclaredAccess": "internal",
+                "isOverride": false
+            },
+            "require": {
+                "declaredAccess": [
+                    "public",
+                    "private"
+                ]
+            }
+        },
+        {
+            "id": "CR25-2",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "Rule 25: inside an internal type, fields are public or private",
+            "where": {
+                "containingTypeWrittenAccess": "internal"
+            },
+            "require": {
+                "writtenAccess": [
+                    "public",
+                    "private"
+                ]
+            }
+        },
+        {
+            "id": "CR25-3",
+            "language": "csharp",
+            "for": "property",
+            "severity": "block",
+            "title": "Rule 25: inside an internal type, properties are public or private",
+            "where": {
+                "containingTypeWrittenAccess": "internal",
+                "isOverride": false,
+                "writtenAccess": {
+                    "not": "none"
+                }
+            },
+            "require": {
+                "writtenAccess": [
+                    "public",
+                    "private"
+                ]
+            }
+        },
+        {
+            "id": "CR25-4",
+            "language": "csharp",
+            "for": "compiler-warning",
+            "severity": "block",
+            "title": "Rule 25: no unused locals and no unreachable code",
+            "where": {
+                "id": [
+                    "CS0162",
+                    "CS0168",
+                    "CS0219"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR26-1",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 26: a public method has XML documentation",
+            "where": {
+                "declaredAccess": "public",
+                "containingTypeDeclaredAccess": "public"
+            },
+            "require": {
+                "documentationPresent": true
+            }
+        },
+        {
+            "id": "CR26-2",
+            "language": "csharp",
+            "for": "class",
+            "severity": "block",
+            "title": "Rule 26: a public class has XML documentation",
+            "where": {
+                "declaredAccess": "public"
+            },
+            "require": {
+                "documentationPresent": true
+            }
+        },
+        {
+            "id": "CR26-3",
+            "language": "csharp",
+            "for": "constructor",
+            "severity": "block",
+            "title": "Rule 26: a public constructor of a public type has XML documentation",
+            "where": {
+                "writtenAccess": "public",
+                "containingTypeWrittenAccess": "public"
+            },
+            "require": {
+                "documentationPresent": true
+            }
+        },
+        {
+            "id": "CR26-4",
+            "language": "csharp",
+            "for": "property",
+            "severity": "block",
+            "title": "Rule 26: a public property of a public type has XML documentation",
+            "where": {
+                "writtenAccess": "public",
+                "containingTypeWrittenAccess": "public"
+            },
+            "require": {
+                "documentationPresent": true
+            }
+        },
+        {
+            "id": "CR26-5",
+            "language": "csharp",
+            "for": "method",
+            "severity": "block",
+            "title": "Rule 26: the documentation of a public method has a summary, every param, every typeparam and returns",
+            "where": {
+                "declaredAccess": "public",
+                "containingTypeDeclaredAccess": "public",
+                "documentationPresent": true
+            },
+            "require": {
+                "documentationComplete": true
+            }
+        },
+        {
+            "id": "CR26-6",
+            "language": "csharp",
+            "for": "constructor",
+            "severity": "block",
+            "title": "Rule 26: the documentation of a public constructor has a summary and every param",
+            "where": {
+                "writtenAccess": "public",
+                "containingTypeWrittenAccess": "public",
+                "documentationPresent": true
+            },
+            "require": {
+                "documentationComplete": true
+            }
+        },
+        {
+            "id": "CR27-1",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 27: string-keyed dictionaries and sets take StringComparer.Ordinal",
+            "where": {
+                "isCall": true,
+                "target": [
+                    "System.Collections.Generic.Dictionary<TKey, TValue>",
+                    "System.Collections.Generic.HashSet<T>",
+                    "System.Collections.Generic.SortedDictionary<TKey, TValue>",
+                    "System.Collections.Generic.SortedSet<T>",
+                    "System.Collections.Concurrent.ConcurrentDictionary<TKey, TValue>",
+                    "System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary<TKey, TValue>",
+                    "System.Collections.Frozen.FrozenSet.ToFrozenSet<T>"
+                ],
+                "typeArguments": {
+                    "matches": "System.String*"
+                }
+            },
+            "require": {
+                "passedParameterTypes": {
+                    "matches": "*Comparer*"
+                }
+            },
+            "why": "Pass StringComparer.Ordinal (or another comparer when external semantics need one, with the reason)."
+        },
+        {
+            "id": "CR28-1",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 28: slice text with ReadOnlySpan<char>, not string.Substring, Split or IndexOf",
+            "where": {
+                "target": [
+                    "System.String.Substring",
+                    "System.String.Split",
+                    "System.String.IndexOf"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR37-1",
+            "language": "csharp",
+            "for": "construct",
+            "severity": "block",
+            "title": "Rule 37: no #nullable and no null-forgiving !",
+            "where": {
+                "kind": [
+                    "nullable-directive",
+                    "null-forgiving"
+                ]
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR37-2",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "Rule 37: net11.0, RootNamespace, documentation file and code style in the build; no ImplicitUsings or Nullable",
+            "require": {
+                "targetFramework": "net11.0",
+                "rootNamespace": {
+                    "not": ""
+                },
+                "generateDocumentationFile": "true",
+                "enforceCodeStyleInBuild": "true",
+                "implicitUsings": [
+                    "",
+                    "disable",
+                    "false"
+                ],
+                "nullable": [
+                    "",
+                    "disable"
+                ]
+            }
+        },
+        {
+            "id": "CR37-3",
+            "language": "csharp",
+            "for": "solution",
+            "severity": "block",
+            "title": "Rule 37: solutions are .slnx, never .sln",
+            "require": {
+                "format": "slnx"
+            }
+        },
+        {
+            "id": "CR38-1",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "Rule 38: an executable sets English satellite and resource languages",
+            "where": {
+                "outputType": [
+                    "Exe",
+                    "WinExe"
+                ]
+            },
+            "require": {
+                "satelliteResourceLanguages": "en-US;en",
+                "resourceLanguages": "en"
+            }
+        },
+        {
+            "id": "CR39-1",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "Rule 39: standard NuGet restore: no exact version pins and no lock file",
+            "require": {
+                "pinnedVersions": false,
+                "restorePackagesWithLockFile": [
+                    "",
+                    "false"
+                ]
+            }
+        },
+        {
+            "id": "CR39-2",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "Rule 39: test packages stay out of runtime projects (xunit)",
+            "where": {
+                "isTestProject": {
+                    "not": "true"
+                },
+                "packages": {
+                    "matches": "*xunit*"
+                }
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR39-3",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "Rule 39: test packages stay out of runtime projects (Microsoft.NET.Test.Sdk)",
+            "where": {
+                "isTestProject": {
+                    "not": "true"
+                },
+                "packages": {
+                    "matches": "*Microsoft.NET.Test.Sdk*"
+                }
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR39-4",
+            "language": "csharp",
+            "for": "project",
+            "severity": "warn",
+            "title": "Rule 39: ask before adding a UI library (WPF)",
+            "where": {
+                "useWPF": true
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR39-5",
+            "language": "csharp",
+            "for": "project",
+            "severity": "warn",
+            "title": "Rule 39: ask before adding a UI library (Windows Forms)",
+            "where": {
+                "useWindowsForms": true
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR39-6",
+            "language": "csharp",
+            "for": "project",
+            "severity": "warn",
+            "title": "Rule 39: ask before adding a UI library (MAUI)",
+            "where": {
+                "useMaui": true
+            },
+            "forbid": true
+        },
+        {
+            "id": "CR39-7",
+            "language": "csharp",
+            "for": "project",
+            "severity": "warn",
+            "title": "Rule 39: ask before adding a UI library (Avalonia)",
+            "where": {
+                "packages": {
+                    "matches": "*Avalonia*"
+                }
+            },
+            "forbid": true
+        }
+    ]
+}

@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Machine;
@@ -11,8 +13,8 @@ namespace CF.Adapters.Machine;
 /// </remarks>
 public sealed class UserDataFolder : IDataFolder
 {
-    private const string _overrideVariable = "COMMITFENCE_DATA_FOLDER";
-    private const string _productFolderName = "CommitFence";
+    private static string OverrideVariable { get; } = "COMMITFENCE_DATA_FOLDER";
+    private static string ProductFolderName { get; } = "CommitFence";
 
     /// <inheritdoc />
     public string RootFolder
@@ -22,14 +24,16 @@ public sealed class UserDataFolder : IDataFolder
 
     private static string FindRootFolder()
     {
-        var overridden = Environment.GetEnvironmentVariable(_overrideVariable);
+        var overridden = Environment.GetEnvironmentVariable(OverrideVariable);
+
         if(!string.IsNullOrWhiteSpace(overridden))
             return Path.GetFullPath(overridden);
 
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
         if(string.IsNullOrEmpty(local))
             local = Path.GetTempPath();
 
-        return Path.Combine(local, _productFolderName);
+        return Path.Combine(local, ProductFolderName);
     }
 }

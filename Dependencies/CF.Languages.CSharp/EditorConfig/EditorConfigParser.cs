@@ -1,5 +1,8 @@
+using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using CF.Core.Texts;
 
 namespace CF.Languages.CSharp.EditorConfig;
 
@@ -24,53 +27,75 @@ internal static partial class EditorConfigParser
     public static IReadOnlyList<EditorConfigSetting> Parse(string text)
     {
         var settings = new List<EditorConfigSetting>();
-        string? section = null;
-        string? commentAbove = null;
+        var section = (EditorConfigSection)null;
+        var commentAbove = (string)null;
         var lineNumber = 0;
-        var headerLine = 0;
-        foreach(var raw in text.Split('\n'))
+
+        foreach(var raw in TextPieces.PiecesOf(text, '\n'))
         {
             lineNumber++;
+
             var line = raw.TrimEnd('\r');
             var header = SectionHeader().Match(line);
-            if(header.Success)
-            {
-                section = header.Groups[1].Value.Trim();
-                headerLine = lineNumber;
-            }
 
-            var setting = header.Success ? null : ReadSetting(section, line, commentAbove, lineNumber, headerLine);
+            if(header.Success)
+                section = new EditorConfigSection(header.Groups[1].Value.Trim(), lineNumber);
+
+            var setting = header.Success ? null : ReadSetting(section, line, commentAbove, lineNumber);
+
             if(setting != null)
                 settings.Add(setting);
 
-            commentAbove = IsComment(line) ? line.Trim().Substring(1).Trim() : null;
+            commentAbove = ReadComment(line);
         }
 
         return settings;
     }
 
-    private static bool IsComment(string line)
+    private static string ReadComment(string line)
     {
-        var trimmed = line.TrimStart();
-        return trimmed.StartsWith('#') || trimmed.StartsWith(';');
+        var trimmed = line.AsSpan().Trim();
+
+        if(trimmed.Length == 0 || (trimmed[0] != '#' && trimmed[0] != ';'))
+            return null;
+
+        return trimmed.Slice(1).Trim().ToString();
     }
 
-    private static EditorConfigSetting? ReadSetting(string? section, string line, string? commentAbove, int lineNumber, int headerLine)
+    private static bool IsComment(string line)
+    {
+        var trimmed = line.AsSpan().TrimStart();
+
+        return trimmed.Length > 0 && (trimmed[0] == '#' || trimmed[0] == ';');
+    }
+
+    private static EditorConfigSetting ReadSetting(EditorConfigSection section, string line, string commentAbove, int lineNumber)
     {
         if(section == null || IsComment(line))
             return null;
 
         var property = Property().Match(line);
         var key = SeverityKey().Match(property.Success ? property.Groups[1].Value : string.Empty);
+
         if(!key.Success)
             return null;
 
         var id = key.Groups["id"].Value;
         var value = property.Groups[2].Value;
         var commentStart = value.AsSpan().IndexOfAny(_commentMarks);
-        if(commentStart < 0)
-            return new EditorConfigSetting(section, id, value, null, commentAbove, lineNumber, headerLine);
 
-        return new EditorConfigSetting(section, id, value.Substring(0, commentStart).TrimEnd(), value.Substring(commentStart + 1).Trim(), commentAbove, lineNumber, headerLine);
+        if(commentStart < 0)
+            return new EditorConfigSetting(id, lineNumber) { Section = section.Name, Value = value, CommentAbove = commentAbove, Header = section.HeaderLine };
+
+        var text = value.AsSpan();
+
+        return new EditorConfigSetting(id, lineNumber)
+        {
+            Section = section.Name,
+            Value = text.Slice(0, commentStart).TrimEnd().ToString(),
+            TrailingComment = text.Slice(commentStart + 1).Trim().ToString(),
+            CommentAbove = commentAbove,
+            Header = section.HeaderLine
+        };
     }
 }

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -16,6 +18,8 @@ public interface IMeaningSource
     /// Answers kept for exactly this tree, the same tools and the same settings of ours are used; otherwise the tree is
     /// built. A tree that cannot be built gives answers with gaps.
     /// </remarks>
+    /// <param name="request">The target tree, checkout folder, log folder, and build parts to collect.</param>
+    /// <returns>The collected semantic answers, including any coverage gaps.</returns>
     MeaningAnswers Collect(MeaningRequest request);
 
     /// <summary>
@@ -26,12 +30,19 @@ public interface IMeaningSource
     /// An artifact the answers say nothing about, because no part of the build compiled it, is left out: it cannot be
     /// judged.
     /// </remarks>
+    /// <param name="file">The source file being evaluated.</param>
+    /// <param name="artifacts">The syntax artifacts parsed from <paramref name="file"/>.</param>
+    /// <param name="answers">The compiler semantic answers collected for the tree.</param>
+    /// <returns>The enriched syntax artifacts that were compiled together with semantic-only artifacts.</returns>
     IReadOnlyList<Artifact> Apply(CodeFile file, IReadOnlyList<Artifact> artifacts, MeaningAnswers answers);
 
     /// <summary>
     /// Why the build answers do not cover this file for rules that need meaning, or nothing when they do.
     /// </summary>
-    string? FindMissingCoverage(CodeFile file, MeaningAnswers answers)
+    /// <param name="file">The source file to check coverage for.</param>
+    /// <param name="answers">The semantic answers collected from the build.</param>
+    /// <returns>A plain explanation of why semantic coverage is missing, or <c>null</c> when covered.</returns>
+    string FindMissingCoverage(CodeFile file, MeaningAnswers answers)
     {
         return null;
     }

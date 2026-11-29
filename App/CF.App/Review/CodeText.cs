@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -11,20 +13,25 @@ namespace CF.App.Review;
 /// </summary>
 internal static class CodeText
 {
-    public static readonly AttachedProperty<IReadOnlyList<CodeSegment>?> SegmentsProperty =
-        AvaloniaProperty.RegisterAttached<TextBlock, IReadOnlyList<CodeSegment>?>("Segments", typeof(CodeText));
+    public static readonly AttachedProperty<IReadOnlyList<CodeSegment>> SegmentsProperty =
+        AvaloniaProperty.RegisterAttached<TextBlock, IReadOnlyList<CodeSegment>>("Segments", typeof(CodeText));
+
+    private static void OnContentChanged(TextBlock control, AvaloniaPropertyChangedEventArgs args)
+    {
+        Fill(control);
+    }
 
     static CodeText()
     {
-        SegmentsProperty.Changed.AddClassHandler<TextBlock>((block, _) => Fill(block));
+        SegmentsProperty.Changed.AddClassHandler<TextBlock>(OnContentChanged);
     }
 
-    public static IReadOnlyList<CodeSegment>? GetSegments(TextBlock block)
+    public static IReadOnlyList<CodeSegment> GetSegments(TextBlock block)
     {
         return block.GetValue(SegmentsProperty);
     }
 
-    public static void SetSegments(TextBlock block, IReadOnlyList<CodeSegment>? segments)
+    public static void SetSegments(TextBlock block, IReadOnlyList<CodeSegment> segments)
     {
         block.SetValue(SegmentsProperty, segments);
     }
@@ -33,14 +40,17 @@ internal static class CodeText
     {
         block.ActualThemeVariantChanged -= OnThemeChanged;
         block.ActualThemeVariantChanged += OnThemeChanged;
-        block.Inlines?.Clear();
+        if(block.Inlines != null)
+            block.Inlines.Clear();
         var segments = GetSegments(block);
+
         if(segments == null || block.Inlines == null)
             return;
 
         foreach(var segment in segments)
         {
             var run = new Run(segment.Text);
+
             if(segment.BrushName != null)
                 run.Foreground = ThemeBrushes.Find(block, segment.BrushName);
 
@@ -48,7 +58,7 @@ internal static class CodeText
         }
     }
 
-    private static void OnThemeChanged(object? sender, EventArgs e)
+    private static void OnThemeChanged(object sender, EventArgs e)
     {
         if(sender is TextBlock block)
             Fill(block);

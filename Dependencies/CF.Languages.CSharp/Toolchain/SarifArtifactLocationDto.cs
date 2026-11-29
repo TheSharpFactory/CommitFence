@@ -8,5 +8,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifArtifactLocationDto
 {
     [JsonPropertyName("uri")]
-    public string? Uri { get; set; }
+    public string Uri { get; set; }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Reader;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
@@ -10,7 +11,7 @@ namespace CF.Languages.CSharp.Catalog.Types;
 internal static class MethodType
 {
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {
@@ -18,6 +19,8 @@ internal static class MethodType
             Syntax(CSharpNames.WrittenAccess, PropertyValueType.Text, "The access keyword written in the file, or none.", WrittenAccesses),
             Syntax(CSharpNames.Modifiers, PropertyValueType.Text, "Every modifier keyword written, in the order written, separated by a space.", NoValues),
             Syntax(CSharpNames.IsOverride, PropertyValueType.Boolean, "Whether the method is written with the override keyword.", NoValues),
+            PartialMethodFact(CSharpNames.IsPartial, "Whether the method is written with the partial keyword."),
+            PartialMethodFact(CSharpNames.HasBody, "Whether the method has a body, a block or an expression. An abstract or extern method, a method an interface only declares, and the declaring part of a partial method have none."),
             CatalogProperties.Meaning(CSharpNames.DeclaredAccess, PropertyValueType.Text, "The access the method really has, as the compiler says: the language's default applied when none is written.", DeclaredAccesses),
             Syntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the method is immediately declared in, or none. A record struct is a record.", ContainingTypeKinds),
             Syntax(CSharpNames.ContainingTypeName, PropertyValueType.Text, "The name of that type, or empty.", NoValues),
@@ -34,5 +37,18 @@ internal static class MethodType
         };
 
         return new ArtifactType(CSharpNames.Method, "A method of a class, struct, record or interface. Constructors, local functions, lambdas and accessors are not methods.", properties);
+    }
+
+    private static PropertyDescriptor PartialMethodFact(string name, string description)
+    {
+        return new PropertyDescriptor
+        {
+            Name = name,
+            Kind = PropertyKind.Syntax,
+            ValueType = PropertyValueType.Boolean,
+            Description = description,
+            AllowedValues = NoValues,
+            RuleVersion = PartialMethodRuleVersion
+        };
     }
 }

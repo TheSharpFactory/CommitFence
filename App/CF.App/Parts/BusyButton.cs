@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -12,7 +13,12 @@ internal sealed class BusyButton : Button
     static BusyButton()
     {
         WidthProperty.OverrideDefaultValue<BusyButton>(132);
-        IsBusyProperty.Changed.AddClassHandler<BusyButton>((button, _) => button.Classes.Set("busy", button.IsBusy));
+        IsBusyProperty.Changed.AddClassHandler<BusyButton>(OnIsBusyChanged);
+    }
+
+    private static void OnIsBusyChanged(BusyButton button, AvaloniaPropertyChangedEventArgs e)
+    {
+        button.Classes.Set("busy", button.IsBusy);
     }
 
     public bool IsBusy
@@ -26,9 +32,13 @@ internal sealed class BusyButton : Button
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         if(IsBusy)
+        {
             e.Handled = true;
+        }
         else
+        {
             base.OnPointerPressed(e);
+        }
     }
 
     protected override void OnClick()

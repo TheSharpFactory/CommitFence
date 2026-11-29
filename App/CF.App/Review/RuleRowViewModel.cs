@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -21,15 +22,15 @@ internal sealed partial class RuleRowViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsSteppedBack { get; set; }
 
-    public RuleRowViewModel(string ruleId, string title, int count, bool isBlock, double fraction, bool hasBar, Action<RuleRowViewModel> choose)
+    public RuleRowViewModel(RuleRowParts parts)
     {
-        RuleId = ruleId;
-        Title = title;
-        Count = count;
-        IsBlock = isBlock;
-        Fraction = fraction;
-        HasBar = hasBar;
-        _choose = choose;
+        RuleId = parts.RuleId;
+        Title = parts.Title;
+        Count = parts.Count;
+        IsBlock = parts.IsBlock;
+        Fraction = parts.Fraction;
+        HasBar = parts.HasBar;
+        _choose = parts.Choose;
     }
 
     public string RuleId { get; }
@@ -87,6 +88,7 @@ internal sealed partial class RuleRowViewModel : ObservableObject
         get
         {
             var state = IsChosen ? ", chosen: press to show all again" : string.Empty;
+
             return $"{Title}, {RuleId}, {Count} {(Count == 1 ? "finding" : "findings")}, {(IsBlock ? "would block a push" : "would only warn")}{state}";
         }
     }

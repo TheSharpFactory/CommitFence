@@ -112,26 +112,59 @@ be reviewed, each with how to fix it.
 2 the review could not be completed, 3 wrong settings, a wrong command, or a review that would have passed whose
 report `--output` could not write.
 
-In a GitHub Actions job, write the SARIF log and upload it, even when the review blocks, so the findings show on the pull
-request's lines; the job still fails from the review's exit code. The job needs the history of the branch the pull
-request targets (here `main`; `fetch-depth: 0` fetches it) and the permission to upload. A private repository also
-needs `actions: read`, and GitHub Code Security for code scanning:
+On a build server, four steps in order. The example is a GitHub Actions job for pull requests into `main`:
+
+1. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
+   checksums and the download against it, unpacks the program with its `analyzers` folder and puts the folder on the
+   job's path. Give it a version (`--version 1.0.0.8`, or `-Version 1.0.0.8` on Windows) to stay on one release.
+2. **Restore the packages** with `dotnet restore`. A review builds the changed projects in a private copy and takes
+   packages only from what is already on the machine; it never uses the network.
+3. **Review**, and write the SARIF log.
+4. **Upload the log**, even when the review blocks, so the findings show on the pull request's lines; the job still
+   fails from the review's exit code.
 
 ```yaml
 permissions:
   contents: read
   security-events: write
   actions: read
-steps:
-  - uses: actions/checkout@v4
-    with:
-      fetch-depth: 0
-  - run: commitfence review --base origin/main --head HEAD --format sarif --output commitfence.sarif
-  - uses: github/codeql-action/upload-sarif@v3
-    if: always()
-    with:
-      sarif_file: commitfence.sarif
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Install CommitFence
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/TheSharpFactory/CommitFence/main/scripts/install-commitfence.sh -o "$RUNNER_TEMP/install-commitfence.sh"
+          sh "$RUNNER_TEMP/install-commitfence.sh"
+      - run: dotnet restore
+      - run: commitfence review --base origin/main --head HEAD --format sarif --output commitfence.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: commitfence.sarif
 ```
+
+The job needs the history of the branch the pull request targets (`fetch-depth: 0` fetches it) and the permission to
+upload. A private repository also needs `actions: read`, and GitHub Code Security for code scanning. On a Windows
+runner the install step uses `scripts/install-commitfence.ps1`, which needs PowerShell 7.1 or later (`shell: pwsh`):
+
+```yaml
+      - name: Install CommitFence
+        shell: pwsh
+        run: |
+          $script = Join-Path $env:RUNNER_TEMP 'install-commitfence.ps1'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/TheSharpFactory/CommitFence/main/scripts/install-commitfence.ps1' -OutFile $script
+          & $script
+```
+
+The public key that checks a release is written inside the script. A team that wants the job to depend on nothing but
+the release copies the script into its own repository and runs it from there.
 
 Upload the report from the same revision the review read: the one that was checked out, which the report names.
 

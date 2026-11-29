@@ -1,3 +1,4 @@
+using System;
 using System.Security.Cryptography;
 using CF.Core.Ports;
 using CF.Languages.CSharp.Toolchain;
@@ -14,7 +15,7 @@ namespace CF.Languages.CSharp.Meaning;
 internal sealed class MeaningAnalyzerFile
 {
     private readonly IFileSystem _fileSystem;
-    private string? _hash;
+    private string _hash;
 
     public MeaningAnalyzerFile(IFileSystem fileSystem)
     {

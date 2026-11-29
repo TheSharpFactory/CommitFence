@@ -13,12 +13,13 @@ internal static partial class CommentTitle
     /// <summary>
     /// The title in the comment, or nothing when the comment is missing or says nothing.
     /// </summary>
-    public static string? From(string? comment)
+    public static string From(string comment)
     {
         if(comment == null)
             return null;
 
         var title = LeadingId().Replace(comment.Trim(), string.Empty).TrimEnd('.', ' ');
+
         return title.Length == 0 ? null : title;
     }
 }

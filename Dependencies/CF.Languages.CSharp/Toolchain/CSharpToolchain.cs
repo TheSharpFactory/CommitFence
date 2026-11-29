@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -17,7 +20,7 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </remarks>
 internal sealed class CSharpToolchain : IToolchain
 {
-    private const string _languageId = "csharp";
+    private static string LanguageId { get; } = "csharp";
 
     private readonly IFileSystem _fileSystem;
     private readonly ToolchainTargets _targets;
@@ -44,8 +47,23 @@ internal sealed class CSharpToolchain : IToolchain
 
     public IReadOnlyList<ChangedFile> FilesOfConcern(string treeFolder, IReadOnlyList<ChangedFile> files)
     {
-        var projectFolders = _finder.Find(treeFolder).Select(project => ToolchainPaths.FolderOf(project.Path)).ToList();
-        return files.Where(file => IsConcern(treeFolder, file.Path, projectFolders) || (file.PreviousPath != null && IsConcern(treeFolder, file.PreviousPath, projectFolders))).ToList();
+        var projects = _finder.Find(treeFolder);
+        var projectFolders = new List<string>(projects.Count);
+
+        foreach(var project in projects)
+        {
+            projectFolders.Add(ToolchainPaths.FolderOf(project.Path));
+        }
+
+        var concerned = new List<ChangedFile>();
+
+        foreach(var file in files)
+        {
+            if(IsConcern(treeFolder, file.Path, projectFolders) || (file.PreviousPath != null && IsConcern(treeFolder, file.PreviousPath, projectFolders)))
+                concerned.Add(file);
+        }
+
+        return concerned;
     }
 
     /// <summary>
@@ -58,7 +76,13 @@ internal sealed class CSharpToolchain : IToolchain
         if(!request.IsWholeReview)
             return true;
 
-        return request.ChangedFiles.Any(file => string.Equals(ToolchainPaths.Combine(request.TreeFolder, file.Path), project.Path, ToolchainPaths.Comparison));
+        foreach(var file in request.ChangedFiles)
+        {
+            if(string.Equals(ToolchainPaths.Combine(request.TreeFolder, file.Path), project.Path, ToolchainPaths.Comparison))
+                return true;
+        }
+
+        return false;
     }
 
     public bool IsProjectFile(string path)
@@ -71,9 +95,24 @@ internal sealed class CSharpToolchain : IToolchain
         return ChangeSelector.IsConcern(ToolchainPaths.Combine(treeFolder, path), projectFolders);
     }
 
+    public void Forget(string treeFolder)
+    {
+        try
+        {
+            new KeptEvidence(_fileSystem, _dataFolder, treeFolder).RemoveExcept(new List<string>());
+            _kept.RemoveOf(treeFolder);
+        }
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+        {
+            // what could not be dropped now is small, and nothing reads it again
+        }
+    }
+
+    /// <inheritdoc />
     public ToolchainResult Run(ToolchainRequest request)
     {
         var report = new ToolchainReport();
+
         try
         {
             RunInto(WithRealTree(request), report);
@@ -94,8 +133,13 @@ internal sealed class CSharpToolchain : IToolchain
     /// </summary>
     private ToolchainRequest WithRealTree(ToolchainRequest request)
     {
-        return new ToolchainRequest(request.Tree, _fileSystem.ResolveRealPath(request.TreeFolder), request.LogFolder, request.ChangedFiles, request.IsWholeReview)
+        return new ToolchainRequest
         {
+            Tree = request.Tree,
+            TreeFolder = _fileSystem.ResolveRealPath(request.TreeFolder),
+            LogFolder = request.LogFolder,
+            ChangedFiles = request.ChangedFiles,
+            IsWholeReview = request.IsWholeReview,
             NeedsAllAssemblyNames = request.NeedsAllAssemblyNames
         };
     }
@@ -103,6 +147,7 @@ internal sealed class CSharpToolchain : IToolchain
     private void RunInto(ToolchainRequest request, ToolchainReport report)
     {
         var projects = _finder.Find(request.TreeFolder);
+
         if(projects.Count == 0)
         {
             report.AddNote("No C# project was found in this tree, so nothing was compiled.");
@@ -111,6 +156,7 @@ internal sealed class CSharpToolchain : IToolchain
         }
 
         var sdk = _sdkCheck.Check(request.TreeFolder);
+
         if(sdk.Problem != null)
         {
             report.AddCoverage("C# build", CoverageStatus.Failed, sdk.Problem);
@@ -125,21 +171,35 @@ internal sealed class CSharpToolchain : IToolchain
 
         var graph = ReadReviewGraph(projects, request);
         var skipped = projects.Count - graph.Evaluations.Count;
+
         if(skipped > 0)
             report.AddNote($"{skipped} projects the change cannot reach were not loaded.");
 
         report.SetTreeAssemblies(graph.AssemblyNames());
-        foreach(var evaluation in graph.Evaluations.Where(candidate => candidate.Failure != null && IsUnderReview(candidate.Project, request)))
-            report.AddCoverage(evaluation.Project.DisplayName, CoverageStatus.Failed, evaluation.Failure ?? string.Empty);
+        foreach(var evaluation in graph.Evaluations)
+        {
+            if(evaluation.Failure != null && IsUnderReview(evaluation.Project, request))
+                report.AddCoverage(evaluation.Project.DisplayName, CoverageStatus.Failed, evaluation.Failure);
+        }
 
         var plan = SelectPlan(graph, request);
+
         ReportNotCovered(plan, report);
 
         if(plan.Order.Count == 0)
             return;
 
         report.AddReadings(FileReadings.Find(graph, plan, request.TreeFolder, request.ChangedFiles));
-        Compile(request.TreeFolder, request.LogFolder, request.IsWholeReview, sdk.Version, graph, plan, report);
+        Compile(new CompileRun
+        {
+            TreeFolder = request.TreeFolder,
+            LogFolder = request.LogFolder,
+            IsWholeReview = request.IsWholeReview,
+            SdkVersion = sdk.Version,
+            Graph = graph,
+            Plan = plan,
+            Report = report
+        });
         KeepAnswers(request.Tree, request.TreeFolder, sdk.Version, report);
         if(skipped == 0)
             RemoveEvidenceOfGoneProjects(request.TreeFolder, graph);
@@ -154,21 +214,41 @@ internal sealed class CSharpToolchain : IToolchain
         var evaluations = new List<ProjectEvaluation>();
         var evaluated = new HashSet<string>(ToolchainPaths.Comparer);
         var pending = reach.Pending(evaluated);
+
         while(true)
         {
             var batch = _evaluator.EvaluateAll(pending, request.TreeFolder);
+
             evaluations.AddRange(batch);
-            evaluated.UnionWith(batch.Select(evaluation => evaluation.Project.Path));
+            foreach(var evaluation in batch)
+            {
+                evaluated.Add(evaluation.Project.Path);
+            }
 
             if(evaluations.Count < projects.Count && ChangeSelector.RequiresDeletedSourceFallback(evaluations, request.TreeFolder, request.ChangedFiles))
             {
-                evaluations.AddRange(_evaluator.EvaluateAll(projects.Where(project => !evaluated.Contains(project.Path)).ToList(), request.TreeFolder));
+                var remaining = new List<ProjectFile>();
+
+                foreach(var project in projects)
+                {
+                    if(!evaluated.Contains(project.Path))
+                        remaining.Add(project);
+                }
+
+                evaluations.AddRange(_evaluator.EvaluateAll(remaining, request.TreeFolder));
                 return new UnitGraph(evaluations);
             }
 
             var graph = new UnitGraph(evaluations);
+            var referenced = new List<string>();
+
+            foreach(var unit in SelectPlan(graph, request).Order)
+            {
+                referenced.AddRange(unit.ReferencedProjects);
+            }
+
             // The builds may need prerequisites that do not themselves see the change.
-            reach.Include(SelectPlan(graph, request).Order.SelectMany(unit => unit.ReferencedProjects));
+            reach.Include(referenced);
             pending = reach.Pending(evaluated);
             if(pending.Count == 0)
                 return graph;
@@ -180,12 +260,22 @@ internal sealed class CSharpToolchain : IToolchain
     /// </summary>
     private void RemoveEvidenceOfGoneProjects(string treeFolder, UnitGraph graph)
     {
-        if(graph.Evaluations.Any(evaluation => evaluation.Failure != null))
-            return;
+        foreach(var evaluation in graph.Evaluations)
+        {
+            if(evaluation.Failure != null)
+                return;
+        }
+
+        var partKeys = new List<string>(graph.Units.Count);
+
+        foreach(var unit in graph.Units)
+        {
+            partKeys.Add(unit.PartKeyIn(treeFolder));
+        }
 
         try
         {
-            new KeptEvidence(_fileSystem, _dataFolder, treeFolder).RemoveExcept(graph.Units.Select(unit => unit.PartKeyIn(treeFolder)));
+            new KeptEvidence(_fileSystem, _dataFolder, treeFolder).RemoveExcept(partKeys);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -211,17 +301,20 @@ internal sealed class CSharpToolchain : IToolchain
     {
         var request = new MeaningRequest(requested.Tree, _fileSystem.ResolveRealPath(requested.TreeFolder), requested.LogFolder, requested.Parts);
         var sdk = _sdkCheck.Check(request.TreeFolder);
+
         if(sdk.Problem != null)
-            return MeaningAnswers.Missing(_languageId, sdk.Problem);
+            return MeaningAnswers.Missing(LanguageId, sdk.Problem);
 
         if(!_analyzer.Exists())
-            return MeaningAnswers.Missing(_languageId, _analyzer.DescribeMissing());
+            return MeaningAnswers.Missing(LanguageId, _analyzer.DescribeMissing());
 
         var kept = _kept.Find(MeaningKey.Create(request.Tree, sdk.Version, _analyzer.Hash()), request.Parts);
+
         if(kept != null)
             return MeaningAnswerBuilder.Build(kept, new List<string>(), new List<string>());
 
         var report = new ToolchainReport();
+
         BuildParts(request, sdk.Version, report);
 
         return report.ToAnswers();
@@ -230,18 +323,33 @@ internal sealed class CSharpToolchain : IToolchain
     private void BuildParts(MeaningRequest request, string sdkVersion, ToolchainReport report)
     {
         var projects = _finder.Find(request.TreeFolder);
+
         if(projects.Count == 0)
             return;
 
         var graph = new UnitGraph(_evaluator.EvaluateAll(projects, request.TreeFolder));
-        foreach(var evaluation in graph.Evaluations.Where(candidate => candidate.Failure != null))
-            report.AddCoverage(evaluation.Project.DisplayName, CoverageStatus.Failed, evaluation.Failure ?? string.Empty);
+
+        foreach(var evaluation in graph.Evaluations)
+        {
+            if(evaluation.Failure != null)
+                report.AddCoverage(evaluation.Project.DisplayName, CoverageStatus.Failed, evaluation.Failure);
+        }
 
         var plan = ChangeSelector.SelectParts(graph, request.TreeFolder, request.Parts);
+
         if(plan.Order.Count == 0)
             return;
 
-        Compile(request.TreeFolder, request.LogFolder, false, sdkVersion, graph, plan, report);
+        Compile(new CompileRun
+        {
+            TreeFolder = request.TreeFolder,
+            LogFolder = request.LogFolder,
+            IsWholeReview = false,
+            SdkVersion = sdkVersion,
+            Graph = graph,
+            Plan = plan,
+            Report = report
+        });
         KeepAnswers(request.Tree, request.TreeFolder, sdkVersion, report);
     }
 
@@ -270,23 +378,56 @@ internal sealed class CSharpToolchain : IToolchain
     private static void ReportNotCovered(BuildPlan plan, ToolchainReport report)
     {
         foreach(var path in plan.NotCovered)
+        {
             report.AddCoverage(path, CoverageStatus.Failed, "not covered: no project compiles this file, so the build did not check it");
+        }
     }
 
-    private void Compile(string treeFolder, string logFolder, bool isWholeReview, string sdkVersion, UnitGraph graph, BuildPlan plan, ToolchainReport report)
+    private void Compile(CompileRun run)
     {
         var targetsPath = _targets.EnsureTargetsFile();
-        var restorer = new PackageRestorer(_dotnet, _targets.EnsureEmptyPackageSource());
-        var restoreFailures = restorer.Restore(plan, graph, treeFolder);
-        var evidenceKey = new EvidenceKey(_fileSystem, treeFolder, sdkVersion, _analyzer.Hash());
-        var builder = new UnitBuilder(_fileSystem, _dotnet, treeFolder, logFolder, targetsPath, _analyzer.Path, evidenceKey, new KeptEvidence(_fileSystem, _dataFolder, treeFolder), isWholeReview);
+        var restorer = new PackageRestorer(_dotnet, _targets);
+        var packageImports = new RestoredPackageImports(_fileSystem, run.Plan);
+        var restoreFailures = restorer.Restore(run.Plan, run.Graph, run.TreeFolder);
+
+        EvaluateAgainAfterRestore(packageImports, run.TreeFolder);
+
+        var evidenceKey = new EvidenceKey(_fileSystem, run.TreeFolder, run.SdkVersion, _analyzer.Hash());
+        var builder = new UnitBuilder(new UnitBuilderParts
+        {
+            FileSystem = _fileSystem,
+            Dotnet = _dotnet,
+            TreeFolder = run.TreeFolder,
+            LogFolder = run.LogFolder,
+            TargetsPath = targetsPath,
+            MeaningPath = _analyzer.Path,
+            EvidenceKey = evidenceKey,
+            KeptEvidence = new KeptEvidence(_fileSystem, _dataFolder, run.TreeFolder),
+            IsWholeReview = run.IsWholeReview
+        });
+
         try
         {
-            new BuildWalker(builder, graph).Walk(plan, restoreFailures, report);
+            new BuildWalker(builder, run.Graph).Walk(run.Plan, restoreFailures, run.Report);
         }
         finally
         {
-            report.RanBuild = builder.RanBuild;
+            run.Report.RanBuild = builder.RanBuild;
         }
+    }
+
+    /// <summary>
+    /// Evaluates again the projects whose packages the restore just brought or changed, so that the facts of a project
+    /// are the ones the build sees: what a package sets is not there before the first restore of a tree.
+    /// </summary>
+    /// <remarks>
+    /// Only the facts of the project are taken from this second evaluation; the plan stays the one the restore followed.
+    /// </remarks>
+    private void EvaluateAgainAfterRestore(RestoredPackageImports packageImports, string treeFolder)
+    {
+        var changed = packageImports.FindChanged();
+
+        if(changed.Count > 0)
+            _evaluator.EvaluateAll(changed, treeFolder);
     }
 }

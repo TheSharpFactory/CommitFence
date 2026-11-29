@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.App.Rules.Page.Code;
 using CF.Core.Code;
 
@@ -8,49 +10,58 @@ namespace CF.App.Review;
 /// </summary>
 internal static class CodeAround
 {
-    private const int _linesAround = 3;
-    private const string _tab = "    ";
+    private static int LinesAround { get; } = 3;
+    private static string Tab { get; } = "    ";
 
-    /// <param name="content">The text of the file as the review read it.</param>
-    /// <param name="line">The line of the finding.</param>
-    /// <param name="isBlock">Whether the finding blocks.</param>
-    /// <param name="diskNumber">The number each line has on the copy on disk, or nothing for a line that is no longer there; given
-    /// only when the code was found on another line there and the box shows two number columns.</param>
-    /// <param name="numberHead">The word over the first number column, which a screen reader says before the number.</param>
-    public static IReadOnlyList<CodeLineViewModel> Cut(string content, int line, bool isBlock, Func<int, int?>? diskNumber = null, string numberHead = "")
+    /// <param name="request">The text of the file, the finding's line and how the numbers of the lines are shown.</param>
+    public static IReadOnlyList<CodeLineViewModel> Cut(CodeCutRequest request)
     {
-        var cut = Excerpt.Around(content, line, _linesAround);
+        var cut = Excerpt.Around(request.Content, request.Line, LinesAround);
+
         if(cut.Count == 0)
             return new List<CodeLineViewModel>();
 
-        var tokens = CSharpTokens.Scan(content);
-        return cut.Select(excerpt => new CodeLineViewModel(excerpt.Number, Segments(content, excerpt.Start, excerpt.End, tokens), excerpt.Number == line, isBlock)
+        var tokens = CSharpTokens.Scan(request.Content);
+
+        var lines = new List<CodeLineViewModel>(cut.Count);
+
+        foreach(var excerpt in cut)
         {
-            TwoNumbers = diskNumber != null,
-            DiskNumber = diskNumber?.Invoke(excerpt.Number),
-            NumberHead = numberHead
-        }).ToList();
+            var segments = Segments(request.Content, excerpt.Start, excerpt.End, tokens);
+            var diskNumber = request.DiskNumber;
+
+            lines.Add(new CodeLineViewModel(excerpt.Number, segments, excerpt.Number == request.Line, request.IsBlock)
+            {
+                TwoNumbers = diskNumber != null,
+                DiskNumber = diskNumber == null ? null : diskNumber(excerpt.Number),
+                NumberHead = request.NumberHead
+            });
+        }
+
+        return lines;
     }
 
     public static List<CodeSegment> Segments(string content, int start, int end, IReadOnlyList<CodeToken> tokens)
     {
         var segments = new List<CodeSegment>();
         var at = start;
+
         for(var index = FirstTokenAfter(tokens, start); index < tokens.Count && tokens[index].Start < end; index++)
         {
             var token = tokens[index];
 
             var from = Math.Max(token.Start, start);
             var to = Math.Min(token.End, end);
-            if(from > at)
-                segments.Add(new CodeSegment(content.Substring(at, from - at).Replace("\t", _tab, StringComparison.Ordinal), null));
 
-            segments.Add(new CodeSegment(content.Substring(from, to - from).Replace("\t", _tab, StringComparison.Ordinal), TokenBrushNames.Of(token.Kind)));
+            if(from > at)
+                segments.Add(new CodeSegment(content.AsSpan().Slice(at, from - at).ToString().Replace("\t", Tab, StringComparison.Ordinal), null));
+
+            segments.Add(new CodeSegment(content.AsSpan().Slice(from, to - from).ToString().Replace("\t", Tab, StringComparison.Ordinal), TokenBrushNames.Of(token.Kind)));
             at = to;
         }
 
         if(at < end)
-            segments.Add(new CodeSegment(content.Substring(at, end - at).Replace("\t", _tab, StringComparison.Ordinal), null));
+            segments.Add(new CodeSegment(content.AsSpan().Slice(at, end - at).ToString().Replace("\t", Tab, StringComparison.Ordinal), null));
 
         return segments;
     }
@@ -59,13 +70,19 @@ internal static class CodeAround
     {
         var low = 0;
         var high = tokens.Count;
+
         while(low < high)
         {
-            var middle = low + (high - low) / 2;
+            var middle = low + ((high - low) / 2);
+
             if(tokens[middle].End <= start)
+            {
                 low = middle + 1;
+            }
             else
+            {
                 high = middle;
+            }
         }
 
         return low;

@@ -7,6 +7,11 @@ internal sealed class FilePlacePattern : ShortValueText
 {
     public FilePlacePattern()
     {
-        ShortenedChanged += () => ToolTip.SetTip(this, IsShortened ? WholeText : null);
+        ShortenedChanged += OnShortenedChanged;
+    }
+
+    private void OnShortenedChanged()
+    {
+        ToolTip.SetTip(this, IsShortened ? WholeText : null);
     }
 }

@@ -8,6 +8,10 @@ public sealed class SourceSpan
     /// <summary>
     /// Creates a span.
     /// </summary>
+    /// <param name="startLine">The 1-based starting line number.</param>
+    /// <param name="startColumn">The 1-based starting column number.</param>
+    /// <param name="endLine">The 1-based ending line number.</param>
+    /// <param name="endColumn">The 1-based ending column number.</param>
     public SourceSpan(int startLine, int startColumn, int endLine, int endColumn)
     {
         StartLine = startLine;

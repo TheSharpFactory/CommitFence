@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -33,7 +37,7 @@ internal sealed class ViewHost : IDisposable
     /// </summary>
     public void Pump()
     {
-        for(var round = 0; round < 4; round++)
+        for(var i = 0; i < 4; i++)
         {
             Dispatcher.UIThread.RunJobs();
             Window.UpdateLayout();
@@ -43,6 +47,9 @@ internal sealed class ViewHost : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>
+    /// Presses a key with the modifiers held and lets it go again, then runs the work the key queued.
+    /// </summary>
     public void Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
     {
         Window.KeyPressQwerty(key, modifiers);
@@ -50,27 +57,88 @@ internal sealed class ViewHost : IDisposable
         Pump();
     }
 
+    /// <summary>
+    /// Types the text into the window as the keyboard gives it, then runs the work it queued.
+    /// </summary>
     public void Type(string text)
     {
         Window.KeyTextInput(text);
         Pump();
     }
 
-    public T? Find<T>(Func<T, bool> test)
+    /// <summary>
+    /// Finds the first control of the type, in the order of the visual tree, that the test accepts.
+    /// </summary>
+    public T Find<T>(Func<T, bool> test)
         where T : Visual
     {
-        return Window.GetVisualDescendants().OfType<T>().FirstOrDefault(test);
+        foreach(var visual in Window.GetVisualDescendants())
+        {
+            if(visual is T candidate && test(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 
+    /// <summary>
+    /// Finds every control of the type, in the order of the visual tree, that the test accepts.
+    /// </summary>
     public IReadOnlyList<T> FindAll<T>(Func<T, bool> test)
         where T : Visual
     {
-        return Window.GetVisualDescendants().OfType<T>().Where(test).ToList();
+        var found = new List<T>();
+
+        foreach(var visual in Window.GetVisualDescendants())
+        {
+            if(visual is T candidate && test(candidate))
+                found.Add(candidate);
+        }
+
+        return found;
     }
 
+    /// <summary>
+    /// Takes the focus off whatever has it.
+    /// </summary>
+    public void ClearFocus()
+    {
+        var manager = Window.FocusManager;
+
+        if(manager != null)
+            manager.Focus(null);
+    }
+
+    /// <summary>
+    /// Finds the first scroll viewer inside a visual, in the order of the visual tree.
+    /// </summary>
+    /// <param name="within">The visual to look inside.</param>
+    /// <returns>The first scroll viewer, or null when there is none.</returns>
+    public static ScrollViewer FirstScrollViewerIn(Visual within)
+    {
+        foreach(var visual in within.GetVisualDescendants())
+        {
+            if(visual is ScrollViewer scroller)
+                return scroller;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Tells whether the focused element is the visual or lies inside it.
+    /// </summary>
     public bool HasFocusWithin(Visual visual)
     {
-        return Window.FocusManager?.GetFocusedElement() is Visual focused && (ReferenceEquals(focused, visual) || focused.GetVisualAncestors().Contains(visual));
+        var manager = Window.FocusManager;
+
+        if(manager == null)
+            return false;
+
+        if(manager.GetFocusedElement() is Visual focused)
+            return ReferenceEquals(focused, visual) || focused.GetVisualAncestors().Contains(visual);
+
+        return false;
     }
 
     /// <summary>
@@ -82,14 +150,31 @@ internal sealed class ViewHost : IDisposable
         Pump();
 
         // the first frame taken after a change can be the one before it, so it is taken and let go
-        Window.CaptureRenderedFrame()?.Dispose();
+        var first = Window.CaptureRenderedFrame();
+
+        if(first != null)
+            first.Dispose();
+
         Pump();
-        using var frame = Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame was drawn");
-        frame.Save(Path.Combine(folder, name), PngBitmapEncoderOptions.Default);
+
+        using(var frame = RenderedFrame())
+        {
+            frame.Save(Path.Combine(folder, name), PngBitmapEncoderOptions.Default);
+        }
     }
 
     public void Dispose()
     {
         Window.Close();
+    }
+
+    private WriteableBitmap RenderedFrame()
+    {
+        var frame = Window.CaptureRenderedFrame();
+
+        if(frame == null)
+            throw new InvalidOperationException("no frame was drawn");
+
+        return frame;
     }
 }

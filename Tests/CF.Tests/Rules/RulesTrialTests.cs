@@ -1,8 +1,11 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Structure;
+using CF.Core.Texts;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
-using CF.Tests.Toolchain.Support;
 using Xunit;
 
 namespace CF.Tests.Rules;
@@ -12,7 +15,7 @@ namespace CF.Tests.Rules;
 /// </summary>
 public sealed class RulesTrialTests
 {
-    private const string _member = """
+    private static string Member { get; } = """
         public void Send(Invoice invoice)
         {
             if(invoice.Paid) { return; }
@@ -29,42 +32,88 @@ public sealed class RulesTrialTests
 
         """;
 
-    private const string _statements = "        if(a) { return; }\n        return;\n";
+    private static string Statements { get; } = "        if(a) { return; }\n        return;\n";
 
-    private const string _taken = "namespace Sample;\n\npublic class Taken\n{\n    public int Run(int v)\n    {\n#if !FEATURE\n        return v;\n#endif\n    }\n}\n";
+    private static string Taken { get; } = "namespace Sample;\n\npublic class Taken\n{\n    public int Run(int v)\n    {\n#if !FEATURE\n        return v;\n#endif\n    }\n}\n";
 
-    private const string _hidden = "namespace Sample;\n\npublic class Hidden\n{\n    public int Run(int v)\n    {\n#if FEATURE\n        if(v > 0) { return 1; }\n#endif\n        return 0;\n    }\n}\n";
+    private static string Hidden { get; } = "namespace Sample;\n\npublic class Hidden\n{\n    public int Run(int v)\n    {\n#if FEATURE\n        if(v > 0) { return 1; }\n#endif\n        return 0;\n    }\n}\n";
 
-    private const string _visible = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
+    private static string Visible { get; } = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
 
-    public static TheoryData<bool, string, string> Trials { get; } = new TheoryData<bool, string, string>
+    private static readonly string[] _patternFiles = new string[] { "src/A.cs", "src/deep/B.cs", "other/C.cs", "srcOther/D.cs" };
+    private static readonly string[] _recursivePattern = new string[] { "src/**/*.cs" };
+    private static readonly string[] _directPattern = new string[] { "src/*.cs" };
+    private static readonly string[] _expectedRecursiveFiles = new string[] { "src/A.cs", "src/deep/B.cs" };
+    private static readonly string[] _expectedDirectFiles = new string[] { "src/A.cs" };
+
+    private static readonly RuleTrialCase[] _trialCases = new RuleTrialCase[]
     {
-        new TheoryDataRow<bool, string, string>(false, _member, "stdin(3,5): breaks it|stdin(5,5): follows it|stdin(8,5): not covered|1 breaks it, 1 follows it, 1 not covered.") { TestDisplayName = "a member from standard input, with all three outcomes" },
-        new TheoryDataRow<bool, string, string>(true, _statements, "Snippet.cs(1,9): breaks it|1 breaks it, 0 follows it, 0 not covered.") { TestDisplayName = "indented statements from a file, at their own column" }
+        new RuleTrialCase { Name = "a member from standard input, with all three outcomes", FromFile = false, Code = Member, Expected = "stdin(3,5): breaks it|stdin(5,5): follows it|stdin(8,5): not covered|1 breaks it, 1 follows it, 1 not covered." },
+        new RuleTrialCase { Name = "indented statements from a file, at their own column", FromFile = true, Code = Statements, Expected = "Snippet.cs(1,9): breaks it|1 breaks it, 0 follows it, 0 not covered." }
     };
 
-    public static TheoryData<string, string, string> Unavailable { get; } = new TheoryData<string, string, string>
+    private static readonly UnavailableTrialCase[] _unavailableCases = new UnavailableTrialCase[]
     {
-        new TheoryDataRow<string, string, string>("TEAM010", "void A() { if(x) { } ", "does not parse|(1,") { TestDisplayName = "an unclosed method" },
-        new TheoryDataRow<string, string, string>("TEAM012", "void A() { }", "cannot be tried without a build") { TestDisplayName = "a rule that needs a build" }
+        new UnavailableTrialCase { Name = "an unclosed method", RuleId = "TEAM010", Code = "void A() { if(x) { } ", Expected = "does not parse|(1," },
+        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "TEAM012", Code = "void A() { }", Expected = "cannot be tried without a build" }
     };
 
-    public static TheoryData<string, string, string> Unreadable { get; } = new TheoryData<string, string, string>
+    private static readonly UnreadableSettingsCase[] _unreadableCases = new UnreadableSettingsCase[]
     {
-        new TheoryDataRow<string, string, string>("{ \"rules\": [ { \"id\": \"A\"\n \"language\": \"csharp\" } ] }", "\"language\"", "not valid JSON") { TestDisplayName = "malformed JSON" },
-        new TheoryDataRow<string, string, string>(/*lang=json,strict*/ "{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"colour\": \"red\"\n        }\n    ]\n}\n", "\"colour\"", "'colour' is not known in a rule") { TestDisplayName = "an unknown member of a rule" },
-        new TheoryDataRow<string, string, string>(/*lang=json,strict*/ "{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"paths\": [ null ]\n        }\n    ]\n}\n", "null", "is null") { TestDisplayName = "a null in a list" }
+        new UnreadableSettingsCase { Name = "malformed JSON", Text = "{ \"rules\": [ { \"id\": \"A\"\n \"language\": \"csharp\" } ] }", Marker = "\"language\"", ExpectedMessage = "not valid JSON" },
+        new UnreadableSettingsCase { Name = "an unknown member of a rule", Text = /*lang=json,strict*/ "{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"colour\": \"red\"\n        }\n    ]\n}\n", Marker = "\"colour\"", ExpectedMessage = "'colour' is not known in a rule" },
+        new UnreadableSettingsCase { Name = "a null in a list", Text = /*lang=json,strict*/ "{\n    \"rules\": [\n        {\n            \"id\": \"A\",\n            \"paths\": [ null ]\n        }\n    ]\n}\n", Marker = "null", ExpectedMessage = "is null" }
     };
+
+    /// <summary>
+    /// Rule trial case names testing input from stdin and from files.
+    /// </summary>
+    /// <returns>The test case names.</returns>
+    public static TheoryData<string> Trials()
+    {
+        return NamedCases.Names(_trialCases);
+    }
+
+    /// <summary>
+    /// Unavailable rule trial case names.
+    /// </summary>
+    /// <returns>The test case names.</returns>
+    public static TheoryData<string> Unavailable()
+    {
+        return NamedCases.Names(_unavailableCases);
+    }
+
+    /// <summary>
+    /// Invalid settings JSON case names.
+    /// </summary>
+    /// <returns>The test case names.</returns>
+    public static TheoryData<string> Unreadable()
+    {
+        return NamedCases.Names(_unreadableCases);
+    }
 
     private static void AssertPlace(string text, string marker, SettingsException exception)
     {
-        var offset = text.IndexOf(marker, StringComparison.Ordinal);
-        var line = text.Substring(0, offset).Count(character => character == '\n') + 1;
-        var column = offset - (text.LastIndexOf('\n', offset) + 1) + 1;
+        var offset = text.AsSpan().IndexOf(marker.AsSpan(), StringComparison.Ordinal);
+        var prefix = text.AsSpan().Slice(0, offset);
+        var line = 1;
+
+        foreach(var character in prefix)
+        {
+            if(character == '\n')
+                line++;
+        }
+
+        var lastBreak = text.AsSpan().Slice(0, offset + 1).LastIndexOf('\n');
+        var column = offset - (lastBreak + 1) + 1;
+
         Assert.Equal(line, exception.Line);
         Assert.Equal(column, exception.Column);
     }
 
+    /// <summary>
+    /// The catalog command describes only the requested artifact type and its properties.
+    /// </summary>
     [Fact]
     public void CatalogDescribesTheRequestedArtifact()
     {
@@ -73,33 +122,44 @@ public sealed class RulesTrialTests
             var result = fixture.Commands.Run("catalog", "csharp", "method");
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
-            var lines = result.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
-            var isOverride = Assert.Single(lines, line => line.TrimStart().StartsWith("isOverride", StringComparison.Ordinal));
+            var lines = TextPieces.LinesOf(result.Output);
+            var isOverride = SingleLineStartingWith(lines, "isOverride");
+
             Assert.Contains("true or false", isOverride, StringComparison.Ordinal);
             Assert.Contains("reads the file", isOverride, StringComparison.Ordinal);
-            var declaredAccess = Assert.Single(lines, line => line.TrimStart().StartsWith("declaredAccess", StringComparison.Ordinal));
+            var declaredAccess = SingleLineStartingWith(lines, "declaredAccess");
+
             Assert.Contains("text", declaredAccess, StringComparison.Ordinal);
             Assert.Contains("needs the build", declaredAccess, StringComparison.Ordinal);
             Assert.DoesNotContain("if-statement", result.Output, StringComparison.Ordinal);
         }
     }
 
+    /// <summary>
+    /// Trying a rule reports each verdict at the original line and column whether read from stdin or a file.
+    /// </summary>
+    /// <param name="caseName">The name of the rule trial case to run.</param>
     [Theory]
     [MemberData(nameof(Trials))]
-    public void TrialReportsVerdictsAtOriginalPositions(bool fromFile, string code, string expected)
+    public void TrialReportsVerdictsAtOriginalPositions(string caseName)
     {
+        var testCase = NamedCases.Find(_trialCases, caseName);
+
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule))
         {
             var before = fixture.SettingsBytes();
-            fixture.Write("Snippet.cs", code);
 
-            var result = fromFile ? fixture.Commands.Run("rules", "try", "TEAM010", "Snippet.cs") : fixture.Commands.RunWithInput(code, "rules", "try", "TEAM010");
+            fixture.Write("Snippet.cs", testCase.Code);
+
+            var result = testCase.FromFile ? fixture.Commands.Run("rules", "try", "TEAM010", "Snippet.cs") : fixture.Commands.RunWithInput(testCase.Code, "rules", "try", "TEAM010");
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
-            foreach(var part in expected.Split('|'))
+            foreach(var part in TextPieces.PiecesOf(testCase.Expected, '|'))
+            {
                 Assert.Contains(part, result.Output, StringComparison.Ordinal);
+            }
 
-            if(!fromFile)
+            if(!testCase.FromFile)
             {
                 Assert.Contains("braces is true", result.Output, StringComparison.Ordinal);
                 Assert.Contains("statementsInBody is 2", result.Output, StringComparison.Ordinal);
@@ -109,58 +169,87 @@ public sealed class RulesTrialTests
         }
     }
 
+    /// <summary>
+    /// Trying a rule on unparseable code or a rule requiring a build returns an incomplete exit code.
+    /// </summary>
+    /// <param name="caseName">The name of the unavailable trial case to run.</param>
     [Theory]
     [MemberData(nameof(Unavailable))]
-    public void UnavailableTrialReturnsIncomplete(string ruleId, string code, string expected)
+    public void UnavailableTrialReturnsIncomplete(string caseName)
     {
+        var testCase = NamedCases.Find(_unavailableCases, caseName);
+
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.ClockRule))
         {
-            var result = fixture.Commands.RunWithInput(code, "rules", "try", ruleId);
+            var result = fixture.Commands.RunWithInput(testCase.Code, "rules", "try", testCase.RuleId);
 
             Assert.Equal(ExitCode.Incomplete, result.ExitCode);
-            foreach(var part in expected.Split('|'))
+            foreach(var part in TextPieces.PiecesOf(testCase.Expected, '|'))
+            {
                 Assert.Contains(part, result.Output, StringComparison.Ordinal);
+            }
         }
     }
 
+    /// <summary>
+    /// Settings parsing failures report the expected message at the exact line and column of the invalid token.
+    /// </summary>
+    /// <param name="caseName">The name of the unreadable settings case to run.</param>
     [Theory]
     [MemberData(nameof(Unreadable))]
-    public void SettingsReaderLocatesTheInvalidToken(string text, string marker, string expectedMessage)
+    public void SettingsReaderLocatesTheInvalidToken(string caseName)
     {
-        var exception = Assert.Throws<SettingsException>(() => RulesFixture.Parse(text));
+        var testCase = NamedCases.Find(_unreadableCases, caseName);
+        var exception = (SettingsException)null;
 
-        Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
-        AssertPlace(text, marker, exception);
+        try
+        {
+            RulesFixture.Parse(testCase.Text);
+        }
+        catch(SettingsException thrown)
+        {
+            exception = thrown;
+        }
+
+        Assert.NotNull(exception);
+        Assert.Contains(testCase.ExpectedMessage, exception.Message, StringComparison.Ordinal);
+        AssertPlace(testCase.Text, testCase.Marker, exception);
     }
 
+    /// <summary>
+    /// Rule path filters distinguish recursive <c>**</c> globs from direct folder globs.
+    /// </summary>
     [Fact]
     public void RulePatternsSelectTheIntendedFiles()
     {
-        var files = new[] { "src/A.cs", "src/deep/B.cs", "other/C.cs", "srcOther/D.cs" };
+        var recursive = FilterMatchingFiles(_patternFiles, _recursivePattern);
+        var direct = FilterMatchingFiles(_patternFiles, _directPattern);
 
-        var recursive = files.Where(file => PathFilter.Matches(new[] { "src/**/*.cs" }, file)).ToList();
-        var direct = files.Where(file => PathFilter.Matches(new[] { "src/*.cs" }, file)).ToList();
-
-        Assert.Equal(new[] { "src/A.cs", "src/deep/B.cs" }, recursive);
-        Assert.Equal(new[] { "src/A.cs" }, direct);
+        Assert.Equal(_expectedRecursiveFiles, recursive);
+        Assert.Equal(_expectedDirectFiles, direct);
     }
 
+    /// <summary>
+    /// Conditional compilation branches that are skipped mark the review incomplete unless a blocking finding occurs elsewhere.
+    /// </summary>
     [Fact]
     public void UnreadConditionalCodeChangesCoverageAndVerdict()
     {
         using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule))
         {
-            fixture.Write("src/Taken.cs", _taken);
-            fixture.Write("src/Hidden.cs", _hidden);
-            fixture.Write("src/Visible.cs", _visible);
+            fixture.Write("src/Taken.cs", Taken);
+            fixture.Write("src/Hidden.cs", Hidden);
+            fixture.Write("src/Visible.cs", Visible);
 
             // a conditional section whose one branch is the one that is read leaves nothing unread
             var taken = fixture.Commands.Run("review", "--files", "src/Taken.cs");
+
             Assert.Equal(ExitCode.Passed, taken.ExitCode);
             Assert.DoesNotContain("read in part", taken.Output, StringComparison.Ordinal);
 
             // a breach behind a symbol is not seen, so a pass would be a pass nobody earned
             var hidden = fixture.Commands.Run("review", "--files", "src/Hidden.cs");
+
             Assert.Equal(ExitCode.Incomplete, hidden.ExitCode);
             Assert.Contains("src/Hidden.cs: incomplete: read in part", hidden.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("TEAM010", hidden.Output, StringComparison.Ordinal);
@@ -168,10 +257,37 @@ public sealed class RulesTrialTests
 
             // a blocking finding elsewhere decides the verdict, and the partial file is still named
             var both = fixture.Commands.Run("review", "--files", "src/Hidden.cs", "src/Visible.cs");
+
             Assert.Equal(ExitCode.Blocked, both.ExitCode);
             Assert.Contains("src/Visible.cs(7,9): error TEAM010", both.Output, StringComparison.Ordinal);
             Assert.Contains("src/Hidden.cs: incomplete: read in part", both.Output, StringComparison.Ordinal);
             Assert.Contains("1 of 2 files reviewed", both.Output, StringComparison.Ordinal);
         }
+    }
+
+    private static string SingleLineStartingWith(IReadOnlyList<string> lines, string prefix)
+    {
+        var matches = new List<string>();
+
+        foreach(var line in lines)
+        {
+            if(line.AsSpan().TrimStart().StartsWith(prefix, StringComparison.Ordinal))
+                matches.Add(line);
+        }
+
+        return Assert.Single(matches);
+    }
+
+    private static List<string> FilterMatchingFiles(string[] files, string[] patterns)
+    {
+        var matches = new List<string>();
+
+        foreach(var file in files)
+        {
+            if(PathFilter.Matches(patterns, file))
+                matches.Add(file);
+        }
+
+        return matches;
     }
 }

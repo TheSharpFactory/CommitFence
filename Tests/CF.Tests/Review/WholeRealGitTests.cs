@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using CF.Core.Collections;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -11,7 +15,7 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed partial class WholeRealGitTests
 {
-    private const string _library = """
+    private static string Library { get; } = """
         namespace Library;
 
         public static class Greeter
@@ -28,7 +32,7 @@ public sealed partial class WholeRealGitTests
         }
         """;
 
-    private const string _libraryWithoutOld = """
+    private static string LibraryWithoutOld { get; } = """
         namespace Library;
 
         public static class Greeter
@@ -40,7 +44,7 @@ public sealed partial class WholeRealGitTests
         }
         """;
 
-    private const string _consumer = """
+    private static string Consumer { get; } = """
         namespace Consumer;
 
         public static class Use
@@ -61,14 +65,19 @@ public sealed partial class WholeRealGitTests
         }
         """;
 
+    /// <summary>
+    /// Running <c>review --all</c> reviews HEAD rather than working-tree edits and leaves local work intact.
+    /// </summary>
     [Fact]
     public void WholeReviewUsesHeadAndPreservesLocalWork()
     {
         var breach = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad);
+
         using(var sandbox = new GitSandbox())
         {
             var repository = sandbox.CreateRepository("whole");
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", breach));
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", breach));
             repository.Commit("a committed breach");
             repository.LeaveWorkInProgress();
             repository.Write("src/Core.cs", ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignOk));
@@ -86,6 +95,9 @@ public sealed partial class WholeRealGitTests
         }
     }
 
+    /// <summary>
+    /// A warm push hook review and a cold range review report the exact same compile error when a renamed library file breaks a multi-targeted consumer.
+    /// </summary>
     [Fact]
     public void WarmPushAndColdReviewFindTheSameBrokenConsumer()
     {
@@ -94,10 +106,11 @@ public sealed partial class WholeRealGitTests
         {
             sandbox.InstallProgram();
             var repository = sandbox.CreateRepository("acceptance");
+
             repository.Write("Library/Library.csproj", ProjectOf("net9.0;net11.0", null));
             repository.Write("Consumer/Consumer.csproj", ProjectOf("net9.0;net11.0", "Library"));
-            repository.Write("Library/Greeter.cs", _library + "\n");
-            repository.Write("Consumer/Use.cs", _consumer + "\n");
+            repository.Write("Library/Greeter.cs", Library + "\n");
+            repository.Write("Consumer/Use.cs", Consumer + "\n");
             repository.Write("commitfence.json", ReviewSources.Settings(ReviewSources.Team010));
             repository.Write(".gitignore", "bin/\nobj/\n");
             repository.InstallTeamHook();
@@ -108,27 +121,31 @@ public sealed partial class WholeRealGitTests
             repository.Write("Library/Extra.cs", "namespace Library;\n\npublic static class Extra\n{\n    public static int Two()\n    {\n        return 2;\n    }\n}\n");
             var warmTip = repository.Commit("a clean change that warms the private copy");
             var warm = sandbox.RunGit(repository.Folder, "push", "origin", "main");
+
             Assert.Equal(0, warm.ExitCode);
             Assert.Equal("refs/heads/main " + warmTip, repository.RemoteRefs());
 
             // the push under test renames a source file that the project picks up by wildcard and removes a member that an
             // untouched project uses on one of its two frameworks
             repository.Git("mv", "Library/Greeter.cs", "Library/Salutation.cs");
-            repository.Write("Library/Salutation.cs", _libraryWithoutOld + "\n");
+            repository.Write("Library/Salutation.cs", LibraryWithoutOld + "\n");
             var brokenTip = repository.Commit("Greeter.cs is renamed and Old() is removed");
 
             var push = sandbox.RunGit(repository.Folder, "push", "origin", "main");
-            var cold = sandbox.RunProgramWith(repository.Folder, new Dictionary<string, string?> { ["COMMITFENCE_DATA_FOLDER"] = Path.Combine(sandbox.Root, "data-cold") }, "review", "--base", warmTip, "--head", brokenTip);
+            var cold = sandbox.RunProgramWith(repository.Folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["COMMITFENCE_DATA_FOLDER"] = Path.Combine(sandbox.Root, "data-cold") }, "review", "--base", warmTip, "--head", brokenTip);
 
             var hookText = push.Output + push.Error;
+
             Assert.NotEqual(0, push.ExitCode);
             Assert.Equal("refs/heads/main " + warmTip, repository.RemoteRefs());
-            var useLine = ReviewSources.LineOf(_consumer, "Greeter.Old()");
+            var useLine = ReviewSources.LineOf(Consumer, "Greeter.Old()");
+
             // the whole text of the hook goes with a failure: on another system that is the only evidence there is
             Assert.True(Regex.IsMatch(hookText, $@"(?m)^Consumer/Use\.cs\({useLine},\d+\): error CS0117: .*\[Consumer, net9\.0\]\s*$"), "the hook said: " + hookText);
             Assert.DoesNotContain("[Consumer, net11.0", hookText, StringComparison.Ordinal);
             Assert.Equal(1, cold.ExitCode);
             var hookFindings = FindingsIn(hookText);
+
             Assert.NotEmpty(hookFindings);
             Assert.Equal(FindingsIn(cold.Output), hookFindings);
         }
@@ -142,12 +159,21 @@ public sealed partial class WholeRealGitTests
 
     private static List<string> FindingsIn(string text)
     {
-        return FindingPattern().Matches(text).Select(match => match.Value.TrimEnd('\r')).Order(StringComparer.Ordinal).ToList();
+        var findings = new List<string>();
+
+        foreach(Match match in FindingPattern().Matches(text))
+        {
+            findings.Add(match.Value.TrimEnd('\r'));
+        }
+
+        StableSort.Sort(findings, string.CompareOrdinal);
+        return findings;
     }
 
-    private static string ProjectOf(string frameworks, string? reference)
+    private static string ProjectOf(string frameworks, string reference)
     {
         var references = reference == null ? string.Empty : $"  <ItemGroup>\n    <ProjectReference Include=\"..\\{reference}\\{reference}.csproj\" />\n  </ItemGroup>\n";
+
         return $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFrameworks>{frameworks}</TargetFrameworks>\n    <Nullable>enable</Nullable>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n{references}</Project>\n";
     }
 
@@ -160,6 +186,15 @@ public sealed partial class WholeRealGitTests
         var dotnetRoot = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
         var packs = Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref");
 
-        return Directory.Exists(packs) && Directory.EnumerateDirectories(packs).Any(folder => Path.GetFileName(folder).StartsWith(versionPrefix, StringComparison.Ordinal));
+        if(!Directory.Exists(packs))
+            return false;
+
+        foreach(var folder in Directory.EnumerateDirectories(packs))
+        {
+            if(Path.GetFileName(folder).StartsWith(versionPrefix, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 }

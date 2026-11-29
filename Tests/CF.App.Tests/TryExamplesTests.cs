@@ -11,6 +11,12 @@ namespace CF.App.Tests;
 /// </summary>
 public sealed class TryExamplesTests
 {
+    /// <summary>
+    /// The example of Try it for each artifact read from the code itself parses, and the rule tried on it meets at least two
+    /// artifacts of its kind.
+    /// </summary>
+    /// <param name="artifactType">The kind of artifact, as the settings file names it.</param>
+    /// <param name="conditionJson">The clause of a rule for that artifact, as the settings file writes it.</param>
     [Theory]
     [InlineData("if-statement", "\"require\":{\"braces\":false}")]
     [InlineData("method", "\"require\":{\"lines\":{\"atMost\":100}}")]
@@ -30,13 +36,20 @@ public sealed class TryExamplesTests
         Assert.False(string.IsNullOrWhiteSpace(example));
 
         var settings = "{\"rules\":[{\"id\":\"TRY1\",\"language\":\"csharp\",\"for\":\"" + artifactType + "\",\"severity\":\"block\",\"title\":\"Try example\"," + conditionJson + "}]}";
-        using var host = new RulesHost(settings);
-        var result = host.Service.TryRule(host.SettingsPath, "TRY1", example!, null);
 
-        Assert.Equal(TryStatus.Tried, result.Status);
-        Assert.True(result.Verdicts.Count >= 2, $"Expected at least two '{artifactType}' verdicts in its example, found {result.Verdicts.Count}.");
+        using(var host = new RulesHost(settings))
+        {
+            var result = host.Service.TryRule(host.SettingsPath, "TRY1", example, null);
+
+            Assert.Equal(TryStatus.Tried, result.Status);
+            Assert.True(result.Verdicts.Count >= 2, $"Expected at least two '{artifactType}' verdicts in its example, found {result.Verdicts.Count}.");
+        }
     }
 
+    /// <summary>
+    /// An artifact that only the build or the project knows has no example of pasted code.
+    /// </summary>
+    /// <param name="artifactType">The kind of artifact, as the settings file names it.</param>
     [Theory]
     [InlineData("usage")]
     [InlineData("project")]

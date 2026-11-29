@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
@@ -6,47 +8,43 @@ namespace CF.Languages.CSharp.Toolchain;
 /// </summary>
 internal sealed class ProjectUnit
 {
-    public ProjectUnit(ProjectFile project, string framework, IReadOnlySet<string> compileFiles, IReadOnlyList<string> referencedProjects, string intermediateAssembly, IReadOnlyList<string> defineConstants, string repositoryAfterTargets)
-    {
-        Project = project;
-        Framework = framework;
-        CompileFiles = compileFiles;
-        ReferencedProjects = referencedProjects;
-        IntermediateAssembly = intermediateAssembly;
-        DefineConstants = defineConstants;
-        RepositoryAfterTargets = repositoryAfterTargets;
-    }
+    public ProjectFile Project { get; init; }
 
-    public ProjectFile Project { get; }
-
-    public string Framework { get; }
+    public string Framework { get; init; }
 
     /// <summary>
     /// The full paths of the source files the build says this project compiles for this framework.
     /// </summary>
-    public IReadOnlySet<string> CompileFiles { get; }
+    public IReadOnlySet<string> CompileFiles { get; init; }
 
     /// <summary>
     /// The full paths of the project files this project references, for this framework.
     /// </summary>
-    public IReadOnlyList<string> ReferencedProjects { get; }
+    public IReadOnlyList<string> ReferencedProjects { get; init; }
 
     /// <summary>
     /// The compiler's output assembly in obj: removing it makes the next build compile again.
     /// </summary>
-    public string IntermediateAssembly { get; }
+    public string IntermediateAssembly { get; init; }
 
     /// <summary>
     /// The conditional compilation symbols the build defines for this project and framework: the project's own, the
     /// ones the SDK adds for the framework, and DEBUG or TRACE as its configuration says.
     /// </summary>
-    public IReadOnlyList<string> DefineConstants { get; }
+    public IReadOnlyList<string> DefineConstants { get; init; }
 
     /// <summary>
     /// What the repository itself sets CustomAfterDirectoryBuildTargets to, or an empty text: the build of the review
     /// passes it on, so that the slot we use is not taken from the repository.
     /// </summary>
-    public string RepositoryAfterTargets { get; }
+    public string RepositoryAfterTargets { get; init; }
+
+    /// <summary>
+    /// The full paths of the two files a restore writes for this project, through which its packages set properties and
+    /// items of the build (one imported before the project's own lines, one after), or none when the build names no
+    /// folder for them: the evaluation read the project as these files were at that moment.
+    /// </summary>
+    public IReadOnlyList<string> PackageImportFiles { get; init; }
 
     public string Key
     {

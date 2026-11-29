@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using CF.Core.Findings;
@@ -14,7 +16,7 @@ namespace CF.Core.Rules.Settings;
 /// </remarks>
 internal sealed class SettingsWriter
 {
-    private const string _indent = "    ";
+    private static string Indent { get; } = "    ";
 
     private readonly string _newline;
 
@@ -23,25 +25,27 @@ internal sealed class SettingsWriter
         _newline = newline;
     }
 
-    public string Write(RuleSettings settings, string? featureVersion = null)
+    public string Write(RuleSettings settings, string featureVersion = null)
     {
         var parts = new List<string>();
-        if(settings.Schema != null)
-            parts.Add(_indent + "\"$schema\": " + JsonText.Quote(settings.Schema));
 
-        var requires = featureVersion ?? settings.Requires;
+        if(settings.Schema != null)
+            parts.Add(Indent + "\"$schema\": " + JsonText.Quote(settings.Schema));
+
+        var requires = featureVersion == null ? settings.Requires : featureVersion;
+
         if(requires != null)
-            parts.Add(_indent + "\"requires\": " + JsonText.Quote(requires));
+            parts.Add(Indent + "\"requires\": " + JsonText.Quote(requires));
 
         if(settings.ConfiguredStrictness != null)
-            parts.Add(_indent + "\"strictness\": " + WriteStrictness(settings.ConfiguredStrictness));
+            parts.Add(Indent + "\"strictness\": " + WriteStrictness(settings.ConfiguredStrictness));
 
         if(settings.Extends.Count > 0)
-            parts.Add(_indent + "\"extends\": " + JsonText.InlineArray(settings.Extends.Select(JsonText.Quote)));
+            parts.Add(Indent + "\"extends\": " + WriteStrings(settings.Extends));
 
         parts.Add(WriteRules(settings.Entries));
         if(settings.Structure != StructureRules.None)
-            parts.Add(_indent + "\"structure\": " + WriteStructure(settings.Structure));
+            parts.Add(Indent + "\"structure\": " + WriteStructure(settings.Structure));
 
         return "{" + _newline + string.Join("," + _newline, parts) + _newline + "}" + _newline;
     }
@@ -51,37 +55,48 @@ internal sealed class SettingsWriter
         if(strictness.Preset != StrictnessPreset.Custom)
             return JsonText.Quote(strictness.Preset.ToString().ToLowerInvariant());
 
-        return $"{{ \"error\": {WriteEffect(strictness.Error)}, \"warning\": {WriteEffect(strictness.Warning)}, \"suggestion\": {WriteEffect(strictness.Suggestion)} }}";
+        return $"{{ \"{StrictnessText.Error}\": {WriteEffect(strictness.Error)}, \"{StrictnessText.Warning}\": {WriteEffect(strictness.Warning)}, \"{StrictnessText.Suggestion}\": {WriteEffect(strictness.Suggestion)} }}";
     }
 
     private static string WriteEffect(Severity? effect)
     {
-        return JsonText.Quote(effect?.ToString().ToLowerInvariant() ?? "off");
+        return JsonText.Quote(effect.HasValue ? effect.Value.ToString().ToLowerInvariant() : StrictnessText.Off);
     }
 
     private string WriteRules(IReadOnlyList<RuleEntry> entries)
     {
         if(entries.Count == 0)
-            return _indent + "\"rules\": []";
+            return Indent + "\"rules\": []";
 
-        var items = entries.Select(WriteEntry);
-        return _indent + "\"rules\": [" + _newline + string.Join("," + _newline, items) + _newline + _indent + "]";
+        var items = new List<string>();
+
+        foreach(var entry in entries)
+        {
+            items.Add(WriteEntry(entry));
+        }
+
+        return Indent + "\"rules\": [" + _newline + string.Join("," + _newline, items) + _newline + Indent + "]";
     }
 
     private string WriteEntry(RuleEntry entry)
     {
         if(!entry.IsSwitch)
-            return WriteRule(entry.Rule!);
+            return WriteRule(entry.Rule);
 
-        return _indent + _indent + "{ \"id\": " + JsonText.Quote(entry.Id) + ", \"enabled\": " + (entry.SwitchedOn ? "true" : "false") + " }";
+        return Indent + Indent + "{ \"id\": " + JsonText.Quote(entry.Id) + ", \"enabled\": " + (entry.SwitchedOn ? "true" : "false") + " }";
     }
 
     private string WriteRule(RuleDefinition rule)
     {
-        var inner = _indent + _indent + _indent;
-        var lines = RuleLines(rule).Select(line => inner + line);
+        var inner = Indent + Indent + Indent;
+        var lines = RuleLines(rule);
 
-        return _indent + _indent + "{" + _newline + string.Join("," + _newline, lines) + _newline + _indent + _indent + "}";
+        for(var i = 0; i < lines.Count; i++)
+        {
+            lines[i] = inner + lines[i];
+        }
+
+        return Indent + Indent + "{" + _newline + string.Join("," + _newline, lines) + _newline + Indent + Indent + "}";
     }
 
     private static List<string> RuleLines(RuleDefinition rule)
@@ -104,7 +119,7 @@ internal sealed class SettingsWriter
             lines.Add("\"forbid\": true");
 
         if(rule.Paths.Count > 0)
-            lines.Add("\"paths\": " + JsonText.InlineArray(rule.Paths.Select(JsonText.Quote)));
+            lines.Add("\"paths\": " + WriteStrings(rule.Paths));
 
         if(rule.Message != null)
             lines.Add("\"message\": " + JsonText.Quote(rule.Message));
@@ -115,26 +130,37 @@ internal sealed class SettingsWriter
         return lines;
     }
 
+    private static string WriteStrings(IReadOnlyList<string> values)
+    {
+        var items = new List<string>();
+
+        foreach(var value in values)
+        {
+            items.Add(JsonText.Quote(value));
+        }
+
+        return JsonText.InlineArray(items);
+    }
+
     private static void AddConditions(List<string> lines, string key, IReadOnlyList<RuleCondition> conditions)
     {
         if(conditions.Count == 0)
             return;
 
         var entries = ConditionEntries(conditions);
+
         lines.Add($"\"{key}\": {{ {string.Join(", ", entries)} }}");
     }
 
     private static IEnumerable<string> ConditionEntries(IReadOnlyList<RuleCondition> conditions)
     {
-        var ranges = conditions.GroupBy(condition => condition.PropertyName, StringComparer.Ordinal)
-            .Where(group => group.Count() == 2 && group.Any(condition => condition.Comparison == Comparison.AtLeast)
-                && group.Any(condition => condition.Comparison == Comparison.AtMost))
-            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var byProperty = CollectConditionsByProperty(conditions);
 
         foreach(var condition in conditions)
         {
             var name = JsonText.Quote(condition.PropertyName);
-            if(!ranges.TryGetValue(condition.PropertyName, out var range))
+
+            if(!byProperty.TryGetValue(condition.PropertyName, out var range) || !IsRange(range))
             {
                 yield return name + ": " + WriteCondition(condition);
                 continue;
@@ -145,23 +171,70 @@ internal sealed class SettingsWriter
         }
     }
 
+    private static Dictionary<string, List<RuleCondition>> CollectConditionsByProperty(IReadOnlyList<RuleCondition> conditions)
+    {
+        var groups = new Dictionary<string, List<RuleCondition>>(StringComparer.Ordinal);
+
+        foreach(var condition in conditions)
+        {
+            var name = condition.PropertyName;
+
+            if(!groups.TryGetValue(name, out var group))
+            {
+                group = new List<RuleCondition>();
+                groups.Add(name, group);
+            }
+
+            group.Add(condition);
+        }
+
+        return groups;
+    }
+
+    private static bool IsRange(List<RuleCondition> conditions)
+    {
+        if(conditions.Count != 2)
+            return false;
+
+        var first = conditions[0].Comparison;
+        var second = conditions[1].Comparison;
+
+        return (first == Comparison.AtLeast && second == Comparison.AtMost)
+            || (first == Comparison.AtMost && second == Comparison.AtLeast);
+    }
+
     private static string WriteCondition(RuleCondition condition)
     {
         return RuleComparisons.ObjectKey(condition.Comparison) == null
             ? WriteOperand(condition)
-            : WriteComparisonObject([condition]);
+            : WriteComparisonObject(new RuleCondition[] { condition });
     }
 
     private static string WriteComparisonObject(IReadOnlyList<RuleCondition> conditions)
     {
-        var entries = conditions.Select(condition => JsonText.Quote(RuleComparisons.ObjectKey(condition.Comparison)!) + ": " + WriteOperand(condition));
+        var entries = new List<string>();
+
+        foreach(var condition in conditions)
+        {
+            entries.Add(JsonText.Quote(RuleComparisons.ObjectKey(condition.Comparison)) + ": " + WriteOperand(condition));
+        }
+
         return "{ " + string.Join(", ", entries) + " }";
     }
 
     private static string WriteOperand(RuleCondition condition)
     {
         if(condition.Comparison == Comparison.IsOneOf || (condition.Comparison == Comparison.IsNot && condition.IsList))
-            return "[" + string.Join(", ", condition.ExpectedValues.Select(JsonText.Value)) + "]";
+        {
+            var values = new List<string>();
+
+            foreach(var value in condition.ExpectedValues)
+            {
+                values.Add(JsonText.Value(value));
+            }
+
+            return "[" + string.Join(", ", values) + "]";
+        }
 
         return JsonText.Value(condition.ExpectedValues[0]);
     }
@@ -170,14 +243,18 @@ internal sealed class SettingsWriter
     {
         var bytes = Encoding.UTF8.GetBytes(settingsText);
         var reader = new Utf8JsonReader(bytes);
+
         reader.Read();
         var insertAt = (int)reader.BytesConsumed;
         var hasProperties = false;
+
         while(reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             var isStructure = reader.ValueTextEquals("structure"u8);
+
             reader.Read();
             var start = (int)reader.TokenStartIndex;
+
             reader.Skip();
             insertAt = (int)reader.BytesConsumed;
             if(isStructure)
@@ -188,10 +265,11 @@ internal sealed class SettingsWriter
 
         var separator = hasProperties ? "," : string.Empty;
         var suffix = Encoding.UTF8.GetString(bytes.AsSpan(insertAt));
+
         if(!suffix.StartsWith(_newline, StringComparison.Ordinal))
             suffix = _newline + suffix;
 
-        return Encoding.UTF8.GetString(bytes.AsSpan(0, insertAt)) + separator + _newline + _indent
+        return Encoding.UTF8.GetString(bytes.AsSpan(0, insertAt)) + separator + _newline + Indent
             + "\"structure\": " + WriteStructure(structure) + suffix;
     }
 
@@ -213,18 +291,23 @@ internal sealed class SettingsWriter
     {
         var bytes = Encoding.UTF8.GetBytes(settingsText);
         var reader = new Utf8JsonReader(bytes);
+
         reader.Read();
         var afterBrace = (int)reader.BytesConsumed;
         var afterSchema = -1;
         var hasProperties = false;
+
         while(reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             var isKey = reader.ValueTextEquals(key);
             var isSchema = reader.ValueTextEquals("$schema"u8);
+
             reader.Read();
             var start = (int)reader.TokenStartIndex;
+
             reader.Skip();
             var end = (int)reader.BytesConsumed;
+
             if(isKey)
                 return Encoding.UTF8.GetString(bytes.AsSpan(0, start)) + value + Encoding.UTF8.GetString(bytes.AsSpan(end));
 
@@ -234,7 +317,8 @@ internal sealed class SettingsWriter
             hasProperties = true;
         }
 
-        var line = _indent + JsonText.Quote(key) + ": " + value;
+        var line = Indent + JsonText.Quote(key) + ": " + value;
+
         if(afterSchema >= 0)
             return Encoding.UTF8.GetString(bytes.AsSpan(0, afterSchema)) + "," + _newline + line + Encoding.UTF8.GetString(bytes.AsSpan(afterSchema));
 
@@ -243,45 +327,80 @@ internal sealed class SettingsWriter
 
     public string WriteStructure(StructureRules structure)
     {
+        var modules = new List<string>();
+
+        foreach(var module in structure.Modules)
+        {
+            modules.Add(WriteModule(module));
+        }
+
         var fields = new List<string>
         {
-            "\"modules\": " + WriteObject(structure.Modules.Select(WriteModule), _indent + _indent),
+            "\"modules\": " + WriteObject(modules, Indent + Indent),
             "\"directions\": " + WriteDirections(structure.Directions)
         };
+
         if(structure.References != null)
-            fields.Add("\"references\": " + JsonText.InlineArray(structure.References.Select(rule => rule.GetRawText())));
+            fields.Add("\"references\": " + WriteRawRules(structure.References));
 
         if(structure.Layout != null)
-            fields.Add("\"layout\": " + JsonText.InlineArray(structure.Layout.Select(rule => rule.GetRawText())));
+            fields.Add("\"layout\": " + WriteRawRules(structure.Layout));
 
-        return WriteObject(fields, _indent);
+        return WriteObject(fields, Indent);
     }
 
-    private string WriteObject(IEnumerable<string> fields, string indent)
+    private static string WriteRawRules(IReadOnlyList<JsonElement> rules)
     {
-        var lines = string.Join("," + _newline, fields.Select(field => indent + _indent + field));
+        var items = new List<string>();
+
+        foreach(var rule in rules)
+        {
+            items.Add(rule.GetRawText());
+        }
+
+        return JsonText.InlineArray(items);
+    }
+
+    private string WriteObject(List<string> fields, string indent)
+    {
+        var indented = new List<string>();
+
+        foreach(var field in fields)
+        {
+            indented.Add(indent + Indent + field);
+        }
+
+        var lines = string.Join("," + _newline, indented);
+
         return lines.Length == 0 ? "{}" : "{" + _newline + lines + _newline + indent + "}";
     }
 
-    private string WriteModule(ModuleDefinition module)
+    private static string WriteModule(ModuleDefinition module)
     {
-        var selectors = module.Selectors.Count == 0 ? "[]" : JsonText.InlineArray(module.Selectors.Select(selector => JsonText.Quote(selector.ToString())));
-        return JsonText.Quote(module.Name) + ": " + selectors;
+        var selectors = new List<string>();
+
+        foreach(var selector in module.Selectors)
+        {
+            selectors.Add(JsonText.Quote(selector.ToString()));
+        }
+
+        return JsonText.Quote(module.Name) + ": " + (selectors.Count == 0 ? "[]" : JsonText.InlineArray(selectors));
     }
 
     private string WriteDirections(LayerDirections directions)
     {
         var lists = new List<string>();
+
         if(directions.HasAllowList)
             lists.Add(WritePairs("allow", directions.Allow));
 
         if(directions.HasForbidList)
             lists.Add(WritePairs("forbid", directions.Forbid));
 
-        if(directions.NoCycles is { } noCycles)
-            lists.Add("\"noCycles\": " + (noCycles ? "true" : "false"));
+        if(directions.NoCycles.HasValue)
+            lists.Add("\"noCycles\": " + (directions.NoCycles.Value ? "true" : "false"));
 
-        return WriteObject(lists, _indent + _indent);
+        return WriteObject(lists, Indent + Indent);
     }
 
     private string WritePairs(string key, IReadOnlyList<ModulePair> pairs)
@@ -289,7 +408,13 @@ internal sealed class SettingsWriter
         if(pairs.Count == 0)
             return $"\"{key}\": []";
 
-        var lines = pairs.Select(pair => _indent + _indent + _indent + _indent + JsonText.Quote(pair.ToString()));
-        return $"\"{key}\": [" + _newline + string.Join("," + _newline, lines) + _newline + _indent + _indent + _indent + "]";
+        var lines = new List<string>();
+
+        foreach(var pair in pairs)
+        {
+            lines.Add(Indent + Indent + Indent + Indent + JsonText.Quote(pair.ToString()));
+        }
+
+        return $"\"{key}\": [" + _newline + string.Join("," + _newline, lines) + _newline + Indent + Indent + Indent + "]";
     }
 }

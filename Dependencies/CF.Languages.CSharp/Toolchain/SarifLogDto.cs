@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Toolchain;
@@ -9,5 +10,5 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifLogDto
 {
     [JsonPropertyName("runs")]
-    public List<SarifRunDto>? Runs { get; set; }
+    public List<SarifRunDto> Runs { get; set; }
 }

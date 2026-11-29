@@ -8,8 +8,8 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class KeptEvidenceKeyDto
 {
     [JsonPropertyName("key")]
-    public string? Key { get; set; }
+    public string Key { get; set; }
 
     [JsonPropertyName("logHash")]
-    public string? LogHash { get; set; }
+    public string LogHash { get; set; }
 }

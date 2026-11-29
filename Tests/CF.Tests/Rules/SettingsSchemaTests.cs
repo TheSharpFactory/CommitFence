@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
+using CF.Core.Texts;
 using CF.Languages.CSharp.Catalog;
 using CF.Tests.Rules.Support;
 using Xunit;
@@ -11,9 +15,9 @@ namespace CF.Tests.Rules;
 /// <summary>Checks the JSON Schema of commitfence.json against the catalog and against what the settings reader accepts.</summary>
 public sealed class SettingsSchemaTests
 {
-    private const string _writeVariable = "CF_WRITE_SCHEMA";
-    private const string _address = "https://commitfence.com/schema/commitfence.schema.json";
-    private const string _allFeatures = /*lang=json,strict*/ """
+    private static string WriteVariable { get; } = "CF_WRITE_SCHEMA";
+    private static string Address { get; } = "https://commitfence.com/schema/commitfence.schema.json";
+    private static string AllFeatures { get; } = /*lang=json,strict*/ """
         {
             "$schema": "https://commitfence.com/schema/commitfence.schema.json",
             "requires": "1.0.0.8",
@@ -39,46 +43,57 @@ public sealed class SettingsSchemaTests
         }
         """;
 
+    /// <summary>
+    /// The checked-in settings schema matches what the generator produces from the current catalog.
+    /// </summary>
     [Fact]
     public void TheSchemaFileIsTheOneTheCatalogGives()
     {
         var generated = SettingsSchemaGenerator.Generate("csharp", new CSharpArtifactCatalog());
         var path = Path.Combine(RepositoryFolder(), "schema", "commitfence.schema.json");
-        if(Environment.GetEnvironmentVariable(_writeVariable) == "1")
+
+        if(string.CompareOrdinal(Environment.GetEnvironmentVariable(WriteVariable), "1") == 0)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, generated);
         }
 
         var current = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) : string.Empty;
 
-        Assert.True(current == generated, $"schema/commitfence.schema.json does not match the catalog: run the tests with {_writeVariable}=1 to write the file again.");
+        Assert.True(string.CompareOrdinal(current, generated) == 0, $"schema/commitfence.schema.json does not match the catalog: run the tests with {WriteVariable}=1 to write the file again.");
     }
 
+    /// <summary>
+    /// Every settings sample accepted by the reader is also accepted by the generated JSON schema.
+    /// </summary>
     [Fact]
     public void FilesTheReaderAcceptsPassTheSchema()
     {
         var schema = LoadSchema();
-        var accepted = new Dictionary<string, string>
+        var accepted = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["this repository"] = File.ReadAllText(Path.Combine(RepositoryFolder(), "commitfence.json")),
             ["the file setup writes"] = SetupService.StarterSettings,
-            ["every kind of condition"] = _allFeatures,
+            ["every kind of condition"] = AllFeatures,
             ["the same words spelled with escapes"] = /*lang=json,strict*/ """{ "rules": [ { "id": "A", "language": "c\u0073harp", "for": "m\u0065thod", "severity": "bl\u006fck", "title": "T", "forbid": true } ] }"""
         };
 
-        foreach(var (name, text) in accepted)
+        foreach(var entry in accepted)
         {
-            RulesFixture.Parse(text);
-            Assert.True(schema.IsValid(text), $"The schema refuses {name}, which the reader accepts.");
+            RulesFixture.Parse(entry.Value);
+
+            Assert.True(schema.IsValid(entry.Value), $"The schema refuses {entry.Key}, which the reader accepts.");
         }
     }
 
+    /// <summary>
+    /// Every invalid settings sample refused by the reader is also rejected by the generated JSON schema.
+    /// </summary>
     [Fact]
     public void FilesTheReaderRefusesFailTheSchema()
     {
         var schema = LoadSchema();
-        var refused = new[]
+        var refused = new string[]
         {
             /*lang=json,strict*/
                                  """{ "rule": [] }""",
@@ -144,83 +159,124 @@ public sealed class SettingsSchemaTests
 
         foreach(var text in refused)
         {
-            Assert.ThrowsAny<SettingsException>(() => RulesFixture.Parse(text));
+            var thrown = (SettingsException)null;
+
+            try
+            {
+                RulesFixture.Parse(text);
+            }
+            catch(SettingsException exception)
+            {
+                thrown = exception;
+            }
+
+            Assert.NotNull(thrown);
             Assert.False(schema.IsValid(text), $"The schema accepts what the reader refuses: {text}");
         }
     }
 
+    /// <summary>
+    /// Top-level <c>$schema</c> keys are preserved first in the file and raise <c>requires</c> to 1.0.0.7.
+    /// </summary>
     [Fact]
     public void ASchemaKeyIsReadKeptFirstAndAsksForTheVersionThatReadsIt()
     {
-        using var named = new RulesFixture($$"""{ "$schema": "{{_address}}", "rules": [] }""");
-        using var plain = new RulesFixture(/*lang=json,strict*/ """{ "rules": [] }""");
-        Assert.Equal(_address, named.Settings().Schema);
-
-        foreach(var fixture in new[] { named, plain })
-            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "add", "R", "--for", "method", "--title", "Rule", "--require", "lines=40").ExitCode);
-
-        var lines = named.SettingsText().Split('\n');
-        Assert.Equal($"    \"$schema\": \"{_address}\",", lines[1]);
-        Assert.Equal("1.0.0.7", named.Settings().Requires);
-        Assert.Equal(_address, named.Settings().Schema);
-        Assert.Null(plain.Settings().Schema);
-        Assert.Null(plain.Settings().Requires);
-
-        // a save of the structure alone raises the version in the same way, and leaves the rest of the text as it was
-        using var structured = new RulesFixture($$"""
+        using(var named = new RulesFixture($$"""{ "$schema": "{{Address}}", "rules": [] }"""))
+        {
+            using(var plain = new RulesFixture(/*lang=json,strict*/ """{ "rules": [] }"""))
             {
-                "$schema": "{{_address}}",
+                Assert.Equal(Address, named.Settings().Schema);
+
+                foreach(var fixture in new RulesFixture[] { named, plain })
+                {
+                    Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "add", "R", "--for", "method", "--title", "Rule", "--require", "lines=40").ExitCode);
+                }
+
+                var lines = TextPieces.PiecesOf(named.SettingsText(), '\n');
+
+                Assert.Equal($"    \"$schema\": \"{Address}\",", lines[1]);
+                Assert.Equal("1.0.0.7", named.Settings().Requires);
+                Assert.Equal(Address, named.Settings().Schema);
+                Assert.Null(plain.Settings().Schema);
+                Assert.Null(plain.Settings().Requires);
+
+                // a save of the structure alone raises the version in the same way, and leaves the rest of the text as it was
+                using(var structured = new RulesFixture($$"""
+            {
+                "$schema": "{{Address}}",
                 "rules": []
             }
-            """);
-        using var ranged = new RulesFixture(/*lang=json,strict*/ """
+            """))
+                {
+                    using(var ranged = new RulesFixture(/*lang=json,strict*/ """
             {
                 "requires": "1.0.0.1",
                 "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "where": { "parameterCount": { "atLeast": 1 } }, "forbid": true } ]
             }
-            """);
-        foreach(var fixture in new[] { structured, ranged })
-            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
+            """))
+                    {
+                        foreach(var fixture in new RulesFixture[] { structured, ranged })
+                        {
+                            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
+                        }
 
-        var structuredLines = structured.SettingsText().Split('\n');
-        Assert.Equal($"    \"$schema\": \"{_address}\",", structuredLines[1]);
-        Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
-        Assert.Equal("    \"rules\": [],", structuredLines[3]);
+                        var structuredLines = TextPieces.PiecesOf(structured.SettingsText(), '\n');
 
-        var rangedLines = ranged.SettingsText().Split('\n');
-        Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
-        Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
+                        Assert.Equal($"    \"$schema\": \"{Address}\",", structuredLines[1]);
+                        Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
+                        Assert.Equal("    \"rules\": [],", structuredLines[3]);
+
+                        var rangedLines = TextPieces.PiecesOf(ranged.SettingsText(), '\n');
+
+                        Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
+                        Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
+                    }
+                }
+            }
+        }
     }
 
     private static string Rule(string overrides)
     {
-        using var overridden = JsonDocument.Parse(overrides);
-        var rule = new Dictionary<string, JsonElement>
+        using(var overridden = JsonDocument.Parse(overrides))
         {
-            ["id"] = JsonSerializer.SerializeToElement("A"),
-            ["language"] = JsonSerializer.SerializeToElement("csharp"),
-            ["for"] = JsonSerializer.SerializeToElement("method"),
-            ["severity"] = JsonSerializer.SerializeToElement("block"),
-            ["title"] = JsonSerializer.SerializeToElement("T")
-        };
-        foreach(var property in overridden.RootElement.EnumerateObject())
-            rule[property.Name] = property.Value.Clone();
+            var rule = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["id"] = JsonSerializer.SerializeToElement("A"),
+                ["language"] = JsonSerializer.SerializeToElement("csharp"),
+                ["for"] = JsonSerializer.SerializeToElement("method"),
+                ["severity"] = JsonSerializer.SerializeToElement("block"),
+                ["title"] = JsonSerializer.SerializeToElement("T")
+            };
 
-        return "{ \"rules\": [ " + JsonSerializer.Serialize(rule) + " ] }";
+            foreach(var property in overridden.RootElement.EnumerateObject())
+            {
+                rule[property.Name] = property.Value.Clone();
+            }
+
+            return "{ \"rules\": [ " + JsonSerializer.Serialize(rule) + " ] }";
+        }
     }
 
     private static MiniSchemaValidator LoadSchema()
     {
         var text = SettingsSchemaGenerator.Generate("csharp", new CSharpArtifactCatalog());
+
         return new MiniSchemaValidator(JsonElement.Parse(text));
     }
 
     private static string RepositoryFolder()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while(folder != null && !File.Exists(Path.Combine(folder.FullName, "CF.slnx")))
-            folder = folder.Parent;
 
-        return folder?.FullName ?? throw new InvalidOperationException("The repository's folder was not found above the tests.");
+        while(folder != null && !File.Exists(Path.Combine(folder.FullName, "CF.slnx")))
+        {
+            folder = folder.Parent;
+        }
+
+        if(folder == null)
+            throw new InvalidOperationException("The repository's folder was not found above the tests.");
+
+        return folder.FullName;
     }
 }

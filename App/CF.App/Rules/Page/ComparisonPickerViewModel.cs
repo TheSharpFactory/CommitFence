@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CF.Core.Code;
@@ -14,7 +16,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ComparisonPickerViewModel : ObservableObject
 {
-    private const string _betweenKey = "Between";
+    private static string BetweenKey { get; } = "Between";
 
     private readonly ConditionViewModel _condition;
     private bool _discard;
@@ -22,6 +24,21 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     private bool _isListWhenOpened;
     private IReadOnlyList<string> _valuesWhenOpened = new List<string>();
     private bool _isRangeWhenOpened;
+
+    public ComparisonPickerViewModel(ConditionViewModel condition)
+    {
+        _condition = condition;
+    }
+
+    /// <summary>
+    /// Raised after the comparison changed, so that the keyboard goes to the value.
+    /// </summary>
+    public event Action ValueFocusRequested;
+
+    /// <summary>
+    /// Raised to put the keyboard in the field of one row of the value list.
+    /// </summary>
+    public event Action<ValueRowViewModel> RowFocusRequested;
 
     [ObservableProperty]
     public partial bool IsOpen { get; set; }
@@ -65,21 +82,6 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     [ObservableProperty]
     public partial string AddRowText { get; set; } = "Add a value";
 
-    public ComparisonPickerViewModel(ConditionViewModel condition)
-    {
-        _condition = condition;
-    }
-
-    /// <summary>
-    /// Raised after the comparison changed, so that the keyboard goes to the value.
-    /// </summary>
-    public event Action? ValueFocusRequested;
-
-    /// <summary>
-    /// Raised to put the keyboard in the field of one row of the value list.
-    /// </summary>
-    public event Action<ValueRowViewModel>? RowFocusRequested;
-
     public ObservableCollection<PickerEntryViewModel> Comparisons { get; } = new ObservableCollection<PickerEntryViewModel>();
 
     public ObservableCollection<PickerEntryViewModel> ValueEntries { get; } = new ObservableCollection<PickerEntryViewModel>();
@@ -93,8 +95,15 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     {
         get
         {
-            var low = RangeLowText.Length > 0 ? RangeLowText : "0";
-            var high = RangeHighText.Length > 0 ? RangeHighText : "0";
+            var low = "0";
+            var high = "0";
+
+            if(RangeLowText.Length > 0)
+                low = RangeLowText;
+
+            if(RangeHighText.Length > 0)
+                high = RangeHighText;
+
             return $"Both ends count: {_condition.Article} {_condition.ArtifactWords} with {low} or {high} {_condition.PropertyUnit} is in.";
         }
     }
@@ -102,34 +111,42 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Why the token this picker belongs to is refused: the comparison cannot hold with another, or no code can meet it.
     /// </summary>
-    public string? ConflictReason
+    public string ConflictReason
     {
-        get { return _condition.ConflictReason; }
+        get
+        {
+            return _condition.ConflictReason;
+        }
     }
 
     public bool HasConflictReason
     {
-        get { return ConflictReason != null; }
+        get
+        {
+            return ConflictReason != null;
+        }
     }
 
     /// <summary>
     /// What a screen reader says with each box of a range: why the ends typed were refused, or why the token is refused.
     /// </summary>
-    public string? RangeHelp
+    public string RangeHelp
     {
-        get { return FieldIsRefused ? RefusalText : ConflictReason; }
-    }
+        get
+        {
+            if(FieldIsRefused)
+                return RefusalText;
 
-    public void ReasonChanged()
-    {
-        OnPropertyChanged(nameof(ConflictReason));
-        OnPropertyChanged(nameof(HasConflictReason));
-        OnPropertyChanged(nameof(RangeHelp));
+            return ConflictReason;
+        }
     }
 
     public bool HasRefusal
     {
-        get { return FieldIsRefused; }
+        get
+        {
+            return FieldIsRefused;
+        }
     }
 
     public string FieldName
@@ -139,11 +156,57 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             if(FieldIsPattern)
                 return "Pattern";
 
-            return FieldIsNumber ? "Number" : "Value";
+            if(FieldIsNumber)
+                return "Number";
+
+            return "Value";
         }
     }
 
-    public bool Open(bool byKeyboard, string? typed = null)
+    /// <summary>
+    /// Whether the range picker is open holding an edit that the condition does not hold yet.
+    /// </summary>
+    public bool HasPendingChange
+    {
+        get
+        {
+            return IsOpen && ShowsRange && RangeHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// Why the ends typed cannot be kept, while the picker holds an edit of a range; nothing when it holds none or the edit is good.
+    /// </summary>
+    public string PendingProblem
+    {
+        get
+        {
+            if(!HasPendingChange)
+                return null;
+
+            return RangeRefusal(RangeLowText.Trim(), RangeHighText.Trim());
+        }
+    }
+
+    /// <summary>
+    /// Whether the condition holds several values to compare with: a range holds two numbers but compares with neither as a list.
+    /// </summary>
+    private bool ManyValues
+    {
+        get
+        {
+            return !_condition.IsRange && _condition.Values.Count > 1;
+        }
+    }
+
+    public void ReasonChanged()
+    {
+        OnPropertyChanged(nameof(ConflictReason));
+        OnPropertyChanged(nameof(HasConflictReason));
+        OnPropertyChanged(nameof(RangeHelp));
+    }
+
+    public bool Open(bool byKeyboard, string typed = null)
     {
         _discard = false;
         _comparisonWhenOpened = _condition.Comparison;
@@ -151,20 +214,17 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         _isRangeWhenOpened = _condition.IsRange;
         _valuesWhenOpened = _condition.Values;
         Fill();
-        var taken = typed != null && ShowsField && (!FieldIsNumber || typed.All(char.IsAsciiDigit));
+
+        var taken = typed != null && ShowsField && (!FieldIsNumber || NumberTyping.AllDigits(typed));
+
         if(taken)
-            FieldText = typed!;
+            FieldText = typed;
 
         if(byKeyboard)
-        {
-            foreach(var entry in Comparisons.Concat(ValueEntries).Where(entry => entry.IsCurrent))
-            {
-                entry.IsHighlighted = true;
-                break;
-            }
-        }
+            HighlightCurrent();
 
         IsOpen = true;
+
         return typed == null || taken;
     }
 
@@ -183,8 +243,10 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     public void Escape()
     {
         var wasOpen = IsOpen;
+
         _discard = true;
         IsOpen = false;
+
         if(wasOpen)
             _condition.Restore(_comparisonWhenOpened, _isListWhenOpened, _valuesWhenOpened, _isRangeWhenOpened);
     }
@@ -197,6 +259,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     {
         var text = FieldText.Trim();
         var refusal = Refusal(text);
+
         if(refusal != null)
         {
             Refuse(refusal);
@@ -217,6 +280,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         var low = RangeLowText.Trim();
         var high = RangeHighText.Trim();
         var refusal = RangeRefusal(low, high);
+
         if(refusal != null)
         {
             Refuse(refusal);
@@ -226,6 +290,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         FieldIsRefused = false;
         _condition.SetValues(new List<string> { low, high });
         IsOpen = false;
+
         return true;
     }
 
@@ -234,13 +299,14 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// </summary>
     public void StepRange(bool high, int delta)
     {
-        var text = high ? RangeHighText : RangeLowText;
-        var number = long.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var typed) ? typed : 0;
-        var stepped = Math.Max(0, number + delta).ToString(CultureInfo.InvariantCulture);
         if(high)
-            RangeHighText = stepped;
+        {
+            RangeHighText = NumberTyping.Stepped(RangeHighText, delta);
+        }
         else
-            RangeLowText = stepped;
+        {
+            RangeLowText = NumberTyping.Stepped(RangeLowText, delta);
+        }
     }
 
     /// <summary>
@@ -248,7 +314,8 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// </summary>
     public bool CommitList()
     {
-        var filled = Rows.Where(row => row.Text.Trim().Length > 0).ToList();
+        var filled = FilledRows();
+
         if(filled.Count == 0)
         {
             Refuse(NothingTypedWords());
@@ -256,17 +323,26 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             return false;
         }
 
-        var refused = filled.FirstOrDefault(row => Refusal(row.Text.Trim()) != null);
+        var refused = FirstRefusedRow(filled);
+
         if(refused != null)
         {
             refused.IsRefused = true;
-            Refuse(Refusal(refused.Text.Trim())!);
+            Refuse(Refusal(refused.Text.Trim()));
             return false;
         }
 
+        var values = new List<string>();
+
+        foreach(var row in filled)
+        {
+            values.Add(row.Text.Trim());
+        }
+
         FieldIsRefused = false;
-        _condition.SetValues(filled.Select(row => row.Text.Trim()).ToList());
+        _condition.SetValues(values);
         IsOpen = false;
+
         return true;
     }
 
@@ -276,6 +352,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     public void EnterInRow(ValueRowViewModel row)
     {
         var index = Rows.IndexOf(row);
+
         if(row.Text.Trim().Length == 0 && index == Rows.Count - 1 && Rows.Count > 1)
         {
             Rows.Remove(row);
@@ -287,7 +364,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
 
         if(index < Rows.Count - 1)
         {
-            RowFocusRequested?.Invoke(Rows[index + 1]);
+            RequestRowFocus(Rows[index + 1]);
             return;
         }
 
@@ -300,8 +377,9 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     public void MoveRow(ValueRowViewModel row, int step)
     {
         var target = Rows.IndexOf(row) + step;
+
         if(target >= 0 && target < Rows.Count)
-            RowFocusRequested?.Invoke(Rows[target]);
+            RequestRowFocus(Rows[target]);
     }
 
     /// <summary>
@@ -313,22 +391,25 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
             return false;
 
         RemoveRow(row);
+
         return true;
     }
 
     public void RemoveRow(ValueRowViewModel row)
     {
         var index = Rows.IndexOf(row);
+
         if(index < 0)
             return;
 
         Rows.Remove(row);
+
         if(Rows.Count == 0)
             Rows.Add(new ValueRowViewModel(this, string.Empty));
 
         RefreshRowNames();
         RefreshComparisonNames();
-        RowFocusRequested?.Invoke(Rows[Math.Min(index, Rows.Count - 1)]);
+        RequestRowFocus(Rows[Math.Min(index, Rows.Count - 1)]);
     }
 
     /// <summary>
@@ -336,8 +417,8 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// </summary>
     public void RowTyped(ValueRowViewModel row)
     {
-        if(FieldIsNumber && NumberCharacters(row.Text) != row.Text)
-            row.Text = NumberCharacters(row.Text);
+        if(FieldIsNumber && NumberTyping.Characters(row.Text) != row.Text)
+            row.Text = NumberTyping.Characters(row.Text);
 
         FieldIsRefused = false;
         RefreshComparisonNames();
@@ -351,8 +432,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         if(!FieldIsNumber)
             return;
 
-        var number = long.TryParse(FieldText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var typed) ? typed : 0;
-        FieldText = Math.Max(0, number + delta).ToString(CultureInfo.InvariantCulture);
+        FieldText = NumberTyping.Stepped(FieldText, delta);
     }
 
     /// <summary>
@@ -361,34 +441,46 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     public void MoveHighlight(int step)
     {
         var all = HighlightOrder();
+
         if(all.Count == 0)
             return;
 
-        var current = all.FindIndex(entry => entry.IsHighlighted);
-        var target = Math.Clamp(current + step, 0, all.Count - 1);
+        var target = Math.Clamp(IndexOfHighlighted(all) + step, 0, all.Count - 1);
+
         foreach(var entry in all)
+        {
             entry.IsHighlighted = false;
+        }
 
         all[target].IsHighlighted = true;
     }
 
     public void ChooseHighlighted()
     {
-        var entry = HighlightOrder().FirstOrDefault(candidate => candidate.IsHighlighted);
-        if(entry == null)
+        var all = HighlightOrder();
+        var index = IndexOfHighlighted(all);
+
+        if(index < 0)
             return;
 
+        var entry = all[index];
+
         if(Comparisons.Contains(entry))
+        {
             ChooseComparison(entry);
+        }
         else
+        {
             ChooseValue(entry);
+        }
     }
 
     partial void OnFieldTextChanged(string value)
     {
         FieldIsRefused = false;
-        if(FieldIsNumber && NumberCharacters(value) != value)
-            FieldText = NumberCharacters(value);
+
+        if(FieldIsNumber && NumberTyping.Characters(value) != value)
+            FieldText = NumberTyping.Characters(value);
     }
 
     partial void OnFieldIsRefusedChanged(bool value)
@@ -412,34 +504,81 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         RangeTyped(nameof(RangeHighText), value);
     }
 
+    partial void OnIsOpenChanged(bool value)
+    {
+        if(!value && !_discard)
+        {
+            if(ShowsList)
+            {
+                CommitList();
+            }
+            else if(ShowsRange)
+            {
+                KeepRangeIfNumbers();
+            }
+        }
+
+        _condition.PendingChanged();
+    }
+
+    private static bool HoldsMany(Comparison comparison)
+    {
+        return comparison == Comparison.IsOneOf || comparison == Comparison.IsNot;
+    }
+
+    private static PropertyValueType ValueTypeOf(PropertyDescriptor property)
+    {
+        if(property == null)
+            return PropertyValueType.Text;
+
+        return property.ValueType;
+    }
+
+    private static IEnumerable<string> ValuesToOffer(PropertyDescriptor property)
+    {
+        if(property == null)
+            return new List<string>();
+
+        if(property.ValueType == PropertyValueType.Boolean)
+            return new string[] { "true", "false" };
+
+        if(property.AllowedValues == null)
+            return new List<string>();
+
+        return property.AllowedValues;
+    }
+
+    private static int IndexOfHighlighted(List<PickerEntryViewModel> entries)
+    {
+        for(var i = 0; i < entries.Count; i++)
+        {
+            if(entries[i].IsHighlighted)
+                return i;
+        }
+
+        return -1;
+    }
+
     private void RangeTyped(string which, string value)
     {
-        var kept = NumberCharacters(value);
+        var kept = NumberTyping.Characters(value);
+
         if(kept != value)
         {
             if(which == nameof(RangeLowText))
+            {
                 RangeLowText = kept;
+            }
             else
+            {
                 RangeHighText = kept;
+            }
 
             return;
         }
 
         FieldIsRefused = false;
         OnPropertyChanged(nameof(RangeNote));
-        _condition.PendingChanged();
-    }
-
-    partial void OnIsOpenChanged(bool value)
-    {
-        if(!value && !_discard)
-        {
-            if(ShowsList)
-                CommitList();
-            else if(ShowsRange)
-                KeepRangeIfNumbers();
-        }
-
         _condition.PendingChanged();
     }
 
@@ -450,6 +589,7 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
 
         var low = RangeLowText.Trim();
         var high = RangeHighText.Trim();
+
         if(RangeRefusal(low, high) == null)
             _condition.SetValues(new List<string> { low, high });
     }
@@ -460,37 +600,8 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     private bool RangeHasChanged()
     {
         var values = _condition.Values;
+
         return values.Count != 2 || values[0] != RangeLowText.Trim() || values[1] != RangeHighText.Trim();
-    }
-
-    /// <summary>
-    /// Whether the range picker is open holding an edit that the condition does not hold yet.
-    /// </summary>
-    public bool HasPendingChange
-    {
-        get { return IsOpen && ShowsRange && RangeHasChanged(); }
-    }
-
-    /// <summary>
-    /// Why the ends typed cannot be kept, while the picker holds an edit of a range; nothing when it holds none or the edit is good.
-    /// </summary>
-    public string? PendingProblem
-    {
-        get { return HasPendingChange ? RangeRefusal(RangeLowText.Trim(), RangeHighText.Trim()) : null; }
-    }
-
-    /// <summary>
-    /// What a number may hold while it is typed: whole numbers, with a minus sign in front as the settings file allows.
-    /// </summary>
-    private static string NumberCharacters(string text)
-    {
-        var digits = new string(text.Where(char.IsAsciiDigit).ToArray());
-        return text.StartsWith('-') ? "-" + digits : digits;
-    }
-
-    private static bool IsNumberText(string text)
-    {
-        return NumberCharacters(text) == text && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
     }
 
     [RelayCommand]
@@ -499,29 +610,45 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         if(entry.IsDisabled)
             return;
 
-        if(entry.Key == _betweenKey)
+        if(entry.Key == BetweenKey)
+        {
             _condition.MakeRange();
+        }
         else
+        {
             _condition.SetComparison(Enum.Parse<Comparison>(entry.Key));
+        }
 
         Fill();
-        foreach(var candidate in Comparisons.Where(candidate => candidate.Key == entry.Key))
-            candidate.IsHighlighted = true;
 
-        ValueFocusRequested?.Invoke();
+        foreach(var candidate in Comparisons)
+        {
+            if(candidate.Key == entry.Key)
+                candidate.IsHighlighted = true;
+        }
+
+        if(ValueFocusRequested != null)
+            ValueFocusRequested();
     }
 
     [RelayCommand]
     private void ChooseValue(PickerEntryViewModel entry)
     {
-        if(_condition.Comparison is not (Comparison.IsOneOf or Comparison.IsNot))
+        if(!HoldsMany(_condition.Comparison))
         {
             _condition.SetValues(new List<string> { entry.Key });
             IsOpen = false;
             return;
         }
 
-        var chosen = _condition.Values.Where(value => value.Length > 0).ToList();
+        var chosen = new List<string>();
+
+        foreach(var value in _condition.Values)
+        {
+            if(value.Length > 0)
+                chosen.Add(value);
+        }
+
         if(!chosen.Remove(entry.Key))
             chosen.Add(entry.Key);
 
@@ -536,20 +663,100 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     private void AddRow()
     {
         var row = new ValueRowViewModel(this, string.Empty);
+
         Rows.Add(row);
         RefreshRowNames();
-        RowFocusRequested?.Invoke(row);
+        RequestRowFocus(row);
+    }
+
+    private void RequestRowFocus(ValueRowViewModel row)
+    {
+        if(RowFocusRequested != null)
+            RowFocusRequested(row);
+    }
+
+    /// <summary>
+    /// Highlights the entry that holds now, for the keyboard.
+    /// </summary>
+    private void HighlightCurrent()
+    {
+        foreach(var entry in Comparisons)
+        {
+            if(entry.IsCurrent)
+            {
+                entry.IsHighlighted = true;
+                return;
+            }
+        }
+
+        foreach(var entry in ValueEntries)
+        {
+            if(entry.IsCurrent)
+            {
+                entry.IsHighlighted = true;
+                return;
+            }
+        }
     }
 
     private void RefreshRowNames()
     {
         foreach(var row in Rows)
+        {
             row.RefreshNames();
+        }
     }
 
+    /// <summary>
+    /// The rows of the list that hold a value.
+    /// </summary>
+    private List<ValueRowViewModel> FilledRows()
+    {
+        var filled = new List<ValueRowViewModel>();
+
+        foreach(var row in Rows)
+        {
+            if(row.Text.Trim().Length > 0)
+                filled.Add(row);
+        }
+
+        return filled;
+    }
+
+    private ValueRowViewModel FirstRefusedRow(List<ValueRowViewModel> rows)
+    {
+        foreach(var row in rows)
+        {
+            if(Refusal(row.Text.Trim()) != null)
+                return row;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The entries that can be chosen, in the order they are drawn: the comparisons, then the values.
+    /// </summary>
     private List<PickerEntryViewModel> HighlightOrder()
     {
-        return (ShowsComparisons ? Comparisons : Enumerable.Empty<PickerEntryViewModel>()).Concat(ShowsEntries ? ValueEntries : Enumerable.Empty<PickerEntryViewModel>()).Where(entry => !entry.IsDisabled).ToList();
+        var order = new List<PickerEntryViewModel>();
+
+        if(ShowsComparisons)
+            AddEnabled(order, Comparisons);
+
+        if(ShowsEntries)
+            AddEnabled(order, ValueEntries);
+
+        return order;
+    }
+
+    private static void AddEnabled(List<PickerEntryViewModel> order, ObservableCollection<PickerEntryViewModel> entries)
+    {
+        foreach(var entry in entries)
+        {
+            if(!entry.IsDisabled)
+                order.Add(entry);
+        }
     }
 
     private void Refuse(string words)
@@ -561,63 +768,79 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// <summary>
     /// Why this text cannot be the value now, or nothing when it can.
     /// </summary>
-    private string? Refusal(string text)
+    private string Refusal(string text)
     {
         if(_condition.Comparison == Comparison.Matches)
-            return text.Length == 0 ? "Type a pattern, like *Async." : null;
+        {
+            if(text.Length == 0)
+                return "Type a pattern, like *Async.";
 
-        if(_condition.Descriptor?.ValueType == PropertyValueType.Number)
-            return IsNumberText(text) ? null : "Type a number.";
+            return null;
+        }
 
-        return text.Length == 0 ? "Type a value." : null;
+        if(ValueTypeOf(_condition.Descriptor) == PropertyValueType.Number)
+        {
+            if(NumberTyping.IsNumber(text))
+                return null;
+
+            return "Type a number.";
+        }
+
+        if(text.Length == 0)
+            return "Type a value.";
+
+        return null;
     }
 
     /// <summary>
     /// Why these two ends cannot be a range, or nothing when they can: each is a number, and the lower is not above the upper.
     /// </summary>
-    private string? RangeRefusal(string low, string high)
+    private string RangeRefusal(string low, string high)
     {
-        var refusal = Refusal(low) ?? Refusal(high);
+        var refusal = Refusal(low);
+
         if(refusal != null)
             return refusal;
 
-        return long.Parse(low, CultureInfo.InvariantCulture) > long.Parse(high, CultureInfo.InvariantCulture) ? "The lower end must not be above the upper end." : null;
+        refusal = Refusal(high);
+
+        if(refusal != null)
+            return refusal;
+
+        if(long.Parse(low, CultureInfo.InvariantCulture) > long.Parse(high, CultureInfo.InvariantCulture))
+            return "The lower end must not be above the upper end.";
+
+        return null;
     }
 
     private string NothingTypedWords()
     {
-        return _condition.Descriptor?.ValueType == PropertyValueType.Number ? "Type a number." : "Type a value.";
+        if(ValueTypeOf(_condition.Descriptor) == PropertyValueType.Number)
+            return "Type a number.";
+
+        return "Type a value.";
     }
 
     private void Fill()
     {
         var property = _condition.Descriptor;
-        var type = property?.ValueType ?? PropertyValueType.Text;
-        Comparisons.Clear();
-        var offered = RuleComparisons.For(type);
-        foreach(var comparison in offered)
-            Comparisons.Add(new PickerEntryViewModel(comparison.ToString(), RuleSentence.ComparisonWords(comparison, comparison == Comparison.IsNot && ManyValues), NoteFor(comparison, property), string.Empty, comparison == _condition.Comparison && !_condition.IsRange, false));
+        var type = ValueTypeOf(property);
 
-        if(type == PropertyValueType.Number)
-            Comparisons.Add(new PickerEntryViewModel(_betweenKey, "is between", _condition.HasOtherConditionsOnProperty && !_condition.IsRange ? "another condition is on this property" : "from one number to another", string.Empty, _condition.IsRange, _condition.HasOtherConditionsOnProperty && !_condition.IsRange));
+        FillComparisons(property, type);
+        FillValueEntries(property);
 
-        ShowsComparisons = offered.Count > 1;
-        ValueEntries.Clear();
-        foreach(var value in ValuesToOffer(property))
-            ValueEntries.Add(new PickerEntryViewModel(value, value, string.Empty, string.Empty, _condition.Values.Contains(value), false));
-
-        ShowsEntries = ValueEntries.Count > 0;
         var comparisonNow = _condition.Comparison;
-        var many = comparisonNow is Comparison.IsOneOf or Comparison.IsNot;
+        var many = HoldsMany(comparisonNow);
+
         ShowsRange = _condition.IsRange;
         ShowsList = !ShowsEntries && many && !ShowsRange;
         ShowsField = !ShowsEntries && !many && !ShowsRange;
         FieldIsPattern = comparisonNow == Comparison.Matches;
         FieldIsNumber = type == PropertyValueType.Number && !FieldIsPattern;
-        AddRowText = property?.ValueType == PropertyValueType.Text && property.Name.Contains("name", StringComparison.OrdinalIgnoreCase) ? "Add a name" : "Add a value";
+        AddRowText = AddRowWords(property);
         FieldText = string.Join(" ", _condition.Values);
-        RangeLowText = ShowsRange && _condition.Values.Count > 0 ? _condition.Values[0] : string.Empty;
-        RangeHighText = ShowsRange && _condition.Values.Count > 1 ? _condition.Values[1] : string.Empty;
+        RangeLowText = RangeEnd(0);
+        RangeHighText = RangeEnd(1);
         FieldIsRefused = false;
         FillRows();
         RefreshComparisonNames();
@@ -625,20 +848,118 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
         OnPropertyChanged(nameof(RangeNote));
     }
 
+    private void FillComparisons(PropertyDescriptor property, PropertyValueType type)
+    {
+        Comparisons.Clear();
+
+        var offered = RuleComparisons.For(type);
+
+        foreach(var comparison in offered)
+        {
+            Comparisons.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = comparison.ToString(),
+                Name = RuleSentence.ComparisonWords(comparison, comparison == Comparison.IsNot && ManyValues),
+                KindText = ComparisonNotes.For(comparison, property, ManyValues),
+                Group = string.Empty,
+                IsCurrent = comparison == _condition.Comparison && !_condition.IsRange,
+                IsDisabled = false
+            }));
+        }
+
+        if(type == PropertyValueType.Number)
+            Comparisons.Add(BetweenEntry());
+
+        ShowsComparisons = offered.Count > 1;
+    }
+
+    private PickerEntryViewModel BetweenEntry()
+    {
+        var blocked = _condition.HasOtherConditionsOnProperty && !_condition.IsRange;
+        var note = "from one number to another";
+
+        if(blocked)
+            note = "another condition is on this property";
+
+        return new PickerEntryViewModel(new PickerEntryParts
+        {
+            Key = BetweenKey,
+            Name = "is between",
+            KindText = note,
+            Group = string.Empty,
+            IsCurrent = _condition.IsRange,
+            IsDisabled = blocked
+        });
+    }
+
+    /// <summary>
+    /// Whether the condition holds a value now.
+    /// </summary>
+    private bool ConditionHolds(string value)
+    {
+        foreach(var held in _condition.Values)
+        {
+            if(held == value)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void FillValueEntries(PropertyDescriptor property)
+    {
+        ValueEntries.Clear();
+
+        foreach(var value in ValuesToOffer(property))
+        {
+            ValueEntries.Add(new PickerEntryViewModel(new PickerEntryParts
+            {
+                Key = value,
+                Name = value,
+                KindText = string.Empty,
+                Group = string.Empty,
+                IsCurrent = ConditionHolds(value),
+                IsDisabled = false
+            }));
+        }
+
+        ShowsEntries = ValueEntries.Count > 0;
+    }
+
+    /// <summary>
+    /// The words of the button that adds a row: a name when the property is the name of something.
+    /// </summary>
+    private static string AddRowWords(PropertyDescriptor property)
+    {
+        if(property != null && property.ValueType == PropertyValueType.Text && property.Name.Contains("name", StringComparison.OrdinalIgnoreCase))
+            return "Add a name";
+
+        return "Add a value";
+    }
+
+    /// <summary>
+    /// One end of the range the condition holds, or nothing while the picker is not about a range.
+    /// </summary>
+    private string RangeEnd(int index)
+    {
+        if(ShowsRange && _condition.Values.Count > index)
+            return _condition.Values[index];
+
+        return string.Empty;
+    }
+
     /// <summary>
     /// How many values the sentence would have now: the filled rows of a list being edited, else the values the condition holds.
     /// </summary>
     private int ValueCountNow()
     {
-        return ShowsList ? Rows.Count(row => row.Text.Trim().Length > 0) : _condition.IsRange ? 1 : _condition.Values.Count;
-    }
+        if(ShowsList)
+            return FilledRows().Count;
 
-    /// <summary>
-    /// Whether the condition holds several values to compare with: a range holds two numbers but compares with neither as a list.
-    /// </summary>
-    private bool ManyValues
-    {
-        get { return !_condition.IsRange && _condition.Values.Count > 1; }
+        if(_condition.IsRange)
+            return 1;
+
+        return _condition.Values.Count;
     }
 
     /// <summary>
@@ -646,76 +967,28 @@ internal sealed partial class ComparisonPickerViewModel : ObservableObject
     /// </summary>
     private void RefreshComparisonNames()
     {
-        foreach(var entry in Comparisons.Where(entry => entry.Key == nameof(Comparison.IsNot)))
-            entry.Name = RuleSentence.ComparisonWords(Comparison.IsNot, ValueCountNow() > 1);
+        foreach(var entry in Comparisons)
+        {
+            if(entry.Key == nameof(Comparison.IsNot))
+                entry.Name = RuleSentence.ComparisonWords(Comparison.IsNot, ValueCountNow() > 1);
+        }
     }
 
     private void FillRows()
     {
         Rows.Clear();
+
         if(!ShowsList)
             return;
 
         foreach(var value in _condition.Values)
+        {
             Rows.Add(new ValueRowViewModel(this, value));
+        }
 
         if(Rows.Count == 0)
             Rows.Add(new ValueRowViewModel(this, string.Empty));
 
         RefreshRowNames();
-    }
-
-    private static IEnumerable<string> ValuesToOffer(PropertyDescriptor? property)
-    {
-        if(property?.ValueType == PropertyValueType.Boolean)
-            return new[] { "true", "false" };
-
-        return property?.AllowedValues ?? new List<string>();
-    }
-
-    private string NoteFor(Comparison comparison, PropertyDescriptor? property)
-    {
-        if(property?.ValueType == PropertyValueType.Boolean)
-            return string.Empty;
-
-        if(property?.AllowedValues.Count > 0)
-            return ListNote(comparison);
-
-        if(property?.ValueType == PropertyValueType.Number)
-        {
-            return comparison switch
-            {
-                Comparison.Is => "exactly one number",
-                Comparison.IsOneOf => "any of a list",
-                Comparison.IsNot => ManyValues ? "anything but these" : "anything but this",
-                Comparison.AtMost => "this or less",
-                Comparison.AtLeast => "this or more",
-                Comparison.Matches => string.Empty,
-                _ => string.Empty
-            };
-        }
-
-        return comparison switch
-        {
-            Comparison.Is => "exactly this text",
-            Comparison.IsOneOf => "any of a list",
-            Comparison.IsNot => ManyValues ? "anything but these" : "anything but this",
-            Comparison.Matches => "a pattern",
-            Comparison.AtMost or Comparison.AtLeast => string.Empty,
-            _ => string.Empty
-        };
-    }
-
-    private static string ListNote(Comparison comparison)
-    {
-        return comparison switch
-        {
-            Comparison.Is => "exactly one",
-            Comparison.IsOneOf => "any of these",
-            Comparison.IsNot => "none of these",
-            Comparison.Matches => "a pattern",
-            Comparison.AtMost or Comparison.AtLeast => string.Empty,
-            _ => string.Empty
-        };
     }
 }

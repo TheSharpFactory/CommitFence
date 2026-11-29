@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -11,6 +12,7 @@ internal static class SwitchFactWriter
     public static string Write(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
     {
         var type = model.GetTypeInfo(statement.Expression, cancellation).Type;
+
         if(type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             type = named.TypeArguments[0];
 
@@ -20,12 +22,15 @@ internal static class SwitchFactWriter
             (start.Character + 1).ToString(CultureInfo.InvariantCulture), KindOf(type));
     }
 
-    private static string KindOf(ITypeSymbol? type)
+    private static string KindOf(ITypeSymbol type)
     {
-        if(type?.TypeKind == TypeKind.Enum)
+        if(type == null)
+            return "other";
+
+        if(type.TypeKind == TypeKind.Enum)
             return "enum";
 
-        switch(type?.SpecialType)
+        switch(type.SpecialType)
         {
             case SpecialType.System_Byte:
             case SpecialType.System_SByte:

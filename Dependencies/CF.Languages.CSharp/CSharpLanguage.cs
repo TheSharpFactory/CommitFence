@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Setup;
@@ -20,15 +22,20 @@ public sealed class CSharpLanguage : ILanguage
     /// Creates the plug-in. The toolchain runs the machine's dotnet through the process port and keeps its own files in
     /// the data folder.
     /// </summary>
+    /// <param name="processRunner">The process port used to run dotnet commands.</param>
+    /// <param name="fileSystem">The file system port used to inspect repository files and SDK folders.</param>
+    /// <param name="dataFolder">The data folder where the toolchain stores cached build logs and evidence.</param>
     public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem, IDataFolder dataFolder)
     {
         var toolchain = new CSharpToolchain(processRunner, fileSystem, dataFolder);
+
         Toolchain = toolchain;
         Meaning = new CSharpMeaningSource(toolchain);
         var dotnet = new DotnetTool(processRunner);
+
         Fixer = new CSharpFixer(dotnet);
         RepositoryRules = new EditorConfigRules(fileSystem, dotnet);
-        DoctorChecks = [new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem)];
+        DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem) };
     }
 
     /// <inheritdoc />
@@ -50,25 +57,25 @@ public sealed class CSharpLanguage : ILanguage
     public ICodeReader Reader { get; } = new CSharpCodeReader();
 
     /// <inheritdoc />
-    public IToolchain? Toolchain { get; }
+    public IToolchain Toolchain { get; }
 
     /// <inheritdoc />
-    public IFixer? Fixer { get; }
+    public IFixer Fixer { get; }
 
     /// <inheritdoc />
-    public IMeaningSource? Meaning { get; }
+    public IMeaningSource Meaning { get; }
 
     /// <inheritdoc />
-    public IRepositoryRules? RepositoryRules { get; }
+    public IRepositoryRules RepositoryRules { get; }
 
     /// <inheritdoc />
     public IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> FileEndings { get; } = [".cs", ".csproj", ".slnx", ".sln"];
+    public IReadOnlyList<string> FileEndings { get; } = new string[] { ".cs", ".csproj", ".slnx", ".sln" };
 
     /// <inheritdoc />
-    public string? FullReviewNote
+    public string FullReviewNote
     {
         get { return "A full review builds them with the repository's .NET SDK."; }
     }

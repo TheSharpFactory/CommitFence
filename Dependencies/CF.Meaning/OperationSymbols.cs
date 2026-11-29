@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -12,55 +14,71 @@ namespace CF.Meaning;
 /// </remarks>
 internal static class OperationSymbols
 {
-    public static IEnumerable<ISymbol?> Of(IOperation operation)
+    public static IEnumerable<ISymbol> Of(IOperation operation)
     {
         yield return operation.Type;
         foreach(var symbol in Resolved(operation))
+        {
             yield return symbol;
+        }
     }
 
-    private static IEnumerable<ISymbol?> Resolved(IOperation operation)
+    private static ISymbol[] Resolved(IOperation operation)
     {
-        switch(operation)
-        {
-            case IInvocationOperation invocation:
-                return new ISymbol?[] { invocation.TargetMethod };
-            case IObjectCreationOperation creation:
-                return new ISymbol?[] { creation.Constructor };
-            case IImplicitIndexerReferenceOperation implicitIndexer:
-                return new ISymbol?[] { implicitIndexer.IndexerSymbol, implicitIndexer.LengthSymbol };
-            case IMemberReferenceOperation reference:
-                return new ISymbol?[] { reference.Member };
-            case IBinaryOperation binary:
-                return new ISymbol?[] { binary.OperatorMethod };
-            case IUnaryOperation unary:
-                return new ISymbol?[] { unary.OperatorMethod };
-            case ICompoundAssignmentOperation compound:
-                return new ISymbol?[] { compound.OperatorMethod };
-            case IIncrementOrDecrementOperation step:
-                return new ISymbol?[] { step.OperatorMethod };
-            case IConversionOperation conversion:
-                return new ISymbol?[] { conversion.OperatorMethod };
-            case IAnonymousFunctionOperation function:
-                return new ISymbol?[] { function.Symbol };
-            case IVariableDeclaratorOperation declarator:
-                return new ISymbol?[] { declarator.Symbol };
-            case ITypeOfOperation typeOf:
-                return new ISymbol?[] { typeOf.TypeOperand };
-            case ISizeOfOperation sizeOf:
-                return new ISymbol?[] { sizeOf.TypeOperand };
-            case IIsTypeOperation isType:
-                return new ISymbol?[] { isType.TypeOperand };
-            case IDeclarationPatternOperation declaration:
-                return new ISymbol?[] { declaration.MatchedType };
-            case ITypePatternOperation typePattern:
-                return new ISymbol?[] { typePattern.MatchedType };
-            case IRecursivePatternOperation recursive:
-                return new ISymbol?[] { recursive.MatchedType };
-            case ICatchClauseOperation clause:
-                return new ISymbol?[] { clause.ExceptionType };
-            default:
-                return Array.Empty<ISymbol?>();
-        }
+        if(operation is IInvocationOperation invocation)
+            return new ISymbol[] { invocation.TargetMethod };
+
+        if(operation is IObjectCreationOperation creation)
+            return new ISymbol[] { creation.Constructor };
+
+        if(operation is IImplicitIndexerReferenceOperation implicitIndexer)
+            return new ISymbol[] { implicitIndexer.IndexerSymbol, implicitIndexer.LengthSymbol };
+
+        if(operation is IMemberReferenceOperation reference)
+            return new ISymbol[] { reference.Member };
+
+        if(operation is IBinaryOperation binary)
+            return new ISymbol[] { binary.OperatorMethod };
+
+        if(operation is IUnaryOperation unary)
+            return new ISymbol[] { unary.OperatorMethod };
+
+        if(operation is ICompoundAssignmentOperation compound)
+            return new ISymbol[] { compound.OperatorMethod };
+
+        if(operation is IIncrementOrDecrementOperation step)
+            return new ISymbol[] { step.OperatorMethod };
+
+        if(operation is IConversionOperation conversion)
+            return new ISymbol[] { conversion.OperatorMethod };
+
+        if(operation is IAnonymousFunctionOperation function)
+            return new ISymbol[] { function.Symbol };
+
+        if(operation is IVariableDeclaratorOperation declarator)
+            return new ISymbol[] { declarator.Symbol };
+
+        if(operation is ITypeOfOperation typeOf)
+            return new ISymbol[] { typeOf.TypeOperand };
+
+        if(operation is ISizeOfOperation sizeOf)
+            return new ISymbol[] { sizeOf.TypeOperand };
+
+        if(operation is IIsTypeOperation isType)
+            return new ISymbol[] { isType.TypeOperand };
+
+        if(operation is IDeclarationPatternOperation declaration)
+            return new ISymbol[] { declaration.MatchedType };
+
+        if(operation is ITypePatternOperation typePattern)
+            return new ISymbol[] { typePattern.MatchedType };
+
+        if(operation is IRecursivePatternOperation recursive)
+            return new ISymbol[] { recursive.MatchedType };
+
+        if(operation is ICatchClauseOperation clause)
+            return new ISymbol[] { clause.ExceptionType };
+
+        return Array.Empty<ISymbol>();
     }
 }

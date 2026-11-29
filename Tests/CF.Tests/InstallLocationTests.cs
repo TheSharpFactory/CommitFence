@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using CF.Adapters.Updates;
 using Xunit;
 
@@ -9,6 +11,9 @@ namespace CF.Tests;
 /// </summary>
 public sealed class InstallLocationTests
 {
+    /// <summary>
+    /// Selects the safe replacement root folder and package kind across Windows, Linux, and macOS layouts.
+    /// </summary>
     [Fact]
     public void ReleaseLocationSelectsSafeReplacementRoot()
     {
@@ -17,10 +22,12 @@ public sealed class InstallLocationTests
             var platform = OperatingSystem.IsWindows() ? AppPlatform.Windows : AppPlatform.Linux;
             var commandLine = Path.Combine(folder.Path, ReleaseFixtures.Program("commitfence"));
             var app = Path.Combine(folder.Path, ReleaseFixtures.Program("commitfenceapp"));
+
             File.WriteAllText(commandLine, "cli");
 
             // a command line of its own: its folder is the root, and it takes the command line's download
             var standalone = InstallLocation.Find(commandLine, platform);
+
             Assert.Null(standalone.Problem);
             Assert.Equal(folder.Path, standalone.Folder);
             Assert.Equal(Path.GetFileName(commandLine), standalone.RelativeExecutable);
@@ -45,12 +52,14 @@ public sealed class InstallLocationTests
 
         // on macOS the whole bundle is replaced, from the folder that holds it, whichever of its two programs runs
         var bundle = InstallLocation.Find("/Applications/CommitFence.app/Contents/MacOS/commitfenceapp", AppPlatform.MacOS);
+
         Assert.Null(bundle.Problem);
         Assert.Equal(PackageKind.App, bundle.Kind);
         Assert.Equal("Applications", Path.GetFileName(bundle.Folder));
         Assert.Equal("CommitFence.app", Path.GetFileName(bundle.Bundle));
         Assert.Equal(Path.Combine("CommitFence.app", "Contents", "MacOS", "commitfenceapp"), bundle.RelativeExecutable);
         var inside = InstallLocation.Find("/Applications/CommitFence.app/Contents/MacOS/commitfence", AppPlatform.MacOS);
+
         Assert.Null(inside.Problem);
         Assert.Equal(PackageKind.App, inside.Kind);
 
@@ -62,12 +71,16 @@ public sealed class InstallLocationTests
         Assert.NotNull(InstallLocation.Find("/Applications/Other.app/Contents/MacOS/commitfenceapp", AppPlatform.MacOS).Problem);
     }
 
+    /// <summary>
+    /// Relaunches standalone binaries directly and macOS app bundles via <c>open</c> with the repository folder argument.
+    /// </summary>
     [Fact]
     public void RestartTargetsInstalledAppAndRepository()
     {
         // a standalone program starts again as itself, with the folder it worked on as its one argument, spaces and all
         var location = new InstallLocation { Folder = "/opt/cf", Executable = "/opt/cf/commitfenceapp" };
         var withFolder = location.CreateStartInfo("/home/me/my project");
+
         Assert.Equal("/opt/cf/commitfenceapp", withFolder.FileName);
         Assert.Equal("/home/me/my project", Assert.Single(withFolder.ArgumentList));
         Assert.False(withFolder.UseShellExecute);
@@ -76,7 +89,8 @@ public sealed class InstallLocationTests
         // a macOS bundle is started through open, which hands the folder on to the app
         var bundle = InstallLocation.Find("/Applications/CommitFence.app/Contents/MacOS/commitfenceapp", AppPlatform.MacOS);
         var startInfo = bundle.CreateStartInfo("/Users/me/my project");
+
         Assert.Equal("open", startInfo.FileName);
-        Assert.Equal(new[] { "-n", bundle.Bundle, "--args", "/Users/me/my project" }, startInfo.ArgumentList);
+        Assert.Equal(new string[] { "-n", bundle.Bundle, "--args", "/Users/me/my project" }, startInfo.ArgumentList);
     }
 }

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -21,14 +23,20 @@ namespace CF.Tests.Rules.Support;
 /// </remarks>
 internal static class SettingsSchemaGenerator
 {
-    public const string Address = "https://commitfence.com/schema/commitfence.schema.json";
+    public static string Address { get; } = "https://commitfence.com/schema/commitfence.schema.json";
 
-    private const string _nonEmpty = "\\S";
-    private const string _selectorPattern = "^(namespace|project|folder):[\\s\\S]+$";
-    private const string _directionPattern = "^(?!\\s*([\\s\\S]*?\\S)\\s*->\\s*\\1\\s*$)(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*->(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*$";
-    private const long _smallestInteger = long.MinValue;
-    private const long _largestInteger = long.MaxValue;
-    private const string _versionPattern = "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$";
+    private static string NonEmpty { get; } = "\\S";
+    private static string SelectorPattern { get; } = "^(namespace|project|folder):[\\s\\S]+$";
+    private static string DirectionPattern { get; } = "^(?!\\s*([\\s\\S]*?\\S)\\s*->\\s*\\1\\s*$)(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*->(?:(?!->)[\\s\\S])*(?!->)\\S(?:(?!->)[\\s\\S])*$";
+    private static long SmallestInteger { get; } = long.MinValue;
+    private static long LargestInteger { get; } = long.MaxValue;
+    private static string VersionPattern { get; } = "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$";
+
+    private static readonly string[] _strictnessKeys = new string[] { "error", "warning", "suggestion" };
+    private static readonly string[] _ruleRequiredKeys = new string[] { "id", "language", "for", "severity", "title" };
+    private static readonly string[] _ruleSwitchRequiredKeys = new string[] { "id", "enabled" };
+    private static readonly string[] _languageAndForKeys = new string[] { "language", "for" };
+    private static readonly string[] _rangeKeys = new string[] { "atLeast", "atMost" };
 
     private static readonly JsonSerializerOptions _writeOptions = new JsonSerializerOptions
     {
@@ -51,8 +59,11 @@ internal static class SettingsSchemaGenerator
             ["booleanCondition"] = BooleanCondition(),
             ["textCondition"] = TextCondition(null)
         };
+
         foreach(var artifactType in catalog.ArtifactTypes)
+        {
             definitions[ConditionsName(artifactType)] = ConditionsDefinition(artifactType);
+        }
 
         var schema = new JsonObject
         {
@@ -81,7 +92,7 @@ internal static class SettingsSchemaGenerator
             ["requires"] = new JsonObject
             {
                 ["type"] = "string",
-                ["pattern"] = _versionPattern,
+                ["pattern"] = VersionPattern,
                 ["description"] = "The lowest version of CommitFence the repository accepts: one to four numbers separated by dots, such as 1.0.0.6. An older program refuses to review. Saving a rule that needs a newer version raises it."
             },
             ["strictness"] = StrictnessSchema(),
@@ -89,7 +100,7 @@ internal static class SettingsSchemaGenerator
             {
                 ["type"] = "array",
                 ["description"] = "Shared rule files this repository takes its rules from, as paths relative to this file or absolute. Their rules come first, in this order, then the rules below. A rule below with the same id replaces the shared one; an entry below with only an id and enabled switches a shared rule on or off. A file that has it needs CommitFence 1.0.0.8 or newer.",
-                ["items"] = PatternText("The path of one shared rule file: a file with rules only.", _nonEmpty)
+                ["items"] = PatternText("The path of one shared rule file: a file with rules only.", NonEmpty)
             },
             ["rules"] = new JsonObject
             {
@@ -103,12 +114,11 @@ internal static class SettingsSchemaGenerator
 
     private static JsonObject StrictnessSchema()
     {
-        var presets = Enum.GetValues<StrictnessPreset>().Where(preset => preset != StrictnessPreset.Custom).Select(Lower);
         var mapping = new JsonObject
         {
             ["type"] = "object",
             ["additionalProperties"] = false,
-            ["required"] = Texts(["error", "warning", "suggestion"]),
+            ["required"] = Texts(_strictnessKeys),
             ["properties"] = new JsonObject
             {
                 ["error"] = Effect("What an error of .editorconfig does to a push."),
@@ -120,14 +130,13 @@ internal static class SettingsSchemaGenerator
         return new JsonObject
         {
             ["description"] = "What the severity words of .editorconfig do to a push: a preset, or a mapping of error, warning and suggestion. Without it, error blocks and warning and suggestion warn.",
-            ["anyOf"] = new JsonArray(new JsonObject { ["enum"] = Texts(presets) }, mapping)
+            ["anyOf"] = new JsonArray(new JsonObject { ["enum"] = StrictnessNames() }, mapping)
         };
     }
 
     private static JsonObject Effect(string description)
     {
-        var effects = Enum.GetValues<Severity>().Select(Lower).Append("off");
-        return new JsonObject { ["description"] = description, ["enum"] = Texts(effects) };
+        return new JsonObject { ["description"] = description, ["enum"] = EffectNames() };
     }
 
     private static JsonObject RuleDefinition(string languageId, IArtifactCatalog catalog)
@@ -136,17 +145,17 @@ internal static class SettingsSchemaGenerator
         var forKey = new JsonObject
         {
             ["description"] = "The kind of code the rule is about.",
-            ["enum"] = Texts(types.Select(type => type.Name)),
-            ["enumDescriptions"] = Texts(types.Select(TypeDescription))
+            ["enum"] = TypeNames(types),
+            ["enumDescriptions"] = TypeDescriptions(types)
         };
         var properties = new JsonObject
         {
-            ["id"] = PatternText("The team's own identifier of the rule, such as TEAM010. No two rules share one.", _nonEmpty),
-            ["language"] = new JsonObject { ["description"] = "The language the rule is for.", ["enum"] = Texts([languageId]) },
+            ["id"] = PatternText("The team's own identifier of the rule, such as TEAM010. No two rules share one.", NonEmpty),
+            ["language"] = new JsonObject { ["description"] = "The language the rule is for.", ["enum"] = Texts(new string[] { languageId }) },
             ["for"] = forKey,
-            ["severity"] = new JsonObject { ["description"] = "Whether a break blocks the push or only warns.", ["enum"] = Texts(Enum.GetValues<Severity>().Select(Lower)) },
+            ["severity"] = new JsonObject { ["description"] = "Whether a break blocks the push or only warns.", ["enum"] = SeverityNames() },
             ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "Whether the rule is evaluated in a review. A rule that is off stays in the file and is shown, but never runs. The default is true." },
-            ["title"] = PatternText("What the rule says, in a line.", _nonEmpty),
+            ["title"] = PatternText("What the rule says, in a line.", NonEmpty),
             ["where"] = ConditionsKey("Which artifacts the rule looks at; every artifact when left out. Every condition here must hold."),
             ["require"] = ConditionsKey("What must hold of those artifacts. Every condition here must hold. Give either require or forbid."),
             ["forbid"] = new JsonObject { ["const"] = true, ["description"] = "True when no such artifact may exist at all. Give either forbid or require." },
@@ -165,7 +174,7 @@ internal static class SettingsSchemaGenerator
             ["type"] = "object",
             ["description"] = "One code rule: for an artifact type, where some conditions hold, require that others hold or forbid it.",
             ["additionalProperties"] = false,
-            ["required"] = Texts(["id", "language", "for", "severity", "title"]),
+            ["required"] = Texts(_ruleRequiredKeys),
             ["properties"] = properties,
             ["oneOf"] = new JsonArray(RequiredKey("require"), RequiredKey("forbid")),
             ["allOf"] = AllTypes(languageId, types)
@@ -179,10 +188,10 @@ internal static class SettingsSchemaGenerator
             ["type"] = "object",
             ["description"] = "Switches a rule of a shared file on or off: the id of that rule and enabled, and nothing else.",
             ["additionalProperties"] = false,
-            ["required"] = Texts(["id", "enabled"]),
+            ["required"] = Texts(_ruleSwitchRequiredKeys),
             ["properties"] = new JsonObject
             {
-                ["id"] = PatternText("The identifier of the shared rule.", _nonEmpty),
+                ["id"] = PatternText("The identifier of the shared rule.", NonEmpty),
                 ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "True to run the shared rule, false to switch it off for this repository." }
             }
         };
@@ -191,8 +200,11 @@ internal static class SettingsSchemaGenerator
     private static JsonArray AllTypes(string languageId, IReadOnlyList<ArtifactType> types)
     {
         var all = new JsonArray();
+
         foreach(var type in types)
+        {
             all.Add(ConditionsOfType(languageId, type));
+        }
 
         return all;
     }
@@ -202,7 +214,7 @@ internal static class SettingsSchemaGenerator
         var chosen = new JsonObject
         {
             ["properties"] = new JsonObject { ["language"] = new JsonObject { ["const"] = languageId }, ["for"] = new JsonObject { ["const"] = type.Name } },
-            ["required"] = Texts(["language", "for"])
+            ["required"] = Texts(_languageAndForKeys)
         };
         var then = new JsonObject
         {
@@ -215,8 +227,11 @@ internal static class SettingsSchemaGenerator
     private static JsonObject ConditionsDefinition(ArtifactType type)
     {
         var properties = new JsonObject();
+
         foreach(var property in type.Properties)
+        {
             properties[property.Name] = PropertySchema(property);
+        }
 
         return new JsonObject
         {
@@ -231,6 +246,7 @@ internal static class SettingsSchemaGenerator
     private static string TypeDescription(ArtifactType type)
     {
         var description = type.Description;
+
         if(type.RuleVersion != null)
             description += " Rules for it need CommitFence " + type.RuleVersion + " or newer.";
 
@@ -240,6 +256,7 @@ internal static class SettingsSchemaGenerator
     private static JsonObject PropertySchema(PropertyDescriptor property)
     {
         var description = property.Description;
+
         if(property.RuleVersion != null)
             description += " Needs CommitFence " + property.RuleVersion + " or newer.";
 
@@ -259,7 +276,7 @@ internal static class SettingsSchemaGenerator
         return new JsonObject
         {
             ["description"] = "A whole number to be equal to, a list of whole numbers (one of them), or a comparison.",
-            ["anyOf"] = new JsonArray(Integer(), ListOf(Integer()), ComparisonObject(PropertyValueType.Number, Integer, Integer))
+            ["anyOf"] = new JsonArray(Integer(), ListOf(Integer()), ComparisonObject(PropertyValueType.Number, null))
         };
     }
 
@@ -274,12 +291,12 @@ internal static class SettingsSchemaGenerator
         };
     }
 
-    private static JsonObject TextCondition(IReadOnlyList<string>? allowed, string description = "A text to be equal to, a list of texts (one of them), or a comparison.")
+    private static JsonObject TextCondition(IReadOnlyList<string> allowed, string description = "A text to be equal to, a list of texts (one of them), or a comparison.")
     {
         return new JsonObject
         {
             ["description"] = description,
-            ["anyOf"] = new JsonArray(Text(allowed), ListOf(Text(allowed)), ComparisonObject(PropertyValueType.Text, () => Text(allowed), () => Text(null)))
+            ["anyOf"] = new JsonArray(Text(allowed), ListOf(Text(allowed)), ComparisonObject(PropertyValueType.Text, allowed))
         };
     }
 
@@ -287,18 +304,20 @@ internal static class SettingsSchemaGenerator
     /// The object form of a condition, with one key for each comparison of the table that has one. A range is the one
     /// way two keys go together.
     /// </summary>
-    private static JsonObject ComparisonObject(PropertyValueType type, Func<JsonObject> value, Func<JsonObject> pattern)
+    private static JsonObject ComparisonObject(PropertyValueType type, IReadOnlyList<string> allowed)
     {
         var comparisons = RuleComparisons.For(type);
         var keys = new JsonObject();
+
         foreach(var comparison in comparisons)
         {
             var key = RuleComparisons.ObjectKey(comparison);
+
             if(key != null)
-                keys[key] = OperandSchema(comparison, value, pattern);
+                keys[key] = OperandSchema(comparison, type, allowed);
         }
 
-        var isRange = comparisons.Contains(Comparison.AtLeast) && comparisons.Contains(Comparison.AtMost);
+        var isRange = ContainsComparison(comparisons, Comparison.AtLeast) && ContainsComparison(comparisons, Comparison.AtMost);
         var comparisonObject = new JsonObject
         {
             ["type"] = "object",
@@ -308,30 +327,58 @@ internal static class SettingsSchemaGenerator
             ["maxProperties"] = isRange ? 2 : 1,
             ["properties"] = keys
         };
+
         if(isRange)
         {
             comparisonObject["if"] = new JsonObject { ["minProperties"] = 2 };
-            comparisonObject["then"] = new JsonObject { ["required"] = Texts(["atLeast", "atMost"]) };
+            comparisonObject["then"] = new JsonObject { ["required"] = Texts(_rangeKeys) };
         }
 
         return comparisonObject;
     }
 
-    private static JsonObject OperandSchema(Comparison comparison, Func<JsonObject> value, Func<JsonObject> pattern)
+    private static JsonObject OperandSchema(Comparison comparison, PropertyValueType type, IReadOnlyList<string> allowed)
     {
         switch(comparison)
         {
             case Comparison.IsNot:
-                return ValueOrList(value, "Is none of these.");
+                return ValueOrList(type, allowed, "Is none of these.");
             case Comparison.AtLeast:
-                return WithDescription(value(), "Is this or more.");
+                return WithDescription(CreateOperandValue(type, allowed), "Is this or more.");
             case Comparison.AtMost:
-                return WithDescription(value(), "Is this or fewer.");
+                return WithDescription(CreateOperandValue(type, allowed), "Is this or fewer.");
             case Comparison.Matches:
-                return WithDescription(pattern(), "Matches this pattern, where * stands for any text and ? for any one character.");
+                return WithDescription(CreatePatternValue(type), "Matches this pattern, where * stands for any text and ? for any one character.");
             default:
                 throw new ArgumentOutOfRangeException(nameof(comparison));
         }
+    }
+
+    private static JsonObject CreateOperandValue(PropertyValueType type, IReadOnlyList<string> allowed)
+    {
+        if(type == PropertyValueType.Number)
+            return Integer();
+
+        return Text(allowed);
+    }
+
+    private static JsonObject CreatePatternValue(PropertyValueType type)
+    {
+        if(type == PropertyValueType.Number)
+            return Integer();
+
+        return Text(null);
+    }
+
+    private static bool ContainsComparison(IReadOnlyList<Comparison> comparisons, Comparison target)
+    {
+        foreach(var comparison in comparisons)
+        {
+            if(comparison == target)
+                return true;
+        }
+
+        return false;
     }
 
     private static JsonObject WithDescription(JsonObject schema, string description)
@@ -342,12 +389,13 @@ internal static class SettingsSchemaGenerator
 
     private static JsonObject Integer()
     {
-        return new JsonObject { ["type"] = "integer", ["minimum"] = _smallestInteger, ["maximum"] = _largestInteger };
+        return new JsonObject { ["type"] = "integer", ["minimum"] = SmallestInteger, ["maximum"] = LargestInteger };
     }
 
-    private static JsonObject Text(IReadOnlyList<string>? allowed)
+    private static JsonObject Text(IReadOnlyList<string> allowed)
     {
         var value = new JsonObject { ["type"] = "string" };
+
         if(allowed != null)
             value["enum"] = Texts(allowed);
 
@@ -359,9 +407,9 @@ internal static class SettingsSchemaGenerator
         return new JsonObject { ["type"] = "array", ["items"] = item, ["minItems"] = 1 };
     }
 
-    private static JsonObject ValueOrList(Func<JsonObject> value, string description)
+    private static JsonObject ValueOrList(PropertyValueType type, IReadOnlyList<string> allowed, string description)
     {
-        return new JsonObject { ["description"] = description, ["anyOf"] = new JsonArray(value(), ListOf(value())) };
+        return new JsonObject { ["description"] = description, ["anyOf"] = new JsonArray(CreateOperandValue(type, allowed), ListOf(CreateOperandValue(type, allowed))) };
     }
 
     private static JsonObject StructureDefinition()
@@ -370,11 +418,11 @@ internal static class SettingsSchemaGenerator
         {
             ["type"] = "object",
             ["description"] = "Named groups of code. Each name maps to selectors written kind:pattern, with the kind namespace, project or folder, such as namespace:*.Domain.",
-            ["propertyNames"] = new JsonObject { ["pattern"] = _nonEmpty },
+            ["propertyNames"] = new JsonObject { ["pattern"] = NonEmpty },
             ["additionalProperties"] = new JsonObject
             {
                 ["type"] = "array",
-                ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = _selectorPattern }
+                ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = SelectorPattern }
             }
         };
         var directions = new JsonObject
@@ -410,13 +458,14 @@ internal static class SettingsSchemaGenerator
         {
             ["type"] = "array",
             ["description"] = description,
-            ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = _directionPattern }
+            ["items"] = new JsonObject { ["type"] = "string", ["pattern"] = DirectionPattern }
         };
     }
 
     private static JsonObject RuleObjects(string description)
     {
         var item = new JsonObject { ["type"] = "object", ["additionalProperties"] = Reference("noNulls") };
+
         return new JsonObject { ["type"] = "array", ["description"] = description, ["items"] = item };
     }
 
@@ -426,6 +475,7 @@ internal static class SettingsSchemaGenerator
         var scalar = new JsonObject { ["type"] = new JsonArray("string", "number", "boolean") };
         var list = new JsonObject { ["type"] = "array", ["items"] = Reference("noNulls") };
         var map = new JsonObject { ["type"] = "object", ["additionalProperties"] = Reference("noNulls") };
+
         return new JsonObject { ["description"] = "Any value except null.", ["anyOf"] = new JsonArray(scalar, list, map) };
     }
 
@@ -436,7 +486,7 @@ internal static class SettingsSchemaGenerator
 
     private static JsonObject RequiredKey(string key)
     {
-        return new JsonObject { ["required"] = Texts([key]) };
+        return new JsonObject { ["required"] = Texts(new string[] { key }) };
     }
 
     private static JsonObject PatternText(string description, string pattern)
@@ -444,9 +494,10 @@ internal static class SettingsSchemaGenerator
         return new JsonObject { ["type"] = "string", ["description"] = description, ["pattern"] = pattern };
     }
 
-    private static JsonObject Reference(string definition, string? description = null)
+    private static JsonObject Reference(string definition, string description = null)
     {
         var reference = new JsonObject();
+
         if(description != null)
             reference["description"] = description;
 
@@ -459,11 +510,76 @@ internal static class SettingsSchemaGenerator
         return "conditions-" + type.Name;
     }
 
+    private static JsonArray StrictnessNames()
+    {
+        var names = new JsonArray();
+
+        foreach(var preset in Enum.GetValues<StrictnessPreset>())
+        {
+            if(preset != StrictnessPreset.Custom)
+                names.Add(Lower(preset));
+        }
+
+        return names;
+    }
+
+    private static JsonArray EffectNames()
+    {
+        var names = new JsonArray();
+
+        foreach(var severity in Enum.GetValues<Severity>())
+        {
+            names.Add(Lower(severity));
+        }
+
+        names.Add("off");
+        return names;
+    }
+
+    private static JsonArray SeverityNames()
+    {
+        var names = new JsonArray();
+
+        foreach(var severity in Enum.GetValues<Severity>())
+        {
+            names.Add(Lower(severity));
+        }
+
+        return names;
+    }
+
+    private static JsonArray TypeNames(IReadOnlyList<ArtifactType> types)
+    {
+        var names = new JsonArray();
+
+        foreach(var type in types)
+        {
+            names.Add(type.Name);
+        }
+
+        return names;
+    }
+
+    private static JsonArray TypeDescriptions(IReadOnlyList<ArtifactType> types)
+    {
+        var descriptions = new JsonArray();
+
+        foreach(var type in types)
+        {
+            descriptions.Add(TypeDescription(type));
+        }
+
+        return descriptions;
+    }
+
     private static JsonArray Texts(IEnumerable<string> values)
     {
         var array = new JsonArray();
+
         foreach(var value in values)
+        {
             array.Add(value);
+        }
 
         return array;
     }

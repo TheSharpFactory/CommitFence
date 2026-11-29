@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -10,17 +14,6 @@ using CF.Core.Services;
 namespace CF.Tests.Review.Support;
 
 /// <summary>
-/// What a command printed and how it ended.
-/// </summary>
-internal sealed record CommandOutcome(ExitCode ExitCode, string Output, string Error)
-{
-    public string Text
-    {
-        get { return Output + Environment.NewLine + Error; }
-    }
-}
-
-/// <summary>
 /// The review as the command line runs it, put together from the product's own parts over a repository in memory: the
 /// real resolver, settings, readers and rules, and the fakes for git, the private copy, the locks and the build. A test
 /// changes the parts it needs before it runs a command.
@@ -28,7 +21,7 @@ internal sealed record CommandOutcome(ExitCode ExitCode, string Output, string E
 internal sealed class ReviewHarness : IDisposable
 {
     private readonly TestFolder _folder = new TestFolder();
-    private ReviewService? _service;
+    private ReviewService _service;
 
     public ReviewHarness()
     {
@@ -63,9 +56,9 @@ internal sealed class ReviewHarness : IDisposable
 
     public IReadOnlyList<ILanguage> Languages { get; set; }
 
-    public IStructureJudgments? StructureJudgments { get; set; }
+    public IStructureJudgments StructureJudgments { get; set; }
 
-    public IReviewHistory? History { get; set; }
+    public IReviewHistory History { get; set; }
 
     public FixedClock Clock { get; } = new FixedClock(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
 
@@ -74,11 +67,13 @@ internal sealed class ReviewHarness : IDisposable
     /// </summary>
     public ReviewService Service()
     {
-        _service ??= CreateService();
+        if(_service == null)
+            _service = CreateService();
+
         return _service;
     }
 
-    public FakeSnapshots? FakeSnapshotStore
+    public FakeSnapshots FakeSnapshotStore
     {
         get { return Snapshots as FakeSnapshots; }
     }
@@ -92,12 +87,21 @@ internal sealed class ReviewHarness : IDisposable
         return RunWithInput(args, string.Empty);
     }
 
-    public CommandOutcome RunWithInput(string[] args, string input, string? currentFolder = null)
+    public CommandOutcome RunWithInput(string[] args, string input, string currentFolder = null)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var environment = new CommandEnvironment(currentFolder ?? RepositoryFolder, "/program", "/program/commitfence", new StringReader(input), output, error, false);
-        var runner = new CommandRunner(new FixedProduct(), null!, Service(), null!, null!, environment);
+        var environment = new CommandEnvironment
+        {
+            CurrentFolder = currentFolder != null ? currentFolder : RepositoryFolder,
+            ProgramFolder = "/program",
+            ProgramPath = "/program/commitfence",
+            Input = new StringReader(input),
+            Output = output,
+            Error = error,
+            ShowTrace = false
+        };
+        var runner = new CommandRunner(new CommitFenceServices { ProductInfo = new FixedProduct(), Review = Service() }, environment);
         var exitCode = runner.Run(args);
 
         return new CommandOutcome(exitCode, output.ToString(), error.ToString());
@@ -114,8 +118,27 @@ internal sealed class ReviewHarness : IDisposable
         var settings = new SettingsInTree(FileSystem, settingsFile, FixedProduct.ProgramVersion);
         var fileReviewer = new FileReviewer(FileSystem, Languages);
         var logs = new LogFoldersOfTest(Path.Combine(_folder.Path, "logs"));
-        var changeSetReview = new ChangeSetReview(Languages, Snapshots, settings, fileReviewer, new ToolchainStage(Languages, logs), new StructureReview(Git, Snapshots, logs, settingsFile), Git);
-        var tree = new TreeReview(Clock, Git, ReviewLock, new NoProgramLock(), new ChangeResolver(Git, Languages), changeSetReview, StructureJudgments, History);
+        var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
+        {
+            Languages = Languages,
+            Snapshots = Snapshots,
+            Settings = settings,
+            FileReviewer = fileReviewer,
+            Toolchains = new ToolchainStage(Languages, logs),
+            StructureReview = new StructureReview(Git, Snapshots, logs, settingsFile),
+            Git = Git
+        });
+        var tree = new TreeReview(new TreeReviewParts
+        {
+            Clock = Clock,
+            Git = Git,
+            ReviewLock = ReviewLock,
+            ProgramLock = new NoProgramLock(),
+            ChangeResolver = new ChangeResolver(Git, Languages),
+            ChangeSetReview = changeSetReview,
+            StructureJudgments = StructureJudgments,
+            History = History
+        });
 
         return new ReviewService(new NamedFilesReview(Clock, Languages, settings, fileReviewer), tree, new PushScopeFinder(Git));
     }

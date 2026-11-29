@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -12,7 +15,7 @@ namespace CF.Core.Services;
 /// </summary>
 public sealed class RuleService : IRuleService
 {
-    private const string _pastedCodeName = "(pasted code)";
+    private static string PastedCodeName { get; } = "(pasted code)";
 
     private readonly ISettingsLock _settingsLock;
     private readonly IReadOnlyList<ILanguage> _languages;
@@ -25,6 +28,9 @@ public sealed class RuleService : IRuleService
     /// <summary>
     /// Creates the service for these languages.
     /// </summary>
+    /// <param name="fileSystem">The file system used to read and save settings.</param>
+    /// <param name="settingsLock">The lock that serializes settings changes.</param>
+    /// <param name="languages">The languages that define the rule catalogs.</param>
     public RuleService(IFileSystem fileSystem, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages)
     {
         _settingsLock = settingsLock;
@@ -43,7 +49,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleDefinition? ShowRule(string settingsPath, string ruleId)
+    public RuleDefinition ShowRule(string settingsPath, string ruleId)
     {
         return LoadSettings(settingsPath).FindRule(ruleId);
     }
@@ -51,13 +57,20 @@ public sealed class RuleService : IRuleService
     /// <inheritdoc />
     public IReadOnlyList<FileRuleListing> ListFileRules(string settingsPath)
     {
-        return _fileRules.List(settingsPath, _settingsFile.ReadIfPresent(settingsPath)?.Strictness);
+        return _fileRules.List(settingsPath, ReadOptionalStrictness(settingsPath));
     }
 
     /// <inheritdoc />
-    public FileRule? ShowFileRule(string settingsPath, string ruleId)
+    public FileRule ShowFileRule(string settingsPath, string ruleId)
     {
-        return _fileRules.Find(settingsPath, ruleId, _settingsFile.ReadIfPresent(settingsPath)?.Strictness);
+        return _fileRules.Find(settingsPath, ruleId, ReadOptionalStrictness(settingsPath));
+    }
+
+    private Strictness ReadOptionalStrictness(string settingsPath)
+    {
+        var settings = _settingsFile.ReadIfPresent(settingsPath);
+
+        return settings == null ? null : settings.Strictness;
     }
 
     /// <inheritdoc />
@@ -67,7 +80,7 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public string? ReadRequires(string settingsPath)
+    public string ReadRequires(string settingsPath)
     {
         return _settingsFile.ReadHighestRequires(settingsPath);
     }
@@ -79,19 +92,36 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<LanguageCatalog> ListCatalogs(string? languageId, string? artifactTypeName)
+    public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)
     {
-        var languages = _languages.Where(language => languageId == null || language.Id == languageId).ToList();
-        if(languages.Count == 0)
-            throw new RuleChangeException($"'{languageId}' is not a language the product has. Known languages: {string.Join(", ", _languages.Select(language => language.Id))}.");
+        var languages = new List<ILanguage>();
 
-        return languages.Select(language => CreateCatalog(language, artifactTypeName)).ToList();
+        foreach(var language in _languages)
+        {
+            if(languageId == null || string.CompareOrdinal(language.Id, languageId) == 0)
+                languages.Add(language);
+        }
+
+        if(languages.Count == 0)
+            throw new RuleChangeException($"'{languageId}' is not a language the product has. Known languages: {RuleLanguages.Describe(_languages)}.");
+
+        var catalogs = new List<LanguageCatalog>();
+
+        foreach(var language in languages)
+        {
+            catalogs.Add(CreateCatalog(language, artifactTypeName));
+        }
+
+        return catalogs;
     }
 
     /// <inheritdoc />
     public void SetEnabled(string settingsPath, string ruleId, bool enabled)
     {
-        WhileHoldingLock(settingsPath, () => SetEnabledLocked(settingsPath, ruleId, enabled));
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            SetEnabledLocked(settingsPath, ruleId, enabled);
+        }
     }
 
     private void SetEnabledLocked(string settingsPath, string ruleId, bool enabled)
@@ -99,10 +129,15 @@ public sealed class RuleService : IRuleService
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var rule = FindExistingRule(settingsPath, settings, ruleId);
+
         if(rule.SharedFrom == null)
+        {
             Save(settingsPath, text, settings, ChangedEntries(settings, ruleId, rule.WithEnabled(enabled)));
+        }
         else
+        {
             Save(settingsPath, text, settings, SwitchedEntries(settings, rule, enabled));
+        }
     }
 
     /// <summary>
@@ -111,8 +146,9 @@ public sealed class RuleService : IRuleService
     /// </summary>
     private static List<RuleEntry> SwitchedEntries(RuleSettings settings, RuleDefinition rule, bool enabled)
     {
-        var entries = settings.Entries.ToList();
-        var at = entries.FindIndex(entry => entry.Id == rule.Id);
+        var entries = CopyEntries(settings);
+        var at = EntryIndex(entries, rule.Id);
+
         if(at >= 0)
             entries.RemoveAt(at);
 
@@ -129,7 +165,7 @@ public sealed class RuleService : IRuleService
         {
             foreach(var shared in file.Rules)
             {
-                if(shared.Id == rule.Id)
+                if(string.CompareOrdinal(shared.Id, rule.Id) == 0)
                     return shared.Enabled;
             }
         }
@@ -140,21 +176,28 @@ public sealed class RuleService : IRuleService
     /// <inheritdoc />
     public void SetSeverity(string settingsPath, string ruleId, Severity severity)
     {
-        Change(settingsPath, ruleId, rule => rule.WithSeverity(severity));
+        Change(settingsPath, ruleId, severity, null);
     }
 
     /// <inheritdoc />
     public void AddRule(string settingsPath, RuleDraft draft)
     {
-        WhileHoldingLock(settingsPath, () => AddRuleLocked(settingsPath, draft));
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            AddRuleLocked(settingsPath, draft);
+        }
     }
 
     private void AddRuleLocked(string settingsPath, RuleDraft draft)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
+
         CheckIdAvailable(draft.Id, settings);
-        var entries = settings.Entries.Append(RuleEntry.ForRule(_ruleEditor.Create(draft))).ToList();
+        var added = _ruleEditor.Create(draft);
+        var entries = CopyEntries(settings);
+
+        entries.Add(RuleEntry.ForRule(added));
 
         Save(settingsPath, text, settings, entries);
     }
@@ -162,20 +205,29 @@ public sealed class RuleService : IRuleService
     /// <inheritdoc />
     public void AddRuleBefore(string settingsPath, RuleDraft draft, string beforeRuleId)
     {
-        WhileHoldingLock(settingsPath, () => AddNextTo(settingsPath, beforeRuleId, false, _ => _ruleEditor.Create(draft)));
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            AddNextTo(settingsPath, beforeRuleId, false, new AdjacentRule(draft));
+        }
     }
 
     /// <inheritdoc />
     public void AddRuleAfter(string settingsPath, RuleDraft draft, string afterRuleId)
     {
-        WhileHoldingLock(settingsPath, () => AddNextTo(settingsPath, afterRuleId, true, _ => _ruleEditor.Create(draft)));
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            AddNextTo(settingsPath, afterRuleId, true, new AdjacentRule(draft));
+        }
     }
 
     /// <inheritdoc />
     public void CopyRule(string settingsPath, string ruleId, string newRuleId)
     {
         RuleEditor.CheckNewId(newRuleId);
-        WhileHoldingLock(settingsPath, () => AddNextTo(settingsPath, ruleId, true, source => CopyOf(source, newRuleId)));
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            AddNextTo(settingsPath, ruleId, true, new AdjacentRule(newRuleId));
+        }
     }
 
     private static RuleDefinition CopyOf(RuleDefinition source, string newRuleId)
@@ -184,16 +236,31 @@ public sealed class RuleService : IRuleService
         if(source.SharedFrom != null && string.Equals(source.Id, newRuleId, StringComparison.OrdinalIgnoreCase))
             throw SharedRuleRefusal(source);
 
-        return new RuleDefinition(newRuleId, source.Language, source.ArtifactType, source.Severity, $"Copy of {source.Title}", source.Where, source.Require, source.Forbid, source.Paths, source.Message, source.Why, source.Enabled);
+        return new RuleDefinition
+        {
+            Id = newRuleId,
+            Language = source.Language,
+            ArtifactType = source.ArtifactType,
+            Severity = source.Severity,
+            Title = $"Copy of {source.Title}",
+            Where = source.Where,
+            Require = source.Require,
+            Forbid = source.Forbid,
+            Paths = source.Paths,
+            Message = source.Message,
+            Why = source.Why,
+            Enabled = source.Enabled
+        };
     }
 
     private static void CheckIdAvailable(string id, RuleSettings settings)
     {
         var existing = RuleId.FindTaken(id, settings.Rules);
+
         if(existing != null)
             throw new RuleChangeException($"The rule id '{id}' is already used by “{existing.Title}”.");
 
-        if(settings.Entries.Any(entry => entry.Id == id))
+        if(EntryIndex(settings.Entries, id) >= 0)
             throw new RuleChangeException($"The rule id '{id}' is already used by an on/off entry of commitfence.json.");
     }
 
@@ -208,13 +275,14 @@ public sealed class RuleService : IRuleService
             throw SharedRuleRefusal(rule);
     }
 
-    private void AddNextTo(string settingsPath, string anchorId, bool after, Func<RuleDefinition, RuleDefinition> build)
+    private void AddNextTo(string settingsPath, string anchorId, bool after, AdjacentRule addition)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var anchor = FindExistingRule(settingsPath, settings, anchorId);
-        var entries = settings.Entries.ToList();
-        var added = build(anchor);
+        var entries = CopyEntries(settings);
+        var added = addition.IsCopy ? CopyOf(anchor, addition.NewId) : _ruleEditor.Create(addition.Draft);
+
         CheckIdAvailable(added.Id, settings);
         entries.Insert(PlaceNextTo(entries, anchor, after), RuleEntry.ForRule(added));
 
@@ -229,7 +297,7 @@ public sealed class RuleService : IRuleService
     private static int PlaceNextTo(List<RuleEntry> entries, RuleDefinition anchor, bool after)
     {
         if(anchor.SharedFrom == null)
-            return entries.FindIndex(entry => entry.Id == anchor.Id) + (after ? 1 : 0);
+            return EntryIndex(entries, anchor.Id) + (after ? 1 : 0);
 
         if(!after)
             throw new RuleChangeException($"{anchor.Id} comes from {anchor.SharedFrom}; the rules of this repository always follow the shared ones, so nothing can be placed before it.");
@@ -240,117 +308,194 @@ public sealed class RuleService : IRuleService
     /// <inheritdoc />
     public void ChangeRule(string settingsPath, string ruleId, RuleChange change)
     {
-        Change(settingsPath, ruleId, rule => _ruleEditor.Change(rule, change));
+        Change(settingsPath, ruleId, null, change);
     }
 
     /// <inheritdoc />
     public void RemoveRule(string settingsPath, string ruleId)
     {
-        WhileHoldingLock(settingsPath, () => RemoveRuleLocked(settingsPath, ruleId));
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            RemoveRuleLocked(settingsPath, ruleId);
+        }
     }
 
     private void RemoveRuleLocked(string settingsPath, string ruleId)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
+
         RefuseSharedRule(FindExistingRule(settingsPath, settings, ruleId));
-        var entries = settings.Entries.Where(entry => entry.Id != ruleId).ToList();
+        var entries = new List<RuleEntry>();
+
+        foreach(var entry in settings.Entries)
+        {
+            if(string.CompareOrdinal(entry.Id, ruleId) != 0)
+                entries.Add(entry);
+        }
 
         Save(settingsPath, text, settings, entries);
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string? fileName)
+    public RuleTryResult TryChangedRule(RuleTrialRequest request)
     {
+        var settingsPath = request.SettingsPath;
+        var ruleId = request.RuleId;
+        var sourceText = request.SourceText;
+        var fileName = request.FileName;
+        var change = request.Change;
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var rule = FindExistingRule(settingsPath, settings, ruleId);
+
         RefuseSharedRule(rule);
         var changed = _ruleEditor.Change(rule, change);
 
-        return TryAfterChecking(settingsPath, text, settings, ChangedEntries(settings, ruleId, changed), changed, sourceText, fileName);
+        var entries = ChangedEntries(settings, ruleId, changed);
+
+        CheckWouldSave(settingsPath, text, settings, entries);
+
+        return Try(changed, sourceText, fileName);
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string? fileName)
+    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
+
         CheckIdAvailable(draft.Id, settings);
         var created = _ruleEditor.Create(draft);
-        var entries = settings.Entries.Append(RuleEntry.ForRule(created)).ToList();
+        var entries = CopyEntries(settings);
 
-        return TryAfterChecking(settingsPath, text, settings, entries, created, sourceText, fileName);
+        entries.Add(RuleEntry.ForRule(created));
+        CheckWouldSave(settingsPath, text, settings, entries);
+
+        return Try(created, sourceText, fileName);
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string? fileName)
+    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
     {
         var rule = FindExistingRule(settingsPath, LoadSettings(settingsPath), ruleId);
+
         return Try(rule, sourceText, fileName);
     }
 
-    private RuleTryResult TryAfterChecking(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries, RuleDefinition rule, string sourceText, string? fileName)
+    private void CheckWouldSave(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries)
     {
         _settingsSaver.CheckWouldSave(settingsPath, settings.WithEntries(entries), NewlineOf(currentText));
-
-        return Try(rule, sourceText, fileName);
     }
 
-    private RuleTryResult Try(RuleDefinition rule, string sourceText, string? fileName)
+    private RuleTryResult Try(RuleDefinition rule, string sourceText, string fileName)
     {
-        var language = _languages.First(candidate => candidate.Id == rule.Language);
+        var language = RuleLanguages.Find(_languages, rule.Language);
+
+        if(language == null)
+            throw new InvalidOperationException($"The product has no language '{rule.Language}'.");
+
         if(string.IsNullOrEmpty(fileName) && ReadsFileName(rule, language))
-            return new RuleTryResult(TryStatus.NeedsFileName, [], $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>.", null, null);
+        {
+            return new RuleTryResult
+            {
+                Status = TryStatus.NeedsFileName,
+                Verdicts = Array.Empty<ArtifactVerdict>(),
+                Reason = $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>."
+            };
+        }
 
         if(MeaningNeeds.Has(rule, language))
-            return new RuleTryResult(TryStatus.NeedsBuild, new List<ArtifactVerdict>(), "the rule needs what the compiler knows about the code, so it cannot be tried without a build", null, null);
+        {
+            return new RuleTryResult
+            {
+                Status = TryStatus.NeedsBuild,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = "the rule needs what the compiler knows about the code, so it cannot be tried without a build"
+            };
+        }
 
         try
         {
-            var artifacts = language.Reader.ReadPiece(new CodeFile(fileName ?? _pastedCodeName, language.Id, sourceText));
-            return new RuleTryResult(TryStatus.Tried, RuleTrial.Judge(rule, artifacts, fileName), string.Empty, null, null);
+            var artifacts = language.Reader.ReadPiece(new CodeFile(fileName == null ? PastedCodeName : fileName, language.Id, sourceText));
+
+            return new RuleTryResult
+            {
+                Status = TryStatus.Tried,
+                Verdicts = RuleTrial.Judge(rule, artifacts, fileName),
+                Reason = string.Empty
+            };
         }
         catch(CodeReadException exception)
         {
-            return new RuleTryResult(TryStatus.DoesNotParse, new List<ArtifactVerdict>(), exception.Message, exception.Line, exception.Column);
+            return new RuleTryResult
+            {
+                Status = TryStatus.DoesNotParse,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = exception.Message,
+                Line = exception.Line,
+                Column = exception.Column
+            };
         }
     }
 
     private static bool ReadsFileName(RuleDefinition rule, ILanguage language)
     {
         var artifactType = language.Catalog.FindArtifactType(rule.ArtifactType);
-        return artifactType != null && rule.Where.Concat(rule.Require).Any(condition => artifactType.FindProperty(condition.PropertyName)?.ReadsFileName == true);
+
+        if(artifactType == null)
+            return false;
+
+        foreach(var condition in rule.Where.Concat(rule.Require))
+        {
+            var property = artifactType.FindProperty(condition.PropertyName);
+
+            if(property != null && property.ReadsFileName)
+                return true;
+        }
+
+        return false;
     }
 
-    private static LanguageCatalog CreateCatalog(ILanguage language, string? artifactTypeName)
+    private static LanguageCatalog CreateCatalog(ILanguage language, string artifactTypeName)
     {
-        var types = language.Catalog.ArtifactTypes.Where(type => artifactTypeName == null || type.Name == artifactTypeName).ToList();
+        var types = new List<ArtifactType>();
+
+        foreach(var type in language.Catalog.ArtifactTypes)
+        {
+            if(artifactTypeName == null || string.CompareOrdinal(type.Name, artifactTypeName) == 0)
+                types.Add(type);
+        }
+
         if(types.Count == 0)
-            throw new RuleChangeException($"'{artifactTypeName}' is not an artifact type of {language.Id}. Known types: {string.Join(", ", language.Catalog.ArtifactTypes.Select(type => type.Name))}.");
+        {
+            var known = new List<string>();
+
+            foreach(var type in language.Catalog.ArtifactTypes)
+            {
+                known.Add(type.Name);
+            }
+
+            throw new RuleChangeException($"'{artifactTypeName}' is not an artifact type of {language.Id}. Known types: {string.Join(", ", known)}.");
+        }
 
         return new LanguageCatalog(language.Id, language.Name, types);
     }
 
-    private void WhileHoldingLock(string settingsPath, Action change)
+    private void Change(string settingsPath, string ruleId, Severity? severity, RuleChange change)
     {
-        using var held = SettingsSaver.TakeLock(_settingsLock, settingsPath);
-        change();
-    }
+        using(var held = SettingsSaver.TakeLock(_settingsLock, settingsPath))
+        {
+            var text = ReadSettingsText(settingsPath);
+            var settings = ParseAt(settingsPath, text);
+            var rule = FindExistingRule(settingsPath, settings, ruleId);
 
-    private void Change(string settingsPath, string ruleId, Func<RuleDefinition, RuleDefinition> change)
-    {
-        WhileHoldingLock(settingsPath, () => ChangeLocked(settingsPath, ruleId, change));
-    }
+            RefuseSharedRule(rule);
 
-    private void ChangeLocked(string settingsPath, string ruleId, Func<RuleDefinition, RuleDefinition> change)
-    {
-        var text = ReadSettingsText(settingsPath);
-        var settings = ParseAt(settingsPath, text);
-        var rule = FindExistingRule(settingsPath, settings, ruleId);
-        RefuseSharedRule(rule);
+            var changed = severity.HasValue ? rule.WithSeverity(severity.Value) : _ruleEditor.Change(rule, change);
 
-        Save(settingsPath, text, settings, ChangedEntries(settings, ruleId, change(rule)));
+            Save(settingsPath, text, settings, ChangedEntries(settings, ruleId, changed));
+        }
     }
 
     /// <summary>
@@ -359,15 +504,45 @@ public sealed class RuleService : IRuleService
     private static List<RuleEntry> ChangedEntries(RuleSettings settings, string ruleId, RuleDefinition changed)
     {
         var entries = new List<RuleEntry>();
+
         foreach(var entry in settings.Entries)
-            entries.Add(entry.Id == ruleId && !entry.IsSwitch ? RuleEntry.ForRule(changed) : entry);
+        {
+            entries.Add(string.CompareOrdinal(entry.Id, ruleId) == 0 && !entry.IsSwitch ? RuleEntry.ForRule(changed) : entry);
+        }
 
         return entries;
     }
 
     private RuleDefinition FindExistingRule(string settingsPath, RuleSettings settings, string ruleId)
     {
-        return settings.FindRule(ruleId) ?? throw (_fileRules.RefusalFor(settingsPath, ruleId) ?? new RuleChangeException($"The settings file has no rule '{ruleId}'."));
+        var rule = settings.FindRule(ruleId);
+
+        if(rule != null)
+            return rule;
+
+        var refusal = _fileRules.RefusalFor(settingsPath, ruleId);
+
+        throw refusal == null ? new RuleChangeException($"The settings file has no rule '{ruleId}'.") : refusal;
+    }
+
+    private static int EntryIndex(IReadOnlyList<RuleEntry> entries, string id)
+    {
+        for(var i = 0; i < entries.Count; i++)
+        {
+            if(string.CompareOrdinal(entries[i].Id, id) == 0)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private static List<RuleEntry> CopyEntries(RuleSettings settings)
+    {
+        var entries = new List<RuleEntry>();
+
+        entries.AddRange(settings.Entries);
+
+        return entries;
     }
 
     private void Save(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries)

@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Changes;
 
 /// <summary>
@@ -10,6 +12,7 @@ public sealed class ReviewTargetException : Exception
     /// <summary>
     /// Creates the exception with the reason.
     /// </summary>
+    /// <param name="message">Why the folder or project file cannot be used.</param>
     public ReviewTargetException(string message)
         : base(message)
     {

@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Meaning;
 
@@ -17,45 +19,46 @@ namespace CF.Meaning;
 internal static class ConstructFactWriter
 {
     /// <summary>The fact of a comparison with null, or nothing when the expression is not one.</summary>
-    public static string? WriteNullComparison(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
+    public static string WriteNullComparison(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.IsKind(SyntaxKind.EqualsExpression) && !node.IsKind(SyntaxKind.NotEqualsExpression))
             return null;
 
         var leftIsNull = node.Left.IsKind(SyntaxKind.NullLiteralExpression);
+
         if(!leftIsNull && !node.Right.IsKind(SyntaxKind.NullLiteralExpression))
             return null;
 
         var other = leftIsNull ? node.Right : node.Left;
         var type = model.GetTypeInfo(other, cancellation).Type;
+        var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
 
-        return Write("N", model, node, OperandKind(type), cancellation);
+        return Write("N", model.SyntaxTree.FilePath, start, OperandKind(type));
     }
 
     /// <summary>The fact of a member access written with this, or nothing when the access is not one.</summary>
-    public static string? WriteThisAccess(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
+    public static string WriteThisAccess(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.Expression.IsKind(SyntaxKind.ThisExpression))
             return null;
 
         var symbol = model.GetSymbolInfo(node.Name, cancellation).Symbol;
-
-        return Write("T", model, node, MemberKind(symbol), cancellation);
-    }
-
-    private static string Write(string label, SemanticModel model, SyntaxNode node, string word, CancellationToken cancellation)
-    {
         var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
 
+        return Write("T", model.SyntaxTree.FilePath, start, MemberKind(symbol));
+    }
+
+    private static string Write(string label, string filePath, LinePosition start, string word)
+    {
         return FactText.Join(
             label,
-            model.SyntaxTree.FilePath,
+            filePath,
             (start.Line + 1).ToString(CultureInfo.InvariantCulture),
             (start.Character + 1).ToString(CultureInfo.InvariantCulture),
             word);
     }
 
-    private static string OperandKind(ITypeSymbol? type)
+    private static string OperandKind(ITypeSymbol type)
     {
         if(type == null)
             return "other";
@@ -69,7 +72,7 @@ internal static class ConstructFactWriter
         return type.IsReferenceType ? "reference" : "other";
     }
 
-    private static string MemberKind(ISymbol? symbol)
+    private static string MemberKind(ISymbol symbol)
     {
         // a reduced extension method is a method too: it is told apart first
         if(symbol is IMethodSymbol method)

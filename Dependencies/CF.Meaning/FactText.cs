@@ -13,14 +13,24 @@ internal static class FactText
 {
     public static string Join(params string[] fields)
     {
-        return string.Join("|", fields.Select(Escape));
+        var escaped = new string[fields.Length];
+
+        for(var i = 0; i < fields.Length; i++)
+        {
+            escaped[i] = Escape(fields[i]);
+        }
+
+        return string.Join("|", escaped);
     }
 
     private static string Escape(string field)
     {
         var builder = new StringBuilder();
+
         foreach(var letter in field)
+        {
             AppendLetter(builder, letter);
+        }
 
         return builder.ToString();
     }
@@ -28,8 +38,12 @@ internal static class FactText
     private static void AppendLetter(StringBuilder builder, char letter)
     {
         if(letter == '%' || letter == '|' || letter == '\n' || letter == '\r')
+        {
             builder.Append('%').Append(((int)letter).ToString("X2"));
+        }
         else
+        {
             builder.Append(letter);
+        }
     }
 }

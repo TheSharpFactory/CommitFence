@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
+using System.Threading.Tasks;
 using CF.App.Updates;
 using CF.Core.Ports;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -21,7 +25,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         Updates = updates;
         _record = record;
         _clock = clock;
-        Updates.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
+        Updates.PropertyChanged += OnUpdatesPropertyChanged;
     }
 
     public UpdatesViewModel Updates { get; }
@@ -31,7 +35,8 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         get
         {
             var running = RunningKind();
-            if(running != null)
+
+            if(running.HasValue)
                 return running.Value;
 
             if(Updates.IsChecking)
@@ -46,7 +51,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
             if(Updates.HasAnswered)
                 return UpdateStatusKind.UpToDate;
 
-            return _record.LastCheckUtc == null ? UpdateStatusKind.NeverChecked : UpdateStatusKind.LastChecked;
+            return !_record.LastCheckUtc.HasValue ? UpdateStatusKind.NeverChecked : UpdateStatusKind.LastChecked;
         }
     }
 
@@ -57,18 +62,35 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     {
         get
         {
-            var version = Updates.AvailableRelease?.Version;
-            return Kind switch
+            var version = Updates.AvailableRelease != null ? Updates.AvailableRelease.Version : null;
+
+            switch(Kind)
             {
-                UpdateStatusKind.Available or UpdateStatusKind.CannotUpdate => $"{version} is available.",
-                UpdateStatusKind.Downloading or UpdateStatusKind.SizeNotKnown => $"Downloading {version}",
-                UpdateStatusKind.Replacing => $"Replacing the files with {version}",
-                UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => $"{version} is installed.",
-                UpdateStatusKind.Cancelled => "The update was cancelled.",
-                UpdateStatusKind.Failed => "The update failed.",
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Checking or UpdateStatusKind.CouldNotCheck or UpdateStatusKind.Cancelling => string.Empty,
-                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
-            };
+                case UpdateStatusKind.Available:
+                case UpdateStatusKind.CannotUpdate:
+                    return $"{version} is available.";
+                case UpdateStatusKind.Downloading:
+                case UpdateStatusKind.SizeNotKnown:
+                    return $"Downloading {version}";
+                case UpdateStatusKind.Replacing:
+                    return $"Replacing the files with {version}";
+                case UpdateStatusKind.Installed:
+                case UpdateStatusKind.InstalledCouldNotRestart:
+                    return $"{version} is installed.";
+                case UpdateStatusKind.Cancelled:
+                    return "The update was cancelled.";
+                case UpdateStatusKind.Failed:
+                    return "The update failed.";
+                case UpdateStatusKind.UpToDate:
+                case UpdateStatusKind.NeverChecked:
+                case UpdateStatusKind.LastChecked:
+                case UpdateStatusKind.Checking:
+                case UpdateStatusKind.CouldNotCheck:
+                case UpdateStatusKind.Cancelling:
+                    return string.Empty;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Kind));
+            }
         }
     }
 
@@ -79,23 +101,39 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     {
         get
         {
-            return Kind switch
+            switch(Kind)
             {
-                UpdateStatusKind.UpToDate => $"Up to date. Checked {WhenText}.",
-                UpdateStatusKind.LastChecked => $"Last checked {WhenText}.",
-                UpdateStatusKind.NeverChecked => "Not checked yet.",
-                UpdateStatusKind.Checking => "Checking for updates",
-                UpdateStatusKind.CouldNotCheck => "Could not check for updates.",
-                UpdateStatusKind.Available or UpdateStatusKind.CannotUpdate => $"You have {Updates.CurrentVersion}.",
-                UpdateStatusKind.Cancelling => "Cancelling the update",
-                UpdateStatusKind.Replacing => "Too late to cancel.",
-                UpdateStatusKind.Installed => "Restarting.",
-                UpdateStatusKind.InstalledCouldNotRestart => "Close the app and start it again to use it.",
-                UpdateStatusKind.Cancelled => $"You still have {Updates.CurrentVersion}.",
-                UpdateStatusKind.Failed => Updates.Failure,
-                UpdateStatusKind.Downloading or UpdateStatusKind.SizeNotKnown => string.Empty,
-                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
-            };
+                case UpdateStatusKind.UpToDate:
+                    return $"Up to date. Checked {WhenText}.";
+                case UpdateStatusKind.LastChecked:
+                    return $"Last checked {WhenText}.";
+                case UpdateStatusKind.NeverChecked:
+                    return "Not checked yet.";
+                case UpdateStatusKind.Checking:
+                    return "Checking for updates";
+                case UpdateStatusKind.CouldNotCheck:
+                    return "Could not check for updates.";
+                case UpdateStatusKind.Available:
+                case UpdateStatusKind.CannotUpdate:
+                    return $"You have {Updates.CurrentVersion}.";
+                case UpdateStatusKind.Cancelling:
+                    return "Cancelling the update";
+                case UpdateStatusKind.Replacing:
+                    return "Too late to cancel.";
+                case UpdateStatusKind.Installed:
+                    return "Restarting.";
+                case UpdateStatusKind.InstalledCouldNotRestart:
+                    return "Close the app and start it again to use it.";
+                case UpdateStatusKind.Cancelled:
+                    return $"You still have {Updates.CurrentVersion}.";
+                case UpdateStatusKind.Failed:
+                    return Updates.Failure;
+                case UpdateStatusKind.Downloading:
+                case UpdateStatusKind.SizeNotKnown:
+                    return string.Empty;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Kind));
+            }
         }
     }
 
@@ -107,17 +145,31 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     {
         get
         {
-            return Kind switch
+            switch(Kind)
             {
-                UpdateStatusKind.CouldNotCheck => Updates.CheckProblem ?? string.Empty,
-                UpdateStatusKind.CannotUpdate => string.Join('\n', new[] { Updates.ProblemText, FailedCheckText }.Where(line => !string.IsNullOrEmpty(line))),
-                UpdateStatusKind.Available => FailedCheckText ?? string.Empty,
-                UpdateStatusKind.Failed => $"You still have {Updates.CurrentVersion}. Try again, or download it from the release page.",
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Checking or UpdateStatusKind.Downloading
-                    or UpdateStatusKind.SizeNotKnown or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing or UpdateStatusKind.Installed
-                    or UpdateStatusKind.InstalledCouldNotRestart or UpdateStatusKind.Cancelled => string.Empty,
-                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
-            };
+                case UpdateStatusKind.CouldNotCheck:
+                    return EmptyIfNull(Updates.CheckProblem);
+                case UpdateStatusKind.CannotUpdate:
+                    return CannotUpdateMeta();
+                case UpdateStatusKind.Available:
+                    return EmptyIfNull(FailedCheckText);
+                case UpdateStatusKind.Failed:
+                    return $"You still have {Updates.CurrentVersion}. Try again, or download it from the release page.";
+                case UpdateStatusKind.UpToDate:
+                case UpdateStatusKind.NeverChecked:
+                case UpdateStatusKind.LastChecked:
+                case UpdateStatusKind.Checking:
+                case UpdateStatusKind.Downloading:
+                case UpdateStatusKind.SizeNotKnown:
+                case UpdateStatusKind.Cancelling:
+                case UpdateStatusKind.Replacing:
+                case UpdateStatusKind.Installed:
+                case UpdateStatusKind.InstalledCouldNotRestart:
+                case UpdateStatusKind.Cancelled:
+                    return string.Empty;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Kind));
+            }
         }
     }
 
@@ -144,23 +196,50 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     /// </summary>
     public string SpokenText
     {
-        get { return string.Join(' ', new[] { Lead, Rest, PercentText, Meta }.Where(part => part.Length > 0)); }
+        get
+        {
+            var candidates = new string[] { Lead, Rest, PercentText, Meta };
+            var parts = new List<string>(candidates.Length);
+
+            foreach(var part in candidates)
+            {
+                if(part.Length > 0)
+                    parts.Add(part);
+            }
+
+            return string.Join(' ', parts);
+        }
     }
 
     public UpdateStatusMark Mark
     {
         get
         {
-            return Kind switch
+            switch(Kind)
             {
-                UpdateStatusKind.UpToDate or UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => UpdateStatusMark.Tick,
-                UpdateStatusKind.Checking or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing => UpdateStatusMark.Ring,
-                UpdateStatusKind.Failed => UpdateStatusMark.Failure,
-                UpdateStatusKind.Available or UpdateStatusKind.CannotUpdate => UpdateStatusMark.Download,
-                UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.CouldNotCheck or UpdateStatusKind.Downloading
-                    or UpdateStatusKind.SizeNotKnown or UpdateStatusKind.Cancelled => UpdateStatusMark.None,
-                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
-            };
+                case UpdateStatusKind.UpToDate:
+                case UpdateStatusKind.Installed:
+                case UpdateStatusKind.InstalledCouldNotRestart:
+                    return UpdateStatusMark.Tick;
+                case UpdateStatusKind.Checking:
+                case UpdateStatusKind.Cancelling:
+                case UpdateStatusKind.Replacing:
+                    return UpdateStatusMark.Ring;
+                case UpdateStatusKind.Failed:
+                    return UpdateStatusMark.Failure;
+                case UpdateStatusKind.Available:
+                case UpdateStatusKind.CannotUpdate:
+                    return UpdateStatusMark.Download;
+                case UpdateStatusKind.NeverChecked:
+                case UpdateStatusKind.LastChecked:
+                case UpdateStatusKind.CouldNotCheck:
+                case UpdateStatusKind.Downloading:
+                case UpdateStatusKind.SizeNotKnown:
+                case UpdateStatusKind.Cancelled:
+                    return UpdateStatusMark.None;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Kind));
+            }
         }
     }
 
@@ -191,7 +270,12 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
 
     public bool ShowsBar
     {
-        get { return Kind is UpdateStatusKind.Downloading or UpdateStatusKind.SizeNotKnown; }
+        get
+        {
+            var kind = Kind;
+
+            return kind == UpdateStatusKind.Downloading || kind == UpdateStatusKind.SizeNotKnown;
+        }
     }
 
     public bool ShowsPercent
@@ -250,49 +334,66 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     {
         get
         {
-            var page = Updates.AvailableRelease?.PageUri != null;
-            return Kind switch
+            var page = Updates.AvailableRelease != null && Updates.AvailableRelease.PageUri != null;
+
+            switch(Kind)
             {
-                UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Cancelled => [UpdateStatusButton.CheckNow],
-                UpdateStatusKind.CouldNotCheck => [UpdateStatusButton.TryCheckAgain],
-                UpdateStatusKind.Available => [UpdateStatusButton.UpdateNow],
-                UpdateStatusKind.CannotUpdate => page ? [UpdateStatusButton.OpenReleasePage] : [],
-                UpdateStatusKind.Downloading or UpdateStatusKind.SizeNotKnown => [UpdateStatusButton.Cancel],
-                UpdateStatusKind.Failed => page ? [UpdateStatusButton.OpenReleasePage, UpdateStatusButton.TryUpdateAgain] : [UpdateStatusButton.TryUpdateAgain],
-                UpdateStatusKind.Checking or UpdateStatusKind.Cancelling or UpdateStatusKind.Replacing or UpdateStatusKind.Installed or UpdateStatusKind.InstalledCouldNotRestart => [],
-                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
-            };
+                case UpdateStatusKind.UpToDate:
+                case UpdateStatusKind.NeverChecked:
+                case UpdateStatusKind.LastChecked:
+                case UpdateStatusKind.Cancelled:
+                    return new UpdateStatusButton[] { UpdateStatusButton.CheckNow };
+                case UpdateStatusKind.CouldNotCheck:
+                    return new UpdateStatusButton[] { UpdateStatusButton.TryCheckAgain };
+                case UpdateStatusKind.Available:
+                    return new UpdateStatusButton[] { UpdateStatusButton.UpdateNow };
+                case UpdateStatusKind.CannotUpdate:
+                    return page ? new UpdateStatusButton[] { UpdateStatusButton.OpenReleasePage } : Array.Empty<UpdateStatusButton>();
+                case UpdateStatusKind.Downloading:
+                case UpdateStatusKind.SizeNotKnown:
+                    return new UpdateStatusButton[] { UpdateStatusButton.Cancel };
+                case UpdateStatusKind.Failed:
+                    return page ? new UpdateStatusButton[] { UpdateStatusButton.OpenReleasePage, UpdateStatusButton.TryUpdateAgain } : new UpdateStatusButton[] { UpdateStatusButton.TryUpdateAgain };
+                case UpdateStatusKind.Checking:
+                case UpdateStatusKind.Cancelling:
+                case UpdateStatusKind.Replacing:
+                case UpdateStatusKind.Installed:
+                case UpdateStatusKind.InstalledCouldNotRestart:
+                    return Array.Empty<UpdateStatusButton>();
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(Kind));
+            }
         }
     }
 
     public bool ShowsCheckNow
     {
-        get { return Buttons.Contains(UpdateStatusButton.CheckNow); }
+        get { return HasButton(UpdateStatusButton.CheckNow); }
     }
 
     public bool ShowsTryCheckAgain
     {
-        get { return Buttons.Contains(UpdateStatusButton.TryCheckAgain); }
+        get { return HasButton(UpdateStatusButton.TryCheckAgain); }
     }
 
     public bool ShowsUpdateNow
     {
-        get { return Buttons.Contains(UpdateStatusButton.UpdateNow); }
+        get { return HasButton(UpdateStatusButton.UpdateNow); }
     }
 
     public bool ShowsCancel
     {
-        get { return Buttons.Contains(UpdateStatusButton.Cancel); }
+        get { return HasButton(UpdateStatusButton.Cancel); }
     }
 
     public bool ShowsReleasePage
     {
-        get { return Buttons.Contains(UpdateStatusButton.OpenReleasePage); }
+        get { return HasButton(UpdateStatusButton.OpenReleasePage); }
     }
 
     public bool ShowsTryUpdateAgain
     {
-        get { return Buttons.Contains(UpdateStatusButton.TryUpdateAgain); }
+        get { return HasButton(UpdateStatusButton.TryUpdateAgain); }
     }
 
     /// <summary>
@@ -301,7 +402,15 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     /// </summary>
     public bool LeadsOnePane
     {
-        get { return Kind is not (UpdateStatusKind.UpToDate or UpdateStatusKind.NeverChecked or UpdateStatusKind.LastChecked or UpdateStatusKind.Checking); }
+        get
+        {
+            var kind = Kind;
+
+            return kind != UpdateStatusKind.UpToDate
+                && kind != UpdateStatusKind.NeverChecked
+                && kind != UpdateStatusKind.LastChecked
+                && kind != UpdateStatusKind.Checking;
+        }
     }
 
     /// <summary>
@@ -317,21 +426,74 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
         await Updates.CheckAsync(true);
     }
 
+    private void OnUpdatesPropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(string.Empty);
+    }
+
+    private bool HasButton(UpdateStatusButton button)
+    {
+        var buttons = Buttons;
+
+        for(var i = 0; i < buttons.Count; i++)
+        {
+            if(buttons[i] == button)
+                return true;
+        }
+
+        return false;
+    }
+
+    private string CannotUpdateMeta()
+    {
+        var parts = new List<string>(2);
+
+        if(!string.IsNullOrEmpty(Updates.ProblemText))
+            parts.Add(Updates.ProblemText);
+
+        var failedCheck = FailedCheckText;
+
+        if(!string.IsNullOrEmpty(failedCheck))
+            parts.Add(failedCheck);
+
+        return string.Join('\n', parts);
+    }
+
+    private static string EmptyIfNull(string text)
+    {
+        if(text == null)
+            return string.Empty;
+
+        return text;
+    }
+
     private UpdateStatusKind? RunningKind()
     {
-        return Updates.NoticeState switch
+        switch(Updates.NoticeState)
         {
-            UpdateNoticeState.Downloading => UpdateStatusKind.Downloading,
-            UpdateNoticeState.SizeNotKnown => UpdateStatusKind.SizeNotKnown,
-            UpdateNoticeState.Cancelling => UpdateStatusKind.Cancelling,
-            UpdateNoticeState.Replacing => UpdateStatusKind.Replacing,
-            UpdateNoticeState.Installed => UpdateStatusKind.Installed,
-            UpdateNoticeState.InstalledCouldNotRestart => UpdateStatusKind.InstalledCouldNotRestart,
-            UpdateNoticeState.Cancelled => UpdateStatusKind.Cancelled,
-            UpdateNoticeState.Failed => UpdateStatusKind.Failed,
-            UpdateNoticeState.None or UpdateNoticeState.Available or UpdateNoticeState.CannotUpdate => null,
-            _ => throw new ArgumentOutOfRangeException(nameof(UpdatesViewModel.NoticeState))
-        };
+            case UpdateNoticeState.Downloading:
+                return UpdateStatusKind.Downloading;
+            case UpdateNoticeState.SizeNotKnown:
+                return UpdateStatusKind.SizeNotKnown;
+            case UpdateNoticeState.Cancelling:
+                return UpdateStatusKind.Cancelling;
+            case UpdateNoticeState.Replacing:
+                return UpdateStatusKind.Replacing;
+            case UpdateNoticeState.Installed:
+                return UpdateStatusKind.Installed;
+            case UpdateNoticeState.InstalledCouldNotRestart:
+                return UpdateStatusKind.InstalledCouldNotRestart;
+            case UpdateNoticeState.Cancelled:
+                return UpdateStatusKind.Cancelled;
+            case UpdateNoticeState.Failed:
+                return UpdateStatusKind.Failed;
+            case UpdateNoticeState.None:
+            case UpdateNoticeState.Available:
+            case UpdateNoticeState.CannotUpdate:
+                return null;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(UpdatesViewModel.NoticeState));
+        }
     }
 
     /// <summary>
@@ -341,11 +503,14 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     {
         get
         {
-            if(_record.LastCheckUtc is not { } last)
+            var last = _record.LastCheckUtc;
+
+            if(!last.HasValue)
                 return string.Empty;
 
-            var at = DateTime.SpecifyKind(last, DateTimeKind.Utc).ToLocalTime();
+            var at = DateTime.SpecifyKind(last.Value, DateTimeKind.Utc).ToLocalTime();
             var day = at.Date == _clock.Now.ToLocalTime().Date ? "today" : at.ToString("d MMM", CultureInfo.InvariantCulture);
+
             return $"{day}, {at.ToString("HH:mm", CultureInfo.InvariantCulture)}";
         }
     }
@@ -353,7 +518,7 @@ internal sealed partial class UpdateStatusViewModel : ObservableObject
     /// <summary>
     /// The check that was asked for and failed, said under the words of an update that is known; null when no such check failed.
     /// </summary>
-    private string? FailedCheckText
+    private string FailedCheckText
     {
         get { return Updates.CheckProblem == null ? null : $"Could not check for updates. {Updates.CheckProblem}".TrimEnd(); }
     }

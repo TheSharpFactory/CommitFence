@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CF.App.Parts;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
+using CF.Core.Texts;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CF.App.Rules.Page;
@@ -13,7 +17,7 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class FileRulePageViewModel : ObservableObject
 {
-    private const string _fileName = ".editorconfig";
+    private static string FileName { get; } = ".editorconfig";
 
     private readonly Action<int> _openFile;
 
@@ -25,7 +29,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id), nameof(Title), nameof(HasTitle), nameof(StateWord), nameof(StateSpokenName), nameof(StateToolTip), nameof(Note), nameof(HasNote), nameof(LineHeadText), nameof(LinesSpokenName))]
-    public partial FileRule? Rule { get; set; }
+    public partial FileRule Rule { get; set; }
 
     /// <summary>
     /// The id, empty while no rule is bound.
@@ -34,7 +38,10 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Rule?.Id ?? string.Empty;
+            if(Rule == null)
+                return string.Empty;
+
+            return TextOrEmpty.Of(Rule.Id);
         }
     }
 
@@ -42,7 +49,10 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Rule?.Title ?? string.Empty;
+            if(Rule == null)
+                return string.Empty;
+
+            return TextOrEmpty.Of(Rule.Title);
         }
     }
 
@@ -50,7 +60,7 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Rule?.Title != null;
+            return Rule != null && Rule.Title != null;
         }
     }
 
@@ -61,7 +71,12 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Rule?.Main?.Effect ?? "Not set";
+            var main = MainPlace;
+
+            if(main == null || main.Effect == null)
+                return "Not set";
+
+            return main.Effect;
         }
     }
 
@@ -70,12 +85,18 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     /// </summary>
     public string Note
     {
-        get { return Rule?.Note ?? string.Empty; }
+        get
+        {
+            if(Rule == null)
+                return string.Empty;
+
+            return TextOrEmpty.Of(Rule.Note);
+        }
     }
 
     public bool HasNote
     {
-        get { return Rule?.Note != null; }
+        get { return Rule != null && Rule.Note != null; }
     }
 
     public string StateSpokenName
@@ -90,18 +111,26 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Rule?.Main == null ? EffectKind.Unset : PlaceKind(Rule.Main);
+            var main = MainPlace;
+
+            if(main == null)
+                return EffectKind.Unset;
+
+            return PlaceKind(main);
         }
     }
 
     public static EffectKind PlaceKind(FileRulePlace place)
     {
-        return place.Severity switch
+        switch(place.Severity)
         {
-            Severity.Block => EffectKind.Block,
-            Severity.Warn => EffectKind.Warn,
-            _ => EffectKind.Off
-        };
+            case Severity.Block:
+                return EffectKind.Block;
+            case Severity.Warn:
+                return EffectKind.Warn;
+            default:
+                return EffectKind.Off;
+        }
     }
 
     public bool IsBlock
@@ -132,8 +161,10 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            var count = Rule?.Exceptions.Count > 0 ? ", " + Rule.ExceptionCount : string.Empty;
-            return $" for all {Rule?.Language} files{count}" + (Rule?.Main == null ? " in the file" : ", set in the file");
+            var count = HasExceptions ? ", " + Rule.ExceptionCount : string.Empty;
+            var language = Rule == null ? string.Empty : Rule.Language;
+
+            return $" for all {language} files{count}" + (MainPlace == null ? " in the file" : ", set in the file");
         }
     }
 
@@ -141,17 +172,10 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            if(Rule?.Main == null)
+            if(MainPlace == null)
                 return StateSpokenName;
 
-            var lines = Rule.Exceptions.Select(place => place.Line.ToString()).ToList();
-            var exceptions = lines.Count switch
-            {
-                0 => string.Empty,
-                1 => $" Line {lines[0]} sets it differently for some files.",
-                _ => $" Lines {string.Join(", ", lines.SkipLast(1))} and {lines[^1]} set it differently for some files."
-            };
-            return $"{StateWord} for all {Rule.Language} files: {Rule.Setting}, on line {Rule.Line} of {_fileName}.{exceptions} Change it in the file.";
+            return $"{StateWord} for all {Rule.Language} files: {Rule.Setting}, on line {Rule.Line} of {FileName}.{ExceptionsSentence()} Change it in the file.";
         }
     }
 
@@ -159,22 +183,23 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            if(!HasExceptions && Rule?.Line is int line)
-                return $"line {line} sets this rule";
+            if(!HasExceptions && Rule != null && Rule.Line.HasValue)
+                return $"line {Rule.Line.Value} sets this rule";
 
             var count = Places.Count;
-            var scope = Rule?.Main == null ? ", for some files only" : string.Empty;
+            var scope = MainPlace == null ? ", for some files only" : string.Empty;
             var order = count > 1 ? " A later line overrides an earlier one." : string.Empty;
+
             return $"{count} {(count == 1 ? "line sets" : "lines set")} this rule{scope}.{order}";
         }
     }
 
     public bool HasExceptions
     {
-        get { return Rule?.Exceptions.Count > 0; }
+        get { return Rule != null && Rule.Exceptions.Count > 0; }
     }
 
-    public FilePlaceViewModel? FirstPlace
+    public FilePlaceViewModel FirstPlace
     {
         get { return Places.Count > 0 ? Places[0] : null; }
     }
@@ -184,7 +209,8 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         get
         {
             var order = Places.Count > 1 ? " A later line overrides an earlier one." : string.Empty;
-            return $"Lines of {_fileName} that set this rule, {Places.Count} {(Places.Count == 1 ? "place" : "places")}.{order}";
+
+            return $"Lines of {FileName} that set this rule, {Places.Count} {(Places.Count == 1 ? "place" : "places")}.{order}";
         }
     }
 
@@ -195,11 +221,11 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     {
         get
         {
-            return Places.Count > 0 ? Places[0].Lines : [];
+            return Places.Count > 0 ? Places[0].Lines : Array.Empty<FileLineViewModel>();
         }
     }
 
-    public IReadOnlyList<FilePlaceViewModel> Places { get; private set; } = [];
+    public IReadOnlyList<FilePlaceViewModel> Places { get; private set; } = Array.Empty<FilePlaceViewModel>();
 
     /// <summary>
     /// The rows of the table, up to three: the file's words that block a push, those that warn and those that are off, as the
@@ -213,14 +239,18 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     /// </summary>
     public void Show(FileRule rule, Strictness strictness)
     {
-        Places = rule.Places.Select(place => new FilePlaceViewModel(rule, place, _openFile)).ToList();
+        Places = PlacesOf(rule);
         Rule = rule;
         Settings = RowsFor(strictness);
+
         foreach(var row in Settings)
         {
             row.IsCurrent = IsCurrent(rule, row);
-            var patterns = rule.Exceptions.Where(place => place.Effect == row.EffectWord).Select(place => place.Pattern).ToList();
+
+            var patterns = ExceptionPatterns(rule, row.EffectWord);
+
             row.Tag = row.IsCurrent && rule.Exceptions.Count > 0 ? $"For all {rule.Language} files" : string.Empty;
+
             if(patterns.Count > 0)
                 row.Tag += (row.IsCurrent ? ", and for " : "For ") + string.Join(", ", patterns);
         }
@@ -228,26 +258,114 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 
+    /// <summary>
+    /// The place of the rule's main setting; nothing while no rule is bound or the file has no main setting for it.
+    /// </summary>
+    private FileRulePlace MainPlace
+    {
+        get
+        {
+            if(Rule == null)
+                return null;
+
+            return Rule.Main;
+        }
+    }
+
+    private string ExceptionsSentence()
+    {
+        var lines = new List<string>();
+
+        foreach(var place in Rule.Exceptions)
+        {
+            lines.Add(place.Line.ToString());
+        }
+
+        switch(lines.Count)
+        {
+            case 0:
+                return string.Empty;
+            case 1:
+                return $" Line {lines[0]} sets it differently for some files.";
+            default:
+                return $" Lines {string.Join(", ", lines.SkipLast(1))} and {lines[lines.Count - 1]} set it differently for some files.";
+        }
+    }
+
+    private List<FilePlaceViewModel> PlacesOf(FileRule rule)
+    {
+        var places = new List<FilePlaceViewModel>();
+
+        foreach(var place in rule.Places)
+        {
+            places.Add(new FilePlaceViewModel(rule, place, _openFile));
+        }
+
+        return places;
+    }
+
+    private static List<string> ExceptionPatterns(FileRule rule, string effectWord)
+    {
+        var patterns = new List<string>();
+
+        foreach(var place in rule.Exceptions)
+        {
+            if(place.Effect == effectWord)
+                patterns.Add(place.Pattern);
+        }
+
+        return patterns;
+    }
+
     private static bool IsCurrent(FileRule rule, FileSettingRowViewModel row)
     {
-        return rule.Main != null && row.Words.Split(", ").Contains(rule.Setting, StringComparer.OrdinalIgnoreCase);
+        if(rule.Main == null)
+            return false;
+
+        foreach(var piece in TextPieces.PiecesOf(row.Words, ','))
+        {
+            // the words of the file are compared without regard to case, as the .editorconfig does
+            if(string.Equals(piece.TrimStart(), rule.Setting, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private static List<FileSettingRowViewModel> RowsFor(Strictness strictness)
     {
-        var words = new[] { "error", "warning", "suggestion" };
+        var words = new string[] { "error", "warning", "suggestion" };
         var rows = new List<FileSettingRowViewModel>();
-        AddRow(rows, words.Where(word => strictness.EffectOf(word) == Severity.Block), EffectKind.Block, "Blocks", "The push is refused.");
-        AddRow(rows, words.Where(word => strictness.EffectOf(word) == Severity.Warn), EffectKind.Warn, "Warns", "The push goes through, with a warning.");
-        AddRow(rows, words.Where(word => strictness.EffectOf(word) == null).Concat(["silent", "none"]), EffectKind.Off, "Off", "The rule is not checked.");
+        var off = WordsWithEffect(words, strictness, null);
+
+        off.Add("silent");
+        off.Add("none");
+
+        AddRow(rows, new SettingRowRequest { Words = WordsWithEffect(words, strictness, Severity.Block), Kind = EffectKind.Block, EffectWord = "Blocks", Push = "The push is refused." });
+        AddRow(rows, new SettingRowRequest { Words = WordsWithEffect(words, strictness, Severity.Warn), Kind = EffectKind.Warn, EffectWord = "Warns", Push = "The push goes through, with a warning." });
+        AddRow(rows, new SettingRowRequest { Words = off, Kind = EffectKind.Off, EffectWord = "Off", Push = "The rule is not checked." });
 
         return rows;
     }
 
-    private static void AddRow(List<FileSettingRowViewModel> rows, IEnumerable<string> words, EffectKind kind, string effectWord, string push)
+    private static List<string> WordsWithEffect(string[] words, Strictness strictness, Severity? effect)
     {
-        var joined = string.Join(", ", words);
+        var found = new List<string>();
+
+        foreach(var word in words)
+        {
+            if(strictness.EffectOf(word) == effect)
+                found.Add(word);
+        }
+
+        return found;
+    }
+
+    private static void AddRow(List<FileSettingRowViewModel> rows, SettingRowRequest request)
+    {
+        var joined = string.Join(", ", request.Words);
+
         if(joined.Length > 0)
-            rows.Add(new FileSettingRowViewModel(joined, kind, effectWord, push));
+            rows.Add(new FileSettingRowViewModel(joined, request.Kind, request.EffectWord, request.Push));
     }
 }

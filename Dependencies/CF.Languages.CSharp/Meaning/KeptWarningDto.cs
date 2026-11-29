@@ -8,7 +8,7 @@ namespace CF.Languages.CSharp.Meaning;
 internal sealed class KeptWarningDto
 {
     [JsonPropertyName("file")]
-    public string? File { get; set; }
+    public string File { get; set; }
 
     [JsonPropertyName("startLine")]
     public int StartLine { get; set; }
@@ -23,8 +23,8 @@ internal sealed class KeptWarningDto
     public int EndColumn { get; set; }
 
     [JsonPropertyName("id")]
-    public string? Id { get; set; }
+    public string Id { get; set; }
 
     [JsonPropertyName("message")]
-    public string? Message { get; set; }
+    public string Message { get; set; }
 }

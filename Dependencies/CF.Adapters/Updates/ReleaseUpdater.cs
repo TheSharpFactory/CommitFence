@@ -1,5 +1,9 @@
+using System;
 using System.Diagnostics;
+using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using CF.Core.Ports;
 using CF.Core.Updates;
 
@@ -22,18 +26,26 @@ public sealed class ReleaseUpdater : IUpdater
     /// Creates the updater of the running program, which is in the version the text names. The feed is GitHub's, or the
     /// address the variable COMMITFENCE_UPDATE_FEED gives.
     /// </summary>
+    /// <param name="productVersion">The version of the running program, as the build wrote it.</param>
     public ReleaseUpdater(string productVersion)
-        : this(_sharedHttp, UpdateChecker.GetFeedUri(), ParseVersion(productVersion), InstallLocation.Find(Environment.ProcessPath, InstallLocation.CurrentPlatform), UpdateSignature.ReleaseKey)
+        : this(new ReleaseUpdaterParts
+        {
+            Http = _sharedHttp,
+            Feed = UpdateChecker.GetFeedUri(),
+            CurrentVersion = ParseVersion(productVersion),
+            Location = InstallLocation.Find(Environment.ProcessPath, InstallLocation.CurrentPlatform),
+            TrustedKey = UpdateSignature.ReleaseKey
+        })
     {
     }
 
-    internal ReleaseUpdater(HttpClient http, Uri feed, Version currentVersion, InstallLocation location, string trustedKey)
+    internal ReleaseUpdater(ReleaseUpdaterParts parts)
     {
-        _http = http;
-        _feed = feed;
-        CurrentVersion = currentVersion;
-        _location = location;
-        _trustedKey = trustedKey;
+        _http = parts.Http;
+        _feed = parts.Feed;
+        CurrentVersion = parts.CurrentVersion;
+        _location = parts.Location;
+        _trustedKey = parts.TrustedKey;
     }
 
     /// <inheritdoc />
@@ -43,11 +55,12 @@ public sealed class ReleaseUpdater : IUpdater
     public Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
         var packageName = UpdateChecker.GetPackageName(RuntimeInformation.RuntimeIdentifier, _location.Kind);
+
         return new UpdateChecker(_http, _feed, CurrentVersion, packageName).CheckAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public string? FindProblem(ReleaseInfo release)
+    public string FindProblem(ReleaseInfo release)
     {
         if(_location.Problem != null)
             return _location.Problem;
@@ -56,9 +69,18 @@ public sealed class ReleaseUpdater : IUpdater
     }
 
     /// <inheritdoc />
-    public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress>? progress, UpdateCancellation? cancellation)
+    public Task InstallAsync(ReleaseInfo release, IProgress<UpdateProgress> progress, UpdateCancellation cancellation)
     {
-        var installer = new UpdateInstaller(_http, release, _location, CurrentVersion, progress, cancellation) { TrustedKey = _trustedKey };
+        var request = new UpdateInstallRequest
+        {
+            Release = release,
+            Location = _location,
+            CurrentVersion = CurrentVersion,
+            Progress = progress,
+            Cancellation = cancellation
+        };
+        var installer = new UpdateInstaller(_http, request) { TrustedKey = _trustedKey };
+
         return installer.RunAsync();
     }
 
@@ -72,7 +94,7 @@ public sealed class ReleaseUpdater : IUpdater
     }
 
     /// <inheritdoc />
-    public ProcessStartInfo CreateStartInfo(string? argument)
+    public ProcessStartInfo CreateStartInfo(string argument)
     {
         return _location.CreateStartInfo(argument);
     }

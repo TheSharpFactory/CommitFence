@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -11,37 +12,33 @@ namespace CF.Meaning;
 /// </summary>
 internal static class CallDetails
 {
-    private const string _separator = ", ";
+    private static string Separator { get; } = ", ";
 
     /// <summary>
     /// What an operation calls: the method of an invocation, the constructor of an object creation (the created type when
     /// it has no constructor of its own, as a struct made with no arguments), or nothing when it is neither.
     /// </summary>
-    public static ISymbol? Called(IOperation operation)
+    public static ISymbol Called(IOperation operation)
     {
-        switch(operation)
-        {
-            case IInvocationOperation invocation:
-                return invocation.TargetMethod;
-            case IObjectCreationOperation creation:
-                return creation.Constructor != null ? creation.Constructor : creation.Type;
-            default:
-                return null;
-        }
+        if(operation is IInvocationOperation invocation)
+            return invocation.TargetMethod;
+
+        if(operation is IObjectCreationOperation creation)
+            return creation.Constructor != null ? creation.Constructor : creation.Type;
+
+        return null;
     }
 
     /// <summary>The details of the call the operation makes; call only for an operation that has something it calls.</summary>
     public static UsePlace Of(IOperation operation)
     {
-        switch(operation)
-        {
-            case IInvocationOperation invocation:
-                return UsePlace.Call(TypesText(invocation.TargetMethod.TypeArguments), PassedTypes(invocation.Arguments, IsReduced(invocation)));
-            case IObjectCreationOperation creation:
-                return UsePlace.Call(CreatedTypeArguments(creation), PassedTypes(creation.Arguments, false));
-            default:
-                return UsePlace.Reference;
-        }
+        if(operation is IInvocationOperation invocation)
+            return UsePlace.Call(TypesText(invocation.TargetMethod.TypeArguments), PassedTypes(invocation.Arguments, IsReduced(invocation)));
+
+        if(operation is IObjectCreationOperation creation)
+            return UsePlace.Call(CreatedTypeArguments(creation), PassedTypes(creation.Arguments, false));
+
+        return UsePlace.Reference;
     }
 
     private static string CreatedTypeArguments(IObjectCreationOperation creation)
@@ -55,10 +52,13 @@ internal static class CallDetails
     private static string TypesText(ImmutableArray<ITypeSymbol> types)
     {
         var names = new List<string>();
-        foreach(var type in types)
-            names.Add(SymbolText.TypeText(type));
 
-        return string.Join(_separator, names);
+        foreach(var type in types)
+        {
+            names.Add(SymbolText.TypeText(type));
+        }
+
+        return string.Join(Separator, names);
     }
 
     /// <summary>
@@ -70,6 +70,7 @@ internal static class CallDetails
     private static string PassedTypes(ImmutableArray<IArgumentOperation> arguments, bool reduced)
     {
         var byParameter = new SortedDictionary<int, string>();
+
         foreach(var argument in arguments)
         {
             if(argument.Parameter == null || !IsWritten(argument) || IsNull(argument.Value) || IsReceiver(argument, reduced))
@@ -79,7 +80,8 @@ internal static class CallDetails
         }
 
         var names = new List<string>(byParameter.Values);
-        return string.Join(_separator, names);
+
+        return string.Join(Separator, names);
     }
 
     /// <summary>Whether an invocation calls an extension method on the value it is called on, not as a static method.</summary>
@@ -90,7 +92,7 @@ internal static class CallDetails
 
     private static bool IsReceiver(IArgumentOperation argument, bool reduced)
     {
-        return reduced && argument.Parameter != null && argument.Parameter.Ordinal == 0 && argument.Syntax is not ArgumentSyntax;
+        return reduced && argument.Parameter != null && argument.Parameter.Ordinal == 0 && !(argument.Syntax is ArgumentSyntax);
     }
 
     private static bool IsWritten(IArgumentOperation argument)

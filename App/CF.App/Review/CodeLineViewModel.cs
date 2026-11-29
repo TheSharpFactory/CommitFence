@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.App.Review;
 
 /// <summary>
@@ -45,16 +47,17 @@ internal sealed class CodeLineViewModel
     {
         get
         {
-            var onDisk = DiskNumber == null ? "not matched on disk" : $"on disk line {DiskNumber}";
+            var onDisk = !DiskNumber.HasValue ? "not matched on disk" : $"on disk line {DiskNumber}";
             var kind = IsBlocking ? "Blocking finding at " : IsWarning ? "Warning at " : string.Empty;
             var head = kind.Length > 0 ? NumberHead.ToLowerInvariant() : NumberHead;
+
             return $"{kind}{head} line {Number}, {onDisk}";
         }
     }
 
     public string DiskNumberText
     {
-        get { return DiskNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty; }
+        get { return DiskNumber.HasValue ? DiskNumber.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty; }
     }
 
     public IReadOnlyList<CodeSegment> Segments { get; }

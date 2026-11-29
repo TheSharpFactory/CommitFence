@@ -1,4 +1,6 @@
-using CF.Core.Changes;
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -22,6 +24,8 @@ public sealed class FileReviewer
     /// <summary>
     /// Creates the reviewer.
     /// </summary>
+    /// <param name="fileSystem">The source file reader.</param>
+    /// <param name="languages">The supported languages in ownership priority order.</param>
     public FileReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages)
     {
         _fileSystem = fileSystem;
@@ -32,13 +36,16 @@ public sealed class FileReviewer
     /// Reviews the file.
     /// </summary>
     /// <remarks>
-    /// The readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
+    /// The file's readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
     /// changed source for the rules that need meaning when the review has a change and the file was read.
     /// </remarks>
-    internal ReadSource? Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, ChangedFile? change, IReadOnlyList<FileReading> readings)
+    internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
     {
+        var change = file.Change;
+        var readings = file.Readings;
         var path = file.ReportedPath.Replace('\\', '/');
-        var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
+        var language = ReviewLanguages.OwnerOf(_languages, path);
+
         if(language == null)
         {
             run.AddCoverage(path, CoverageStatus.Skipped, "no language of the product owns this kind of file");
@@ -52,16 +59,20 @@ public sealed class FileReviewer
         }
 
         var content = TryReadText(file.ReadPath, path, run);
+
         if(content == null)
             return null;
 
         var codeFile = new CodeFile(path, language.Id, content);
-        run.RememberSource(language, codeFile, change?.ChangedLines);
+
+        run.RememberSource(language, codeFile, change == null ? null : change.ChangedLines);
         var ways = readings.Count > 0 ? ReadingRules.Read(language, codeFile, readings, run) : ReadAsWritten(language, codeFile, run);
+
         if(ways == null)
             return null;
 
         var findings = ReadingRules.Evaluate(rules, language, ways);
+
         run.AddFindings(change == null ? findings : ReachFilter.Keep(findings, change));
         AddCoverage(language, codeFile, readings, run);
 
@@ -75,24 +86,29 @@ public sealed class FileReviewer
     private static void AddCoverage(ILanguage language, CodeFile codeFile, IReadOnlyList<FileReading> readings, ReviewRun run)
     {
         if(readings.Count == 0 && language.Reader.HasConditionalSections(codeFile))
+        {
             run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read; a review with a build reads it");
+        }
         else
+        {
             run.AddCoverage(codeFile.Path, CoverageStatus.Reviewed, string.Empty);
+        }
     }
 
     /// <summary>
     /// The file read with no symbol defined, for a review that has no build to say how the file is compiled.
     /// </summary>
-    private static IReadOnlyList<ReadWay>? ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
+    private static List<ReadWay> ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
         var artifacts = TryReadArtifacts(language, codeFile, run);
+
         if(artifacts == null)
             return null;
 
         return new List<ReadWay> { new ReadWay(new List<FileReading>(), artifacts) };
     }
 
-    private string? TryReadText(string readPath, string path, ReviewRun run)
+    private string TryReadText(string readPath, string path, ReviewRun run)
     {
         try
         {
@@ -110,7 +126,7 @@ public sealed class FileReviewer
         return null;
     }
 
-    private static IReadOnlyList<Artifact>? TryReadArtifacts(ILanguage language, CodeFile file, ReviewRun run)
+    private static IReadOnlyList<Artifact> TryReadArtifacts(ILanguage language, CodeFile file, ReviewRun run)
     {
         try
         {
@@ -118,7 +134,8 @@ public sealed class FileReviewer
         }
         catch(CodeReadException exception)
         {
-            var place = exception.Line == null ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+            var place = !exception.Line.HasValue ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+
             run.AddCoverage(file.Path, CoverageStatus.Failed, $"does not parse{place}: {exception.Message}");
             return null;
         }

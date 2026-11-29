@@ -1,12 +1,17 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
+using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Core.Setup;
+using CF.Core.Texts;
 using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -16,423 +21,414 @@ namespace CF.Tests.Review;
 /// <summary>Doctor reads the repository and machine facts and prints the shared report.</summary>
 public sealed class DoctorTests
 {
-    private const string _first = "#!/bin/sh\n" + HookLine.PrePush + "\n";
-    private const string _late = "#!/bin/sh\n# Git LFS\ngit lfs pre-push\n" + HookLine.PrePush + "\n";
-    private const string _lateShell = "#!/bin/sh\n# Local checks\n./check\n" + HookLine.PrePush + "\n";
-    private const string _lateFound = "It runs on line 4 of .git/hooks/pre-push. Line 3, git lfs pre-push, reads the push's ref lines before it, so CommitFence gets none.";
-    private const string _firstCommand = "printf '%s' example\n" + HookLine.PrePush;
-    private const string _noStop = "#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n";
-    private const string _global = /*lang=json,strict*/ "{\n  \"sdk\": {\n    \"version\": \"10.0.100\",\n    \"rollForward\": \"disable\"\n  }\n}\n";
+    private static string GlobalJson { get; } = /*lang=json,strict*/ "{\n  \"sdk\": {\n    \"version\": \"10.0.100\",\n    \"rollForward\": \"disable\"\n  }\n}\n";
     private static readonly SystemFileSystem _files = new SystemFileSystem();
 
-    [Theory]
-    [InlineData("#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\" || exit $?\n", DoctorOutcome.Passes, "Line 2 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
-    [InlineData(_first, DoctorOutcome.Passes, "Line 2 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
-    [InlineData(_late, DoctorOutcome.Fails, _lateFound, 4)]
-    [InlineData(_firstCommand, DoctorOutcome.Fails, "It runs on line 2 of .git/hooks/pre-push. Line 1, printf '%s' example, runs before it and may read the push's ref lines.", 2)]
-    [InlineData("#!/bin/sh\nprintf '%s' example\n" + HookLine.PrePush, DoctorOutcome.Fails, "It runs on line 3 of .git/hooks/pre-push. Line 2, printf '%s' example, runs before it and may read the push's ref lines.", 3)]
-    [InlineData("#!/bin/sh\n# " + HookLine.PrePush + "\nexit 0\n", DoctorOutcome.Fails, "No line of .git/hooks/pre-push runs CommitFence.", null)]
-    [InlineData(_noStop, DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
-    [InlineData("#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\" || true\n", DoctorOutcome.Fails, "Line 2 does not end in || exit $?, so it does not explicitly stop a push when CommitFence fails.", 2)]
-    [InlineData(null, DoctorOutcome.Fails, "The repository has no pre-push hook.", null)]
-    [InlineData("#!/bin/sh\n# hook comment\n\n  # another comment\n" + HookLine.PrePush, DoctorOutcome.Passes, "Line 5 of .git/hooks/pre-push, ending in || exit $?, so it can stop a push.", null)]
-    public void ChecksTheHookLineAndExplainsWhereItIs(string? script, DoctorOutcome outcome, string found, int? line)
+    private static readonly ProgramFloorCase[] _programFloorCases = new ProgramFloorCase[]
     {
-        using var folder = new TestFolder();
-        var git = new DoctorGitStub(folder.Path);
-        var check = new PrePushDoctorCheck(git, _files);
-        if(script != null)
-            Write(git.FindHook(git.Repository, "pre-push"), script);
+        new ProgramFloorCase { Name = "commitfence.path unset fails", Configured = false, Exists = false, Version = "1.2.3.0", Outcome = DoctorOutcome.Fails, Found = "commitfence.path is not set." },
+        new ProgramFloorCase { Name = "commitfence.path missing on disk fails", Configured = true, Exists = false, Version = "1.2.3.0", Outcome = DoctorOutcome.Fails, Found = "commitfence.path points at {path}, which is not there." },
+        new ProgramFloorCase { Name = "configured version below repository floor fails", Configured = true, Exists = true, Version = "0.2", Outcome = DoctorOutcome.Fails, Found = "commitfence.path is {path}, version 0.2. The repository asks for 1.0.0.0 or later." },
+        new ProgramFloorCase { Name = "configured version meeting repository floor passes", Configured = true, Exists = true, Version = "1.2.3.0", Outcome = DoctorOutcome.Passes, Found = "commitfence.path is {path}, version 1.2.3.0. The repository asks for 1.0.0.0 or later." }
+    };
 
-        var result = check.Run(Context(git.Repository));
+    private static readonly SdkSelectionCase[] _sdkSelectionCases = new SdkSelectionCase[]
+    {
+        new SdkSelectionCase { Name = "global.json pinned SDK missing when rollForward disabled", GlobalJson = GlobalJson, Selected = false, Found = "global.json asks for 10.0.100 and does not roll forward; this machine has 11.0.100 only." },
+        new SdkSelectionCase { Name = "no global.json selects newest net11 SDK", GlobalJson = null, Selected = true, Found = "No global.json, so the newest: 11.0.100, which builds net11.0." },
+        new SdkSelectionCase { Name = "global.json pinned SDK installed passes", GlobalJson = GlobalJson, Selected = true, Found = "global.json asks for 10.0.100 and dotnet selects 10.0.100." }
+    };
 
-        Assert.Equal(outcome, result.Outcome);
-        Assert.Equal(found, result.Found.ToString());
-        Assert.Equal(line, result.Fix?.Excerpt?.Line);
-        if(result.Fix != null)
-            Assert.Contains(result.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == HookLine.PrePush);
-        if(script == _firstCommand)
+    private static readonly SdkMarkersCase[] _sdkMarkersCases = new SdkMarkersCase[]
+    {
+        new SdkMarkersCase { Name = "compact global.json marks lines 3 and 4", GlobalJson = GlobalJson, VersionLine = 3, RollForwardLine = 4 },
+        new SdkMarkersCase { Name = "nested properties and comments mark sdk lines 8 and 4", GlobalJson = /*lang=json*/ "{\r\n  \"version\": \"10.0.100\",\r\n  \"sdk\": {\r\n    \"rollForward\": \"disable\",\r\n    \"extra\": {\"version\": \"10.0.100\"},\r\n    // The pinned SDK\r\n\r\n    \"version\":\r\n      \"10.0.100\",\r\n  },\r\n  \"rollForward\": \"latestMajor\"\r\n}", VersionLine = 8, RollForwardLine = 4 }
+    };
+
+    private static readonly DoctorCommandFailureCase[] _doctorCommandFailureCases = new DoctorCommandFailureCase[]
+    {
+        new DoctorCommandFailureCase { Name = "late hook after git lfs", Script = HookScripts.LateHookScript, Line = 4, Verdict = "Until it is fixed, a push that sends a commit ends as Review incomplete and is refused." },
+        new DoctorCommandFailureCase { Name = "late hook after local script", Script = HookScripts.LateShellHookScript, Line = 4, Verdict = "Until it is fixed, a push that sends a commit can end as Review incomplete and be refused." },
+        new DoctorCommandFailureCase { Name = "hook without exit guard", Script = HookScripts.NoStopHookScript, Line = 2, Verdict = "Until it is fixed, a review that refuses a push may not stop it." }
+    };
+
+    private static readonly MeaningVersionCase[] _meaningVersionCases = new MeaningVersionCase[]
+    {
+        new MeaningVersionCase { Name = "missing hook program falls back to program path and passes", HookExists = false, ComponentVersion = FixedProduct.ProgramVersion, Outcome = DoctorOutcome.Passes },
+        new MeaningVersionCase { Name = "existing hook program with matching component version passes", HookExists = true, ComponentVersion = "0.2", Outcome = DoctorOutcome.Passes },
+        new MeaningVersionCase { Name = "existing hook program with mismatched component version fails", HookExists = true, ComponentVersion = FixedProduct.ProgramVersion, Outcome = DoctorOutcome.Fails }
+    };
+
+    /// <summary>
+    /// The program version floor case names evaluated by <see cref="ComparesTheConfiguredProgramWithTheRepositoryFloor"/>.
+    /// </summary>
+    public static TheoryData<string> ProgramFloorCaseNames { get; } = NamedCases.Names(_programFloorCases);
+
+    /// <summary>
+    /// The SDK selection case names evaluated by <see cref="ExplainsTheSdkSelectionMadeByDotnet"/>.
+    /// </summary>
+    public static TheoryData<string> SdkSelectionCaseNames { get; } = NamedCases.Names(_sdkSelectionCases);
+
+    /// <summary>
+    /// The SDK marker case names evaluated by <see cref="MarksTheSdkVersionAndRollForwardPolicy"/>.
+    /// </summary>
+    public static TheoryData<string> SdkMarkersCaseNames { get; } = NamedCases.Names(_sdkMarkersCases);
+
+    /// <summary>
+    /// The failing doctor command case names evaluated by <see cref="CommandShowsFailureWithSourceAndThenAReadyRepository"/>.
+    /// </summary>
+    public static TheoryData<string> DoctorCommandFailureCaseNames { get; } = NamedCases.Names(_doctorCommandFailureCases);
+
+    /// <summary>
+    /// The meaning component version case names evaluated by <see cref="MeaningUsesTheExistingConfiguredProgramAndItsVersion"/>.
+    /// </summary>
+    public static TheoryData<string> MeaningVersionCaseNames { get; } = NamedCases.Names(_meaningVersionCases);
+
+    /// <summary>
+    /// The hook program check verifies <c>commitfence.path</c> exists on disk and meets the repository <c>requires</c> floor.
+    /// </summary>
+    /// <param name="caseName">The name of the program floor case to run.</param>
+    [Theory]
+    [MemberData(nameof(ProgramFloorCaseNames))]
+    public void ComparesTheConfiguredProgramWithTheRepositoryFloor(string caseName)
+    {
+        var testCase = NamedCases.Find(_programFloorCases, caseName);
+
+        using(var folder = new TestFolder())
         {
-            Assert.StartsWith("Move the CommitFence line above line 1,", result.Fix!.Text.ToString(), StringComparison.Ordinal);
-            Assert.Null(result.Fix.AfterMove);
+            var program = Path.Combine(folder.Path, "commitfence");
+
+            DoctorFixtures.Write(Path.Combine(folder.Path, SettingsFileName.Default), /*lang=json,strict*/ """{"requires":"1.0.0.0","rules":[]}""");
+
+            if(testCase.Exists)
+                DoctorFixtures.Write(program, "");
+
+            var git = new DoctorGitStub(folder.Path) { ProgramSetting = testCase.Configured ? program : null };
+            var check = new HookProgramDoctorCheck(git, _files, new SettingsFile(_files, new SettingsReader(Array.Empty<ILanguage>())));
+            var result = check.Run(DoctorFixtures.Context(git.Repository, testCase.Version));
+
+            Assert.Equal(testCase.Outcome, result.Outcome);
+            Assert.Equal(testCase.Found.Replace("{path}", program, StringComparison.Ordinal), result.Found.ToString());
         }
     }
 
-    [Fact]
-    public void RecognisesTheQuickReviewInPreCommit()
-    {
-        using var folder = new TestFolder();
-        var git = new DoctorGitStub(folder.Path);
-        Write(git.FindHook(git.Repository, "pre-commit"), "#!/bin/sh\n" + HookLine.PreCommit + "\n");
-
-        var result = new PrePushDoctorCheck(git, _files).Run(Context(git.Repository));
-
-        Assert.Equal(DoctorOutcome.Passes, result.Outcome);
-        Assert.Equal("The pre-commit hook runs CommitFence first", result.Title);
-        Assert.Contains("so it can stop a commit.", result.Found.ToString(), StringComparison.Ordinal);
-    }
-
+    /// <summary>
+    /// The C# SDK doctor check explains whether dotnet matches <c>global.json</c> or picks the newest installed SDK.
+    /// </summary>
+    /// <param name="caseName">The name of the SDK selection case to run.</param>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OffersTheLefthookEntryAndRecognisesItAfterAnEdit(bool preCommit)
+    [MemberData(nameof(SdkSelectionCaseNames))]
+    public void ExplainsTheSdkSelectionMadeByDotnet(string caseName)
     {
-        using var folder = new TestFolder();
-        var git = new DoctorGitStub(folder.Path);
-        const string wrapper = "#!/bin/sh\n# Generated by lefthook\ncall_lefthook run\n";
-        Write(git.FindHook(git.Repository, "pre-push"), wrapper);
-        var config = Path.Combine(folder.Path, "lefthook.yml");
-        var beforeCommit = "pre-commit:\n  commands:\n    commitfence:\n      run: '"
-            + HookLine.PreCommit.Replace(" \"$@\"", "", StringComparison.Ordinal) + "'";
-        if(preCommit)
+        var testCase = NamedCases.Find(_sdkSelectionCases, caseName);
+
+        using(var folder = new TestFolder())
         {
-            Write(git.FindHook(git.Repository, "pre-commit"), wrapper);
-            Write(config, beforeCommit);
+            var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
+            var global = Path.Combine(folder.Path, "global.json");
+
+            if(testCase.GlobalJson != null)
+                DoctorFixtures.Write(global, testCase.GlobalJson);
+
+            var runner = Dotnet(testCase.Selected, testCase.GlobalJson == null ? "11.0.100" : "10.0.100");
+            var data = new FolderOfTest(Path.Combine(folder.Path, "data"));
+            var language = new CSharpLanguage(runner, _files, data);
+            var result = language.DoctorChecks[0].Run(DoctorFixtures.Context(repository));
+
+            Assert.Equal(testCase.Selected ? DoctorOutcome.Passes : DoctorOutcome.Fails, result.Outcome);
+            Assert.Equal(testCase.Found, result.Found.ToString());
+            Assert.Equal(testCase.Selected && testCase.GlobalJson != null ? "10.0.100" : "11.0.100", result.SdkVersion);
+            Assert.Equal(testCase.Selected ? null : 3, DoctorFixtures.ExcerptLineOf(result));
         }
+    }
 
-        var check = new PrePushDoctorCheck(git, _files);
-        var result = check.Run(Context(git.Repository));
-        Assert.Equal("Doctor could not confirm that lefthook runs CommitFence before a push.", result.Found.ToString());
-        var fix = Assert.IsType<DoctorFix>(result.Fix);
-        var entry = Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.CopyText).Value;
-        var beforePush = "pre-push:\n  commands:\n    commitfence:\n      run: '"
-            + HookLine.PrePush.Replace("\"$@\"", "\"{1}\" \"{2}\"", StringComparison.Ordinal) + "'\n      use_stdin: true";
-        Assert.Equal(beforePush, entry);
-        Assert.DoesNotContain('+', entry);
-        Assert.All(entry, character => Assert.True(char.IsAscii(character)));
-        Assert.Equal("Entry to merge into lefthook.yml", fix.EntryHeading!.ToString());
-        Assert.StartsWith("If lefthook.yml already has pre-push: and commands:, paste only the commitfence: lines under commands:.",
-            fix.EntryHint!.ToString(), StringComparison.Ordinal);
-        var open = Assert.Single(fix.Actions, action => action.Kind != DoctorActionKind.CopyText);
-        Assert.Equal(preCommit ? DoctorActionKind.OpenFile : DoctorActionKind.OpenFolder, open.Kind);
-        Assert.Equal(preCommit ? "Open lefthook.yml" : "Open the repository folder", open.Label);
-        Assert.Equal(preCommit ? config : folder.Path, open.Value);
+    /// <summary>
+    /// The C# SDK doctor check highlights the <c>sdk.version</c> and <c>sdk.rollForward</c> lines inside <c>global.json</c>.
+    /// </summary>
+    /// <param name="caseName">The name of the SDK markers case to run.</param>
+    [Theory]
+    [MemberData(nameof(SdkMarkersCaseNames))]
+    public void MarksTheSdkVersionAndRollForwardPolicy(string caseName)
+    {
+        var testCase = NamedCases.Find(_sdkMarkersCases, caseName);
 
-        if(preCommit)
+        using(var folder = new TestFolder())
         {
-            File.AppendAllText(config, "\n" + entry);
-            Assert.Single(File.ReadLines(config), line => line == "pre-commit:");
+            var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
+
+            DoctorFixtures.Write(Path.Combine(folder.Path, "global.json"), testCase.GlobalJson);
+            var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files, new FolderOfTest(folder.Path));
+
+            var result = language.DoctorChecks[0].Run(DoctorFixtures.Context(repository));
+
+            var fix = Assert.IsType<DoctorFix>(result.Fix);
+            var excerpt = Assert.IsType<DoctorExcerpt>(fix.Excerpt);
+            var expectedMarks = new List<int> { testCase.VersionLine, testCase.RollForwardLine };
+
+            expectedMarks.Sort();
+
+            Assert.Equal(testCase.VersionLine, DoctorFixtures.SingleActionOfKind(fix.Actions, DoctorActionKind.OpenFile).Line);
+            Assert.Equal(expectedMarks, DoctorFixtures.MarkedLineNumbers(excerpt));
         }
-        else
-        {
-            Write(config, entry);
-        }
-
-        Assert.Equal(DoctorOutcome.Passes, check.Run(Context(git.Repository)).Outcome);
-        Write(config, entry.Replace("    commitfence:", "    test: {run: 'echo {use_stdin: true}'} # {use_stdin: true}\n    commitfence:", StringComparison.Ordinal));
-        Assert.Equal(DoctorOutcome.Passes, check.Run(Context(git.Repository)).Outcome);
     }
 
-    [Theory]
-    [InlineData("commands", "    test:\n      run: echo test", "    ", "commitfence:", false)]
-    [InlineData("jobs", "    - run: echo test", "    ", "- name: commitfence", false)]
-    [InlineData("jobs", "  - run: echo test", "  ", "- name: commitfence", true)]
-    public void OffersAndRecognisesTheExistingLefthookForm(string form, string otherEntry, string indent, string name, bool parallel)
-    {
-        using var folder = new TestFolder();
-        var git = new DoctorGitStub(folder.Path);
-        Write(git.FindHook(git.Repository, "pre-push"), "#!/bin/sh\n# Generated by lefthook\ncall_lefthook run\n");
-        var config = Path.Combine(folder.Path, "lefthook.yml");
-        var settings = parallel ? "  parallel: true\n" : "";
-        var existing = $"pre-push:\n{settings}  {form}:\n{otherEntry}\n";
-        Write(config, existing);
-
-        var check = new PrePushDoctorCheck(git, _files);
-        var result = check.Run(Context(git.Repository));
-        Assert.Equal(DoctorOutcome.Fails, result.Outcome);
-        var fix = Assert.IsType<DoctorFix>(result.Fix);
-        var copy = Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.CopyText);
-        var command = HookLine.PrePush.Replace("\"$@\"", "\"{1}\" \"{2}\"", StringComparison.Ordinal);
-        var entry = $"{indent}{name}\n{indent}  run: '{command}'\n{indent}  use_stdin: true";
-        var jobs = form == "jobs";
-        Assert.Equal(jobs ? entry : $"pre-push:\n  commands:\n{entry}", copy.Value);
-        Assert.Contains(jobs ? "Add this entry to the existing jobs: list of pre-push:"
-            : "paste only the commitfence: lines under commands:", fix.EntryHint!.ToString(), StringComparison.Ordinal);
-
-        File.AppendAllText(config, jobs ? copy.Value : copy.Value["pre-push:\n  commands:\n".Length..]);
-        result = check.Run(Context(git.Repository));
-        Assert.Equal(DoctorOutcome.Passes, result.Outcome);
-        Assert.Equal("The pre-push hook runs CommitFence through lefthook", result.Title);
-    }
-
-    [Theory]
-    [InlineData("    input:\n      run: cat\n      use_stdin: true\n", "")]
-    [InlineData("    input: {run: cat, use_stdin: true}\n", "")]
-    [InlineData("", "\npre-commit: {commands: {input: {run: cat, 'use_stdin': true}}}")]
-    public void ExplainsWhenAnotherLefthookCommandMayReceiveThePushInput(string beforeEntry, string afterEntry)
-    {
-        using var folder = new TestFolder();
-        var git = new DoctorGitStub(folder.Path);
-        Write(git.FindHook(git.Repository, "pre-push"), "#!/bin/sh\n# Generated by lefthook\ncall_lefthook run\n");
-        var check = new PrePushDoctorCheck(git, _files);
-        var fix = Assert.IsType<DoctorFix>(check.Run(Context(git.Repository)).Fix);
-        var entry = Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.CopyText).Value;
-        var withInput = entry.Replace("    commitfence:", beforeEntry + "    commitfence:", StringComparison.Ordinal) + afterEntry;
-        Write(Path.Combine(folder.Path, "lefthook.yml"), withInput);
-
-        var result = check.Run(Context(git.Repository));
-        Assert.Equal(DoctorOutcome.Fails, result.Outcome);
-        Assert.Equal("Another command in lefthook.yml has use_stdin, so the push input may go to that command instead of CommitFence.", result.Found.ToString());
-    }
-
-    [Theory]
-    [InlineData(_lateShell, "./check", true)]
-    [InlineData(_late, "git lfs pre-push", false)]
-    public void PreviewsMovingTheFourthLineOnlyWhenTheHookDoesNotRunGitLfs(string script, string earlier, bool canMove)
-    {
-        using var folder = new TestFolder();
-        var git = new DoctorGitStub(folder.Path);
-        var path = git.FindHook(git.Repository, "pre-push");
-        Write(path, script);
-        var result = new PrePushDoctorCheck(git, _files).Run(Context(git.Repository));
-
-        var now = Assert.IsType<DoctorExcerpt>(result.Fix?.Excerpt);
-        Assert.Equal([3, 4], now.Lines.Where(line => now.Marks(line.Number)).Select(line => line.Number));
-        if(canMove)
-        {
-            var after = Assert.IsType<DoctorExcerpt>(result.Fix?.AfterMove);
-            Assert.Equal([1, 2, 3, 4], after.Lines.Select(line => line.Number));
-            Assert.Equal(["#!/bin/sh", HookLine.PrePush, "# Local checks", earlier], after.Lines.Select(line => line.Text));
-            Assert.Equal(2, Assert.Single(after.Lines, line => after.Marks(line.Number)).Number);
-        }
-        else
-        {
-            Assert.Null(result.Fix?.AfterMove);
-            Assert.Contains("reads the same input", result.Fix!.Text.ToString(), StringComparison.Ordinal);
-        }
-
-        Assert.Equal(script, File.ReadAllText(path));
-    }
-
-    [Theory]
-    [InlineData(false, false, "1.2.3.0", DoctorOutcome.Fails, "commitfence.path is not set.")]
-    [InlineData(true, false, "1.2.3.0", DoctorOutcome.Fails, "commitfence.path points at {path}, which is not there.")]
-    [InlineData(true, true, "0.2", DoctorOutcome.Fails, "commitfence.path is {path}, version 0.2. The repository asks for 1.0.0.0 or later.")]
-    [InlineData(true, true, "1.2.3.0", DoctorOutcome.Passes, "commitfence.path is {path}, version 1.2.3.0. The repository asks for 1.0.0.0 or later.")]
-    public void ComparesTheConfiguredProgramWithTheRepositoryFloor(bool configured, bool exists, string version, DoctorOutcome outcome, string found)
-    {
-        using var folder = new TestFolder();
-        var program = Path.Combine(folder.Path, "commitfence");
-        Write(Path.Combine(folder.Path, SettingsFileName.Default), /*lang=json,strict*/ """{"requires":"1.0.0.0","rules":[]}""");
-        if(exists)
-            Write(program, "");
-
-        var git = new DoctorGitStub(folder.Path) { ProgramSetting = configured ? program : null };
-        var check = new HookProgramDoctorCheck(git, _files, new SettingsFile(_files, new SettingsReader([])));
-        var result = check.Run(Context(git.Repository, version));
-
-        Assert.Equal(outcome, result.Outcome);
-        Assert.Equal(found.Replace("{path}", program, StringComparison.Ordinal), result.Found.ToString());
-    }
-
-    [Theory]
-    [InlineData(_global, false, "global.json asks for 10.0.100 and does not roll forward; this machine has 11.0.100 only.")]
-    [InlineData(null, true, "No global.json, so the newest: 11.0.100, which builds net11.0.")]
-    [InlineData(_global, true, "global.json asks for 10.0.100 and dotnet selects 10.0.100.")]
-    public void ExplainsTheSdkSelectionMadeByDotnet(string? globalJson, bool selected, string found)
-    {
-        using var folder = new TestFolder();
-        var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
-        var global = Path.Combine(folder.Path, "global.json");
-        if(globalJson != null)
-            Write(global, globalJson);
-
-        var runner = Dotnet(selected, globalJson == null ? "11.0.100" : "10.0.100");
-        var data = new FolderOfTest(Path.Combine(folder.Path, "data"));
-        var language = new CSharpLanguage(runner, _files, data);
-        var result = language.DoctorChecks[0].Run(Context(repository));
-
-        Assert.Equal(selected ? DoctorOutcome.Passes : DoctorOutcome.Fails, result.Outcome);
-        Assert.Equal(found, result.Found.ToString());
-        Assert.Equal(selected && globalJson != null ? "10.0.100" : "11.0.100", result.SdkVersion);
-        Assert.Equal(selected ? (int?)null : 3, result.Fix?.Excerpt?.Line);
-    }
-
-    [Theory]
-    [InlineData(_global, 3, 4)]
-    [InlineData(/*lang=json*/ "{\r\n  \"version\": \"10.0.100\",\r\n  \"sdk\": {\r\n    \"rollForward\": \"disable\",\r\n    \"extra\": {\"version\": \"10.0.100\"},\r\n    // The pinned SDK\r\n\r\n    \"version\":\r\n      \"10.0.100\",\r\n  },\r\n  \"rollForward\": \"latestMajor\"\r\n}", 8, 4)]
-    public void MarksTheSdkVersionAndRollForwardPolicy(string globalJson, int versionLine, int rollForwardLine)
-    {
-        using var folder = new TestFolder();
-        var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
-        Write(Path.Combine(folder.Path, "global.json"), globalJson);
-        var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files, new FolderOfTest(folder.Path));
-
-        var result = language.DoctorChecks[0].Run(Context(repository));
-
-        var fix = Assert.IsType<DoctorFix>(result.Fix);
-        var excerpt = Assert.IsType<DoctorExcerpt>(fix.Excerpt);
-        Assert.Equal(versionLine, Assert.Single(fix.Actions, action => action.Kind == DoctorActionKind.OpenFile).Line);
-        Assert.Equal(new List<int> { versionLine, rollForwardLine }.Order(), excerpt.Lines.Where(line => excerpt.Marks(line.Number)).Select(line => line.Number));
-    }
-
+    /// <summary>
+    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining six checks stay not checked.
+    /// </summary>
     [Fact]
     public void WithoutGitOnlyTheFirstCheckFails()
     {
-        using var folder = new TestFolder();
-        var runner = new ScriptedProcessRunner().Route(request => request.FileName == "git" && request.Arguments.Contains("--version"),
-            _ => ScriptedProcessRunner.Failure(-1, "missing"));
-        var data = new FolderOfTest(Path.Combine(folder.Path, "data"));
-        var service = Service(folder.Path, new GitCommandLine(runner, data), data, runner, new ScriptedProcessRunner());
+        using(var folder = new TestFolder())
+        {
+            var runner = new ScriptedProcessRunner()
+                .Route(IsGitVersionRequest, new FixedProcessAnswer(ScriptedProcessRunner.Failure(-1, "missing")).Answer);
+            var data = new FolderOfTest(Path.Combine(folder.Path, "data"));
+            var service = Service(new DoctorServiceRequest
+            {
+                Folder = folder.Path,
+                Git = new GitCommandLine(runner, data),
+                DataFolder = data,
+                GitRunner = runner,
+                Dotnet = new ScriptedProcessRunner()
+            });
 
-        var report = service.Check(folder.Path);
+            var report = service.Check(folder.Path);
 
-        Assert.False(report.Ready);
-        Assert.Equal(7, report.Checks.Count);
-        Assert.Equal(DoctorOutcome.Fails, report.Checks[0].Outcome);
-        Assert.Equal("git was not found on the PATH.", report.Checks[0].Found.ToString());
-        Assert.Equal("Not checked: it needs git to find the program.", report.Checks[1].Found.ToString());
-        Assert.All(report.Checks.Skip(1), result => Assert.Equal(DoctorOutcome.NotChecked, result.Outcome));
-        Assert.Single(runner.Requests);
+            Assert.False(report.Ready);
+            Assert.Equal(7, report.Checks.Count);
+            Assert.Equal(DoctorOutcome.Fails, report.Checks[0].Outcome);
+            Assert.Equal("git was not found on the PATH.", report.Checks[0].Found.ToString());
+            Assert.Equal("Not checked: it needs git to find the program.", report.Checks[1].Found.ToString());
+
+            for(var i = 1; i < report.Checks.Count; i++)
+            {
+                Assert.Equal(DoctorOutcome.NotChecked, report.Checks[i].Outcome);
+            }
+
+            Assert.Single(runner.Requests);
+        }
     }
 
+    /// <summary>
+    /// The <c>doctor</c> CLI command shows excerpts and verdicts for failing hooks, refuses <c>--fix</c>, and passes once repaired.
+    /// </summary>
+    /// <param name="caseName">The name of the doctor command failure case to run.</param>
     [Theory]
-    [InlineData(_late, 4, "Until it is fixed, a push that sends a commit ends as Review incomplete and is refused.")]
-    [InlineData(_lateShell, 4, "Until it is fixed, a push that sends a commit can end as Review incomplete and be refused.")]
-    [InlineData(_noStop, 2, "Until it is fixed, a review that refuses a push may not stop it.")]
-    public void CommandShowsFailureWithSourceAndThenAReadyRepository(string script, int line, string verdict)
+    [MemberData(nameof(DoctorCommandFailureCaseNames))]
+    public void CommandShowsFailureWithSourceAndThenAReadyRepository(string caseName)
     {
-        using var sandbox = new GitSandbox();
-        var repo = sandbox.CreateRepository("doctor");
-        var path = Path.Combine("hooks", "pre-push");
-        var program = Path.Combine(repo.Folder, "commitfence");
-        repo.Git("config", "core.hooksPath", "hooks");
-        repo.Git("config", "commitfence.path", program);
-        repo.Write(path, script);
-        repo.Write("commitfence", "");
-        repo.Write("analyzers/CF.Meaning.dll", "");
-        repo.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1822.severity = error\n");
-        var data = new FolderOfTest(sandbox.DataFolder);
-        var service = Service(repo.Folder, new GitCommandLine(sandbox.Runner, data), data, sandbox.Runner, Dotnet(true, "11.0.100"));
+        var testCase = NamedCases.Find(_doctorCommandFailureCases, caseName);
 
-        var failing = RunCommand(repo.Folder, service, "doctor");
-
-        Assert.Equal(ExitCode.Blocked, failing.Code);
-        Assert.StartsWith("1 check fails", failing.Output, StringComparison.Ordinal);
-        Assert.Contains("[Pass] The .NET SDK the repository needs is installed", failing.Output, StringComparison.Ordinal);
-        Assert.Contains("[Pass] .editorconfig is found", failing.Output, StringComparison.Ordinal);
-        Assert.Contains(verdict, failing.Output, StringComparison.Ordinal);
-        Assert.Contains($"> {line} | " + script.Split('\n')[line - 1], failing.Output, StringComparison.Ordinal);
-        if(script == _lateShell)
+        using(var sandbox = new GitSandbox())
         {
-            Assert.Contains("  Now", failing.Output, StringComparison.Ordinal);
-            Assert.Contains("> 3 | ./check", failing.Output, StringComparison.Ordinal);
-            Assert.Contains("  After the move", failing.Output, StringComparison.Ordinal);
-            Assert.Contains("> 2 | " + HookLine.PrePush, failing.Output, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.DoesNotContain("After the move", failing.Output, StringComparison.Ordinal);
-            if(script == _late)
-                Assert.Contains("reads the same input", failing.Output, StringComparison.Ordinal);
-        }
+            var repo = sandbox.CreateRepository("doctor");
+            var path = Path.Combine("hooks", "pre-push");
+            var program = Path.Combine(repo.Folder, "commitfence");
 
-        Assert.Contains("This machine", failing.Output, StringComparison.Ordinal);
-        Assert.Contains("Checked 1970-01-01 00:00:00 +00:00, in 0.0 s", failing.Output, StringComparison.Ordinal);
-        Assert.Empty(failing.Error);
-        Assert.Equal(script, File.ReadAllText(Path.Combine(repo.Folder, path)));
-        Assert.False(Directory.Exists(data.RootFolder));
+            repo.Git("config", "core.hooksPath", "hooks");
+            repo.Git("config", "commitfence.path", program);
+            repo.Write(path, testCase.Script);
+            repo.Write("commitfence", "");
+            repo.Write("analyzers/CF.Meaning.dll", "");
+            repo.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1822.severity = error\n");
+            var data = new FolderOfTest(sandbox.DataFolder);
+            var service = Service(new DoctorServiceRequest
+            {
+                Folder = repo.Folder,
+                Git = new GitCommandLine(sandbox.Runner, data),
+                DataFolder = data,
+                GitRunner = sandbox.Runner,
+                Dotnet = Dotnet(true, "11.0.100")
+            });
 
-        repo.Write(path, _first);
-        var ready = RunCommand(repo.Folder, service, "doctor");
-        Assert.Equal(ExitCode.Passed, ready.Code);
-        Assert.StartsWith("Ready for pushes", ready.Output, StringComparison.Ordinal);
-        Assert.Equal(ExitCode.BadSettingsOrUsage, RunCommand(repo.Folder, service, "doctor", "--fix").Code);
+            var failing = RunCommand(repo.Folder, service, "doctor");
+
+            Assert.Equal(ExitCode.Blocked, failing.ExitCode);
+            Assert.StartsWith("1 check fails", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("[Pass] The .NET SDK the repository needs is installed", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("[Pass] .editorconfig is found", failing.Output, StringComparison.Ordinal);
+            Assert.Contains(testCase.Verdict, failing.Output, StringComparison.Ordinal);
+            Assert.Contains($"> {testCase.Line} | " + LineAt(testCase.Script, testCase.Line), failing.Output, StringComparison.Ordinal);
+
+            if(string.CompareOrdinal(testCase.Script, HookScripts.LateShellHookScript) == 0)
+            {
+                Assert.Contains("  Now", failing.Output, StringComparison.Ordinal);
+                Assert.Contains("> 3 | ./check", failing.Output, StringComparison.Ordinal);
+                Assert.Contains("  After the move", failing.Output, StringComparison.Ordinal);
+                Assert.Contains("> 2 | " + HookLine.PrePush, failing.Output, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.DoesNotContain("After the move", failing.Output, StringComparison.Ordinal);
+
+                if(string.CompareOrdinal(testCase.Script, HookScripts.LateHookScript) == 0)
+                    Assert.Contains("reads the same input", failing.Output, StringComparison.Ordinal);
+            }
+
+            Assert.Contains("This machine", failing.Output, StringComparison.Ordinal);
+            Assert.Contains("Checked 1970-01-01 00:00:00 +00:00, in 0.0 s", failing.Output, StringComparison.Ordinal);
+            Assert.Empty(failing.Error);
+            Assert.Equal(testCase.Script, File.ReadAllText(Path.Combine(repo.Folder, path)));
+            Assert.False(Directory.Exists(data.RootFolder));
+
+            repo.Write(path, HookScripts.FirstHookScript);
+            var ready = RunCommand(repo.Folder, service, "doctor");
+
+            Assert.Equal(ExitCode.Passed, ready.ExitCode);
+            Assert.StartsWith("Ready for pushes", ready.Output, StringComparison.Ordinal);
+            Assert.Equal(ExitCode.BadSettingsOrUsage, RunCommand(repo.Folder, service, "doctor", "--fix").ExitCode);
+        }
     }
 
+    /// <summary>
+    /// Inspecting a private snapshot reports absent, clean, index-locked, and out-of-order states without modifying tracked files.
+    /// </summary>
     [Fact]
     public void SnapshotInspectionDetectsTrackedDamageWithoutRepairingIt()
     {
-        using var sandbox = new GitSandbox();
-        var repo = sandbox.CreateRepository("copy");
-        var data = new FolderOfTest(sandbox.DataFolder);
-        var git = new GitCommandLine(sandbox.Runner, data);
-        var store = new GitSnapshotStore(sandbox.Runner, data);
-        var repository = git.FindRepository(repo.Folder)!;
+        using(var sandbox = new GitSandbox())
+        {
+            var repo = sandbox.CreateRepository("copy");
+            var data = new FolderOfTest(sandbox.DataFolder);
+            var git = new GitCommandLine(sandbox.Runner, data);
+            var store = new GitSnapshotStore(sandbox.Runner, data);
+            var repository = git.FindRepository(repo.Folder);
 
-        var absent = store.Inspect(repository);
-        Assert.Equal(PrivateCopyState.Absent, absent.State);
-        Assert.False(Directory.Exists(absent.Folder));
+            var absent = store.Inspect(repository);
 
-        repo.Write("tracked.txt", "tracked\n");
-        repo.Commit("Add tracked file");
-        var copy = store.MoveTo(repository, git.ResolveTree(repository, "HEAD")!);
-        var tracked = Path.Combine(copy, "tracked.txt");
-        Write(Path.Combine(copy, "untracked.txt"), "untracked");
-        Assert.Equal(PrivateCopyState.InOrder, store.Inspect(repository).State);
+            Assert.Equal(PrivateCopyState.Absent, absent.State);
+            Assert.False(Directory.Exists(absent.Folder));
 
-        var lockPath = Path.Combine(absent.Folder, "index.lock");
-        Write(lockPath, "");
-        var check = new PrivateCopyDoctorCheck(store);
-        var locked = check.Run(Context(repository));
-        Assert.Equal(DoctorOutcome.Fails, locked.Outcome);
-        Assert.Equal("The private copy's index is locked by a review that stopped.", locked.Found.ToString());
-        Assert.Contains(lockPath, locked.Fix!.Text.ToString(), StringComparison.Ordinal);
-        Assert.Contains(locked.Fix.Actions, action => action.Kind == DoctorActionKind.CopyText && action.Value == lockPath);
-        File.Delete(lockPath);
+            repo.Write("tracked.txt", "tracked\n");
+            repo.Commit("Add tracked file");
+            var copy = store.MoveTo(repository, git.ResolveTree(repository, "HEAD"));
+            var tracked = Path.Combine(copy, "tracked.txt");
 
-        File.Delete(tracked);
-        Assert.Equal(PrivateCopyState.OutOfOrder, store.Inspect(repository).State);
-        Assert.False(File.Exists(tracked));
+            DoctorFixtures.Write(Path.Combine(copy, "untracked.txt"), "untracked");
+
+            Assert.Equal(PrivateCopyState.InOrder, store.Inspect(repository).State);
+
+            var lockPath = Path.Combine(absent.Folder, "index.lock");
+
+            DoctorFixtures.Write(lockPath, "");
+            var check = new PrivateCopyDoctorCheck(store);
+            var locked = check.Run(DoctorFixtures.Context(repository));
+
+            Assert.Equal(DoctorOutcome.Fails, locked.Outcome);
+            Assert.Equal("The private copy's index is locked by a review that stopped.", locked.Found.ToString());
+            Assert.Contains(lockPath, locked.Fix.Text.ToString(), StringComparison.Ordinal);
+            Assert.True(DoctorFixtures.HasCopyTextAction(locked.Fix.Actions, lockPath));
+            File.Delete(lockPath);
+
+            File.Delete(tracked);
+
+            Assert.Equal(PrivateCopyState.OutOfOrder, store.Inspect(repository).State);
+            Assert.False(File.Exists(tracked));
+        }
     }
 
+    /// <summary>
+    /// The meaning analyzer check reads <c>CF.Meaning.dll</c> beside the existing configured program and compares its version.
+    /// </summary>
+    /// <param name="caseName">The name of the meaning version case to run.</param>
     [Theory]
-    [InlineData(false, FixedProduct.ProgramVersion, DoctorOutcome.Passes)]
-    [InlineData(true, "0.2", DoctorOutcome.Passes)]
-    [InlineData(true, FixedProduct.ProgramVersion, DoctorOutcome.Fails)]
-    public void MeaningUsesTheExistingConfiguredProgramAndItsVersion(bool hookExists, string componentVersion, DoctorOutcome outcome)
+    [MemberData(nameof(MeaningVersionCaseNames))]
+    public void MeaningUsesTheExistingConfiguredProgramAndItsVersion(string caseName)
     {
-        using var folder = new TestFolder();
-        var program = Path.Combine(folder.Path, "commitfence");
-        var hooked = Path.Combine(folder.Path, "hooked", "commitfence");
-        var git = new DoctorGitStub(folder.Path) { ProgramSetting = hooked };
-        if(hookExists)
-            Write(hooked, "");
+        var testCase = NamedCases.Find(_meaningVersionCases, caseName);
 
-        var installation = Path.GetDirectoryName(hookExists ? hooked : program)!;
-        Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
-        var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = componentVersion };
-        var context = new DoctorContext(git.Repository, program, FixedProduct.ProgramVersion, machine, git);
-        var language = new CSharpLanguage(new ScriptedProcessRunner(), _files, new FolderOfTest(folder.Path));
+        using(var folder = new TestFolder())
+        {
+            var program = Path.Combine(folder.Path, "commitfence");
+            var hooked = Path.Combine(folder.Path, "hooked", "commitfence");
+            var git = new DoctorGitStub(folder.Path) { ProgramSetting = hooked };
 
-        Assert.Equal(outcome, language.DoctorChecks[1].Run(context).Outcome);
+            if(testCase.HookExists)
+                DoctorFixtures.Write(hooked, "");
+
+            var installation = Path.GetDirectoryName(testCase.HookExists ? hooked : program);
+
+            DoctorFixtures.Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
+            var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = testCase.ComponentVersion };
+            var context = new DoctorContext(git.Repository)
+            {
+                ProgramPath = program,
+                ProgramVersion = FixedProduct.ProgramVersion,
+                Machine = machine,
+                Git = git
+            };
+            var language = new CSharpLanguage(new ScriptedProcessRunner(), _files, new FolderOfTest(folder.Path));
+
+            Assert.Equal(testCase.Outcome, language.DoctorChecks[1].Run(context).Outcome);
+        }
     }
 
-    private static DoctorContext Context(RepositoryLocation repository, string version = FixedProduct.ProgramVersion)
+    private static string LineAt(string text, int oneBasedLine)
     {
-        var program = Path.Combine(repository.WorkFolder, "commitfence");
-        return new DoctorContext(repository, program, FixedProduct.ProgramVersion, new DoctorMachineStub(program) { Version = version }, new DoctorGitStub(repository.WorkFolder));
+        var lines = TextPieces.LinesOf(text);
+
+        if(oneBasedLine > lines.Count)
+            return string.Empty;
+
+        return lines[oneBasedLine - 1];
+    }
+
+    private static bool IsGitVersionRequest(ProcessRequest request)
+    {
+        return string.CompareOrdinal(request.FileName, "git") == 0 && new RequestWithArgument("--version").Matches(request);
     }
 
     private static ScriptedProcessRunner Dotnet(bool selected, string version)
     {
+        var versionResult = selected
+            ? ScriptedProcessRunner.Output(version + "\n")
+            : ScriptedProcessRunner.Failure(1, "No compatible SDK is installed");
+        var versionAnswer = new FixedProcessAnswer(versionResult);
+        var listSdksAnswer = new FixedProcessAnswer(ScriptedProcessRunner.Output("11.0.100 [sdk]\n"));
+
         return new ScriptedProcessRunner()
-            .Route(request => request.Arguments.Contains("--version"), _ => selected
-                ? ScriptedProcessRunner.Output(version + "\n")
-                : ScriptedProcessRunner.Failure(1, "No compatible SDK is installed"))
-            .Route(request => request.Arguments.Contains("--list-sdks"), _ => ScriptedProcessRunner.Output("11.0.100 [sdk]\n"));
+            .Route(new RequestWithArgument("--version").Matches, versionAnswer.Answer)
+            .Route(new RequestWithArgument("--list-sdks").Matches, listSdksAnswer.Answer);
     }
 
-    private static DoctorService Service(string folder, IDoctorGit git, IDataFolder data, IProcessRunner gitRunner, IProcessRunner dotnet)
+    private static DoctorService Service(DoctorServiceRequest request)
     {
-        var languages = new List<ILanguage> { new CSharpLanguage(dotnet, _files, data) };
-        return new DoctorService(new FixedClock(DateTimeOffset.UnixEpoch), new FixedProduct(), git, Context(new RepositoryLocation(folder, "")).Machine,
-            data, _files, new GitSnapshotStore(gitRunner, data), new SettingsFile(_files, new SettingsReader(languages)), languages);
+        var languages = new List<ILanguage> { new CSharpLanguage(request.Dotnet, _files, request.DataFolder) };
+
+        return new DoctorService(new DoctorServiceParts
+        {
+            Clock = new FixedClock(DateTimeOffset.UnixEpoch),
+            Product = new FixedProduct(),
+            Git = request.Git,
+            Machine = DoctorFixtures.Context(new RepositoryLocation(request.Folder, "")).Machine,
+            DataFolder = request.DataFolder,
+            Files = _files,
+            Snapshots = new GitSnapshotStore(request.GitRunner, request.DataFolder),
+            Settings = new SettingsFile(_files, new SettingsReader(languages)),
+            Languages = languages
+        });
     }
 
-    private static (ExitCode Code, string Output, string Error) RunCommand(string folder, IDoctorService service, params string[] arguments)
+    private static CommandOutcome RunCommand(string folder, IDoctorService service, params string[] arguments)
     {
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var environment = new CommandEnvironment(folder, folder, Path.Combine(folder, "commitfence"), TextReader.Null, output, error, false);
-        var runner = new CommandRunner(null!, null!, null!, null!, null!, environment, service);
+        using(var output = new StringWriter())
+        {
+            using(var error = new StringWriter())
+            {
+                var environment = new CommandEnvironment
+                {
+                    CurrentFolder = folder,
+                    ProgramFolder = folder,
+                    ProgramPath = Path.Combine(folder, "commitfence"),
+                    Input = TextReader.Null,
+                    Output = output,
+                    Error = error,
+                    ShowTrace = false
+                };
+                var runner = new CommandRunner(new CommitFenceServices { Doctor = service }, environment);
 
-        return (runner.Run(arguments), output.ToString(), error.ToString());
-    }
-
-    private static void Write(string path, string text)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
+                return new CommandOutcome(runner.Run(arguments), output.ToString(), error.ToString());
+            }
+        }
     }
 }

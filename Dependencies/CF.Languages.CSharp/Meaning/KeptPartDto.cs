@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace CF.Languages.CSharp.Meaning;
@@ -8,14 +9,14 @@ namespace CF.Languages.CSharp.Meaning;
 internal sealed class KeptPartDto
 {
     [JsonPropertyName("part")]
-    public string? Part { get; set; }
+    public string Part { get; set; }
 
     [JsonPropertyName("facts")]
-    public List<string>? Facts { get; set; }
+    public List<string> Facts { get; set; }
 
     [JsonPropertyName("closing")]
-    public string? Closing { get; set; }
+    public string Closing { get; set; }
 
     [JsonPropertyName("warnings")]
-    public List<KeptWarningDto>? Warnings { get; set; }
+    public List<KeptWarningDto> Warnings { get; set; }
 }

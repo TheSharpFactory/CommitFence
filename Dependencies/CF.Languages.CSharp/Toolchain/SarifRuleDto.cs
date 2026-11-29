@@ -8,11 +8,11 @@ namespace CF.Languages.CSharp.Toolchain;
 internal sealed class SarifRuleDto
 {
     [JsonPropertyName("id")]
-    public string? Id { get; set; }
+    public string Id { get; set; }
 
     [JsonPropertyName("defaultConfiguration")]
-    public SarifRuleConfigurationDto? DefaultConfiguration { get; set; }
+    public SarifRuleConfigurationDto DefaultConfiguration { get; set; }
 
     [JsonPropertyName("properties")]
-    public SarifRulePropertiesDto? Properties { get; set; }
+    public SarifRulePropertiesDto Properties { get; set; }
 }

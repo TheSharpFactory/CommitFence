@@ -1,4 +1,5 @@
-using CF.Core.Code;
+using System;
+using System.Collections.Generic;
 using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -16,73 +17,129 @@ public sealed class StructureService : IStructureService
     private readonly IStructureJudgments _judgments;
 
     /// <summary>Creates the service over the settings and judgment stores.</summary>
-    public StructureService(IFileSystem files, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages, IGit git, IStructureJudgments judgments)
+    /// <param name="parts">The settings files, their lock, the languages, Git and the judgment store.</param>
+    public StructureService(StructureServiceParts parts)
     {
-        var reader = new SettingsReader(languages);
-        _settingsLock = settingsLock;
-        _file = new SettingsFile(files, reader);
-        _saver = new SettingsSaver(files, reader);
-        _git = git;
-        _judgments = judgments;
+        var reader = new SettingsReader(parts.Languages);
+
+        _settingsLock = parts.SettingsLock;
+        _file = new SettingsFile(parts.Files, reader);
+        _saver = new SettingsSaver(parts.Files, reader);
+        _git = parts.Git;
+        _judgments = parts.Judgments;
     }
 
     /// <inheritdoc />
     public StructureReport Show(string folder)
     {
         var structure = _file.Read(SettingsFileName.PathIn(folder)).Structure;
-        var names = structure.Modules.Select(module => module.Name).ToList();
-        var pairs = (from fromName in names
-                     from toName in names
-                     where fromName != toName && structure.Directions.Permits(fromName, toName)
-                     select new StructureDirection(fromName, toName)).ToList();
-        var bySource = pairs.ToLookup(pair => pair.From, StringComparer.Ordinal);
-        var byTarget = pairs.ToLookup(pair => pair.To, StringComparer.Ordinal);
-        var modules = structure.Modules.Select(module => new StructureModuleReport(module.Name,
-            module.Selectors.Select(selector => new StructurePart(selector.Kind.ToString().ToLowerInvariant(), selector.Pattern)).ToList(),
-            bySource[module.Name].Select(pair => pair.To).ToList(), byTarget[module.Name].Select(pair => pair.From).ToList())).ToList();
+        var pairs = AllowedPairs(structure);
+        var modules = DescribeModules(structure.Modules, pairs);
         var directions = structure.Directions;
         var lists = new StructureDirectionLists(
-            directions.HasAllowList ? directions.Allow.Select(pair => new StructureDirection(pair.From, pair.To)).ToList() : null,
-            directions.HasForbidList ? directions.Forbid.Select(pair => new StructureDirection(pair.From, pair.To)).ToList() : null);
+            directions.HasAllowList ? DescribePairs(directions.Allow) : null,
+            directions.HasForbidList ? DescribePairs(directions.Forbid) : null);
         var repository = _git.FindRepository(folder);
+
         return new StructureReport(modules, lists, pairs, repository == null ? null : _judgments.Read(repository));
+    }
+
+    private static List<StructureDirection> AllowedPairs(StructureRules structure)
+    {
+        var pairs = new List<StructureDirection>();
+
+        foreach(var source in structure.Modules)
+        {
+            foreach(var target in structure.Modules)
+            {
+                if(string.CompareOrdinal(source.Name, target.Name) != 0 && structure.Directions.Permits(source.Name, target.Name))
+                    pairs.Add(new StructureDirection(source.Name, target.Name));
+            }
+        }
+
+        return pairs;
+    }
+
+    private static List<StructureDirection> DescribePairs(IReadOnlyList<ModulePair> pairs)
+    {
+        var directions = new List<StructureDirection>();
+
+        foreach(var pair in pairs)
+        {
+            directions.Add(new StructureDirection(pair.From, pair.To));
+        }
+
+        return directions;
+    }
+
+    private static List<StructureModuleReport> DescribeModules(IReadOnlyList<ModuleDefinition> modules, List<StructureDirection> pairs)
+    {
+        var reports = new List<StructureModuleReport>();
+        var bySource = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var byTarget = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach(var pair in pairs)
+        {
+            AddDirection(bySource, pair.From, pair.To);
+            AddDirection(byTarget, pair.To, pair.From);
+        }
+
+        foreach(var module in modules)
+        {
+            var parts = new List<StructurePart>();
+
+            foreach(var selector in module.Selectors)
+            {
+                parts.Add(new StructurePart(selector.Kind.ToString().ToLowerInvariant(), selector.Pattern));
+            }
+
+            reports.Add(new StructureModuleReport(module.Name, parts, DirectionsFor(bySource, module.Name), DirectionsFor(byTarget, module.Name)));
+        }
+
+        return reports;
+    }
+
+    private static void AddDirection(Dictionary<string, List<string>> directions, string module, string other)
+    {
+        if(!directions.TryGetValue(module, out var list))
+        {
+            list = new List<string>();
+            directions.Add(module, list);
+        }
+
+        list.Add(other);
+    }
+
+    private static List<string> DirectionsFor(Dictionary<string, List<string>> directions, string name)
+    {
+        if(directions.TryGetValue(name, out var list))
+            return list.GetRange(0, list.Count);
+
+        return new List<string>();
     }
 
     /// <inheritdoc />
     public StructureChange AddModule(string folder, string name)
     {
-        return Edit(folder, $"Added module '{name}'.", (modules, directions) =>
-        {
-            CheckNewName(modules, name);
-            modules.Add(new ModuleDefinition(name, []));
-            return directions;
-        });
+        var edit = new StructureModuleEdit(name);
+
+        return Edit(folder, $"Added module '{name}'.", edit.Add);
     }
 
     /// <inheritdoc />
     public StructureChange RenameModule(string folder, string name, string newName)
     {
-        return Edit(folder, $"Renamed module '{name}' to '{newName}'.", (modules, directions) =>
-        {
-            var index = FindModule(modules, name);
-            CheckNewName(modules, newName);
-            modules[index] = new ModuleDefinition(newName, modules[index].Selectors);
-            return WithPairs(directions, RenamePairs(directions.Allow, name, newName), RenamePairs(directions.Forbid, name, newName));
-        });
+        var edit = new StructureModuleEdit(name, newName);
+
+        return Edit(folder, $"Renamed module '{name}' to '{newName}'.", edit.Rename);
     }
 
     /// <inheritdoc />
     public StructureChange RemoveModule(string folder, string name)
     {
-        return Edit(folder, $"Removed module '{name}'.", (modules, directions) =>
-        {
-            modules.RemoveAt(FindModule(modules, name));
-            var allow = WithoutModule(directions.Allow, name);
-            if(directions.HasForbidList && directions.Allow.Count > 0 && allow.Count == 0 && modules.Count > 1)
-                throw new RuleChangeException("Removing this module would remove the last allowed direction while both lists are present. Choose one direction list first.");
+        var edit = new StructureModuleEdit(name);
 
-            return WithPairs(directions, allow, WithoutModule(directions.Forbid, name));
-        });
+        return Edit(folder, $"Removed module '{name}'.", edit.Remove);
     }
 
     /// <inheritdoc />
@@ -101,117 +158,55 @@ public sealed class StructureService : IStructureService
     public StructureChange SetDirection(string folder, string from, string to, bool allowed)
     {
         var message = allowed ? $"Allowed {from} to use {to}." : $"Stopped allowing {from} to use {to}.";
-        var initialized = false;
-        var change = Edit(folder, message, (modules, directions) =>
-        {
-            FindModule(modules, from);
-            FindModule(modules, to);
-            if(from == to)
-                throw new RuleChangeException("A module may always use itself.");
+        var edit = new StructureDirectionEdit(from, to, allowed);
+        var change = Edit(folder, message, edit.Apply);
 
-            if(allowed && !directions.HasAllowList && !directions.HasForbidList)
-            {
-                initialized = true;
-                return new LayerDirections([new ModulePair(from, to)], [], true, false, directions.NoCycles);
-            }
-
-            if(directions.HasAllowList == directions.HasForbidList)
-                throw new RuleChangeException("Set exactly one direction list, 'allow' or 'forbid', in the settings file before editing directions.");
-
-            if(directions.Permits(from, to) == allowed)
-                throw new RuleChangeException(allowed ? $"{from} may already use {to}." : $"{from} may not use {to}.");
-
-            return directions.HasAllowList
-                ? WithPairs(directions, ChangePair(directions.Allow, from, to, allowed), directions.Forbid)
-                : WithPairs(directions, directions.Allow, ChangePair(directions.Forbid, from, to, !allowed));
-        });
-        return initialized ? new StructureChange(change.Path, change.Before, change.After, message + " Every other use between modules is now a finding.") : change;
+        return edit.Initialized ? new StructureChange(change.Path, change.Before, change.After, message + " Every other use between modules is now a finding.") : change;
     }
 
     /// <inheritdoc />
     public void Undo(string folder, StructureChange change)
     {
         var path = SettingsFileName.PathIn(folder);
-        using var held = SettingsSaver.TakeLock(_settingsLock, path);
-        var text = _file.ReadText(path);
-        if(path != change.Path || text != change.After)
-            throw new RuleChangeException("The settings file changed after this edit. Nothing was undone.");
 
-        _saver.Restore(path, text, change.Before);
+        using(var held = SettingsSaver.TakeLock(_settingsLock, path))
+        {
+            var text = _file.ReadText(path);
+
+            if(string.CompareOrdinal(path, change.Path) != 0 || string.CompareOrdinal(text, change.After) != 0)
+                throw new RuleChangeException("The settings file changed after this edit. Nothing was undone.");
+
+            _saver.Restore(path, text, change.Before);
+        }
     }
 
     private StructureChange EditPart(string folder, string name, string part, bool add)
     {
         var selector = StructureReader.ParseSelector(part);
         var message = add ? $"Added '{part}' to '{name}'." : $"Removed '{part}' from '{name}'.";
-        return Edit(folder, message, (modules, directions) =>
-        {
-            var index = FindModule(modules, name);
-            var parts = modules[index].Selectors.ToList();
-            var matching = parts.FindIndex(candidate => candidate.Kind == selector.Kind && candidate.Pattern == selector.Pattern);
-            if(add == (matching >= 0))
-                throw new RuleChangeException(add ? $"'{name}' already has the part '{part}'." : $"'{name}' does not have the part '{part}'.");
+        var edit = new StructurePartEdit(name, part, selector, add);
 
-            if(add)
-                parts.Add(selector);
-            else
-                parts.RemoveAt(matching);
-
-            modules[index] = new ModuleDefinition(name, parts);
-            return directions;
-        });
+        return Edit(folder, message, edit.Apply);
     }
 
     private StructureChange Edit(string folder, string message, Func<List<ModuleDefinition>, LayerDirections, LayerDirections> edit)
     {
         var path = SettingsFileName.PathIn(folder);
-        using var held = SettingsSaver.TakeLock(_settingsLock, path);
-        var text = _file.ReadText(path);
-        var settings = _file.ParseAt(path, text);
-        var structure = settings.Structure;
-        var modules = structure.Modules.ToList();
-        var directions = edit(modules, structure.Directions);
-        var updated = new StructureRules(modules, directions, structure.References, structure.Layout);
-        var after = _saver.SaveStructure(path, text, settings.WithStructure(updated));
-        return new StructureChange(path, text, after, message);
-    }
 
-    private static int FindModule(List<ModuleDefinition> modules, string name)
-    {
-        var index = modules.FindIndex(module => module.Name == name);
-        return index >= 0 ? index : throw new RuleChangeException($"'{name}' is not a module.");
-    }
+        using(var held = SettingsSaver.TakeLock(_settingsLock, path))
+        {
+            var text = _file.ReadText(path);
+            var settings = _file.ParseAt(path, text);
+            var structure = settings.Structure;
+            var modules = new List<ModuleDefinition>();
 
-    private static void CheckNewName(List<ModuleDefinition> modules, string name)
-    {
-        if(string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.Contains("->", StringComparison.Ordinal))
-            throw new RuleChangeException("Give the module a name without leading or trailing space or '->'.");
+            modules.AddRange(structure.Modules);
 
-        if(modules.Exists(module => module.Name == name))
-            throw new RuleChangeException($"A module named '{name}' already exists.");
-    }
+            var directions = edit(modules, structure.Directions);
+            var updated = new StructureRules(modules, directions, structure.References, structure.Layout);
+            var after = _saver.SaveStructure(path, text, settings.WithStructure(updated));
 
-    private static LayerDirections WithPairs(LayerDirections current, IReadOnlyList<ModulePair> allow, IReadOnlyList<ModulePair> forbid)
-    {
-        return new LayerDirections(allow, forbid, current.HasAllowList, current.HasForbidList, current.NoCycles);
-    }
-
-    private static List<ModulePair> RenamePairs(IReadOnlyList<ModulePair> pairs, string name, string newName)
-    {
-        return pairs.Select(pair => new ModulePair(pair.From == name ? newName : pair.From, pair.To == name ? newName : pair.To)).ToList();
-    }
-
-    private static List<ModulePair> WithoutModule(IReadOnlyList<ModulePair> pairs, string name)
-    {
-        return pairs.Where(pair => pair.From != name && pair.To != name).ToList();
-    }
-
-    private static List<ModulePair> ChangePair(IReadOnlyList<ModulePair> pairs, string from, string to, bool add)
-    {
-        var updated = pairs.Where(pair => !pair.Is(from, to)).ToList();
-        if(add)
-            updated.Add(new ModulePair(from, to));
-
-        return updated;
+            return new StructureChange(path, text, after, message);
+        }
     }
 }

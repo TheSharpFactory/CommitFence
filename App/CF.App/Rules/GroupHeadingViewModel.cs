@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -9,7 +10,7 @@ namespace CF.App.Rules;
 internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
 {
     private readonly Action _changed;
-    private readonly Action? _openFile;
+    private readonly Action _openFile;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
@@ -52,14 +53,14 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
 
     private string SpokenSource { get; }
 
-    public GroupHeadingViewModel(GroupSource source, string name, string note, string spokenSource, Action changed, Action? openFile = null)
+    public GroupHeadingViewModel(GroupHeadingParts parts)
     {
-        _openFile = openFile;
-        Source = source;
-        Name = name;
-        Note = note;
-        SpokenSource = spokenSource;
-        _changed = changed;
+        _openFile = parts.OpenFile;
+        Source = parts.Source;
+        Name = parts.Name;
+        Note = parts.Note;
+        SpokenSource = parts.SpokenSource;
+        _changed = parts.Changed;
     }
 
     public GroupSource Source { get; }
@@ -91,6 +92,7 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
         {
             var summary = !ShowsCount ? SpokenSource : IsFiltered ? $"{Count} of {TotalCount} rules shown" : CountWords;
             var state = IsExpanded ? "expanded" : "collapsed";
+
             return $"{Name}, {summary}, {state}";
         }
     }
@@ -121,7 +123,8 @@ internal sealed partial class GroupHeadingViewModel : RuleListItemViewModel
     [RelayCommand]
     private void OpenFile()
     {
-        _openFile?.Invoke();
+        if(_openFile != null)
+            _openFile.Invoke();
     }
 
     [RelayCommand]

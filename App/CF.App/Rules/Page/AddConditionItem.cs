@@ -22,6 +22,6 @@ internal sealed partial class AddConditionItem : ObservableObject, ITokenAdd
     [RelayCommand]
     private void Add()
     {
-        _page.AddCondition();
+        _page.Edits.AddCondition();
     }
 }

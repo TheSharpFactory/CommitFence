@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Code;
 
 /// <summary>
@@ -10,47 +12,29 @@ namespace CF.Core.Code;
 public sealed class MeaningAnswers
 {
     /// <summary>
-    /// Creates answers.
-    /// </summary>
-    /// <remarks>
-    /// The parts are the keys of the parts of the build that answered, which the same language is asked for again when
-    /// the tree before a push is needed. The tree assemblies are the assemblies built from the source of the tree,
-    /// whether this review compiled them or not.
-    /// </remarks>
-    public MeaningAnswers(string language, IReadOnlyList<MeaningDeclaration> declarations, IReadOnlyList<MeaningUse> uses, IReadOnlyList<string> parts, IReadOnlyList<string> gaps, IReadOnlyList<string> treeAssemblies)
-    {
-        Language = language;
-        Declarations = declarations;
-        Uses = uses;
-        Parts = parts;
-        Gaps = gaps;
-        TreeAssemblies = treeAssemblies;
-    }
-
-    /// <summary>
     /// The identifier of the language, such as csharp.
     /// </summary>
-    public string Language { get; }
+    public string Language { get; init; }
 
     /// <summary>
     /// What the declarations are.
     /// </summary>
-    public IReadOnlyList<MeaningDeclaration> Declarations { get; }
+    public IReadOnlyList<MeaningDeclaration> Declarations { get; init; }
 
     /// <summary>
     /// What the names refer to.
     /// </summary>
-    public IReadOnlyList<MeaningUse> Uses { get; }
+    public IReadOnlyList<MeaningUse> Uses { get; init; }
 
     /// <summary>
     /// The keys of the parts of the build that answered.
     /// </summary>
-    public IReadOnlyList<string> Parts { get; }
+    public IReadOnlyList<string> Parts { get; init; }
 
     /// <summary>
     /// A sentence for each part that should have answered and did not, or for the whole when nothing could be asked.
     /// </summary>
-    public IReadOnlyList<string> Gaps { get; }
+    public IReadOnlyList<string> Gaps { get; init; }
 
     /// <summary>
     /// The assemblies built from the source of the tree.
@@ -60,7 +44,7 @@ public sealed class MeaningAnswers
     /// type of any other assembly comes from a library. Empty when the answers are for the tree before a push, which is
     /// never asked where a type lives.
     /// </remarks>
-    public IReadOnlyList<string> TreeAssemblies { get; }
+    public IReadOnlyList<string> TreeAssemblies { get; init; }
 
     /// <summary>
     /// Whether every part answered.
@@ -73,8 +57,19 @@ public sealed class MeaningAnswers
     /// <summary>
     /// Answers that hold nothing and say why.
     /// </summary>
+    /// <param name="language">The language the answers are for.</param>
+    /// <param name="reason">Why there are no answers.</param>
+    /// <returns>Empty answers with the reason.</returns>
     public static MeaningAnswers Missing(string language, string reason)
     {
-        return new MeaningAnswers(language, new List<MeaningDeclaration>(), new List<MeaningUse>(), new List<string>(), new List<string> { reason }, new List<string>());
+        return new MeaningAnswers
+        {
+            Language = language,
+            Declarations = new List<MeaningDeclaration>(),
+            Uses = new List<MeaningUse>(),
+            Parts = new List<string>(),
+            Gaps = new List<string> { reason },
+            TreeAssemblies = new List<string>()
+        };
     }
 }

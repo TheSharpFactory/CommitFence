@@ -1,8 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 
 namespace CF.App.Rules.Page;
@@ -17,10 +16,10 @@ internal sealed partial class PathPanel : UserControl
     {
         InitializeComponent();
         Surface.AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
-        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
+        AttachedToVisualTree += OnAttached;
     }
 
-    private PathPieceViewModel? Model
+    private PathPieceViewModel Model
     {
         get
         {
@@ -28,19 +27,20 @@ internal sealed partial class PathPanel : UserControl
         }
     }
 
+    private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
+    {
+        Dispatcher.UIThread.Post(TakeKeyboard, DispatcherPriority.Loaded);
+    }
+
     private void TakeKeyboard()
     {
+        var text = Field.Text;
+
         Field.Focus();
-        Field.CaretIndex = Field.Text?.Length ?? 0;
+        Field.CaretIndex = text == null ? 0 : text.Length;
     }
 
-    private void GiveKeyboardBack()
-    {
-        var target = this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget;
-        target?.Focus(NavigationMethod.Directional);
-    }
-
-    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    private void OnKeyDownTunnel(object sender, KeyEventArgs e)
     {
         if(Model == null)
             return;
@@ -52,13 +52,13 @@ internal sealed partial class PathPanel : UserControl
                 return;
             case Key.Enter:
                 if(Model.Commit())
-                    GiveKeyboardBack();
+                    PopupKeyboard.GiveBack(this);
 
                 e.Handled = true;
                 return;
             case Key.Escape:
                 Model.Cancel();
-                GiveKeyboardBack();
+                PopupKeyboard.GiveBack(this);
                 e.Handled = true;
                 return;
         }

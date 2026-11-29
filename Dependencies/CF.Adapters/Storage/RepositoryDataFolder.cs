@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text;
 using CF.Core.Ports;
 
 namespace CF.Adapters.Storage;
@@ -14,8 +16,18 @@ internal static class RepositoryDataFolder
     public static string For(string rootFolder, RepositoryLocation repository)
     {
         var name = Path.GetFileName(repository.WorkFolder.TrimEnd('/', '\\'));
-        var safeName = string.Concat(name.Select(letter => char.IsLetterOrDigit(letter) || letter == '-' || letter == '_' ? letter : '_'));
+        var safeName = new StringBuilder();
+
+        foreach(var letter in name)
+        {
+            safeName.Append(IsSafeInFolderName(letter) ? letter : '_');
+        }
 
         return Path.Combine(rootFolder, $"{safeName}-{PathHash.Of(repository.GitDirectory)}");
+    }
+
+    private static bool IsSafeInFolderName(char letter)
+    {
+        return char.IsLetterOrDigit(letter) || letter == '-' || letter == '_';
     }
 }

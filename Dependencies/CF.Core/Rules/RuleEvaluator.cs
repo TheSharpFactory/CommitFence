@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Structure;
@@ -14,9 +16,13 @@ public static class RuleEvaluator
     /// A finding for each artifact the rule looks at that breaks it. An artifact lacking a property the rule asks about
     /// is a bug of its reader and throws.
     /// </summary>
+    /// <param name="rule">The rule to evaluate.</param>
+    /// <param name="artifacts">The artifacts to check in source order.</param>
+    /// <returns>The findings in artifact order.</returns>
     public static IReadOnlyList<Finding> Evaluate(RuleDefinition rule, IReadOnlyList<Artifact> artifacts)
     {
         var findings = new List<Finding>();
+
         foreach(var artifact in artifacts)
         {
             if(IsLookedAt(rule, artifact) && IsBroken(rule, artifact))
@@ -28,7 +34,7 @@ public static class RuleEvaluator
 
     private static bool IsLookedAt(RuleDefinition rule, Artifact artifact)
     {
-        if(artifact.Language != rule.Language || artifact.Type != rule.ArtifactType)
+        if(string.CompareOrdinal(artifact.Language, rule.Language) != 0 || string.CompareOrdinal(artifact.Type, rule.ArtifactType) != 0)
             return false;
 
         if(!PathFilter.Matches(rule.Paths, artifact.File))
@@ -59,6 +65,7 @@ public static class RuleEvaluator
     internal static PropertyValue ValueOf(string propertyName, Artifact artifact)
     {
         var property = artifact.FindProperty(propertyName);
+
         if(property == null)
             throw new InvalidOperationException($"The {artifact.Type} at {artifact.File}({artifact.Span.StartLine},{artifact.Span.StartColumn}) has no property '{propertyName}'; its reader must supply every property of its catalog.");
 
@@ -67,21 +74,20 @@ public static class RuleEvaluator
 
     private static Finding CreateFinding(RuleDefinition rule, Artifact artifact)
     {
-        var message = rule.Message ?? rule.Title;
-        return new Finding(
-            rule.Id,
-            FindingSource.CodeRule,
-            rule.Severity,
-            artifact.Language,
-            null,
-            null,
-            artifact.File,
-            artifact.Span.StartLine,
-            artifact.Span.StartColumn,
-            message,
-            rule.Why,
-            artifact.Reach)
+        var message = rule.Message == null ? rule.Title : rule.Message;
+
+        return new Finding
         {
+            RuleId = rule.Id,
+            Source = FindingSource.CodeRule,
+            Severity = rule.Severity,
+            Language = artifact.Language,
+            File = artifact.File,
+            Line = artifact.Span.StartLine,
+            Column = artifact.Span.StartColumn,
+            Message = message,
+            Why = rule.Why,
+            Reach = artifact.Reach,
             CoveredRuleId = artifact.CoveredRuleId,
             CoveredMessage = artifact.CoveredMessage
         };

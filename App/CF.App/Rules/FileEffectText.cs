@@ -1,4 +1,5 @@
-using System.Globalization;
+using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -11,10 +12,10 @@ namespace CF.App.Rules;
 /// <summary>Fits a rule's other effects on one line, shortening paths in the middle.</summary>
 internal sealed class FileEffectText : TextBlock
 {
-    private const double _pathSize = 12;
+    private static double PathSize { get; } = 12;
 
     public static readonly StyledProperty<IReadOnlyList<FileEffectScope>> ScopesProperty =
-        AvaloniaProperty.Register<FileEffectText, IReadOnlyList<FileEffectScope>>(nameof(Scopes), []);
+        AvaloniaProperty.Register<FileEffectText, IReadOnlyList<FileEffectScope>>(nameof(Scopes), Array.Empty<FileEffectScope>());
 
     static FileEffectText()
     {
@@ -29,33 +30,90 @@ internal sealed class FileEffectText : TextBlock
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        Inlines!.Clear();
+        Inlines.Clear();
         var family = this.TryFindResource("code-font", out var resource) && resource is FontFamily code ? code : FontFamily;
-        var body = new Typeface(FontFamily);
-        var mono = new Typeface(family);
-        var labels = Scopes.Select((scope, index) => index == 0 ? scope.Text : ", " + char.ToLowerInvariant(scope.Text[0]) + scope.Text[1..]).ToList();
-        var room = Math.Max(0, availableSize.Width - labels.Sum(label => MeasureWidth(label, body, FontSize))
-            - Scopes.Sum(scope => MeasureWidth(scope.Suffix, body, FontSize)));
-        var remaining = Scopes.Count(scope => scope.Pattern != null);
-        for(var index = 0; index < Scopes.Count; index++)
+        var body = new TextWidth(new Typeface(FontFamily), FontSize);
+        var mono = new TextWidth(new Typeface(family), PathSize);
+        var labels = LabelsOf(Scopes);
+        var room = Math.Max(0, availableSize.Width - WidthOf(labels, body) - WidthOfSuffixes(Scopes, body));
+        var remaining = CountPatterns(Scopes);
+
+        for(var i = 0; i < Scopes.Count; i++)
         {
-            Inlines.Add(new Run(labels[index]));
-            if(Scopes[index].Pattern is not { } path)
+            Inlines.Add(new Run(labels[i]));
+
+            var path = Scopes[i].Pattern;
+
+            if(path == null)
                 continue;
 
-            var cut = ValueShortening.CutMiddle(path, room / remaining, value => MeasureWidth(value, mono, _pathSize));
-            room = Math.Max(0, room - MeasureWidth(cut, mono, _pathSize));
+            var cut = ValueShortening.CutMiddle(path, room / remaining, mono.Of);
+
+            room = Math.Max(0, room - mono.Of(cut));
             remaining--;
-            Inlines.Add(new Run(cut) { FontFamily = family, FontSize = _pathSize, Foreground = ThemeBrushes.Find(this, "ink") });
-            if(Scopes[index].Suffix.Length > 0)
-                Inlines.Add(new Run(Scopes[index].Suffix));
+            Inlines.Add(new Run(cut) { FontFamily = family, FontSize = PathSize, Foreground = ThemeBrushes.Find(this, "ink") });
+
+            if(Scopes[i].Suffix.Length > 0)
+                Inlines.Add(new Run(Scopes[i].Suffix));
         }
 
         return base.MeasureOverride(availableSize);
     }
 
-    private static double MeasureWidth(string value, Typeface typeface, double size)
+    private static List<string> LabelsOf(IReadOnlyList<FileEffectScope> scopes)
     {
-        return new FormattedText(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, null).WidthIncludingTrailingWhitespace;
+        var labels = new List<string>();
+
+        for(var i = 0; i < scopes.Count; i++)
+        {
+            labels.Add(LabelOf(scopes[i], i));
+        }
+
+        return labels;
+    }
+
+    private static string LabelOf(FileEffectScope scope, int index)
+    {
+        if(index == 0)
+            return scope.Text;
+
+        return ", " + char.ToLowerInvariant(scope.Text[0]) + scope.Text.AsSpan(1).ToString();
+    }
+
+    private static double WidthOf(List<string> labels, TextWidth width)
+    {
+        var total = 0.0;
+
+        foreach(var label in labels)
+        {
+            total += width.Of(label);
+        }
+
+        return total;
+    }
+
+    private static double WidthOfSuffixes(IReadOnlyList<FileEffectScope> scopes, TextWidth width)
+    {
+        var total = 0.0;
+
+        foreach(var scope in scopes)
+        {
+            total += width.Of(scope.Suffix);
+        }
+
+        return total;
+    }
+
+    private static int CountPatterns(IReadOnlyList<FileEffectScope> scopes)
+    {
+        var count = 0;
+
+        foreach(var scope in scopes)
+        {
+            if(scope.Pattern != null)
+                count++;
+        }
+
+        return count;
     }
 }

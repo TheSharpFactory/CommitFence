@@ -1,8 +1,32 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Services;
 
 /// <summary>A language of this build with its file endings and the files of it in the last commit.</summary>
-/// <param name="Name">The name of the language, as shown to people.</param>
-/// <param name="FileEndings">The endings of the file names the language owns, such as .cs.</param>
-/// <param name="FileCount">How many files of the language the last commit holds, or null when it cannot be told (not a repository, no commit, git cannot be run).</param>
-/// <param name="FullReviewNote">One sentence about what a full review does with its files, or null.</param>
-public sealed record LanguageReport(string Name, IReadOnlyList<string> FileEndings, int? FileCount, string? FullReviewNote);
+public sealed record LanguageReport
+{
+    /// <summary>Creates a language report.</summary>
+    /// <param name="name">The language name shown to people.</param>
+    /// <param name="fileEndings">The file extensions owned by the language.</param>
+    /// <param name="fileCount">The number of matching files, or null when unavailable.</param>
+    /// <param name="fullReviewNote">The explanation of how a full review handles these files, or null.</param>
+    public LanguageReport(string name, IReadOnlyList<string> fileEndings, int? fileCount, string fullReviewNote)
+    {
+        Name = name;
+        FileEndings = fileEndings;
+        FileCount = fileCount;
+        FullReviewNote = fullReviewNote;
+    }
+
+    /// <summary>The language name shown to people.</summary>
+    public string Name { get; init; }
+
+    /// <summary>The file extensions owned by the language.</summary>
+    public IReadOnlyList<string> FileEndings { get; init; }
+
+    /// <summary>The number of matching files, or null when unavailable.</summary>
+    public int? FileCount { get; init; }
+
+    /// <summary>The explanation of how a full review handles these files, or null.</summary>
+    public string FullReviewNote { get; init; }
+}

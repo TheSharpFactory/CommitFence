@@ -9,6 +9,9 @@ public sealed class ExcerptLine
     /// <summary>
     /// Creates a line.
     /// </summary>
+    /// <param name="number">The 1-based line number.</param>
+    /// <param name="start">The 0-based character start offset in the file.</param>
+    /// <param name="end">The 0-based character end offset before any line break.</param>
     public ExcerptLine(int number, int start, int end)
     {
         Number = number;

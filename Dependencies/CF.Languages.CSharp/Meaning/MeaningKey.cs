@@ -1,3 +1,4 @@
+using System;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Languages.CSharp.Toolchain;
@@ -17,6 +18,7 @@ internal static class MeaningKey
     public static string Create(string tree, string sdkVersion, string analyzerHash)
     {
         var text = $"tree={tree}\nsdk={sdkVersion}\nanalyzer={analyzerHash}\nsettings={BuildSettings.Fingerprint()}";
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     }
 }

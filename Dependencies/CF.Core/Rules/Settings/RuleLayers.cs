@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CF.Core.Rules.Settings;
 
 /// <summary>
@@ -6,24 +8,15 @@ namespace CF.Core.Rules.Settings;
 /// </summary>
 internal sealed class RuleLayers
 {
-    public RuleLayers(IReadOnlyList<string> extends, IReadOnlyList<SharedRuleFile> sharedFiles, IReadOnlyList<RuleEntry> entries, IReadOnlyList<RuleDefinition> rules, IReadOnlyList<string> notes)
-    {
-        Extends = extends;
-        SharedFiles = sharedFiles;
-        Entries = entries;
-        Rules = rules;
-        Notes = notes;
-    }
+    public IReadOnlyList<string> Extends { get; init; }
 
-    public IReadOnlyList<string> Extends { get; }
+    public IReadOnlyList<SharedRuleFile> SharedFiles { get; init; }
 
-    public IReadOnlyList<SharedRuleFile> SharedFiles { get; }
+    public IReadOnlyList<RuleEntry> Entries { get; init; }
 
-    public IReadOnlyList<RuleEntry> Entries { get; }
+    public IReadOnlyList<RuleDefinition> Rules { get; init; }
 
-    public IReadOnlyList<RuleDefinition> Rules { get; }
-
-    public IReadOnlyList<string> Notes { get; }
+    public IReadOnlyList<string> Notes { get; init; }
 
     /// <summary>
     /// Layers of a file that extends nothing: every entry is a whole rule and the rules in effect are those.
@@ -31,9 +24,19 @@ internal sealed class RuleLayers
     public static RuleLayers Local(IReadOnlyList<RuleDefinition> rules)
     {
         var entries = new List<RuleEntry>();
-        foreach(var rule in rules)
-            entries.Add(RuleEntry.ForRule(rule));
 
-        return new RuleLayers([], [], entries, rules, []);
+        foreach(var rule in rules)
+        {
+            entries.Add(RuleEntry.ForRule(rule));
+        }
+
+        return new RuleLayers
+        {
+            Extends = System.Array.Empty<string>(),
+            SharedFiles = System.Array.Empty<SharedRuleFile>(),
+            Entries = entries,
+            Rules = rules,
+            Notes = System.Array.Empty<string>()
+        };
     }
 }

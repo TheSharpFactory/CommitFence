@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Linq;
 using CF.Core.Changes;
 using CF.Languages.CSharp.Toolchain;
 
@@ -12,17 +16,33 @@ namespace CF.Tests.Toolchain.Support;
 /// </remarks>
 internal sealed class SelectorGraph
 {
+    private static readonly string[] _librarySources = new string[] { "Library/Greeter.cs", "Shared/Common.cs" };
+    private static readonly string[] _consumerSources = new string[] { "Consumer/Use.cs" };
+    private static readonly string[] _toolSources = new string[] { "Tool/Runner.cs" };
+    private static readonly string[] _otherSources = new string[] { "Other/Lonely.cs", "Shared/Common.cs" };
+    private static readonly string[] _libraryReference = new string[] { "Library" };
+    private static readonly string[] _consumerReference = new string[] { "Consumer" };
+    private static readonly string[] _projectNames = new string[] { "Library", "Consumer", "Tool", "Other" };
+
     public SelectorGraph(string treeFolder)
     {
         Tree = ToolchainPaths.Normalize(treeFolder);
         Graph = new UnitGraph(new List<ProjectEvaluation>
         {
-            Evaluate("Library", new[] { Unit("Library", "net9.0", new[] { "Library/Greeter.cs", "Shared/Common.cs" }, Array.Empty<string>()) }),
-            Evaluate("Consumer", new[] { Unit("Consumer", "net9.0", new[] { "Consumer/Use.cs" }, new[] { "Library" }), Unit("Consumer", "net11.0", new[] { "Consumer/Use.cs" }, new[] { "Library" }) }),
-            Evaluate("Tool", new[] { Unit("Tool", "net11.0", new[] { "Tool/Runner.cs" }, new[] { "Consumer" }) }),
-            Evaluate("Other", new[] { Unit("Other", "net11.0", new[] { "Other/Lonely.cs", "Shared/Common.cs" }, Array.Empty<string>()) })
+            Evaluate("Library", Unit("Library", "net9.0", _librarySources, Array.Empty<string>())),
+            Evaluate("Consumer", Unit("Consumer", "net9.0", _consumerSources, _libraryReference), Unit("Consumer", "net11.0", _consumerSources, _libraryReference)),
+            Evaluate("Tool", Unit("Tool", "net11.0", _toolSources, _consumerReference)),
+            Evaluate("Other", Unit("Other", "net11.0", _otherSources, Array.Empty<string>()))
         });
-        ProjectFolders = new[] { "Library", "Consumer", "Tool", "Other" }.Select(name => ToolchainPaths.Combine(Tree, name)).ToList();
+
+        var folders = new List<string>(_projectNames.Length);
+
+        foreach(var name in _projectNames)
+        {
+            folders.Add(ToolchainPaths.Combine(Tree, name));
+        }
+
+        ProjectFolders = folders;
     }
 
     public string Tree { get; }
@@ -33,22 +53,43 @@ internal sealed class SelectorGraph
 
     public static ChangedFile Change(string text)
     {
-        var kind = text.Substring(0, 2);
-        var path = text.Substring(2);
+        var kind = text.AsSpan(0, 2);
+        var path = text.AsSpan().Slice(2);
         var arrow = path.IndexOf("->", StringComparison.Ordinal);
-        if(arrow >= 0)
-            return new ChangedFile(path.Substring(arrow + 2), null, ChangeStatus.Renamed, new List<LineRange>(), path.Substring(0, arrow));
 
-        return new ChangedFile(path, path.EndsWith(".cs", StringComparison.Ordinal) ? "csharp" : null, kind == "D:" ? ChangeStatus.Deleted : ChangeStatus.Modified, new List<LineRange>());
+        if(arrow >= 0)
+        {
+            return new ChangedFile
+            {
+                Path = path.Slice(arrow + 2).ToString(),
+                Status = ChangeStatus.Renamed,
+                ChangedLines = new List<LineRange>(),
+                PreviousPath = path.Slice(0, arrow).ToString()
+            };
+        }
+
+        return new ChangedFile
+        {
+            Path = path.ToString(),
+            Language = path.EndsWith(".cs", StringComparison.Ordinal) ? "csharp" : null,
+            Status = kind.SequenceEqual("D:") ? ChangeStatus.Deleted : ChangeStatus.Modified,
+            ChangedLines = new List<LineRange>()
+        };
     }
 
     public BuildPlan Select(bool isWholeReview, IEnumerable<string> changes)
     {
-        var files = changes.Select(Change).ToList();
+        var files = new List<ChangedFile>();
+
+        foreach(var change in changes)
+        {
+            files.Add(Change(change));
+        }
+
         return isWholeReview ? ChangeSelector.SelectForWholeReview(Graph, Tree, files) : ChangeSelector.SelectForChange(Graph, Tree, files);
     }
 
-    private ProjectEvaluation Evaluate(string name, IEnumerable<ProjectUnit> units)
+    private ProjectEvaluation Evaluate(string name, params ProjectUnit[] units)
     {
         return ProjectEvaluation.Succeeded(new ProjectFile(ToolchainPaths.Combine(Tree, name + "/" + name + ".csproj"), name), units.ToList());
     }
@@ -56,9 +97,28 @@ internal sealed class SelectorGraph
     private ProjectUnit Unit(string project, string framework, string[] sources, string[] references)
     {
         var file = new ProjectFile(ToolchainPaths.Combine(Tree, project + "/" + project + ".csproj"), project);
-        var compiled = sources.Select(source => ToolchainPaths.Combine(Tree, source)).ToHashSet();
-        var referenced = references.Select(name => ToolchainPaths.Combine(Tree, name + "/" + name + ".csproj")).ToList();
+        var compiled = new HashSet<string>(StringComparer.Ordinal);
+        var referenced = new List<string>(references.Length);
 
-        return new ProjectUnit(file, framework, compiled, referenced, ToolchainPaths.Combine(Tree, project + "/obj/fake.dll"), new List<string>(), string.Empty);
+        foreach(var source in sources)
+        {
+            compiled.Add(ToolchainPaths.Combine(Tree, source));
+        }
+
+        foreach(var name in references)
+        {
+            referenced.Add(ToolchainPaths.Combine(Tree, name + "/" + name + ".csproj"));
+        }
+
+        return new ProjectUnit
+        {
+            Project = file,
+            Framework = framework,
+            CompileFiles = compiled.ToFrozenSet(StringComparer.Ordinal),
+            ReferencedProjects = referenced,
+            IntermediateAssembly = ToolchainPaths.Combine(Tree, project + "/obj/fake.dll"),
+            DefineConstants = new List<string>(),
+            RepositoryAfterTargets = string.Empty
+        };
     }
 }

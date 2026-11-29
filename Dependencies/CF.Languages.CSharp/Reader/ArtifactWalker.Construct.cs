@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
@@ -281,7 +283,7 @@ internal sealed partial class ArtifactWalker
     }
 
     /// <summary>Reads nullable directives without walking structured trivia unrelated to directives.</summary>
-    partial void VisitDirectives(CompilationUnitSyntax node)
+    private partial void VisitDirectives(CompilationUnitSyntax node)
     {
         foreach(var trivia in node.DescendantTrivia(descendIntoChildren: ContainsDirectives))
         {
@@ -300,6 +302,7 @@ internal sealed partial class ArtifactWalker
     private void AddAttributeConstructs(AttributeListSyntax node)
     {
         var nextToken = node.CloseBracketToken.GetNextToken();
+
         if(nextToken.RawKind == 0)
             return;
 
@@ -314,6 +317,7 @@ internal sealed partial class ArtifactWalker
     private void AddDocumentationBelowAttribute(AttributeListSyntax node, SyntaxToken token)
     {
         var comments = new List<SourceSpan>();
+
         foreach(var trivia in token.LeadingTrivia)
         {
             if(!trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) && !trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia))
@@ -321,6 +325,7 @@ internal sealed partial class ArtifactWalker
 
             var span = trivia.Span;
             var end = Math.Max(span.Start, span.End - 1);
+
             comments.Add(_lines.SpanBetween(TextSpan.FromBounds(span.Start, end)));
         }
 
@@ -328,6 +333,7 @@ internal sealed partial class ArtifactWalker
             return;
 
         var reach = new ArtifactReach(_lines.SpanOf(node), comments, null);
+
         AddConstruct(node, ConstructKinds.DocBelowAttribute, reach);
     }
 

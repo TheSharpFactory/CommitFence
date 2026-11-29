@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Languages.CSharp.Catalog.CatalogProperties;
 
@@ -8,12 +9,12 @@ namespace CF.Languages.CSharp.Catalog.Types;
 /// </summary>
 internal static class IfStatementType
 {
-    internal const string ElseBody = "elseBody";
+    public static string ElseBody { get; } = "elseBody";
 
     private static readonly string[] _elseBodies = { CSharpNames.None, "if", "block", "statement" };
 
     /// <summary>Makes the artifact type with its properties.</summary>
-    public static ArtifactType? Create()
+    public static ArtifactType Create()
     {
         var properties = new List<PropertyDescriptor>
         {

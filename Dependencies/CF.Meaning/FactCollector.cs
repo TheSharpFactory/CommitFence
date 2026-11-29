@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -15,9 +17,11 @@ internal static class FactCollector
         var uses = new UseFactWriter(model, cancellation);
         var resolved = new ResolvedUses(model, uses, cancellation);
         var constants = new ConstFactWriter(model, cancellation);
+
         foreach(var node in model.SyntaxTree.GetRoot(cancellation).DescendantNodes())
         {
             var declaration = DeclarationFactWriter.Write(model, node, cancellation);
+
             if(declaration != null)
                 facts.Add(declaration);
 
@@ -30,10 +34,17 @@ internal static class FactCollector
             if(node is PredefinedTypeSyntax type)
                 uses.Add(type);
 
+            if(node is TupleTypeSyntax tuple)
+                uses.Add(tuple);
+
             if(node is SwitchStatementSyntax statement)
                 facts.Add(SwitchFactWriter.Write(model, statement, cancellation));
 
-            AddConstructFacts(model, node, constants, facts, cancellation);
+            var construct = ReadConstructFact(model, node, constants, cancellation);
+
+            if(construct != null)
+                facts.Add(construct);
+
             resolved.Add(node);
         }
 
@@ -42,19 +53,17 @@ internal static class FactCollector
         return facts;
     }
 
-    private static void AddConstructFacts(SemanticModel model, SyntaxNode node, ConstFactWriter constants, List<string> facts, CancellationToken cancellation)
+    private static string ReadConstructFact(SemanticModel model, SyntaxNode node, ConstFactWriter constants, CancellationToken cancellation)
     {
-        var fact = (string?)null;
         if(node is BinaryExpressionSyntax comparison)
-            fact = ConstructFactWriter.WriteNullComparison(model, comparison, cancellation);
+            return ConstructFactWriter.WriteNullComparison(model, comparison, cancellation);
 
         if(node is MemberAccessExpressionSyntax access)
-            fact = ConstructFactWriter.WriteThisAccess(model, access, cancellation);
+            return ConstructFactWriter.WriteThisAccess(model, access, cancellation);
 
         if(node is FieldDeclarationSyntax field)
-            fact = constants.WriteDeclaration(field);
+            return constants.WriteDeclaration(field);
 
-        if(fact != null)
-            facts.Add(fact);
+        return null;
     }
 }

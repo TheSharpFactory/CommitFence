@@ -1,3 +1,6 @@
+using System;
+using CF.Core.Texts;
+
 namespace CF.App.Rules.Page;
 
 /// <summary>
@@ -6,20 +9,22 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal static class PathPattern
 {
-    private const char _backslash = '\\';
+    private static char Backslash { get; } = '\\';
+
+    private static readonly char[] _brackets = new char[] { '[', ']', '{', '}' };
 
     /// <summary>
     /// Why the pattern is refused, or nothing when it can be kept. The repository's name is used in the words.
     /// </summary>
-    public static string? Problem(string pattern, string repositoryName)
+    public static string Problem(string pattern, string repositoryName)
     {
-        if(pattern.Split('/', _backslash).Contains(".."))
+        if(TextPieces.PiecesOf(pattern.Replace(Backslash, '/'), '/').Contains(".."))
             return $"A path stays inside {repositoryName}, so .. cannot be part of it.";
 
-        if(pattern.IndexOfAny(['[', ']', '{', '}']) >= 0)
+        if(pattern.IndexOfAny(_brackets) >= 0)
             return "Only *, ** and ? are wildcards here.";
 
-        if(pattern.Contains(_backslash) || StartsAtARoot(pattern))
+        if(pattern.Contains(Backslash) || StartsAtARoot(pattern))
             return $"Write the path from the root of {repositoryName}, with / between folders: {Suggest(pattern, repositoryName)}.";
 
         return null;
@@ -30,13 +35,16 @@ internal static class PathPattern
     /// </summary>
     public static string Suggest(string pattern, string repositoryName)
     {
-        var turned = pattern.Replace(_backslash, '/');
+        var turned = pattern.Replace(Backslash, '/');
+
         if(turned.Length >= 2 && char.IsAsciiLetter(turned[0]) && turned[1] == ':')
-            turned = turned[2..];
+            turned = turned.AsSpan(2).ToString();
 
         turned = turned.TrimStart('/');
         var own = repositoryName + "/";
-        return turned.StartsWith(own, StringComparison.OrdinalIgnoreCase) ? turned[own.Length..] : turned;
+
+        // the repository's folder is recognised without regard to case: the paths of Windows ignore it
+        return turned.StartsWith(own, StringComparison.OrdinalIgnoreCase) ? turned.AsSpan(own.Length).ToString() : turned;
     }
 
     private static bool StartsAtARoot(string pattern)

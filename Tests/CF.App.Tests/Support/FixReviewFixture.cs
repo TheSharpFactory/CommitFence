@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using System.Threading;
 using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
@@ -15,8 +19,9 @@ namespace CF.Integration.Tests;
 /// <summary>A shared preview and real file writer for command-line and headless desktop tests.</summary>
 internal sealed class FixReviewFixture : IFixService
 {
-    public const string Source = "InvoiceTotals.cs";
-    private const string _before = """
+    public static string Source { get; } = "InvoiceTotals.cs";
+
+    private static string BeforeSource { get; } = """
         namespace Billing;
         public static class InvoiceTotals
         {
@@ -29,7 +34,8 @@ internal sealed class FixReviewFixture : IFixService
             }
         }
         """;
-    private const string _after = """
+
+    private static string AfterSource { get; } = """
         namespace Billing;
         public static class InvoiceTotals
         {
@@ -48,7 +54,8 @@ internal sealed class FixReviewFixture : IFixService
             }
         }
         """;
-    private const string _patch = """
+
+    private static string Patch { get; } = """
         diff --git a/InvoiceTotals.cs b/InvoiceTotals.cs
         --- a/InvoiceTotals.cs
         +++ b/InvoiceTotals.cs
@@ -80,11 +87,13 @@ internal sealed class FixReviewFixture : IFixService
     {
         var data = new FixedDataFolder(Path.Combine(scratch, "data"));
         var folder = Path.Combine(scratch, "invoicing");
+
         _repository = new RepositoryLocation(folder, Path.Combine(folder, ".git"));
-        _apply = new FixService([], new GitSnapshotStore(new NoProcessRunner(), data), new FileReviewLock(data), new SystemFileSystem());
+        _apply = new FixService(Array.Empty<Core.Code.ILanguage>(), new GitSnapshotStore(new NoProcessRunner(), data), new FileReviewLock(data), new SystemFileSystem());
     }
 
-    public ManualResetEventSlim? Gate { get; init; }
+    public ManualResetEventSlim Gate { get; init; }
+
     public int Previews
     {
         get { return Volatile.Read(ref _previews); }
@@ -97,42 +106,104 @@ internal sealed class FixReviewFixture : IFixService
 
     public static byte[] Before
     {
-        get { return WithMark(_before); }
+        get { return WithMark(BeforeSource); }
     }
 
     public static byte[] After
     {
-        get { return WithMark(_after); }
+        get { return WithMark(AfterSource); }
     }
 
     public static IReadOnlyList<Core.Code.FileRule> FileRules { get; } =
-        [
-            RulesHost.FileRule("IDE0011", "Add braces", Core.Code.FileRuleState.On, Severity.Block, 4),
-            RulesHost.FileRule("IDE0055", "Fix formatting", Core.Code.FileRuleState.On, Severity.Warn, 5)
-        ];
+        new Core.Code.FileRule[] {
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0011",
+                Title = "Add braces",
+                State = Core.Code.FileRuleState.On,
+                Severity = Severity.Block,
+                Line = 4
+            }),
+            RulesHost.FileRule(new FileRuleSample
+            {
+                Id = "IDE0055",
+                Title = "Fix formatting",
+                State = Core.Code.FileRuleState.On,
+                Severity = Severity.Warn,
+                Line = 5
+            })
+        };
 
     public ReviewResult Result(bool multipleTrees = false)
     {
-        var first = Samples.Finding(Source, 6, "IDE0011", Severity.Block, "Add braces to the if statement.", FindingSource.EditorConfig);
-        var second = Samples.Finding(Source, 8, "IDE0011", Severity.Warn, "Add braces to this if statement.", FindingSource.EditorConfig);
-        var formatting = Samples.Finding(Source, 4, "IDE0055", Severity.Warn, "Fix the spacing around this declaration.", FindingSource.EditorConfig);
-        var team = Samples.Finding(Source, 4, "TEAM002", Severity.Warn, "A method needs a documentation comment.");
+        var first = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 6,
+            RuleId = "IDE0011",
+            Severity = Severity.Block,
+            Message = "Add braces to the if statement.",
+            Source = FindingSource.EditorConfig
+        });
+        var second = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 8,
+            RuleId = "IDE0011",
+            Severity = Severity.Warn,
+            Message = "Add braces to this if statement.",
+            Source = FindingSource.EditorConfig
+        });
+        var formatting = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 4,
+            RuleId = "IDE0055",
+            Severity = Severity.Warn,
+            Message = "Fix the spacing around this declaration.",
+            Source = FindingSource.EditorConfig
+        });
+        var team = Samples.Finding(new FindingSample
+        {
+            File = Source,
+            Line = 4,
+            RuleId = "TEAM002",
+            Severity = Severity.Warn,
+            Message = "A method needs a documentation comment."
+        });
         var findings = new List<Finding> { first, second, formatting, team };
         var run = new ReviewRun { Tree = "tree" };
+
         run.AddFindings(findings);
         run.ApplyPolicies(Strictness.Standard);
+
         if(multipleTrees)
         {
-            var other = Samples.Finding(Source, 10, "IDE0011", Severity.Warn, "Add braces on the other ref.", FindingSource.EditorConfig);
+            var other = Samples.Finding(new FindingSample
+            {
+                File = Source,
+                Line = 10,
+                RuleId = "IDE0011",
+                Severity = Severity.Warn,
+                Message = "Add braces on the other ref.",
+                Source = FindingSource.EditorConfig
+            });
+
             findings.Add(other);
             run.Tree = "other tree";
-            run.AddFindings([first, other]);
+            run.AddFindings(new Finding[] { first, other });
             run.ApplyPolicies(Strictness.Standard);
         }
 
-        return new ReviewResult(ReviewOutcome.Blocked, findings, [Samples.Reviewed(Source)], [], string.Empty, TimeSpan.FromSeconds(1),
-            new Dictionary<string, string> { [Source] = _before })
+        return new ReviewResult
         {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = new Coverage[] { Samples.Reviewed(Source) },
+            Skipped = Array.Empty<string>(),
+            Summary = string.Empty,
+            Duration = TimeSpan.FromSeconds(1),
+            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = BeforeSource },
             Repository = _repository,
             FindingTrees = run.ToResult(TimeSpan.Zero).FindingTrees
         };
@@ -141,9 +212,18 @@ internal sealed class FixReviewFixture : IFixService
     public FixAnswer SuggestFix(FixRequest request)
     {
         Interlocked.Increment(ref _previews);
-        Gate?.Wait();
+
+        if(Gate != null)
+            Gate.Wait();
+
         return request.Finding.RuleId == "IDE0011"
-            ? new FixAnswer(new Fix(request.Repository, Source, "IDE0011", Before, After, _patch))
+            ? new FixAnswer(new Fix(Before, After)
+            {
+                Repository = request.Repository,
+                File = Source,
+                RuleId = "IDE0011",
+                Patch = Patch
+            })
             : new FixAnswer();
     }
 
@@ -154,6 +234,13 @@ internal sealed class FixReviewFixture : IFixService
 
     private static byte[] WithMark(string text)
     {
-        return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\r\n"))];
+        var preamble = Encoding.UTF8.Preamble;
+        var body = Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\r\n"));
+        var marked = new byte[preamble.Length + body.Length];
+
+        preamble.CopyTo(marked);
+        body.CopyTo(marked, preamble.Length);
+
+        return marked;
     }
 }

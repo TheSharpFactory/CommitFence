@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Core.Ports;
 
 /// <summary>
@@ -10,5 +12,6 @@ public interface IProgramLock
     /// Takes the shared lock for a review; disposing the result gives it back. Waits while an update replaces the files.
     /// Throws <see cref="TimeoutException" /> when it cannot be had within a bounded time.
     /// </summary>
+    /// <returns>A handle whose disposal releases the shared review lock.</returns>
     IDisposable HoldForReview();
 }

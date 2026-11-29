@@ -1,4 +1,4 @@
-using System.Text;
+using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Rules;
 
@@ -54,27 +54,54 @@ internal sealed class RuleCatalog
 
     public string LanguageName(string languageId)
     {
-        return FindLanguage(languageId)?.Name ?? languageId;
+        var language = FindLanguage(languageId);
+
+        if(language == null || language.Name == null)
+            return languageId;
+
+        return language.Name;
     }
 
-    public LanguageCatalog? FindLanguage(string languageId)
+    public LanguageCatalog FindLanguage(string languageId)
     {
-        return Languages.FirstOrDefault(language => language.Id == languageId);
+        foreach(var language in Languages)
+        {
+            if(language.Id == languageId)
+                return language;
+        }
+
+        return null;
     }
 
-    public ArtifactType? FindArtifact(string languageId, string? artifactName)
+    public ArtifactType FindArtifact(string languageId, string artifactName)
     {
         if(artifactName == null)
             return null;
 
-        return FindLanguage(languageId)?.ArtifactTypes.FirstOrDefault(type => type.Name == artifactName);
+        var language = FindLanguage(languageId);
+
+        if(language == null)
+            return null;
+
+        foreach(var type in language.ArtifactTypes)
+        {
+            if(type.Name == artifactName)
+                return type;
+        }
+
+        return null;
     }
 
-    public PropertyDescriptor? FindProperty(string languageId, string? artifactName, string? propertyName)
+    public PropertyDescriptor FindProperty(string languageId, string artifactName, string propertyName)
     {
         if(propertyName == null)
             return null;
 
-        return FindArtifact(languageId, artifactName)?.FindProperty(propertyName);
+        var artifact = FindArtifact(languageId, artifactName);
+
+        if(artifact == null)
+            return null;
+
+        return artifact.FindProperty(propertyName);
     }
 }

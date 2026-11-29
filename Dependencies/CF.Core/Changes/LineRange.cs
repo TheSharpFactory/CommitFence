@@ -31,6 +31,9 @@ public sealed class LineRange
     /// <summary>
     /// Lines added or changed, first to last, both counted.
     /// </summary>
+    /// <param name="startLine">The first line, counted from 1.</param>
+    /// <param name="endLine">The last line, counted from 1.</param>
+    /// <returns>The range of the lines, both ends included.</returns>
     public static LineRange ForLines(int startLine, int endLine)
     {
         return new LineRange(startLine, endLine, false);
@@ -41,6 +44,7 @@ public sealed class LineRange
     /// for (it takes the file for binary, or the repository tells it not to compare it) when a second reading does not
     /// give them either, so that more is reviewed, never less.
     /// </summary>
+    /// <returns>The range of every line, whatever the length of the file.</returns>
     public static LineRange ForWholeFile()
     {
         return new LineRange(1, int.MaxValue, false);
@@ -57,6 +61,8 @@ public sealed class LineRange
     /// <summary>
     /// Lines removed right after the given line; 0 means the start of the file.
     /// </summary>
+    /// <param name="line">The line the removed lines followed, counted from 1.</param>
+    /// <returns>The removal point after the line.</returns>
     public static LineRange ForRemovalAfter(int line)
     {
         return new LineRange(line, line, true);
@@ -66,6 +72,9 @@ public sealed class LineRange
     /// Whether an artifact that spans these lines was touched. A removal touches an artifact only when the artifact
     /// holds the lines on both sides of it.
     /// </summary>
+    /// <param name="artifactStartLine">The first line of the artifact, counted from 1.</param>
+    /// <param name="artifactEndLine">The last line of the artifact, counted from 1.</param>
+    /// <returns>True when the change touched the artifact.</returns>
     public bool Touches(int artifactStartLine, int artifactEndLine)
     {
         if(IsRemovalPoint)
@@ -82,6 +91,9 @@ public sealed class LineRange
     /// comment, or the whole comment (an empty zone, whose last line is before its first), changes what the artifact
     /// says about its documentation.
     /// </remarks>
+    /// <param name="zoneStartLine">The first line of the zone, counted from 1.</param>
+    /// <param name="zoneEndLine">The last line of the zone, counted from 1.</param>
+    /// <returns>True when the change touched the zone.</returns>
     public bool TouchesDocumentation(int zoneStartLine, int zoneEndLine)
     {
         if(IsRemovalPoint)

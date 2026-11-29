@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -32,12 +36,13 @@ internal sealed class ConstFactWriter
     }
 
     /// <summary>The K fact of a const field declaration, or nothing for any other field.</summary>
-    public string? WriteDeclaration(FieldDeclarationSyntax node)
+    public string WriteDeclaration(FieldDeclarationSyntax node)
     {
         if(!node.Modifiers.Any(SyntaxKind.ConstKeyword))
             return null;
 
         var keys = new List<string>();
+
         foreach(var variable in node.Declaration.Variables)
         {
             if(_model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol field)
@@ -45,6 +50,7 @@ internal sealed class ConstFactWriter
         }
 
         var start = _model.SyntaxTree.GetLineSpan(node.Span, _cancellation).StartLinePosition;
+
         return FactText.Join(
             "K",
             _model.SyntaxTree.FilePath,
@@ -56,15 +62,22 @@ internal sealed class ConstFactWriter
     /// <summary>Takes in a simple name: when it names a const field where a constant is needed, a fact is kept for it.</summary>
     public void Add(SimpleNameSyntax name)
     {
-        var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol ?? FindInFixedBuffer(name);
-        if(symbol is not IFieldSymbol field || !IsSourceConst(field))
+        var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
+
+        if(symbol == null)
+            symbol = FindInFixedBuffer(name);
+
+        var field = symbol as IFieldSymbol;
+
+        if(field == null || !IsSourceConst(field))
             return;
 
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
+
         if(context == ConstContextKind.Needed)
             _references.Add(FactText.Join("Q", _model.SyntaxTree.FilePath, KeyOf(field)));
 
-        if(context == ConstContextKind.Initializer && _model.GetDeclaredSymbol(variable!, _cancellation) is IFieldSymbol holder)
+        if(context == ConstContextKind.Initializer && _model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol holder)
             _references.Add(FactText.Join("E", _model.SyntaxTree.FilePath, KeyOf(holder), KeyOf(field)));
     }
 
@@ -78,11 +91,12 @@ internal sealed class ConstFactWriter
     /// What a name in the size of a fixed-size buffer refers to. The compiler does not say for a name written there, so the
     /// expression is bound again where the field is declared.
     /// </summary>
-    private ISymbol? FindInFixedBuffer(SimpleNameSyntax name)
+    private ISymbol FindInFixedBuffer(SimpleNameSyntax name)
     {
         var field = name.FirstAncestorOrSelf<FieldDeclarationSyntax>();
         var size = name.FirstAncestorOrSelf<BracketedArgumentListSyntax>();
-        if(field == null || size == null || size.Parent is not VariableDeclaratorSyntax || !field.Modifiers.Any(SyntaxKind.FixedKeyword))
+
+        if(field == null || size == null || !(size.Parent is VariableDeclaratorSyntax) || !field.Modifiers.Any(SyntaxKind.FixedKeyword))
             return null;
 
         var written = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : (ExpressionSyntax)name;

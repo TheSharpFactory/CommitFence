@@ -60,7 +60,15 @@ internal static class ProjectFileReader
             .Syntax(ProjectType.Sdk, sdk)
             .ToList();
 
-        return new List<Artifact> { new Artifact(ProjectType.Name, file.Language, file.Path, span, null, properties, reach) };
+        return new List<Artifact> { new Artifact
+        {
+            Type = ProjectType.Name,
+            Language = file.Language,
+            File = file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = reach
+        } };
     }
 
     /// <summary>Reads a .slnx or .sln file into a single whole-file solution artifact.</summary>
@@ -78,7 +86,15 @@ internal static class ProjectFileReader
             .Syntax(SolutionType.Format, isSlnx ? "slnx" : "sln")
             .ToList();
 
-        return new List<Artifact> { new Artifact(SolutionType.Name, file.Language, file.Path, span, null, properties, reach) };
+        return new List<Artifact> { new Artifact
+        {
+            Type = SolutionType.Name,
+            Language = file.Language,
+            File = file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = reach
+        } };
     }
 
     private static XDocument ParseXml(string content)

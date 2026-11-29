@@ -39,6 +39,14 @@ internal sealed class IsolatedProcessRunner : IProcessRunner
             environment[variable.Key] = variable.Value;
         }
 
-        return _inner.Run(new ProcessRequest(request.FileName, request.Arguments, request.WorkingFolder, environment, request.StandardInput, request.TimeLimit));
+        return _inner.Run(new ProcessRequest
+        {
+            FileName = request.FileName,
+            Arguments = request.Arguments,
+            WorkingFolder = request.WorkingFolder,
+            Environment = environment,
+            StandardInput = request.StandardInput,
+            TimeLimit = request.TimeLimit
+        });
     }
 }

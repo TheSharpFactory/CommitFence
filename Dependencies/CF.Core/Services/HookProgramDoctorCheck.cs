@@ -64,8 +64,8 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
 
             return Fail(new DoctorText(CodeText(SettingsFileName.Default), " uses rule features that require CommitFence ", CodeText(higher),
                 requires == null ? ". The file has no requires setting." : $". The file requires only {requires}."),
-                new DoctorText("Set the minimum version in ", CodeText(SettingsFileName.Default), " to ", CodeText($"\"requires\": \"{higher}\""), "."),
-                DoctorImpact.Program, actions);
+                new DoctorFix(new DoctorText("Set the minimum version in ", CodeText(SettingsFileName.Default), " to ", CodeText($"\"requires\": \"{higher}\""), "."), actions),
+                DoctorImpact.Program);
         }
         catch(SettingsException exception)
         {
@@ -73,7 +73,7 @@ internal sealed class HookProgramDoctorCheck(IDoctorGit git, IFileSystem files, 
             var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open commitfence.json", path, exception.Line) };
 
             return Fail(new DoctorText("The repository settings could not be read: ", CodeText(SettingsFileName.Default), ": ", Message(exception)),
-                new DoctorText("Correct ", CodeText(SettingsFileName.Default), ", then check again."), DoctorImpact.Program, actions, excerpt);
+                new DoctorFix(new DoctorText("Correct ", CodeText(SettingsFileName.Default), ", then check again."), actions, excerpt), DoctorImpact.Program);
         }
     }
 

@@ -166,7 +166,14 @@ public static class UnifiedDiffParser
         if(current.IsWithoutLines && current.Status != ChangeStatus.Deleted)
             current.ChangedLines.Add(LineRange.ForWholeFile());
 
-        files.Add(new ChangedFile(current.Path, languageOf(current.Path), current.Status, current.ChangedLines, previousPath));
+        files.Add(new ChangedFile
+        {
+            Path = current.Path,
+            Language = languageOf(current.Path),
+            Status = current.Status,
+            ChangedLines = current.ChangedLines,
+            PreviousPath = previousPath
+        });
     }
 
     private static string ReadPathOfHeader(string line)

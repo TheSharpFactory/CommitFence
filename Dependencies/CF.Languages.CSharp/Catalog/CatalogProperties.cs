@@ -28,30 +28,68 @@ internal static class CatalogProperties
     /// <summary>A property read from the file that rules written for version 1.0.0.6 can ask about, with no fixed values.</summary>
     public static PropertyDescriptor NewProperty(string name, PropertyValueType type, string description)
     {
-        return new PropertyDescriptor(name, PropertyKind.Syntax, type, description, NoValues) { RuleVersion = FileRuleVersion };
+        return new PropertyDescriptor
+        {
+            Name = name,
+            Kind = PropertyKind.Syntax,
+            ValueType = type,
+            Description = description,
+            AllowedValues = NoValues,
+            RuleVersion = FileRuleVersion
+        };
     }
 
     /// <summary>A property read from the file that only a rule for version 1.0.0.8 or later can ask about.</summary>
     public static PropertyDescriptor CoverageSyntax(string name, PropertyValueType valueType, string description, string[] allowedValues)
     {
-        return new PropertyDescriptor(name, PropertyKind.Syntax, valueType, description, allowedValues) { RuleVersion = CoverageRuleVersion };
+        return new PropertyDescriptor
+        {
+            Name = name,
+            Kind = PropertyKind.Syntax,
+            ValueType = valueType,
+            Description = description,
+            AllowedValues = allowedValues,
+            RuleVersion = CoverageRuleVersion
+        };
     }
 
     /// <summary>A property known from the build that only a rule for version 1.0.0.8 or later can ask about.</summary>
     public static PropertyDescriptor CoverageMeaning(string name, PropertyValueType valueType, string description, string[] allowedValues)
     {
-        return new PropertyDescriptor(name, PropertyKind.Meaning, valueType, description, allowedValues) { RuleVersion = CoverageRuleVersion };
+        return new PropertyDescriptor
+        {
+            Name = name,
+            Kind = PropertyKind.Meaning,
+            ValueType = valueType,
+            Description = description,
+            AllowedValues = allowedValues,
+            RuleVersion = CoverageRuleVersion
+        };
     }
 
     /// <summary>A property read from the file.</summary>
     public static PropertyDescriptor Syntax(string name, PropertyValueType valueType, string description, string[] allowedValues)
     {
-        return new PropertyDescriptor(name, PropertyKind.Syntax, valueType, description, allowedValues);
+        return new PropertyDescriptor
+        {
+            Name = name,
+            Kind = PropertyKind.Syntax,
+            ValueType = valueType,
+            Description = description,
+            AllowedValues = allowedValues
+        };
     }
 
     /// <summary>A property known from the build.</summary>
     public static PropertyDescriptor Meaning(string name, PropertyValueType valueType, string description, string[] allowedValues)
     {
-        return new PropertyDescriptor(name, PropertyKind.Meaning, valueType, description, allowedValues);
+        return new PropertyDescriptor
+        {
+            Name = name,
+            Kind = PropertyKind.Meaning,
+            ValueType = valueType,
+            Description = description,
+            AllowedValues = allowedValues
+        };
     }
 }

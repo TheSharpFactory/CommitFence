@@ -75,7 +75,16 @@ internal sealed class FileRules
         var main = rule.Main == null ? null : WithEffect(rule.Main, strictness);
         var exceptions = rule.Exceptions.Select(place => WithEffect(place, strictness)).ToList();
 
-        return new FileRule(rule.Id, rule.Title, rule.File, rule.Language, main, exceptions) { IsUndescribed = rule.IsUndescribed };
+        return new FileRule
+        {
+            Id = rule.Id,
+            Title = rule.Title,
+            File = rule.File,
+            Language = rule.Language,
+            Main = main,
+            Exceptions = exceptions,
+            IsUndescribed = rule.IsUndescribed
+        };
     }
 
     private static FileRulePlace WithEffect(FileRulePlace place, Strictness strictness)

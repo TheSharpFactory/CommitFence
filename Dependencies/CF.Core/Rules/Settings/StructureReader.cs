@@ -122,7 +122,7 @@ internal sealed class StructureReader
         var allow = ReadPairs(dto.Allow, modules, JsonPositions.Join(path, "allow"));
         var forbid = ReadPairs(dto.Forbid, modules, JsonPositions.Join(path, "forbid"));
 
-        return new LayerDirections(allow, forbid, dto.Allow != null, dto.Forbid != null, dto.NoCycles);
+        return new LayerDirections(allow, forbid, dto.Allow != null, dto.Forbid != null) { NoCycles = dto.NoCycles };
     }
 
     private List<ModulePair> ReadPairs(List<string> texts, IReadOnlyList<ModuleDefinition> modules, string path)

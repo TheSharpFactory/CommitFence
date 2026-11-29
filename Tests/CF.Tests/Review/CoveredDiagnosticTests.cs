@@ -64,13 +64,35 @@ public sealed class CoveredDiagnosticTests
 
     private static Finding CompilerWarning(string file, string message)
     {
-        return new Finding("CS0618", FindingSource.Compiler, Severity.Warn, "csharp", "App", "net11.0", file, 5, 9, message, null, null);
+        return new Finding
+        {
+            RuleId = "CS0618",
+            Source = FindingSource.Compiler,
+            Severity = Severity.Warn,
+            Language = "csharp",
+            Project = "App",
+            TargetFramework = "net11.0",
+            File = file,
+            Line = 5,
+            Column = 9,
+            Message = message
+        };
     }
 
     private static Finding RuleFinding(string file, string coveredMessage)
     {
-        return new Finding("CR25-4", FindingSource.CodeRule, Severity.Block, "csharp", "App", "net11.0", file, 5, 9, "No obsolete calls", null, null)
+        return new Finding
         {
+            RuleId = "CR25-4",
+            Source = FindingSource.CodeRule,
+            Severity = Severity.Block,
+            Language = "csharp",
+            Project = "App",
+            TargetFramework = "net11.0",
+            File = file,
+            Line = 5,
+            Column = 9,
+            Message = "No obsolete calls",
             CoveredRuleId = "CS0618",
             CoveredMessage = coveredMessage
         };

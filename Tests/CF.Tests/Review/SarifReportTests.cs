@@ -223,8 +223,27 @@ public sealed class SarifReportTests
     [Fact]
     public void AnAcceptedSuppressionStaysOnItsResultWhenThePlaceOfTheCommentCannotBeGiven()
     {
-        var finding = new Finding("CS0168", FindingSource.Compiler, Severity.Warn, "csharp", null, null, "/elsewhere/obj/Generated.cs", 4, 1, "unused", null, null);
-        var result = new ReviewResult(ReviewOutcome.Clean, Array.Empty<Finding>(), Array.Empty<Coverage>(), Array.Empty<string>(), string.Empty, TimeSpan.Zero) { ExemptedFindings = new ExemptedFinding[] { new ExemptedFinding(finding, 3, "generated code") } };
+        var finding = new Finding
+        {
+            RuleId = "CS0168",
+            Source = FindingSource.Compiler,
+            Severity = Severity.Warn,
+            Language = "csharp",
+            File = "/elsewhere/obj/Generated.cs",
+            Line = 4,
+            Column = 1,
+            Message = "unused"
+        };
+        var result = new ReviewResult
+        {
+            Outcome = ReviewOutcome.Clean,
+            Findings = Array.Empty<Finding>(),
+            Coverage = Array.Empty<Coverage>(),
+            Skipped = Array.Empty<string>(),
+            Summary = string.Empty,
+            Duration = TimeSpan.Zero,
+            ExemptedFindings = new ExemptedFinding[] { new ExemptedFinding(finding, 3, "generated code") }
+        };
         var output = new StringWriter();
 
         new SarifReporter(output, "1.0.0", PathsOfRepository()).Write(result);
@@ -295,7 +314,15 @@ public sealed class SarifReportTests
             Error = new StringWriter(),
             ShowTrace = false
         };
-        var empty = new ReviewResult(ReviewOutcome.Clean, Array.Empty<Finding>(), Array.Empty<Coverage>(), Array.Empty<string>(), string.Empty, TimeSpan.Zero);
+        var empty = new ReviewResult
+        {
+            Outcome = ReviewOutcome.Clean,
+            Findings = Array.Empty<Finding>(),
+            Coverage = Array.Empty<Coverage>(),
+            Skipped = Array.Empty<string>(),
+            Summary = string.Empty,
+            Duration = TimeSpan.Zero
+        };
 
         return SarifPaths.Of(empty, "/work/repo", environment);
     }

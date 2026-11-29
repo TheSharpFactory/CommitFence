@@ -54,7 +54,16 @@ internal sealed partial class MeaningApplier
 
         foreach(var extra in FindMeaningAnswers(file, artifact))
         {
-            enriched.Add(new Artifact(artifact.Type, artifact.Language, artifact.File, artifact.Span, parent, artifact.Properties.Concat(extra).ToList(), artifact.Reach));
+            enriched.Add(new Artifact
+            {
+                Type = artifact.Type,
+                Language = artifact.Language,
+                File = artifact.File,
+                Span = artifact.Span,
+                Parent = parent,
+                Properties = artifact.Properties.Concat(extra).ToList(),
+                Reach = artifact.Reach
+            });
         }
 
         return enriched;
@@ -160,7 +169,17 @@ internal sealed partial class MeaningApplier
             Text(UsageType.PassedParameterTypes, detail.PassedParameterTypes)
         };
 
-        return new Artifact(CSharpNames.Usage, file.Language, file.Path, new SourceSpan(place.Line, place.Column, place.Line, place.Column), null, properties);
+        var span = new SourceSpan(place.Line, place.Column, place.Line, place.Column);
+
+        return new Artifact
+        {
+            Type = CSharpNames.Usage,
+            Language = file.Language,
+            File = file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = ArtifactReach.OfSpan(span)
+        };
     }
 
     private static Property Text(string name, string value)

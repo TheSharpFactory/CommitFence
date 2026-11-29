@@ -48,8 +48,14 @@ internal static class ArchitecturePictures
                 var broken = StructureSamples.Broken();
 
                 shell.Structure.Report = StructureSamples.Own(broken);
-                shell.Review.Result = _ => new ReviewResult(ReviewOutcome.Blocked, Array.Empty<Core.Findings.Finding>(), Array.Empty<Core.Findings.Coverage>(), Array.Empty<string>(), "The push is blocked.", TimeSpan.Zero)
+                shell.Review.Result = _ => new ReviewResult
                 {
+                    Outcome = ReviewOutcome.Blocked,
+                    Findings = Array.Empty<Core.Findings.Finding>(),
+                    Coverage = Array.Empty<Core.Findings.Coverage>(),
+                    Skipped = Array.Empty<string>(),
+                    Summary = "The push is blocked.",
+                    Duration = TimeSpan.Zero,
                     StructureJudgment = broken
                 };
                 shell.Model.ShowReview();
@@ -69,8 +75,14 @@ internal static class ArchitecturePictures
                     new StructureBreach[] { new StructureBreach("csharp", "core-rules", "CSharpReader.Read", "RuleSet", "Dependencies/CF.Languages.CSharp/CSharpReader.cs", 41) });
 
                 shell.Structure.Report = StructureSamples.Own(other);
-                shell.Review.Result = _ => new ReviewResult(ReviewOutcome.Blocked, Array.Empty<Core.Findings.Finding>(), Array.Empty<Core.Findings.Coverage>(), Array.Empty<string>(), "The push is blocked.", TimeSpan.Zero)
+                shell.Review.Result = _ => new ReviewResult
                 {
+                    Outcome = ReviewOutcome.Blocked,
+                    Findings = Array.Empty<Core.Findings.Finding>(),
+                    Coverage = Array.Empty<Core.Findings.Coverage>(),
+                    Skipped = Array.Empty<string>(),
+                    Summary = "The push is blocked.",
+                    Duration = TimeSpan.Zero,
                     StructureJudgment = other
                 };
                 shell.Model.ShowReview();

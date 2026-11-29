@@ -87,9 +87,23 @@ public sealed class MeaningRealTests
             snapshots.Add("tree-after", after);
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), snapshots, new EmptyTreeGit());
-            var moved = new ChangedFile("src/Shop/Infrastructure/PriceCalculator.cs", "csharp", ChangeStatus.Renamed, new List<LineRange> { LineRange.ForWholeFile() }, "src/Shop/Domain/PriceCalculator.cs");
+            var moved = new ChangedFile
+            {
+                Path = "src/Shop/Infrastructure/PriceCalculator.cs",
+                Language = "csharp",
+                Status = ChangeStatus.Renamed,
+                ChangedLines = new List<LineRange> { LineRange.ForWholeFile() },
+                PreviousPath = "src/Shop/Domain/PriceCalculator.cs"
+            };
 
-            var review = harness.Review(ChangeSet.ForChanges("the move", "tree-before", "tree-after", new[] { moved }, new List<string>(), string.Empty));
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the move",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new[] { moved },
+                Note = string.Empty
+            }, new List<string>()));
 
             // nothing but the callers' own lines: the field, the call and the inferred local of one class, the return type of the factory, the local of the other project
             // a wrong verdict says what the review saw: on another system that is the only evidence there is

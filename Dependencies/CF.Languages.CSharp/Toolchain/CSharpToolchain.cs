@@ -114,8 +114,13 @@ internal sealed class CSharpToolchain : IToolchain
     /// </summary>
     private ToolchainRequest WithRealTree(ToolchainRequest request)
     {
-        return new ToolchainRequest(request.Tree, _fileSystem.ResolveRealPath(request.TreeFolder), request.LogFolder, request.ChangedFiles, request.IsWholeReview)
+        return new ToolchainRequest
         {
+            Tree = request.Tree,
+            TreeFolder = _fileSystem.ResolveRealPath(request.TreeFolder),
+            LogFolder = request.LogFolder,
+            ChangedFiles = request.ChangedFiles,
+            IsWholeReview = request.IsWholeReview,
             NeedsAllAssemblyNames = request.NeedsAllAssemblyNames
         };
     }

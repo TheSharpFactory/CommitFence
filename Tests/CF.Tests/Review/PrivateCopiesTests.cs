@@ -421,7 +421,14 @@ public sealed class PrivateCopiesTests
             var runner = new ProcessRunner();
             var arguments = new string[] { "/c", "mklink", "/J", linkPath, targetPath };
             var environment = new Dictionary<string, string>(StringComparer.Ordinal);
-            var request = new ProcessRequest("cmd.exe", arguments, Path.GetDirectoryName(linkPath), environment, null, TimeSpan.FromSeconds(15));
+            var request = new ProcessRequest
+            {
+                FileName = "cmd.exe",
+                Arguments = arguments,
+                WorkingFolder = Path.GetDirectoryName(linkPath),
+                Environment = environment,
+                TimeLimit = TimeSpan.FromSeconds(15)
+            };
             var result = runner.Run(request);
 
             Assert.True(result.ExitCode == 0, "mklink /J failed: " + result.Output + " " + result.Error);

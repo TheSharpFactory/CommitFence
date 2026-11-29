@@ -326,8 +326,24 @@ internal sealed class ReviewRun
         _advice.Add(sentence);
     }
 
-    public ReviewResult ToResult(TimeSpan duration, StructureJudgment judgment = null, RepositoryLocation repository = null, ChangeSet onlyChange = null, string remoteAddress = "")
+    /// <summary>
+    /// The result of a review of named files, outside any repository.
+    /// </summary>
+    public ReviewResult ToResult(TimeSpan duration)
     {
+        return ToResult(duration, new ReviewedRepository());
+    }
+
+    /// <summary>
+    /// The result of a review of a repository, with what is known of the repository and its structure.
+    /// </summary>
+    public ReviewResult ToResult(TimeSpan duration, ReviewedRepository reviewed)
+    {
+        var judgment = reviewed.Judgment;
+        var repository = reviewed.Repository;
+        var onlyChange = reviewed.OnlyChange;
+        var remoteAddress = reviewed.RemoteAddress;
+
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
         var sources = new Dictionary<SourceKey, string>();
@@ -338,8 +354,14 @@ internal sealed class ReviewRun
                 sources[new SourceKey(_reportedTrees[finding], finding.File)] = text;
         }
 
-        return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(true), duration)
+        return new ReviewResult
         {
+            Outcome = outcome,
+            Findings = _findings,
+            Coverage = _coverage,
+            Skipped = _skipped,
+            Summary = Summarize(true),
+            Duration = duration,
             SharedRuleNotes = _sharedNotes.ToList(),
             SummaryAfterSharedNotes = Summarize(false),
             ReviewedRules = _rules,

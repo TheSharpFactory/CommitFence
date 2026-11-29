@@ -210,7 +210,16 @@ internal sealed class MeaningFactReader
     {
         var start = new SourcePoint(FactLine.ReadNumber(fields[2], "a line"), FactLine.ReadNumber(fields[3], "a column"));
 
-        return new MeaningDeclaration(file, start, fields[4], fields[5], assembly, fields[6], fields[7]);
+        return new MeaningDeclaration
+        {
+            File = file,
+            Start = start,
+            Kind = fields[4],
+            Name = fields[5],
+            Assembly = assembly,
+            Access = fields[6],
+            ContainerAccess = fields[7]
+        };
     }
 
     private MeaningUse ReadUse(string[] fields, string file, string assembly)
@@ -221,7 +230,19 @@ internal sealed class MeaningFactReader
         ReadDetails(fields, places);
 
         // what is used may be declared in a file from outside the tree: then it has no file of the repository
-        return new MeaningUse(file, fields[2], fields[3], assembly, fields[4], fields[5], fields[6], fields[7], RelativeFile(fields[8]) ?? string.Empty, places);
+        return new MeaningUse
+        {
+            File = file,
+            Member = fields[2],
+            MemberNamespace = fields[3],
+            MemberAssembly = assembly,
+            Used = fields[4],
+            UsedType = fields[5],
+            UsedNamespace = fields[6],
+            UsedAssembly = fields[7],
+            UsedFile = RelativeFile(fields[8]) ?? string.Empty,
+            Places = places
+        };
     }
 
     private bool ReadSwitch(string[] fields, List<SwitchFact> switches)

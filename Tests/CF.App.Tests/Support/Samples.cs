@@ -29,7 +29,17 @@ internal static class Samples
 
     public static Finding Finding(string file, int line, string ruleId, Severity severity, string message = "A finding.", FindingSource source = FindingSource.CodeRule)
     {
-        return new Finding(ruleId, source, severity, "csharp", null, null, file, line, 1, message, null, null);
+        return new Finding
+        {
+            RuleId = ruleId,
+            Source = source,
+            Severity = severity,
+            Language = "csharp",
+            File = file,
+            Line = line,
+            Column = 1,
+            Message = message
+        };
     }
 
     public static Coverage Reviewed(string file)
@@ -44,8 +54,15 @@ internal static class Samples
 
     public static ReviewResult Result(ReviewOutcome outcome, IReadOnlyList<Finding> findings = null, IReadOnlyList<Coverage> coverage = null, IReadOnlyDictionary<string, string> sources = null, string treeReviewed = "", string baseTreeReviewed = "", string commitReviewed = "")
     {
-        return new ReviewResult(outcome, findings ?? new List<Finding>(), coverage ?? new List<Coverage>(), new List<string>(), string.Empty, TimeSpan.FromSeconds(1.5), sources ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        return new ReviewResult
         {
+            Outcome = outcome,
+            Findings = findings ?? new List<Finding>(),
+            Coverage = coverage ?? new List<Coverage>(),
+            Skipped = new List<string>(),
+            Summary = string.Empty,
+            Duration = TimeSpan.FromSeconds(1.5),
+            Sources = sources ?? new Dictionary<string, string>(StringComparer.Ordinal),
             TreeReviewed = treeReviewed,
             BaseTreeReviewed = baseTreeReviewed,
             CommitReviewed = commitReviewed
@@ -54,7 +71,15 @@ internal static class Samples
 
     public static OpenedFolder Folder(string path, bool insideRepository = true, string name = "invoicing")
     {
-        return new OpenedFolder(path, Path.Combine(path, "commitfence.json"), File.Exists(Path.Combine(path, "commitfence.json")), name, insideRepository ? "main" : null, insideRepository);
+        return new OpenedFolder
+        {
+            FolderPath = path,
+            SettingsPath = Path.Combine(path, "commitfence.json"),
+            SettingsExist = File.Exists(Path.Combine(path, "commitfence.json")),
+            Name = name,
+            Branch = insideRepository ? "main" : null,
+            InsideRepository = insideRepository
+        };
     }
 
     /// <summary>

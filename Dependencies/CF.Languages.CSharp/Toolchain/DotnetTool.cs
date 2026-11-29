@@ -58,7 +58,14 @@ internal sealed class DotnetTool
 
     public ProcessResult Run(string workingFolder, IReadOnlyList<string> arguments, TimeSpan timeLimit)
     {
-        return _processRunner.Run(new ProcessRequest("dotnet", arguments, workingFolder, _environment, null, timeLimit));
+        return _processRunner.Run(new ProcessRequest
+        {
+            FileName = "dotnet",
+            Arguments = arguments,
+            WorkingFolder = workingFolder,
+            Environment = _environment,
+            TimeLimit = timeLimit
+        });
     }
 
     /// <summary>

@@ -145,11 +145,47 @@ public sealed class DiffReadingTests
         var line = ReviewSources.LineOf(after, "protected int Size");
         var declarations = new List<MeaningDeclaration>
         {
-            new MeaningDeclaration("src/Doc.cs", new SourcePoint(3, 1), "class", "Box", "Demo", "internal", string.Empty),
-            new MeaningDeclaration("src/Doc.cs", new SourcePoint(line, 5), "method", "Size", "Demo", "protected", "internal")
+            new MeaningDeclaration
+            {
+                File = "src/Doc.cs",
+                Start = new SourcePoint(3, 1),
+                Kind = "class",
+                Name = "Box",
+                Assembly = "Demo",
+                Access = "internal",
+                ContainerAccess = string.Empty
+            },
+            new MeaningDeclaration
+            {
+                File = "src/Doc.cs",
+                Start = new SourcePoint(line, 5),
+                Kind = "method",
+                Name = "Size",
+                Assembly = "Demo",
+                Access = "protected",
+                ContainerAccess = "internal"
+            }
         };
-        var answers = new MeaningAnswers("csharp", declarations, new List<MeaningUse>(), new List<string>(), new List<string>(), new List<string>());
-        var toolchain = new FakeToolchain { Answer = request => new ToolchainResult(new List<Core.Findings.Finding>(), new List<Core.Findings.Coverage>(), new List<string>(), answers, new List<FileReading>()) };
+        var answers = new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = declarations,
+            Uses = new List<MeaningUse>(),
+            Parts = new List<string>(),
+            Gaps = new List<string>(),
+            TreeAssemblies = new List<string>()
+        };
+        var toolchain = new FakeToolchain
+        {
+            Answer = request => new ToolchainResult
+            {
+                Findings = new List<Core.Findings.Finding>(),
+                Coverage = new List<Core.Findings.Coverage>(),
+                Notes = new List<string>(),
+                Meaning = answers,
+                Readings = new List<FileReading>()
+            }
+        };
 
         harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
         AddChange(harness, string.Join(",", ReviewSources.Team011Written, ReviewSources.Team011), before, after);

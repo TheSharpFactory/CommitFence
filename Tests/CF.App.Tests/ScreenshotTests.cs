@@ -287,7 +287,15 @@ public sealed class ScreenshotTests
                             var general = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 8, Array.Empty<FileLine>(), _ => true);
                             var production = new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, Array.Empty<FileLine>(),
                                 path => path.StartsWith("src/Production/", StringComparison.Ordinal));
-                            var mixed = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", general, new FileRulePlace[] { production });
+                            var mixed = new FileRule
+                            {
+                                Id = "CA1822",
+                                Title = "Mark members as static",
+                                File = ".editorconfig",
+                                Language = "C#",
+                                Main = general,
+                                Exceptions = new FileRulePlace[] { production }
+                            };
                             var mixedRules = fileRules.Select(rule => rule.Id == mixed.Id ? mixed : rule).ToList();
 
                             using(var mixedShell = new ShellHost(fileRules: mixedRules))
@@ -305,7 +313,14 @@ public sealed class ScreenshotTests
                                 host.Pump();
                                 host.Save(folder, $"rules-mixedblocks-{theme}-1440.png");
                                 rules.SelectedFilter = rules.Filters.Single(filter => filter.Filter == RuleFilter.All);
-                                var scoped = new FileRule(mixed.Id, mixed.Title, mixed.File, mixed.Language, null, new FileRulePlace[] { production with { Pattern = "src/**.cs" } });
+                                var scoped = new FileRule
+                                {
+                                    Id = mixed.Id,
+                                    Title = mixed.Title,
+                                    File = mixed.File,
+                                    Language = mixed.Language,
+                                    Exceptions = new FileRulePlace[] { production with { Pattern = "src/**.cs" } }
+                                };
 
                                 rules.Items.OfType<FileRuleRowViewModel>().Single(row => row.Id == scoped.Id).Update(scoped);
                                 host.Save(folder, $"rules-scoped-only-{theme}-1440.png");

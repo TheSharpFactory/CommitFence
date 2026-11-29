@@ -166,7 +166,11 @@ public sealed class RulesEditingTests
 
             // everything but the one value is what it was: the requirement, the other rule, the modules and both lists of directions
             Assert.Equal(ExitCode.Passed, result.ExitCode);
-            var expected = new RuleSettings(before.Requires, before.Rules.Select(rule => rule.Id == "TEAM011" ? rule.WithSeverity(Severity.Warn) : rule).ToList(), before.Structure);
+            var expected = new RuleSettings(before.Rules.Select(rule => rule.Id == "TEAM011" ? rule.WithSeverity(Severity.Warn) : rule).ToList())
+            {
+                Requires = before.Requires,
+                Structure = before.Structure
+            };
 
             Assert.Equal(new SettingsWriter("\n").Write(expected), new SettingsWriter("\n").Write(fixture.Settings()));
             Assert.Equal("Tidy > ünïcode", fixture.Settings().FindRule("TEAM011").Title);

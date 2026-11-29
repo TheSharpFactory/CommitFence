@@ -66,7 +66,7 @@ public sealed class NamedFilesReview
     {
         try
         {
-            _fileReviewer.Review(file, rules, run, null, new List<FileReading>());
+            _fileReviewer.Review(file, rules, run);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {

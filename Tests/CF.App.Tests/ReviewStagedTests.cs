@@ -27,7 +27,15 @@ public sealed class ReviewStagedTests
     {
         using(var host = new ReviewHost())
         {
-            host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, Commit, "tree-1", "base-1");
+            host.Review.StagedNow = _ => new StagedAnswer
+            {
+                Staged = ["src/a.cs", "src/b.cs"],
+                UnstagedCount = 1,
+                StagedFileHasUnstagedChanges = true,
+                HeadCommit = Commit,
+                IndexTree = "tree-1",
+                BaseTree = "base-1"
+            };
             host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, new Finding[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/b.cs", 4, "TEAM002", Severity.Warn) }, new Coverage[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") }, null, "tree-1", "base-1", Commit + new string('0', 33));
             var model = host.Model;
 
@@ -60,10 +68,26 @@ public sealed class ReviewStagedTests
 
             // the index moves on after the review: the run button asks for a new one, also when the same files are staged again
             Assert.True(model.ResultMatches);
-            host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, Commit, "tree-1", "base-1");
+            host.Review.StagedNow = _ => new StagedAnswer
+            {
+                Staged = ["src/a.cs", "src/b.cs"],
+                UnstagedCount = 1,
+                StagedFileHasUnstagedChanges = true,
+                HeadCommit = Commit,
+                IndexTree = "tree-1",
+                BaseTree = "base-1"
+            };
             await model.RefreshAsync();
             Assert.False(model.StagedChanged);
-            host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs", "src/b.cs"], 1, true, Commit, "tree-2", "base-1");
+            host.Review.StagedNow = _ => new StagedAnswer
+            {
+                Staged = ["src/a.cs", "src/b.cs"],
+                UnstagedCount = 1,
+                StagedFileHasUnstagedChanges = true,
+                HeadCommit = Commit,
+                IndexTree = "tree-2",
+                BaseTree = "base-1"
+            };
             await model.RefreshAsync();
             Assert.True(model.StagedChanged);
             Assert.Equal("Review now", model.RunText);
@@ -71,7 +95,13 @@ public sealed class ReviewStagedTests
             // nothing is staged: no button to run, and a fact about what is not staged
             using(var empty = new ReviewHost())
             {
-                empty.Review.StagedNow = _ => StagedAnswer.Of(Array.Empty<string>(), 5, false, Commit);
+                empty.Review.StagedNow = _ => new StagedAnswer
+                {
+                    Staged = Array.Empty<string>(),
+                    UnstagedCount = 5,
+                    StagedFileHasUnstagedChanges = false,
+                    HeadCommit = Commit
+                };
                 model = empty.Model;
                 model.SelectedChoice = model.Choices[1];
                 await model.RefreshAsync();
@@ -85,14 +115,26 @@ public sealed class ReviewStagedTests
                 Assert.False(model.ShowsBarRun);
                 Assert.False(model.RunCommand.CanExecute(null));
 
-                empty.Review.StagedNow = _ => StagedAnswer.Of(Array.Empty<string>(), 0, false, Commit);
+                empty.Review.StagedNow = _ => new StagedAnswer
+                {
+                    Staged = Array.Empty<string>(),
+                    UnstagedCount = 0,
+                    StagedFileHasUnstagedChanges = false,
+                    HeadCommit = Commit
+                };
                 model.SelectedChoice = model.Choices[0];
                 model.SelectedChoice = model.Choices[1];
                 await model.RefreshAsync();
                 Assert.Equal("No file has changed since the last commit.", model.Verdict.ContentLine);
 
                 // with no commit yet, the block does not speak of a last commit
-                empty.Review.StagedNow = _ => StagedAnswer.Of(Array.Empty<string>(), 0, false, "");
+                empty.Review.StagedNow = _ => new StagedAnswer
+                {
+                    Staged = Array.Empty<string>(),
+                    UnstagedCount = 0,
+                    StagedFileHasUnstagedChanges = false,
+                    HeadCommit = ""
+                };
                 await model.CheckAgainCommand.ExecuteAsync(null);
                 Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
 
@@ -105,7 +147,13 @@ public sealed class ReviewStagedTests
                     empty.Review.StagedNow = _ =>
                     {
                         gate.Wait();
-                        return StagedAnswer.Of(Array.Empty<string>(), 0, false, "");
+                        return new StagedAnswer
+                        {
+                            Staged = Array.Empty<string>(),
+                            UnstagedCount = 0,
+                            StagedFileHasUnstagedChanges = false,
+                            HeadCommit = ""
+                        };
                     };
                     var superseded = model.CheckAgainCommand.ExecuteAsync(null);
                     var newer = model.RefreshAsync();
@@ -134,7 +182,13 @@ public sealed class ReviewStagedTests
                     Assert.False(model.HasCheckNote);
 
                     // "Check again" reads the index again: ten files are staged now, and the block lists eight of them
-                    empty.Review.StagedNow = _ => StagedAnswer.Of(Enumerable.Range(1, 10).Select(number => $"src/f{number}.cs").ToList(), 0, false, "");
+                    empty.Review.StagedNow = _ => new StagedAnswer
+                    {
+                        Staged = Enumerable.Range(1, 10).Select(number => $"src/f{number}.cs").ToList(),
+                        UnstagedCount = 0,
+                        StagedFileHasUnstagedChanges = false,
+                        HeadCommit = ""
+                    };
                     await model.CheckAgainCommand.ExecuteAsync(null);
                     Assert.Equal(VerdictKind.StagedReady, model.Verdict.Kind);
                     Assert.Equal(8, model.Verdict.StagedFiles.Count);
@@ -237,7 +291,15 @@ public sealed class ReviewStagedTests
     {
         using(var host = new ReviewHost())
         {
-            host.Review.StagedNow = _ => StagedAnswer.Of(["src/a.cs"], 0, true, Commit, "tree-1", "base-1");
+            host.Review.StagedNow = _ => new StagedAnswer
+            {
+                Staged = ["src/a.cs"],
+                UnstagedCount = 0,
+                StagedFileHasUnstagedChanges = true,
+                HeadCommit = Commit,
+                IndexTree = "tree-1",
+                BaseTree = "base-1"
+            };
             var findings = Enumerable.Range(0, blocking).Select(index => Samples.Finding("src/a.cs", 3 + index, "TEAM001", Severity.Block))
                 .Concat(Enumerable.Range(0, warnings).Select(index => Samples.Finding("src/a.cs", 20 + index, "TEAM002", Severity.Warn))).ToList();
             var outcome = blocking > 0 ? ReviewOutcome.Blocked : warnings > 0 ? ReviewOutcome.Warned : ReviewOutcome.Clean;
@@ -274,7 +336,15 @@ public sealed class ReviewStagedTests
             File.WriteAllText(path, reviewed);
             const string file = "src/Gateway.cs";
 
-            host.Review.StagedNow = _ => StagedAnswer.Of([file], 0, false, Commit, "tree-1", "base-1");
+            host.Review.StagedNow = _ => new StagedAnswer
+            {
+                Staged = [file],
+                UnstagedCount = 0,
+                StagedFileHasUnstagedChanges = false,
+                HeadCommit = Commit,
+                IndexTree = "tree-1",
+                BaseTree = "base-1"
+            };
             host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new Finding[] { Samples.Finding(file, 5, "TEAM001", Severity.Warn) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }, "tree-1", "base-1", Commit + new string('0', 33));
             host.Model.SelectedChoice = host.Model.Choices[1];
             await host.Model.RefreshAsync();
@@ -315,7 +385,15 @@ public sealed class ReviewStagedTests
             var refs = PushedRefs.FromRefs(new PushedRef[] { new PushedRef("refs/heads/main", Commit + new string('0', 33), "refs/heads/main", new string('0', 40)) });
 
             host.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
-            host.Review.StagedNow = _ => StagedAnswer.Of([file], 0, false, Commit, "tree-1", "base-1");
+            host.Review.StagedNow = _ => new StagedAnswer
+            {
+                Staged = [file],
+                UnstagedCount = 0,
+                StagedFileHasUnstagedChanges = false,
+                HeadCommit = Commit,
+                IndexTree = "tree-1",
+                BaseTree = "base-1"
+            };
             host.Review.Result = _ => Samples.Result(ReviewOutcome.Warned, new Finding[] { Samples.Finding(file, 5, "TEAM001", Severity.Warn) }, new Coverage[] { Samples.Reviewed(file) }, new Dictionary<string, string>(StringComparer.Ordinal) { [file] = reviewed }, "tree-1", "base-1", Commit + new string('0', 33));
 
             // staged: a line added at the end of the file leaves the lines of the finding where they were

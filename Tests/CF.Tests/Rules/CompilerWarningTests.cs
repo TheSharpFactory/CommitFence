@@ -296,11 +296,30 @@ public sealed class CompilerWarningTests
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
         {
-            new ChangedFile("App/App.csproj", "csharp", ChangeStatus.Added, new[] { LineRange.ForWholeFile() }),
-            new ChangedFile("App/Sample.cs", "csharp", ChangeStatus.Added, new[] { LineRange.ForWholeFile() })
+            new ChangedFile
+            {
+                Path = "App/App.csproj",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new[] { LineRange.ForWholeFile() }
+            },
+            new ChangedFile
+            {
+                Path = "App/Sample.cs",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new[] { LineRange.ForWholeFile() }
+            }
         };
 
-            var legacyReview = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var legacyReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Passed, legacyReview.ExitCode);
             Assert.Equal(ReviewOutcome.Warned, legacyReview.Outcome);
@@ -311,7 +330,14 @@ public sealed class CompilerWarningTests
 
             TreeFiles.Write(tree, "commitfence.json", CompilerWarningRule);
 
-            var blockedReview = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var blockedReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Blocked, blockedReview.ExitCode);
             Assert.Equal(ReviewOutcome.Blocked, blockedReview.Outcome);
@@ -337,7 +363,14 @@ public sealed class CompilerWarningTests
             }
             """);
 
-            var suppressedReview = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var suppressedReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Passed, suppressedReview.ExitCode);
             Assert.Equal(ReviewOutcome.Clean, suppressedReview.Outcome);

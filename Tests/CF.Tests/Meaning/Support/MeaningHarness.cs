@@ -52,7 +52,15 @@ internal sealed class MeaningHarness
         var sources = analyses[0].Sources.Select(source => ReadSource(source.Key, source.Value)).ToList();
         var run = new ReviewRun();
 
-        MeaningRulePass.Run(_settingsFile.Parse(settingsJson).ActiveRules, sources, new[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analyses.ToArray())) }, languages, run);
+        var request = new MeaningRulePassRequest
+        {
+            Rules = _settingsFile.Parse(settingsJson).ActiveRules,
+            Sources = sources,
+            Answers = new[] { new LanguageAnswers(_csharp, MeaningCompiler.Answers(analyses.ToArray())) },
+            Languages = languages
+        };
+
+        MeaningRulePass.Run(request, run);
 
         return run.ToResult(TimeSpan.Zero).Findings;
     }
@@ -66,7 +74,14 @@ internal sealed class MeaningHarness
         var language = new FixedMeaningLanguage(_csharp, Before);
         var logs = new FolderLogs(TestPaths.Temp);
         var review = new StructureReview(new EmptyTreeGit(), Snapshots, logs, _settingsFile);
-        var changeSet = ChangeSet.ForChanges("the push", isFirstPush ? EmptyTreeGit.EmptyTreeName : "tree-before", "tree-after", new List<ChangedFile>(), new List<string>(), string.Empty);
+        var changeSet = ChangeSet.ForChanges(new ChangeSetRequest
+        {
+            Label = "the push",
+            BeforeTree = isFirstPush ? EmptyTreeGit.EmptyTreeName : "tree-before",
+            Tree = "tree-after",
+            Files = new List<ChangedFile>(),
+            Note = string.Empty
+        }, new List<string>());
         var tree = new TreeUnderReview(new RepositoryLocation("/work", "/work/.git"), changeSet, "/private-copy", null);
         var run = new ReviewRun();
 
@@ -80,7 +95,13 @@ internal sealed class MeaningHarness
         var file = new CodeFile(path, _csharp.Id, text);
         var ways = new List<ReadWay> { new ReadWay(new List<FileReading>(), _csharp.Reader.Read(file)) };
 
-        var change = new ChangedFile(file.Path, file.Language, ChangeStatus.Added, new LineRange[] { LineRange.ForWholeFile() });
+        var change = new ChangedFile
+        {
+            Path = file.Path,
+            Language = file.Language,
+            Status = ChangeStatus.Added,
+            ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+        };
 
         return new ReadSource(_csharp, file, ways, change);
     }

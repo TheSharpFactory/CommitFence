@@ -49,7 +49,17 @@ public sealed class StructureJudgmentTests
             harness.StructureJudgments = judgments;
             var before = originalPath == null ? FakeToolchain.CompleteAnswers() : Answers(originalPath);
             var after = Answers(_file);
-            var toolchain = new FakeToolchain { Answer = _ => new ToolchainResult(Array.Empty<Core.Findings.Finding>(), Array.Empty<Core.Findings.Coverage>(), Array.Empty<string>(), after, Array.Empty<FileReading>()) };
+            var toolchain = new FakeToolchain
+            {
+                Answer = _ => new ToolchainResult
+                {
+                    Findings = Array.Empty<Core.Findings.Finding>(),
+                    Coverage = Array.Empty<Core.Findings.Coverage>(),
+                    Notes = Array.Empty<string>(),
+                    Meaning = after,
+                    Readings = Array.Empty<FileReading>()
+                }
+            };
 
             harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(before)) };
             var source = "namespace Demo.App;\n\nclass Caller { }\n";
@@ -62,7 +72,14 @@ public sealed class StructureJudgmentTests
 
             TreeFiles.Write(harness.RepositoryFolder, "commitfence.json", Settings);
             TreeFiles.Write(harness.RepositoryFolder, _file, source);
-            var service = new StructureService(files, new FileSettingsLock(data), harness.Languages, harness.Git, judgments);
+            var service = new StructureService(new StructureServiceParts
+            {
+                Files = files,
+                SettingsLock = new FileSettingsLock(data),
+                Languages = harness.Languages,
+                Git = harness.Git,
+                Judgments = judgments
+            });
 
             Assert.Null(service.Show(harness.RepositoryFolder).LastJudgment);
 
@@ -102,7 +119,14 @@ public sealed class StructureJudgmentTests
             harness.Service().ReviewFiles(Path.Combine(harness.RepositoryFolder, "commitfence.json"),
                 new List<FileToReview> { new FileToReview(_file, Path.Combine(harness.RepositoryFolder, _file)) });
             Assert.Equal(original, File.ReadAllText(originalFile));
-            toolchain.Answer = _ => new ToolchainResult(Array.Empty<Core.Findings.Finding>(), Array.Empty<Core.Findings.Coverage>(), Array.Empty<string>(), MeaningAnswers.Missing("csharp", "Incomplete build"), Array.Empty<FileReading>());
+            toolchain.Answer = _ => new ToolchainResult
+            {
+                Findings = Array.Empty<Core.Findings.Finding>(),
+                Coverage = Array.Empty<Core.Findings.Coverage>(),
+                Notes = Array.Empty<string>(),
+                Meaning = MeaningAnswers.Missing("csharp", "Incomplete build"),
+                Readings = Array.Empty<FileReading>()
+            };
             var incomplete = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
             Assert.Equal(ExitCode.Incomplete, incomplete.ExitCode);
@@ -122,9 +146,28 @@ public sealed class StructureJudgmentTests
 
     private static MeaningAnswers Answers(string path)
     {
-        var use = new MeaningUse(path, "Caller.Run", "Demo.App", "App", "Secret.Open", "Secret", "Demo.Store", "Store", "src/Store/Secret.cs",
-            new List<SourcePoint> { new SourcePoint(4, 5) });
+        var use = new MeaningUse
+        {
+            File = path,
+            Member = "Caller.Run",
+            MemberNamespace = "Demo.App",
+            MemberAssembly = "App",
+            Used = "Secret.Open",
+            UsedType = "Secret",
+            UsedNamespace = "Demo.Store",
+            UsedAssembly = "Store",
+            UsedFile = "src/Store/Secret.cs",
+            Places = new List<SourcePoint> { new SourcePoint(4, 5) }
+        };
 
-        return new MeaningAnswers("csharp", Array.Empty<MeaningDeclaration>(), new List<MeaningUse> { use }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+        return new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = Array.Empty<MeaningDeclaration>(),
+            Uses = new List<MeaningUse> { use },
+            Parts = Array.Empty<string>(),
+            Gaps = Array.Empty<string>(),
+            TreeAssemblies = Array.Empty<string>()
+        };
     }
 }

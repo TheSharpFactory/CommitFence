@@ -28,7 +28,11 @@ public sealed class SetupTests
             var programFolder = Path.GetDirectoryName(program);
             var settings = new RecordingGitSettings();
             var userPath = new RecordingUserPath();
-            var service = new SetupService(settings, userPath, null, null, null);
+            var service = new SetupService(new SetupServiceParts
+            {
+                GitSettings = settings,
+                UserPath = userPath
+            });
 
             var preview = service.Install(program, new InstallOptions(true, true));
 
@@ -314,8 +318,14 @@ public sealed class SetupTests
 
     private static SetupService Service(ReviewHarness harness, string hooksFolder)
     {
-        return new SetupService(new RecordingGitSettings(), new RecordingUserPath(), harness.Fake, new SystemFileSystem(),
-            new DoctorGitStub(harness.RepositoryFolder) { HooksFolder = hooksFolder });
+        return new SetupService(new SetupServiceParts
+        {
+            GitSettings = new RecordingGitSettings(),
+            UserPath = new RecordingUserPath(),
+            Git = harness.Fake,
+            FileSystem = new SystemFileSystem(),
+            HookGit = new DoctorGitStub(harness.RepositoryFolder) { HooksFolder = hooksFolder }
+        });
     }
 
     private static CommandOutcome Init(ReviewHarness harness, ISetupService service, params string[] args)
@@ -347,7 +357,14 @@ public sealed class SetupTests
         using(var harness = new ReviewHarness())
         {
             var files = new SystemFileSystem();
-            var service = new SetupService(new RecordingGitSettings(), new RecordingUserPath(), harness.Fake, files, new DoctorGitStub(harness.RepositoryFolder));
+            var service = new SetupService(new SetupServiceParts
+            {
+                GitSettings = new RecordingGitSettings(),
+                UserPath = new RecordingUserPath(),
+                Git = harness.Fake,
+                FileSystem = files,
+                HookGit = new DoctorGitStub(harness.RepositoryFolder)
+            });
             var rulesPath = Path.Combine(harness.RepositoryFolder, "commitfence.json");
 
             var first = service.Init(harness.RepositoryFolder);

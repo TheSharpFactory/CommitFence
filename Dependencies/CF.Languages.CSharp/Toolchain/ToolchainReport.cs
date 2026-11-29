@@ -79,7 +79,15 @@ internal sealed class ToolchainReport
 
     public ToolchainResult ToResult()
     {
-        return new ToolchainResult(FindingMerger.Merge(_findings), _coverage, _notes, ToAnswers(), _readings) { RanBuild = RanBuild };
+        return new ToolchainResult
+        {
+            Findings = FindingMerger.Merge(_findings),
+            Coverage = _coverage,
+            Notes = _notes,
+            Meaning = ToAnswers(),
+            Readings = _readings,
+            RanBuild = RanBuild
+        };
     }
 
     public MeaningAnswers ToAnswers()

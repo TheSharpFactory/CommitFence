@@ -56,7 +56,13 @@ public sealed class UserGitSettings : IUserGitSettings
 
     private ProcessResult Run(IReadOnlyList<string> arguments)
     {
-        return _processRunner.Run(new ProcessRequest(GitProgram, arguments, null, _environment, null, GitTimeLimits.Setting));
+        return _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = arguments,
+            Environment = _environment,
+            TimeLimit = GitTimeLimits.Setting
+        });
     }
 
     private static string Describe(string action, string key, ProcessResult result)

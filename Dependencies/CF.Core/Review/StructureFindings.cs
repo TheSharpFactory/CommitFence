@@ -14,18 +14,16 @@ internal static class StructureFindings
         var user = use.Member.Length == 0 ? "Code outside any member" : use.Member;
         var message = $"Layer direction: {violation.FromModule} must not use {violation.ToModule}. {user} uses {use.UsedType} ({use.UsedAssembly}).";
 
-        return new Finding(
-            StructureRuleInfo.LayerDirectionId,
-            FindingSource.StructureRule,
-            Severity.Block,
-            violation.Language,
-            null,
-            null,
-            use.File,
-            violation.Place.Line,
-            violation.Place.Column,
-            message,
-            null,
-            null);
+        return new Finding
+        {
+            RuleId = StructureRuleInfo.LayerDirectionId,
+            Source = FindingSource.StructureRule,
+            Severity = Severity.Block,
+            Language = violation.Language,
+            File = use.File,
+            Line = violation.Place.Line,
+            Column = violation.Place.Column,
+            Message = message
+        };
     }
 }

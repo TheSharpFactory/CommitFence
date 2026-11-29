@@ -8,39 +8,26 @@ namespace CF.Core.Changes;
 /// </summary>
 public sealed class StagedAnswer
 {
-    private StagedAnswer(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string reason, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize> sizes = null, IReadOnlyList<UnstagedFile> unstagedFiles = null)
-    {
-        Sizes = sizes ?? System.Array.Empty<StagedFileSize>();
-        UnstagedFiles = unstagedFiles ?? System.Array.Empty<UnstagedFile>();
-        IndexTree = indexTree;
-        BaseTree = baseTree;
-        Staged = staged;
-        UnstagedCount = unstagedCount;
-        StagedFileHasUnstagedChanges = stagedFileHasUnstagedChanges;
-        HeadCommit = headCommit;
-        Reason = reason;
-    }
-
     /// <summary>The staged files, from the top of the repository.</summary>
-    public IReadOnlyList<string> Staged { get; }
+    public IReadOnlyList<string> Staged { get; init; }
 
     /// <summary>
     /// How many lines each staged file has, in the order of <see cref="Staged" />; empty when that was not read, which it is not for a
     /// large number of files.
     /// </summary>
-    public IReadOnlyList<StagedFileSize> Sizes { get; }
+    public IReadOnlyList<StagedFileSize> Sizes { get; init; } = System.Array.Empty<StagedFileSize>();
 
     /// <summary>The first files that have changes that are not staged, each said to be new or changed; empty when they were not read.</summary>
-    public IReadOnlyList<UnstagedFile> UnstagedFiles { get; }
+    public IReadOnlyList<UnstagedFile> UnstagedFiles { get; init; } = System.Array.Empty<UnstagedFile>();
 
     /// <summary>How many files have changes that are not staged.</summary>
-    public int UnstagedCount { get; }
+    public int UnstagedCount { get; init; }
 
     /// <summary>Whether a staged file has further changes that are not staged.</summary>
-    public bool StagedFileHasUnstagedChanges { get; }
+    public bool StagedFileHasUnstagedChanges { get; init; }
 
     /// <summary>The short id of the last commit, which the staged changes are against; empty when the repository has no commit yet.</summary>
-    public string HeadCommit { get; }
+    public string HeadCommit { get; init; }
 
     /// <summary>Whether the repository has a commit: the staged changes are against it, or against nothing when it has none.</summary>
     public bool HasCommit
@@ -52,13 +39,13 @@ public sealed class StagedAnswer
     /// The tree git writes for the index now: it names the staged state, down to the content of each file, so two states with
     /// the same files and different content have different trees.
     /// </summary>
-    public string IndexTree { get; }
+    public string IndexTree { get; init; } = string.Empty;
 
     /// <summary>The tree of the last commit, which a review of the staged changes compares the index with.</summary>
-    public string BaseTree { get; }
+    public string BaseTree { get; init; } = string.Empty;
 
     /// <summary>Why git could not say, or empty.</summary>
-    public string Reason { get; }
+    public string Reason { get; init; } = string.Empty;
 
     /// <summary>Whether nothing is staged and git could say so.</summary>
     public bool NothingStaged
@@ -66,15 +53,16 @@ public sealed class StagedAnswer
         get { return Reason.Length == 0 && Staged.Count == 0; }
     }
 
-    /// <summary>The answer when git could say.</summary>
-    public static StagedAnswer Of(IReadOnlyList<string> staged, int unstagedCount, bool stagedFileHasUnstagedChanges, string headCommit, string indexTree = "", string baseTree = "", IReadOnlyList<StagedFileSize> sizes = null, IReadOnlyList<UnstagedFile> unstagedFiles = null)
-    {
-        return new StagedAnswer(staged, unstagedCount, stagedFileHasUnstagedChanges, headCommit, string.Empty, indexTree, baseTree, sizes, unstagedFiles);
-    }
-
     /// <summary>The answer when git could not say.</summary>
+    /// <param name="reason">Why git could not say.</param>
+    /// <returns>An answer with no staged files and the reason.</returns>
     public static StagedAnswer Unknown(string reason)
     {
-        return new StagedAnswer(new List<string>(), 0, false, string.Empty, reason);
+        return new StagedAnswer
+        {
+            Staged = new List<string>(),
+            HeadCommit = string.Empty,
+            Reason = reason
+        };
     }
 }

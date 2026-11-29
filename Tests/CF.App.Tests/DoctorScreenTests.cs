@@ -134,7 +134,15 @@ public sealed class DoctorScreenTests
     [AvaloniaFact]
     public async Task CheckingHidesTheLastResultsDisablesCheckAgainAndDropsALateReportForAnotherFolder()
     {
-        var other = new OpenedFolder("/work/billing", "/work/billing/commitfence.json", false, "billing", "main", true);
+        var other = new OpenedFolder
+        {
+            FolderPath = "/work/billing",
+            SettingsPath = "/work/billing/commitfence.json",
+            SettingsExist = false,
+            Name = "billing",
+            Branch = "main",
+            InsideRepository = true
+        };
         var held = new TaskCompletionSource();
         var entered = new TaskCompletionSource();
         var firstHeld = new TaskCompletionSource();

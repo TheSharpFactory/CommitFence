@@ -63,11 +63,26 @@ internal sealed class FakeToolchain : IToolchain
 
     public static ToolchainResult Nothing()
     {
-        return new ToolchainResult(new List<Core.Findings.Finding>(), new List<Core.Findings.Coverage>(), new List<string>(), CompleteAnswers(), new List<FileReading>());
+        return new ToolchainResult
+        {
+            Findings = new List<Core.Findings.Finding>(),
+            Coverage = new List<Core.Findings.Coverage>(),
+            Notes = new List<string>(),
+            Meaning = CompleteAnswers(),
+            Readings = new List<FileReading>()
+        };
     }
 
     public static MeaningAnswers CompleteAnswers()
     {
-        return new MeaningAnswers("csharp", new List<MeaningDeclaration>(), new List<MeaningUse>(), new List<string>(), new List<string>(), new List<string>());
+        return new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = new List<MeaningDeclaration>(),
+            Uses = new List<MeaningUse>(),
+            Parts = new List<string>(),
+            Gaps = new List<string>(),
+            TreeAssemblies = new List<string>()
+        };
     }
 }

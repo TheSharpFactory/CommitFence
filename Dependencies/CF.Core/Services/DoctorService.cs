@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CF.Core.Code;
 using CF.Core.Ports;
-using CF.Core.Rules.Settings;
 using CF.Core.Setup;
 using static CF.Core.Setup.DoctorTextPart;
 
@@ -20,18 +18,21 @@ public sealed class DoctorService : IDoctorService
     private readonly IReadOnlyList<IDoctorCheck> _checks;
 
     /// <summary>Creates the diagnosis with the installed languages' checks.</summary>
-    public DoctorService(IClock clock, IProductInfoService product, IDoctorGit git, IDoctorMachine machine, IDataFolder dataFolder,
-        IFileSystem files, ISnapshotInspector snapshots, SettingsFile settings, IReadOnlyList<ILanguage> languages)
+    /// <param name="parts">The clock, the machine, Git, the stores and the installed languages the checks read.</param>
+    public DoctorService(DoctorServiceParts parts)
     {
-        _clock = clock;
-        _product = product;
+        var git = parts.Git;
+        var files = parts.Files;
+
+        _clock = parts.Clock;
+        _product = parts.Product;
         _git = git;
-        _machine = machine;
-        _dataFolder = dataFolder;
+        _machine = parts.Machine;
+        _dataFolder = parts.DataFolder;
         _checks = [
-            new PrePushDoctorCheck(git, files), new HookProgramDoctorCheck(git, files, settings), new PathDoctorCheck(git),
-            .. languages.SelectMany(language => language.DoctorChecks),
-            new PrivateCopyDoctorCheck(snapshots), new EditorConfigDoctorCheck(files)
+            new PrePushDoctorCheck(git, files), new HookProgramDoctorCheck(git, files, parts.Settings), new PathDoctorCheck(git),
+            .. parts.Languages.SelectMany(language => language.DoctorChecks),
+            new PrivateCopyDoctorCheck(parts.Snapshots), new EditorConfigDoctorCheck(files)
         ];
     }
 

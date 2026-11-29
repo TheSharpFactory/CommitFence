@@ -50,7 +50,15 @@ internal sealed class WholeFolderResolver
 
         var target = FindTarget(relative, tree);
         var label = "the whole of " + (target.Folder.Length == 0 ? "the repository" : target.Folder);
-        var changeSet = _builder.BuildWhole(label, commit, tree, target.Paths, target.Folder);
+        var request = new WholeChangeSetRequest
+        {
+            Label = label,
+            Commit = commit,
+            Tree = tree,
+            Folder = target.Folder,
+            Paths = target.Paths
+        };
+        var changeSet = _builder.BuildWhole(request);
 
         return NoteUncommittedWork(changeSet, target.Folder).WithCommit(commit);
     }

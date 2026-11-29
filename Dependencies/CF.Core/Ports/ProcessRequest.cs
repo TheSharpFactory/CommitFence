@@ -10,46 +10,33 @@ namespace CF.Core.Ports;
 public sealed class ProcessRequest
 {
     /// <summary>
-    /// Creates a request.
-    /// </summary>
-    public ProcessRequest(string fileName, IReadOnlyList<string> arguments, string workingFolder, IReadOnlyDictionary<string, string> environment, string standardInput, TimeSpan timeLimit)
-    {
-        FileName = fileName;
-        Arguments = arguments;
-        WorkingFolder = workingFolder;
-        Environment = environment;
-        StandardInput = standardInput;
-        TimeLimit = timeLimit;
-    }
-
-    /// <summary>
     /// The program, as a name the machine can find or a full path.
     /// </summary>
-    public string FileName { get; }
+    public string FileName { get; init; }
 
     /// <summary>
     /// The arguments, each one as it should arrive: no quoting is needed.
     /// </summary>
-    public IReadOnlyList<string> Arguments { get; }
+    public IReadOnlyList<string> Arguments { get; init; }
 
     /// <summary>
     /// The folder to start in, or nothing for the current one.
     /// </summary>
-    public string WorkingFolder { get; }
+    public string WorkingFolder { get; init; }
 
     /// <summary>
     /// Environment variables to set on top of the current ones; a value of nothing removes the variable.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Environment { get; }
+    public IReadOnlyDictionary<string, string> Environment { get; init; }
 
     /// <summary>
     /// Text to give on standard input, or nothing for an empty input.
     /// </summary>
-    public string StandardInput { get; }
+    public string StandardInput { get; init; }
 
     /// <summary>
     /// How long the program may run, from its start until it has ended and written everything. After that the program
     /// and every process it started are stopped and the result says so.
     /// </summary>
-    public TimeSpan TimeLimit { get; }
+    public TimeSpan TimeLimit { get; init; }
 }

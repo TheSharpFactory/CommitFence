@@ -37,7 +37,21 @@ internal sealed class RuleBuilder
         var forbid = ReadForbid(dto.Forbid, require, path);
         var paths = dto.Paths ?? new List<string>();
 
-        return new RuleDefinition(id, languageId, typeName, severity, title, where, require, forbid, paths, dto.Message, dto.Why, dto.Enabled ?? true);
+        return new RuleDefinition
+        {
+            Id = id,
+            Language = languageId,
+            ArtifactType = typeName,
+            Severity = severity,
+            Title = title,
+            Where = where,
+            Require = require,
+            Forbid = forbid,
+            Paths = paths,
+            Message = dto.Message,
+            Why = dto.Why,
+            Enabled = dto.Enabled ?? true
+        };
     }
 
     private void RejectUnknownKeys(Dictionary<string, JsonElement> unknownKeys, string path)

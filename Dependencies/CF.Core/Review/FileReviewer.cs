@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -36,11 +35,13 @@ public sealed class FileReviewer
     /// Reviews the file.
     /// </summary>
     /// <remarks>
-    /// The readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
+    /// The file's readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
     /// changed source for the rules that need meaning when the review has a change and the file was read.
     /// </remarks>
-    internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, ChangedFile change, IReadOnlyList<FileReading> readings)
+    internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
     {
+        var change = file.Change;
+        var readings = file.Readings;
         var path = file.ReportedPath.Replace('\\', '/');
         var language = _languages.FirstOrDefault(candidate => candidate.OwnsFile(path));
 

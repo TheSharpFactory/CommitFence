@@ -83,8 +83,10 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         {
             var found = new DoctorText("Another command in ", file, " has ", CodeText("use_stdin"), ", so the push input may go to that command instead of CommitFence.");
 
-            return Fail(found, new DoctorText("Leave ", CodeText("use_stdin"), " only on CommitFence's pre-push entry."),
-                DoctorImpact.HookOrderUncertain, new DoctorAction[] { new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", path) });
+            var fix = new DoctorText("Leave ", CodeText("use_stdin"), " only on CommitFence's pre-push entry.");
+            var actions = new DoctorAction[] { new DoctorAction(DoctorActionKind.OpenFile, "Open lefthook.yml", path) };
+
+            return Fail(found, new DoctorFix(fix, actions), DoctorImpact.HookOrderUncertain);
         }
 
         var canVerify = hasEntry && !LefthookAdvice.HasOverrides(config)
@@ -113,7 +115,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
             ? new DoctorText("Run ", CodeText("commitfence init --hook pre-push"), " to create ", CodeText(edit.ShownPath), " with the CommitFence line.")
             : new DoctorText("Put the CommitFence line first in an executable hook at ", CodeText(edit.ShownPath), ".");
 
-        return Fail(found, fix, DoctorImpact.NoReview, actions) with { HookPath = path };
+        return Fail(found, new DoctorFix(fix, actions), DoctorImpact.NoReview) with { HookPath = path };
     }
 
     private DoctorCheckResult ReadHook(HookEdit edit)
@@ -204,7 +206,7 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         {
             var current = DoctorExcerpt.Around(edit.Path, edit.Lines, review + 1, first + 1);
 
-            return Fail(found, ManualAdvice(edit), impact, ScriptActions(edit, current.Line), current);
+            return Fail(found, new DoctorFix(ManualAdvice(edit), ScriptActions(edit, current.Line), current), impact);
         }
 
         var move = first == 0 ? "Move the CommitFence line above line 1" : "Move the hook line up, under the first line";
@@ -212,12 +214,12 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
 
         var excerpts = DoctorExcerpt.HookMove(edit.Path, edit.Lines, first + 1, review + 1);
 
-        return Fail(found, fix, impact, ScriptActions(edit, excerpts.Now.Line), excerpts.Now, afterMove: excerpts.AfterMove);
+        return Fail(found, new DoctorFix(fix, ScriptActions(edit, excerpts.Now.Line), excerpts.Now, excerpts.AfterMove), impact);
     }
 
     private DoctorCheckResult ScriptFailure(HookEdit edit, int? line, DoctorText found, DoctorText fix, DoctorImpact impact)
     {
-        return Fail(found, fix, impact, ScriptActions(edit, line), DoctorExcerpt.Around(edit.Path, edit.Lines, line));
+        return Fail(found, new DoctorFix(fix, ScriptActions(edit, line), DoctorExcerpt.Around(edit.Path, edit.Lines, line)), impact);
     }
 
     private static List<DoctorAction> ScriptActions(HookEdit edit, int? line)

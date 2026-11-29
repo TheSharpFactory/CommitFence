@@ -30,6 +30,8 @@ public sealed class StagedScopeFinder
     /// <summary>
     /// Answers for the repository that holds the folder.
     /// </summary>
+    /// <param name="folder">A folder inside the repository.</param>
+    /// <returns>The staged files, or why they could not be found.</returns>
     public StagedAnswer Find(string folder)
     {
         try
@@ -46,7 +48,17 @@ public sealed class StagedScopeFinder
             var sizes = SizesOf(repository, indexTree, status.Staged);
             var unstaged = UnstagedOf(repository, baseTree, status);
 
-            return StagedAnswer.Of(status.Staged, status.Unstaged.Count, status.StagedFileHasUnstagedChanges, head == null ? string.Empty : head[..ShortCommit], indexTree, baseTree, sizes, unstaged);
+            return new StagedAnswer
+            {
+                Staged = status.Staged,
+                UnstagedCount = status.Unstaged.Count,
+                StagedFileHasUnstagedChanges = status.StagedFileHasUnstagedChanges,
+                HeadCommit = head == null ? string.Empty : head[..ShortCommit],
+                IndexTree = indexTree,
+                BaseTree = baseTree,
+                Sizes = sizes,
+                UnstagedFiles = unstaged
+            };
         }
         catch(GitException exception)
         {

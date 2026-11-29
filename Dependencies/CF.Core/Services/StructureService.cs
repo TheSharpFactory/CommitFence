@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -19,15 +18,16 @@ public sealed class StructureService : IStructureService
     private readonly IStructureJudgments _judgments;
 
     /// <summary>Creates the service over the settings and judgment stores.</summary>
-    public StructureService(IFileSystem files, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages, IGit git, IStructureJudgments judgments)
+    /// <param name="parts">The settings files, their lock, the languages, Git and the judgment store.</param>
+    public StructureService(StructureServiceParts parts)
     {
-        var reader = new SettingsReader(languages);
+        var reader = new SettingsReader(parts.Languages);
 
-        _settingsLock = settingsLock;
-        _file = new SettingsFile(files, reader);
-        _saver = new SettingsSaver(files, reader);
-        _git = git;
-        _judgments = judgments;
+        _settingsLock = parts.SettingsLock;
+        _file = new SettingsFile(parts.Files, reader);
+        _saver = new SettingsSaver(parts.Files, reader);
+        _git = parts.Git;
+        _judgments = parts.Judgments;
     }
 
     /// <inheritdoc />
@@ -119,7 +119,7 @@ public sealed class StructureService : IStructureService
             if(allowed && !directions.HasAllowList && !directions.HasForbidList)
             {
                 initialized = true;
-                return new LayerDirections(new ModulePair[] { new ModulePair(from, to) }, Array.Empty<ModulePair>(), true, false, directions.NoCycles);
+                return new LayerDirections(new ModulePair[] { new ModulePair(from, to) }, Array.Empty<ModulePair>(), true, false) { NoCycles = directions.NoCycles };
             }
 
             if(directions.HasAllowList == directions.HasForbidList)
@@ -216,7 +216,7 @@ public sealed class StructureService : IStructureService
 
     private static LayerDirections WithPairs(LayerDirections current, IReadOnlyList<ModulePair> allow, IReadOnlyList<ModulePair> forbid)
     {
-        return new LayerDirections(allow, forbid, current.HasAllowList, current.HasForbidList, current.NoCycles);
+        return new LayerDirections(allow, forbid, current.HasAllowList, current.HasForbidList) { NoCycles = current.NoCycles };
     }
 
     private static List<ModulePair> RenamePairs(IReadOnlyList<ModulePair> pairs, string name, string newName)

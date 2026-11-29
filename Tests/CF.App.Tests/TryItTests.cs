@@ -127,7 +127,12 @@ public sealed class TryItTests
     public async Task PreviewReplacesOldVerdictsWithTheCurrentOutcome()
     {
         var span = new SourceSpan(5, 1, 5, 20);
-        var tried = TryAnswer.Of(new RuleTryResult(TryStatus.Tried, new[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, "braces is true"), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) }, string.Empty, null, null));
+        var tried = TryAnswer.Of(new RuleTryResult
+        {
+            Status = TryStatus.Tried,
+            Verdicts = new[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, "braces is true"), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) },
+            Reason = string.Empty
+        });
         var answers = new Dictionary<string, TryAnswer>(StringComparer.Ordinal)
         {
             ["break 1"] = tried,
@@ -136,9 +141,26 @@ public sealed class TryItTests
             ["break 4"] = tried,
             ["break 5"] = tried,
             ["break 6"] = tried,
-            ["garbage"] = TryAnswer.Of(new RuleTryResult(TryStatus.DoesNotParse, new List<ArtifactVerdict>(), "does not parse", 3, 1)),
-            ["nothing"] = TryAnswer.Of(new RuleTryResult(TryStatus.Tried, new List<ArtifactVerdict>(), string.Empty, null, null)),
-            ["build"] = TryAnswer.Of(new RuleTryResult(TryStatus.NeedsBuild, new List<ArtifactVerdict>(), "the rule needs the build", null, null)),
+            ["garbage"] = TryAnswer.Of(new RuleTryResult
+            {
+                Status = TryStatus.DoesNotParse,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = "does not parse",
+                Line = 3,
+                Column = 1
+            }),
+            ["nothing"] = TryAnswer.Of(new RuleTryResult
+            {
+                Status = TryStatus.Tried,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = string.Empty
+            }),
+            ["build"] = TryAnswer.Of(new RuleTryResult
+            {
+                Status = TryStatus.NeedsBuild,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = "the rule needs the build"
+            }),
             ["refused"] = TryAnswer.Refused("The property is not one of the artifact.")
         };
         var plan = new TryPlan("sentence", code => answers[code]);
@@ -202,11 +224,23 @@ public sealed class TryItTests
                 {
                     asked.Enqueue(code);
                     if(code != "old text")
-                        return TryAnswer.Of(new RuleTryResult(TryStatus.Tried, new[] { new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) }, string.Empty, null, null));
+                    {
+                        return TryAnswer.Of(new RuleTryResult
+                        {
+                            Status = TryStatus.Tried,
+                            Verdicts = new[] { new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty), new ArtifactVerdict(TryOutcome.FollowsIt, span, string.Empty) },
+                            Reason = string.Empty
+                        });
+                    }
 
                     firstStarted.Set();
                     gate.Wait();
-                    return TryAnswer.Of(new RuleTryResult(TryStatus.Tried, new[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, string.Empty) }, string.Empty, null, null));
+                    return TryAnswer.Of(new RuleTryResult
+                    {
+                        Status = TryStatus.Tried,
+                        Verdicts = new[] { new ArtifactVerdict(TryOutcome.BreaksIt, span, string.Empty) },
+                        Reason = string.Empty
+                    });
                 });
                 var tryIt = new TryItViewModel();
 

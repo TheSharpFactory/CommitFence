@@ -129,7 +129,9 @@ public interface IRuleService
     /// The change is built and judged exactly as <see cref="ChangeRule" /> would build and judge it, so an edit that a save
     /// would refuse is refused here with the same <see cref="RuleChangeException" />.
     /// </remarks>
-    RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string fileName);
+    /// <param name="request">The settings file, the rule, the change, and the source text with the name it is reported under.</param>
+    /// <returns>What the changed rule says of each artifact of the source, or why it could not be tried.</returns>
+    RuleTryResult TryChangedRule(RuleTrialRequest request);
 
     /// <summary>
     /// Runs a rule that is not saved yet, as <see cref="AddRule" /> would add it, on source text, saving nothing and taking

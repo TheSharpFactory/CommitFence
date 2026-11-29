@@ -16,9 +16,13 @@ namespace CF.Core.Review;
 /// </remarks>
 internal static class MeaningRulePass
 {
-    public static void Run(IReadOnlyList<RuleDefinition> rules, IReadOnlyList<ReadSource> sources, IReadOnlyList<LanguageAnswers> answers, IReadOnlyList<ILanguage> languages, ReviewRun run)
+    public static void Run(MeaningRulePassRequest request, ReviewRun run)
     {
-        foreach(var language in languages)
+        var rules = request.Rules;
+        var sources = request.Sources;
+        var answers = request.Answers;
+
+        foreach(var language in request.Languages)
         {
             var languageRules = FindRules(rules, language);
 

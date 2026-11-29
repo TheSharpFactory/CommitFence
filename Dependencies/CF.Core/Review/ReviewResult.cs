@@ -12,49 +12,14 @@ namespace CF.Core.Review;
 public sealed class ReviewResult
 {
     /// <summary>
-    /// Creates a result.
-    /// </summary>
-    public ReviewResult(
-        ReviewOutcome outcome,
-        IReadOnlyList<Finding> findings,
-        IReadOnlyList<Coverage> coverage,
-        IReadOnlyList<string> skipped,
-        string summary,
-        TimeSpan duration)
-        : this(outcome, findings, coverage, skipped, summary, duration, new Dictionary<string, string>(StringComparer.Ordinal))
-    {
-    }
-
-    /// <summary>
-    /// Creates a result that also holds the text of the files that have findings.
-    /// </summary>
-    public ReviewResult(
-        ReviewOutcome outcome,
-        IReadOnlyList<Finding> findings,
-        IReadOnlyList<Coverage> coverage,
-        IReadOnlyList<string> skipped,
-        string summary,
-        TimeSpan duration,
-        IReadOnlyDictionary<string, string> sources)
-    {
-        Outcome = outcome;
-        Findings = findings;
-        Coverage = coverage;
-        Skipped = skipped;
-        Summary = summary;
-        Duration = duration;
-        Sources = sources;
-    }
-
-    /// <summary>
     /// How the review ended.
     /// </summary>
-    public ReviewOutcome Outcome { get; }
+    public ReviewOutcome Outcome { get; init; }
 
     /// <summary>
     /// What was found.
     /// </summary>
-    public IReadOnlyList<Finding> Findings { get; }
+    public IReadOnlyList<Finding> Findings { get; init; }
 
     /// <summary>
     /// The tree the review read, when it reviewed exactly one change; empty otherwise. With <see cref="BaseTreeReviewed" /> it
@@ -132,12 +97,12 @@ public sealed class ReviewResult
     /// <summary>
     /// What was covered.
     /// </summary>
-    public IReadOnlyList<Coverage> Coverage { get; }
+    public IReadOnlyList<Coverage> Coverage { get; init; }
 
     /// <summary>
     /// What was left out, one plain sentence each, such as a rule that was not run.
     /// </summary>
-    public IReadOnlyList<string> Skipped { get; }
+    public IReadOnlyList<string> Skipped { get; init; }
 
     /// <summary>Whether the review intentionally omitted the checks that require a build.</summary>
     public bool IsQuick { get; internal init; }
@@ -145,7 +110,7 @@ public sealed class ReviewResult
     /// <summary>
     /// A short account of the review.
     /// </summary>
-    public string Summary { get; }
+    public string Summary { get; init; }
 
     /// <summary>
     /// What the review noticed about the shared rule files it read, one plain sentence each: which files, and an on/off
@@ -162,12 +127,12 @@ public sealed class ReviewResult
     /// <summary>
     /// How long the review took.
     /// </summary>
-    public TimeSpan Duration { get; }
+    public TimeSpan Duration { get; init; }
 
     /// <summary>
     /// Source text supplied by path for a result constructed without tree data. Use <see cref="SourceOf" /> for a finding.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Sources { get; }
+    public IReadOnlyDictionary<string, string> Sources { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>
     /// Whether the working folder held changes that were not committed when a folder was reviewed: they are not part of the review.

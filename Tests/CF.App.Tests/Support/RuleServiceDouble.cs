@@ -152,9 +152,9 @@ internal sealed class RuleServiceDouble : IRuleService
         _inner.RemoveRule(settingsPath, ruleId);
     }
 
-    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string fileName)
+    public RuleTryResult TryChangedRule(RuleTrialRequest request)
     {
-        return _inner.TryChangedRule(settingsPath, ruleId, change, sourceText, fileName);
+        return _inner.TryChangedRule(request);
     }
 
     public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)

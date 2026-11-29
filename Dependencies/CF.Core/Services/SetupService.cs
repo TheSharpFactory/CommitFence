@@ -27,13 +27,14 @@ public sealed class SetupService : ISetupService
     /// <summary>
     /// Creates the service.
     /// </summary>
-    public SetupService(IUserGitSettings gitSettings, IUserPath userPath, IGit git, IFileSystem fileSystem, IDoctorGit hookGit)
+    /// <param name="parts">The Git settings, the user path, Git and the file system the setup changes.</param>
+    public SetupService(SetupServiceParts parts)
     {
-        _gitSettings = gitSettings;
-        _userPath = userPath;
-        _git = git;
-        _fileSystem = fileSystem;
-        _hooks = new HookScript(hookGit, fileSystem);
+        _gitSettings = parts.GitSettings;
+        _userPath = parts.UserPath;
+        _git = parts.Git;
+        _fileSystem = parts.FileSystem;
+        _hooks = new HookScript(parts.HookGit, parts.FileSystem);
     }
 
     /// <inheritdoc />

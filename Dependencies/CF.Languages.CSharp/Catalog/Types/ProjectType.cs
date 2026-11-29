@@ -68,7 +68,16 @@ internal static class ProjectType
     {
         var properties = new List<PropertyDescriptor>
         {
-            new PropertyDescriptor(CSharpNames.Name, PropertyKind.Syntax, PropertyValueType.Text, "The file name, including its .csproj extension and without its directory.", NoValues) { RuleVersion = CoverageRuleVersion, ReadsFileName = true },
+            new PropertyDescriptor
+            {
+                Name = CSharpNames.Name,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Text,
+                Description = "The file name, including its .csproj extension and without its directory.",
+                AllowedValues = NoValues,
+                RuleVersion = CoverageRuleVersion,
+                ReadsFileName = true
+            },
             CoverageSyntax(Sdk, PropertyValueType.Text, "The Sdk attribute of the Project element, or empty when none is written.", NoValues),
             CoverageMeaning(TargetFramework, PropertyValueType.Text, "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set.", NoValues),
             EvaluatedProperty(Nullable, "Nullable"),

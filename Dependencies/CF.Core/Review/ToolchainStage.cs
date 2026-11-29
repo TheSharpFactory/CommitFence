@@ -73,8 +73,13 @@ public sealed class ToolchainStage
 
         foreach(var item in work)
         {
-            var request = new ToolchainRequest(tree.ChangeSet.Tree, tree.Folder, logFolder, item.Files, tree.ChangeSet.IsWholeReview)
+            var request = new ToolchainRequest
             {
+                Tree = tree.ChangeSet.Tree,
+                TreeFolder = tree.Folder,
+                LogFolder = logFolder,
+                ChangedFiles = item.Files,
+                IsWholeReview = tree.ChangeSet.IsWholeReview,
                 NeedsAllAssemblyNames = needsAllAssemblyNames
             };
 
@@ -101,7 +106,14 @@ public sealed class ToolchainStage
             var coverage = new List<Coverage> { new Coverage(label, CoverageStatus.Failed, reason, CoverageKind.Build) };
             var meaning = MeaningAnswers.Missing(item.Language.Id, $"{label}: {reason}");
 
-            return new ToolchainResult(new List<Finding>(), coverage, new List<string>(), meaning, new List<FileReading>());
+            return new ToolchainResult
+            {
+                Findings = new List<Finding>(),
+                Coverage = coverage,
+                Notes = new List<string>(),
+                Meaning = meaning,
+                Readings = new List<FileReading>()
+            };
         }
     }
 

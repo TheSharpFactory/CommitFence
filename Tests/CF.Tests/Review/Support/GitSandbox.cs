@@ -90,7 +90,14 @@ internal sealed class GitSandbox : IDisposable
     /// </summary>
     public ProcessResult Run(string program, string folder, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> extra = null)
     {
-        return _runner.Run(new ProcessRequest(program, arguments, folder, WithSandbox(extra), null, _timeLimit));
+        return _runner.Run(new ProcessRequest
+        {
+            FileName = program,
+            Arguments = arguments,
+            WorkingFolder = folder,
+            Environment = WithSandbox(extra),
+            TimeLimit = _timeLimit
+        });
     }
 
     /// <summary>
@@ -98,7 +105,15 @@ internal sealed class GitSandbox : IDisposable
     /// </summary>
     public ProcessResult Execute(ProcessRequest request)
     {
-        return _runner.Run(new ProcessRequest(request.FileName, request.Arguments, request.WorkingFolder, WithSandbox(request.Environment), request.StandardInput, request.TimeLimit));
+        return _runner.Run(new ProcessRequest
+        {
+            FileName = request.FileName,
+            Arguments = request.Arguments,
+            WorkingFolder = request.WorkingFolder,
+            Environment = WithSandbox(request.Environment),
+            StandardInput = request.StandardInput,
+            TimeLimit = request.TimeLimit
+        });
     }
 
     public ProcessResult RunProgram(string folder, params string[] arguments)

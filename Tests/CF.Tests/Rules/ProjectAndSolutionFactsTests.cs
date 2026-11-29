@@ -199,12 +199,37 @@ public sealed class ProjectAndSolutionFactsTests
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
         {
-            new ChangedFile("App/App.csproj", "csharp", ChangeStatus.Added, new LineRange[] { LineRange.ForWholeFile() }),
-            new ChangedFile("App/Program.cs", "csharp", ChangeStatus.Added, new LineRange[] { LineRange.ForWholeFile() }),
-            new ChangedFile("Legacy.sln", "csharp", ChangeStatus.Added, new LineRange[] { LineRange.ForWholeFile() })
+            new ChangedFile
+            {
+                Path = "App/App.csproj",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            },
+            new ChangedFile
+            {
+                Path = "App/Program.cs",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            },
+            new ChangedFile
+            {
+                Path = "Legacy.sln",
+                Language = "csharp",
+                Status = ChangeStatus.Added,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            }
         };
 
-            var review = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
             Assert.DoesNotContain(review.Findings, finding => finding.RuleId == "CR37-1");
@@ -225,7 +250,14 @@ public sealed class ProjectAndSolutionFactsTests
             </Project>
             """);
 
-            var exempted = harness.Review(ChangeSet.ForWholeReview("whole tree", "tree-before", "tree-after", files, string.Empty));
+            var exempted = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.DoesNotContain(exempted.Findings, finding => finding.RuleId == "CR38-1");
             Assert.Single(exempted.ExemptedFindings, exemption => exemption.Finding.RuleId == "CR38-1" && exemption.Reason == "legacy executable");
@@ -299,9 +331,22 @@ public sealed class ProjectAndSolutionFactsTests
             TreeFiles.Write(tree, "App.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
 
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-            var slnChange = new List<ChangedFile> { new ChangedFile("App.sln", "csharp", ChangeStatus.Modified, new LineRange[] { LineRange.ForWholeFile() }) };
+            var slnChange = new List<ChangedFile> { new ChangedFile
+            {
+                Path = "App.sln",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            } };
 
-            var review = harness.Review(ChangeSet.ForChanges("solution edit", "before", "after", slnChange, new List<string>(), string.Empty));
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "solution edit",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = slnChange,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Passed, review.ExitCode);
             Assert.Empty(review.Skipped);
@@ -337,10 +382,29 @@ public sealed class ProjectAndSolutionFactsTests
             """);
 
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-            var slnChange = new List<ChangedFile> { new ChangedFile("App.sln", "csharp", ChangeStatus.Modified, new LineRange[] { LineRange.ForWholeFile() }) };
-            var slnxChange = new List<ChangedFile> { new ChangedFile("App.slnx", "csharp", ChangeStatus.Modified, new LineRange[] { LineRange.ForWholeFile() }) };
+            var slnChange = new List<ChangedFile> { new ChangedFile
+            {
+                Path = "App.sln",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            } };
+            var slnxChange = new List<ChangedFile> { new ChangedFile
+            {
+                Path = "App.slnx",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            } };
 
-            var withoutSolutionRule = harness.Review(ChangeSet.ForChanges("solution edit", "before", "after", slnChange, new List<string>(), string.Empty));
+            var withoutSolutionRule = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "solution edit",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = slnChange,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Passed, withoutSolutionRule.ExitCode);
             Assert.Equal(ReviewOutcome.Clean, withoutSolutionRule.Outcome);
@@ -371,13 +435,27 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var slnxReview = harness.Review(ChangeSet.ForChanges("slnx edit", "before", "after", slnxChange, new List<string>(), string.Empty));
+            var slnxReview = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "slnx edit",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = slnxChange,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Passed, slnxReview.ExitCode);
             Assert.Equal(ReviewOutcome.Clean, slnxReview.Outcome);
             Assert.Empty(slnxReview.Skipped);
 
-            var slnReview = harness.Review(ChangeSet.ForChanges("sln edit", "before", "after", slnChange, new List<string>(), string.Empty));
+            var slnReview = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "sln edit",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = slnChange,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Blocked, slnReview.ExitCode);
             Assert.Empty(slnReview.Skipped);
@@ -417,11 +495,30 @@ public sealed class ProjectAndSolutionFactsTests
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var changes = new List<ChangedFile>
         {
-            new ChangedFile("App.slnx", "csharp", ChangeStatus.Modified, new LineRange[] { LineRange.ForWholeFile() }),
-            new ChangedFile("obj/Fixture.csproj", "csharp", ChangeStatus.Modified, new LineRange[] { LineRange.ForWholeFile() })
+            new ChangedFile
+            {
+                Path = "App.slnx",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            },
+            new ChangedFile
+            {
+                Path = "obj/Fixture.csproj",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            }
         };
 
-            var noProjectOrSolutionRules = harness.Review(ChangeSet.ForChanges("malformed xml", "before", "after", changes, new List<string>(), string.Empty));
+            var noProjectOrSolutionRules = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "malformed xml",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = changes,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Passed, noProjectOrSolutionRules.ExitCode);
             Assert.Equal(ReviewOutcome.Clean, noProjectOrSolutionRules.Outcome);
@@ -442,7 +539,14 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var withSolutionRule = harness.Review(ChangeSet.ForChanges("malformed slnx", "before", "after", changes, new List<string>(), string.Empty));
+            var withSolutionRule = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "malformed slnx",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = changes,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Incomplete, withSolutionRule.ExitCode);
             var failedSlnx = Assert.Single(withSolutionRule.Coverage, entry => entry.Status == CoverageStatus.Failed);
@@ -465,7 +569,14 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var withProjectRule = harness.Review(ChangeSet.ForChanges("malformed csproj", "before", "after", changes, new List<string>(), string.Empty));
+            var withProjectRule = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "malformed csproj",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = changes,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Incomplete, withProjectRule.ExitCode);
             var failedCsproj = Assert.Single(withProjectRule.Coverage, entry => entry.Status == CoverageStatus.Failed);
@@ -508,9 +619,22 @@ public sealed class ProjectAndSolutionFactsTests
             """);
 
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-            var changes = new List<ChangedFile> { new ChangedFile("obj/Fixture.csproj", "csharp", ChangeStatus.Modified, new LineRange[] { LineRange.ForWholeFile() }) };
+            var changes = new List<ChangedFile> { new ChangedFile
+            {
+                Path = "obj/Fixture.csproj",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+            } };
 
-            var incomplete = harness.Review(ChangeSet.ForChanges("unevaluated csproj", "before", "after", changes, new List<string>(), string.Empty));
+            var incomplete = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "unevaluated csproj",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = changes,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Incomplete, incomplete.ExitCode);
             Assert.Equal(ReviewOutcome.Incomplete, incomplete.Outcome);
@@ -540,7 +664,14 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var syntaxStillBlocks = harness.Review(ChangeSet.ForChanges("unevaluated csproj with sdk rule", "before", "after", changes, new List<string>(), string.Empty));
+            var syntaxStillBlocks = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "unevaluated csproj with sdk rule",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = changes,
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Blocked, syntaxStillBlocks.ExitCode);
             var sdkFinding = Assert.Single(syntaxStillBlocks.Findings);

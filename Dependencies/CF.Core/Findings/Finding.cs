@@ -8,50 +8,19 @@ namespace CF.Core.Findings;
 public sealed class Finding
 {
     /// <summary>
-    /// Creates a finding.
-    /// </summary>
-    public Finding(
-        string ruleId,
-        FindingSource source,
-        Severity severity,
-        string language,
-        string project,
-        string targetFramework,
-        string file,
-        int? line,
-        int? column,
-        string message,
-        string why,
-        ArtifactReach reach)
-    {
-        RuleId = ruleId;
-        Source = source;
-        Severity = severity;
-        Language = language;
-        Project = project;
-        TargetFramework = targetFramework;
-        File = file;
-        Line = line;
-        Column = column;
-        Message = message;
-        Why = why;
-        Reach = reach;
-    }
-
-    /// <summary>
     /// The identifier of the rule that was broken.
     /// </summary>
-    public string RuleId { get; }
+    public string RuleId { get; init; }
 
     /// <summary>
     /// What produced the finding.
     /// </summary>
-    public FindingSource Source { get; }
+    public FindingSource Source { get; init; }
 
     /// <summary>
     /// How serious it is.
     /// </summary>
-    public Severity Severity { get; }
+    public Severity Severity { get; init; }
 
     /// <summary>The build's severity word when the file sets the rule, before strictness is applied.</summary>
     public string FileSeverity { get; init; }
@@ -65,17 +34,17 @@ public sealed class Finding
     /// <summary>
     /// The identifier of the language, such as csharp.
     /// </summary>
-    public string Language { get; }
+    public string Language { get; init; }
 
     /// <summary>
     /// The project the file was compiled in, when known.
     /// </summary>
-    public string Project { get; }
+    public string Project { get; init; }
 
     /// <summary>
     /// The target framework of that project, when known.
     /// </summary>
-    public string TargetFramework { get; }
+    public string TargetFramework { get; init; }
 
     /// <summary>The project file relative to the tree, from the build that produced the finding.</summary>
     public string ProjectFile { get; init; }
@@ -92,44 +61,85 @@ public sealed class Finding
     /// <summary>
     /// The file, when the finding has a place.
     /// </summary>
-    public string File { get; }
+    public string File { get; init; }
 
     /// <summary>
     /// The line, counted from 1, when the finding has a place.
     /// </summary>
-    public int? Line { get; }
+    public int? Line { get; init; }
 
     /// <summary>
     /// The column, counted from 1, when the finding has a place.
     /// </summary>
-    public int? Column { get; }
+    public int? Column { get; init; }
 
     /// <summary>
     /// What is wrong, in a sentence.
     /// </summary>
-    public string Message { get; }
+    public string Message { get; init; }
 
     /// <summary>
     /// Why the team has the rule, when the rule says.
     /// </summary>
-    public string Why { get; }
+    public string Why { get; init; }
 
     /// <summary>
     /// The lines whose change makes the finding count, when they are not just the place: the artifact's own span and
     /// what its properties were read from.
     /// </summary>
-    public ArtifactReach Reach { get; }
+    public ArtifactReach Reach { get; init; }
 
     /// <summary>
     /// The same finding, said to hold for these projects and target frameworks only.
     /// </summary>
+    /// <param name="project">The projects the finding holds for.</param>
+    /// <param name="targetFramework">The target frameworks the finding holds for.</param>
+    /// <returns>A copy of the finding with the projects and target frameworks replaced.</returns>
     public Finding HoldingFor(string project, string targetFramework)
     {
-        return new Finding(RuleId, Source, Severity, Language, project, targetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework, CoveredRuleId = CoveredRuleId, CoveredMessage = CoveredMessage };
+        return new Finding
+        {
+            RuleId = RuleId,
+            Source = Source,
+            Severity = Severity,
+            Language = Language,
+            Project = project,
+            TargetFramework = targetFramework,
+            File = File,
+            Line = Line,
+            Column = Column,
+            Message = Message,
+            Why = Why,
+            Reach = Reach,
+            FileSeverity = FileSeverity,
+            ProjectFile = ProjectFile,
+            BuildFramework = BuildFramework,
+            CoveredRuleId = CoveredRuleId,
+            CoveredMessage = CoveredMessage
+        };
     }
 
     internal Finding WithSeverity(Severity severity)
     {
-        return new Finding(RuleId, Source, severity, Language, Project, TargetFramework, File, Line, Column, Message, Why, Reach) { FileSeverity = FileSeverity, ProjectFile = ProjectFile, BuildFramework = BuildFramework, CoveredRuleId = CoveredRuleId, CoveredMessage = CoveredMessage };
+        return new Finding
+        {
+            RuleId = RuleId,
+            Source = Source,
+            Severity = severity,
+            Language = Language,
+            Project = Project,
+            TargetFramework = TargetFramework,
+            File = File,
+            Line = Line,
+            Column = Column,
+            Message = Message,
+            Why = Why,
+            Reach = Reach,
+            FileSeverity = FileSeverity,
+            ProjectFile = ProjectFile,
+            BuildFramework = BuildFramework,
+            CoveredRuleId = CoveredRuleId,
+            CoveredMessage = CoveredMessage
+        };
     }
 }

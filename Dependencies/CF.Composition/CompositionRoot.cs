@@ -41,9 +41,27 @@ public static class CompositionRoot
         var judgments = new FileStructureJudgments(dataFolder, fileSystem);
         var history = new FileReviewHistory(dataFolder);
         var review = CreateReviewService(parts, languages, settingsFile, judgments, history, git);
-        var setup = new SetupService(new UserGitSettings(processRunner), new UserPath(), git, fileSystem, git);
+        var setup = new SetupService(new SetupServiceParts
+        {
+            GitSettings = new UserGitSettings(processRunner),
+            UserPath = new UserPath(),
+            Git = git,
+            FileSystem = fileSystem,
+            HookGit = git
+        });
 
-        var doctor = new DoctorService(parts.Clock, productInfo, git, new DoctorMachine(fileSystem, productInfo.Version), dataFolder, fileSystem, new GitSnapshotStore(processRunner, dataFolder), settingsFile, languages);
+        var doctor = new DoctorService(new DoctorServiceParts
+        {
+            Clock = parts.Clock,
+            Product = productInfo,
+            Git = git,
+            Machine = new DoctorMachine(fileSystem, productInfo.Version),
+            DataFolder = dataFolder,
+            Files = fileSystem,
+            Snapshots = new GitSnapshotStore(processRunner, dataFolder),
+            Settings = settingsFile,
+            Languages = languages
+        });
 
         return new CommitFenceServices
         {
@@ -58,7 +76,14 @@ public static class CompositionRoot
             UpdateChecks = new FileUpdateCheckRecord(dataFolder, UpdateProgramName()),
             Doctor = doctor,
             Settings = new SettingsService(fileSystem, new FileSettingsLock(dataFolder), languages),
-            Structure = new StructureService(fileSystem, new FileSettingsLock(dataFolder), languages, git, judgments),
+            Structure = new StructureService(new StructureServiceParts
+            {
+                Files = fileSystem,
+                SettingsLock = new FileSettingsLock(dataFolder),
+                Languages = languages,
+                Git = git,
+                Judgments = judgments
+            }),
             LanguageReports = new LanguageService(git, languages),
             Machine = new FileMachineSettings(dataFolder),
             Exemptions = new ExemptionService(git, languages),
@@ -85,7 +110,17 @@ public static class CompositionRoot
         var fileReviewer = new FileReviewer(parts.FileSystem, languages);
         var namedFiles = new NamedFilesReview(parts.Clock, languages, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(parts, languages, settingsFile, settings, fileReviewer);
-        var tree = new TreeReview(parts.Clock, parts.Git, new FileReviewLock(parts.DataFolder), new FileProgramLock(), new ChangeResolver(parts.Git, languages), changeSetReview, judgments, history);
+        var tree = new TreeReview(new TreeReviewParts
+        {
+            Clock = parts.Clock,
+            Git = parts.Git,
+            ReviewLock = new FileReviewLock(parts.DataFolder),
+            ProgramLock = new FileProgramLock(),
+            ChangeResolver = new ChangeResolver(parts.Git, languages),
+            ChangeSetReview = changeSetReview,
+            StructureJudgments = judgments,
+            History = history
+        });
 
         return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git), new StagedScopeFinder(parts.Git, status));
     }
@@ -97,6 +132,15 @@ public static class CompositionRoot
         var toolchain = new ToolchainStage(languages, reviewLogs);
         var structure = new StructureReview(parts.Git, snapshots, reviewLogs, settingsFile);
 
-        return new ChangeSetReview(languages, snapshots, settings, fileReviewer, toolchain, structure, parts.Git);
+        return new ChangeSetReview(new ChangeSetReviewParts
+        {
+            Languages = languages,
+            Snapshots = snapshots,
+            Settings = settings,
+            FileReviewer = fileReviewer,
+            Toolchains = toolchain,
+            StructureReview = structure,
+            Git = parts.Git
+        });
     }
 }

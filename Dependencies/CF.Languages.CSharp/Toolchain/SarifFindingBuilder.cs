@@ -131,8 +131,19 @@ internal sealed class SarifFindingBuilder
         var source = isCompilerRule && configured == null ? FindingSource.Compiler : FindingSource.EditorConfig;
         var reach = place && !isCompileError ? ArtifactReach.OfSpan(new SourceSpan(region.StartLine, region.StartColumn, Math.Max(region.EndLine, region.StartLine), region.EndColumn)) : null;
 
-        return new Finding(ruleId, source, severity, LanguageId, unit.Project.DisplayName, unit.Framework, file, place ? region.StartLine : null, place ? region.StartColumn : null, result.Message?.Text ?? string.Empty, null, reach)
+        return new Finding
         {
+            RuleId = ruleId,
+            Source = source,
+            Severity = severity,
+            Language = LanguageId,
+            Project = unit.Project.DisplayName,
+            TargetFramework = unit.Framework,
+            File = file,
+            Line = place ? region.StartLine : null,
+            Column = place ? region.StartColumn : null,
+            Message = result.Message?.Text ?? string.Empty,
+            Reach = reach,
             ProjectFile = ToolchainPaths.RelativeTo(_treeFolder, unit.Project.Path),
             BuildFramework = unit.Framework,
             FileSeverity = configured == null ? null : FileWord(result.Level)

@@ -219,8 +219,14 @@ public sealed class StructureEditingTests
         var data = fixture.Commands.DataFolder;
         var files = new SystemFileSystem();
 
-        return new StructureService(files, new FileSettingsLock(data), new List<ILanguage> { new TestLanguage() },
-            new FakeGit(fixture.Folder), new FileStructureJudgments(data, files));
+        return new StructureService(new StructureServiceParts
+        {
+            Files = files,
+            SettingsLock = new FileSettingsLock(data),
+            Languages = new List<ILanguage> { new TestLanguage() },
+            Git = new FakeGit(fixture.Folder),
+            Judgments = new FileStructureJudgments(data, files)
+        });
     }
 
     private static void AssertUnrelatedSettings(string after)

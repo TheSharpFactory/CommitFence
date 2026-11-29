@@ -70,8 +70,8 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
         var installed = Installed(folder);
 
         return Fail(new DoctorText(installed.Count == 0 ? "No .NET SDK was found." : "dotnet could not select an installed .NET SDK."),
-            new DoctorText("Install the .NET SDK the repository uses, then check again."), DoctorImpact.Sdk,
-            new DoctorAction[] { _download }, sdkVersion: installed.LastOrDefault());
+            new DoctorFix(new DoctorText("Install the .NET SDK the repository uses, then check again."), new DoctorAction[] { _download }),
+            DoctorImpact.Sdk, installed.LastOrDefault());
     }
 
     private DoctorCheckResult MissingSelection(string folder, string global, string text, DoctorSdkOptions sdk)
@@ -107,7 +107,7 @@ internal sealed partial class SdkDoctorCheck(string language, DotnetTool dotnet,
         var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open global.json", path, line), _download };
         var excerpt = DoctorExcerpt.Around(path, DoctorExcerpt.ReadLines(text), line, relatedLine);
 
-        return Fail(found, fix, DoctorImpact.Sdk, actions, excerpt, version);
+        return Fail(found, new DoctorFix(fix, actions, excerpt), DoctorImpact.Sdk, version);
     }
 
     private string FindGlobalJson(string folder)

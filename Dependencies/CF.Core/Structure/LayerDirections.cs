@@ -12,13 +12,16 @@ public sealed class LayerDirections
     /// <summary>
     /// Creates the directions.
     /// </summary>
-    public LayerDirections(IReadOnlyList<ModulePair> allow, IReadOnlyList<ModulePair> forbid, bool? hasAllowList = null, bool? hasForbidList = null, bool? noCycles = null)
+    /// <param name="allow">The directions the allow list names.</param>
+    /// <param name="forbid">The directions the forbid list names.</param>
+    /// <param name="hasAllowList">Whether the settings have an allow list; null to decide by whether it names any direction.</param>
+    /// <param name="hasForbidList">Whether the settings have a forbid list; null to decide by whether it names any direction.</param>
+    public LayerDirections(IReadOnlyList<ModulePair> allow, IReadOnlyList<ModulePair> forbid, bool? hasAllowList = null, bool? hasForbidList = null)
     {
         Allow = allow;
         Forbid = forbid;
         HasAllowList = hasAllowList ?? (allow.Count > 0);
         HasForbidList = hasForbidList ?? (forbid.Count > 0);
-        NoCycles = noCycles;
     }
 
     /// <summary>
@@ -38,7 +41,7 @@ public sealed class LayerDirections
     public bool HasForbidList { get; }
 
     /// <summary>The optional cycle rule, preserved in settings until it can be judged.</summary>
-    public bool? NoCycles { get; }
+    public bool? NoCycles { get; init; }
 
     /// <summary>
     /// Whether the directions say anything at all.

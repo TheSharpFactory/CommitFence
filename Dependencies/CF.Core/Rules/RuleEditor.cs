@@ -37,7 +37,21 @@ internal sealed class RuleEditor
         var where = ToConditions(draft.Where, language, draft.ArtifactType, "require");
         var require = ToConditions(draft.Require, language, draft.ArtifactType, "where");
 
-        return new RuleDefinition(draft.Id, language, draft.ArtifactType, draft.Severity, draft.Title, where, require, draft.Forbid, draft.Paths, NothingWhenEmpty(draft.Message), NothingWhenEmpty(draft.Why), draft.Enabled);
+        return new RuleDefinition
+        {
+            Id = draft.Id,
+            Language = language,
+            ArtifactType = draft.ArtifactType,
+            Severity = draft.Severity,
+            Title = draft.Title,
+            Where = where,
+            Require = require,
+            Forbid = draft.Forbid,
+            Paths = draft.Paths,
+            Message = NothingWhenEmpty(draft.Message),
+            Why = NothingWhenEmpty(draft.Why),
+            Enabled = draft.Enabled
+        };
     }
 
     public RuleDefinition Change(RuleDefinition rule, RuleChange change)
@@ -48,7 +62,21 @@ internal sealed class RuleEditor
 
         (var forbid, require) = ReconcileForbidAndRequire(rule, change, require);
 
-        return new RuleDefinition(rule.Id, rule.Language, artifactType, rule.Severity, change.Title ?? rule.Title, where, require, forbid, change.Paths ?? rule.Paths, Replace(rule.Message, change.Message), Replace(rule.Why, change.Why), rule.Enabled);
+        return new RuleDefinition
+        {
+            Id = rule.Id,
+            Language = rule.Language,
+            ArtifactType = artifactType,
+            Severity = rule.Severity,
+            Title = change.Title ?? rule.Title,
+            Where = where,
+            Require = require,
+            Forbid = forbid,
+            Paths = change.Paths ?? rule.Paths,
+            Message = Replace(rule.Message, change.Message),
+            Why = Replace(rule.Why, change.Why),
+            Enabled = rule.Enabled
+        };
     }
 
     /// <summary>

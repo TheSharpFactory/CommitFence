@@ -146,12 +146,32 @@ public sealed class MeaningLayerTests
 
     private static MeaningUse Use(string usedFile)
     {
-        return new MeaningUse("src/Shop.Consumer/Consumer.cs", "Shop.Consumer.Consumer.Go", "Shop.Consumer", "Shop.Consumer", "Shop.Shared.Forbidden.Secret.Value", "Shop.Shared.Forbidden.Secret", "Shop.Shared.Forbidden", "Shop.Shared", usedFile, new List<SourcePoint> { new SourcePoint(9, 20) });
+        return new MeaningUse
+        {
+            File = "src/Shop.Consumer/Consumer.cs",
+            Member = "Shop.Consumer.Consumer.Go",
+            MemberNamespace = "Shop.Consumer",
+            MemberAssembly = "Shop.Consumer",
+            Used = "Shop.Shared.Forbidden.Secret.Value",
+            UsedType = "Shop.Shared.Forbidden.Secret",
+            UsedNamespace = "Shop.Shared.Forbidden",
+            UsedAssembly = "Shop.Shared",
+            UsedFile = usedFile,
+            Places = new List<SourcePoint> { new SourcePoint(9, 20) }
+        };
     }
 
     private static MeaningAnswers Answers(MeaningUse use)
     {
-        return new MeaningAnswers("csharp", new List<MeaningDeclaration>(), new List<MeaningUse> { use }, new List<string> { "src/Shop.Consumer/Shop.Consumer.csproj|net11.0" }, new List<string>(), new List<string> { "Shop.Consumer", "Shop.Shared" });
+        return new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = new List<MeaningDeclaration>(),
+            Uses = new List<MeaningUse> { use },
+            Parts = new List<string> { "src/Shop.Consumer/Shop.Consumer.csproj|net11.0" },
+            Gaps = new List<string>(),
+            TreeAssemblies = new List<string> { "Shop.Consumer", "Shop.Shared" }
+        };
     }
 
     private static List<int?> LinesOf(IEnumerable<Finding> findings)
@@ -270,8 +290,29 @@ public sealed class MeaningLayerTests
 
     private static UnitFacts Units(string assembly, string consumerAssembly, string consumerFile)
     {
-        var declaration = new MeaningDeclaration("src/Shared/Linked.cs", new SourcePoint(3, 1), "class", "Shared.Linked", assembly, "public", "public");
-        var use = new MeaningUse(consumerFile, "Consumer.Run", "Shop.Consumer", consumerAssembly, "Shared.Linked.Value", "Shared.Linked", "Shared", assembly, string.Empty, new List<SourcePoint> { new SourcePoint(7, 16) });
+        var declaration = new MeaningDeclaration
+        {
+            File = "src/Shared/Linked.cs",
+            Start = new SourcePoint(3, 1),
+            Kind = "class",
+            Name = "Shared.Linked",
+            Assembly = assembly,
+            Access = "public",
+            ContainerAccess = "public"
+        };
+        var use = new MeaningUse
+        {
+            File = consumerFile,
+            Member = "Consumer.Run",
+            MemberNamespace = "Shop.Consumer",
+            MemberAssembly = consumerAssembly,
+            Used = "Shared.Linked.Value",
+            UsedType = "Shared.Linked",
+            UsedNamespace = "Shared",
+            UsedAssembly = assembly,
+            UsedFile = string.Empty,
+            Places = new List<SourcePoint> { new SourcePoint(7, 16) }
+        };
 
         return new UnitFacts(consumerAssembly + "|net11.0", new List<string>(), string.Empty, new List<MeaningDeclaration> { declaration }, new List<MeaningUse> { use });
     }

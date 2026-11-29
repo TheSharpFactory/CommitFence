@@ -1196,7 +1196,17 @@ internal sealed partial class RulePageViewModel : ObservableObject
         var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
         IReadOnlyList<ConditionDraft> require = IsForbid ? null : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
 
-        return new RuleChange(Title, ArtifactName, where, require, IsForbid ? true : null, PathPatterns, MessageToSave(), WhyToSave());
+        return new RuleChange
+        {
+            Title = Title,
+            ArtifactType = ArtifactName,
+            Where = where,
+            Require = require,
+            Forbid = IsForbid ? true : null,
+            Paths = PathPatterns,
+            Message = MessageToSave(),
+            Why = WhyToSave()
+        };
     }
 
     private RuleDraft ToDraft()
@@ -1204,7 +1214,21 @@ internal sealed partial class RulePageViewModel : ObservableObject
         var where = WhereFlow.OfType<ConditionViewModel>().SelectMany(condition => condition.ToDrafts()).ToList();
         var require = IsForbid ? new List<ConditionDraft>() : RequireFlow.SelectMany(condition => condition.ToDrafts()).ToList();
 
-        return new RuleDraft(Id, LanguageId, ArtifactName ?? string.Empty, Severity, Title, where, require, IsForbid, PathPatterns, MessageToSave(), WhyToSave()) { Enabled = IsOn };
+        return new RuleDraft
+        {
+            Id = Id,
+            Language = LanguageId,
+            ArtifactType = ArtifactName ?? string.Empty,
+            Severity = Severity,
+            Title = Title,
+            Where = where,
+            Require = require,
+            Forbid = IsForbid,
+            Paths = PathPatterns,
+            Message = MessageToSave(),
+            Why = WhyToSave(),
+            Enabled = IsOn
+        };
     }
 
     private void OnArtifactChosen(PickerEntryViewModel entry)

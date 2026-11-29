@@ -32,7 +32,13 @@ public sealed class FixServiceTests
             var file = Path.Combine(repository.Folder, "Sample.cs");
             var before = WithMark("class Sample { }\r\n");
             var after = WithMark("class Sample\r\n{\r\n}\r\n");
-            var fix = new Fix(location, "Sample.cs", "IDE0055", before, after, "patch");
+            var fix = new Fix(before, after)
+            {
+                Repository = location,
+                File = "Sample.cs",
+                RuleId = "IDE0055",
+                Patch = "patch"
+            };
             var changed = before.ToArray();
 
             changed[^1] = (byte)' ';
@@ -187,8 +193,18 @@ public sealed class FixServiceTests
 
     private static Finding Finding(string id)
     {
-        return new Finding(id, FindingSource.EditorConfig, Severity.Warn, "csharp", "Sample", "net11.0", Source, 6, 9, "Use braces", null, null)
+        return new Finding
         {
+            RuleId = id,
+            Source = FindingSource.EditorConfig,
+            Severity = Severity.Warn,
+            Language = "csharp",
+            Project = "Sample",
+            TargetFramework = "net11.0",
+            File = Source,
+            Line = 6,
+            Column = 9,
+            Message = "Use braces",
             ProjectFile = Project,
             BuildFramework = "net11.0"
         };

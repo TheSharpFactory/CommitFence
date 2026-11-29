@@ -45,30 +45,34 @@ internal sealed class RuleFieldArguments
 
     public RuleDraft ToDraft(string ruleId)
     {
-        return new RuleDraft(
-            ruleId,
-            Language,
-            ArtifactType ?? string.Empty,
-            Severity ?? Core.Findings.Severity.Block,
-            Title ?? string.Empty,
-            Where ?? new List<ConditionDraft>(),
-            Require ?? new List<ConditionDraft>(),
-            Forbid,
-            Paths ?? new List<string>(),
-            Message,
-            Why);
+        return new RuleDraft
+        {
+            Id = ruleId,
+            Language = Language,
+            ArtifactType = ArtifactType ?? string.Empty,
+            Severity = Severity ?? Core.Findings.Severity.Block,
+            Title = Title ?? string.Empty,
+            Where = Where ?? new List<ConditionDraft>(),
+            Require = Require ?? new List<ConditionDraft>(),
+            Forbid = Forbid,
+            Paths = Paths ?? new List<string>(),
+            Message = Message,
+            Why = Why
+        };
     }
 
     public RuleChange ToChange()
     {
-        return new RuleChange(
-            Title,
-            ArtifactType,
-            NoWhere ? new List<ConditionDraft>() : Where,
-            Require,
-            Forbid ? true : null,
-            NoPaths ? new List<string>() : Paths,
-            NoMessage ? string.Empty : Message,
-            NoWhy ? string.Empty : Why);
+        return new RuleChange
+        {
+            Title = Title,
+            ArtifactType = ArtifactType,
+            Where = NoWhere ? new List<ConditionDraft>() : Where,
+            Require = Require,
+            Forbid = Forbid ? true : null,
+            Paths = NoPaths ? new List<string>() : Paths,
+            Message = NoMessage ? string.Empty : Message,
+            Why = NoWhy ? string.Empty : Why
+        };
     }
 }

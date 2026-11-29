@@ -38,7 +38,17 @@ public sealed class AgentPromptTests
 
         var source = string.Join("\n", Enumerable.Range(1, 20).Select(number => "code of line " + number));
         var file = kind == "no file" ? null : "src/Billing/Totals.cs";
-        var finding = new Finding("TEAM010", kind == "file rule" ? FindingSource.EditorConfig : FindingSource.CodeRule, Severity.Block, "csharp", null, null, file, file == null ? null : 12, 1, "No braces here", null, null);
+        var finding = new Finding
+        {
+            RuleId = "TEAM010",
+            Source = kind == "file rule" ? FindingSource.EditorConfig : FindingSource.CodeRule,
+            Severity = Severity.Block,
+            Language = "csharp",
+            File = file,
+            Line = file == null ? null : 12,
+            Column = 1,
+            Message = "No braces here"
+        };
         var rule = kind == "team rule" ? new PromptRule("No braces", "For if-statement, require braces is false.") : new PromptRule("No braces", null);
 
         var prompt = AgentPrompt.ForFinding(finding, rule, source);

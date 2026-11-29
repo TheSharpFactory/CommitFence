@@ -7,26 +7,23 @@ namespace CF.Core.Fixes;
 /// <summary>A file-wide fix with its exact input, output and displayed patch.</summary>
 public sealed class Fix
 {
-    /// <summary>Creates a preview for a single file in the repository.</summary>
-    public Fix(RepositoryLocation repository, string file, string ruleId, byte[] before, byte[] after, string patch, string byteChanges = "")
+    /// <summary>Creates a preview of a fix of a single file. The fix keeps copies of the bytes it is given.</summary>
+    /// <param name="before">The reviewed bytes.</param>
+    /// <param name="after">The complete fixed file.</param>
+    public Fix(byte[] before, byte[] after)
     {
-        Repository = repository;
-        File = file;
-        RuleId = ruleId;
         Before = before.AsSpan().ToArray();
         After = after.AsSpan().ToArray();
-        Patch = patch;
-        ByteChanges = byteChanges;
     }
 
     /// <summary>The repository the preview belongs to.</summary>
-    public RepositoryLocation Repository { get; }
+    public RepositoryLocation Repository { get; init; }
 
     /// <summary>The path of the file relative to the repository.</summary>
-    public string File { get; }
+    public string File { get; init; }
 
     /// <summary>The rule this preview fixes.</summary>
-    public string RuleId { get; }
+    public string RuleId { get; init; }
 
     /// <summary>The reviewed bytes.</summary>
     public ReadOnlyMemory<byte> Before { get; }
@@ -35,10 +32,10 @@ public sealed class Fix
     public ReadOnlyMemory<byte> After { get; }
 
     /// <summary>The complete unified diff as git printed it.</summary>
-    public string Patch { get; }
+    public string Patch { get; init; }
 
     /// <summary>The line ending or encoding changes that the text patch cannot show.</summary>
-    public string ByteChanges { get; }
+    public string ByteChanges { get; init; } = string.Empty;
 
     /// <summary>Explains the size and reach of the fix in a push or folder review.</summary>
     public string DescribeReach(bool folderReview)

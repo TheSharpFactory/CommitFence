@@ -57,15 +57,28 @@ public static class AgentPrompt
     /// <param name="sources">The text of the files that have findings, by the path a finding names.</param>
     /// <param name="rules">What is known of the rules, by rule id.</param>
     /// <param name="isIncomplete">Whether the review could not check everything.</param>
+    /// <returns>The prompt, with lines that end in a line feed.</returns>
     public static string ForReview(IReadOnlyList<Finding> findings, IReadOnlyDictionary<string, string> sources, IReadOnlyDictionary<string, PromptRule> rules, bool isIncomplete)
     {
-        return ForReview(findings, finding => finding.File == null ? null : sources.GetValueOrDefault(finding.File),
-            finding => rules.GetValueOrDefault(finding.RuleId), isIncomplete);
+        return ForReview(new ReviewPromptRequest
+        {
+            Findings = findings,
+            SourceOf = finding => finding.File == null ? null : sources.GetValueOrDefault(finding.File),
+            RuleOf = finding => rules.GetValueOrDefault(finding.RuleId),
+            IsIncomplete = isIncomplete
+        });
     }
 
     /// <summary>Writes the findings with the rule and source that each finding was judged with.</summary>
-    public static string ForReview(IReadOnlyList<Finding> findings, Func<Finding, string> sourceOf, Func<Finding, PromptRule> ruleOf, bool isIncomplete, IReadOnlyList<Coverage> coverage = null)
+    /// <param name="request">The findings, how to find the source and the rule of each, and what the review could not check.</param>
+    /// <returns>The prompt, with lines that end in a line feed.</returns>
+    public static string ForReview(ReviewPromptRequest request)
     {
+        var findings = request.Findings;
+        var sourceOf = request.SourceOf;
+        var ruleOf = request.RuleOf;
+        var isIncomplete = request.IsIncomplete;
+        var coverage = request.Coverage;
         var problems = coverage?.Where(entry => entry.Status != CoverageStatus.Reviewed).ToList() ?? new List<Coverage>();
 
         if(findings.Count == 0)

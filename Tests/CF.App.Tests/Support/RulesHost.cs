@@ -113,14 +113,32 @@ internal sealed class RulesHost : IDisposable
             new FileLine[] { new FileLine(23, "[*.Designer.cs]"), new FileLine(24, $"dotnet_diagnostic.{id}.severity = none") },
             path => path.EndsWith(".Designer.cs", StringComparison.Ordinal));
 
-        return new FileRule(id, "Fix formatting", ".editorconfig", "C#", main, new FileRulePlace[] { tests, generated, designer });
+        return new FileRule
+        {
+            Id = id,
+            Title = "Fix formatting",
+            File = ".editorconfig",
+            Language = "C#",
+            Main = main,
+            Exceptions = new FileRulePlace[] { tests, generated, designer }
+        };
     }
 
     public static FileRule FileRule(string id, string title, FileRuleState state, Severity? severity, int line, string setting = "error")
     {
         var lines = new List<FileLine> { new FileLine(line - 1, "[*.cs]"), new FileLine(line, $"dotnet_diagnostic.{id}.severity = {setting}"), new FileLine(line + 1, "# the next rule") };
 
-        return new FileRule(id, title, setting, state, severity, ".editorconfig", line, lines);
+        return Core.Code.FileRule.ForCSharp(new CSharpFileRuleRequest
+        {
+            Id = id,
+            Title = title,
+            Setting = setting,
+            State = state,
+            Severity = severity,
+            File = ".editorconfig",
+            Line = line,
+            Lines = lines
+        });
     }
 
     public void Dispose()

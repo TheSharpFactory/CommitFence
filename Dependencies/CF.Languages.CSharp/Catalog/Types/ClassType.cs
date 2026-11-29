@@ -26,8 +26,26 @@ internal static class ClassType
             CatalogProperties.Meaning(CSharpNames.DeclaredAccess, PropertyValueType.Text, "The access the class really has, as the compiler says: the language's default applied when none is written, and every part of a partial class taken together.", DeclaredAccesses),
             Syntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the class is immediately declared in, or none for a class that is not nested.", ContainingTypeKinds),
             NewProperty(CSharpNames.IsNested, PropertyValueType.Boolean, "Whether the class is declared inside another type."),
-            new PropertyDescriptor(CSharpNames.IsNamedLikeFile, PropertyKind.Syntax, PropertyValueType.Boolean, "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed.", NoValues) { RuleVersion = FileRuleVersion, ReadsFileName = true },
-            new PropertyDescriptor(Folder, PropertyKind.Syntax, PropertyValueType.Text, "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root).", NoValues) { RuleVersion = CoverageRuleVersion, ReadsFileName = true },
+            new PropertyDescriptor
+            {
+                Name = CSharpNames.IsNamedLikeFile,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Boolean,
+                Description = "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed.",
+                AllowedValues = NoValues,
+                RuleVersion = FileRuleVersion,
+                ReadsFileName = true
+            },
+            new PropertyDescriptor
+            {
+                Name = Folder,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Text,
+                Description = "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root).",
+                AllowedValues = NoValues,
+                RuleVersion = CoverageRuleVersion,
+                ReadsFileName = true
+            },
             CoverageSyntax(BaseTypes, PropertyValueType.Text, "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.", NoValues),
             Syntax(CSharpNames.IsPartial, PropertyValueType.Boolean, "Whether this part of the class is written partial.", NoValues),
             Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the class takes, attributes included, documentation comment not.", NoValues),

@@ -86,6 +86,13 @@ public sealed class StructureJudge
 
         var place = use.Places.Count > 0 ? use.Places[0] : new SourcePoint(1, 1);
 
-        return new StructureViolation(language, from, to, use, place);
+        return new StructureViolation
+        {
+            Language = language,
+            FromModule = from,
+            ToModule = to,
+            Use = use,
+            Place = place
+        };
     }
 }

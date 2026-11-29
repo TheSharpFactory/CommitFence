@@ -118,8 +118,14 @@ public sealed class FixService(IReadOnlyList<ILanguage> languages, ISnapshotStor
             var patch = FixSource.SameLines(original, formatted) ? string.Empty
                 : snapshots.MakePatch(repository, file, original.Text, formatted.Text);
 
-            return new FixAnswer(new Fix(repository, file, request.Finding.RuleId, before, after, patch,
-                FixSource.DescribeChanges(original, formatted, patch.Length == 0)));
+            return new FixAnswer(new Fix(before, after)
+            {
+                Repository = repository,
+                File = file,
+                RuleId = request.Finding.RuleId,
+                Patch = patch,
+                ByteChanges = FixSource.DescribeChanges(original, formatted, patch.Length == 0)
+            });
         }
         finally
         {

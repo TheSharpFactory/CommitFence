@@ -34,15 +34,16 @@ public sealed class ChangeSetReview
     /// <summary>
     /// Creates the review.
     /// </summary>
-    public ChangeSetReview(IReadOnlyList<ILanguage> languages, ISnapshotStore snapshots, SettingsInTree settings, FileReviewer fileReviewer, ToolchainStage toolchains, StructureReview structureReview, IGit git)
+    /// <param name="parts">The languages, stores and stages the review works with.</param>
+    public ChangeSetReview(ChangeSetReviewParts parts)
     {
-        _languages = languages;
-        _snapshots = snapshots;
-        _settings = settings;
-        _fileReviewer = fileReviewer;
-        _toolchains = toolchains;
-        _structureReview = structureReview;
-        _git = git;
+        _languages = parts.Languages;
+        _snapshots = parts.Snapshots;
+        _settings = parts.Settings;
+        _fileReviewer = parts.FileReviewer;
+        _toolchains = parts.Toolchains;
+        _structureReview = parts.StructureReview;
+        _git = parts.Git;
     }
 
     internal void Review(RepositoryLocation repository, ChangeSet changeSet, string settingsPath, ReviewRun run)
@@ -167,7 +168,7 @@ public sealed class ChangeSetReview
 
         // a change with no file of code gives the rules that judge code nothing to judge: that is a complete review, not a rule that was not run
         if(sources.Count > 0)
-            MeaningRulePass.Run(settings.ActiveRules, sources, answers, _languages, run);
+            MeaningRulePass.Run(new MeaningRulePassRequest { Rules = settings.ActiveRules, Sources = sources, Answers = answers, Languages = _languages }, run);
 
         _structureReview.Run(tree, settings, answers, run);
     }
@@ -211,7 +212,8 @@ public sealed class ChangeSetReview
         foreach(var file in toReview)
         {
             var readingsOfFile = readings.Where(reading => string.Equals(reading.Path, file.Path, StringComparison.Ordinal)).ToList();
-            var source = _fileReviewer.Review(new FileToReview(file.Path, Path.Combine(tree.Folder, file.Path)), settings.ActiveRules, run, file, readingsOfFile);
+            var fileToReview = new FileToReview(file.Path, Path.Combine(tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile };
+            var source = _fileReviewer.Review(fileToReview, settings.ActiveRules, run);
 
             if(source != null)
                 sources.Add(source);

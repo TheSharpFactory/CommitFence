@@ -212,8 +212,13 @@ public sealed class FixReviewTests
             \ No newline at end of file
             +class NewName {}
             """;
-        var fix = new Fix(new RepositoryLocation("sample", "sample/.git"), FixReviewFixture.Source, "IDE0055",
-            "class OldName {}"u8.ToArray(), "class NewName {}\n"u8.ToArray(), patch);
+        var fix = new Fix("class OldName {}"u8.ToArray(), "class NewName {}\n"u8.ToArray())
+        {
+            Repository = new RepositoryLocation("sample", "sample/.git"),
+            File = FixReviewFixture.Source,
+            RuleId = "IDE0055",
+            Patch = patch
+        };
         var finding = Samples.Finding(fix.File, 1, fix.RuleId, Severity.Warn);
 
         var difference = FixDiff.Read(fix, finding, new Finding[] { finding }, isFolderReview: true);

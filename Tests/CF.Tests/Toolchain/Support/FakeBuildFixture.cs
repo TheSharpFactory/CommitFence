@@ -70,7 +70,14 @@ internal sealed class FakeBuildFixture : IDisposable
 
         Directory.CreateDirectory(logFolder);
 
-        return language.Toolchain.Run(new ToolchainRequest("tree-after", Tree, logFolder, files, false));
+        return language.Toolchain.Run(new ToolchainRequest
+        {
+            Tree = "tree-after",
+            TreeFolder = Tree,
+            LogFolder = logFolder,
+            ChangedFiles = files,
+            IsWholeReview = false
+        });
     }
 
     /// <summary>
@@ -80,7 +87,14 @@ internal sealed class FakeBuildFixture : IDisposable
     {
         var harness = ReviewHarness.ForCSharp(Dotnet, Data, new FolderSnapshots(Tree), _git);
 
-        return harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", files, new List<string>(), string.Empty));
+        return harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+        {
+            Label = "the change",
+            BeforeTree = "tree-before",
+            Tree = "tree-after",
+            Files = files,
+            Note = string.Empty
+        }, new List<string>()));
     }
 
     public string FullPath(string relative)

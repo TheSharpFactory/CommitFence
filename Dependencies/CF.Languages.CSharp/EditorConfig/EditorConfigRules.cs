@@ -120,7 +120,16 @@ internal sealed class EditorConfigRules : IRepositoryRules
         // analyzer package of the build may report others.
         var undescribed = analyzerTitle == null && !IsCompilerId(named.Id);
 
-        return new FileRule(named.Id, title, _fileName, "C#", main, exceptions) { IsUndescribed = undescribed };
+        return new FileRule
+        {
+            Id = named.Id,
+            Title = title,
+            File = _fileName,
+            Language = "C#",
+            Main = main,
+            Exceptions = exceptions,
+            IsUndescribed = undescribed
+        };
     }
 
     private static bool IsCompilerId(string id)

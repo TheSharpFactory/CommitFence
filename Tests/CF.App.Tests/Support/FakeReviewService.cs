@@ -21,7 +21,13 @@ internal sealed class FakeReviewService : IReviewService
 
     public Func<string, PushScopeAnswer> PushScope { get; set; } = _ => PushScopeAnswer.None("No push.", string.Empty);
 
-    public Func<string, StagedAnswer> StagedNow { get; set; } = _ => StagedAnswer.Of(["a.cs"], 0, false, "4f2a91c");
+    public Func<string, StagedAnswer> StagedNow { get; set; } = _ => new StagedAnswer
+    {
+        Staged = ["a.cs"],
+        UnstagedCount = 0,
+        StagedFileHasUnstagedChanges = false,
+        HeadCommit = "4f2a91c"
+    };
 
     public Func<ReviewScope, ReviewResult> Result { get; set; } = _ => Samples.Result(ReviewOutcome.Clean);
 

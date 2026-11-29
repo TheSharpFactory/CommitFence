@@ -41,9 +41,23 @@ internal sealed class SelectorGraph
         var arrow = path.IndexOf("->", StringComparison.Ordinal);
 
         if(arrow >= 0)
-            return new ChangedFile(path.Substring(arrow + 2), null, ChangeStatus.Renamed, new List<LineRange>(), path.Substring(0, arrow));
+        {
+            return new ChangedFile
+            {
+                Path = path.Substring(arrow + 2),
+                Status = ChangeStatus.Renamed,
+                ChangedLines = new List<LineRange>(),
+                PreviousPath = path.Substring(0, arrow)
+            };
+        }
 
-        return new ChangedFile(path, path.EndsWith(".cs", StringComparison.Ordinal) ? "csharp" : null, kind == "D:" ? ChangeStatus.Deleted : ChangeStatus.Modified, new List<LineRange>());
+        return new ChangedFile
+        {
+            Path = path,
+            Language = path.EndsWith(".cs", StringComparison.Ordinal) ? "csharp" : null,
+            Status = kind == "D:" ? ChangeStatus.Deleted : ChangeStatus.Modified,
+            ChangedLines = new List<LineRange>()
+        };
     }
 
     public BuildPlan Select(bool isWholeReview, IEnumerable<string> changes)

@@ -648,10 +648,23 @@ public sealed class PropertyAndDocumentationTests
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
             {
-                new ChangedFile("src/Sample.cs", "csharp", ChangeStatus.Added, new List<LineRange> { LineRange.ForWholeFile() })
+                new ChangedFile
+                {
+                    Path = "src/Sample.cs",
+                    Language = "csharp",
+                    Status = ChangeStatus.Added,
+                    ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
+                }
             };
 
-            var review = harness.Review(ChangeSet.ForWholeReview("whole tree", "before", "after", files, string.Empty));
+            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
             Assert.Equal(4, review.Findings.Count);
@@ -724,10 +737,23 @@ public sealed class PropertyAndDocumentationTests
             var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
             {
-                new ChangedFile("src/Sample.cs", "csharp", ChangeStatus.Added, new List<LineRange> { LineRange.ForWholeFile() })
+                new ChangedFile
+                {
+                    Path = "src/Sample.cs",
+                    Language = "csharp",
+                    Status = ChangeStatus.Added,
+                    ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
+                }
             };
 
-            var review = harness.Review(ChangeSet.ForWholeReview("whole tree", "before", "after", files, string.Empty));
+            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole tree",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = files,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
             Assert.Equal(ReviewOutcome.Blocked, review.Outcome);

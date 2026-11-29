@@ -308,7 +308,13 @@ public sealed class ToolchainBuildTests
                 return CompileError(fixture, "Library/Greeter.cs", 7);
             };
 
-            var changed = new ChangedFile("Library/Greeter.cs", "csharp", ChangeStatus.Modified, new List<LineRange> { LineRange.ForLines(10, 20) });
+            var changed = new ChangedFile
+            {
+                Path = "Library/Greeter.cs",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new List<LineRange> { LineRange.ForLines(10, 20) }
+            };
             var review = fixture.Review(changed);
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
@@ -328,7 +334,14 @@ public sealed class ToolchainBuildTests
             var language = new ThrowingLanguage(inner);
             var harness = new ReviewHarness(new List<ILanguage> { language }, fixture.Data, new FolderSnapshots(fixture.Tree), new EmptyTreeGit());
 
-            var review = harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", new[] { ReviewHarness.Changed("Library/Greeter.cs") }, new List<string>(), string.Empty));
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the change",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new[] { ReviewHarness.Changed("Library/Greeter.cs") },
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
             Assert.Empty(review.Findings);

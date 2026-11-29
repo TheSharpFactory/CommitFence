@@ -64,7 +64,14 @@ internal sealed class CommandHarness
             Rules = new RuleService(_fileSystem, _settingsLock, languages),
             Review = new ReviewService(namedFiles, null, null),
             Settings = new SettingsService(_fileSystem, _settingsLock, languages),
-            Structure = new StructureService(_fileSystem, _settingsLock, languages, new FakeGit(_folder), new FileStructureJudgments(DataFolder, _fileSystem)),
+            Structure = new StructureService(new StructureServiceParts
+            {
+                Files = _fileSystem,
+                SettingsLock = _settingsLock,
+                Languages = languages,
+                Git = new FakeGit(_folder),
+                Judgments = new FileStructureJudgments(DataFolder, _fileSystem)
+            }),
             Clock = new FixedClock(DateTimeOffset.UnixEpoch)
         }, environment);
 

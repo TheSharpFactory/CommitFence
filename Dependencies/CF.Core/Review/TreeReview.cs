@@ -29,16 +29,17 @@ public sealed class TreeReview
     /// <summary>
     /// Creates the review.
     /// </summary>
-    public TreeReview(IClock clock, IGit git, IReviewLock reviewLock, IProgramLock programLock, ChangeResolver changeResolver, ChangeSetReview changeSetReview, IStructureJudgments structureJudgments = null, IReviewHistory history = null)
+    /// <param name="parts">The repository, settings, history and change set review the review works with.</param>
+    public TreeReview(TreeReviewParts parts)
     {
-        _clock = clock;
-        _git = git;
-        _reviewLock = reviewLock;
-        _programLock = programLock;
-        _changeResolver = changeResolver;
-        _changeSetReview = changeSetReview;
-        _structureJudgments = structureJudgments;
-        _history = history;
+        _clock = parts.Clock;
+        _git = parts.Git;
+        _reviewLock = parts.ReviewLock;
+        _programLock = parts.ProgramLock;
+        _changeResolver = parts.ChangeResolver;
+        _changeSetReview = parts.ChangeSetReview;
+        _structureJudgments = parts.StructureJudgments;
+        _history = parts.History;
     }
 
     /// <summary>
@@ -138,7 +139,15 @@ public sealed class TreeReview
         if(judgment != null)
             _structureJudgments?.Save(repository, judgment);
 
-        return run.ToResult(ended - started, judgment, repository, changeSets.Count == 1 ? changeSets[0] : null, FindRemoteAddress(repository, scope));
+        var reviewed = new ReviewedRepository
+        {
+            Judgment = judgment,
+            Repository = repository,
+            OnlyChange = changeSets.Count == 1 ? changeSets[0] : null,
+            RemoteAddress = FindRemoteAddress(repository, scope)
+        };
+
+        return run.ToResult(ended - started, reviewed);
     }
 
     // the remote a push goes to, otherwise origin, otherwise the first one: where the reviewed commit is hosted
@@ -163,6 +172,14 @@ public sealed class TreeReview
     {
         var coverage = new List<Coverage> { new Coverage("review scope", CoverageStatus.Failed, string.IsNullOrWhiteSpace(reason) ? "no reason was given" : reason) };
 
-        return new ReviewResult(ReviewOutcome.Incomplete, new List<Finding>(), coverage, new List<string>(), "The review is incomplete.", (ended ?? _clock.Now) - started);
+        return new ReviewResult
+        {
+            Outcome = ReviewOutcome.Incomplete,
+            Findings = new List<Finding>(),
+            Coverage = coverage,
+            Skipped = new List<string>(),
+            Summary = "The review is incomplete.",
+            Duration = (ended ?? _clock.Now) - started
+        };
     }
 }

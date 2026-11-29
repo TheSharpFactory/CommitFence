@@ -195,7 +195,21 @@ public sealed class RuleService : IRuleService
         if(source.SharedFrom != null && string.Equals(source.Id, newRuleId, StringComparison.OrdinalIgnoreCase))
             throw SharedRuleRefusal(source);
 
-        return new RuleDefinition(newRuleId, source.Language, source.ArtifactType, source.Severity, $"Copy of {source.Title}", source.Where, source.Require, source.Forbid, source.Paths, source.Message, source.Why, source.Enabled);
+        return new RuleDefinition
+        {
+            Id = newRuleId,
+            Language = source.Language,
+            ArtifactType = source.ArtifactType,
+            Severity = source.Severity,
+            Title = $"Copy of {source.Title}",
+            Where = source.Where,
+            Require = source.Require,
+            Forbid = source.Forbid,
+            Paths = source.Paths,
+            Message = source.Message,
+            Why = source.Why,
+            Enabled = source.Enabled
+        };
     }
 
     private static void CheckIdAvailable(string id, RuleSettings settings)
@@ -274,8 +288,13 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryChangedRule(string settingsPath, string ruleId, RuleChange change, string sourceText, string fileName)
+    public RuleTryResult TryChangedRule(RuleTrialRequest request)
     {
+        var settingsPath = request.SettingsPath;
+        var ruleId = request.RuleId;
+        var sourceText = request.SourceText;
+        var fileName = request.FileName;
+        var change = request.Change;
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
         var rule = FindExistingRule(settingsPath, settings, ruleId);
@@ -319,20 +338,46 @@ public sealed class RuleService : IRuleService
         var language = _languages.First(candidate => candidate.Id == rule.Language);
 
         if(string.IsNullOrEmpty(fileName) && ReadsFileName(rule, language))
-            return new RuleTryResult(TryStatus.NeedsFileName, Array.Empty<ArtifactVerdict>(), $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>.", null, null);
+        {
+            return new RuleTryResult
+            {
+                Status = TryStatus.NeedsFileName,
+                Verdicts = Array.Empty<ArtifactVerdict>(),
+                Reason = $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>."
+            };
+        }
 
         if(MeaningNeeds.Has(rule, language))
-            return new RuleTryResult(TryStatus.NeedsBuild, new List<ArtifactVerdict>(), "the rule needs what the compiler knows about the code, so it cannot be tried without a build", null, null);
+        {
+            return new RuleTryResult
+            {
+                Status = TryStatus.NeedsBuild,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = "the rule needs what the compiler knows about the code, so it cannot be tried without a build"
+            };
+        }
 
         try
         {
             var artifacts = language.Reader.ReadPiece(new CodeFile(fileName ?? PastedCodeName, language.Id, sourceText));
 
-            return new RuleTryResult(TryStatus.Tried, RuleTrial.Judge(rule, artifacts, fileName), string.Empty, null, null);
+            return new RuleTryResult
+            {
+                Status = TryStatus.Tried,
+                Verdicts = RuleTrial.Judge(rule, artifacts, fileName),
+                Reason = string.Empty
+            };
         }
         catch(CodeReadException exception)
         {
-            return new RuleTryResult(TryStatus.DoesNotParse, new List<ArtifactVerdict>(), exception.Message, exception.Line, exception.Column);
+            return new RuleTryResult
+            {
+                Status = TryStatus.DoesNotParse,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = exception.Message,
+                Line = exception.Line,
+                Column = exception.Column
+            };
         }
     }
 

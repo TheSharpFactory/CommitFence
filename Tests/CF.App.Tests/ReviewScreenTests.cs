@@ -362,7 +362,7 @@ public sealed class ReviewScreenTests
 
         // the rule of .editorconfig is in the service before the window model is made, so that every listing has it, the one the
         // model's constructor starts included; its arrival is posted to this thread and cannot come before the wait below
-        using(var host = new ShellHost(fileRules: new[] { new FileRule("CA1000", "Do not declare static members on generic types", "error", FileRuleState.On, Severity.Block, ".editorconfig", 4) }))
+        using(var host = new ShellHost(fileRules: new[] { FileRule.ForCSharp(new CSharpFileRuleRequest { Id = "CA1000", Title = "Do not declare static members on generic types", Setting = "error", State = FileRuleState.On, Severity = Severity.Block, File = ".editorconfig", Line = 4 }) }))
         {
             host.Review.Result = _ => Samples.Result(
                 ReviewOutcome.Blocked,
@@ -403,8 +403,14 @@ public sealed class ReviewScreenTests
             var path = relative.Length == 0 ? string.Empty : Path.Combine(host.RepositoryPath, relative.Replace('/', Path.DirectorySeparatorChar));
             var findings = clean ? new List<Finding>() : new List<Finding> { Samples.Finding("src/Billing/a.cs", 3, "TEAM001", Severity.Block), Samples.Finding("src/Billing/a.cs", 8, "TEAM002", Severity.Warn) };
 
-            host.Review.Result = _ => new ReviewResult(clean ? ReviewOutcome.Clean : ReviewOutcome.Blocked, findings, new[] { Samples.Reviewed("src/Billing/a.cs") }, new List<string>(), string.Empty, TimeSpan.FromSeconds(1))
+            host.Review.Result = _ => new ReviewResult
             {
+                Outcome = clean ? ReviewOutcome.Clean : ReviewOutcome.Blocked,
+                Findings = findings,
+                Coverage = new[] { Samples.Reviewed("src/Billing/a.cs") },
+                Skipped = new List<string>(),
+                Summary = string.Empty,
+                Duration = TimeSpan.FromSeconds(1),
                 LeavesOutUncommittedWork = leavesOutUncommitted
             };
             var model = host.Model;
@@ -775,7 +781,14 @@ public sealed class ReviewScreenTests
             var model = host.Model;
 
             model.SelectedChoice = model.Choices[choice];
-            var noFile = new Finding("CS0246", FindingSource.Compiler, Severity.Block, "csharp", null, null, null, null, null, "The type could not be found.", null, null);
+            var noFile = new Finding
+            {
+                RuleId = "CS0246",
+                Source = FindingSource.Compiler,
+                Severity = Severity.Block,
+                Language = "csharp",
+                Message = "The type could not be found."
+            };
             var findings = new[] { Samples.Finding("src/a.cs", 3, "TEAM001", Severity.Block), noFile };
 
             host.Review.Result = _ => Samples.Result(ReviewOutcome.Blocked, findings, new Coverage[] { Samples.Reviewed("src/a.cs"), Samples.Reviewed("src/b.cs") });

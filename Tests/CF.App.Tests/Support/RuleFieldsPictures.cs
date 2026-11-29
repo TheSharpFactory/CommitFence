@@ -102,15 +102,36 @@ internal static class RuleFieldsPictures
         var configureAwait = RulesHost.FileRule("CA2007", "Consider calling ConfigureAwait", FileRuleState.On, Severity.Warn, 9, "warning");
         var fileRules = new List<FileRule>
         {
-            new FileRule(formatting.Id, formatting.Title, formatting.File, formatting.Language, formatting.Main,
-                new FileRulePlace[] { exceptions[0] with { Line = 22, Setting = "warning" },
+            new FileRule
+            {
+                Id = formatting.Id,
+                Title = formatting.Title,
+                File = formatting.File,
+                Language = formatting.Language,
+                Main = formatting.Main,
+                Exceptions = new FileRulePlace[] { exceptions[0] with { Line = 22, Setting = "warning" },
                     exceptions[1] with { Line = 30, Pattern = "src/Generated/**" },
-                    exceptions[2] with { Line = 34, Pattern = "**/*.Designer.cs" } }),
+                    exceptions[2] with { Line = 34, Pattern = "**/*.Designer.cs" } }
+            },
             RulesHost.FileRule("CA1000", "Do not declare static members on generic types", FileRuleState.On, Severity.Block, 4),
-            new FileRule(method.Id, method.Title, method.File, method.Language, method.Main,
-                new FileRulePlace[] { new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, Array.Empty<FileLine>(), _ => true) }),
-            new FileRule(configureAwait.Id, configureAwait.Title, configureAwait.File, configureAwait.Language, configureAwait.Main,
-                new FileRulePlace[] { new FileRulePlace("src/Payments/**", "warning", FileRuleState.On, Severity.Warn, 26, Array.Empty<FileLine>(), _ => true) }),
+            new FileRule
+            {
+                Id = method.Id,
+                Title = method.Title,
+                File = method.File,
+                Language = method.Language,
+                Main = method.Main,
+                Exceptions = new FileRulePlace[] { new FileRulePlace("src/Production/**", "error", FileRuleState.On, Severity.Block, 18, Array.Empty<FileLine>(), _ => true) }
+            },
+            new FileRule
+            {
+                Id = configureAwait.Id,
+                Title = configureAwait.Title,
+                File = configureAwait.File,
+                Language = configureAwait.Language,
+                Main = configureAwait.Main,
+                Exceptions = new FileRulePlace[] { new FileRulePlace("src/Payments/**", "warning", FileRuleState.On, Severity.Warn, 26, Array.Empty<FileLine>(), _ => true) }
+            },
             RulesHost.FileRule("IDE0005", "Remove unnecessary usings", FileRuleState.Off, null, 12, "none")
         };
 
@@ -512,7 +533,14 @@ internal static class RuleFieldsPictures
                 shell.Review.PushScope = _ => PushScopeAnswer.Found(ReviewScope.ForPush("origin", "https://example.com/r.git", refs), "main", "origin");
                 var staged = new[] { "src/Billing/PaymentGateway.cs", "src/Billing/Ledger.cs", "src/Orders/OrderLine.cs", "tests/Billing/PaymentGatewayTests.cs" };
 
-                shell.Review.StagedNow = _ => StagedAnswer.Of(staged, 2, true, Commit, sizes: new StagedFileSize[] { new StagedFileSize(staged[0], 31), new StagedFileSize(staged[1], 14), new StagedFileSize(staged[2], 9), new StagedFileSize(staged[3], 9) });
+                shell.Review.StagedNow = _ => new StagedAnswer
+                {
+                    Staged = staged,
+                    UnstagedCount = 2,
+                    StagedFileHasUnstagedChanges = true,
+                    HeadCommit = Commit,
+                    Sizes = new StagedFileSize[] { new StagedFileSize(staged[0], 31), new StagedFileSize(staged[1], 14), new StagedFileSize(staged[2], 9), new StagedFileSize(staged[3], 9) }
+                };
                 shell.Review.Result = Findings;
                 var window = new MainWindow
                 {
@@ -583,12 +611,26 @@ internal static class RuleFieldsPictures
                     // nothing is staged
                     var changed = new[] { new UnstagedFile("src/Billing/PaymentGateway.cs", false), new UnstagedFile("src/Billing/InvoiceTotals.cs", false), new UnstagedFile("src/Billing/RefundPolicy.cs", true), new UnstagedFile("src/Payments/CardCharge.cs", false), new UnstagedFile("tests/Billing/InvoiceTotalsTests.cs", false) };
 
-                    shell.Review.StagedNow = _ => StagedAnswer.Of(Array.Empty<string>(), 5, false, Commit, unstagedFiles: changed);
+                    shell.Review.StagedNow = _ => new StagedAnswer
+                    {
+                        Staged = Array.Empty<string>(),
+                        UnstagedCount = 5,
+                        StagedFileHasUnstagedChanges = false,
+                        HeadCommit = Commit,
+                        UnstagedFiles = changed
+                    };
                     review.SelectedChoice = review.Choices[0];
                     review.SelectedChoice = review.Choices[1];
                     using(var empty = new ShellHost(Rule))
                     {
-                        empty.Review.StagedNow = _ => StagedAnswer.Of(Array.Empty<string>(), 5, false, Commit, unstagedFiles: changed);
+                        empty.Review.StagedNow = _ => new StagedAnswer
+                        {
+                            Staged = Array.Empty<string>(),
+                            UnstagedCount = 5,
+                            StagedFileHasUnstagedChanges = false,
+                            HeadCommit = Commit,
+                            UnstagedFiles = changed
+                        };
                         window.DataContext = empty.Model;
                         empty.Model.ShowReview();
                         empty.Model.Review.SelectedChoice = empty.Model.Review.Choices[1];

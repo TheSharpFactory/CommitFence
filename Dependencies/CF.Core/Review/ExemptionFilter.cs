@@ -19,8 +19,17 @@ internal sealed class ExemptionFilter
 
         _byPath[file.Path] = comments;
         return comments.Where(comment => comment.Reason == null && (changedLines == null || changedLines.Any(range => range.Touches(comment.Line, comment.Line))))
-            .Select(comment => new Finding(MissingReasonRule, FindingSource.Exemption, Severity.Block, language.Id,
-                null, null, file.Path, comment.Line, comment.Column, "An exemption needs a reason", null, null));
+            .Select(comment => new Finding
+            {
+                RuleId = MissingReasonRule,
+                Source = FindingSource.Exemption,
+                Severity = Severity.Block,
+                Language = language.Id,
+                File = file.Path,
+                Line = comment.Line,
+                Column = comment.Column,
+                Message = "An exemption needs a reason"
+            });
     }
 
     public ExemptedFinding Match(Finding finding, Func<Finding, IReadOnlyList<SourceExemption>> readSource)

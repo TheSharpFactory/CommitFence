@@ -44,7 +44,15 @@ public sealed class ReviewHistoryTests
                 Answer = _ =>
                 {
                     harness.Clock.Now = started.AddMilliseconds(6400);
-                    return new ToolchainResult(Array.Empty<Finding>(), Array.Empty<Coverage>(), Array.Empty<string>(), FakeToolchain.CompleteAnswers(), Array.Empty<FileReading>()) { RanBuild = true };
+                    return new ToolchainResult
+                    {
+                        Findings = Array.Empty<Finding>(),
+                        Coverage = Array.Empty<Coverage>(),
+                        Notes = Array.Empty<string>(),
+                        Meaning = FakeToolchain.CompleteAnswers(),
+                        Readings = Array.Empty<FileReading>(),
+                        RanBuild = true
+                    };
                 }
             };
 

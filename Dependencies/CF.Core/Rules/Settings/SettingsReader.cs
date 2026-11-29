@@ -275,7 +275,13 @@ public sealed class SettingsReader
 
         var structure = new StructureReader(positions).Read(file.Structure, "structure");
 
-        return new RuleSettings(file.Requires, layers, structure, new StrictnessReader(positions).Read(file.Strictness), file.Schema);
+        return new RuleSettings(layers)
+        {
+            Requires = file.Requires,
+            Structure = structure,
+            ConfiguredStrictness = new StrictnessReader(positions).Read(file.Strictness),
+            Schema = file.Schema
+        };
     }
 
     private static List<string> ReadExtendsKey(SettingsFileDto file, JsonPositions positions)

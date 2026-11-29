@@ -24,7 +24,16 @@ internal sealed class ReviewHarness
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
         var logs = new FolderLogs(dataFolder);
 
-        _review = new ChangeSetReview(languages, snapshots, new SettingsInTree(fileSystem, settingsFile, "1.0.0.0"), new FileReviewer(fileSystem, languages), new ToolchainStage(languages, logs), new StructureReview(git, snapshots, logs, settingsFile), git);
+        _review = new ChangeSetReview(new ChangeSetReviewParts
+        {
+            Languages = languages,
+            Snapshots = snapshots,
+            Settings = new SettingsInTree(fileSystem, settingsFile, "1.0.0.0"),
+            FileReviewer = new FileReviewer(fileSystem, languages),
+            Toolchains = new ToolchainStage(languages, logs),
+            StructureReview = new StructureReview(git, snapshots, logs, settingsFile),
+            Git = git
+        });
     }
 
     /// <summary>
@@ -41,7 +50,13 @@ internal sealed class ReviewHarness
     {
         var language = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" : null;
 
-        return new ChangedFile(path, language, status, new List<LineRange> { LineRange.ForLines(firstLine, lastLine) });
+        return new ChangedFile
+        {
+            Path = path,
+            Language = language,
+            Status = status,
+            ChangedLines = new List<LineRange> { LineRange.ForLines(firstLine, lastLine) }
+        };
     }
 
     public ReviewResult Review(ChangeSet changeSet)

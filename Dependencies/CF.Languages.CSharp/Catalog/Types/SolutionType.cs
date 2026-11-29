@@ -22,7 +22,16 @@ internal static class SolutionType
     {
         var properties = new List<PropertyDescriptor>
         {
-            new PropertyDescriptor(Format, PropertyKind.Syntax, PropertyValueType.Text, "The solution file format, read from the file name: slnx or sln.", _formats) { RuleVersion = CoverageRuleVersion, ReadsFileName = true }
+            new PropertyDescriptor
+            {
+                Name = Format,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Text,
+                Description = "The solution file format, read from the file name: slnx or sln.",
+                AllowedValues = _formats,
+                RuleVersion = CoverageRuleVersion,
+                ReadsFileName = true
+            }
         };
 
         return new ArtifactType(Name, "A solution file.", properties) { RuleVersion = CoverageRuleVersion };

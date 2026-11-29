@@ -11,41 +11,29 @@ namespace CF.Core.Rules;
 public sealed class RuleTryResult
 {
     /// <summary>
-    /// Creates a result.
-    /// </summary>
-    public RuleTryResult(TryStatus status, IReadOnlyList<ArtifactVerdict> verdicts, string reason, int? line, int? column)
-    {
-        Status = status;
-        Verdicts = verdicts;
-        Reason = reason;
-        Line = line;
-        Column = column;
-    }
-
-    /// <summary>
     /// Whether the rule could be tried.
     /// </summary>
-    public TryStatus Status { get; }
+    public TryStatus Status { get; init; }
 
     /// <summary>
     /// The verdicts, in the order the artifacts start in the code; empty unless the rule was tried.
     /// </summary>
-    public IReadOnlyList<ArtifactVerdict> Verdicts { get; }
+    public IReadOnlyList<ArtifactVerdict> Verdicts { get; init; }
 
     /// <summary>
     /// Why the rule could not be tried; empty when it was.
     /// </summary>
-    public string Reason { get; }
+    public string Reason { get; init; }
 
     /// <summary>
     /// The line where the code stops parsing, or nothing.
     /// </summary>
-    public int? Line { get; }
+    public int? Line { get; init; }
 
     /// <summary>
     /// The column where the code stops parsing, or nothing.
     /// </summary>
-    public int? Column { get; }
+    public int? Column { get; init; }
 
     /// <summary>
     /// How many artifacts have this outcome.

@@ -6,46 +6,33 @@ namespace CF.Core.Services;
 public sealed class OpenedFolder
 {
     /// <summary>
-    /// Creates the description of a folder.
-    /// </summary>
-    public OpenedFolder(string folderPath, string settingsPath, bool settingsExist, string name, string branch, bool insideRepository)
-    {
-        FolderPath = folderPath;
-        SettingsPath = settingsPath;
-        SettingsExist = settingsExist;
-        Name = name;
-        Branch = branch;
-        InsideRepository = insideRepository;
-    }
-
-    /// <summary>
     /// The full path of the folder.
     /// </summary>
-    public string FolderPath { get; }
+    public string FolderPath { get; init; }
 
     /// <summary>
     /// The full path of the settings file of the folder, whether it exists or not.
     /// </summary>
-    public string SettingsPath { get; }
+    public string SettingsPath { get; init; }
 
     /// <summary>
     /// Whether the settings file exists.
     /// </summary>
-    public bool SettingsExist { get; }
+    public bool SettingsExist { get; init; }
 
     /// <summary>
     /// The name of the repository (the name of its top folder), or of the folder when it is not in a repository.
     /// </summary>
-    public string Name { get; }
+    public string Name { get; init; }
 
     /// <summary>
     /// The branch the repository is on, or the short id of a commit when HEAD is detached; nothing outside a
     /// repository or when git cannot say.
     /// </summary>
-    public string Branch { get; }
+    public string Branch { get; init; }
 
     /// <summary>
     /// Whether the folder is inside a git repository.
     /// </summary>
-    public bool InsideRepository { get; }
+    public bool InsideRepository { get; init; }
 }

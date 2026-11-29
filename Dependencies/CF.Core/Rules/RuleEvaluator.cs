@@ -73,20 +73,18 @@ public static class RuleEvaluator
     {
         var message = rule.Message ?? rule.Title;
 
-        return new Finding(
-            rule.Id,
-            FindingSource.CodeRule,
-            rule.Severity,
-            artifact.Language,
-            null,
-            null,
-            artifact.File,
-            artifact.Span.StartLine,
-            artifact.Span.StartColumn,
-            message,
-            rule.Why,
-            artifact.Reach)
+        return new Finding
         {
+            RuleId = rule.Id,
+            Source = FindingSource.CodeRule,
+            Severity = rule.Severity,
+            Language = artifact.Language,
+            File = artifact.File,
+            Line = artifact.Span.StartLine,
+            Column = artifact.Span.StartColumn,
+            Message = message,
+            Why = rule.Why,
+            Reach = artifact.Reach,
             CoveredRuleId = artifact.CoveredRuleId,
             CoveredMessage = artifact.CoveredMessage
         };

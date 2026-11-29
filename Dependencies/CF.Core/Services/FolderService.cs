@@ -30,9 +30,26 @@ public sealed class FolderService : IFolderService
         var settingsExist = _fileSystem.FileExists(settingsPath);
 
         if(repository == null)
-            return new OpenedFolder(folderPath, settingsPath, settingsExist, NameOf(folderPath), null, false);
+        {
+            return new OpenedFolder
+            {
+                FolderPath = folderPath,
+                SettingsPath = settingsPath,
+                SettingsExist = settingsExist,
+                Name = NameOf(folderPath),
+                InsideRepository = false
+            };
+        }
 
-        return new OpenedFolder(folderPath, settingsPath, settingsExist, NameOf(repository.WorkFolder), _git.CurrentBranch(repository), true);
+        return new OpenedFolder
+        {
+            FolderPath = folderPath,
+            SettingsPath = settingsPath,
+            SettingsExist = settingsExist,
+            Name = NameOf(repository.WorkFolder),
+            Branch = _git.CurrentBranch(repository),
+            InsideRepository = true
+        };
     }
 
     private RepositoryLocation FindRepository(string folderPath)

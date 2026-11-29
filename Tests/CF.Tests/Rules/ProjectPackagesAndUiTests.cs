@@ -104,19 +104,19 @@ public sealed class ProjectPackagesAndUiTests
             Assert.True(ReadFlag(centralArtifact, "pinnedVersions"));
             Assert.True(ReadFlag(overrideArtifact, "pinnedVersions"));
 
-            var rule = new RuleDefinition(
-                "CR39-1",
-                "csharp",
-                "project",
-                Severity.Block,
-                "No pinned package versions",
-                Array.Empty<RuleCondition>(),
-                new[] { new RuleCondition("pinnedVersions", Comparison.Is, new[] { PropertyValue.FromBoolean(false) }) },
-                false,
-                Array.Empty<string>(),
-                null,
-                null,
-                true);
+            var rule = new RuleDefinition
+            {
+                Id = "CR39-1",
+                Language = "csharp",
+                ArtifactType = "project",
+                Severity = Severity.Block,
+                Title = "No pinned package versions",
+                Where = Array.Empty<RuleCondition>(),
+                Require = new[] { new RuleCondition("pinnedVersions", Comparison.Is, new[] { PropertyValue.FromBoolean(false) }) },
+                Forbid = false,
+                Paths = Array.Empty<string>(),
+                Enabled = true
+            };
 
             Assert.Empty(RuleEvaluator.Evaluate(rule, new[] { cleanArtifact }));
             Assert.Single(RuleEvaluator.Evaluate(rule, new[] { centralArtifact }));
@@ -149,10 +149,29 @@ public sealed class ProjectPackagesAndUiTests
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var reviewFiles = new List<ChangedFile>
         {
-            new ChangedFile("NoPackages/NoPackages.csproj", "csharp", ChangeStatus.Modified, new[] { LineRange.ForWholeFile() }),
-            new ChangedFile("NoPackages/Program.cs", "csharp", ChangeStatus.Modified, new[] { LineRange.ForWholeFile() })
+            new ChangedFile
+            {
+                Path = "NoPackages/NoPackages.csproj",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new[] { LineRange.ForWholeFile() }
+            },
+            new ChangedFile
+            {
+                Path = "NoPackages/Program.cs",
+                Language = "csharp",
+                Status = ChangeStatus.Modified,
+                ChangedLines = new[] { LineRange.ForWholeFile() }
+            }
         };
-            var wholeReview = harness.Review(ChangeSet.ForWholeReview("whole clean", "before", "after", reviewFiles, string.Empty));
+            var wholeReview = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            {
+                Label = "whole clean",
+                BeforeTree = "before",
+                Tree = "after",
+                Files = reviewFiles,
+                Note = string.Empty
+            }));
 
             Assert.Equal(ExitCode.Passed, wholeReview.ExitCode);
             Assert.DoesNotContain(wholeReview.Findings, finding => finding.RuleId == "CR39-1");

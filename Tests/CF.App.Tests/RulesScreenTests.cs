@@ -81,7 +81,14 @@ public sealed class RulesScreenTests
     public void ScopedOnlyRuleShowsItsEffectAndScope()
     {
         var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, Array.Empty<FileLine>(), _ => true);
-        var rule = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", null, new FileRulePlace[] { production });
+        var rule = new FileRule
+        {
+            Id = "CA1822",
+            Title = "Mark members as static",
+            File = ".editorconfig",
+            Language = "C#",
+            Exceptions = new FileRulePlace[] { production }
+        };
         var row = new FileRuleRowViewModel(rule, _ => { });
 
         Assert.Equal("Blocks", row.EffectWord);
@@ -89,7 +96,14 @@ public sealed class RulesScreenTests
         Assert.Equal("Blocks only in src/**.cs; not set elsewhere", Assert.Single(row.OtherEffects).Spoken);
         Assert.Equal("CA1822, Mark members as static. Blocks only in src/**.cs; not set elsewhere. Set at line 7.", row.SpokenName);
 
-        row.Update(new FileRule(rule.Id, rule.Title, rule.File, rule.Language, null, new FileRulePlace[] { production, production with { Pattern = "tests/**.cs", Line = 10 } }));
+        row.Update(new FileRule
+        {
+            Id = rule.Id,
+            Title = rule.Title,
+            File = rule.File,
+            Language = rule.Language,
+            Exceptions = new FileRulePlace[] { production, production with { Pattern = "tests/**.cs", Line = 10 } }
+        });
         Assert.Equal(2, row.VisiblePlaces.Count);
         Assert.False(row.Varies);
         Assert.Equal("not set elsewhere", row.ElsewhereText);
@@ -102,7 +116,15 @@ public sealed class RulesScreenTests
         var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, Array.Empty<FileLine>(), _ => true);
         var payments = main with { Pattern = "src/Payments/**", Line = 9 };
         var opened = new List<int>();
-        var rule = new FileRule("CA2007", "Consider calling ConfigureAwait", ".editorconfig", "C#", main, new FileRulePlace[] { payments });
+        var rule = new FileRule
+        {
+            Id = "CA2007",
+            Title = "Consider calling ConfigureAwait",
+            File = ".editorconfig",
+            Language = "C#",
+            Main = main,
+            Exceptions = new FileRulePlace[] { payments }
+        };
         var row = new FileRuleRowViewModel(rule, opened.Add);
 
         Assert.Equal("Warns", row.EffectWord);
@@ -123,7 +145,15 @@ public sealed class RulesScreenTests
         var main = new FileRulePlace("*.cs", "warning", FileRuleState.On, Severity.Warn, 4, Array.Empty<FileLine>(), _ => true);
         var production = new FileRulePlace("src/**.cs", "error", FileRuleState.On, Severity.Block, 7, Array.Empty<FileLine>(), _ => true);
         var other = Enumerable.Range(8, 4).Select(line => production with { Line = line }).Prepend(production).ToList();
-        var rule = new FileRule("CA1822", "Mark members as static", ".editorconfig", "C#", main, other);
+        var rule = new FileRule
+        {
+            Id = "CA1822",
+            Title = "Mark members as static",
+            File = ".editorconfig",
+            Language = "C#",
+            Main = main,
+            Exceptions = other
+        };
         var opened = new List<int>();
         var row = new FileRuleRowViewModel(rule, opened.Add);
         var opensPage = false;

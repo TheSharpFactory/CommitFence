@@ -29,10 +29,49 @@ public sealed class WholeFindingsTests
     [Fact]
     public void ReachFilterPreservesBuildFailuresOutsideSourceScope()
     {
-        var changed = new List<ChangedFile> { new ChangedFile("src/In.cs", "csharp", ChangeStatus.Added, new List<LineRange> { LineRange.ForWholeFile() }) };
-        var linkedCompileError = new Finding("CS0117", FindingSource.Compiler, Severity.Block, "csharp", "App", "net11.0", "shared/Linked.cs", 3, 5, "a member is missing", null, null);
-        var oldRuleBreach = new Finding("TEAM010", FindingSource.CodeRule, Severity.Block, "csharp", "App", "net11.0", "shared/Linked.cs", 7, 1, "braces", null, null);
-        var projectDiagnostic = new Finding("MSB3277", FindingSource.Compiler, Severity.Warn, "csharp", "App", "net11.0", null, null, null, "a version conflict", null, null);
+        var changed = new List<ChangedFile> { new ChangedFile
+        {
+            Path = "src/In.cs",
+            Language = "csharp",
+            Status = ChangeStatus.Added,
+            ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
+        } };
+        var linkedCompileError = new Finding
+        {
+            RuleId = "CS0117",
+            Source = FindingSource.Compiler,
+            Severity = Severity.Block,
+            Language = "csharp",
+            Project = "App",
+            TargetFramework = "net11.0",
+            File = "shared/Linked.cs",
+            Line = 3,
+            Column = 5,
+            Message = "a member is missing"
+        };
+        var oldRuleBreach = new Finding
+        {
+            RuleId = "TEAM010",
+            Source = FindingSource.CodeRule,
+            Severity = Severity.Block,
+            Language = "csharp",
+            Project = "App",
+            TargetFramework = "net11.0",
+            File = "shared/Linked.cs",
+            Line = 7,
+            Column = 1,
+            Message = "braces"
+        };
+        var projectDiagnostic = new Finding
+        {
+            RuleId = "MSB3277",
+            Source = FindingSource.Compiler,
+            Severity = Severity.Warn,
+            Language = "csharp",
+            Project = "App",
+            TargetFramework = "net11.0",
+            Message = "a version conflict"
+        };
 
         var kept = ReachFilter.Keep(new[] { linkedCompileError, oldRuleBreach, projectDiagnostic }, changed);
 
@@ -58,7 +97,17 @@ public sealed class WholeFindingsTests
             });
             harness.Fake.Name("HEAD", "head");
             var answers = CreateAnswers("src/App/Util/Helper.cs", "src/App/Other.cs");
-            var toolchain = new FakeToolchain { Answer = request => new ToolchainResult(CreateAnalyzerFindings("src/App/Util/Helper.cs", "src/App/Other.cs"), new List<Coverage>(), new List<string>(), answers, new List<FileReading>()) };
+            var toolchain = new FakeToolchain
+            {
+                Answer = request => new ToolchainResult
+                {
+                    Findings = CreateAnalyzerFindings("src/App/Util/Helper.cs", "src/App/Other.cs"),
+                    Coverage = new List<Coverage>(),
+                    Notes = new List<string>(),
+                    Meaning = answers,
+                    Readings = new List<FileReading>()
+                }
+            };
 
             harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
 
@@ -230,13 +279,46 @@ public sealed class WholeFindingsTests
 
     private static List<Finding> CreateAnalyzerFindings(params string[] files)
     {
-        return files.Select(file => new Finding("IDE0044", FindingSource.EditorConfig, Severity.Warn, "csharp", "Demo", "net11.0", file, 3, 1, "make it readonly", null, ArtifactReach.OfSpan(new SourceSpan(3, 1, 3, 10)))).ToList();
+        return files.Select(file => new Finding
+        {
+            RuleId = "IDE0044",
+            Source = FindingSource.EditorConfig,
+            Severity = Severity.Warn,
+            Language = "csharp",
+            Project = "Demo",
+            TargetFramework = "net11.0",
+            File = file,
+            Line = 3,
+            Column = 1,
+            Message = "make it readonly",
+            Reach = ArtifactReach.OfSpan(new SourceSpan(3, 1, 3, 10))
+        }).ToList();
     }
 
     private static MeaningAnswers CreateAnswers(params string[] files)
     {
-        var uses = files.Select(file => new MeaningUse(file, "Sign", "Demo.Low", "Demo", "Demo.High.Thing.Do", "Demo.High.Thing", "Demo.High", "Demo", "src/High/Thing.cs", new List<SourcePoint> { new SourcePoint(8, 13) })).ToList();
+        var uses = files.Select(file => new MeaningUse
+        {
+            File = file,
+            Member = "Sign",
+            MemberNamespace = "Demo.Low",
+            MemberAssembly = "Demo",
+            Used = "Demo.High.Thing.Do",
+            UsedType = "Demo.High.Thing",
+            UsedNamespace = "Demo.High",
+            UsedAssembly = "Demo",
+            UsedFile = "src/High/Thing.cs",
+            Places = new List<SourcePoint> { new SourcePoint(8, 13) }
+        }).ToList();
 
-        return new MeaningAnswers("csharp", new List<MeaningDeclaration>(), uses, new List<string>(), new List<string>(), new List<string>());
+        return new MeaningAnswers
+        {
+            Language = "csharp",
+            Declarations = new List<MeaningDeclaration>(),
+            Uses = uses,
+            Parts = new List<string>(),
+            Gaps = new List<string>(),
+            TreeAssemblies = new List<string>()
+        };
     }
 }

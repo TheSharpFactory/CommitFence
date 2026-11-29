@@ -37,7 +37,13 @@ internal sealed class GitRunner
     public string ReadVersion()
     {
         var arguments = new List<string> { "--version" };
-        var result = _processRunner.Run(new ProcessRequest(GitProgram, arguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = arguments,
+            Environment = _baseEnvironment,
+            TimeLimit = GitTimeLimits.Query
+        });
 
         if(result.ExitCode == -1)
             return null;
@@ -61,7 +67,15 @@ internal sealed class GitRunner
 
         fullArguments.AddRange(arguments);
 
-        var result = _processRunner.Run(new ProcessRequest(GitProgram, fullArguments, repository.WorkFolder, MergeEnvironment(environment), standardInput, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = fullArguments,
+            WorkingFolder = repository.WorkFolder,
+            Environment = MergeEnvironment(environment),
+            StandardInput = standardInput,
+            TimeLimit = GitTimeLimits.Query
+        });
 
         return RefuseTimeout(arguments, result);
     }
@@ -72,7 +86,13 @@ internal sealed class GitRunner
 
         fullArguments.AddRange(arguments);
 
-        var result = _processRunner.Run(new ProcessRequest(GitProgram, fullArguments, null, _baseEnvironment, null, GitTimeLimits.Query));
+        var result = _processRunner.Run(new ProcessRequest
+        {
+            FileName = GitProgram,
+            Arguments = fullArguments,
+            Environment = _baseEnvironment,
+            TimeLimit = GitTimeLimits.Query
+        });
 
         return RefuseTimeout(arguments, result);
     }

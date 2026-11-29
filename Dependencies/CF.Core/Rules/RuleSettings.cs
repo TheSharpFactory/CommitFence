@@ -25,20 +25,17 @@ public sealed class RuleSettings
     /// <summary>
     /// Creates the settings of a file with no shared files: every rule is the file's own.
     /// </summary>
-    public RuleSettings(string requires, IReadOnlyList<RuleDefinition> rules, StructureRules structure, Strictness configuredStrictness = null, string schema = null)
-        : this(requires, RuleLayers.Local(rules), structure, configuredStrictness, schema)
+    /// <param name="rules">The file's rules, in order.</param>
+    public RuleSettings(IReadOnlyList<RuleDefinition> rules)
+        : this(RuleLayers.Local(rules))
     {
     }
 
-    internal RuleSettings(string requires, RuleLayers layers, StructureRules structure, Strictness configuredStrictness, string schema)
+    internal RuleSettings(RuleLayers layers)
     {
-        Requires = requires;
         _layers = layers;
         Rules = layers.Rules;
         ActiveRules = layers.Rules.Where(rule => rule.Enabled).ToList();
-        Structure = structure;
-        ConfiguredStrictness = configuredStrictness;
-        Schema = schema;
     }
 
     /// <summary>The strictness in force, including the default when no key was written.</summary>
@@ -48,15 +45,15 @@ public sealed class RuleSettings
     }
 
     /// <summary>The strictness explicitly written in the settings file, if any.</summary>
-    public Strictness ConfiguredStrictness { get; }
+    public Strictness ConfiguredStrictness { get; init; }
 
     /// <summary>The address of the JSON schema the file names for editors, as written; nothing when the file has no $schema key.</summary>
-    public string Schema { get; }
+    public string Schema { get; init; }
 
     /// <summary>
     /// The lowest version of the product the repository accepts, as written; nothing when not stated.
     /// </summary>
-    public string Requires { get; }
+    public string Requires { get; init; }
 
     /// <summary>
     /// The rules in effect, in order: the shared files' rules in the order of <see cref="Extends" />, then the
@@ -106,7 +103,7 @@ public sealed class RuleSettings
     /// <summary>
     /// The structure rules: modules and the directions between them; empty when the file has no structure part.
     /// </summary>
-    public StructureRules Structure { get; }
+    public StructureRules Structure { get; init; }
 
     /// <summary>
     /// The rule in effect with this identifier, or nothing.
@@ -125,25 +122,49 @@ public sealed class RuleSettings
     /// <summary>
     /// The same settings with other entries of the repository's own: the shared files are kept and merged again.
     /// </summary>
+    /// <param name="entries">The repository's own entries.</param>
+    /// <returns>A copy of the settings with the entries merged again.</returns>
     public RuleSettings WithEntries(IReadOnlyList<RuleEntry> entries)
     {
-        return new RuleSettings(Requires, RuleMerge.Merge(Extends, SharedFiles, entries), Structure, ConfiguredStrictness, Schema);
+        return new RuleSettings(RuleMerge.Merge(Extends, SharedFiles, entries))
+        {
+            Requires = Requires,
+            Structure = Structure,
+            ConfiguredStrictness = ConfiguredStrictness,
+            Schema = Schema
+        };
     }
 
     /// <summary>
     /// The same settings with other structure rules.
     /// </summary>
+    /// <param name="structure">The new structure rules.</param>
+    /// <returns>A copy of the settings with the structure rules replaced.</returns>
     public RuleSettings WithStructure(StructureRules structure)
     {
-        return new RuleSettings(Requires, _layers, structure, ConfiguredStrictness, Schema);
+        return new RuleSettings(_layers)
+        {
+            Requires = Requires,
+            Structure = structure,
+            ConfiguredStrictness = ConfiguredStrictness,
+            Schema = Schema
+        };
     }
 
     /// <summary>
     /// The same settings with another strictness written; nothing removes the key.
     /// </summary>
+    /// <param name="strictness">The strictness to write.</param>
+    /// <returns>A copy of the settings with the strictness replaced.</returns>
     public RuleSettings WithStrictness(Strictness strictness)
     {
-        return new RuleSettings(Requires, _layers, Structure, strictness, Schema);
+        return new RuleSettings(_layers)
+        {
+            Requires = Requires,
+            Structure = Structure,
+            ConfiguredStrictness = strictness,
+            Schema = Schema
+        };
     }
 
     internal bool HasSameRulesAs(RuleSettings other)

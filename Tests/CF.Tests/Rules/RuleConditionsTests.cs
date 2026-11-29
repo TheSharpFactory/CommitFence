@@ -161,9 +161,27 @@ public sealed class RuleConditionsTests
             var finding = Assert.Single(RuleEvaluator.Evaluate(rule, artifacts));
 
             Assert.Equal(1, finding.Line);
-            Assert.Single(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, new LineRange[] { LineRange.ForLines(3, 3) })));
-            Assert.Single(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, new LineRange[] { LineRange.ForRemovalAfter(0) })));
-            Assert.Empty(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile(file.Path, file.Language, ChangeStatus.Modified, Array.Empty<LineRange>())));
+            Assert.Single(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile
+            {
+                Path = file.Path,
+                Language = file.Language,
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForLines(3, 3) }
+            }));
+            Assert.Single(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile
+            {
+                Path = file.Path,
+                Language = file.Language,
+                Status = ChangeStatus.Modified,
+                ChangedLines = new LineRange[] { LineRange.ForRemovalAfter(0) }
+            }));
+            Assert.Empty(ReachFilter.Keep(new Core.Findings.Finding[] { finding }, new ChangedFile
+            {
+                Path = file.Path,
+                Language = file.Language,
+                Status = ChangeStatus.Modified,
+                ChangedLines = Array.Empty<LineRange>()
+            }));
         }
     }
 

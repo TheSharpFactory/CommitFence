@@ -102,7 +102,15 @@ public sealed class RealGitReviewTests
             var after = repository.Commit("change without hunks");
             var arguments = new List<string> { "review", "--hook", "pre-push", "origin", repository.Remote };
             var input = $"refs/heads/main {after} refs/heads/main {before}\n";
-            var review = sandbox.Execute(new ProcessRequest(GitSandbox.ProgramPath, arguments, repository.Folder, new Dictionary<string, string>(StringComparer.Ordinal), input, TimeSpan.FromMinutes(10)));
+            var review = sandbox.Execute(new ProcessRequest
+            {
+                FileName = GitSandbox.ProgramPath,
+                Arguments = arguments,
+                WorkingFolder = repository.Folder,
+                Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+                StandardInput = input,
+                TimeLimit = TimeSpan.FromMinutes(10)
+            });
 
             Assert.True(review.ExitCode == 1, $"Expected {expectedRule} to block {changedPath}, but the review exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Contains(changedPath + "(1,", review.Output, StringComparison.Ordinal);

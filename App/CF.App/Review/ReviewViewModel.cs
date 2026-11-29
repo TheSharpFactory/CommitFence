@@ -1562,8 +1562,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private string BuildAllPrompt()
     {
-        return AgentPrompt.ForReview(FindingsShown(), finding => _result?.SourceOf(finding),
-            finding => _ruleInfos.GetValueOrDefault(finding)?.Prompt, _result?.Outcome == ReviewOutcome.Incomplete, _result?.Coverage);
+        return AgentPrompt.ForReview(new ReviewPromptRequest
+        {
+            Findings = FindingsShown(),
+            SourceOf = finding => _result?.SourceOf(finding),
+            RuleOf = finding => _ruleInfos.GetValueOrDefault(finding)?.Prompt,
+            IsIncomplete = _result?.Outcome == ReviewOutcome.Incomplete,
+            Coverage = _result?.Coverage
+        });
     }
 
     private void BuildFileLists(ReviewResult result, IReadOnlyList<FileGroupViewModel> groups, ReviewKind kind)

@@ -479,8 +479,18 @@ public sealed class DoctorTests
     {
         var languages = new List<ILanguage> { new CSharpLanguage(dotnet, _files, data) };
 
-        return new DoctorService(new FixedClock(DateTimeOffset.UnixEpoch), new FixedProduct(), git, Context(new RepositoryLocation(folder, "")).Machine,
-            data, _files, new GitSnapshotStore(gitRunner, data), new SettingsFile(_files, new SettingsReader(languages)), languages);
+        return new DoctorService(new DoctorServiceParts
+        {
+            Clock = new FixedClock(DateTimeOffset.UnixEpoch),
+            Product = new FixedProduct(),
+            Git = git,
+            Machine = Context(new RepositoryLocation(folder, "")).Machine,
+            DataFolder = data,
+            Files = _files,
+            Snapshots = new GitSnapshotStore(gitRunner, data),
+            Settings = new SettingsFile(_files, new SettingsReader(languages)),
+            Languages = languages
+        });
     }
 
     private static (ExitCode Code, string Output, string Error) RunCommand(string folder, IDoctorService service, params string[] arguments)

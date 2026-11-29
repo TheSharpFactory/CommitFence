@@ -249,7 +249,14 @@ public sealed class ToolchainReachTests
         var runner = new IsolatedProcessRunner(Path.Combine(root, "home"), Path.Combine(root, "packages"));
         var harness = ReviewHarness.ForCSharp(runner, Path.Combine(root, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
 
-        return harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", new List<ChangedFile> { change }, new List<string>(), string.Empty));
+        return harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+        {
+            Label = "the change",
+            BeforeTree = "tree-before",
+            Tree = "tree-after",
+            Files = new List<ChangedFile> { change },
+            Note = string.Empty
+        }, new List<string>()));
     }
 
     private static void AssertReviewed(ReviewResult review, string project)

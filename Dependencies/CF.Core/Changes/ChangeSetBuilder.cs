@@ -32,20 +32,42 @@ internal sealed class ChangeSetBuilder
         var noun = files.Count == 1 ? "file" : "files";
         var beforeTree = _git.ResolveTree(_repository, before) ?? _git.EmptyTree(_repository);
 
-        return ChangeSet.ForChanges(label, beforeTree, afterTree, files, FindRuleFiles(files), $"{label}: {files.Count} changed {noun}.");
+        return ChangeSet.ForChanges(new ChangeSetRequest
+        {
+            Label = label,
+            BeforeTree = beforeTree,
+            Tree = afterTree,
+            Files = files,
+            Note = $"{label}: {files.Count} changed {noun}."
+        }, FindRuleFiles(files));
     }
 
     /// <summary>
     /// The files of the tree that are given, each an added file with every line touched. There is no diff to read: a
     /// whole review has no tree before.
     /// </summary>
-    public ChangeSet BuildWhole(string label, string commit, string afterTree, IReadOnlyList<string> paths, string folder)
+    public ChangeSet BuildWhole(WholeChangeSetRequest request)
     {
-        var files = paths.Select(path => new ChangedFile(path, FindLanguage(path), ChangeStatus.Added, new List<LineRange> { LineRange.ForWholeFile() })).ToList();
+        var label = request.Label;
+        var commit = request.Commit;
+        var files = request.Paths.Select(path => new ChangedFile
+        {
+            Path = path,
+            Language = FindLanguage(path),
+            Status = ChangeStatus.Added,
+            ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
+        }).ToList();
         var noun = files.Count == 1 ? "file" : "files";
         var note = $"{label} at commit {commit[..Math.Min(10, commit.Length)]}: {files.Count} {noun}.";
 
-        return ChangeSet.ForWholeReview(label, _git.EmptyTree(_repository), afterTree, files, note, folder);
+        return ChangeSet.ForWholeReview(new ChangeSetRequest
+        {
+            Label = label,
+            BeforeTree = _git.EmptyTree(_repository),
+            Tree = request.Tree,
+            Files = files,
+            Note = note
+        }, request.Folder);
     }
 
     /// <summary>
@@ -76,7 +98,14 @@ internal sealed class ChangeSetBuilder
         if(found == null || found.ChangedLines.Count == 0 || found.ChangedLines.Any(range => range.IsWholeFile))
             return file;
 
-        return new ChangedFile(file.Path, file.Language, file.Status, found.ChangedLines, file.PreviousPath);
+        return new ChangedFile
+        {
+            Path = file.Path,
+            Language = file.Language,
+            Status = file.Status,
+            ChangedLines = found.ChangedLines,
+            PreviousPath = file.PreviousPath
+        };
     }
 
     private static List<string> FindRuleFiles(IReadOnlyList<ChangedFile> files)

@@ -87,13 +87,51 @@ public sealed class ReviewPolicyTests
         var reach = ArtifactReach.OfSpan(new SourceSpan(line, 1, line, 9));
         var findings = new List<Finding>
         {
-            new Finding("CA1000", FindingSource.EditorConfig, word == "error" ? Severity.Block : Severity.Warn, "csharp", "Demo", "net11.0", Path, line, 1, "File diagnostic", null, reach) { FileSeverity = word }
+            new Finding
+            {
+                RuleId = "CA1000",
+                Source = FindingSource.EditorConfig,
+                Severity = word == "error" ? Severity.Block : Severity.Warn,
+                Language = "csharp",
+                Project = "Demo",
+                TargetFramework = "net11.0",
+                File = Path,
+                Line = line,
+                Column = 1,
+                Message = "File diagnostic",
+                Reach = reach,
+                FileSeverity = word
+            }
         };
 
         if(compileError)
-            findings.Add(new Finding("CS1002", FindingSource.Compiler, Severity.Block, "csharp", "Demo", "net11.0", Path, line, 1, "Compile error", null, null));
+        {
+            findings.Add(new Finding
+            {
+                RuleId = "CS1002",
+                Source = FindingSource.Compiler,
+                Severity = Severity.Block,
+                Language = "csharp",
+                Project = "Demo",
+                TargetFramework = "net11.0",
+                File = Path,
+                Line = line,
+                Column = 1,
+                Message = "Compile error"
+            });
+        }
 
-        var toolchain = new FakeToolchain { Answer = _ => new ToolchainResult(findings, Array.Empty<Coverage>(), Array.Empty<string>(), FakeToolchain.CompleteAnswers(), Array.Empty<FileReading>()) };
+        var toolchain = new FakeToolchain
+        {
+            Answer = _ => new ToolchainResult
+            {
+                Findings = findings,
+                Coverage = Array.Empty<Coverage>(),
+                Notes = Array.Empty<string>(),
+                Meaning = FakeToolchain.CompleteAnswers(),
+                Readings = Array.Empty<FileReading>()
+            }
+        };
 
         using(var harness = new ReviewHarness { Languages = new List<ILanguage> { new TestLanguage(toolchain) } })
         {

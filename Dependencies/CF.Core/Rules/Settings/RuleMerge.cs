@@ -36,7 +36,14 @@ internal static class RuleMerge
             }
         }
 
-        return new RuleLayers(extends, sharedFiles, entries, rules, notes);
+        return new RuleLayers
+        {
+            Extends = extends,
+            SharedFiles = sharedFiles,
+            Entries = entries,
+            Rules = rules,
+            Notes = notes
+        };
     }
 
     private static List<RuleDefinition> SharedRules(IReadOnlyList<SharedRuleFile> sharedFiles)

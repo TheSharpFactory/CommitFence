@@ -57,7 +57,16 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     private Artifact Add(string type, IReadOnlyList<Property> properties, ArtifactReach reach)
     {
         var parent = _parents.Count == 0 ? null : _parents.Peek();
-        var artifact = new Artifact(type, _file.Language, _file.Path, reach.Own, parent, properties, reach);
+        var artifact = new Artifact
+        {
+            Type = type,
+            Language = _file.Language,
+            File = _file.Path,
+            Span = reach.Own,
+            Parent = parent,
+            Properties = properties,
+            Reach = reach
+        };
 
         _artifacts.Add(artifact);
         return artifact;

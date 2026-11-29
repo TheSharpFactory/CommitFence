@@ -11,7 +11,15 @@ internal sealed class PromptReporter(TextWriter output)
 {
     public void Write(ReviewResult result)
     {
-        var prompt = AgentPrompt.ForReview(result.Findings, result.SourceOf, finding => Describe(result, finding), result.Outcome == ReviewOutcome.Incomplete, result.Coverage);
+        var request = new ReviewPromptRequest
+        {
+            Findings = result.Findings,
+            SourceOf = result.SourceOf,
+            RuleOf = finding => Describe(result, finding),
+            IsIncomplete = result.Outcome == ReviewOutcome.Incomplete,
+            Coverage = result.Coverage
+        };
+        var prompt = AgentPrompt.ForReview(request);
 
         output.Write(prompt.Replace("\n", Environment.NewLine) + Environment.NewLine);
         if(result.IsQuick)

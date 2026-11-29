@@ -33,8 +33,9 @@ internal sealed class PrivateCopyDoctorCheck(ISnapshotInspector snapshots)
     {
         var path = Path.Combine(folder, "index.lock");
 
-        return Fail(new DoctorText("The private copy's index is locked by a review that stopped."),
-            new DoctorText("Once no review is running, delete ", CodeText(path), ", then check again."),
-            actions: new DoctorAction[] { new DoctorAction(DoctorActionKind.CopyText, "Copy the lock file path", path) });
+        var fix = new DoctorText("Once no review is running, delete ", CodeText(path), ", then check again.");
+        var actions = new DoctorAction[] { new DoctorAction(DoctorActionKind.CopyText, "Copy the lock file path", path) };
+
+        return Fail(new DoctorText("The private copy's index is locked by a review that stopped."), new DoctorFix(fix, actions), DoctorImpact.Review);
     }
 }

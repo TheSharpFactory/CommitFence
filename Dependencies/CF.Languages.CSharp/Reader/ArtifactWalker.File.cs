@@ -23,7 +23,15 @@ internal sealed partial class ArtifactWalker
             .Syntax(FileType.HasTypeNamedLikeFile, HasTypeNamed(node.Members, ExpectedTypeName(_file.Path)))
             .ToList();
 
-        _artifacts.Add(new Artifact(CSharpNames.File, _file.Language, _file.Path, span, null, properties, reach));
+        _artifacts.Add(new Artifact
+        {
+            Type = CSharpNames.File,
+            Language = _file.Language,
+            File = _file.Path,
+            Span = span,
+            Properties = properties,
+            Reach = reach
+        });
         if(node.ContainsDirectives)
             VisitDirectives(node);
 

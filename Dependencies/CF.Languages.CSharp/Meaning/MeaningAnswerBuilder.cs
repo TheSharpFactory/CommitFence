@@ -40,7 +40,15 @@ internal static class MeaningAnswerBuilder
 
         var files = FindTypeFiles(declarations.Values);
         var parts = units.Select(unit => unit.PartKey).Distinct(StringComparer.Ordinal).ToList();
-        var answers = new MeaningAnswers(LanguageId, declarations.Values.ToList(), uses.Values.Select(use => WithTypeFile(use, files)).ToList(), parts, gaps, treeAssemblies);
+        var answers = new MeaningAnswers
+        {
+            Language = LanguageId,
+            Declarations = declarations.Values.ToList(),
+            Uses = uses.Values.Select(use => WithTypeFile(use, files)).ToList(),
+            Parts = parts,
+            Gaps = gaps,
+            TreeAssemblies = treeAssemblies
+        };
 
         SwitchFacts.Keep(answers, new SwitchFacts(units));
         ConstructFacts.Keep(answers, new ConstructFacts(units));
@@ -81,7 +89,19 @@ internal static class MeaningAnswerBuilder
         if(use.UsedFile.Length > 0 || !files.TryGetValue(TypeKey(use.UsedAssembly, use.UsedType), out var file))
             return use;
 
-        return new MeaningUse(use.File, use.Member, use.MemberNamespace, use.MemberAssembly, use.Used, use.UsedType, use.UsedNamespace, use.UsedAssembly, file, use.Places);
+        return new MeaningUse
+        {
+            File = use.File,
+            Member = use.Member,
+            MemberNamespace = use.MemberNamespace,
+            MemberAssembly = use.MemberAssembly,
+            Used = use.Used,
+            UsedType = use.UsedType,
+            UsedNamespace = use.UsedNamespace,
+            UsedAssembly = use.UsedAssembly,
+            UsedFile = file,
+            Places = use.Places
+        };
     }
 
     /// <summary>
@@ -105,6 +125,18 @@ internal static class MeaningAnswerBuilder
 
         var places = known.Places.Concat(use.Places).OrderByDescending(KnownDetails).DistinctBy(place => (place.Line, place.Column)).OrderBy(place => place.Line).ThenBy(place => place.Column).ToList();
 
-        uses[key] = new MeaningUse(known.File, known.Member, known.MemberNamespace, known.MemberAssembly, known.Used, known.UsedType, known.UsedNamespace, known.UsedAssembly, known.UsedFile, places);
+        uses[key] = new MeaningUse
+        {
+            File = known.File,
+            Member = known.Member,
+            MemberNamespace = known.MemberNamespace,
+            MemberAssembly = known.MemberAssembly,
+            Used = known.Used,
+            UsedType = known.UsedType,
+            UsedNamespace = known.UsedNamespace,
+            UsedAssembly = known.UsedAssembly,
+            UsedFile = known.UsedFile,
+            Places = places
+        };
     }
 }

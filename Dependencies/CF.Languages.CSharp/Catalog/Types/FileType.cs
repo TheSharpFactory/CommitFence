@@ -22,11 +22,28 @@ internal static class FileType
     {
         var properties = new List<PropertyDescriptor>
         {
-            new PropertyDescriptor(CSharpNames.Name, PropertyKind.Syntax, PropertyValueType.Text, "The file name, including its extension and without its directory.", NoValues) { ReadsFileName = true },
+            new PropertyDescriptor
+            {
+                Name = CSharpNames.Name,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Text,
+                Description = "The file name, including its extension and without its directory.",
+                AllowedValues = NoValues,
+                ReadsFileName = true
+            },
             Syntax(CSharpNames.TypesInFile, PropertyValueType.Number, "How many top-level classes, records, structs, interfaces, enums and delegates this file declares.", NoValues),
             CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the file has.", NoValues),
             CoverageSyntax(LineEndings, PropertyValueType.Text, "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none.", _lineEndings),
-            new PropertyDescriptor(HasTypeNamedLikeFile, PropertyKind.Syntax, PropertyValueType.Boolean, "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot.", NoValues) { RuleVersion = CoverageRuleVersion, ReadsFileName = true }
+            new PropertyDescriptor
+            {
+                Name = HasTypeNamedLikeFile,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Boolean,
+                Description = "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot.",
+                AllowedValues = NoValues,
+                RuleVersion = CoverageRuleVersion,
+                ReadsFileName = true
+            }
         };
 
         return new ArtifactType(CSharpNames.File, "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes.", properties) { RuleVersion = FileRuleVersion };

@@ -14,26 +14,32 @@ public sealed class FileRule
     public static string UndescribedIdNote { get; } = "CommitFence has no description of this ID. It is applied only if an analyzer in the build reports it; check the spelling.";
 
     /// <summary>
-    /// Creates a rule of a file.
+    /// Creates the rule that one setting of a file gives every C# file, with no exceptions.
     /// </summary>
-    public FileRule(string id, string title, string setting, FileRuleState state, Severity? severity, string file, int line, IReadOnlyList<FileLine> lines = null)
-        : this(id, title, file, "C#", new FileRulePlace("*.cs", setting, state, severity, line, lines ?? System.Array.Empty<FileLine>(), _ => true), System.Array.Empty<FileRulePlace>())
+    /// <param name="request">The rule's id and title, the setting, and where the file sets it.</param>
+    /// <returns>The rule, in the language C#, whose one place matches every C# file.</returns>
+    public static FileRule ForCSharp(CSharpFileRuleRequest request)
     {
-    }
+        var lines = request.Lines;
 
-    /// <summary>Creates a scoped rule from the places that set it.</summary>
-    public FileRule(string id, string title, string file, string language, FileRulePlace main, IReadOnlyList<FileRulePlace> exceptions)
-    {
-        Id = id;
-        Title = title;
-        File = file;
-        Language = language;
-        Main = main;
-        Exceptions = exceptions;
+        if(lines == null)
+            lines = System.Array.Empty<FileLine>();
+
+        var main = new FileRulePlace("*.cs", request.Setting, request.State, request.Severity, request.Line, lines, MatchesEveryFile);
+
+        return new FileRule
+        {
+            Id = request.Id,
+            Title = request.Title,
+            File = request.File,
+            Language = "C#",
+            Main = main,
+            Exceptions = System.Array.Empty<FileRulePlace>()
+        };
     }
 
     /// <summary>The language as shown to the reader.</summary>
-    public string Language { get; }
+    public string Language { get; init; }
 
     /// <summary>
     /// Whether CommitFence has no title for this ID. A compiler ID never counts: the build always checks it.
@@ -49,10 +55,10 @@ public sealed class FileRule
     }
 
     /// <summary>The last setting for the language as a whole.</summary>
-    public FileRulePlace Main { get; }
+    public FileRulePlace Main { get; init; }
 
     /// <summary>The narrower settings in file order.</summary>
-    public IReadOnlyList<FileRulePlace> Exceptions { get; }
+    public IReadOnlyList<FileRulePlace> Exceptions { get; init; }
 
     /// <summary>The main place or, when there is no main setting, the first exception.</summary>
     public FileRulePlace ListedPlace
@@ -118,12 +124,12 @@ public sealed class FileRule
     /// <summary>
     /// The rule's identifier, as the file writes it.
     /// </summary>
-    public string Id { get; }
+    public string Id { get; init; }
 
     /// <summary>
     /// What the rule is about, or nothing when neither the language's tools nor the file say.
     /// </summary>
-    public string Title { get; }
+    public string Title { get; init; }
 
     /// <summary>
     /// The setting as the file writes it, without a comment.
@@ -161,7 +167,7 @@ public sealed class FileRule
     /// <summary>
     /// The file that sets the rule, as people name it.
     /// </summary>
-    public string File { get; }
+    public string File { get; init; }
 
     /// <summary>
     /// The line of the file, counted from 1.
@@ -183,5 +189,10 @@ public sealed class FileRule
         {
             return Main?.Lines ?? System.Array.Empty<FileLine>();
         }
+    }
+
+    private static bool MatchesEveryFile(string path)
+    {
+        return true;
     }
 }

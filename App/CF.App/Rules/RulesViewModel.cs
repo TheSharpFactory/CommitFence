@@ -486,7 +486,15 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
     /// <inheritdoc />
     public TryAnswer TryChangedRule(string ruleId, RuleChange change, string code)
     {
-        return Answer(() => _rules.TryChangedRule(_folder.SettingsPath, ruleId, change, code, null));
+        var request = new RuleTrialRequest
+        {
+            SettingsPath = _folder.SettingsPath,
+            RuleId = ruleId,
+            Change = change,
+            SourceText = code
+        };
+
+        return Answer(() => _rules.TryChangedRule(request));
     }
 
     /// <inheritdoc />
@@ -814,7 +822,20 @@ internal sealed partial class RulesViewModel : ObservableObject, IRuleChanges, I
         if(removed == null)
             return;
 
-        var draft = new RuleDraft(removed.Id, removed.Language, removed.ArtifactType, removed.Severity, removed.Title, DraftsOf(removed.Where), DraftsOf(removed.Require), removed.Forbid, removed.Paths, removed.Message, removed.Why);
+        var draft = new RuleDraft
+        {
+            Id = removed.Id,
+            Language = removed.Language,
+            ArtifactType = removed.ArtifactType,
+            Severity = removed.Severity,
+            Title = removed.Title,
+            Where = DraftsOf(removed.Where),
+            Require = DraftsOf(removed.Require),
+            Forbid = removed.Forbid,
+            Paths = removed.Paths,
+            Message = removed.Message,
+            Why = removed.Why
+        };
         var restored = Apply(removed.Id, () => BringBack(draft, removed.Enabled));
 
         ClearUndo();

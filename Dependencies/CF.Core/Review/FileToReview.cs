@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using CF.Core.Changes;
+using CF.Core.Code;
+
 namespace CF.Core.Review;
 
 /// <summary>
@@ -23,4 +28,15 @@ public sealed class FileToReview
     /// The path the file's text is read from, through the file system port.
     /// </summary>
     public string ReadPath { get; }
+
+    /// <summary>
+    /// What the change under review did to the file; null when the review has no change, as for files named on the command
+    /// line.
+    /// </summary>
+    public ChangedFile Change { get; init; }
+
+    /// <summary>
+    /// The ways a build compiles the file; empty when the file is read as it is written.
+    /// </summary>
+    public IReadOnlyList<FileReading> Readings { get; init; } = Array.Empty<FileReading>();
 }

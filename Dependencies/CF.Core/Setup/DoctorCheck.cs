@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using CF.Core.Ports;
@@ -49,10 +48,15 @@ public abstract class DoctorCheck : IDoctorCheck
     }
 
     /// <summary>Builds a failing result with its fix.</summary>
-    protected DoctorCheckResult Fail(DoctorText found, DoctorText fix, DoctorImpact impact = DoctorImpact.Review,
-        IReadOnlyList<DoctorAction> actions = null, DoctorExcerpt excerpt = null, string sdkVersion = null, DoctorExcerpt afterMove = null)
+    protected DoctorCheckResult Fail(DoctorText found, DoctorText fix, DoctorImpact impact = DoctorImpact.Review)
     {
-        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found, new DoctorFix(fix, actions ?? Array.Empty<DoctorAction>(), excerpt, afterMove), impact, sdkVersion);
+        return Fail(found, new DoctorFix(fix, Array.Empty<DoctorAction>()), impact);
+    }
+
+    /// <summary>Builds a failing result with a fix that offers actions or shows lines of a file.</summary>
+    protected DoctorCheckResult Fail(DoctorText found, DoctorFix fix, DoctorImpact impact, string sdkVersion = null)
+    {
+        return new DoctorCheckResult(Group, Title, DoctorOutcome.Fails, found, fix, impact, sdkVersion);
     }
 
     /// <summary>Whether an exception is an expected machine or settings problem.</summary>

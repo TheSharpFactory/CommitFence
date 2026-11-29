@@ -116,8 +116,27 @@ internal sealed class ReviewHarness : IDisposable
         var settings = new SettingsInTree(FileSystem, settingsFile, FixedProduct.ProgramVersion);
         var fileReviewer = new FileReviewer(FileSystem, Languages);
         var logs = new LogFoldersOfTest(Path.Combine(_folder.Path, "logs"));
-        var changeSetReview = new ChangeSetReview(Languages, Snapshots, settings, fileReviewer, new ToolchainStage(Languages, logs), new StructureReview(Git, Snapshots, logs, settingsFile), Git);
-        var tree = new TreeReview(Clock, Git, ReviewLock, new NoProgramLock(), new ChangeResolver(Git, Languages), changeSetReview, StructureJudgments, History);
+        var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
+        {
+            Languages = Languages,
+            Snapshots = Snapshots,
+            Settings = settings,
+            FileReviewer = fileReviewer,
+            Toolchains = new ToolchainStage(Languages, logs),
+            StructureReview = new StructureReview(Git, Snapshots, logs, settingsFile),
+            Git = Git
+        });
+        var tree = new TreeReview(new TreeReviewParts
+        {
+            Clock = Clock,
+            Git = Git,
+            ReviewLock = ReviewLock,
+            ProgramLock = new NoProgramLock(),
+            ChangeResolver = new ChangeResolver(Git, Languages),
+            ChangeSetReview = changeSetReview,
+            StructureJudgments = StructureJudgments,
+            History = History
+        });
 
         return new ReviewService(new NamedFilesReview(Clock, Languages, settings, fileReviewer), tree, new PushScopeFinder(Git));
     }

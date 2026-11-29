@@ -137,9 +137,15 @@ internal sealed class FixReviewFixture : IFixService
             run.ApplyPolicies(Strictness.Standard);
         }
 
-        return new ReviewResult(ReviewOutcome.Blocked, findings, new Coverage[] { Samples.Reviewed(Source) }, Array.Empty<string>(), string.Empty, TimeSpan.FromSeconds(1),
-            new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = _before })
+        return new ReviewResult
         {
+            Outcome = ReviewOutcome.Blocked,
+            Findings = findings,
+            Coverage = new Coverage[] { Samples.Reviewed(Source) },
+            Skipped = Array.Empty<string>(),
+            Summary = string.Empty,
+            Duration = TimeSpan.FromSeconds(1),
+            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = _before },
             Repository = _repository,
             FindingTrees = run.ToResult(TimeSpan.Zero).FindingTrees
         };
@@ -150,7 +156,13 @@ internal sealed class FixReviewFixture : IFixService
         Interlocked.Increment(ref _previews);
         Gate?.Wait();
         return request.Finding.RuleId == "IDE0011"
-            ? new FixAnswer(new Fix(request.Repository, Source, "IDE0011", Before, After, Patch))
+            ? new FixAnswer(new Fix(Before, After)
+            {
+                Repository = request.Repository,
+                File = Source,
+                RuleId = "IDE0011",
+                Patch = Patch
+            })
             : new FixAnswer();
     }
 

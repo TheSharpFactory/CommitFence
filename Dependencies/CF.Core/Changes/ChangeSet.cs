@@ -127,25 +127,43 @@ public sealed class ChangeSet
     /// <summary>
     /// What a push, the staged content or a range changed: the files that differ between the tree before and the tree.
     /// </summary>
-    public static ChangeSet ForChanges(string label, string beforeTree, string tree, IReadOnlyList<ChangedFile> files, IReadOnlyList<string> ruleFilesChanged, string note)
+    /// <param name="request">What was compared: the label, the two trees, the files that differ and the note.</param>
+    /// <param name="ruleFilesChanged">The paths of the rule files (.editorconfig, commitfence.json) the change touched.</param>
+    /// <returns>The change set of the request.</returns>
+    public static ChangeSet ForChanges(ChangeSetRequest request, IReadOnlyList<string> ruleFilesChanged)
     {
-        return new ChangeSet(label, beforeTree, tree, files, ruleFilesChanged, note, null);
+        return new ChangeSet(request.Label, request.BeforeTree, request.Tree, request.Files, ruleFilesChanged, request.Note, null);
     }
 
     /// <summary>
     /// The whole of a folder of the tree, read against nothing: each file is an added file with every line touched.
     /// Nothing changed, so no rule file changed.
     /// </summary>
-    public static ChangeSet ForWholeReview(string label, string beforeTree, string tree, IReadOnlyList<ChangedFile> files, string note, string folder = "")
+    /// <param name="request">What is reviewed: the label, the two trees, the files and the note.</param>
+    /// <param name="folder">The folder of the tree that is reviewed, from the top of the repository; empty for all of it.</param>
+    /// <returns>The change set of the whole folder.</returns>
+    public static ChangeSet ForWholeReview(ChangeSetRequest request, string folder = "")
     {
-        return new ChangeSet(label, beforeTree, tree, files, new List<string>(), note, folder);
+        return new ChangeSet(request.Label, request.BeforeTree, request.Tree, request.Files, new List<string>(), request.Note, folder);
     }
 
     /// <summary>
     /// A change set that has nothing to review, with the reason.
     /// </summary>
+    /// <param name="label">What was looked at, such as the ref.</param>
+    /// <param name="reason">Why there is nothing to review.</param>
+    /// <returns>A change set with no tree and no files.</returns>
     public static ChangeSet Nothing(string label, string reason)
     {
-        return ForChanges(label, string.Empty, string.Empty, new List<ChangedFile>(), new List<string>(), $"{label}: {reason}.");
+        var request = new ChangeSetRequest
+        {
+            Label = label,
+            BeforeTree = string.Empty,
+            Tree = string.Empty,
+            Files = new List<ChangedFile>(),
+            Note = $"{label}: {reason}."
+        };
+
+        return ForChanges(request, new List<string>());
     }
 }

@@ -88,7 +88,14 @@ public sealed class ToolchainRealTests
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
             var harness = ReviewHarness.ForCSharp(runner, data, new FolderSnapshots(tree), new EmptyTreeGit());
 
-            var review = harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", new[] { ReviewHarness.Changed("Consumer/Gate.cs", ChangeStatus.Added), ReviewHarness.Changed("Consumer/Bad.cs", ChangeStatus.Added) }, new List<string>(), string.Empty));
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the change",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new[] { ReviewHarness.Changed("Consumer/Gate.cs", ChangeStatus.Added), ReviewHarness.Changed("Consumer/Bad.cs", ChangeStatus.Added) },
+                Note = string.Empty
+            }, new List<string>()));
 
             // a wrong verdict says what the review saw: on another system that is the only evidence there is
             Assert.True(review.ExitCode == ExitCode.Blocked, $"the review ended {review.ExitCode}: " + string.Join("; ", review.Coverage.Select(entry => $"{entry.What}: {entry.Status} {entry.Reason}")) + " | " + string.Join("; ", review.Findings.Select(finding => $"{finding.RuleId} {finding.Severity} {finding.File}:{finding.Line}")));
@@ -116,7 +123,14 @@ public sealed class ToolchainRealTests
 
     private static ReviewResult WholeReview(ReviewHarness harness, IReadOnlyList<ChangedFile> files)
     {
-        return harness.Review(ChangeSet.ForWholeReview("the whole tree", "tree-before", "tree-after", files, string.Empty));
+        return harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+        {
+            Label = "the whole tree",
+            BeforeTree = "tree-before",
+            Tree = "tree-after",
+            Files = files,
+            Note = string.Empty
+        }));
     }
 
     [Fact]
@@ -172,7 +186,14 @@ public sealed class ToolchainRealTests
             var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
 
             // the control: an ordinary restore of this fixture does reach both feeds, so that no connection below means something
-            var ordinary = runner.Run(new ProcessRequest("dotnet", new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" }, tree, new Dictionary<string, string>(StringComparer.Ordinal), null, TimeSpan.FromMinutes(5)));
+            var ordinary = runner.Run(new ProcessRequest
+            {
+                FileName = "dotnet",
+                Arguments = new[] { "restore", Path.Combine(tree, "Library", "Library.csproj"), "-nologo" },
+                WorkingFolder = tree,
+                Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+                TimeLimit = TimeSpan.FromMinutes(5)
+            });
 
             Assert.NotEqual(0, ordinary.ExitCode);
             Assert.True(configured.Connections > 0, "the configured feed was never asked: " + ordinary.Output);
@@ -181,7 +202,14 @@ public sealed class ToolchainRealTests
             additional.Forget();
             var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
 
-            var review = harness.Review(ChangeSet.ForChanges("the change", "tree-before", "tree-after", new[] { ReviewHarness.Changed("Library/Greeter.cs") }, new List<string>(), string.Empty));
+            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            {
+                Label = "the change",
+                BeforeTree = "tree-before",
+                Tree = "tree-after",
+                Files = new[] { ReviewHarness.Changed("Library/Greeter.cs") },
+                Note = string.Empty
+            }, new List<string>()));
 
             Assert.Equal(0, configured.Connections);
             Assert.Equal(0, additional.Connections);

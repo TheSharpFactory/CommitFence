@@ -43,14 +43,27 @@ public sealed class StatsService(IGit git, IClock clock, IReviewHistory history,
         var active = known.Where(rule => rule.Effect.HasValue).ToList();
         var never = active.Where(rule => !recorded.ContainsKey(rule.Id)).ToList();
 
-        return new StatsReport(days, oldest, stored.UnreadableLines, StatsTimings.From(recent.Select(review =>
-            (new StatsReviewTime(review.EndedAt, review.Record.DurationMilliseconds, review.Record.FilesReviewed), review.Record.Full)).ToList()),
+        return new StatsReport(days, oldest, stored.UnreadableLines, StatsTimings.From(TimedReviewsOf(recent)),
             broken, never, active.Count, stored.ReadError)
         {
             Sources = recent.GroupBy(review => review.Record.Source).OrderBy(group => group.Key)
                 .Select(group => new StatsSourceCount(group.Key, group.Count(), group.Count(review => review.Record.Outcome == RecordedReviewOutcome.Blocked)))
                 .ToList()
         };
+    }
+
+    private static List<StatsTimedReview> TimedReviewsOf(List<LocalReview> reviews)
+    {
+        var timed = new List<StatsTimedReview>();
+
+        foreach(var review in reviews)
+        {
+            var time = new StatsReviewTime(review.EndedAt, review.Record.DurationMilliseconds, review.Record.FilesReviewed);
+
+            timed.Add(new StatsTimedReview(time, review.Record.Full));
+        }
+
+        return timed;
     }
 
     private static List<StatsDay> DaysFrom(DateOnly first, List<LocalReview> recent)

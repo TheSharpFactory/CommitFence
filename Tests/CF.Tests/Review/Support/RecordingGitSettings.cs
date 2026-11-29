@@ -11,7 +11,7 @@ internal sealed class RecordingGitSettings : IUserGitSettings
 {
     private readonly Dictionary<string, string> _values = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    public List<(string Key, string Value)> Writes { get; } = new List<(string Key, string Value)>();
+    public List<GitSettingWrite> Writes { get; } = new List<GitSettingWrite>();
 
     public string Read(string key)
     {
@@ -20,7 +20,7 @@ internal sealed class RecordingGitSettings : IUserGitSettings
 
     public void Write(string key, string value)
     {
-        Writes.Add((key, value));
+        Writes.Add(new GitSettingWrite(key, value));
         _values[key] = value;
     }
 }

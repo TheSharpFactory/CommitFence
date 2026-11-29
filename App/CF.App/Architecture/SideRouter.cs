@@ -84,7 +84,7 @@ internal sealed class SideRouter
             growth[gap] = Math.Max(0, ((count - 1) * 6) - (DiagramLayout.RowGap - grid.RoomAbove(gap + 1) - 16));
             for(var i = 0; i < ordered.Count; i++)
             {
-                ordered[i].Route.Tracks[gap] = (tracks[i], count);
+                ordered[i].Route.Tracks[gap] = new TrackPlace(tracks[i], count);
             }
         }
 
@@ -143,14 +143,14 @@ internal sealed class SideRouter
         return new RouteWay(simple, RunsOf(simple), new DiagramPoint(simple[0].X, grid.RowTop[rows[0]] + DiagramLayout.BoxHeight), end);
     }
 
-    public static List<(DiagramPoint From, DiagramPoint To)> RunsOf(IReadOnlyList<DiagramPoint> points)
+    public static List<DiagramRun> RunsOf(IReadOnlyList<DiagramPoint> points)
     {
-        var runs = new List<(DiagramPoint, DiagramPoint)>();
+        var runs = new List<DiagramRun>();
 
         for(var i = 0; i < points.Count - 1; i++)
         {
             if(Math.Abs(points[i].X - points[i + 1].X) > .01 || Math.Abs(points[i].Y - points[i + 1].Y) > .01)
-                runs.Add((points[i], points[i + 1]));
+                runs.Add(new DiagramRun(points[i], points[i + 1]));
         }
 
         return runs;

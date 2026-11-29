@@ -330,12 +330,12 @@ internal sealed class ReviewRun
     {
         ApplyPolicies(Strictness.Standard);
         var outcome = DecideOutcome();
-        var sources = new Dictionary<(string Tree, string Path), string>();
+        var sources = new Dictionary<SourceKey, string>();
 
         foreach(var finding in _findings)
         {
             if(finding.File != null && _sources.TryGetValue((_reportedTrees[finding], finding.File), out var text))
-                sources[(_reportedTrees[finding], finding.File)] = text;
+                sources[new SourceKey(_reportedTrees[finding], finding.File)] = text;
         }
 
         return new ReviewResult(outcome, _findings, _coverage, _skipped, Summarize(true), duration)

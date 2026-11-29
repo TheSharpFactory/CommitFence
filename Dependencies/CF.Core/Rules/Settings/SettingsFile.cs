@@ -70,22 +70,26 @@ public sealed class SettingsFile
         return ReadFrom(settingsPath, _fileSystem.ReadAllText);
     }
 
-    internal (string Text, string Revision) ReadVersion(string settingsPath)
+    internal SettingsVersion ReadVersion(string settingsPath)
     {
-        return ReadFrom(settingsPath, path =>
-        {
-            using(var file = _fileSystem.OpenRead(path))
-            {
-                using(var snapshot = new MemoryStream())
-                {
-                    file.CopyTo(snapshot);
-                    snapshot.Position = 0;
-                    var revision = RevisionOf(snapshot);
+        return ReadFrom(settingsPath, ReadVersionAt);
+    }
 
-                    return (Decode(snapshot.GetBuffer().AsSpan(0, (int)snapshot.Length)), revision);
-                }
+    private SettingsVersion ReadVersionAt(string path)
+    {
+        using(var file = _fileSystem.OpenRead(path))
+        {
+            using(var snapshot = new MemoryStream())
+            {
+                file.CopyTo(snapshot);
+                snapshot.Position = 0;
+
+                var revision = RevisionOf(snapshot);
+                var text = Decode(snapshot.GetBuffer().AsSpan(0, (int)snapshot.Length));
+
+                return new SettingsVersion(text, revision);
             }
-        });
+        }
     }
 
     private static string Decode(ReadOnlySpan<byte> bytes)

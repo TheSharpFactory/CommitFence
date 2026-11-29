@@ -419,8 +419,9 @@ internal sealed class DiagramLayout
         {
             new DiagramPoint(from.Right, fromY), new DiagramPoint(_lane, fromY), new DiagramPoint(_lane, toY), new DiagramPoint(to.Right + 10, toY)
         };
-        var runs = new List<(DiagramPoint, DiagramPoint)> { (points[1], points[2]) };
+        var runs = new List<DiagramRun>();
 
+        runs.Add(new DiagramRun(points[1], points[2]));
         _lines.Add(new DiagramLine(direction, DiagramLineKind.Breach, points, new DiagramArrow(new DiagramPoint(to.Right, toY), ArrowPointing.Left),
             12, WordAt(runs, null)));
     }
@@ -514,30 +515,64 @@ internal sealed class DiagramLayout
     // The word stands on the line's longest upright part when that is at least 40 long; otherwise on its longest sideways
     // part when that is at least 64 long (for a line over the row, at the place nearest the middle that no other line
     // runs under); otherwise 37 right of the line's far end.
-    private DiagramPoint WordAt(List<(DiagramPoint From, DiagramPoint To)> runs, DiagramPoint? fallback, bool keepClear = false)
+    private DiagramPoint WordAt(List<DiagramRun> runs, DiagramPoint? fallback, bool keepClear = false)
     {
-        var upright = runs.Where(run => Math.Abs(run.From.X - run.To.X) < .5).OrderByDescending(run => Math.Abs(run.To.Y - run.From.Y))
-            .Select(run => ((DiagramPoint From, DiagramPoint To)?)run).FirstOrDefault();
-        var sideways = runs.Where(run => Math.Abs(run.From.X - run.To.X) >= .5).OrderByDescending(run => Math.Abs(run.To.X - run.From.X))
-            .Select(run => ((DiagramPoint From, DiagramPoint To)?)run).FirstOrDefault();
+        var upright = LongestUpright(runs);
+        var sideways = LongestSideways(runs);
 
-        if(upright is { } up && Math.Abs(up.To.Y - up.From.Y) >= 40)
-            return new DiagramPoint(up.From.X, (up.From.Y + up.To.Y) / 2);
+        if(upright != null && Math.Abs(upright.To.Y - upright.From.Y) >= 40)
+            return new DiagramPoint(upright.From.X, (upright.From.Y + upright.To.Y) / 2);
 
-        if(sideways is { } side && Math.Abs(side.To.X - side.From.X) >= 64)
+        if(sideways != null && Math.Abs(sideways.To.X - sideways.From.X) >= 64)
         {
-            var middle = new DiagramPoint((side.From.X + side.To.X) / 2, side.From.Y);
+            var middle = new DiagramPoint((sideways.From.X + sideways.To.X) / 2, sideways.From.Y);
 
             if(!keepClear)
                 return middle;
 
-            if(ClearPlaceOnRun(side.From, side.To) is { } place)
-                return place;
+            var place = ClearPlaceOnRun(sideways.From, sideways.To);
+
+            if(place.HasValue)
+                return place.Value;
         }
 
-        var far = fallback ?? new DiagramPoint(0, 0);
+        var far = fallback.HasValue ? fallback.Value : new DiagramPoint(0, 0);
 
         return new DiagramPoint(far.X + 37, far.Y);
+    }
+
+    // The longest upright run, the first of them when several are as long; null when the line has none.
+    private static DiagramRun LongestUpright(List<DiagramRun> runs)
+    {
+        var longest = (DiagramRun)null;
+
+        foreach(var run in runs)
+        {
+            if(Math.Abs(run.From.X - run.To.X) >= .5)
+                continue;
+
+            if(longest == null || Math.Abs(run.To.Y - run.From.Y) > Math.Abs(longest.To.Y - longest.From.Y))
+                longest = run;
+        }
+
+        return longest;
+    }
+
+    // The longest sideways run, the first of them when several are as long; null when the line has none.
+    private static DiagramRun LongestSideways(List<DiagramRun> runs)
+    {
+        var longest = (DiagramRun)null;
+
+        foreach(var run in runs)
+        {
+            if(Math.Abs(run.From.X - run.To.X) < .5)
+                continue;
+
+            if(longest == null || Math.Abs(run.To.X - run.From.X) > Math.Abs(longest.To.X - longest.From.X))
+                longest = run;
+        }
+
+        return longest;
     }
 
     // Along a sideways run, the place nearest its middle where the word's shape touches no line drawn so far.

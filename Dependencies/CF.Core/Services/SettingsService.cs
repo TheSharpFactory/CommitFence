@@ -66,7 +66,9 @@ public sealed class SettingsService : ISettingsService
 
         using(var held = SettingsSaver.TakeLock(_settingsLock, path))
         {
-            var (text, previousRevision) = _file.ReadVersion(path);
+            var version = _file.ReadVersion(path);
+            var text = version.Text;
+            var previousRevision = version.Revision;
 
             if(expectedRevision != null && expectedRevision != previousRevision)
                 throw new RuleChangeException("Could not undo: commitfence.json changed on disk.");

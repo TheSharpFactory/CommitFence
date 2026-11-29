@@ -16,7 +16,7 @@ internal sealed class SettingsScanner
     private readonly byte[] _bytes;
     private readonly LineIndex _lines;
     private readonly Dictionary<string, TextPosition> _positions = new Dictionary<string, TextPosition>(StringComparer.Ordinal);
-    private readonly List<(string Path, TextPosition Position)> _nulls = new List<(string Path, TextPosition Position)>();
+    private readonly List<JsonNullPlace> _nulls = new List<JsonNullPlace>();
     private readonly Stack<ScanFrame> _frames = new Stack<ScanFrame>();
 
     public SettingsScanner(byte[] bytes)
@@ -77,7 +77,7 @@ internal sealed class SettingsScanner
                 _frames.Pop();
                 break;
             case JsonTokenType.Null:
-                _nulls.Add((BeginValue(ref reader), _lines.PositionOfOffset(reader.TokenStartIndex)));
+                _nulls.Add(new JsonNullPlace(BeginValue(ref reader), _lines.PositionOfOffset(reader.TokenStartIndex)));
                 break;
             default:
                 BeginValue(ref reader);

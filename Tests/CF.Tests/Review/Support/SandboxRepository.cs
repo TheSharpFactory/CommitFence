@@ -73,7 +73,7 @@ internal sealed class SandboxRepository
     /// <summary>
     /// A project that builds and a team's rules, committed with the source files given.
     /// </summary>
-    public void WriteProject(string rules, params (string Path, string Text)[] files)
+    public void WriteProject(string rules, params FileText[] files)
     {
         Write("Demo.csproj", ReviewSources.ProjectFile + "\n");
         Write(".gitignore", "bin/\nobj/\n");

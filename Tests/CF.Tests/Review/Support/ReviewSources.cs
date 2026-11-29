@@ -151,7 +151,7 @@ internal static class ReviewSources
     /// <summary>
     /// The files of a small project: its project file and the class.
     /// </summary>
-    public static Dictionary<string, string> Project(params (string Path, string Text)[] files)
+    public static Dictionary<string, string> Project(params FileText[] files)
     {
         var all = new Dictionary<string, string>(StringComparer.Ordinal) { ["Demo.csproj"] = ProjectFile + "\n" };
 

@@ -30,7 +30,7 @@ public sealed class RealGitReviewTests
             sandbox.InstallProgram();
             var repository = sandbox.CreateRepository("team");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", _clean));
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
             repository.InstallTeamHook();
             repository.Commit("initial");
             repository.Git("push", "-q", "--no-verify", "origin", "main");
@@ -87,7 +87,7 @@ public sealed class RealGitReviewTests
                                      /*lang=json,strict*/
                                      """{"id":"CLASSNAME","language":"csharp","for":"class","severity":"block","title":"Keep the original class name","require":{"name":"Original"}}""");
 
-            repository.WriteProject(rules, ("Order.cs", "class Order {}\n"));
+            repository.WriteProject(rules, new FileText("Order.cs", "class Order {}\n"));
             var before = repository.Commit("initial");
 
             if(rename)
@@ -118,7 +118,7 @@ public sealed class RealGitReviewTests
         {
             var repository = sandbox.CreateRepository("staged");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", _clean));
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
             repository.Commit("initial");
             repository.LeaveWorkInProgress();
             repository.Write("src/Core.cs", _breach);
@@ -142,7 +142,7 @@ public sealed class RealGitReviewTests
         {
             var repository = sandbox.CreateRepository("restaged");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", _clean));
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
             repository.Commit("initial");
             var git = new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder));
             var finder = new StagedScopeFinder(git, git);
@@ -171,7 +171,7 @@ public sealed class RealGitReviewTests
         {
             var repository = sandbox.CreateRepository("untracked");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", _clean));
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
             repository.Commit("initial");
             var git = new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder));
             var finder = new StagedScopeFinder(git, git);

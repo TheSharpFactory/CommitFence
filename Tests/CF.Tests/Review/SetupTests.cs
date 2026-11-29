@@ -40,7 +40,7 @@ public sealed class SetupTests
             var applied = service.Install(program, new InstallOptions(false, true));
 
             Assert.False(applied.Failed);
-            Assert.Equal(new[] { (HookLine.PathSetting, program) }, settings.Writes);
+            Assert.Equal(new GitSettingWrite[] { new GitSettingWrite(HookLine.PathSetting, program) }, settings.Writes);
             Assert.Equal(new[] { programFolder }, userPath.Added);
         }
     }

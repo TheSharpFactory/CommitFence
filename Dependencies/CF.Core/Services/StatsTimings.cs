@@ -7,7 +7,7 @@ namespace CF.Core.Services;
 /// <summary>Groups reviews by elapsed time and describes the median and the slow tail.</summary>
 internal static class StatsTimings
 {
-    public static StatsTiming From(IReadOnlyList<(StatsReviewTime Time, bool Full)> reviews)
+    public static StatsTiming From(IReadOnlyList<StatsTimedReview> reviews)
     {
         var full = reviews.Where(review => review.Full).Select(review => review.Time.Milliseconds).Order().ToList();
         var typical = Median(full);

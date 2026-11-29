@@ -73,10 +73,11 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
     private DoctorCheckResult CheckLefthook(string workFolder, string path, out int? jobIndent)
     {
         var config = files.ReadAllText(path);
-
-        var (hasEntry, indent) = LefthookAdvice.Inspect(config);
-        jobIndent = indent;
+        var inspection = LefthookAdvice.Inspect(config);
+        var hasEntry = inspection.HasEntry;
         var file = CodeText(LefthookAdvice.FileName);
+
+        jobIndent = inspection.JobIndent;
 
         if(LefthookAdvice.HasOtherStdin(config, hasEntry))
         {
@@ -209,8 +210,9 @@ internal sealed class PrePushDoctorCheck(IDoctorGit git, IFileSystem files)
         var move = first == 0 ? "Move the CommitFence line above line 1" : "Move the hook line up, under the first line";
         var fix = new DoctorText(move + ", so it reads the ref lines first. CommitFence does not change a hook script it did not write.");
 
-        var (now, afterMove) = DoctorExcerpt.HookMove(edit.Path, edit.Lines, first + 1, review + 1);
-        return Fail(found, fix, impact, ScriptActions(edit, now.Line), now, afterMove: afterMove);
+        var excerpts = DoctorExcerpt.HookMove(edit.Path, edit.Lines, first + 1, review + 1);
+
+        return Fail(found, fix, impact, ScriptActions(edit, excerpts.Now.Line), excerpts.Now, afterMove: excerpts.AfterMove);
     }
 
     private DoctorCheckResult ScriptFailure(HookEdit edit, int? line, DoctorText found, DoctorText fix, DoctorImpact impact)

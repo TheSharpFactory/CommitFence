@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.App.Architecture;
 
 namespace CF.App.Tests.Support;
@@ -13,20 +12,15 @@ internal static class RouteCheck
     /// <summary>The first defect found, or an empty string.</summary>
     public static string Problem(DiagramLayout layout)
     {
-        var lines = layout.Lines.Select(line => Segments(line.Points)).ToList();
+        var lines = SegmentsOfEveryLine(layout);
+        var crossing = FirstMeeting(lines);
 
-        for(var i = 0; i < lines.Count; i++)
-        {
-            for(var j = i + 1; j < lines.Count; j++)
-            {
-                if(Between(lines[i], lines[j]) is { } problem)
-                    return $"lines {i} and {j}: {problem}";
-            }
-        }
+        if(crossing.Length > 0)
+            return crossing;
 
         foreach(var line in layout.Lines)
         {
-            if(line.Points.Any(point => !double.IsFinite(point.X) || !double.IsFinite(point.Y) || point.X < 0 || point.X > layout.Width || point.Y < 0 || point.Y > layout.Height))
+            if(LeavesTheCanvas(line, layout))
                 return "a line leaves the canvas";
         }
 
@@ -35,19 +29,55 @@ internal static class RouteCheck
             if(box.X < 0 || box.Right > layout.Width || box.Y < 0 || box.Bottom > layout.Height)
                 return $"{box.Name} leaves the canvas";
 
-            if(lines.Any(line => line.Any(segment => Through(segment, box))))
+            if(AnyPassesThrough(lines, box))
                 return $"a line passes through {box.Name}";
         }
 
         return string.Empty;
     }
 
-    private static List<(DiagramPoint From, DiagramPoint To)> Segments(IReadOnlyList<DiagramPoint> points)
+    private static List<List<DiagramRun>> SegmentsOfEveryLine(DiagramLayout layout)
     {
-        return points.Zip(points.Skip(1)).Where(pair => pair.First != pair.Second).ToList();
+        var lines = new List<List<DiagramRun>>();
+
+        foreach(var line in layout.Lines)
+        {
+            lines.Add(Segments(line.Points));
+        }
+
+        return lines;
     }
 
-    private static string Between(List<(DiagramPoint From, DiagramPoint To)> first, List<(DiagramPoint From, DiagramPoint To)> second)
+    private static List<DiagramRun> Segments(IReadOnlyList<DiagramPoint> points)
+    {
+        var segments = new List<DiagramRun>();
+
+        for(var i = 0; i < points.Count - 1; i++)
+        {
+            if(points[i] != points[i + 1])
+                segments.Add(new DiagramRun(points[i], points[i + 1]));
+        }
+
+        return segments;
+    }
+
+    private static string FirstMeeting(List<List<DiagramRun>> lines)
+    {
+        for(var i = 0; i < lines.Count; i++)
+        {
+            for(var j = i + 1; j < lines.Count; j++)
+            {
+                var problem = Between(lines[i], lines[j]);
+
+                if(problem != null)
+                    return $"lines {i} and {j}: {problem}";
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string Between(List<DiagramRun> first, List<DiagramRun> second)
     {
         foreach(var a in first)
         {
@@ -63,7 +93,8 @@ internal static class RouteCheck
                     continue;
                 }
 
-                var (vertical, horizontal) = upright ? (a, b) : (b, a);
+                var vertical = upright ? a : b;
+                var horizontal = upright ? b : a;
 
                 if(Within(vertical.From.X, horizontal.From.X, horizontal.To.X) && Within(horizontal.From.Y, vertical.From.Y, vertical.To.Y))
                     return "cross";
@@ -73,7 +104,35 @@ internal static class RouteCheck
         return null;
     }
 
-    private static bool Upright((DiagramPoint From, DiagramPoint To) segment)
+    private static bool LeavesTheCanvas(DiagramLine line, DiagramLayout layout)
+    {
+        foreach(var point in line.Points)
+        {
+            if(!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+                return true;
+
+            if(point.X < 0 || point.X > layout.Width || point.Y < 0 || point.Y > layout.Height)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool AnyPassesThrough(List<List<DiagramRun>> lines, ModuleBox box)
+    {
+        foreach(var line in lines)
+        {
+            foreach(var segment in line)
+            {
+                if(Through(segment, box))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Upright(DiagramRun segment)
     {
         return Math.Abs(segment.From.X - segment.To.X) < Epsilon;
     }
@@ -83,27 +142,33 @@ internal static class RouteCheck
         return value >= Math.Min(one, other) - Epsilon && value <= Math.Max(one, other) + Epsilon;
     }
 
-    private static bool Overlap((DiagramPoint From, DiagramPoint To) a, (DiagramPoint From, DiagramPoint To) b, bool upright)
+    private static bool Overlap(DiagramRun a, DiagramRun b, bool upright)
     {
         var across = upright ? Math.Abs(a.From.X - b.From.X) : Math.Abs(a.From.Y - b.From.Y);
 
         if(across >= 4)
             return false;
 
-        var (aLow, aHigh) = Range(a, upright);
-        var (bLow, bHigh) = Range(b, upright);
-        return Math.Min(aHigh, bHigh) - Math.Max(aLow, bLow) > 1;
+        return Math.Min(High(a, upright), High(b, upright)) - Math.Max(Low(a, upright), Low(b, upright)) > 1;
     }
 
-    private static (double Low, double High) Range((DiagramPoint From, DiagramPoint To) segment, bool upright)
+    private static double Low(DiagramRun segment, bool upright)
     {
-        var one = upright ? segment.From.Y : segment.From.X;
-        var other = upright ? segment.To.Y : segment.To.X;
+        if(upright)
+            return Math.Min(segment.From.Y, segment.To.Y);
 
-        return (Math.Min(one, other), Math.Max(one, other));
+        return Math.Min(segment.From.X, segment.To.X);
     }
 
-    private static bool Through((DiagramPoint From, DiagramPoint To) segment, ModuleBox box)
+    private static double High(DiagramRun segment, bool upright)
+    {
+        if(upright)
+            return Math.Max(segment.From.Y, segment.To.Y);
+
+        return Math.Max(segment.From.X, segment.To.X);
+    }
+
+    private static bool Through(DiagramRun segment, ModuleBox box)
     {
         var left = box.X + 1;
         var right = box.Right - 1;

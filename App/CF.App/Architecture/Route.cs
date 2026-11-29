@@ -29,7 +29,7 @@ internal sealed class Route
     public SortedDictionary<int, double> At { get; } = new SortedDictionary<int, double>();
 
     /// <summary>For each gap (named by the row above it), the line's track in it and how many tracks the gap holds.</summary>
-    public Dictionary<int, (int Track, int Count)> Tracks { get; } = new Dictionary<int, (int, int)>();
+    public Dictionary<int, TrackPlace> Tracks { get; } = new Dictionary<int, TrackPlace>();
 
     public Dictionary<int, double> TrackY { get; } = new Dictionary<int, double>();
 }

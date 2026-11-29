@@ -101,7 +101,7 @@ public sealed class ReviewResult
 
     internal IReadOnlyDictionary<Finding, string> ReportedTrees { get; init; } = new Dictionary<Finding, string>();
 
-    internal IReadOnlyDictionary<(string Tree, string Path), string> ReviewedSources { get; init; } = new Dictionary<(string Tree, string Path), string>();
+    internal IReadOnlyDictionary<SourceKey, string> ReviewedSources { get; init; } = new Dictionary<SourceKey, string>();
 
     /// <summary>Gets the definition used for this finding, when one was available.</summary>
     public ReviewedRule RuleOf(Finding finding)
@@ -110,14 +110,17 @@ public sealed class ReviewResult
     }
 
     /// <summary>Gets the source from the tree that supplied this finding.</summary>
+    /// <param name="finding">A finding of this review.</param>
+    /// <returns>The text of the finding's file as the review read it; null when the finding names no file.</returns>
     public string SourceOf(Finding finding)
     {
         if(finding.File == null)
             return null;
 
-        return ReportedTrees.TryGetValue(finding, out var tree)
-            ? ReviewedSources.GetValueOrDefault((tree, finding.File))
-            : Sources.GetValueOrDefault(finding.File);
+        if(ReportedTrees.TryGetValue(finding, out var tree))
+            return ReviewedSources.GetValueOrDefault(new SourceKey(tree, finding.File));
+
+        return Sources.GetValueOrDefault(finding.File);
     }
 
     /// <summary>Findings set aside by allow comments, with the comments' lines and reasons.</summary>

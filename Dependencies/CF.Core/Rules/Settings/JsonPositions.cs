@@ -12,9 +12,9 @@ internal sealed class JsonPositions
 {
     private readonly LineIndex _lines;
     private readonly Dictionary<string, TextPosition> _positions;
-    private readonly List<(string Path, TextPosition Position)> _nulls;
+    private readonly List<JsonNullPlace> _nulls;
 
-    public JsonPositions(LineIndex lines, Dictionary<string, TextPosition> positions, List<(string Path, TextPosition Position)> nulls)
+    public JsonPositions(LineIndex lines, Dictionary<string, TextPosition> positions, List<JsonNullPlace> nulls)
     {
         _lines = lines;
         _positions = positions;

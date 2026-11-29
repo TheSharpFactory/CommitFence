@@ -22,7 +22,7 @@ internal sealed class FakeGit : IGit
     private readonly Dictionary<string, string> _treeOfCommit = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _parents = new Dictionary<string, List<string>>(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _revisions = new Dictionary<string, string>(StringComparer.Ordinal);
-    private readonly List<(string Before, string After)> _diffs = new List<(string Before, string After)>();
+    private readonly List<TreeComparison> _diffs = new List<TreeComparison>();
     private readonly List<IReadOnlyList<IReadOnlyList<string>>> _textRequests = new List<IReadOnlyList<IReadOnlyList<string>>>();
     private readonly List<string> _uncommittedChecks = new List<string>();
 
@@ -78,7 +78,7 @@ internal sealed class FakeGit : IGit
     /// </summary>
     public bool ForbidDiffs { get; set; }
 
-    public IReadOnlyList<(string Before, string After)> Diffs
+    public IReadOnlyList<TreeComparison> Diffs
     {
         get
         {
@@ -258,7 +258,7 @@ internal sealed class FakeGit : IGit
     {
         lock(_syncRoot)
         {
-            _diffs.Add((before, after));
+            _diffs.Add(new TreeComparison(before, after));
         }
 
         if(ForbidDiffs)

@@ -66,7 +66,7 @@ internal static partial class LefthookAdvice
 
     // Recognise the entry we offer, including when pasted next to another command or job. Doctor reads
     // configuration and never runs a repository hook. Leave more elaborate configurations to lefthook to interpret.
-    public static (bool HasEntry, int? JobIndent) Inspect(string config)
+    public static LefthookInspection Inspect(string config)
     {
         const string hookName = "pre-push:";
         var lines = DoctorExcerpt.ReadLines(config).Select(line => line.TrimEnd())
@@ -74,12 +74,16 @@ internal static partial class LefthookAdvice
         var hookIndex = lines.IndexOf(hookName);
 
         if(hookIndex < 0 || hookIndex != lines.LastIndexOf(hookName))
-            return default;
+            return new LefthookInspection(false, null);
 
         var hook = lines.Skip(hookIndex + 1).TakeWhile(line => line.StartsWith(' ')).ToList();
 
-        var (hasJob, jobIndent) = InspectJobs(hook);
-        return jobIndent.HasValue ? (hasJob, jobIndent) : (HasCommand(hook), null);
+        var jobs = InspectJobs(hook);
+
+        if(jobs.JobIndent.HasValue)
+            return jobs;
+
+        return new LefthookInspection(HasCommand(hook), null);
     }
 
     private static bool HasCommand(List<string> hook)
@@ -97,33 +101,33 @@ internal static partial class LefthookAdvice
             && hook.Skip(job + 1).TakeWhile(line => line.StartsWith("      ", StringComparison.Ordinal)).SequenceEqual(entry.Skip(3));
     }
 
-    private static (bool HasEntry, int? JobIndent) InspectJobs(List<string> hook)
+    private static LefthookInspection InspectJobs(List<string> hook)
     {
         if(hook.Count == 0)
-            return default;
+            return new LefthookInspection(false, null);
 
         var keyIndent = IndentOf(hook[0]);
         var key = new string(' ', keyIndent) + "jobs:";
         var index = hook.IndexOf(key);
 
         if(index < 0 || index != hook.LastIndexOf(key))
-            return default;
+            return new LefthookInspection(false, null);
 
         var jobs = hook.Skip(index + 1).TakeWhile(line => IndentOf(line) > keyIndent || IsJobItem(line, keyIndent)).ToList();
 
         if(jobs.Count == 0)
-            return (false, keyIndent + 2);
+            return new LefthookInspection(false, keyIndent + 2);
 
         var itemIndent = IndentOf(jobs[0]);
 
         if(!IsJobItem(jobs[0], itemIndent))
-            return default;
+            return new LefthookInspection(false, null);
 
         var siblings = hook.Take(index).Concat(hook.Skip(index + 1 + jobs.Count));
         var parallel = new string(' ', keyIndent) + "parallel:";
         var hasEntry = siblings.All(line => line == parallel + " true" || line == parallel + " false") && HasJob(jobs, itemIndent);
 
-        return (hasEntry, itemIndent);
+        return new LefthookInspection(hasEntry, itemIndent);
     }
 
     private static bool HasJob(List<string> jobs, int indent)

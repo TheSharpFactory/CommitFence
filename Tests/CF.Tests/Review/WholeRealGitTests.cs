@@ -74,7 +74,7 @@ public sealed partial class WholeRealGitTests
         {
             var repository = sandbox.CreateRepository("whole");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), ("src/Core.cs", breach));
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", breach));
             repository.Commit("a committed breach");
             repository.LeaveWorkInProgress();
             repository.Write("src/Core.cs", ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignOk));

@@ -36,21 +36,21 @@ public sealed record DoctorExcerpt(string Path, int? Line, IReadOnlyList<FileLin
     }
 
     /// <summary>Shows the opening of a hook as it is and with its review command moved.</summary>
-    internal static (DoctorExcerpt Now, DoctorExcerpt AfterMove) HookMove(string path, IReadOnlyList<string> lines, int cause, int hook)
+    internal static HookMoveExcerpts HookMove(string path, IReadOnlyList<string> lines, int cause, int hook)
     {
         var last = Math.Min(lines.Count, hook + 3);
         var current = new DoctorExcerpt(path, hook, NumberedLines(lines, 1, last), cause);
 
         // Moving under line one would leave the command that caused the finding ahead of the hook.
         if(cause == 1)
-            return (current, null);
+            return new HookMoveExcerpts(current, null);
 
         var reordered = lines.Take(last).ToList();
 
         reordered.RemoveAt(hook - 1);
         reordered.Insert(1, lines[hook - 1]);
 
-        return (current, new DoctorExcerpt(path, 2, NumberedLines(reordered, 1, last)));
+        return new HookMoveExcerpts(current, new DoctorExcerpt(path, 2, NumberedLines(reordered, 1, last)));
     }
 
     internal static HookAddition HookInsert(HookEdit edit)

@@ -218,7 +218,7 @@ internal sealed class FixCommand
 
     private ExitCode NoFix(string reason = null)
     {
-        _environment.Error.WriteLine(new FixAnswer(Reason: reason).NoFixText);
+        _environment.Error.WriteLine(new FixAnswer(reason: reason).NoFixText);
         return ExitCode.Blocked;
     }
 

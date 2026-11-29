@@ -56,7 +56,7 @@ public sealed class FixService : IFixService
         }
         catch(Exception exception)
         {
-            return new FixAnswer(Reason: ReviewBoundary.MessageOf(exception));
+            return new FixAnswer(reason: ReviewBoundary.MessageOf(exception));
         }
     }
 
@@ -94,7 +94,7 @@ public sealed class FixService : IFixService
             var project = request.Finding.ProjectFile;
 
             if(project != null && !TryFileIn(folder, project, out _))
-                return new FixAnswer(Reason: "The build project is outside the reviewed tree.");
+                return new FixAnswer(reason: "The build project is outside the reviewed tree.");
 
             var before = ReadBytes(path);
             var originalUntracked = new HashSet<string>(_snapshots.ReadUntrackedFiles(repository), StringComparer.Ordinal);
@@ -121,16 +121,16 @@ public sealed class FixService : IFixService
             }
 
             if(!attempt.Ran || attempt.Reason != null)
-                return new FixAnswer(Reason: attempt.Reason);
+                return new FixAnswer(reason: attempt.Reason);
 
             if(freshFiles.Count > 0)
-                return new FixAnswer(Reason: "The formatter created another file.");
+                return new FixAnswer(reason: "The formatter created another file.");
 
             if(ChangedAnotherFile(_snapshots.ReadChangedFiles(repository), file))
-                return new FixAnswer(Reason: "The formatter changed another file.");
+                return new FixAnswer(reason: "The formatter changed another file.");
 
             if(!TryFileIn(folder, file, out path) || !_files.FileExists(path))
-                return new FixAnswer(Reason: "The formatter did not leave a regular file to apply.");
+                return new FixAnswer(reason: "The formatter did not leave a regular file to apply.");
 
             var after = FixSource.KeepEndings(before, ReadBytes(path));
 

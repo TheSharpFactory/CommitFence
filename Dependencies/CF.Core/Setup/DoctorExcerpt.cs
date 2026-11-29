@@ -119,8 +119,7 @@ public sealed record DoctorExcerpt
 
         while(remaining.Length > 0)
         {
-            var line = TextPieces.TakeNext(ref remaining, '\n');
-            lines.Add(line.ToString());
+            lines.Add(TextPieces.TakeNext(ref remaining, '\n').ToString());
         }
 
         return lines;

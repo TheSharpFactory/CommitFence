@@ -1,23 +1,24 @@
 {
     "requires": "1.0.0.8",
+    "extends": [
+        "team/commitfence.json"
+    ],
     "rules": [
         {
             "id": "TEAM010",
             "language": "csharp",
             "for": "if-statement",
             "severity": "block",
-            "title": "No braces around a single-line if",
-            "where": { "statementsInBody": 1, "bodyFitsOnOneLine": true },
-            "require": { "braces": false }
-        },
-        {
-            "id": "TEAM011",
-            "language": "csharp",
-            "for": "method",
-            "severity": "block",
-            "title": "Only public and private methods inside an internal class",
-            "where": { "containingType": "class", "containingTypeDeclaredAccess": "internal", "isOverride": false },
-            "require": { "declaredAccess": ["public", "private"] }
+            "title": "No braces around a single-line if that stands alone",
+            "where": {
+                "statementsInBody": 1,
+                "bodyFitsOnOneLine": true,
+                "hasElse": false,
+                "isElseIf": false
+            },
+            "require": {
+                "braces": false
+            }
         },
         {
             "id": "TEAM012",
@@ -25,7 +26,9 @@
             "for": "usage",
             "severity": "block",
             "title": "Use IClock, not DateTime.Now",
-            "where": { "target": "System.DateTime.Now" },
+            "where": {
+                "target": "System.DateTime.Now"
+            },
             "forbid": true,
             "why": "Code that reads the clock directly cannot be given another time in a check."
         },
@@ -35,42 +38,132 @@
             "for": "usage",
             "severity": "block",
             "title": "Core uses no file, process or network API",
-            "where": { "targetType": ["System.IO.File", "System.IO.Directory", "System.IO.FileStream", "System.IO.FileInfo", "System.IO.DirectoryInfo", "System.IO.StreamReader", "System.IO.StreamWriter", "System.Diagnostics.Process", "System.Net.Http.HttpClient", "System.Net.Sockets.Socket", "System.Net.Sockets.TcpClient", "System.Environment"] },
+            "where": {
+                "targetType": [
+                    "System.IO.File",
+                    "System.IO.Directory",
+                    "System.IO.FileStream",
+                    "System.IO.FileInfo",
+                    "System.IO.DirectoryInfo",
+                    "System.IO.StreamReader",
+                    "System.IO.StreamWriter",
+                    "System.Diagnostics.Process",
+                    "System.Net.Http.HttpClient",
+                    "System.Net.Sockets.Socket",
+                    "System.Net.Sockets.TcpClient",
+                    "System.Environment"
+                ]
+            },
             "forbid": true,
-            "paths": [ "Dependencies/CF.Core/**" ],
+            "paths": [
+                "Dependencies/CF.Core/**"
+            ],
             "why": "Core touches files, processes and the network only through its ports (IFileSystem, IProcessRunner and the others), so that a check can replace them and the adapters stay the only place that does real work."
         },
         {
-            "id": "TEAM014",
-            "language": "csharp",
-            "for": "construct",
-            "severity": "block",
-            "title": "Rule 37: no #nullable and no null-forgiving !",
-            "where": { "kind": ["nullable-directive", "null-forgiving"] },
-            "forbid": true
-        },
-        {
-            "id": "TEAM015",
+            "id": "CR37-2",
             "language": "csharp",
             "for": "project",
             "severity": "block",
-            "title": "Rule 37: no ImplicitUsings or Nullable",
-            "require": { "implicitUsings": ["", "disable", "false"], "nullable": ["", "disable"] }
+            "title": "Rule 37: net11.0, RootNamespace, documentation file and code style in the build; no ImplicitUsings or Nullable",
+            "where": {
+                "name": {
+                    "not": "CF.Meaning.csproj"
+                }
+            },
+            "require": {
+                "targetFramework": "net11.0",
+                "rootNamespace": {
+                    "not": ""
+                },
+                "generateDocumentationFile": "true",
+                "enforceCodeStyleInBuild": "true",
+                "implicitUsings": [
+                    "",
+                    "disable",
+                    "false"
+                ],
+                "nullable": [
+                    "",
+                    "disable"
+                ]
+            }
+        },
+        {
+            "id": "TEAM016",
+            "language": "csharp",
+            "for": "project",
+            "severity": "block",
+            "title": "The analyzer the team's compiler loads targets netstandard2.0",
+            "where": {
+                "name": "CF.Meaning.csproj"
+            },
+            "require": {
+                "targetFramework": "netstandard2.0",
+                "rootNamespace": {
+                    "not": ""
+                },
+                "generateDocumentationFile": "true",
+                "enforceCodeStyleInBuild": "true",
+                "implicitUsings": [
+                    "",
+                    "disable",
+                    "false"
+                ],
+                "nullable": [
+                    "",
+                    "disable"
+                ]
+            },
+            "why": "A compiler loads this file, and the oldest compiler a team may use only loads netstandard2.0. Everything else of rule 37 holds for it."
+        },
+        {
+            "id": "CR39-7",
+            "enabled": false
         }
     ],
     "structure": {
         "modules": {
-            "core-structure": [ "namespace:CF.Core.Structure" ],
-            "core-rules": [ "namespace:CF.Core.Rules" ],
-            "core-review": [ "namespace:CF.Core.Review" ],
-            "core-services": [ "namespace:CF.Core.Services" ],
-            "core": [ "namespace:CF.Core", "project:CF.Core" ],
-            "csharp": [ "namespace:CF.Languages.CSharp", "project:CF.Languages.CSharp" ],
-            "adapters": [ "namespace:CF.Adapters", "project:CF.Adapters" ],
-            "composition": [ "namespace:CF.Composition", "project:CF.Composition" ],
-            "cli": [ "namespace:CF.Cli", "project:commitfence" ],
-            "app": [ "namespace:CF.App", "project:commitfenceapp" ],
-            "meaning": [ "namespace:CF.Meaning", "project:CF.Meaning" ]
+            "core-structure": [
+                "namespace:CF.Core.Structure"
+            ],
+            "core-rules": [
+                "namespace:CF.Core.Rules"
+            ],
+            "core-review": [
+                "namespace:CF.Core.Review"
+            ],
+            "core-services": [
+                "namespace:CF.Core.Services"
+            ],
+            "core": [
+                "namespace:CF.Core",
+                "project:CF.Core"
+            ],
+            "csharp": [
+                "namespace:CF.Languages.CSharp",
+                "project:CF.Languages.CSharp"
+            ],
+            "adapters": [
+                "namespace:CF.Adapters",
+                "project:CF.Adapters"
+            ],
+            "composition": [
+                "namespace:CF.Composition",
+                "project:CF.Composition"
+            ],
+            "cli": [
+                "namespace:CF.Cli",
+                "project:commitfence"
+            ],
+            "app": [
+                "namespace:CF.App",
+                "project:commitfenceapp"
+            ],
+            "meaning": [
+                "namespace:CF.Meaning",
+                "project:CF.Meaning"
+            ]
         },
         "directions": {
             "allow": [

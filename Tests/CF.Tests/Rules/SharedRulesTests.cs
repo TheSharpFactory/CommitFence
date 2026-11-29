@@ -100,10 +100,13 @@ public sealed class SharedRulesTests
         Assert.Equal(_shared, settings.FindRule("TEAM010").SharedFrom);
     }
 
+    /// <summary>
+    /// Saving a change that changes nothing leaves a file without extends byte for byte as it was.
+    /// </summary>
     [Fact]
     public void ASaveOfAFileWithoutExtendsKeepsEveryByte()
     {
-        var original = File.ReadAllText(Path.Combine(RepositoryFolder(), "commitfence.json"));
+        var original = File.ReadAllText(Path.Combine(RepositoryFolder(), "Tests", "CF.Tests", "Rules", "Support", "settings-without-extends.json"));
         using var fixture = new RulesFixture(original);
         var before = fixture.SettingsBytes();
 

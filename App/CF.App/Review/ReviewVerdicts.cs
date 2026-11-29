@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CF.App.Rules.Page;
+using CF.Core.Changes;
+using CF.Core.Findings;
+using CF.Core.Ports;
+using CF.Core.Review;
+
+namespace CF.App.Review;
+
+/// <summary>
+/// What the verdict of the Review screen says: before a review, about the staged files before they are reviewed, and about the
+/// result of a review of a push, of the staged changes or of a folder, with the facts under it.
+/// </summary>
+internal sealed class ReviewVerdicts
+{
+    private static double SecondsWithDecimal { get; } = 10;
+    private static string StagedNothingBlocks { get; } = "No blocking findings in the staged changes";
+    private static int MostStagedFilesListed { get; } = 8;
+    private const string _noFolderYet = "No folder reviewed yet";
+    private static string NoFolderLead { get; } = "It is read as the last commit holds it, old findings included.";
+
+    private readonly IClock _clock;
+
+    public ReviewVerdicts(IClock clock)
+    {
+        _clock = clock;
+    }
+
+    public static VerdictViewModel Starting()
+    {
+        return VerdictViewModel.Blank(VerdictKind.NoReview, "No review yet", "Run one to see what a push would meet.");
+    }
+
+    public static VerdictViewModel NoFolderYet()
+    {
+        return VerdictViewModel.Blank(VerdictKind.NoReview, _noFolderYet, NoFolderLead);
+    }
+
+    public static VerdictViewModel NoPush(PushScopeAnswer answer)
+    {
+        return VerdictViewModel.Blank(VerdictKind.NoPush, "No push to review", answer.Reason);
+    }
+
+    public static VerdictViewModel StagedBlank(StagedAnswer answer)
+    {
+        if(answer.Reason.Length > 0)
+        {
+            return new VerdictViewModel(VerdictKind.StagedUnreadable, "Staged changes cannot be read", string.Empty, new List<CountPieceViewModel>(), new List<FactViewModel>())
+            {
+                ShowsTryAgain = true,
+                ProblemFirst = answer.Reason.TrimEnd().EndsWith('.') ? answer.Reason.TrimEnd() : answer.Reason.TrimEnd() + ".",
+                ProblemRest = "Try again; if it fails again, Doctor checks git on this machine."
+            };
+        }
+
+        var commitFact = answer.HasCommit ? new FactViewModel("commit", "On top of commit ", answer.HeadCommit) : new FactViewModel("commit", "For the first commit");
+
+        if(answer.NothingStaged)
+        {
+            var none = answer.HasCommit ? "No file has changed since the last commit." : "No changes are staged for the first commit.";
+            var content = answer.UnstagedCount == 0 ? none : answer.UnstagedCount == 1 ? "1 file changed, none staged" : $"{answer.UnstagedCount} files changed, none staged";
+            var rows = answer.UnstagedFiles.Select(file => new ListedFile(new PathFileLine(file.Path), file.IsNew ? "new" : "changed")).ToList();
+            var more = answer.UnstagedCount - rows.Count;
+
+            return new VerdictViewModel(VerdictKind.NothingStaged, "Nothing is staged", "Stage files with git add and they show here, to review before you commit.", new List<CountPieceViewModel>(),
+                new List<FactViewModel> { new FactViewModel("commit", commitFact.Text, commitFact.Code), new FactViewModel("file", content) })
+            {
+                LeadCode = "git add",
+                ContentLine = content,
+                FileRows = rows,
+                FileListHeading = rows.Count > 0 ? $"{answer.UnstagedCount} changed, none staged" : string.Empty,
+                MoreFiles = more > 0 ? $"and {more} more" : string.Empty
+            };
+        }
+
+        var count = answer.Staged.Count;
+        var sizes = answer.Sizes.ToDictionary(size => size.Path, size => size.Lines, StringComparer.Ordinal);
+        var knowsLines = sizes.Count == count;
+        var total = sizes.Values.Sum();
+        var files = count == 1 ? "1 file" : $"{count} files";
+        var filesFact = knowsLines ? $"{files}, {total} {(total == 1 ? "line" : "lines")}" : files;
+        var listed = answer.Staged.Take(MostStagedFilesListed).Select(path => new ListedFile(new PathFileLine(path), sizes.TryGetValue(path, out var lines) ? $"{lines} {(lines == 1 ? "line" : "lines")}" : string.Empty)).ToList();
+
+        return new VerdictViewModel(VerdictKind.StagedReady, count == 1 ? "1 file staged" : $"{count} files staged", "Not reviewed yet. Review them to see what the next commit would meet.", new List<CountPieceViewModel>(),
+            new List<FactViewModel> { commitFact, new FactViewModel("file", filesFact) })
+        {
+            StagedFiles = answer.Staged.Take(MostStagedFilesListed).Select(path => new PathFileLine(path)).ToList(),
+            FileRows = listed,
+            FileListHeading = $"{count} staged, not reviewed",
+            MoreFiles = count > MostStagedFilesListed ? $"and {count - MostStagedFilesListed} more" : string.Empty
+        };
+    }
+
+    public VerdictViewModel Describe(ReviewResult result, int filesWithFindings)
+    {
+        var block = result.Findings.Count(finding => finding.Severity == Severity.Block);
+        var warn = result.Findings.Count - block;
+        var counts = new List<CountPieceViewModel>();
+        var facts = Facts(result, filesWithFindings, null, _clock.Now);
+
+        switch(result.Outcome)
+        {
+            case ReviewOutcome.Blocked:
+                counts.Add(new CountPieceViewModel(block == 1 ? "1 finding blocks it" : $"{block} findings block it", CountPieceKind.Block));
+                AddWarnings(counts, warn, "only warns", "only warn");
+                return new VerdictViewModel(VerdictKind.Refused, "Push refused", string.Empty, counts, facts);
+            case ReviewOutcome.Warned:
+                counts.Add(new CountPieceViewModel("Nothing blocks it", CountPieceKind.Allow));
+                AddWarnings(counts, warn, "only warns", "only warn");
+                return new VerdictViewModel(VerdictKind.AllowedWithWarnings, "Push allowed", string.Empty, counts, facts);
+            case ReviewOutcome.Clean:
+                counts.Add(new CountPieceViewModel("No findings", CountPieceKind.Allow));
+                return new VerdictViewModel(VerdictKind.AllowedClean, "Push allowed", string.Empty, counts, facts);
+            default:
+                counts.Add(new CountPieceViewModel("The review could not finish, so the push was not allowed. Fix what is listed below, then review again.", CountPieceKind.Plain));
+                return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts);
+        }
+    }
+
+    /// <summary>
+    /// The verdict of a review of the staged changes: it counts what the next commit would meet and refuses nothing. The line under
+    /// the facts says when a staged file also has changes that are not staged.
+    /// </summary>
+    public VerdictViewModel DescribeStaged(ReviewResult result, int filesShown, StagedAnswer staged, string headCommit)
+    {
+        var findings = result.Findings;
+        var block = findings.Count(finding => finding.Severity == Severity.Block);
+        var warn = findings.Count - block;
+        var facts = Facts(result, filesShown, null, _clock.Now, ReviewKind.Staged, headCommit);
+        var unstaged = staged?.StagedFileHasUnstagedChanges ?? false;
+        var unstagedLine = UnstagedLine(staged?.UnstagedCount ?? 0);
+        var counts = new List<CountPieceViewModel>();
+
+        if(result.Outcome == ReviewOutcome.Incomplete)
+        {
+            counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
+            return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+        }
+
+        if(findings.Count == 0)
+        {
+            counts.Add(new CountPieceViewModel("No findings", CountPieceKind.Allow));
+            return new VerdictViewModel(VerdictKind.StagedClean, StagedNothingBlocks, string.Empty, counts, facts) { LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+        }
+
+        if(block > 0)
+            counts.Add(new CountPieceViewModel(block == 1 ? "1 finding would block it" : $"{block} findings would block it", CountPieceKind.Block));
+
+        if(block > 0)
+        {
+            AddWarnings(counts, warn, "would only warn", "would only warn");
+        }
+        else
+        {
+            counts.Add(new CountPieceViewModel($"{warn} {(warn == 1 ? "finding" : "findings")} would only warn", CountPieceKind.Warn));
+        }
+
+        var heading = block == 0 ? StagedNothingBlocks : block == 1 ? "1 blocking finding in the staged changes" : $"{block} blocking findings in the staged changes";
+
+        return new VerdictViewModel(VerdictKind.StagedFindings, heading, string.Empty, counts, facts) { HasBlocking = block > 0, LeavesOutUncommitted = unstaged, LeavesOutText = unstagedLine, LeavesOutQuiet = true };
+    }
+
+    private static string UnstagedLine(int files)
+    {
+        return files <= 1 ? "Changes in 1 file are not staged, so they are not part of this review." : $"Changes in {files} files are not staged, so they are not part of this review.";
+    }
+
+    /// <summary>
+    /// The verdict of a folder review: it counts what was already in the code and refuses nothing. With a rule chosen it counts that
+    /// rule's findings alone and carries the filter piece.
+    /// </summary>
+    public VerdictViewModel DescribeFolder(FolderVerdictRequest request)
+    {
+        var result = request.Result;
+        var filesShown = request.FilesShown;
+        var chosenRule = request.ChosenRule;
+        var findings = chosenRule == null ? result.Findings : result.Findings.Where(finding => finding.RuleId == chosenRule).ToList();
+        var block = findings.Count(finding => finding.Severity == Severity.Block);
+        var warn = findings.Count - block;
+        var facts = Facts(result, filesShown, chosenRule == null ? null : filesShown, _clock.Now, ReviewKind.Folder);
+        var tail = "in " + request.Label;
+        var counts = new List<CountPieceViewModel>();
+
+        if(result.Outcome == ReviewOutcome.Incomplete)
+        {
+            counts.Add(new CountPieceViewModel("The review could not finish. Fix what is listed below, then review again.", CountPieceKind.Plain));
+            return new VerdictViewModel(VerdictKind.Incomplete, "Review incomplete", string.Empty, counts, facts) { LeavesOutUncommitted = result.LeavesOutUncommittedWork };
+        }
+
+        if(findings.Count == 0)
+            return new VerdictViewModel(VerdictKind.FolderClean, "No findings", string.Empty, counts, facts) { HeadingTail = tail, LeavesOutUncommitted = result.LeavesOutUncommittedWork };
+
+        if(block > 0)
+            counts.Add(new CountPieceViewModel(block == 1 ? "1 would block a push" : $"{block} would block a push", CountPieceKind.Block));
+
+        AddWarnings(counts, warn, "would only warn", "would only warn");
+        if(chosenRule != null)
+            counts.Add(new CountPieceViewModel(chosenRule, CountPieceKind.Filter) { Clear = request.ClearRule, ClearName = $"Show all {result.Findings.Count} findings" });
+
+        var heading = findings.Count == 1 ? "1 finding" : $"{findings.Count} findings";
+
+        return new VerdictViewModel(VerdictKind.FolderFindings, heading, string.Empty, counts, facts) { HeadingTail = tail, LeavesOutUncommitted = result.LeavesOutUncommittedWork };
+    }
+
+    private static void AddWarnings(List<CountPieceViewModel> counts, int warn, string one, string many)
+    {
+        if(warn > 0)
+            counts.Add(new CountPieceViewModel($"{warn} {(warn == 1 ? one : many)}", CountPieceKind.Warn));
+    }
+
+    /// <summary>
+    /// The facts the body can give: how many files the review covered (and, for a folder, how many have findings), what it was of,
+    /// and how long it took and when it ended. The number of commits, the number of lines and whether it was a full or a quick
+    /// review are not in what the body returns.
+    /// </summary>
+    private static List<FactViewModel> Facts(ReviewResult result, int filesWithFindings, int? filesOfRule, DateTimeOffset now, ReviewKind kind = ReviewKind.Push, string headCommit = "")
+    {
+        var isFolder = kind == ReviewKind.Folder;
+        var facts = new List<FactViewModel>();
+
+        if(kind == ReviewKind.Staged)
+            facts.Add(headCommit.Length > 0 ? new FactViewModel("commit", "On top of commit ", headCommit) : new FactViewModel("commit", "The first commit"));
+
+        var files = result.Coverage.Where(entry => entry.Kind == CoverageKind.File).Select(entry => entry.What).Distinct(StringComparer.Ordinal).Count();
+
+        if(isFolder)
+            facts.Add(new FactViewModel("commit", "As of the last commit"));
+
+        if(files > 0)
+        {
+            var noun = files == 1 ? "file" : "files";
+
+            if(filesOfRule.HasValue)
+            {
+                facts.Add(new FactViewModel("file", $"{filesOfRule} of {files} files"));
+            }
+            else
+            {
+                facts.Add(new FactViewModel("file", isFolder ? $"{files} {noun}, {filesWithFindings} with findings" : $"{files} {noun}"));
+            }
+        }
+
+        facts.Add(new FactViewModel("time", DurationText(result.Duration) + ", " + now.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)));
+        return facts;
+    }
+
+    private static string DurationText(TimeSpan duration)
+    {
+        var seconds = duration.TotalSeconds;
+
+        return seconds < SecondsWithDecimal ? seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : Math.Round(seconds).ToString("0", CultureInfo.InvariantCulture) + " s";
+    }
+}

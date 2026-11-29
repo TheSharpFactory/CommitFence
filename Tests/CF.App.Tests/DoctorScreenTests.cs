@@ -266,7 +266,7 @@ public sealed class DoctorScreenTests
             await shell.Model.Review.RunCommand.ExecuteAsync(null);
 
             // only the reason about the machine has the button, in its opened part
-            var reasons = shell.Model.Review.Reasons;
+            var reasons = shell.Model.Review.Reasons.All;
 
             Assert.True(reasons[0].OpensDoctor);
             Assert.False(reasons[1].OpensDoctor);

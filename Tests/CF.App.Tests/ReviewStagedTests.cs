@@ -59,7 +59,7 @@ public sealed class ReviewStagedTests
             Assert.Equal(["On top of commit 4f2a91c", "2 files"], model.Verdict.Facts.Take(2).Select(fact => fact.Spoken));
             Assert.True(model.Verdict.LeavesOutUncommitted);
             Assert.Equal("Changes in 1 file are not staged, so they are not part of this review.", model.Verdict.LeavesOutText);
-            Assert.Equal("2 staged, 2 with findings", model.PanelHead);
+            Assert.Equal("2 staged, 2 with findings", model.Panel.Head);
             var blocking = model.FileGroups.SelectMany(group => group.Findings).First(finding => finding.IsBlock);
 
             Assert.Equal("Would block", blocking.EffectWord);

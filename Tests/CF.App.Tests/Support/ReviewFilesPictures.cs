@@ -93,11 +93,11 @@ internal static class ReviewFilesPictures
         var filter = host.Find<TextBox>(control => control.Name == "Filter" && control.IsEffectivelyVisible);
 
         filter.Focus(NavigationMethod.Tab);
-        model.PanelClean.FilterText = "Refunds";
+        model.Panel.Clean.FilterText = "Refunds";
         host.Pump();
         host.Save(folder, $"review-fileskeys-{theme}-1440.png");
 
-        model.PanelClean.FilterText = string.Empty;
+        model.Panel.Clean.FilterText = string.Empty;
         host.Window.FocusManager?.Focus(null);
         host.Window.Width = 900;
         host.Pump();

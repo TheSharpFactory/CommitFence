@@ -144,12 +144,12 @@ public sealed class FixReviewTests
                             Assert.True(findings[2].HasFixNotice);
                             Assert.False(findings[2].ShowsNoFix);
                             Assert.Equal("A fix changed this file after the review. Review again to prepare a fix for this finding.", findings[2].FixNoticeText);
-                            Assert.Equal("1 fix applied to your files, covering 2 findings. It is not committed yet: review again to update this verdict.", shell.Model.Review.AppliedFixesText);
+                            Assert.Equal("1 fix applied to your files, covering 2 findings. It is not committed yet: review again to update this verdict.", shell.Model.Review.AppliedFixes.Text);
                             Assert.Equal(0, group.BlockCount);
                             Assert.Equal(2, group.WarnCount);
                             Assert.Equal(1, shell.Model.Review.BlockingCount);
                             Assert.Equal("2 fixed", group.FixedText);
-                            var panelFile = Assert.Single(shell.Model.Review.PanelFiles);
+                            var panelFile = Assert.Single(shell.Model.Review.Panel.Files);
 
                             Assert.Same(group, panelFile.Group);
                             Assert.Contains("0 blocking, 2 warning, 2 fixed", panelFile.SpokenName, StringComparison.Ordinal);
@@ -189,7 +189,7 @@ public sealed class FixReviewTests
                 Assert.Same(fixable, Assert.Single(group.Findings, finding => finding.IsFixed));
                 Assert.All(group.Findings.Where(finding => finding != fixable), finding => Assert.True(finding.FileChanged));
                 Assert.Equal("1 blocking, 1 warning, 1 fixed", group.SpokenCounts);
-                Assert.Contains("covering 1 finding", review.AppliedFixesText, StringComparison.Ordinal);
+                Assert.Contains("covering 1 finding", review.AppliedFixes.Text, StringComparison.Ordinal);
 
                 review.RuleRows.Single(rule => rule.RuleId == "IDE0055").ChooseCommand.Execute(null);
                 group = Assert.Single(review.FileGroups);

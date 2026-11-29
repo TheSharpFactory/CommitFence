@@ -14,6 +14,55 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class HookReviewTests
 {
+    private static string RemoteName { get; } = "origin";
+    private static readonly string[] _hookArguments = new string[] { "review", "--hook", "pre-push", RemoteName, "https://example.invalid/origin" };
+    private static readonly string[] _promptHookArguments = new string[] { "review", "--hook", "pre-push", RemoteName, "https://example.invalid/origin", "--format", "prompt" };
+
+    private static readonly HookSettingsReviewCase[] _hookSettingsCases = new HookSettingsReviewCase[]
+    {
+        new HookSettingsReviewCase
+        {
+            Name = "a minimum the program does not meet is told before an unknown key is, and before a push of no code is skipped",
+            Settings = /*lang=json,strict*/ "{ \"requires\": \"99.0.0.0\", \"unknownRootKey\": 1, \"rules\": [] }",
+            Change = "readme",
+            ExpectedExit = ExitCode.Incomplete,
+            ExpectedText = "99.0.0.0"
+        },
+        new HookSettingsReviewCase
+        {
+            Name = "a minimum the program meets still has the change judged by the rule",
+            Settings = "{ \"requires\": \"1.0.0.0\", \"rules\": [" + ReviewSources.Team010 + "] }",
+            Change = "breach",
+            ExpectedExit = ExitCode.Blocked,
+            ExpectedText = "TEAM010"
+        },
+        new HookSettingsReviewCase
+        {
+            Name = "an unknown key of the settings is named",
+            Settings = /*lang=json,strict*/ "{ \"requires\": \"1.0.0.0\", \"unknownRootKey\": true, \"rules\": [] }",
+            Change = "clean",
+            ExpectedExit = ExitCode.BadSettingsOrUsage,
+            ExpectedText = "unknownRootKey"
+        },
+        new HookSettingsReviewCase
+        {
+            Name = "a minimum that is not a version is named",
+            Settings = /*lang=json,strict*/ "{ \"requires\": \"1-2\", \"rules\": [] }",
+            Change = "clean",
+            ExpectedExit = ExitCode.BadSettingsOrUsage,
+            ExpectedText = "1-2"
+        }
+    };
+
+    /// <summary>
+    /// The hook settings case names evaluated by <see cref="HookReviewHonorsRepositorySettingsBeforeSkippingOrJudgingChanges"/>.
+    /// </summary>
+    public static TheoryData<string> HookSettingsCaseNames { get; } = NamedCases.Names(_hookSettingsCases);
+
+    /// <summary>
+    /// Quick review mode reviews files on disk across staged, hook, and files forms without running a build.
+    /// </summary>
+    /// <param name="form">The CLI review target flag under test.</param>
     [Theory]
     [InlineData("--staged")]
     [InlineData("--hook")]
@@ -33,17 +82,12 @@ public sealed class HookReviewTests
 
             harness.Fake.AddCommit("index", contents);
             harness.Fake.StagedTree = FakeGit.TreeIdOf("index");
-            foreach(var (file, text) in contents)
+            foreach(var entry in contents)
             {
-                File.WriteAllText(Path.Combine(harness.RepositoryFolder, file), text);
+                File.WriteAllText(Path.Combine(harness.RepositoryFolder, entry.Key), entry.Value);
             }
 
-            var result = form switch
-            {
-                "--hook" => harness.Run("review", form, "pre-commit", "--quick"),
-                "--files" => harness.Run("review", form, "Example.cs", "--quick"),
-                _ => harness.Run("review", form, "--quick")
-            };
+            var result = RunQuickReview(harness, form);
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             Assert.Contains("1 of 1 files reviewed", result.Output, StringComparison.Ordinal);
@@ -52,49 +96,46 @@ public sealed class HookReviewTests
         }
     }
 
-    private static string RemoteName { get; } = "origin";
-
-    private static readonly string[] _hookArguments = { "review", "--hook", "pre-push", RemoteName, "https://example.invalid/origin" };
-
+    /// <summary>
+    /// Hook review checks <c>requires</c> and unknown settings keys before skipping non-code pushes or judging rules.
+    /// </summary>
+    /// <param name="caseName">The name of the hook settings review case to run.</param>
     [Theory]
-    [InlineData(/*lang=json,strict*/ "{ \"requires\": \"99.0.0.0\", \"unknownRootKey\": 1, \"rules\": [] }", "readme", ExitCode.Incomplete, "99.0.0.0", TestDisplayName = "a minimum the program does not meet is told before an unknown key is, and before a push of no code is skipped")]
-    [InlineData("{ \"requires\": \"1.0.0.0\", \"rules\": [" + ReviewSources.Team010 + "] }", "breach", ExitCode.Blocked, "TEAM010", TestDisplayName = "a minimum the program meets still has the change judged by the rule")]
-    [InlineData(/*lang=json,strict*/ "{ \"requires\": \"1.0.0.0\", \"unknownRootKey\": true, \"rules\": [] }", "clean", ExitCode.BadSettingsOrUsage, "unknownRootKey", TestDisplayName = "an unknown key of the settings is named")]
-    [InlineData(/*lang=json,strict*/ "{ \"requires\": \"1-2\", \"rules\": [] }", "clean", ExitCode.BadSettingsOrUsage, "1-2", TestDisplayName = "a minimum that is not a version is named")]
-    public void HookReviewHonorsRepositorySettingsBeforeSkippingOrJudgingChanges(string settings, string change, ExitCode expectedExit, string expectedText)
+    [MemberData(nameof(HookSettingsCaseNames))]
+    public void HookReviewHonorsRepositorySettingsBeforeSkippingOrJudgingChanges(string caseName)
     {
+        var testCase = NamedCases.Find(_hookSettingsCases, caseName);
         var before = ReviewSources.Class("Core", ReviewSources.Add);
-        var after = change switch
-        {
-            "breach" => ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad),
-            "clean" => ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice),
-            _ => before
-        };
+        var after = AfterSourceForChange(testCase.Change, before);
 
         using(var harness = new ReviewHarness())
         {
-            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["README.md"] = "first text\n", ["src/Core.cs"] = before });
-            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["README.md"] = change == "readme" ? "second text\n" : "first text\n", ["src/Core.cs"] = after }, "old");
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = testCase.Settings, ["README.md"] = "first text\n", ["src/Core.cs"] = before });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = testCase.Settings, ["README.md"] = string.CompareOrdinal(testCase.Change, "readme") == 0 ? "second text\n" : "first text\n", ["src/Core.cs"] = after }, "old");
             harness.Fake.RemoteTips.Add(FakeGit.IdOf("old"));
 
             var outcome = harness.RunWithInput(_hookArguments, PushLine("new", "old"));
 
-            Assert.Equal(expectedExit, outcome.ExitCode);
-            Assert.Contains(expectedText, outcome.Text, StringComparison.Ordinal);
-            if(expectedExit == ExitCode.Incomplete)
+            Assert.Equal(testCase.ExpectedExit, outcome.ExitCode);
+            Assert.Contains(testCase.ExpectedText, outcome.Text, StringComparison.Ordinal);
+            // The word may begin a sentence, so the letter case of its first letter is not part of what is checked.
+            if(testCase.ExpectedExit == ExitCode.Incomplete)
                 Assert.Contains("update", outcome.Text, StringComparison.OrdinalIgnoreCase);
 
-            if(change == "breach")
+            if(string.CompareOrdinal(testCase.Change, "breach") == 0)
                 Assert.Contains($"src/Core.cs({ReviewSources.LineOf(after, "if(x > 0)")},", outcome.Text, StringComparison.Ordinal);
         }
     }
 
+    /// <summary>
+    /// When two pushed refs touch the same path, the prompt renders each ref's own rule text and source excerpt.
+    /// </summary>
     [Fact]
     public void PromptUsesEachTreesRuleAndSourceForTheSameFile()
     {
         using(var harness = new ReviewHarness())
         {
-            const string path = "src/Core.cs";
+            var path = "src/Core.cs";
             var firstRule = ReviewSources.Team010.Replace("No braces", "First rule: no braces", StringComparison.Ordinal);
             var secondRule = ReviewSources.Team010.Replace("No braces", "Second rule: no braces", StringComparison.Ordinal);
             var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
@@ -104,26 +145,40 @@ public sealed class HookReviewTests
             harness.Fake.AddCommit("first", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(firstRule), [path] = firstSource }, "old");
             harness.Fake.AddCommit("second", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(secondRule), [path] = secondSource }, "old");
 
-            var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal));
+            var outcome = harness.RunWithInput(_promptHookArguments, PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal));
 
             Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
-            var blocks = outcome.Output.Split("2 of 2", StringSplitOptions.None);
 
-            Assert.Equal(2, blocks.Length);
-            Assert.Contains("TEAM010: First rule: no braces", blocks[0], StringComparison.Ordinal);
-            Assert.Contains("x > 1", blocks[0], StringComparison.Ordinal);
-            Assert.DoesNotContain("x > 2", blocks[0], StringComparison.Ordinal);
-            Assert.Contains("TEAM010: Second rule: no braces", blocks[1], StringComparison.Ordinal);
-            Assert.Contains("x > 2", blocks[1], StringComparison.Ordinal);
+            var marker = "2 of 2";
+            var output = outcome.Output.AsSpan();
+            var cut = output.IndexOf(marker, StringComparison.Ordinal);
+
+            Assert.True(cut >= 0);
+
+            var after = output.Slice(cut + marker.Length);
+
+            Assert.Equal(-1, after.IndexOf(marker, StringComparison.Ordinal));
+
+            var firstBlock = output.Slice(0, cut).ToString();
+            var secondBlock = after.ToString();
+
+            Assert.Contains("TEAM010: First rule: no braces", firstBlock, StringComparison.Ordinal);
+            Assert.Contains("x > 1", firstBlock, StringComparison.Ordinal);
+            Assert.DoesNotContain("x > 2", firstBlock, StringComparison.Ordinal);
+            Assert.Contains("TEAM010: Second rule: no braces", secondBlock, StringComparison.Ordinal);
+            Assert.Contains("x > 2", secondBlock, StringComparison.Ordinal);
         }
     }
 
+    /// <summary>
+    /// Findings at the same file and line across three pushed trees remain distinct when their source or rule title differs.
+    /// </summary>
     [Fact]
     public void FindingsOfDifferentTreesAreKeptWhenTheirSourceOrRuleDiffers()
     {
         using(var harness = new ReviewHarness())
         {
-            const string path = "src/Core.cs";
+            var path = "src/Core.cs";
             var withMessage = ReviewSources.Team010.Replace("\"title\":", "\"message\": \"Remove the braces\", \"title\":", StringComparison.Ordinal);
             var otherTitle = withMessage.Replace("No braces", "Braces are not allowed", StringComparison.Ordinal);
             var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
@@ -136,13 +191,17 @@ public sealed class HookReviewTests
             var input = PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal)
                 + "\n" + PushLine("third", "old").Replace("refs/heads/main", "refs/heads/other", StringComparison.Ordinal);
 
-            var outcome = harness.RunWithInput([.. _hookArguments, "--format", "prompt"], input);
+            var outcome = harness.RunWithInput(_promptHookArguments, input);
 
             Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
             Assert.Contains("3 of 3", outcome.Output, StringComparison.Ordinal);
         }
     }
 
+    /// <summary>
+    /// Empty stdin passes when local tips match remote tips and marks the review incomplete when unpublished commits exist.
+    /// </summary>
+    /// <param name="scenario">The local-vs-remote tip scenario under test.</param>
     [Theory]
     [InlineData("KnownUpToDate")]
     [InlineData("UnpublishedLocalCommits")]
@@ -153,11 +212,11 @@ public sealed class HookReviewTests
             harness.Fake.AddCommit("published", new Dictionary<string, string>(StringComparer.Ordinal) { ["README.md"] = "text\n" });
             harness.Fake.AddCommit("local", new Dictionary<string, string>(StringComparer.Ordinal) { ["README.md"] = "more text\n" }, "published");
             harness.Fake.RemoteTips.Add(FakeGit.IdOf("published"));
-            harness.Fake.LocalTips.Add(FakeGit.IdOf(scenario == "KnownUpToDate" ? "published" : "local"));
+            harness.Fake.LocalTips.Add(FakeGit.IdOf(string.CompareOrdinal(scenario, "KnownUpToDate") == 0 ? "published" : "local"));
 
             var outcome = harness.RunWithInput(_hookArguments, string.Empty);
 
-            if(scenario == "KnownUpToDate")
+            if(string.CompareOrdinal(scenario, "KnownUpToDate") == 0)
             {
                 Assert.Equal(ExitCode.Passed, outcome.ExitCode);
                 Assert.Empty(harness.Fake.Diffs);
@@ -169,6 +228,10 @@ public sealed class HookReviewTests
         }
     }
 
+    /// <summary>
+    /// A commit changing only <c>commitfence.json</c> validates settings without invoking a build toolchain.
+    /// </summary>
+    /// <param name="scenario">The settings-only change scenario under test.</param>
     [Theory]
     [InlineData("Malformed")]
     [InlineData("EnablesBuildDependentRule")]
@@ -176,7 +239,8 @@ public sealed class HookReviewTests
     {
         var toolchain = new FakeToolchain();
         var source = ReviewSources.Class("Core", ReviewSources.Add);
-        var newSettings = scenario == "Malformed" ? "{ \"rules\": [ \n" : ReviewSources.Settings(ReviewSources.Team011);
+        var isMalformed = string.CompareOrdinal(scenario, "Malformed") == 0;
+        var newSettings = isMalformed ? "{ \"rules\": [ \n" : ReviewSources.Settings(ReviewSources.Team011);
 
         using(var harness = new ReviewHarness())
         {
@@ -187,7 +251,7 @@ public sealed class HookReviewTests
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
             Assert.Empty(toolchain.Requests);
-            if(scenario == "Malformed")
+            if(isMalformed)
             {
                 Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
                 Assert.Contains("commitfence.json", outcome.Text, StringComparison.Ordinal);
@@ -198,6 +262,28 @@ public sealed class HookReviewTests
             Assert.Equal(ExitCode.Passed, outcome.ExitCode);
             Assert.Contains("Rule files changed: commitfence.json", outcome.Text, StringComparison.Ordinal);
         }
+    }
+
+    private static CommandOutcome RunQuickReview(ReviewHarness harness, string form)
+    {
+        if(string.CompareOrdinal(form, "--hook") == 0)
+            return harness.Run("review", form, "pre-commit", "--quick");
+
+        if(string.CompareOrdinal(form, "--files") == 0)
+            return harness.Run("review", form, "Example.cs", "--quick");
+
+        return harness.Run("review", form, "--quick");
+    }
+
+    private static string AfterSourceForChange(string change, string before)
+    {
+        if(string.CompareOrdinal(change, "breach") == 0)
+            return ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad);
+
+        if(string.CompareOrdinal(change, "clean") == 0)
+            return ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice);
+
+        return before;
     }
 
     private static string PushLine(string localCommit, string remoteCommit)

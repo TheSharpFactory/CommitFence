@@ -7,7 +7,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal sealed class FixedProduct : IProductInfoService
 {
-    public const string ProgramVersion = "1.2.3.0";
+    public static string ProgramVersion { get; } = "1.2.3.0";
 
     public string Name
     {

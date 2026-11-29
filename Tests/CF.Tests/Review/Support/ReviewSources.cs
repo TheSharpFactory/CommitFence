@@ -9,7 +9,7 @@ namespace CF.Tests.Review.Support;
 /// </summary>
 internal static class ReviewSources
 {
-    public const string Team010 = /*lang=json,strict*/ """
+    public static string Team010 { get; } = /*lang=json,strict*/ """
         {
             "id": "TEAM010",
             "language": "csharp",
@@ -139,9 +139,26 @@ internal static class ReviewSources
             if(i > 0)
                 text.Append('\n');
 
-            foreach(var line in methods[i].ReplaceLineEndings("\n").Split('\n'))
+            var remaining = methods[i].AsSpan();
+
+            while(true)
             {
-                text.Append(line.Length == 0 ? string.Empty : "    " + line).Append('\n');
+                var end = remaining.IndexOf('\n');
+                var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
+
+                if(line.Length == 0)
+                {
+                    text.Append('\n');
+                }
+                else
+                {
+                    text.Append("    ").Append(line).Append('\n');
+                }
+
+                if(end < 0)
+                    break;
+
+                remaining = remaining.Slice(end + 1);
             }
         }
 
@@ -168,9 +185,24 @@ internal static class ReviewSources
     /// </summary>
     public static int LineOf(string source, string text)
     {
-        var lines = source.ReplaceLineEndings("\n").Split('\n');
-        var index = Array.FindIndex(lines, line => line.Contains(text, StringComparison.Ordinal));
+        var lineNumber = 1;
+        var remaining = source.AsSpan();
 
-        return index < 0 ? throw new InvalidOperationException($"'{text}' is not in the source") : index + 1;
+        while(true)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
+
+            if(line.Contains(text, StringComparison.Ordinal))
+                return lineNumber;
+
+            if(end < 0)
+                break;
+
+            remaining = remaining.Slice(end + 1);
+            lineNumber++;
+        }
+
+        throw new InvalidOperationException($"'{text}' is not in the source");
     }
 }

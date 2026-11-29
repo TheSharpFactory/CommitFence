@@ -10,6 +10,11 @@ namespace CF.Tests.Review;
 /// <summary>What Settings shows that the body provides: the languages of this build with their files in the last commit, and the notes of the running version.</summary>
 public sealed class AppFactsTests
 {
+    private static readonly string[] _expectedFileEndings = new string[] { ".cs" };
+
+    /// <summary>
+    /// Language service counts C# files in HEAD and product info finds release notes for the matching version.
+    /// </summary>
     [Fact]
     public void LanguagesCountTheirFilesInTheLastCommitAndTheNotesAreThoseOfTheRunningVersion()
     {
@@ -24,7 +29,7 @@ public sealed class AppFactsTests
         var language = Assert.Single(service.Show(folder));
 
         Assert.Equal("C#", language.Name);
-        Assert.Equal([".cs"], language.FileEndings);
+        Assert.Equal(_expectedFileEndings, language.FileEndings);
         Assert.Equal(3, language.FileCount);
 
         // a folder that is no repository, and a repository with no commit, have no count to give
@@ -32,11 +37,12 @@ public sealed class AppFactsTests
         Assert.Null(Assert.Single(new LanguageService(new FakeGit(folder), new Core.Code.ILanguage[] { new TestLanguage() }).Show(folder)).FileCount);
 
         // the section of a changelog for a version, with the date of its heading; none for a version it does not name
-        const string changelog = "# Changelog\n\n## 1.2.3.0 — 2026-11-24\n\n### Changes\n\n- **One.**\n\n## 1.2.2.0 — 2026-11-20\n\n- Old.\n";
+        var changelog = "# Changelog\n\n## 1.2.3.0 — 2026-11-24\n\n### Changes\n\n- **One.**\n\n## 1.2.2.0 — 2026-11-20\n\n- Old.\n";
         var notes = VersionNotes.Find(changelog, "1.2.3.0");
 
-        Assert.Equal("### Changes\n\n- **One.**", notes?.Markdown);
-        Assert.Equal(new DateOnly(2026, 11, 24), notes?.Released);
+        Assert.NotNull(notes);
+        Assert.Equal("### Changes\n\n- **One.**", notes.Markdown);
+        Assert.Equal(new DateOnly(2026, 11, 24), notes.Released);
         Assert.Null(VersionNotes.Find(changelog, "1.2.4.0"));
 
         // the program carries its own changelog: the notes of the version it runs are found, with their heading's date

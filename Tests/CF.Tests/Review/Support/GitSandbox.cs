@@ -184,7 +184,10 @@ internal sealed class GitSandbox : IDisposable
     {
         var environment = new Dictionary<string, string>(_environment, comparer: StringComparer.Ordinal);
 
-        foreach(var variable in extra ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        if(extra == null)
+            return environment;
+
+        foreach(var variable in extra)
         {
             environment[variable.Key] = variable.Value;
         }

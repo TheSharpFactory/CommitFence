@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using CF.Adapters.Git;
 using CF.Core.Changes;
+using CF.Core.Collections;
 using CF.Core.Ports;
 using CF.Core.Setup;
 using CF.Tests.Review.Support;
@@ -21,7 +21,11 @@ public sealed class RealGitReviewTests
     private static readonly string _cleanAndMore = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice);
     private static readonly string _breach = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad);
     private static readonly string _fixed = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignOk);
+    private static readonly string[] _expectedUnstagedPaths = new string[] { "src/Billing/Invoice.cs", "src/Billing/Totals.cs" };
 
+    /// <summary>
+    /// Installing the team hook judges all pushed commits against HEAD while leaving remote refs and local developer state intact on failure.
+    /// </summary>
     [Fact]
     public void TeamHookJudgesAllProposedRefsFromCommits()
     {
@@ -71,6 +75,12 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// Empty or renamed C# files with no diff hunks still trigger file-level rules without invoking type-level rules on unchanged bodies.
+    /// </summary>
+    /// <param name="rename">True to rename an existing file; false to add an empty file.</param>
+    /// <param name="changedPath">The relative path created or renamed to.</param>
+    /// <param name="expectedRule">The file-level rule expected to block the push.</param>
     [Theory]
     [InlineData(false, "Empty.cs", "FILETYPES")]
     [InlineData(true, "Order.tmp.cs", "FILENAME")]
@@ -119,6 +129,9 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// Running <c>review --staged</c> judges the staged index contents without altering unstaged, untracked, or stashed work.
+    /// </summary>
     [Fact]
     public void StagedReviewUsesAndPreservesTheIndex()
     {
@@ -143,6 +156,9 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// Restaging the same file updates the resolved index tree hash even when the list of staged paths stays the same.
+    /// </summary>
     [Fact]
     public void StagingTheSameFileAgainChangesWhatTheIndexIsKnownBy()
     {
@@ -172,6 +188,9 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// An untracked directory's files are enumerated individually in <c>UnstagedFiles</c>.
+    /// </summary>
     [Fact]
     public void ANewFolderIsCountedFileByFileInTheFilesChangedButNotStaged()
     {
@@ -191,11 +210,26 @@ public sealed class RealGitReviewTests
 
             Assert.Empty(answer.Staged);
             Assert.Equal(2, answer.UnstagedCount);
-            Assert.Equal(new List<string> { "src/Billing/Invoice.cs", "src/Billing/Totals.cs" }, answer.UnstagedFiles.Select(file => file.Path).Order().ToList());
-            Assert.All(answer.UnstagedFiles, file => Assert.True(file.IsNew));
+
+            var paths = new List<string>(answer.UnstagedFiles.Count);
+
+            foreach(var file in answer.UnstagedFiles)
+            {
+                paths.Add(file.Path);
+            }
+
+            StableSort.Sort(paths, string.CompareOrdinal);
+            Assert.Equal(_expectedUnstagedPaths, paths);
+            foreach(var file in answer.UnstagedFiles)
+            {
+                Assert.True(file.IsNew);
+            }
         }
     }
 
+    /// <summary>
+    /// Running <c>rules</c>, <c>settings</c>, and <c>structure</c> commands from a subdirectory reads and updates the repository root.
+    /// </summary>
     [Fact]
     public void SettingsCommandsUseTheRepositoryRootFromASubfolder()
     {
@@ -217,6 +251,9 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// Push scope resolution prefers <c>branch.&lt;name&gt;.pushRemote</c>, then <c>remote.pushDefault</c>, then the configured upstream.
+    /// </summary>
     [Fact]
     public void PushScopeChoosesTheConfiguredRemoteBeforeTheUpstream()
     {
@@ -272,6 +309,12 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// Push scope honors git's <c>push.default</c> modes when the current branch tracks a differently named upstream branch.
+    /// </summary>
+    /// <param name="pushDefault">The <c>push.default</c> configuration value, or null when unset.</param>
+    /// <param name="pushes">Whether the push configuration resolves to a ref.</param>
+    /// <param name="remoteObjectIs">Which commit (<c>tip</c> or <c>published</c>) is expected as the remote base.</param>
     [Theory]
     [InlineData(null, false, "published")]
     [InlineData("simple", false, "published")]
@@ -311,11 +354,15 @@ public sealed class RealGitReviewTests
 
             var pushed = Assert.Single(answer.Scope.PushedRefs.Refs);
 
-            Assert.Equal(pushDefault is "current" ? "refs/heads/main" : "refs/heads/integration", pushed.RemoteRef);
-            Assert.Equal(remoteObjectIs == "tip" ? tip : published, pushed.RemoteObject);
+            Assert.Equal(string.CompareOrdinal(pushDefault, "current") == 0 ? "refs/heads/main" : "refs/heads/integration", pushed.RemoteRef);
+            Assert.Equal(string.CompareOrdinal(remoteObjectIs, "tip") == 0 ? tip : published, pushed.RemoteObject);
         }
     }
 
+    /// <summary>
+    /// The installed pre-push hook line prints a setup hint when <c>commitfence.path</c> is missing or invalid and forwards the program exit code when valid.
+    /// </summary>
+    /// <param name="setting">Whether <c>commitfence.path</c> is missing, wrong, or right.</param>
     [Theory]
     [InlineData("missing")]
     [InlineData("wrong")]
@@ -332,12 +379,12 @@ public sealed class RealGitReviewTests
             var program = Path.Combine(repository.Folder, "stub");
 
             SetExecutable(program);
-            if(setting != "missing")
-                repository.Git("config", HookLine.PathSetting, (setting == "right" ? program : program + "-missing").Replace('\\', '/'));
+            if(string.CompareOrdinal(setting, "missing") != 0)
+                repository.Git("config", HookLine.PathSetting, (string.CompareOrdinal(setting, "right") == 0 ? program : program + "-missing").Replace('\\', '/'));
 
             var result = sandbox.RunGit(repository.Folder, "hook", "run", "pre-push", "--", "origin", "remote-url");
 
-            if(setting == "right")
+            if(string.CompareOrdinal(setting, "right") == 0)
             {
                 Assert.Equal(7, result.ExitCode);
                 Assert.Equal("review\n--hook\npre-push\norigin\nremote-url", (result.Output + result.Error).Trim().Replace("\r\n", "\n", StringComparison.Ordinal));
@@ -350,12 +397,9 @@ public sealed class RealGitReviewTests
         }
     }
 
-    private static void SetExecutable(string path)
-    {
-        if(!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-    }
-
+    /// <summary>
+    /// Reusing an existing private snapshot restores edited or deleted tracked files to the exact reviewed tree.
+    /// </summary>
     [Fact]
     public void ReusingSnapshotRestoresTrackedContent()
     {
@@ -385,5 +429,11 @@ public sealed class RealGitReviewTests
             Assert.Equal("committed b\n", File.ReadAllText(Path.Combine(again, "b.txt")));
             Assert.Equal("committed c\n", File.ReadAllText(Path.Combine(again, "sub", "c.txt")));
         }
+    }
+
+    private static void SetExecutable(string path)
+    {
+        if(!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 }

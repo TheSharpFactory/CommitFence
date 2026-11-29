@@ -3,10 +3,26 @@ using CF.Core.Ports;
 
 namespace CF.Tests.Review.Support;
 
-/// <summary>The paths and versions returned by the Doctor ports.</summary>
-internal sealed class DoctorGitStub(string folder) : IDoctorGit
+/// <summary>
+/// The paths and versions returned by the Doctor ports.
+/// </summary>
+internal sealed class DoctorGitStub : IDoctorGit
 {
+    private readonly string _folder;
+
+    public DoctorGitStub(string folder)
+    {
+        _folder = folder;
+    }
+
     public string ProgramSetting { get; init; }
+
+    public string HooksFolder { get; init; }
+
+    public RepositoryLocation Repository
+    {
+        get { return FindRepository(_folder); }
+    }
 
     public string ReadVersion()
     {
@@ -18,20 +34,15 @@ internal sealed class DoctorGitStub(string folder) : IDoctorGit
         return new RepositoryLocation(folder, Path.Combine(folder, ".git"));
     }
 
-    public string HooksFolder { get; init; }
-
     public string FindHook(RepositoryLocation repository, string hook)
     {
-        return Path.Combine(HooksFolder ?? Path.Combine(repository.GitDirectory, "hooks"), hook);
+        var folder = HooksFolder != null ? HooksFolder : Path.Combine(repository.GitDirectory, "hooks");
+
+        return Path.Combine(folder, hook);
     }
 
     public string ReadHookSetting(RepositoryLocation repository, string key)
     {
-        return key == "core.hooksPath" ? HooksFolder : ProgramSetting;
-    }
-
-    public RepositoryLocation Repository
-    {
-        get { return FindRepository(folder); }
+        return string.CompareOrdinal(key, "core.hooksPath") == 0 ? HooksFolder : ProgramSetting;
     }
 }

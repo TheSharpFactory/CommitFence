@@ -15,12 +15,19 @@ using Xunit;
 
 namespace CF.Tests.Review;
 
+/// <summary>
+/// How <see cref="FixService" /> suggests and applies formatting fixes while preserving line endings, BOMs, and tree state.
+/// </summary>
 public sealed class FixServiceTests
 {
     private static string Source { get; } = "src/Sample.cs";
     private static string Sibling { get; } = "src/Sibling.cs";
     private static string Project { get; } = "src/Sample.csproj";
+    private static readonly string[] _buildArguments = new string[] { "build", Project, "--no-restore", "--disable-build-servers" };
 
+    /// <summary>
+    /// Applying a fix refuses to overwrite a file whose bytes changed since review and writes exact bytes when unchanged.
+    /// </summary>
     [Fact]
     public void ApplyRefusesOneChangedByteAndWritesExactBytesOnAMatch()
     {
@@ -28,33 +35,36 @@ public sealed class FixServiceTests
         {
             var repository = sandbox.CreateRepository("write");
 
-            var (_, service, location) = Services(sandbox, repository);
+            var setup = Services(sandbox, repository);
             var file = Path.Combine(repository.Folder, "Sample.cs");
             var before = WithMark("class Sample { }\r\n");
             var after = WithMark("class Sample\r\n{\r\n}\r\n");
             var fix = new Fix(before, after)
             {
-                Repository = location,
+                Repository = setup.Location,
                 File = "Sample.cs",
                 RuleId = "IDE0055",
                 Patch = "patch"
             };
             var changed = before.ToArray();
 
-            changed[^1] = (byte)' ';
+            changed[changed.Length - 1] = (byte)' ';
 
             File.WriteAllBytes(file, changed);
 
-            Assert.Equal("The file changed after the review. Review again to fix this one.", service.ApplyFix(fix).Reason);
+            Assert.Equal("The file changed after the review. Review again to fix this one.", setup.Service.ApplyFix(fix).Reason);
             Assert.Equal(changed, File.ReadAllBytes(file));
 
             File.WriteAllBytes(file, before);
-            Assert.True(service.ApplyFix(fix).Succeeded);
+            Assert.True(setup.Service.ApplyFix(fix).Succeeded);
             Assert.Equal(after, File.ReadAllBytes(file));
             Assert.Single(Directory.EnumerateFiles(repository.Folder));
         }
     }
 
+    /// <summary>
+    /// A fix that changes only line endings describes the CRLF-to-LF change with an empty patch and writes LF bytes.
+    /// </summary>
     [Fact]
     public void ALineEndingOnlyFixIsDescribedAndWritesTheExactBytes()
     {
@@ -69,22 +79,25 @@ public sealed class FixServiceTests
             repository.Write(Source, "class Sample { }\r\n");
             var commit = repository.Commit("add source with CRLF checkout");
 
-            var (store, service, location) = Services(sandbox, repository, new FormatterRunner("line endings", sandbox.Runner));
+            var setup = Services(sandbox, repository, new FormatterRunner("line endings", sandbox.Runner, Source, Sibling));
             var tree = repository.Git("rev-parse", commit + "^{tree}");
 
-            var fix = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0055"))).Fix;
+            var fix = setup.Service.SuggestFix(new FixRequest(setup.Location, tree, Finding("IDE0055"))).Fix;
 
             Assert.NotNull(fix);
             Assert.Empty(fix.Patch);
             Assert.Equal("The fix changes only the line endings of this file (CRLF to LF).", fix.ByteChanges);
             Assert.Equal(before, fix.Before.ToArray());
-            Assert.Equal(before, File.ReadAllBytes(Path.Combine(store.MoveTo(location, tree), Source)));
-            Assert.True(service.ApplyFix(fix).Succeeded);
+            Assert.Equal(before, File.ReadAllBytes(Path.Combine(setup.Store.MoveTo(setup.Location, tree), Source)));
+            Assert.True(setup.Service.ApplyFix(fix).Succeeded);
             Assert.Equal("class Sample { }\n"u8.ToArray(), fix.After.ToArray());
             Assert.Equal(fix.After.ToArray(), File.ReadAllBytes(file));
         }
     }
 
+    /// <summary>
+    /// Lines inserted by the formatter inherit the original file's LF line ending style.
+    /// </summary>
     [Fact]
     public void LinesTheFormatterAddsKeepTheFileLineEnding()
     {
@@ -95,10 +108,10 @@ public sealed class FixServiceTests
             repository.Write(Source, "class Sample { }\n");
             var commit = repository.Commit("add source with LF");
 
-            var (_, service, location) = Services(sandbox, repository, new FormatterRunner("added lines", sandbox.Runner));
+            var setup = Services(sandbox, repository, new FormatterRunner("added lines", sandbox.Runner, Source, Sibling));
             var tree = repository.Git("rev-parse", commit + "^{tree}");
 
-            var fix = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0011"))).Fix;
+            var fix = setup.Service.SuggestFix(new FixRequest(setup.Location, tree, Finding("IDE0011"))).Fix;
 
             Assert.NotNull(fix);
             Assert.Equal("class Sample\n{\n}\n"u8.ToArray(), fix.After.ToArray());
@@ -106,6 +119,10 @@ public sealed class FixServiceTests
         }
     }
 
+    /// <summary>
+    /// Suggesting a fix restores the private snapshot tree cleanly after success, failure, timeout, or extra modified files.
+    /// </summary>
+    /// <param name="outcome">The simulated formatter outcome under test.</param>
     [Theory]
     [InlineData("success")]
     [InlineData("error")]
@@ -122,21 +139,24 @@ public sealed class FixServiceTests
             repository.Write(Sibling, "reviewed sibling\n");
             var commit = repository.Commit("original source");
 
-            var (store, service, location) = Services(sandbox, repository, new FormatterRunner(outcome, sandbox.Runner));
+            var setup = Services(sandbox, repository, new FormatterRunner(outcome, sandbox.Runner, Source, Sibling));
             var tree = repository.Git("rev-parse", commit + "^{tree}");
-            var folder = store.MoveTo(location, tree);
+            var folder = setup.Store.MoveTo(setup.Location, tree);
 
-            var answer = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0011")));
+            var answer = setup.Service.SuggestFix(new FixRequest(setup.Location, tree, Finding("IDE0011")));
 
-            Assert.Equal(outcome == "success", answer.Fix != null);
-            Assert.Equal(outcome != "success", answer.Reason != null);
+            Assert.Equal(string.CompareOrdinal(outcome, "success") == 0, answer.Fix != null);
+            Assert.Equal(string.CompareOrdinal(outcome, "success") != 0, answer.Reason != null);
             Assert.Equal("reviewed source\n", File.ReadAllText(Path.Combine(folder, Source)));
             Assert.Equal("reviewed sibling\n", File.ReadAllText(Path.Combine(folder, Sibling)));
-            Assert.Empty(store.ReadChangedFiles(location));
-            Assert.Empty(store.ReadUntrackedFiles(location));
+            Assert.Empty(setup.Store.ReadChangedFiles(setup.Location));
+            Assert.Empty(setup.Store.ReadUntrackedFiles(setup.Location));
         }
     }
 
+    /// <summary>
+    /// Running the real SDK formatter fixes multiple diagnostics in the target file while preserving BOM, CRLF, and sibling files.
+    /// </summary>
     [Fact]
     public void SdkFixesBothSuggestionsInOneFileAndLeavesTheSiblingAlone()
     {
@@ -165,21 +185,21 @@ public sealed class FixServiceTests
             repository.Write(Sibling, source.Replace("class Sample", "class Sibling", StringComparison.Ordinal));
             var commit = repository.Commit("add two brace suggestions");
 
-            var (store, service, location) = Services(sandbox, repository);
+            var setup = Services(sandbox, repository);
             var tree = repository.Git("rev-parse", commit + "^{tree}");
-            var folder = store.MoveTo(location, tree);
+            var folder = setup.Store.MoveTo(setup.Location, tree);
             var packages = Directory.CreateDirectory(Path.Combine(sandbox.Root, "empty-feed")).FullName;
             var restore = sandbox.Run("dotnet", folder, new string[] { "restore", Project, "--source", packages, "--disable-build-servers" });
 
             Assert.True(restore.ExitCode == 0, restore.Output + restore.Error);
-            var build = sandbox.Run("dotnet", folder, ["build", Project, "--no-restore", "--disable-build-servers"]);
+            var build = sandbox.Run("dotnet", folder, _buildArguments);
 
             Assert.True(build.ExitCode == 0, build.Output + build.Error);
 
-            var answer = service.SuggestFix(new FixRequest(location, tree, Finding("IDE0011")));
+            var answer = setup.Service.SuggestFix(new FixRequest(setup.Location, tree, Finding("IDE0011")));
 
             Assert.True(answer.Fix != null, answer.Reason);
-            Assert.Equal(2, answer.Fix.Patch.Split('\n').Count(line => line.TrimEnd('\r') == "+        {"));
+            Assert.Equal(2, CountPatchLines(answer.Fix.Patch, "+        {"));
             Assert.DoesNotContain("Sibling.cs", answer.Fix.Patch, StringComparison.Ordinal);
             Assert.Equal(WithMark(source), answer.Fix.Before.ToArray());
             var fixedBytes = answer.Fix.After.ToArray();
@@ -187,8 +207,30 @@ public sealed class FixServiceTests
             Assert.True(fixedBytes.AsSpan().StartsWith(Encoding.UTF8.Preamble));
             Assert.DoesNotContain('\n', Encoding.UTF8.GetString(fixedBytes).Replace("\r\n", string.Empty, StringComparison.Ordinal));
             Assert.Equal(source.Replace("class Sample", "class Sibling", StringComparison.Ordinal), File.ReadAllText(Path.Combine(folder, Sibling)));
-            Assert.Equal(new FixAnswer(), service.SuggestFix(new FixRequest(location, tree, Finding("IDE1006"))));
+            Assert.Equal(new FixAnswer(), setup.Service.SuggestFix(new FixRequest(setup.Location, tree, Finding("IDE1006"))));
         }
+    }
+
+    private static int CountPatchLines(string patch, string expectedLine)
+    {
+        var count = 0;
+        var remaining = patch.AsSpan();
+
+        while(true)
+        {
+            var end = remaining.IndexOf('\n');
+            var line = (end < 0 ? remaining : remaining.Slice(0, end)).TrimEnd('\r');
+
+            if(line.SequenceEqual(expectedLine))
+                count++;
+
+            if(end < 0)
+                break;
+
+            remaining = remaining.Slice(end + 1);
+        }
+
+        return count;
     }
 
     private static Finding Finding(string id)
@@ -212,48 +254,24 @@ public sealed class FixServiceTests
 
     private static byte[] WithMark(string text)
     {
-        return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text)];
+        var preamble = Encoding.UTF8.Preamble;
+        var content = Encoding.UTF8.GetBytes(text);
+        var bytes = new byte[preamble.Length + content.Length];
+
+        preamble.CopyTo(bytes.AsSpan());
+        content.CopyTo(bytes.AsSpan(preamble.Length));
+        return bytes;
     }
 
-    private static (GitSnapshotStore Store, FixService Service, RepositoryLocation Location) Services(GitSandbox sandbox, SandboxRepository repository, IProcessRunner formatter = null)
+    private static FixServiceSetup Services(GitSandbox sandbox, SandboxRepository repository, IProcessRunner formatter = null)
     {
         var data = new FolderOfTest(sandbox.DataFolder);
         var files = new SystemFileSystem();
         var store = new GitSnapshotStore(sandbox.Runner, data);
-        var service = new FixService(new Core.Code.ILanguage[] { new CSharpLanguage(formatter ?? sandbox.Runner, files, data) }, store, new FileReviewLock(data), files);
+        var runner = formatter != null ? formatter : sandbox.Runner;
+        var service = new FixService(new Core.Code.ILanguage[] { new CSharpLanguage(runner, files, data) }, store, new FileReviewLock(data), files);
         var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
 
-        return (store, service, location);
-    }
-
-    private sealed class FormatterRunner(string outcome, IProcessRunner git) : IProcessRunner
-    {
-        public ProcessResult Run(ProcessRequest request)
-        {
-            if(request.FileName != "dotnet")
-                return git.Run(request);
-
-            var folder = request.WorkingFolder;
-            var text = outcome switch
-            {
-                "line endings" => "class Sample { }\n",
-                "added lines" => "class Sample\n{\r\n}\n",
-                _ => "formatted source\n"
-            };
-
-            File.WriteAllText(Path.Combine(folder, Source), text);
-            if(outcome == "second file")
-                File.WriteAllText(Path.Combine(folder, Sibling), "formatted sibling\n");
-
-            if(outcome == "new file")
-                File.WriteAllText(Path.Combine(folder, "extra.txt"), "created during format\n");
-
-            return outcome switch
-            {
-                "error" => new ProcessResult(1, string.Empty, "format failed"),
-                "timeout" => new ProcessResult(-2, string.Empty, "format timed out", timedOut: true),
-                _ => new ProcessResult(0, string.Empty, string.Empty)
-            };
-        }
+        return new FixServiceSetup(store, service, location);
     }
 }

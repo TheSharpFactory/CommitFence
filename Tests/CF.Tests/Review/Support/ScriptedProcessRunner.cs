@@ -13,7 +13,7 @@ namespace CF.Tests.Review.Support;
 internal sealed class ScriptedProcessRunner : IProcessRunner
 {
     private readonly Lock _syncRoot = new Lock();
-    private readonly List<(Func<ProcessRequest, bool> Matches, Func<ProcessRequest, ProcessResult> Answer)> _routes = new List<(Func<ProcessRequest, bool> Matches, Func<ProcessRequest, ProcessResult> Answer)>();
+    private readonly List<ScriptedProcessRoute> _routes = new List<ScriptedProcessRoute>();
     private readonly List<ProcessRequest> _requests = new List<ProcessRequest>();
 
     public IReadOnlyList<ProcessRequest> Requests
@@ -29,7 +29,7 @@ internal sealed class ScriptedProcessRunner : IProcessRunner
 
     public ScriptedProcessRunner Route(Func<ProcessRequest, bool> matches, Func<ProcessRequest, ProcessResult> answer)
     {
-        _routes.Add((matches, answer));
+        _routes.Add(new ScriptedProcessRoute(matches, answer));
         return this;
     }
 

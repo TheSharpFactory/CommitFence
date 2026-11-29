@@ -15,6 +15,10 @@ public sealed class PushRangeTests
 {
     private static readonly string _zero = new string('0', 40);
 
+    /// <summary>
+    /// Each pushed ref resolves to its advertised remote commit, empty tree, common ancestor, or nothing when up to date or deleted.
+    /// </summary>
+    /// <param name="scenario">The push comparison scenario under test.</param>
     [Theory]
     [InlineData("KnownNonFastForwardTipUsesAdvertisedCommit")]
     [InlineData("NewTopicFromTwoKnownBranchesUsesTheCommonAncestorOfTheMeetingPoints")]
@@ -32,7 +36,7 @@ public sealed class PushRangeTests
             BuildHistory(git);
             var row = Describe(git, scenario);
             var languages = new List<ILanguage> { new TestLanguage() };
-            var scope = ReviewScope.ForPush("origin", "https://example.invalid/origin", PushedRefs.FromRefs(new[] { row.Ref }));
+            var scope = ReviewScope.ForPush("origin", "https://example.invalid/origin", PushedRefs.FromRefs(new PushedRef[] { row.Ref }));
 
             var changeSets = new ChangeResolver(git, languages).Resolve(git.Repository, scope);
 
@@ -54,7 +58,7 @@ public sealed class PushRangeTests
             if(row.ExpectedNote)
             {
                 Assert.Contains("refs/heads/topic", changeSet.Note, StringComparison.Ordinal);
-                Assert.Contains(FakeGit.IdOf("ghost")[..10], changeSet.Note, StringComparison.Ordinal);
+                Assert.Contains(FakeGit.IdOf("ghost").AsSpan().Slice(0, 10).ToString(), changeSet.Note, StringComparison.Ordinal);
             }
         }
     }
@@ -81,41 +85,47 @@ public sealed class PushRangeTests
         return new Dictionary<string, string>(StringComparer.Ordinal) { ["state.txt"] = name + "\n" };
     }
 
-    private static Row Describe(FakeGit git, string scenario)
+    private static PushRangeCase Describe(FakeGit git, string scenario)
     {
-        switch(scenario)
+        if(string.CompareOrdinal(scenario, "KnownNonFastForwardTipUsesAdvertisedCommit") == 0)
         {
-            case "KnownNonFastForwardTipUsesAdvertisedCommit":
-                git.RemoteTips.Add(FakeGit.IdOf("old-tip"));
-                return new Row(Ref("alternative", "old-tip"), "alternative", FakeGit.IdOf("old-tip"), false);
-            case "NewTopicFromTwoKnownBranchesUsesTheCommonAncestorOfTheMeetingPoints":
-                git.RemoteTips.AddRange(new[] { FakeGit.IdOf("m3"), FakeGit.IdOf("r1") });
-                return new Row(Ref("t2", null), "t2", FakeGit.IdOf("m1"), false);
-            case "UnknownAdvertisedTipUsesTheConservativeBaselineAndSaysSo":
-                git.RemoteTips.Add(FakeGit.IdOf("m3"));
-                return new Row(Ref("t2", "ghost"), "t2", FakeGit.IdOf("m2"), true);
-            case "FirstPushIsComparedWithTheEmptyTree":
-                return new Row(Ref("t2", null), "t2", FakeGit.EmptyTreeId, false);
-            case "DeletionHasNothingToCompare":
-                git.RemoteTips.Add(FakeGit.IdOf("m3"));
-                return new Row(new PushedRef("(delete)", _zero, "refs/heads/topic", FakeGit.IdOf("m3")), "m3", null, false);
-            case "AlreadyKnownLightweightTagHasNothingToCompare":
-                git.RemoteTips.Add(FakeGit.IdOf("m3"));
-                return new Row(new PushedRef("refs/tags/v1", FakeGit.IdOf("m2"), "refs/tags/v1", _zero), "m2", null, false);
-            default:
-                git.RemoteTips.Add(FakeGit.IdOf("m3"));
-                return new Row(new PushedRef("refs/tags/v2", FakeGit.IdOf("tag-object"), "refs/tags/v2", _zero), "t2", FakeGit.IdOf("m2"), false);
+            git.RemoteTips.Add(FakeGit.IdOf("old-tip"));
+            return new PushRangeCase(Ref("alternative", "old-tip"), "alternative", FakeGit.IdOf("old-tip"), false);
         }
+
+        if(string.CompareOrdinal(scenario, "NewTopicFromTwoKnownBranchesUsesTheCommonAncestorOfTheMeetingPoints") == 0)
+        {
+            git.RemoteTips.AddRange(new string[] { FakeGit.IdOf("m3"), FakeGit.IdOf("r1") });
+            return new PushRangeCase(Ref("t2", null), "t2", FakeGit.IdOf("m1"), false);
+        }
+
+        if(string.CompareOrdinal(scenario, "UnknownAdvertisedTipUsesTheConservativeBaselineAndSaysSo") == 0)
+        {
+            git.RemoteTips.Add(FakeGit.IdOf("m3"));
+            return new PushRangeCase(Ref("t2", "ghost"), "t2", FakeGit.IdOf("m2"), true);
+        }
+
+        if(string.CompareOrdinal(scenario, "FirstPushIsComparedWithTheEmptyTree") == 0)
+            return new PushRangeCase(Ref("t2", null), "t2", FakeGit.EmptyTreeId, false);
+
+        if(string.CompareOrdinal(scenario, "DeletionHasNothingToCompare") == 0)
+        {
+            git.RemoteTips.Add(FakeGit.IdOf("m3"));
+            return new PushRangeCase(new PushedRef("(delete)", _zero, "refs/heads/topic", FakeGit.IdOf("m3")), "m3", null, false);
+        }
+
+        if(string.CompareOrdinal(scenario, "AlreadyKnownLightweightTagHasNothingToCompare") == 0)
+        {
+            git.RemoteTips.Add(FakeGit.IdOf("m3"));
+            return new PushRangeCase(new PushedRef("refs/tags/v1", FakeGit.IdOf("m2"), "refs/tags/v1", _zero), "m2", null, false);
+        }
+
+        git.RemoteTips.Add(FakeGit.IdOf("m3"));
+        return new PushRangeCase(new PushedRef("refs/tags/v2", FakeGit.IdOf("tag-object"), "refs/tags/v2", _zero), "t2", FakeGit.IdOf("m2"), false);
     }
 
     private static PushedRef Ref(string localCommit, string remoteCommit)
     {
         return new PushedRef("refs/heads/topic", FakeGit.IdOf(localCommit), "refs/heads/topic", remoteCommit == null ? _zero : FakeGit.IdOf(remoteCommit));
     }
-
-    /// <summary>
-    /// The ref git gives the hook, the commit whose tree is reviewed, the commit or tree it is compared with (nothing when
-    /// there is nothing to compare), and whether the review says that the remote's commit is not in the clone.
-    /// </summary>
-    private sealed record Row(PushedRef Ref, string TipName, string ExpectedBefore, bool ExpectedNote);
 }

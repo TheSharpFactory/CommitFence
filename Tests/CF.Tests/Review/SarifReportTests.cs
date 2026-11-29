@@ -17,9 +17,13 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class SarifReportTests
 {
-    private const string _path = "src/My Core.cs";
+    private static string CorePath { get; } = "src/My Core.cs";
     private static string Allow { get; } = "// commitfence:allow TEAM010: generated code";
+    private static readonly string[] _hookSarifArguments = new string[] { "review", "--hook", "pre-push", "origin", "https://example.invalid/origin", "--format", "sarif" };
 
+    /// <summary>
+    /// A blocked review emits SARIF driver, rule, location, provenance, and invocation details matching the CLI outcome without machine paths.
+    /// </summary>
     [Fact]
     public void ABlockedReviewIsReportedWithItsRuleLocationAndVerdictAndTheConsoleKeepsTheText()
     {
@@ -66,7 +70,8 @@ public sealed class SarifReportTests
 
             Assert.Equal("src/My%20Core.cs", location.ArtifactLocation.Uri);
             Assert.Equal("%SRCROOT%", location.ArtifactLocation.UriBaseId);
-            Assert.Equal(ReviewSources.LineOf(after, "if(x > 0)"), location.Region?.StartLine);
+            Assert.NotNull(location.Region);
+            Assert.Equal(ReviewSources.LineOf(after, "if(x > 0)"), location.Region.StartLine);
             Assert.DoesNotContain("\"suppressions\"", report.Output, StringComparison.Ordinal);
 
             var properties = run.Properties;
@@ -81,7 +86,7 @@ public sealed class SarifReportTests
             Assert.Equal("https://example.invalid/origin", provenance.RepositoryUri);
             Assert.Equal(FakeGit.IdOf("new"), provenance.RevisionId);
             var hookInput = $"refs/heads/main {FakeGit.IdOf("new")} refs/heads/main {FakeGit.IdOf("old")}\n";
-            var pushed = harness.RunWithInput(["review", "--hook", "pre-push", "origin", "https://example.invalid/origin", "--format", "sarif"], hookInput);
+            var pushed = harness.RunWithInput(_hookSarifArguments, hookInput);
             var pushedRun = ReadLog(pushed.Output).Runs[0];
 
             Assert.Equal(FakeGit.IdOf("new"), pushedRun.VersionControlProvenance[0].RevisionId);
@@ -93,6 +98,9 @@ public sealed class SarifReportTests
         }
     }
 
+    /// <summary>
+    /// A warned review records unsuppressed warnings without a suppressions key and marks allow-commented findings as accepted suppressions.
+    /// </summary>
     [Fact]
     public void AWarnedReviewReportsAWarningAndTheFindingSetAsideAsAnAcceptedSuppression()
     {
@@ -110,25 +118,31 @@ public sealed class SarifReportTests
             var results = run.Results;
 
             Assert.Equal(2, results.Count);
-            var warning = Assert.Single(results, item => item.Suppressions == null);
+            var warning = SingleResultBySuppression(results, false);
 
             Assert.Equal("warning", warning.Level);
-            Assert.Equal(ReviewSources.LineOf(after, "if(x < 0)"), warning.Locations[0].PhysicalLocation.Region?.StartLine);
-            var setAside = Assert.Single(results, item => item.Suppressions != null);
+            Assert.NotNull(warning.Locations[0].PhysicalLocation.Region);
+            Assert.Equal(ReviewSources.LineOf(after, "if(x < 0)"), warning.Locations[0].PhysicalLocation.Region.StartLine);
+            var setAside = SingleResultBySuppression(results, true);
             var suppression = Assert.Single(setAside.Suppressions);
 
             // Only the set-aside result carries the key: the warning has no suppressions key at all, not even null.
-            Assert.Equal(1, report.Output.Split("\"suppressions\"").Length - 1);
+            Assert.Equal(1, CountOccurrences(report.Output.AsSpan(), "\"suppressions\""));
             Assert.Equal("inSource", suppression.Kind);
             Assert.Equal("accepted", suppression.Status);
             Assert.Equal("generated code", suppression.Justification);
-            Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), suppression.Location?.PhysicalLocation.Region?.StartLine);
+            Assert.NotNull(suppression.Location);
+            Assert.NotNull(suppression.Location.PhysicalLocation.Region);
+            Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), suppression.Location.PhysicalLocation.Region.StartLine);
             Assert.Equal("warned", run.Properties.Outcome);
             Assert.True(run.Invocations[0].ExecutionSuccessful);
             AssertNoPathOfThisMachine(harness, report.Output);
         }
     }
 
+    /// <summary>
+    /// An incomplete quick review sets <c>executionSuccessful</c> to false and records coverage gaps without leaking local paths.
+    /// </summary>
     [Fact]
     public void AnIncompleteQuickReviewSaysSoInItsInvocationAndNamesNoPathOfTheMachine()
     {
@@ -159,6 +173,9 @@ public sealed class SarifReportTests
         }
     }
 
+    /// <summary>
+    /// A blocked review with uncovered files keeps the blocked outcome while reporting a failed invocation and error notification.
+    /// </summary>
     [Fact]
     public void ABlockedReviewThatCouldNotCoverEverythingStillSaysItIsIncomplete()
     {
@@ -166,9 +183,9 @@ public sealed class SarifReportTests
         {
             File.WriteAllText(Path.Combine(harness.RepositoryFolder, "commitfence.json"), ReviewSources.Settings(ReviewSources.Team010));
             Directory.CreateDirectory(Path.Combine(harness.RepositoryFolder, "src"));
-            File.WriteAllText(Path.Combine(harness.RepositoryFolder, _path), ReviewSources.Class("Core", ReviewSources.SignBad));
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, CorePath), ReviewSources.Class("Core", ReviewSources.SignBad));
 
-            var report = harness.Run("review", "--files", _path, "src/Missing.cs", "--format", "sarif");
+            var report = harness.Run("review", "--files", CorePath, "src/Missing.cs", "--format", "sarif");
 
             Assert.Equal(ExitCode.Blocked, report.ExitCode);
             var run = Assert.Single(ReadLog(report.Output).Runs);
@@ -187,6 +204,11 @@ public sealed class SarifReportTests
         }
     }
 
+    /// <summary>
+    /// Path sanitization strips external absolute or UNC paths while rewriting repository paths to relative paths and leaving URLs intact.
+    /// </summary>
+    /// <param name="text">The diagnostic text to sanitize.</param>
+    /// <param name="expected">The expected sanitized diagnostic text.</param>
     [Theory]
     [InlineData("failed in /workspaces/runner/private/Build.cs(12,5): boom", "failed in <path>(12,5): boom")]
     [InlineData("failed in \"C:\\Build Cache\\private\\Build.cs\": boom", "failed in <path>: boom")]
@@ -206,6 +228,11 @@ public sealed class SarifReportTests
         Assert.Equal("src/A.cs", paths.CleanAuthored("/work/repo/src/A.cs"));
     }
 
+    /// <summary>
+    /// SARIF artifact URIs normalize relative paths and reject rooted, UNC, or parent-escaping paths.
+    /// </summary>
+    /// <param name="file">The input file path.</param>
+    /// <param name="expected">The expected relative SARIF URI, or null when rejected.</param>
     [Theory]
     [InlineData("src/My Core.cs", "src/My%20Core.cs")]
     [InlineData("src/a\\b.cs", "src/a%5Cb.cs")]
@@ -220,6 +247,9 @@ public sealed class SarifReportTests
         Assert.Equal(expected, SarifPaths.RelativeUri(file));
     }
 
+    /// <summary>
+    /// When an exempted finding's path is outside the repository, its suppression omits location details without failing or leaking the path.
+    /// </summary>
     [Fact]
     public void AnAcceptedSuppressionStaysOnItsResultWhenThePlaceOfTheCommentCannotBeGiven()
     {
@@ -261,6 +291,11 @@ public sealed class SarifReportTests
         Assert.DoesNotContain("elsewhere", report, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Public remote URIs strip embedded credentials and local or file remotes become empty strings.
+    /// </summary>
+    /// <param name="address">The raw git remote address.</param>
+    /// <param name="expected">The expected sanitized public address.</param>
     [Theory]
     [InlineData("https://example.invalid/acme/app.git", "https://example.invalid/acme/app.git")]
     [InlineData("https://user:secret-token@example.invalid/acme/app.git", "https://example.invalid/acme/app.git")]
@@ -276,6 +311,9 @@ public sealed class SarifReportTests
         Assert.Equal(expected, RemoteAddress.PublicOf(address));
     }
 
+    /// <summary>
+    /// An unwritable <c>--output</c> SARIF path fails a passing review with a usage error and preserves a blocked exit code.
+    /// </summary>
     [Fact]
     public void AReportThatCannotBeWrittenFailsAReviewThatWouldHavePassedAndSaysWhy()
     {
@@ -284,16 +322,46 @@ public sealed class SarifReportTests
             File.WriteAllText(Path.Combine(harness.RepositoryFolder, "commitfence.json"), ReviewSources.Settings(ReviewSources.Team010));
             Directory.CreateDirectory(Path.Combine(harness.RepositoryFolder, "src"));
             File.WriteAllText(Path.Combine(harness.RepositoryFolder, "src/Good.cs"), ReviewSources.Class("Core", ReviewSources.SignOk));
-            File.WriteAllText(Path.Combine(harness.RepositoryFolder, _path), ReviewSources.Class("Core", ReviewSources.SignBad));
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, CorePath), ReviewSources.Class("Core", ReviewSources.SignBad));
             File.WriteAllText(Path.Combine(harness.RepositoryFolder, "blocker"), "a file where a folder is needed");
 
             var passed = harness.Run("review", "--files", "src/Good.cs", "--format", "sarif", "--output", "blocker/report.sarif");
-            var blocked = harness.Run("review", "--files", _path, "--format", "sarif", "--output", "blocker/report.sarif");
+            var blocked = harness.Run("review", "--files", CorePath, "--format", "sarif", "--output", "blocker/report.sarif");
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, passed.ExitCode);
             Assert.Contains("blocker/report.sarif", passed.Error, StringComparison.Ordinal);
             Assert.Equal(ExitCode.Blocked, blocked.ExitCode);
             Assert.Contains("blocker/report.sarif", blocked.Error, StringComparison.Ordinal);
+        }
+    }
+
+    private static SarifResult SingleResultBySuppression(IReadOnlyList<SarifResult> results, bool suppressed)
+    {
+        var matches = new List<SarifResult>();
+
+        foreach(var item in results)
+        {
+            if((item.Suppressions != null) == suppressed)
+                matches.Add(item);
+        }
+
+        return Assert.Single(matches);
+    }
+
+    private static int CountOccurrences(ReadOnlySpan<char> text, string marker)
+    {
+        var count = 0;
+        var remaining = text;
+
+        while(true)
+        {
+            var found = remaining.IndexOf(marker, StringComparison.Ordinal);
+
+            if(found < 0)
+                return count;
+
+            count++;
+            remaining = remaining.Slice(found + marker.Length);
         }
     }
 
@@ -329,8 +397,11 @@ public sealed class SarifReportTests
 
     private static void AssertNoPathOfThisMachine(ReviewHarness harness, string report)
     {
-        foreach(var folder in new[] { harness.RepositoryFolder, harness.Scratch })
+        var folders = new string[] { harness.RepositoryFolder, harness.Scratch };
+
+        foreach(var folder in folders)
         {
+            // Windows file paths in serialized logs may differ in drive-letter or directory casing.
             Assert.DoesNotContain(folder, report, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(folder.Replace('\\', '/'), report, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(folder.Replace("\\", "\\\\", StringComparison.Ordinal), report, StringComparison.OrdinalIgnoreCase);
@@ -342,6 +413,6 @@ public sealed class SarifReportTests
     private static void AddChanges(ReviewHarness harness, string settings, string after)
     {
         harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings });
-        harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [_path] = after }, "old");
+        harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [CorePath] = after }, "old");
     }
 }

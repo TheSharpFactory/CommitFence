@@ -38,11 +38,21 @@ internal sealed class FakeToolchain : IToolchain
 
     public IReadOnlyList<ChangedFile> FilesOfConcern(string treeFolder, IReadOnlyList<ChangedFile> files)
     {
-        return files.Where(file => file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToList();
+        var concerned = new List<ChangedFile>();
+
+        foreach(var file in files)
+        {
+            // File extensions may vary in case on Windows paths.
+            if(file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                concerned.Add(file);
+        }
+
+        return concerned;
     }
 
     public bool IsProjectFile(string path)
     {
+        // File extensions may vary in case on Windows paths.
         return path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
     }
 

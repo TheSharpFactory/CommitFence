@@ -18,7 +18,7 @@ namespace CF.Tests.Review;
 /// <summary>The last review that judged structure, through the same review path the programs use.</summary>
 public sealed class StructureJudgmentTests
 {
-    private const string _file = "src/App/Caller.cs";
+    private static string FilePath { get; } = "src/App/Caller.cs";
     private static string Settings { get; } = /*lang=json,strict*/ """
         {
           "structure": {
@@ -28,6 +28,12 @@ public sealed class StructureJudgmentTests
         }
         """;
 
+    /// <summary>
+    /// A recorded structure judgment persists across file reviews and incomplete runs, and clears only on a passing review.
+    /// </summary>
+    /// <param name="wholeFolder">Whether to run a whole-folder review rather than a commit range review.</param>
+    /// <param name="failWrite">Whether persisting the judgment fails because the target directory is a file.</param>
+    /// <param name="originalPath">The pre-rename source path, or null when the file was not renamed.</param>
     [Theory]
     [InlineData(false, false, null)]
     [InlineData(false, true, null)]
@@ -48,30 +54,21 @@ public sealed class StructureJudgmentTests
 
             harness.StructureJudgments = judgments;
             var before = originalPath == null ? FakeToolchain.CompleteAnswers() : Answers(originalPath);
-            var after = Answers(_file);
-            var toolchain = new FakeToolchain
-            {
-                Answer = _ => new ToolchainResult
-                {
-                    Findings = Array.Empty<Core.Findings.Finding>(),
-                    Coverage = Array.Empty<Core.Findings.Coverage>(),
-                    Notes = Array.Empty<string>(),
-                    Meaning = after,
-                    Readings = Array.Empty<FileReading>()
-                }
-            };
+            var after = Answers(FilePath);
+            var toolchainAnswer = new FixedToolchainAnswer(Array.Empty<Core.Findings.Finding>(), after);
+            var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
 
             harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(before)) };
             var source = "namespace Demo.App;\n\nclass Caller { }\n";
 
-            harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [originalPath ?? _file] = source });
-            harness.Fake.AddCommit("after", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [_file] = source + "\n" }, "before");
+            harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [originalPath != null ? originalPath : FilePath] = source });
+            harness.Fake.AddCommit("after", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source + "\n" }, "before");
             harness.Fake.Name("HEAD", "after");
             if(originalPath != null)
-                harness.Fake.DiffAnswer = (_, _) => $"diff --git a/{originalPath} b/{_file}\nsimilarity index 100%\nrename from {originalPath}\nrename to {_file}\n";
+                harness.Fake.DiffAnswer = new FixedDiffAnswer($"diff --git a/{originalPath} b/{FilePath}\nsimilarity index 100%\nrename from {originalPath}\nrename to {FilePath}\n").Answer;
 
             TreeFiles.Write(harness.RepositoryFolder, "commitfence.json", Settings);
-            TreeFiles.Write(harness.RepositoryFolder, _file, source);
+            TreeFiles.Write(harness.RepositoryFolder, FilePath, source);
             var service = new StructureService(new StructureServiceParts
             {
                 Files = files,
@@ -86,7 +83,7 @@ public sealed class StructureJudgmentTests
             var scope = wholeFolder ? ReviewScope.ForWholeFolder(Path.Combine(harness.RepositoryFolder, "src", "App")) : ReviewScope.ForRange("before", "after");
             var review = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
-            if(originalPath == "src/App/Original.cs")
+            if(string.CompareOrdinal(originalPath, "src/App/Original.cs") == 0)
             {
                 Assert.Equal(ExitCode.Passed, review.ExitCode);
                 Assert.Empty(review.Findings);
@@ -113,7 +110,7 @@ public sealed class StructureJudgmentTests
                 ToModule = "store",
                 Member = "Caller.Run",
                 UsedType = "Secret",
-                File = _file,
+                File = FilePath,
                 Line = 4
             };
 
@@ -126,22 +123,15 @@ public sealed class StructureJudgmentTests
             var original = File.ReadAllText(originalFile);
 
             harness.Service().ReviewFiles(Path.Combine(harness.RepositoryFolder, "commitfence.json"),
-                new List<FileToReview> { new FileToReview(_file, Path.Combine(harness.RepositoryFolder, _file)) });
+                new List<FileToReview> { new FileToReview(FilePath, Path.Combine(harness.RepositoryFolder, FilePath)) });
             Assert.Equal(original, File.ReadAllText(originalFile));
-            toolchain.Answer = _ => new ToolchainResult
-            {
-                Findings = Array.Empty<Core.Findings.Finding>(),
-                Coverage = Array.Empty<Core.Findings.Coverage>(),
-                Notes = Array.Empty<string>(),
-                Meaning = MeaningAnswers.Missing("csharp", "Incomplete build"),
-                Readings = Array.Empty<FileReading>()
-            };
+            toolchain.Answer = IncompleteMeaningAnswer;
             var incomplete = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
             Assert.Equal(ExitCode.Incomplete, incomplete.ExitCode);
             Assert.Equal(original, File.ReadAllText(originalFile));
 
-            toolchain.Answer = _ => FakeToolchain.Nothing();
+            toolchain.Answer = NothingAnswer;
             var clean = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
             Assert.Equal(ExitCode.Passed, clean.ExitCode);
@@ -151,6 +141,23 @@ public sealed class StructureJudgmentTests
             Assert.Equal($"Nothing breaks them in the last review of {(wholeFolder ? "src/App" : "the changes")}, today 12:00",
                 cleanReport.JudgmentSentence(recorded.EndedAt));
         }
+    }
+
+    private static ToolchainResult IncompleteMeaningAnswer(ToolchainRequest request)
+    {
+        return new ToolchainResult
+        {
+            Findings = Array.Empty<Core.Findings.Finding>(),
+            Coverage = Array.Empty<Core.Findings.Coverage>(),
+            Notes = Array.Empty<string>(),
+            Meaning = MeaningAnswers.Missing("csharp", "Incomplete build"),
+            Readings = Array.Empty<FileReading>()
+        };
+    }
+
+    private static ToolchainResult NothingAnswer(ToolchainRequest request)
+    {
+        return FakeToolchain.Nothing();
     }
 
     private static MeaningAnswers Answers(string path)

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using CF.Core.Collections;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -65,6 +65,9 @@ public sealed partial class WholeRealGitTests
         }
         """;
 
+    /// <summary>
+    /// Running <c>review --all</c> reviews HEAD rather than working-tree edits and leaves local work intact.
+    /// </summary>
     [Fact]
     public void WholeReviewUsesHeadAndPreservesLocalWork()
     {
@@ -92,6 +95,9 @@ public sealed partial class WholeRealGitTests
         }
     }
 
+    /// <summary>
+    /// A warm push hook review and a cold range review report the exact same compile error when a renamed library file breaks a multi-targeted consumer.
+    /// </summary>
     [Fact]
     public void WarmPushAndColdReviewFindTheSameBrokenConsumer()
     {
@@ -153,7 +159,15 @@ public sealed partial class WholeRealGitTests
 
     private static List<string> FindingsIn(string text)
     {
-        return FindingPattern().Matches(text).Select(match => match.Value.TrimEnd('\r')).Order(StringComparer.Ordinal).ToList();
+        var findings = new List<string>();
+
+        foreach(Match match in FindingPattern().Matches(text))
+        {
+            findings.Add(match.Value.TrimEnd('\r'));
+        }
+
+        StableSort.Sort(findings, string.CompareOrdinal);
+        return findings;
     }
 
     private static string ProjectOf(string frameworks, string reference)
@@ -172,6 +186,15 @@ public sealed partial class WholeRealGitTests
         var dotnetRoot = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
         var packs = Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref");
 
-        return Directory.Exists(packs) && Directory.EnumerateDirectories(packs).Any(folder => Path.GetFileName(folder).StartsWith(versionPrefix, StringComparison.Ordinal));
+        if(!Directory.Exists(packs))
+            return false;
+
+        foreach(var folder in Directory.EnumerateDirectories(packs))
+        {
+            if(Path.GetFileName(folder).StartsWith(versionPrefix, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 }

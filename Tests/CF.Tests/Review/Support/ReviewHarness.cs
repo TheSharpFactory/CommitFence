@@ -67,7 +67,9 @@ internal sealed class ReviewHarness : IDisposable
     /// </summary>
     public ReviewService Service()
     {
-        _service ??= CreateService();
+        if(_service == null)
+            _service = CreateService();
+
         return _service;
     }
 
@@ -91,7 +93,7 @@ internal sealed class ReviewHarness : IDisposable
         var error = new StringWriter();
         var environment = new CommandEnvironment
         {
-            CurrentFolder = currentFolder ?? RepositoryFolder,
+            CurrentFolder = currentFolder != null ? currentFolder : RepositoryFolder,
             ProgramFolder = "/program",
             ProgramPath = "/program/commitfence",
             Input = new StringReader(input),

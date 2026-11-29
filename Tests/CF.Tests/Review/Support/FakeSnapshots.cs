@@ -76,7 +76,9 @@ internal sealed class FakeSnapshots : ISnapshotStore
             _moves.Add(tree);
         }
 
-        Moved?.Invoke(tree);
+        if(Moved != null)
+            Moved(tree);
+
         return _folder;
     }
 }

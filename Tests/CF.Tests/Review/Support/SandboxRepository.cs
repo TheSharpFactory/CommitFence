@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using CF.Core.Collections;
 using CF.Core.Setup;
 using Xunit;
 
@@ -122,8 +123,18 @@ internal sealed class SandboxRepository
         if(!Directory.Exists(folder))
             return;
 
-        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/')).Where(path => skippedFolder == null || !path.StartsWith(skippedFolder + "/", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
+        var files = new List<string>();
+        var skippedPrefix = skippedFolder != null ? skippedFolder + "/" : null;
 
+        foreach(var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(folder, path).Replace('\\', '/');
+
+            if(skippedPrefix == null || !relative.StartsWith(skippedPrefix, StringComparison.Ordinal))
+                files.Add(relative);
+        }
+
+        StableSort.Sort(files, string.CompareOrdinal);
         foreach(var file in files)
         {
             state.AppendLine($"{label} {file} {HashOf(Path.Combine(folder, file))}");

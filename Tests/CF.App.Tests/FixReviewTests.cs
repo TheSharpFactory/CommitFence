@@ -246,7 +246,7 @@ public sealed class FixReviewTests
     [Fact]
     public void EndOfFileReplacementCountsAsOnePlace()
     {
-        const string patch = """
+        var patch = """
             @@ -1 +1 @@
             -class OldName {}
             \ No newline at end of file

@@ -282,7 +282,7 @@ public sealed class ReviewStagedTests
             File.WriteAllText(path, reviewed);
 
             host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
-            const string file = "src/Billing/PaymentGateway.cs";
+            var file = "src/Billing/PaymentGateway.cs";
             var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
@@ -484,7 +484,7 @@ public sealed class ReviewStagedTests
             var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
 
             File.WriteAllText(path, reviewed);
-            const string file = "src/Gateway.cs";
+            var file = "src/Gateway.cs";
             var stagedFile = new StagedAnswer
             {
                 Staged = new string[] { file },
@@ -552,7 +552,7 @@ public sealed class ReviewStagedTests
             var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
 
             File.WriteAllText(path, reviewed);
-            const string file = "src/Gateway.cs";
+            var file = "src/Gateway.cs";
             var stagedFile = new StagedAnswer
             {
                 Staged = new string[] { file },
@@ -625,7 +625,7 @@ public sealed class ReviewStagedTests
             File.WriteAllText(path, reviewed);
 
             host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
-            const string file = "src/Gateway.cs";
+            var file = "src/Gateway.cs";
             var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
@@ -700,7 +700,7 @@ public sealed class ReviewStagedTests
             File.WriteAllText(path, reviewed);
 
             host.Review.PushScope = new FixedPushScope(MainBranchPush.Of(Commit)).Answer;
-            const string file = "src/Gateway.cs";
+            var file = "src/Gateway.cs";
             var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Blocked,
@@ -751,7 +751,7 @@ public sealed class ReviewStagedTests
         using(var folder = new TestFolder())
         {
             var path = Path.Combine(folder.Path, "Gateway.cs");
-            const string reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
+            var reviewed = "class Gateway\n{\n    void Charge()\n    {\n        Send();\n    }\n}\n";
 
             // an edit elsewhere in the file leaves the code on its line: it is the same code
             File.WriteAllText(path, reviewed + "// a note at the end\n");

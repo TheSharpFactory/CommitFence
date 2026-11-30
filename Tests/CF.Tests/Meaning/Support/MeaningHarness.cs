@@ -27,7 +27,7 @@ internal sealed class MeaningHarness
     {
         var fileSystem = new SystemFileSystem();
 
-        _csharp = new CSharpLanguage(new FakeDotnet(), fileSystem, new TestDataFolder(TestPaths.Temp));
+        _csharp = new CSharpLanguage(new FakeDotnet(), fileSystem);
         _settingsFile = new SettingsFile(fileSystem, new SettingsReader(new List<ILanguage> { _csharp }));
     }
 

@@ -24,7 +24,7 @@ public sealed class ProjectAndSolutionFactsTests
     {
         using(var folder = new TestFolder())
         {
-            var language = new CSharpLanguage(new FakeDotnet(), new SystemFileSystem(), new TestDataFolder(folder.Path));
+            var language = new CSharpLanguage(new FakeDotnet(), new SystemFileSystem());
 
             Assert.Equal(_expectedEndings, language.FileEndings);
             Assert.True(language.OwnsFile("src/App.cs"));
@@ -101,7 +101,7 @@ public sealed class ProjectAndSolutionFactsTests
     {
         using(var folder = new TestFolder())
         {
-            var language = new CSharpLanguage(new FakeDotnet(), new SystemFileSystem(), new TestDataFolder(folder.Path));
+            var language = new CSharpLanguage(new FakeDotnet(), new SystemFileSystem());
             var csproj = new CodeFile("App.csproj", "csharp", "<!-- commitfence:allow CR37-1: legacy project -->\n<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n");
             var slnx = new CodeFile("App.slnx", "csharp", "<!-- commitfence:allow CR37-2: migration in progress -->\n<Solution />\n");
             var sln = new CodeFile("App.sln", "csharp", "<!-- commitfence:allow CR37-2: ignored in sln -->\n");

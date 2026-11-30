@@ -30,7 +30,7 @@ internal static class TodayFindings
     /// <returns>The findings, each once.</returns>
     public static IReadOnlyList<Finding> Of(IReadOnlyList<RuleDefinition> rules, string text, bool isPiece)
     {
-        var language = new CSharpLanguage(new FakeDotnet(), new SystemFileSystem(), new TestDataFolder(TestPaths.Temp));
+        var language = new CSharpLanguage(new FakeDotnet(), new SystemFileSystem());
         var file = new CodeFile(FileName, LanguageId, text);
         var reader = new CSharpCodeReader();
         var syntax = isPiece ? reader.ReadPiece(file) : reader.Read(file);

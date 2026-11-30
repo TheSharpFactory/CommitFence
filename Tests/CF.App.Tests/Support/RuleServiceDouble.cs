@@ -25,7 +25,7 @@ internal sealed class RuleServiceDouble : IRuleService
     {
         var fileSystem = new SystemFileSystem();
         var dataFolderPort = new FixedDataFolder(dataFolder);
-        var languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), fileSystem, dataFolderPort) };
+        var languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), fileSystem) };
 
         _inner = new RuleService(fileSystem, new FileSettingsLock(dataFolderPort), languages);
     }

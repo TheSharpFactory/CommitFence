@@ -140,7 +140,7 @@ public sealed class WholeFindingsTests
 
         using(var harness = new ReviewHarness())
         {
-            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem(), new FolderOfTest(Path.Combine(harness.Scratch, "data"))) };
+            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem()) };
             harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
             CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["Loose.cs"] = loose });
 
@@ -177,7 +177,7 @@ public sealed class WholeFindingsTests
 
         using(var harness = new ReviewHarness())
         {
-            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem(), new FolderOfTest(Path.Combine(harness.Scratch, "data"))) };
+            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem()) };
             harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
             CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal)
             {

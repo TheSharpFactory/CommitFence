@@ -99,7 +99,7 @@ public sealed class WholeFolderAnalysisTests
     }
 
     /// <summary>
-    /// A review of a whole folder keeps no private copy of the repository and no kept answers in the program's data folder.
+    /// A review of a whole folder keeps nothing in the program's data folder.
     /// </summary>
     [Fact]
     public void AReviewOfAWholeFolderLeavesNoCopyInTheDataFolder()

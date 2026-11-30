@@ -13,7 +13,5 @@ internal sealed class DoctorServiceRequest
 
     public IDataFolder DataFolder { get; init; }
 
-    public IProcessRunner GitRunner { get; init; }
-
     public IProcessRunner Dotnet { get; init; }
 }

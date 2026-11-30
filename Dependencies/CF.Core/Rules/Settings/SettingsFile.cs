@@ -44,7 +44,7 @@ public sealed class SettingsFile
     /// <summary>
     /// The settings in the file, which must exist, with the shared rule files it extends read and merged in. A relative
     /// path in <c>extends</c> is taken from the folder of the file; when it leaves that folder, or the file is not
-    /// there, from the work folder instead (a review reads the file from a private copy of the tree).
+    /// there, from the work folder instead.
     /// </summary>
     /// <param name="settingsPath">The repository settings file to read.</param>
     /// <param name="workFolder">The work folder used as a fallback for shared paths.</param>

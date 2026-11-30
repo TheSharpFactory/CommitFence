@@ -9,7 +9,7 @@ namespace CF.Adapters.Storage;
 /// its git folder is.
 /// </summary>
 /// <remarks>
-/// This is so that two repositories of the same name do not share a private copy.
+/// This is so that two repositories of the same name do not share a folder.
 /// </remarks>
 internal static class RepositoryDataFolder
 {

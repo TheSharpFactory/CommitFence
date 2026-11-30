@@ -289,7 +289,7 @@ public sealed class SharedRulesTests
 
     private static RuleSettings ReadAt(string settingsPath)
     {
-        var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), new SystemFileSystem(), new TestDataFolder(TestPaths.Temp)) };
+        var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), new SystemFileSystem()) };
 
         return new SettingsFile(new SystemFileSystem(), new SettingsReader(languages)).Read(settingsPath);
     }

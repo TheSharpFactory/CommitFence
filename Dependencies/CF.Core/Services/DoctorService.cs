@@ -44,7 +44,6 @@ public sealed class DoctorService : IDoctorService
             checks.AddRange(language.DoctorChecks);
         }
 
-        checks.Add(new PrivateCopyDoctorCheck(parts.Snapshots));
         checks.Add(new EditorConfigDoctorCheck(files));
 
         return checks;
@@ -129,7 +128,7 @@ public sealed class DoctorService : IDoctorService
         }
         catch(Exception exception) when(DoctorCheck.IsMachineFailure(exception))
         {
-            // The private copy check reports the cause; the machine panel can only leave the path unknown.
+            // The machine panel can only leave the path unknown.
             return null;
         }
     }

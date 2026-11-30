@@ -131,8 +131,7 @@ public sealed class DoctorTests
                 DoctorFixtures.Write(global, testCase.GlobalJson);
 
             var runner = Dotnet(testCase.Selected, testCase.GlobalJson == null ? "11.0.100" : "10.0.100");
-            var data = new FolderOfTest(Path.Combine(folder.Path, "data"));
-            var language = new CSharpLanguage(runner, _files, data);
+            var language = new CSharpLanguage(runner, _files);
             var result = language.DoctorChecks[0].Run(DoctorFixtures.Context(repository));
 
             Assert.Equal(testCase.Selected ? DoctorOutcome.Passes : DoctorOutcome.Fails, result.Outcome);
@@ -157,7 +156,7 @@ public sealed class DoctorTests
             var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
 
             DoctorFixtures.Write(Path.Combine(folder.Path, "global.json"), testCase.GlobalJson);
-            var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files, new FolderOfTest(folder.Path));
+            var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files);
 
             var result = language.DoctorChecks[0].Run(DoctorFixtures.Context(repository));
 
@@ -173,7 +172,7 @@ public sealed class DoctorTests
     }
 
     /// <summary>
-    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining six checks stay not checked.
+    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining five checks stay not checked.
     /// </summary>
     [Fact]
     public void WithoutGitOnlyTheFirstCheckFails()
@@ -188,14 +187,13 @@ public sealed class DoctorTests
                 Folder = folder.Path,
                 Git = new GitCommandLine(runner),
                 DataFolder = data,
-                GitRunner = runner,
                 Dotnet = new ScriptedProcessRunner()
             });
 
             var report = service.Check(folder.Path);
 
             Assert.False(report.Ready);
-            Assert.Equal(7, report.Checks.Count);
+            Assert.Equal(6, report.Checks.Count);
             Assert.Equal(DoctorOutcome.Fails, report.Checks[0].Outcome);
             Assert.Equal("git was not found on the PATH.", report.Checks[0].Found.ToString());
             Assert.Equal("Not checked: it needs git to find the program.", report.Checks[1].Found.ToString());
@@ -237,7 +235,6 @@ public sealed class DoctorTests
                 Folder = repo.Folder,
                 Git = new GitCommandLine(sandbox.Runner),
                 DataFolder = data,
-                GitRunner = sandbox.Runner,
                 Dotnet = Dotnet(true, "11.0.100")
             });
 
@@ -281,53 +278,6 @@ public sealed class DoctorTests
     }
 
     /// <summary>
-    /// Inspecting a private snapshot reports absent, clean, index-locked, and out-of-order states without modifying tracked files.
-    /// </summary>
-    [Fact]
-    public void SnapshotInspectionDetectsTrackedDamageWithoutRepairingIt()
-    {
-        using(var sandbox = new GitSandbox())
-        {
-            var repo = sandbox.CreateRepository("copy");
-            var data = new FolderOfTest(sandbox.DataFolder);
-            var git = new GitCommandLine(sandbox.Runner);
-            var store = new GitSnapshotStore(sandbox.Runner, data);
-            var repository = git.FindRepository(repo.Folder);
-
-            var absent = store.Inspect(repository);
-
-            Assert.Equal(PrivateCopyState.Absent, absent.State);
-            Assert.False(Directory.Exists(absent.Folder));
-
-            repo.Write("tracked.txt", "tracked\n");
-            repo.Commit("Add tracked file");
-            var copy = store.MoveTo(repository, git.ResolveTree(repository, "HEAD"));
-            var tracked = Path.Combine(copy, "tracked.txt");
-
-            DoctorFixtures.Write(Path.Combine(copy, "untracked.txt"), "untracked");
-
-            Assert.Equal(PrivateCopyState.InOrder, store.Inspect(repository).State);
-
-            var lockPath = Path.Combine(absent.Folder, "index.lock");
-
-            DoctorFixtures.Write(lockPath, "");
-            var check = new PrivateCopyDoctorCheck(store);
-            var locked = check.Run(DoctorFixtures.Context(repository));
-
-            Assert.Equal(DoctorOutcome.Fails, locked.Outcome);
-            Assert.Equal("The private copy's index is locked by a review that stopped.", locked.Found.ToString());
-            Assert.Contains(lockPath, locked.Fix.Text.ToString(), StringComparison.Ordinal);
-            Assert.True(DoctorFixtures.HasCopyTextAction(locked.Fix.Actions, lockPath));
-            File.Delete(lockPath);
-
-            File.Delete(tracked);
-
-            Assert.Equal(PrivateCopyState.OutOfOrder, store.Inspect(repository).State);
-            Assert.False(File.Exists(tracked));
-        }
-    }
-
-    /// <summary>
     /// The meaning analyzer check reads <c>CF.Meaning.dll</c> beside the existing configured program and compares its version.
     /// </summary>
     /// <param name="caseName">The name of the meaning version case to run.</param>
@@ -357,7 +307,7 @@ public sealed class DoctorTests
                 Machine = machine,
                 Git = git
             };
-            var language = new CSharpLanguage(new ScriptedProcessRunner(), _files, new FolderOfTest(folder.Path));
+            var language = new CSharpLanguage(new ScriptedProcessRunner(), _files);
 
             Assert.Equal(testCase.Outcome, language.DoctorChecks[1].Run(context).Outcome);
         }
@@ -393,7 +343,7 @@ public sealed class DoctorTests
 
     private static DoctorService Service(DoctorServiceRequest request)
     {
-        var languages = new List<ILanguage> { new CSharpLanguage(request.Dotnet, _files, request.DataFolder) };
+        var languages = new List<ILanguage> { new CSharpLanguage(request.Dotnet, _files) };
 
         return new DoctorService(new DoctorServiceParts
         {
@@ -403,7 +353,6 @@ public sealed class DoctorTests
             Machine = DoctorFixtures.Context(new RepositoryLocation(request.Folder, "")).Machine,
             DataFolder = request.DataFolder,
             Files = _files,
-            Snapshots = new GitSnapshotStore(request.GitRunner, request.DataFolder),
             Settings = new SettingsFile(_files, new SettingsReader(languages)),
             Languages = languages
         });

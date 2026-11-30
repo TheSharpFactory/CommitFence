@@ -42,7 +42,7 @@ public static class CompositionRoot
         };
         var languages = new List<ILanguage>
         {
-            new CSharpLanguage(processRunner, fileSystem, dataFolder)
+            new CSharpLanguage(processRunner, fileSystem)
         };
         var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages);
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
@@ -73,7 +73,6 @@ public static class CompositionRoot
             Machine = new DoctorMachine(fileSystem, productInfo.Version),
             DataFolder = dataFolder,
             Files = fileSystem,
-            Snapshots = new GitSnapshotStore(processRunner, dataFolder),
             Settings = settingsFile,
             Languages = languages
         });
@@ -103,8 +102,7 @@ public static class CompositionRoot
             Machine = new FileMachineSettings(dataFolder),
             Exemptions = new ExemptionService(git, languages),
             Stats = new StatsService(git, parts.Clock, history, rules),
-            Fixes = new FixService(languages, new GitSnapshotStore(processRunner, dataFolder), new FileReviewLock(dataFolder), fileSystem),
-            CleanUp = new CleanUpService(new FilePrivateCopies(dataFolder), new FileCleanUpRecord(dataFolder), parts.Clock, languages)
+            Fixes = new FixService(fileSystem)
         };
     }
 

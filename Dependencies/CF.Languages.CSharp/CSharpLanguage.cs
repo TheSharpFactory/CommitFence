@@ -6,7 +6,6 @@ using CF.Core.Setup;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.EditorConfig;
-using CF.Languages.CSharp.Fixer;
 using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
@@ -19,19 +18,16 @@ namespace CF.Languages.CSharp;
 public sealed class CSharpLanguage : ILanguage
 {
     /// <summary>
-    /// Creates the plug-in. It asks the machine's dotnet which SDK it would use through the process port, and removes what
-    /// older versions kept in the data folder.
+    /// Creates the plug-in. It asks the machine's dotnet which SDK it would use through the process port.
     /// </summary>
     /// <param name="processRunner">The process port used to run dotnet commands.</param>
     /// <param name="fileSystem">The file system port used to inspect repository files and SDK folders.</param>
-    /// <param name="dataFolder">The data folder where older versions kept build logs and evidence.</param>
-    public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem, IDataFolder dataFolder)
+    public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem)
     {
-        Toolchain = new CSharpToolchain(fileSystem, dataFolder);
+        Toolchain = new CSharpToolchain();
         Meaning = new CSharpMeaningSource();
         var dotnet = new DotnetTool(processRunner);
 
-        Fixer = new CSharpFixer(dotnet);
         RepositoryRules = new EditorConfigRules(fileSystem, dotnet);
         DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem) };
     }
@@ -56,9 +52,6 @@ public sealed class CSharpLanguage : ILanguage
 
     /// <inheritdoc />
     public IToolchain Toolchain { get; }
-
-    /// <inheritdoc />
-    public IFixer Fixer { get; }
 
     /// <inheritdoc />
     public IMeaningSource Meaning { get; }

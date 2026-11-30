@@ -443,7 +443,7 @@ public sealed class ReviewHistoryTests
             "dotnet_diagnostic.IDE0055.severity = warning\ndotnet_diagnostic.CA1822.severity = warning\ndotnet_diagnostic.IDE0005.severity = warning\n");
         var files = new SystemFileSystem();
         var data = new FixedDataFolder(Path.Combine(folder, "data"));
-        var languages = new List<ILanguage> { new CSharpLanguage(new ProcessRunner(), files, data) };
+        var languages = new List<ILanguage> { new CSharpLanguage(new ProcessRunner(), files) };
         var memory = new MemoryHistory { ReadError = readError };
 
         if(!empty)

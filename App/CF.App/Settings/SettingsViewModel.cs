@@ -563,7 +563,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
             new FactRowViewModel("Folder", installFolder, true),
             new FactRowViewModel("Updates", "Looks for a new version once a day while the app runs. A hook never does.", false),
             MotionRow(),
-            new FactRowViewModel("Data", _machine.DataFolder, true, "The history of reviews and the private copies of repositories.")
+            new FactRowViewModel("Data", _machine.DataFolder, true, "The history of reviews.")
         };
     }
 

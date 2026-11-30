@@ -127,42 +127,50 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public string WriteStagedTree(RepositoryLocation repository)
     {
-        var copyPath = Path.Combine(Path.GetTempPath(), "commitfence-index-" + Guid.NewGuid().ToString("N"));
-
         try
         {
-            CopyIndex(repository, copyPath);
-            var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_INDEX_FILE"] = copyPath };
-            var result = _git.Run(repository, new List<string> { "write-tree" }, environment, null);
+            // the index names what is staged, so its copy lives in a folder of its own that only this user can open
+            var copyFolder = Directory.CreateTempSubdirectory("commitfence-").FullName;
 
-            if(result.ExitCode != 0)
-                throw new GitException("what is staged cannot be read: " + result.Error.Trim());
-
-            return result.Output.Trim();
+            try
+            {
+                return WriteTreeOfCopy(repository, Path.Combine(copyFolder, "index"));
+            }
+            finally
+            {
+                // git keeps its own lock beside the index it rewrites, and a git that was stopped at its time limit
+                // leaves that lock behind: the whole folder goes
+                DeleteIfPossible(copyFolder);
+            }
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             throw new GitException("what is staged cannot be read: " + exception.Message);
         }
-        finally
-        {
-            // git keeps its own lock beside the index it rewrites; a git that was stopped at its time limit leaves that
-            // lock behind
-            DeleteIfPossible(copyPath);
-            DeleteIfPossible(copyPath + ".lock");
-        }
     }
 
-    private static void DeleteIfPossible(string path)
+    private string WriteTreeOfCopy(RepositoryLocation repository, string copyPath)
+    {
+        CopyIndex(repository, copyPath);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_INDEX_FILE"] = copyPath };
+        var result = _git.Run(repository, new List<string> { "write-tree" }, environment, null);
+
+        if(result.ExitCode != 0)
+            throw new GitException("what is staged cannot be read: " + result.Error.Trim());
+
+        return result.Output.Trim();
+    }
+
+    private static void DeleteIfPossible(string folder)
     {
         try
         {
-            File.Delete(path);
+            Directory.Delete(folder, true);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
-            // a failure while cleaning up must never replace the error that is already on its way; a scratch file left
-            // in the data folder harms nothing, and the next review uses a new name
+            // a failure while cleaning up must never replace the error that is already on its way; a scratch folder
+            // left in the system's temporary folder harms nothing, and the next review uses a new one
         }
     }
 

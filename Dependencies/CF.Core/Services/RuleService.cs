@@ -405,26 +405,12 @@ public sealed class RuleService : IRuleService
             };
         }
 
-        if(MeaningNeeds.Has(rule, language))
-        {
-            return new RuleTryResult
-            {
-                Status = TryStatus.NeedsBuild,
-                Verdicts = new List<ArtifactVerdict>(),
-                Reason = "the rule needs what the compiler knows about the code, so it cannot be tried without a build"
-            };
-        }
+        var file = new CodeFile(fileName == null ? PastedNameFor(language) : fileName, language.Id, sourceText);
+        var artifacts = (IReadOnlyList<Artifact>)null;
 
         try
         {
-            var artifacts = language.Reader.ReadPiece(new CodeFile(fileName == null ? PastedCodeName : fileName, language.Id, sourceText));
-
-            return new RuleTryResult
-            {
-                Status = TryStatus.Tried,
-                Verdicts = RuleTrial.Judge(rule, artifacts, fileName),
-                Reason = string.Empty
-            };
+            artifacts = language.Reader.ReadPiece(file);
         }
         catch(CodeReadException exception)
         {
@@ -437,6 +423,45 @@ public sealed class RuleService : IRuleService
                 Column = exception.Column
             };
         }
+
+        if(!MeaningNeeds.Has(rule, language))
+            return Tried(rule, artifacts, fileName);
+
+        var answer = MeaningTrial.Enrich(language, rule, file, artifacts);
+
+        if(answer.Reason != null)
+        {
+            return new RuleTryResult
+            {
+                Status = TryStatus.NeedsBuild,
+                Verdicts = new List<ArtifactVerdict>(),
+                Reason = answer.Reason
+            };
+        }
+
+        return Tried(rule, answer.Artifacts, fileName);
+    }
+
+    private static RuleTryResult Tried(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string fileName)
+    {
+        return new RuleTryResult
+        {
+            Status = TryStatus.Tried,
+            Verdicts = RuleTrial.Judge(rule, artifacts, fileName),
+            Reason = string.Empty
+        };
+    }
+
+    /// <summary>
+    /// The name of pasted code: it ends as the files of the language do, because a language that reads meaning from the
+    /// text of a file knows its files by their ending.
+    /// </summary>
+    private static string PastedNameFor(ILanguage language)
+    {
+        if(language.FileEndings.Count == 0)
+            return PastedCodeName;
+
+        return PastedCodeName + language.FileEndings[0];
     }
 
     private static bool ReadsFileName(RuleDefinition rule, ILanguage language)

@@ -575,7 +575,7 @@ internal sealed partial class TryItViewModel : ObservableObject
 
         if(result.Status == TryStatus.NeedsBuild)
         {
-            Message = Sentence(result.Reason);
+            Message = Sentence("cannot be tried without a build: " + result.Reason);
             Phase = TryPhase.NeedsBuild;
         }
         else if(result.Status == TryStatus.DoesNotParse)

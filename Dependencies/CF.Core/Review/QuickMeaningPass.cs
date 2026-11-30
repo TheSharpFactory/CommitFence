@@ -72,12 +72,6 @@ internal static class QuickMeaningPass
 
     private static bool NeedsTheBuild(RuleDefinition rule, MeaningWithoutBuild meaning)
     {
-        foreach(var artifactType in meaning.ArtifactTypesNeedingTheBuild)
-        {
-            if(string.CompareOrdinal(artifactType, rule.ArtifactType) == 0)
-                return true;
-        }
-
-        return false;
+        return meaning.FindBuildReason(rule.ArtifactType) != null;
     }
 }

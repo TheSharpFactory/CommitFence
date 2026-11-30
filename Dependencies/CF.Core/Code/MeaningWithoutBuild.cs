@@ -15,7 +15,24 @@ public sealed class MeaningWithoutBuild
 
     /// <summary>
     /// The artifact types whose rules need what only a build reports, such as the compiler's warnings or a project file, or
-    /// what no single file can tell. A rule for one of them is left out of the review, which names it as not run.
+    /// what no single file can tell, each with the reason. A rule for one of them is left out of the review, which names it
+    /// as not run, and cannot be tried on sample code.
     /// </summary>
-    public IReadOnlyList<string> ArtifactTypesNeedingTheBuild { get; init; }
+    public IReadOnlyList<ArtifactTypeNeedingTheBuild> ArtifactTypesNeedingTheBuild { get; init; }
+
+    /// <summary>
+    /// Why a rule for this kind of artifact needs a build, or nothing when an answer without a build can judge it.
+    /// </summary>
+    /// <param name="artifactType">The name of the artifact type of the rule.</param>
+    /// <returns>The reason, or <c>null</c> when the rule can be judged without a build.</returns>
+    public string FindBuildReason(string artifactType)
+    {
+        foreach(var type in ArtifactTypesNeedingTheBuild)
+        {
+            if(string.CompareOrdinal(type.Name, artifactType) == 0)
+                return type.Reason;
+        }
+
+        return null;
+    }
 }

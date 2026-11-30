@@ -24,6 +24,8 @@ internal sealed class RulesFixture : IDisposable
 
     public static string ClockRule { get; } = /*lang=json,strict*/ "{\"id\":\"TEAM012\",\"language\":\"csharp\",\"for\":\"usage\",\"severity\":\"block\",\"title\":\"Use IClock, not DateTime.Now\",\"where\":{\"target\":\"System.DateTime.Now\"},\"forbid\":true}";
 
+    public static string WarningRule { get; } = /*lang=json,strict*/ "{\"id\":\"CR25-4\",\"language\":\"csharp\",\"for\":\"compiler-warning\",\"severity\":\"block\",\"title\":\"No unused locals and no unreachable code\",\"where\":{\"id\":[\"CS0162\",\"CS0168\",\"CS0219\"]},\"forbid\":true}";
+
     private readonly TestFolder _folder = new TestFolder();
 
     public RulesFixture(string settingsText, IProcessRunner processRunner = null, ISettingsLock settingsLock = null, IFileSystem fileSystem = null)

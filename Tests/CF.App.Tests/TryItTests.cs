@@ -175,7 +175,7 @@ public sealed class TryItTests
             {
                 Status = TryStatus.NeedsBuild,
                 Verdicts = new List<ArtifactVerdict>(),
-                Reason = "the rule needs the build"
+                Reason = "the rule judges the compiler's warnings, which only a build reports"
             }),
             ["refused"] = TryAnswer.Refused("The property is not one of the artifact.")
         };
@@ -193,7 +193,7 @@ public sealed class TryItTests
         Assert.Contains("if statement", tryIt.Message, StringComparison.Ordinal);
         await CheckAsync(tryIt, "break 3", TryPhase.Tried);
         await CheckAsync(tryIt, "build", TryPhase.NeedsBuild);
-        Assert.Contains("build", tryIt.Message, StringComparison.Ordinal);
+        Assert.Equal("Cannot be tried without a build: the rule judges the compiler's warnings, which only a build reports.", tryIt.Message);
         await CheckAsync(tryIt, "break 4", TryPhase.Tried);
         await CheckAsync(tryIt, "refused", TryPhase.Refused);
         Assert.Contains("not one of the artifact", tryIt.Message, StringComparison.Ordinal);

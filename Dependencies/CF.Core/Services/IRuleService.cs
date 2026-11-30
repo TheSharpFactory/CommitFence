@@ -190,8 +190,9 @@ public interface IRuleService
     /// follows it, or is not covered by it.
     /// </summary>
     /// <remarks>
-    /// The file name is only used for the rule's paths; nothing means they are not applied. A rule that needs meaning
-    /// is not tried.
+    /// The file name is only used for the rule's paths; nothing means they are not applied. A rule that needs meaning is
+    /// tried on what the code means, read with no build; only a rule for a kind of artifact that a build alone can judge is
+    /// not tried, and the result says which kind.
     /// </remarks>
     /// <param name="settingsPath">The path of the repository settings file.</param>
     /// <param name="ruleId">The identifier of the rule to try.</param>

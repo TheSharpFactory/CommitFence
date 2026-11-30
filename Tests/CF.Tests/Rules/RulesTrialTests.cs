@@ -55,7 +55,7 @@ public sealed class RulesTrialTests
     private static readonly UnavailableTrialCase[] _unavailableCases = new UnavailableTrialCase[]
     {
         new UnavailableTrialCase { Name = "an unclosed method", RuleId = "TEAM010", Code = "void A() { if(x) { } ", Expected = "does not parse|(1," },
-        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "TEAM012", Code = "void A() { }", Expected = "cannot be tried without a build" }
+        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "CR25-4", Code = "void A() { }", Expected = "cannot be tried without a build|compiler's warnings" }
     };
 
     private static readonly UnreadableSettingsCase[] _unreadableCases = new UnreadableSettingsCase[]
@@ -179,7 +179,7 @@ public sealed class RulesTrialTests
     {
         var testCase = NamedCases.Find(_unavailableCases, caseName);
 
-        using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.ClockRule))
+        using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.WarningRule))
         {
             var result = fixture.Commands.RunWithInput(testCase.Code, "rules", "try", testCase.RuleId);
 

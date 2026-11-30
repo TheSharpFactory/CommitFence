@@ -19,7 +19,13 @@ internal sealed class CSharpMeaningSource : IMeaningSource
 {
     // The kinds of artifact whose rules a build alone can judge: the compiler's warnings, the project and solution files, and a
     // const field that another file may need as a constant, which one file cannot tell.
-    private static readonly string[] _needingTheBuild = { CompilerWarningType.Name, ProjectType.Name, SolutionType.Name, FieldType.Field };
+    private static readonly ArtifactTypeNeedingTheBuild[] _needingTheBuild =
+    {
+        new ArtifactTypeNeedingTheBuild { Name = CompilerWarningType.Name, Reason = "the rule judges the compiler's warnings, which only a build reports" },
+        new ArtifactTypeNeedingTheBuild { Name = ProjectType.Name, Reason = "the rule judges project and solution files, which only a build reads" },
+        new ArtifactTypeNeedingTheBuild { Name = SolutionType.Name, Reason = "the rule judges project and solution files, which only a build reads" },
+        new ArtifactTypeNeedingTheBuild { Name = FieldType.Field, Reason = "the rule judges whether a const field is needed as a constant, which depends on the other files of the project and not on this code alone" }
+    };
 
     private readonly CSharpToolchain _toolchain;
     private MeaningAnswers _laidOut;

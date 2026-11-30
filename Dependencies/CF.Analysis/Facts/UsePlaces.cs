@@ -1,7 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using System.Text;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -69,36 +66,6 @@ internal sealed class UsePlaces
         return spots;
     }
 
-    /// <summary>
-    /// Writes the positions as line and column pairs, then the names, the call marks, the type arguments and the passed
-    /// parameter types as parallel lists. A list leaves out its empty entries at the end.
-    /// </summary>
-    public string ToText(SyntaxTree tree, CancellationToken cancellation)
-    {
-        var positions = new StringBuilder();
-        var names = new List<string>();
-        var calls = new List<string>();
-        var typeArguments = new List<string>();
-        var passed = new List<string>();
-
-        foreach(var spot in Spots(tree, cancellation))
-        {
-            if(positions.Length > 0)
-                positions.Append(',');
-
-            positions.Append(spot.Line.ToString(CultureInfo.InvariantCulture));
-            positions.Append(':');
-            positions.Append(spot.Column.ToString(CultureInfo.InvariantCulture));
-
-            names.Add(spot.Detail.WrittenName);
-            calls.Add(spot.Detail.IsCall ? "1" : string.Empty);
-            typeArguments.Add(spot.Detail.TypeArguments);
-            passed.Add(spot.Detail.PassedParameterTypes);
-        }
-
-        return FactText.Join(positions.ToString(), JoinList(names, ","), JoinList(calls, ","), JoinList(typeArguments, ";"), JoinList(passed, ";"));
-    }
-
     private SortedDictionary<int, UsePlace> OnePerLine(SyntaxTree tree, CancellationToken cancellation)
     {
         var lines = tree.GetText(cancellation).Lines;
@@ -132,15 +99,5 @@ internal sealed class UsePlaces
         }
 
         return kept;
-    }
-
-    private static string JoinList(List<string> entries, string separator)
-    {
-        var last = entries.Count;
-
-        while(last > 0 && entries[last - 1].Length == 0)
-            last--;
-
-        return string.Join(separator, entries.Take(last));
     }
 }

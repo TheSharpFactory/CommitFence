@@ -6,14 +6,13 @@ using CF.Core.Setup;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.EditorConfig;
-using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp;
 
 /// <summary>
-/// The C# language plug-in: its catalog, its reader, its meaning of a piece of code, what it asks of the machine's .NET SDK and the rules of its .editorconfig.
+/// The C# language plug-in: its catalog, its reader, what it asks of the machine's .NET SDK and the rules of its .editorconfig.
 /// </summary>
 public sealed class CSharpLanguage : ILanguage
 {
@@ -25,7 +24,6 @@ public sealed class CSharpLanguage : ILanguage
     public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem)
     {
         Toolchain = new CSharpToolchain();
-        Meaning = new CSharpMeaningSource();
         var dotnet = new DotnetTool(processRunner);
 
         RepositoryRules = new EditorConfigRules(fileSystem, dotnet);
@@ -52,9 +50,6 @@ public sealed class CSharpLanguage : ILanguage
 
     /// <inheritdoc />
     public IToolchain Toolchain { get; }
-
-    /// <inheritdoc />
-    public IMeaningSource Meaning { get; }
 
     /// <inheritdoc />
     public IRepositoryRules RepositoryRules { get; }

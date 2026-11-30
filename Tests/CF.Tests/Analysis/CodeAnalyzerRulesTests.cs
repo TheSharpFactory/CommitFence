@@ -17,6 +17,12 @@ public sealed class CodeAnalyzerRulesTests
 {
     private static string[] TuplePlaces { get; } = { "CR17-3 7:23", "CR17-3 7:29" };
 
+    private static string[] BrokenByTheSamples { get; } =
+    {
+        "CR25-1", "CR26-1", "CR26-2", "CR26-5", "CR04-1", "CR04-2", "CR16-2", "CR12-2", "CR03-1", "CR03-2",
+        "CR15-1", "CR17-2", "CR17-3", "CR18-1", "CR27-1", "CR28-1", "TEAM012", "TEAM013"
+    };
+
     private static string[] BothRulesPlaces { get; } = { "TEAM010 7:9", "TEAM011 15:5" };
 
     private static string[] UnusedConstPlaces { get; } = { "CR19-1 7:5" };
@@ -208,22 +214,49 @@ public sealed class CodeAnalyzerRulesTests
         """;
 
     /// <summary>
-    /// The rule "no System.Tuple" finds the use at the call, as the product reports it today: at the type and at the method.
+    /// The rule "no System.Tuple" finds the use at the call: at the type and at the method.
     /// </summary>
     [Fact]
-    public void ARuleIsFoundInAFragmentWhereTheProductFindsItToday()
+    public void ARuleIsFoundInAFragmentAtTheTypeAndAtTheMethod()
     {
-        var rules = ProductRules.Only("CR17-3");
-
-        var found = CodeAnalyzer.AnalyzeFragment(TupleCall, rules);
+        var found = CodeAnalyzer.AnalyzeFragment(TupleCall, ProductRules.Only("CR17-3"));
 
         Assert.Equal(TuplePlaces, Places(found));
-        Assert.Equal(FindingLines.Sorted(TodayFindings.Of(rules, TupleCall, false)), FindingLines.Sorted(found));
 
         foreach(var finding in found)
         {
             Assert.Null(finding.File);
             Assert.Equal("csharp", finding.Language);
+        }
+    }
+
+    /// <summary>
+    /// Code written to break the rules of each family of what the compiler says (the access of a method, of a class and of
+    /// the type around a method, what a switch is on, what a comparison with null compares, the member reached through this,
+    /// and what a name refers to) is found by every rule of the family, and every sample breaks something.
+    /// </summary>
+    [Fact]
+    public void CodeThatBreaksEachFamilyOfRulesIsFound()
+    {
+        var rules = ProductRules.ForFragments();
+        var samples = new string[] { ViolatingSamples.Access, ViolatingSamples.Constructs, ViolatingSamples.Uses, ViolatingSamples.Statements, ViolatingSamples.ScriptOnly };
+        var broken = new HashSet<string>(StringComparer.Ordinal);
+
+        for(var i = 0; i < samples.Length; i++)
+        {
+            var found = CodeAnalyzer.AnalyzeFragment(samples[i], rules);
+
+            Assert.NotEmpty(found);
+
+            foreach(var finding in found)
+            {
+                broken.Add(finding.RuleId);
+            }
+        }
+
+        foreach(var id in BrokenByTheSamples)
+        {
+            Assert.True(broken.Contains(id), "no sample breaks " + id);
         }
     }
 

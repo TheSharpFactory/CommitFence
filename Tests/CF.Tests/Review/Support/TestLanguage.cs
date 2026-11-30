@@ -7,15 +7,13 @@ using CF.Languages.CSharp.Reader;
 namespace CF.Tests.Review.Support;
 
 /// <summary>
-/// The C# language with its real catalog and reader, and a toolchain and a source of meaning that answer what the test
-/// says: no build is started.
+/// The C# language with its real catalog and reader, and a toolchain that answers what the test says.
 /// </summary>
 internal sealed class TestLanguage : ILanguage
 {
-    public TestLanguage(FakeToolchain toolchain = null, IMeaningSource meaning = null)
+    public TestLanguage(FakeToolchain toolchain = null)
     {
         Toolchain = toolchain;
-        Meaning = meaning;
     }
 
     public string Id
@@ -33,8 +31,6 @@ internal sealed class TestLanguage : ILanguage
     public ICodeReader Reader { get; } = new CSharpCodeReader();
 
     public IToolchain Toolchain { get; }
-
-    public IMeaningSource Meaning { get; }
 
     public IRepositoryRules RepositoryRules
     {

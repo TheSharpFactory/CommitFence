@@ -3,11 +3,12 @@ using System.Text;
 namespace CF.Analysis.Facts;
 
 /// <summary>
-/// Writes the fields of a fact into one line.
+/// Writes the fields of a key into one line.
 /// </summary>
 /// <remarks>
-/// A fact is fields separated by a vertical bar; the characters that would break the line or the fields are written as
-/// a percent sign and two hexadecimal digits.
+/// A key is fields separated by a vertical bar; the characters that would break the line or the fields are written as
+/// a percent sign and two hexadecimal digits. The keys are ordered as text, so the order of the fields and the bar fix
+/// the order of what they name.
 /// </remarks>
 internal static class FactText
 {

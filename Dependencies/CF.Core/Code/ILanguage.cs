@@ -35,11 +35,6 @@ public interface ILanguage
     IToolchain Toolchain { get; }
 
     /// <summary>
-    /// Where the language's meaning comes from, or nothing when the language has none.
-    /// </summary>
-    IMeaningSource Meaning { get; }
-
-    /// <summary>
     /// The rules the language's tools take from the repository's own files, or nothing when the language has none.
     /// </summary>
     IRepositoryRules RepositoryRules { get; }

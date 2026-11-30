@@ -1,27 +1,12 @@
-using System.Globalization;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Analysis.Facts;
 
-/// <summary>Writes the kind of a switch statement's expression type at the location of the switch keyword.</summary>
+/// <summary>Tells the kind of a switch statement's expression type.</summary>
 internal static class SwitchFactWriter
 {
-    /// <summary>Writes an S fact with the source path, line, column and governing kind; nothing when the type does not resolve.</summary>
-    public static string Write(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
-    {
-        var kind = GoverningKind(model, statement, cancellation);
-
-        if(kind == null)
-            return null;
-
-        var start = model.SyntaxTree.GetLineSpan(statement.SwitchKeyword.Span, cancellation).StartLinePosition;
-
-        return FactText.Join("S", model.SyntaxTree.FilePath, (start.Line + 1).ToString(CultureInfo.InvariantCulture),
-            (start.Character + 1).ToString(CultureInfo.InvariantCulture), kind);
-    }
-
     /// <summary>
     /// The kind of the expression type switched on: enum, integer, string, char, boolean or other; nothing when the type does
     /// not resolve or was bound with an error (a name the compiler cannot find, such as a type of a package, or one it binds to

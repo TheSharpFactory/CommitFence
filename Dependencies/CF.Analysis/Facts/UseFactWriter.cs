@@ -12,14 +12,12 @@ namespace CF.Analysis.Facts;
 /// source or only as the compiler resolved it.
 /// </summary>
 /// <remarks>
-/// A fact is U, file, the member that uses, its namespace, what is used (the member, or the type itself), the type that
-/// holds it, that type's namespace and assembly and the file that declares it (empty when it comes from a library), and
-/// the places, as line:column separated by commas. The last four fields are lists in the order of the places, each
-/// leaving out its trailing empty entries: the written names, a 1 for each place that is a call (an invocation or an
-/// object creation), the type arguments of the constructed type or generic method of each call, and the parameter types
-/// that receive an argument at each call. The same use in the same member is one fact with all its places. A name in a using
-/// directive is not a use. A use in a field's initializer belongs to the variable it initializes. A tuple type has one
-/// place on a line however many names and calls on that line carry it: where the tuple is written when it is written
+/// A use is told by the file, the member that uses, its namespace, what is used (the member, or the type itself), the type
+/// that holds it, that type's namespace and assembly and the file that declares it (empty when it comes from a library);
+/// it keeps its places, with the written name of each, whether it is a call (an invocation or an object creation), the
+/// type arguments of the constructed type or generic method of each call, and the parameter types that receive an argument
+/// at each call. The same use in the same member is one use with all its places. A name in a using directive is not a use. A use in a field's
+/// initializer belongs to the variable it initializes. A tuple type has one place on a line however many names and calls on that line carry it: where the tuple is written when it is written
 /// there, and the first of them otherwise.
 /// </remarks>
 internal sealed class UseFactWriter
@@ -111,16 +109,7 @@ internal sealed class UseFactWriter
         AddTypeArguments(symbol.ContainingType, scope, position, 0);
     }
 
-    /// <summary>Writes a fact for every target used in each member.</summary>
-    public IEnumerable<string> ToFacts()
-    {
-        foreach(var use in _uses)
-        {
-            yield return use.Key + "|" + use.Value.ToText(_model.SyntaxTree, _cancellation);
-        }
-    }
-
-    /// <summary>Every target used, with every place it is used, in the order of the facts.</summary>
+    /// <summary>Every target used, with every place it is used, in the order of the keys.</summary>
     public IReadOnlyList<UseGroup> Groups()
     {
         var groups = new List<UseGroup>();

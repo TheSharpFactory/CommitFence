@@ -74,31 +74,6 @@ public sealed class StructureRules
     }
 
     /// <summary>
-    /// Whether the module of a used type whose file is not known cannot be told and could matter: a module named by
-    /// folder, listed before the module the namespace and assembly alone give (or before all of them, when they give
-    /// none), could hold the type, and code of the using module may not use that module.
-    /// </summary>
-    /// <param name="fromModule">The name of the module whose code uses the type.</param>
-    /// <param name="usedNamespace">The namespace of the used type.</param>
-    /// <param name="usedAssembly">The name of the assembly of the used type.</param>
-    /// <returns>True when a module named by folder could hold the type and the using module may not use it.</returns>
-    public bool IsPlacementOpen(string fromModule, string usedNamespace, string usedAssembly)
-    {
-        var decided = IndexOfModuleHolding(usedNamespace, usedAssembly);
-        var candidates = decided < 0 ? Modules.Count : decided;
-
-        for(var i = 0; i < candidates; i++)
-        {
-            var module = Modules[i];
-
-            if(module.IsNamedByFolder && !Directions.Permits(fromModule, module.Name))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// The rules written out in one text, the same for the same rules: two settings files with the same structure rules
     /// have the same text.
     /// </summary>
@@ -124,17 +99,6 @@ public sealed class StructureRules
         AddList(description, "layout", RawTextsOf(Layout));
 
         return description.ToString();
-    }
-
-    private int IndexOfModuleHolding(string usedNamespace, string usedAssembly)
-    {
-        for(var i = 0; i < Modules.Count; i++)
-        {
-            if(Modules[i].Contains(usedNamespace, usedAssembly, string.Empty))
-                return i;
-        }
-
-        return -1;
     }
 
     private string NoCyclesText()

@@ -16,16 +16,6 @@ public interface ICodeReader
     IReadOnlyList<Artifact> Read(CodeFile file);
 
     /// <summary>
-    /// The artifacts of a piece of code that a person typed or pasted: a whole file as <see cref="Read(CodeFile)" /> reads it,
-    /// or else a part of one, such as members of a type or the statements of a method. Lines and columns are those of the
-    /// text given.
-    /// </summary>
-    /// <param name="file">The code snippet or file to parse.</param>
-    /// <returns>The parsed artifacts ordered by starting position.</returns>
-    /// <exception cref="CodeReadException">The text is neither a whole file nor a part of one that parses.</exception>
-    IReadOnlyList<Artifact> ReadPiece(CodeFile file);
-
-    /// <summary>
     /// Whether the file holds code switched by a condition on a symbol, of which a reading with no symbols leaves some
     /// out. A file that does not parse has none to speak of.
     /// </summary>

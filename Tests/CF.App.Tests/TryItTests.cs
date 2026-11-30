@@ -137,7 +137,7 @@ public sealed class TryItTests
 
     /// <summary>
     /// Each new answer replaces the verdicts of the one before, whatever it is: code that does not parse, no artifact, a rule that
-    /// needs the build, a refusal, or an unfinished sentence.
+    /// cannot be tried on sample code, a refusal, or an unfinished sentence.
     /// </summary>
     [AvaloniaFact]
     public async Task PreviewReplacesOldVerdictsWithTheCurrentOutcome()

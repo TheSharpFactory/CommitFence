@@ -15,7 +15,6 @@ namespace CF.Languages.CSharp.Reader;
 internal sealed class CSharpCodeReader : ICodeReader
 {
     private static readonly CSharpParseOptions _plainOptions = new CSharpParseOptions(LanguageVersion.Latest);
-    private static readonly CSharpParseOptions _scriptOptions = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Script);
 
     public IReadOnlyList<Artifact> Read(CodeFile file)
     {
@@ -25,26 +24,6 @@ internal sealed class CSharpCodeReader : ICodeReader
             return nonCode;
 
         return ReadWith(file, _plainOptions);
-    }
-
-    public IReadOnlyList<Artifact> ReadPiece(CodeFile file)
-    {
-        var nonCode = TryReadNonCode(file);
-
-        if(nonCode != null)
-            return nonCode;
-
-        var whole = CSharpSyntaxTree.ParseText(file.Content, _plainOptions, file.Path);
-
-        if(!HasSyntaxErrors(whole))
-            return WalkArtifacts(file, whole);
-
-        var part = CSharpSyntaxTree.ParseText(file.Content, _scriptOptions, file.Path);
-
-        if(HasSyntaxErrors(part))
-            RejectSyntaxErrors(whole);
-
-        return WalkArtifacts(file, part);
     }
 
     public bool HasConditionalSections(CodeFile file)
@@ -92,17 +71,6 @@ internal sealed class CSharpCodeReader : ICodeReader
 
         walker.Visit(tree.GetRoot());
         return walker.Artifacts;
-    }
-
-    private static bool HasSyntaxErrors(SyntaxTree tree)
-    {
-        foreach(var diagnostic in tree.GetDiagnostics())
-        {
-            if(diagnostic.Severity == DiagnosticSeverity.Error)
-                return true;
-        }
-
-        return false;
     }
 
     private static void RejectSyntaxErrors(SyntaxTree tree)

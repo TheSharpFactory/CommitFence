@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Threading;
-using CF.Analysis.Facts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -51,19 +49,6 @@ internal sealed class ProjectAnalysis : IDisposable
     /// The name that stands for the fragment of text in <see cref="ProjectSource.Fragment" />, where the source has one.
     /// </summary>
     public string FragmentFile { get; }
-
-    /// <summary>
-    /// The fact lines of one file of the project.
-    /// </summary>
-    /// <param name="file">A file of the project, as the project names it.</param>
-    /// <returns>One line for each fact that the code of the file states.</returns>
-    /// <exception cref="ArgumentException">The file is not one of the project's files.</exception>
-    public IReadOnlyList<string> FactsOf(string file)
-    {
-        var model = ModelOf(file);
-
-        return FactCollector.Collect(model, CancellationToken.None);
-    }
 
     /// <summary>
     /// The compiler's errors in one file of the project.

@@ -226,7 +226,6 @@ internal sealed class SarifReporter
             Commit = NullWhenEmpty(result.CommitReviewed),
             TreeReviewed = NullWhenEmpty(result.TreeReviewed),
             BaseTreeReviewed = NullWhenEmpty(result.BaseTreeReviewed),
-            LeavesOutUncommittedWork = result.LeavesOutUncommittedWork,
             Summary = _paths.Clean(result.Summary),
             NotRun = CleanAll(result.Skipped),
             Coverage = coverage

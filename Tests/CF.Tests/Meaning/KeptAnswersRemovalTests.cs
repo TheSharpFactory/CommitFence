@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
 using CF.Adapters.Machine;
 using CF.Languages.CSharp.Meaning;
@@ -10,7 +8,7 @@ using Xunit;
 namespace CF.Tests.Meaning;
 
 /// <summary>
-/// The answers kept for a private copy go when the copy is removed, and those of other copies stay.
+/// The answers that older versions kept for a private copy go when the copy is removed, and those of other copies stay.
 /// </summary>
 public sealed class KeptAnswersRemovalTests
 {
@@ -26,16 +24,19 @@ public sealed class KeptAnswersRemovalTests
             var kept = new KeptAnswers(new SystemFileSystem(), new TestDataFolder(folder.Path));
             var goneTree = Path.Combine(folder.Path, "gone-1234", "tree");
             var keptTree = Path.Combine(folder.Path, "kept-5678", "tree");
-            var noParts = Array.Empty<string>();
 
-            kept.Save("key-of-gone", goneTree, new List<UnitFacts>());
-            kept.Save("key-of-kept", keptTree, new List<UnitFacts>());
+            Seed(KeptFiles.FileOf(folder.Path, goneTree, "key-of-gone"));
+            Seed(KeptFiles.FileOf(folder.Path, keptTree, "key-of-kept"));
             kept.RemoveOf(goneTree.Replace('\\', '/'));
 
-            Assert.Null(kept.Find("key-of-gone", goneTree, noParts));
-            Assert.NotNull(kept.Find("key-of-kept", keptTree, noParts));
             Assert.False(Directory.Exists(KeptFiles.FolderOf(folder.Path, goneTree)));
             Assert.True(File.Exists(KeptFiles.FileOf(folder.Path, keptTree, "key-of-kept")));
         }
+    }
+
+    private static void Seed(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        File.WriteAllText(path, "{}");
     }
 }

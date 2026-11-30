@@ -83,13 +83,12 @@ internal static class MeaningCompiler
             TreeFolder = treeFolder,
             Sources = sources,
             Compilation = compilation,
-            Facts = facts,
-            Closing = closing.GetMessage()
+            Facts = facts
         };
     }
 
     /// <summary>
-    /// The answers the toolchain would give for these projects: what its reader makes of each log, put together.
+    /// The answers for these projects: what the reader makes of the facts of each, put together.
     /// </summary>
     public static MeaningAnswers Answers(params MeaningAnalysis[] analyses)
     {
@@ -100,11 +99,11 @@ internal static class MeaningCompiler
         {
             var reader = new MeaningFactReader(analysis.TreeFolder);
 
-            units.Add(reader.Read(analysis.Facts, new string[] { analysis.Closing }, analysis.PartKey, analysis.Sources.Count));
+            units.Add(reader.ReadTree(analysis.Facts, analysis.Assembly));
             assemblies.Add(analysis.Assembly);
         }
 
-        return MeaningAnswerBuilder.Build(units, new List<string>(), new List<string>(), assemblies);
+        return MeaningAnswerBuilder.Build(units, new List<string>(), assemblies);
     }
 
     private static List<string> CompilationErrors(CSharpCompilation compilation)

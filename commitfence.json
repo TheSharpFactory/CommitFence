@@ -185,6 +185,7 @@
                 "core-services -> core-review",
                 "core-services -> core-structure",
                 "csharp -> core",
+                "csharp -> core-rules",
                 "adapters -> core",
                 "composition -> core",
                 "composition -> core-review",

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CF.Core.Ports;
 
 namespace CF.Core.Changes;
 
@@ -17,7 +18,6 @@ public sealed class ChangeSet
         RuleFilesChanged = ruleFilesChanged;
         Note = request.Note;
         WholeFolder = wholeFolder;
-        HasUncommittedWork = false;
         Commit = string.Empty;
     }
 
@@ -30,8 +30,8 @@ public sealed class ChangeSet
         RuleFilesChanged = source.RuleFilesChanged;
         Note = source.Note;
         WholeFolder = source.WholeFolder;
-        HasUncommittedWork = source.HasUncommittedWork;
         Commit = source.Commit;
+        Origin = source.Origin;
     }
 
     /// <summary>
@@ -90,9 +90,10 @@ public sealed class ChangeSet
     public string Commit { get; private init; }
 
     /// <summary>
-    /// Whether the working folder holds changes that are not committed and so are not part of this review.
+    /// Where <see cref="Tree" /> comes from: the tree of a commit (a range, a pushed ref, a whole review) unless the change
+    /// set was taken from what is staged.
     /// </summary>
-    public bool HasUncommittedWork { get; private init; }
+    public TreeOrigin Origin { get; private init; } = TreeOrigin.Commit;
 
     /// <summary>
     /// What this change set calls its files in a sentence: the files of a change are "changed files", the files of a
@@ -108,15 +109,6 @@ public sealed class ChangeSet
     }
 
     /// <summary>
-    /// What this change set calls the tree under review, as opposed to the tree before it.
-    /// </summary>
-    /// <returns>The phrase that names the tree after the change.</returns>
-    public string NameOfTreeAfter()
-    {
-        return IsWholeReview ? "the tree under review" : "the tree after the push";
-    }
-
-    /// <summary>
     /// The same change set with one more sentence on what was looked at.
     /// </summary>
     /// <param name="sentence">The sentence to add after the note.</param>
@@ -127,16 +119,6 @@ public sealed class ChangeSet
     }
 
     /// <summary>
-    /// The same change set, marked as left alone by the working folder's changes that are not committed.
-    /// </summary>
-    /// <param name="sentence">The sentence to add after the note.</param>
-    /// <returns>A copy of this change set that has uncommitted work, whose note ends with the sentence.</returns>
-    public ChangeSet WithUncommittedWork(string sentence)
-    {
-        return new ChangeSet(this) { Note = Note + " " + sentence, HasUncommittedWork = true };
-    }
-
-    /// <summary>
     /// The same change set, naming the commit it was taken against.
     /// </summary>
     /// <param name="commit">The full id of the commit.</param>
@@ -144,6 +126,15 @@ public sealed class ChangeSet
     public ChangeSet WithCommit(string commit)
     {
         return new ChangeSet(this) { Commit = commit };
+    }
+
+    /// <summary>
+    /// The same change set, whose tree was written from what is staged.
+    /// </summary>
+    /// <returns>A copy of this change set that says its tree comes from the staged index.</returns>
+    public ChangeSet WithStagedTree()
+    {
+        return new ChangeSet(this) { Origin = TreeOrigin.StagedIndex };
     }
 
     /// <summary>

@@ -4,7 +4,6 @@ using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Changes;
-using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Services;
@@ -29,10 +28,12 @@ public sealed class StructureJudgmentTests
         """;
 
     /// <summary>
-    /// A recorded structure judgment persists across file reviews and incomplete runs, and clears only on a passing review.
+    /// A range review makes no build, so it judges no structure: it finds no layer breach, names the rule as left out, and
+    /// neither refreshes nor clears a judgment an earlier review recorded, whatever it ends in (it passes, it is incomplete,
+    /// the file is renamed, the judgments cannot be written). A whole-folder review makes no build either and records nothing.
     /// </summary>
     /// <param name="wholeFolder">Whether to run a whole-folder review rather than a commit range review.</param>
-    /// <param name="failWrite">Whether persisting the judgment fails because the target directory is a file.</param>
+    /// <param name="failWrite">Whether persisting a judgment would fail because the target directory is a file.</param>
     /// <param name="originalPath">The pre-rename source path, or null when the file was not renamed.</param>
     [Theory]
     [InlineData(false, false, null)]
@@ -52,13 +53,6 @@ public sealed class StructureJudgmentTests
 
             var judgments = new FileStructureJudgments(data, files);
 
-            harness.StructureJudgments = judgments;
-            var before = originalPath == null ? FakeToolchain.CompleteAnswers() : Answers(originalPath);
-            var after = Answers(FilePath);
-            var toolchainAnswer = new FixedToolchainAnswer(Array.Empty<Core.Findings.Finding>(), after);
-            var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
-
-            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(before)) };
             var source = "namespace Demo.App;\n\nclass Caller { }\n";
 
             harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [originalPath != null ? originalPath : FilePath] = source });
@@ -67,8 +61,7 @@ public sealed class StructureJudgmentTests
             if(originalPath != null)
                 harness.Fake.DiffAnswer = new FixedDiffAnswer($"diff --git a/{originalPath} b/{FilePath}\nsimilarity index 100%\nrename from {originalPath}\nrename to {FilePath}\n").Answer;
 
-            TreeFiles.Write(harness.RepositoryFolder, "commitfence.json", Settings);
-            TreeFiles.Write(harness.RepositoryFolder, FilePath, source);
+            harness.WriteCommitToWorkFolder("after");
             var service = new StructureService(new StructureServiceParts
             {
                 Files = files,
@@ -81,110 +74,113 @@ public sealed class StructureJudgmentTests
             Assert.Null(service.Show(harness.RepositoryFolder).LastJudgment);
 
             var scope = wholeFolder ? ReviewScope.ForWholeFolder(Path.Combine(harness.RepositoryFolder, "src", "App")) : ReviewScope.ForRange("before", "after");
+
+            if(!wholeFolder && !failWrite)
+                judgments.Save(harness.Fake.Repository, EarlierJudgment());
+
+            var original = failWrite || wholeFolder ? null : File.ReadAllText(Assert.Single(Directory.GetFiles(data.RootFolder, "*.json", SearchOption.AllDirectories)));
             var review = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
-            if(string.CompareOrdinal(originalPath, "src/App/Original.cs") == 0)
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+            Assert.Empty(review.Findings);
+
+            if(wholeFolder)
             {
-                Assert.Equal(ExitCode.Passed, review.ExitCode);
-                Assert.Empty(review.Findings);
-                Assert.Empty(Assert.IsType<StructureJudgment>(service.Show(harness.RepositoryFolder).LastJudgment).Breaches);
+                // a folder on command makes no build, so it judges no structure: it names the rule as left out and records nothing
+                Assert.Contains(ReviewSources.FolderReviewLeftOut, review.Skipped);
+                Assert.Null(service.Show(harness.RepositoryFolder).LastJudgment);
                 return;
             }
 
-            Assert.Equal(ExitCode.Blocked, review.ExitCode);
-            Assert.Equal("ARCH001", Assert.Single(review.Findings).RuleId);
-
-            var report = service.Show(harness.RepositoryFolder);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Skipped);
 
             if(failWrite)
             {
-                Assert.Null(report.LastJudgment);
+                Assert.Null(service.Show(harness.RepositoryFolder).LastJudgment);
                 return;
             }
 
-            var recorded = Assert.IsType<StructureJudgment>(report.LastJudgment);
-            var breach = Assert.Single(recorded.Breaches);
-            var expected = new StructureBreach
-            {
-                FromModule = "app",
-                ToModule = "store",
-                Member = "Caller.Run",
-                UsedType = "Secret",
-                File = FilePath,
-                Line = 4
-            };
-
-            Assert.Equal(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero), recorded.EndedAt);
-            Assert.Equal(wholeFolder ? "src/App" : null, recorded.Folder);
-            Assert.Equal(expected, breach);
-            Assert.Equal("app may not use store. Caller.Run uses Secret, in src/App/Caller.cs, line 4.", breach.Sentence);
-            Assert.Equal("1 use breaks a direction", report.JudgmentSentence(recorded.EndedAt));
-            var originalFile = Assert.Single(Directory.GetFiles(data.RootFolder, "*.json", SearchOption.AllDirectories));
-            var original = File.ReadAllText(originalFile);
+            AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
 
             harness.Service().ReviewFiles(Path.Combine(harness.RepositoryFolder, "commitfence.json"),
                 new List<FileToReview> { new FileToReview(FilePath, Path.Combine(harness.RepositoryFolder, FilePath)) });
-            Assert.Equal(original, File.ReadAllText(originalFile));
-            toolchain.Answer = IncompleteMeaningAnswer;
-            var incomplete = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
+            AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
+
+            // a range whose head is not a revision of the repository is an incomplete review
+            var incomplete = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("before", "missing"), null);
 
             Assert.Equal(ExitCode.Incomplete, incomplete.ExitCode);
-            Assert.Equal(original, File.ReadAllText(originalFile));
+            AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
 
-            toolchain.Answer = NothingAnswer;
             var clean = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
             Assert.Equal(ExitCode.Passed, clean.ExitCode);
-            var cleanReport = service.Show(harness.RepositoryFolder);
-
-            Assert.Empty(Assert.IsType<StructureJudgment>(cleanReport.LastJudgment).Breaches);
-            Assert.Equal($"Nothing breaks them in the last review of {(wholeFolder ? "src/App" : "the changes")}, today 12:00",
-                cleanReport.JudgmentSentence(recorded.EndedAt));
+            AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
         }
     }
 
-    private static ToolchainResult IncompleteMeaningAnswer(ToolchainRequest request)
+    /// <summary>
+    /// A push review makes no build either: it judges no structure, names the rule as left out, and neither refreshes nor
+    /// clears the judgment an earlier review recorded.
+    /// </summary>
+    [Fact]
+    public void APushReviewLeavesTheJudgmentOfAnEarlierReviewAsItWas()
     {
-        return new ToolchainResult
+        using(var harness = new ReviewHarness())
         {
-            Findings = Array.Empty<Core.Findings.Finding>(),
-            Coverage = Array.Empty<Core.Findings.Coverage>(),
-            Notes = Array.Empty<string>(),
-            Meaning = MeaningAnswers.Missing("csharp", "Incomplete build"),
-            Readings = Array.Empty<FileReading>()
-        };
+            var files = new SystemFileSystem();
+            var data = new TestDataFolder(Path.Combine(harness.Scratch, "judgments"));
+            var judgments = new FileStructureJudgments(data, files);
+            var source = "namespace Demo.App;\n\nclass Caller { }\n";
+
+            harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source });
+            harness.Fake.AddCommit("after", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source + "\n" }, "before");
+            harness.WriteCommitToWorkFolder("after");
+            judgments.Save(harness.Fake.Repository, EarlierJudgment());
+
+            var original = File.ReadAllText(Assert.Single(Directory.GetFiles(data.RootFolder, "*.json", SearchOption.AllDirectories)));
+            var pushed = new PushedRef("refs/heads/main", FakeGit.IdOf("after"), "refs/heads/main", FakeGit.IdOf("before"));
+            var scope = ReviewScope.ForPush("origin", "https://example.invalid/origin", PushedRefs.FromRefs(new PushedRef[] { pushed }));
+
+            var review = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
+            var service = new StructureService(new StructureServiceParts
+            {
+                Files = files,
+                SettingsLock = new FileSettingsLock(data),
+                Languages = harness.Languages,
+                Git = harness.Git,
+                Judgments = judgments
+            });
+
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+            Assert.Empty(review.Findings);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Skipped);
+            AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
+        }
     }
 
-    private static ToolchainResult NothingAnswer(ToolchainRequest request)
+    private static StructureJudgment EarlierJudgment()
     {
-        return FakeToolchain.Nothing();
-    }
-
-    private static MeaningAnswers Answers(string path)
-    {
-        var use = new MeaningUse
+        var breach = new StructureBreach
         {
-            File = path,
+            FromModule = "app",
+            ToModule = "store",
             Member = "Caller.Run",
-            MemberNamespace = "Demo.App",
-            MemberAssembly = "App",
-            Used = "Secret.Open",
             UsedType = "Secret",
-            UsedNamespace = "Demo.Store",
-            UsedAssembly = "Store",
-            UsedFile = "src/Store/Secret.cs",
-            Places = new List<SourcePoint> { new SourcePoint(4, 5) }
+            File = FilePath,
+            Line = 4
         };
 
-        return new MeaningAnswers
-        {
-            Language = "csharp",
-            Declarations = Array.Empty<MeaningDeclaration>(),
-            Uses = new List<MeaningUse> { use },
-            Parts = Array.Empty<string>(),
-            Gaps = Array.Empty<string>(),
-            FailedBuilds = Array.Empty<string>(),
-            TreeAssemblies = Array.Empty<string>()
-        };
+        return new StructureJudgment(new DateTimeOffset(2026, 11, 20, 9, 30, 0, TimeSpan.Zero), null, new List<StructureBreach> { breach });
+    }
+
+    private static void AssertEarlierJudgmentKept(StructureReport report, string dataFolder, string original)
+    {
+        var recorded = Assert.IsType<StructureJudgment>(report.LastJudgment);
+        var breach = Assert.Single(recorded.Breaches);
+
+        Assert.Equal(new DateTimeOffset(2026, 11, 20, 9, 30, 0, TimeSpan.Zero), recorded.EndedAt);
+        Assert.Equal("app may not use store. Caller.Run uses Secret, in src/App/Caller.cs, line 4.", breach.Sentence);
+        Assert.Equal(original, File.ReadAllText(Assert.Single(Directory.GetFiles(dataFolder, "*.json", SearchOption.AllDirectories))));
     }
 }

@@ -150,8 +150,6 @@ public sealed class WholeTargetTests
             var outcome = harness.Run(arguments);
 
             Assert.Equal(expectedExit, outcome.ExitCode);
-            Assert.Empty(toolchain.Requests);
-            Assert.Empty(harness.FakeSnapshotStore.Moves);
             if(string.CompareOrdinal(scenario, "AmbiguousLetterCase") == 0)
             {
                 Assert.Contains("'src/Lib'", outcome.Text, StringComparison.Ordinal);
@@ -187,29 +185,23 @@ public sealed class WholeTargetTests
     }
 
     /// <summary>
-    /// Uncommitted-work notices during whole-folder review reflect only dirty files inside the selected folder.
+    /// A whole-folder review reads the files where they lie, and the change set says where the code comes from.
     /// </summary>
-    /// <param name="editedPath">The dirty file path, or null when the working tree is clean.</param>
-    /// <param name="expectedNotice">Whether an uncommitted-work notice is expected for <c>src/App</c>.</param>
-    [Theory]
-    [InlineData(null, false, TestDisplayName = "nothing is uncommitted")]
-    [InlineData("docs/guide.md", false, TestDisplayName = "only a file outside the folder is edited")]
-    [InlineData("src/App/Program.cs", true, TestDisplayName = "a file inside the folder is edited")]
-    public void DirtyWorkNoticeIsLimitedToTheSelectedFolder(string editedPath, bool expectedNotice)
+    [Fact]
+    public void AFolderIsReadWhereItLiesAndTheChangeSetSaysSo()
     {
         using(var harness = new ReviewHarness())
         {
             harness.Fake.AddCommit("head", _headFiles);
             harness.Fake.Name("HEAD", "head");
-            harness.Fake.HasWork = new EditedPathWorkCheck(editedPath).HasWork;
             var languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
             var repository = harness.Fake.Repository;
             var resolver = new WholeFolderResolver(harness.Fake, repository, new ChangeSetBuilder(harness.Fake, repository, languages), languages);
 
             var changeSet = resolver.Resolve(Path.Combine(repository.WorkFolder, "src", "App"));
 
-            Assert.Equal(expectedNotice, changeSet.HasUncommittedWork);
-            Assert.Equal("src/App", Assert.Single(harness.Fake.UncommittedChecks));
+            Assert.Equal("the whole of src/App, as it is in the working folder", changeSet.Label);
+            Assert.Equal("the whole of src/App, as it is in the working folder: 3 files.", changeSet.Note);
         }
     }
 

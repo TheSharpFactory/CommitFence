@@ -8,6 +8,7 @@ using CF.Adapters.Updates;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Languages.CSharp;
@@ -52,7 +53,6 @@ public static class CompositionRoot
             Parts = parts,
             Languages = languages,
             SettingsFile = settingsFile,
-            Judgments = judgments,
             History = history,
             Status = git
         });
@@ -123,13 +123,13 @@ public static class CompositionRoot
     {
         var parts = request.Parts;
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
-        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages);
+        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, analyses);
         var namedFiles = new NamedFilesReview(parts.Clock, request.Languages, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
         {
             Parts = parts,
             Languages = request.Languages,
-            SettingsFile = request.SettingsFile,
             Settings = settings,
             FileReviewer = fileReviewer
         });
@@ -137,11 +137,9 @@ public static class CompositionRoot
         {
             Clock = parts.Clock,
             Git = parts.Git,
-            ReviewLock = new FileReviewLock(parts.DataFolder),
             ProgramLock = new FileProgramLock(),
             ChangeResolver = new ChangeResolver(parts.Git, request.Languages),
             ChangeSetReview = changeSetReview,
-            StructureJudgments = request.Judgments,
             History = request.History
         });
 
@@ -150,21 +148,12 @@ public static class CompositionRoot
 
     private static ChangeSetReview CreateChangeSetReview(ChangeSetReviewRequest request)
     {
-        var parts = request.Parts;
-        var snapshots = new GitSnapshotStore(parts.ProcessRunner, parts.DataFolder);
-        var reviewLogs = new ReviewLogFolders(parts.DataFolder);
-        var toolchain = new ToolchainStage(request.Languages, reviewLogs);
-        var structure = new StructureReview(parts.Git, snapshots, reviewLogs, request.SettingsFile);
-
         return new ChangeSetReview(new ChangeSetReviewParts
         {
             Languages = request.Languages,
-            Snapshots = snapshots,
             Settings = request.Settings,
             FileReviewer = request.FileReviewer,
-            Toolchains = toolchain,
-            StructureReview = structure,
-            Git = parts.Git
+            Git = request.Parts.Git
         });
     }
 }

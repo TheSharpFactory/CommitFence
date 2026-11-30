@@ -43,15 +43,6 @@ internal static class ReachFilter
         return kept;
     }
 
-    /// <summary>
-    /// Whether the path is one of the files of the change set, by the rule of this class for how a compiler names a
-    /// file. The structure review needs it to keep the violations of a whole review to the files it reviews.
-    /// </summary>
-    public static bool Holds(ChangeSet changeSet, string path)
-    {
-        return FindFile(path, changeSet.Files) != null;
-    }
-
     private static bool IsKept(Finding finding, IReadOnlyList<ChangedFile> changedFiles)
     {
         var file = FindFile(finding.File, changedFiles);

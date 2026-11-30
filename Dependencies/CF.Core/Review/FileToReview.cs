@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using CF.Core.Changes;
-using CF.Core.Code;
 
 namespace CF.Core.Review;
 
@@ -38,7 +35,8 @@ public sealed class FileToReview
     public ChangedFile Change { get; init; }
 
     /// <summary>
-    /// The ways a build compiles the file; empty when the file is read as it is written.
+    /// The text the review is about, when the file in the working folder is not that text: what git holds for the file in
+    /// the tree under review. Nothing when the file is read from <see cref="ReadPath" />.
     /// </summary>
-    public IReadOnlyList<FileReading> Readings { get; init; } = Array.Empty<FileReading>();
+    public string TextFromGit { get; init; }
 }

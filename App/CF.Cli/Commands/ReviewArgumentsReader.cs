@@ -138,8 +138,8 @@ internal sealed class ReviewArgumentsReader
         if(given.Options.Contains(HeadOption) && !given.Options.Contains(BaseOption) && !(_allowPushHead && forms[0] == PushOption))
             return ReviewArgumentsResult.Wrong("--head needs --base.");
 
-        if(given.Options.Contains(QuickOption) && forms[0] != StagedOption && forms[0] != FilesOption && !given.PreCommit)
-            return ReviewArgumentsResult.Wrong("--quick needs --staged, --files or --hook pre-commit.");
+        if(given.Options.Contains(QuickOption) && forms[0] != StagedOption && forms[0] != FilesOption && forms[0] != AllOption && !given.PreCommit)
+            return ReviewArgumentsResult.Wrong("--quick needs --staged, --files, --all or --hook pre-commit.");
 
         return DecideForm(given, forms[0]);
     }

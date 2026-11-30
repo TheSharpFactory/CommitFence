@@ -25,7 +25,7 @@ internal sealed class FakeGit : IGit
     private readonly Dictionary<string, string> _revisions = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly List<TreeComparison> _diffs = new List<TreeComparison>();
     private readonly List<IReadOnlyList<IReadOnlyList<string>>> _textRequests = new List<IReadOnlyList<IReadOnlyList<string>>>();
-    private readonly List<string> _uncommittedChecks = new List<string>();
+    private readonly List<TreeOrigin> _comparisonOrigins = new List<TreeOrigin>();
 
     public FakeGit(string workFolder)
     {
@@ -47,6 +47,16 @@ internal sealed class FakeGit : IGit
     /// </summary>
     public Action AfterHeadRead { get; set; }
 
+    /// <summary>
+    /// What happens right after the working folder was compared with a tree: a test lets time pass here, as a review does.
+    /// </summary>
+    public Action AfterComparison { get; set; }
+
+    /// <summary>
+    /// The tree whose comparison with the working folder git does not finish, or nothing.
+    /// </summary>
+    public string TreeThatTimesOut { get; set; } = string.Empty;
+
     public string StagedTree { get; set; } = EmptyTreeId;
 
     public List<string> RemoteTips { get; } = new List<string>();
@@ -58,11 +68,6 @@ internal sealed class FakeGit : IGit
     public string Branch { get; set; } = "main";
 
     public BranchUpstream UpstreamOfBranch { get; set; }
-
-    /// <summary>
-    /// Whether the working folder holds work that is not committed under the folder it is asked about.
-    /// </summary>
-    public Func<string, bool> HasWork { get; set; } = NoUncommittedWork;
 
     /// <summary>
     /// Replaces the diff between two trees (the ids it is given are the ones the product passes).
@@ -101,13 +106,16 @@ internal sealed class FakeGit : IGit
         }
     }
 
-    public IReadOnlyList<string> UncommittedChecks
+    /// <summary>
+    /// The origin of the tree each comparison of the working folder with a tree was asked for, in order.
+    /// </summary>
+    public IReadOnlyList<TreeOrigin> ComparisonOrigins
     {
         get
         {
             lock(_syncRoot)
             {
-                return _uncommittedChecks.ToList();
+                return _comparisonOrigins.ToList();
             }
         }
     }
@@ -281,6 +289,33 @@ internal sealed class FakeGit : IGit
         return FilesOf(tree).TryGetValue(path, out var text) ? text : null;
     }
 
+    public IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin)
+    {
+        lock(_syncRoot)
+        {
+            _comparisonOrigins.Add(origin);
+        }
+
+        if(string.CompareOrdinal(tree, TreeThatTimesOut) == 0)
+            throw new GitException("git diff failed: git did not finish within 120 seconds and was stopped");
+
+        var held = FilesOf(tree);
+        var differing = new List<string>();
+
+        foreach(var path in paths)
+        {
+            var onDisk = Path.Combine(repository.WorkFolder, path);
+
+            if(!File.Exists(onDisk) || !held.TryGetValue(path, out var text) || string.CompareOrdinal(File.ReadAllText(onDisk), text) != 0)
+                differing.Add(path);
+        }
+
+        if(AfterComparison != null)
+            AfterComparison();
+
+        return differing;
+    }
+
     public string ReadDiff(RepositoryLocation repository, string before, string after)
     {
         lock(_syncRoot)
@@ -324,16 +359,6 @@ internal sealed class FakeGit : IGit
         return Branch;
     }
 
-    public bool HasUncommittedWork(RepositoryLocation repository, string folder)
-    {
-        lock(_syncRoot)
-        {
-            _uncommittedChecks.Add(folder);
-        }
-
-        return HasWork(folder);
-    }
-
     public string CheckedOutBranch(RepositoryLocation repository)
     {
         return Branch;
@@ -362,11 +387,6 @@ internal sealed class FakeGit : IGit
     public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         return UpstreamOfBranch;
-    }
-
-    private static bool NoUncommittedWork(string folder)
-    {
-        return false;
     }
 
     private bool HasDescendantIn(string candidate, HashSet<string> candidates)

@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using CF.Core.Changes;
+using CF.Core.Code;
+using CF.Core.Findings;
+using CF.Core.Ports;
+using CF.Core.Rules;
+using CF.Core.Structure;
+
+namespace CF.Core.Review;
+
+/// <summary>
+/// Reviews the whole of a folder on command, with no build: the files of code of a language that has an analysis are judged
+/// together by one call of that analysis over the folder, where they lie in the working folder; every other file goes through
+/// the file reviewer as in any review without a build.
+/// </summary>
+/// <remarks>
+/// Only the files git lists are reviewed. A file on disk that git does not list takes part in what the analysis reads, so
+/// that names resolve, and gets no finding and no coverage. When the folder cannot be judged as a whole, each listed file is
+/// judged on its own and the run says why.
+/// </remarks>
+internal sealed class FolderReviewer
+{
+    private static string UntrackedNote { get; } = "A file git does not track is not part of this review.";
+
+    private static string SymbolsNote { get; } = "Code switched by a symbol was read with TRACE and DEBUG defined.";
+
+    private static string ConstantLeftOut { get; } = "whether a const field is needed as a constant was left out";
+
+    private static string FileSeparator { get; } = ": ";
+
+    private static string[] BuildFolders { get; } = new string[] { "bin", "obj" };
+
+    private readonly IFileSystem _fileSystem;
+    private readonly IReadOnlyList<ILanguage> _languages;
+    private readonly FileReviewer _fileReviewer;
+
+    public FolderReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages, FileReviewer fileReviewer)
+    {
+        _fileSystem = fileSystem;
+        _languages = languages;
+        _fileReviewer = fileReviewer;
+    }
+
+    public void Review(FolderReviewRequest request)
+    {
+        var code = new Dictionary<ICodeAnalysis, List<ListedCode>>();
+
+        foreach(var change in request.Files)
+        {
+            var path = change.Path.Replace('\\', '/');
+            var language = ReviewLanguages.OwnerOf(_languages, path);
+            var analysis = language == null ? null : _fileReviewer.AnalysisOf(language);
+
+            if(analysis == null || !analysis.JudgesFile(path))
+            {
+                ReviewOnItsOwn(change, request);
+                continue;
+            }
+
+            if(!code.TryGetValue(analysis, out var listed))
+            {
+                listed = new List<ListedCode>();
+                code.Add(analysis, listed);
+            }
+
+            listed.Add(new ListedCode(change, language, Path.Combine(request.TreeFolder, change.Path)));
+        }
+
+        foreach(var group in code)
+        {
+            JudgeCode(group.Key, group.Value, request);
+        }
+    }
+
+    /// <summary>
+    /// A project or solution file, or a file of a language that has no analysis: as in a review without a build.
+    /// </summary>
+    private void ReviewOnItsOwn(ChangedFile change, FolderReviewRequest request)
+    {
+        var file = new FileToReview(change.Path, Path.Combine(request.TreeFolder, change.Path)) { Change = change };
+
+        _fileReviewer.Review(file, request.Rules, request.Run);
+    }
+
+    private void JudgeCode(ICodeAnalysis analysis, List<ListedCode> listed, FolderReviewRequest request)
+    {
+        var readable = ReadAll(listed, request);
+
+        if(readable.Count == 0)
+            return;
+
+        var folder = Path.GetFullPath(Path.Combine(request.TreeFolder, request.WholeFolder));
+        var rules = RulesForFolder(readable[0], request.Rules);
+
+        try
+        {
+            ReportFolderFindings(analysis.AnalyzeFolder(folder, rules), readable, request);
+        }
+        catch(CodeReadException exception)
+        {
+            JudgeOneAtATime(analysis, readable, NameOfBrokenFile(exception, request) + " does not parse", request);
+        }
+        catch(AnalysisNotReadyException exception)
+        {
+            NotJudged(readable, exception.Message, request.Run);
+            return;
+        }
+        catch(IOException exception)
+        {
+            JudgeOneAtATime(analysis, readable, "The folder could not be read as a whole (" + exception.Message + ")", request);
+        }
+        catch(UnauthorizedAccessException exception)
+        {
+            JudgeOneAtATime(analysis, readable, "The folder could not be read as a whole (" + exception.Message + ")", request);
+        }
+
+        NoteWhatWasRead(analysis, readable, folder, request);
+    }
+
+    /// <summary>
+    /// Reads the text of each listed file and remembers it for the allow comments; a file that cannot be read is a failed
+    /// file and is not judged.
+    /// </summary>
+    private List<ListedCode> ReadAll(List<ListedCode> listed, FolderReviewRequest request)
+    {
+        var readable = new List<ListedCode>();
+
+        foreach(var file in listed)
+        {
+            var text = _fileReviewer.TryReadText(file.FullPath, file.ReportedPath, request.Run);
+
+            if(text == null)
+                continue;
+
+            file.Text = text;
+            request.Run.RememberSource(file.Language, new CodeFile(file.ReportedPath, file.Language.Id, text), file.Change.ChangedLines);
+            readable.Add(file);
+        }
+
+        return readable;
+    }
+
+    /// <summary>
+    /// The enabled rules of the language that its files can hold: the library does not apply the paths of a rule, so the
+    /// caller keeps the findings of the files a rule is for.
+    /// </summary>
+    private static List<RuleDefinition> RulesForFolder(ListedCode sample, IReadOnlyList<RuleDefinition> rules)
+    {
+        var language = sample.Language;
+        var chosen = new List<RuleDefinition>();
+
+        foreach(var rule in rules)
+        {
+            if(rule.Enabled && string.CompareOrdinal(rule.Language, language.Id) == 0 && language.CanHoldArtifact(sample.ReportedPath, rule.ArtifactType))
+                chosen.Add(rule);
+        }
+
+        return chosen;
+    }
+
+    /// <summary>
+    /// Keeps the findings of the listed files whose rule is for the file, under the path in the repository, and gives each
+    /// listed file its coverage.
+    /// </summary>
+    private static void ReportFolderFindings(IReadOnlyList<Finding> findings, List<ListedCode> readable, FolderReviewRequest request)
+    {
+        var ruleOf = RulesById(request.Rules);
+        var ofFile = new Dictionary<string, List<Finding>>(StringComparer.Ordinal);
+
+        foreach(var finding in findings)
+        {
+            if(finding.File == null)
+                continue;
+
+            var key = ListedCode.KeyOf(finding.File);
+
+            if(!ofFile.TryGetValue(key, out var kept))
+            {
+                kept = new List<Finding>();
+                ofFile.Add(key, kept);
+            }
+
+            kept.Add(finding);
+        }
+
+        foreach(var file in readable)
+        {
+            if(ofFile.TryGetValue(ListedCode.KeyOf(file.FullPath), out var found))
+                request.Run.AddFindings(ForTheFile(found, file, ruleOf));
+
+            request.Run.AddCoverage(file.ReportedPath, CoverageStatus.Reviewed, string.Empty);
+        }
+    }
+
+    private static List<Finding> ForTheFile(List<Finding> found, ListedCode file, Dictionary<string, RuleDefinition> ruleOf)
+    {
+        var reported = new List<Finding>();
+
+        foreach(var finding in found)
+        {
+            if(ruleOf.TryGetValue(finding.RuleId, out var rule) && !PathFilter.Matches(rule.Paths, file.ReportedPath))
+                continue;
+
+            reported.Add(finding.InFile(file.ReportedPath));
+        }
+
+        return reported;
+    }
+
+    private static Dictionary<string, RuleDefinition> RulesById(IReadOnlyList<RuleDefinition> rules)
+    {
+        var byId = new Dictionary<string, RuleDefinition>(StringComparer.Ordinal);
+
+        foreach(var rule in rules)
+        {
+            byId.TryAdd(rule.Id, rule);
+        }
+
+        return byId;
+    }
+
+    /// <summary>
+    /// The folder could not be judged as a whole: each listed file is judged alone, as a review of named files does, and the
+    /// run says what stopped the whole.
+    /// </summary>
+    private static void JudgeOneAtATime(ICodeAnalysis analysis, List<ListedCode> readable, string cause, FolderReviewRequest request)
+    {
+        request.Run.AddNote($"{cause}, so the files were judged one at a time; {ConstantLeftOut}.");
+
+        foreach(var file in readable)
+        {
+            var rules = FileReviewer.ApplicableRules(request.Rules, file.Language, file.ReportedPath);
+
+            JudgeAlone(analysis, file, rules, request.Run);
+        }
+    }
+
+    private static void JudgeAlone(ICodeAnalysis analysis, ListedCode file, List<RuleDefinition> rules, ReviewRun run)
+    {
+        var path = file.ReportedPath;
+
+        try
+        {
+            var reported = new List<Finding>();
+
+            foreach(var finding in analysis.AnalyzeFile(file.FullPath, rules))
+            {
+                reported.Add(finding.InFile(path));
+            }
+
+            run.AddFindings(reported);
+            run.AddCoverage(path, CoverageStatus.Reviewed, string.Empty);
+        }
+        catch(CodeReadException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, FileReviewer.DoesNotParse(exception));
+        }
+        catch(AnalysisNotReadyException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, "not judged: " + exception.Message);
+        }
+        catch(IOException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, "cannot be read: " + exception.Message);
+        }
+        catch(UnauthorizedAccessException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, "cannot be read: " + exception.Message);
+        }
+    }
+
+    private static void NotJudged(List<ListedCode> readable, string reason, ReviewRun run)
+    {
+        foreach(var file in readable)
+        {
+            run.AddCoverage(file.ReportedPath, CoverageStatus.Failed, "not judged: " + reason);
+        }
+    }
+
+    /// <summary>
+    /// The file a syntax error is in, as the repository names it: the analysis starts its message with the full path.
+    /// </summary>
+    private static string NameOfBrokenFile(CodeReadException exception, FolderReviewRequest request)
+    {
+        var message = exception.Message.AsSpan();
+        var end = message.IndexOf(FileSeparator.AsSpan());
+
+        if(end < 0)
+            return "A file";
+
+        var full = message.Slice(0, end).ToString();
+
+        return Path.GetRelativePath(request.TreeFolder, full).Replace('\\', '/');
+    }
+
+    /// <summary>
+    /// What the person is told about what was read: code that a symbol switches, and a file git does not track.
+    /// </summary>
+    private void NoteWhatWasRead(ICodeAnalysis analysis, List<ListedCode> readable, string folder, FolderReviewRequest request)
+    {
+        foreach(var file in readable)
+        {
+            if(analysis.HasCodeSwitchedBySymbols(file.Text))
+            {
+                request.Run.AddNote(SymbolsNote);
+                break;
+            }
+        }
+
+        if(HoldsAFileGitDoesNotList(analysis, readable, folder))
+            request.Run.AddNote(UntrackedNote);
+    }
+
+    private bool HoldsAFileGitDoesNotList(ICodeAnalysis analysis, List<ListedCode> readable, string folder)
+    {
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var file in readable)
+        {
+            listed.Add(ListedCode.KeyOf(file.FullPath));
+        }
+
+        try
+        {
+            foreach(var ending in readable[0].Language.FileEndings)
+            {
+                foreach(var path in _fileSystem.FindFiles(folder, ending, BuildFolders))
+                {
+                    if(analysis.JudgesFile(path) && !listed.Contains(ListedCode.KeyOf(path)))
+                        return true;
+                }
+            }
+        }
+        catch(IOException)
+        {
+            // only a note depends on this look at the folder, so a folder that cannot be listed leaves it out
+        }
+        catch(UnauthorizedAccessException)
+        {
+            // only a note depends on this look at the folder, so a folder that cannot be listed leaves it out
+        }
+
+        return false;
+    }
+}

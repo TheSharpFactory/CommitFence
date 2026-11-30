@@ -56,10 +56,11 @@ public sealed class ReviewHistoryTests
 
             harness.History = history;
             var started = harness.Clock.Now;
-            var timedAnswer = new TimedToolchainAnswer(harness.Clock, started.AddMilliseconds(6400));
-            var toolchain = new FakeToolchain { Answer = timedAnswer.Answer };
+            var spent = new ClockAdvance(harness.Clock, started.AddMilliseconds(6400));
 
-            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
+            // no toolchain is asked: the time of the review passes while the files are compared with the commit
+            harness.Fake.AfterComparison = spent.Run;
+            harness.Languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
             var scope = PreparePush(harness, true).WithSource(source);
             var review = harness.Service();
             var result = review.ReviewChanges(harness.RepositoryFolder, scope, null);
@@ -85,6 +86,29 @@ public sealed class ReviewHistoryTests
 
             review.ReviewFiles(Path.Combine(harness.RepositoryFolder, Settings), new FileToReview[] { new FileToReview(FilePath, file) });
             Assert.Equal(source, Assert.Single(history.Read(harness.Fake.Repository).Records).Source);
+        }
+    }
+
+    /// <summary>
+    /// A review is recorded as full when it was not asked quick, whether or not a build ran: a push review that made no build still
+    /// counts for the typical time of the statistics. Only a push can be recorded, and a push is never asked quick.
+    /// </summary>
+    [Fact]
+    public void AReviewThatWasNotAskedQuickIsRecordedFullEvenWhenNoBuildRan()
+    {
+        using(var harness = new ReviewHarness())
+        {
+            var history = new FileReviewHistory(new FixedDataFolder(Path.Combine(harness.Scratch, "history")));
+
+            harness.History = history;
+            harness.Languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
+            var scope = PreparePush(harness, false);
+
+            harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
+
+            var record = Assert.Single(history.Read(harness.Fake.Repository).Records);
+
+            Assert.True(record.Full);
         }
     }
 
@@ -261,7 +285,7 @@ public sealed class ReviewHistoryTests
             Assert.Equal(48000, report.Timing.Slowest.Milliseconds);
             Assert.Equal(4, report.Timing.Slowest.FilesReviewed);
             Assert.Equal(_expectedBandCounts, BandCounts(report.Timing.Bands));
-            Assert.Equal("1 of them quick review, which build nothing", report.Timing.Bands[0].Note);
+            Assert.Equal("1 of them quick review", report.Timing.Bands[0].Note);
             Assert.Empty(report.Timing.Bands[1].Note);
             Assert.Equal(2, report.UnreadableLines);
             Assert.Equal(_expectedMostBroken, RuleHitCounts(report.MostBroken));

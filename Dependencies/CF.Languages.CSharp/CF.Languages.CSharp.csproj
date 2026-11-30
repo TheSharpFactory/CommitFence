@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CF.Core\CF.Core.csproj" />
+    <!-- the only project that asks it what C# code means -->
+    <ProjectReference Include="..\CF.Analysis\CF.Analysis.csproj" />
     <!-- built before this plug-in and never referenced by it: its file is only handed to the team's compiler, so it is copied beside the programs -->
     <ProjectReference Include="..\CF.Meaning\CF.Meaning.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" TargetPath="analyzers\CF.Meaning.dll" />
   </ItemGroup>

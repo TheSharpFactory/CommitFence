@@ -214,6 +214,70 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin)
+    {
+        if(paths.Count == 0)
+            return new List<string>();
+
+        try
+        {
+            // git's diff refreshes the index it reads (the stamps of the files it found equal), so it is given a copy in a
+            // folder of its own: the developer's index stays byte for byte as it was, and nothing stays behind
+            var copyFolder = Directory.CreateTempSubdirectory("commitfence-").FullName;
+
+            try
+            {
+                var copyPath = Path.Combine(copyFolder, "index");
+
+                // a commit's tree is compared with the repository's own index, never with the one the caller names (a hook's):
+                // that one holds the files of a commit being made, not the files of the commit
+                if(origin == TreeOrigin.StagedIndex)
+                {
+                    CopyIndex(repository, copyPath);
+                }
+                else
+                {
+                    CopyRepositoryIndex(repository, copyPath);
+                }
+
+                return ReadPathsDifferingFromCopy(repository, tree, paths, copyPath);
+            }
+            finally
+            {
+                DeleteIfPossible(copyFolder);
+            }
+        }
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+        {
+            throw new GitException("the working folder cannot be compared with the tree: " + exception.Message);
+        }
+    }
+
+    private List<string> ReadPathsDifferingFromCopy(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, string copyPath)
+    {
+        var environment = new Dictionary<string, string>(_literalPaths, StringComparer.Ordinal) { ["GIT_INDEX_FILE"] = copyPath };
+        var differing = new List<string>();
+
+        foreach(var batch in paths.Chunk(FilesPerTextReading))
+        {
+            var arguments = new List<string> { "--work-tree=" + repository.WorkFolder, "-c", "core.quotepath=false", "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", tree, "--" };
+
+            arguments.AddRange(batch);
+            differing.AddRange(TextPieces.NonEmptyPiecesOf(_git.RunChecked(repository, arguments, environment, null), '\0'));
+        }
+
+        return differing;
+    }
+
+    private static void CopyRepositoryIndex(RepositoryLocation repository, string copyPath)
+    {
+        var source = Path.Combine(repository.GitDirectory, "index");
+
+        if(File.Exists(source))
+            File.Copy(source, copyPath);
+    }
+
+    /// <inheritdoc />
     public string ReadDiff(RepositoryLocation repository, string before, string after)
     {
         return _git.RunChecked(repository, DiffArguments(before, after, false));
@@ -376,18 +440,6 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public bool HasUncommittedWork(RepositoryLocation repository, string folder)
-    {
-        // no lock and no refresh of the index, and no file system monitor started by the status
-        var arguments = new List<string> { "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--" };
-
-        if(folder.Length > 0)
-            arguments.Add(Pathspec(folder));
-
-        return _git.RunChecked(repository, arguments).Length > 0;
-    }
-
-    /// <inheritdoc />
     public WorkingStatus Read(RepositoryLocation repository)
     {
         // every untracked file on its own line: a new folder is not one file
@@ -441,14 +493,6 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     private static bool IsRenameOrCopy(char status)
     {
         return status == 'R' || status == 'C';
-    }
-
-    /// <summary>
-    /// A folder as a pathspec: from the top of the repository, taken literally.
-    /// </summary>
-    private static string Pathspec(string folder)
-    {
-        return ":(top,literal)" + folder;
     }
 
     private string Resolve(RepositoryLocation repository, string expression)

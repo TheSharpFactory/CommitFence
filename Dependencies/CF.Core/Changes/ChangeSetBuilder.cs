@@ -51,7 +51,6 @@ internal sealed class ChangeSetBuilder
     public ChangeSet BuildWhole(WholeChangeSetRequest request)
     {
         var label = request.Label;
-        var commit = request.Commit;
         var files = new List<ChangedFile>();
 
         foreach(var path in request.Paths)
@@ -60,8 +59,7 @@ internal sealed class ChangeSetBuilder
         }
 
         var noun = files.Count == 1 ? "file" : "files";
-        var shortCommit = commit.AsSpan(0, Math.Min(10, commit.Length)).ToString();
-        var note = $"{label} at commit {shortCommit}: {files.Count} {noun}.";
+        var note = $"{label}: {files.Count} {noun}.";
 
         return ChangeSet.ForWholeReview(new ChangeSetRequest
         {

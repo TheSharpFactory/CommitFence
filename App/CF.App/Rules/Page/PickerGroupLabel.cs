@@ -1,7 +1,7 @@
 namespace CF.App.Rules.Page;
 
 /// <summary>
-/// The label of a group of entries in a picker: "Read from the file: runs in quick mode".
+/// The label of a group of entries in a picker: "Read from the file".
 /// </summary>
 internal sealed class PickerGroupLabel : PickerItemViewModel
 {

@@ -648,14 +648,6 @@
                                  Text="{Binding LeavesOutText}"/>
                     </StackPanel>
 
-                    <Border IsVisible="{Binding LeavesOutAsStrip}" Background="{DynamicResource side}" CornerRadius="10" MinHeight="36" Padding="12,8,14,8" Margin="0,14,0,0">
-                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <parts:Icon Data="{StaticResource i-info}" Width="16" Height="16" Stroke="{DynamicResource ink-2}" VerticalAlignment="Center"/>
-                        <TextBlock Theme="{StaticResource type-body}" FontWeight="500" TextWrapping="Wrap" VerticalAlignment="Center"
-                                   Text="{Binding LeavesOutText}"/>
-                      </StackPanel>
-                    </Border>
-
                     <!-- The staged files are not the ones the review read: the review is old. -->
                     <Border DataContext="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext)}" x:DataType="review:ReviewViewModel"
                             IsVisible="{Binding Run.ShowsStagedChanged}" Background="{DynamicResource side}" CornerRadius="10" MinHeight="36" Padding="12,8,14,8" Margin="0,14,0,0">

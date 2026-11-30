@@ -12,7 +12,6 @@ namespace CF.Tests.Meaning;
 public sealed class ConstructMeaningTests
 {
     private static readonly string[] _wideSymbols = { "WIDE" };
-    private static readonly string[] _extraSymbols = { "EXTRA" };
 
     private static string ExampleFile { get; } = "Examples.cs";
     private static string NullComparisons { get; } = """
@@ -98,24 +97,6 @@ public sealed class ConstructMeaningTests
         }
         """;
 
-    private static string SwitchedOff { get; } = """
-        namespace Examples;
-
-        internal sealed class Example
-        {
-            public int Run(string? text, int? number)
-            {
-                var spare = text ?? "none";
-        #if EXTRA
-                if(text == null) return 1;
-                var own = this.Run(text, number);
-                var other = text ?? "more";
-        #endif
-                return spare.Length;
-            }
-        }
-        """;
-
     /// <summary>Null comparisons report the kind of operand compared with null.</summary>
     [Fact]
     public void NullComparisonsSayWhatTheOtherSideIs()
@@ -187,7 +168,7 @@ public sealed class ConstructMeaningTests
         var plain = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-disagree"), sources, new CompileSettings());
         var wide = MeaningCompiler.AnalyzeWith("ExamplesWide", Path.Combine(TestPaths.Temp, "cf-meaning-disagree"), sources, new CompileSettings { Symbols = _wideSymbols });
 
-        var artifacts = BuildChecksFixture.Read(sources, ExampleFile, new MeaningAnalysis[] { plain, wide }, Array.Empty<string>());
+        var artifacts = BuildChecksFixture.Read(sources, ExampleFile, new MeaningAnalysis[] { plain, wide });
 
         var comparisons = BuildChecksFixture.Constructs(artifacts, "null-comparison");
         var expectedOperands = new string[] { "nullable-value", "reference" };
@@ -226,28 +207,6 @@ public sealed class ConstructMeaningTests
         var finding = Assert.Single(findings);
 
         Assert.Equal("NC1", finding.RuleId);
-    }
-
-    /// <summary>The reader omits uncompiled constructs that require meaning and keeps other constructs.</summary>
-    [Fact]
-    public void ConstructsThatNoBuildCompiledAreLeftOutAndOthersAreKept()
-    {
-        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { [ExampleFile] = SwitchedOff };
-        var withSwitchedOffCode = BuildChecksFixture.Read(sources, ExampleFile, new MeaningAnalysis[] { MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-switched-off"), sources, new CompileSettings()) }, _extraSymbols);
-
-        // the reader is given the symbol and finds the code under #if; the build did not compile it
-        Assert.Empty(BuildChecksFixture.Constructs(withSwitchedOffCode, "null-comparison"));
-        Assert.Empty(BuildChecksFixture.Constructs(withSwitchedOffCode, "this-access"));
-
-        // a construct of another kind that no build compiled is kept, with none
-        var coalesces = BuildChecksFixture.Constructs(withSwitchedOffCode, "coalesce");
-
-        Assert.Equal(2, coalesces.Count);
-
-        foreach(var coalesce in coalesces)
-        {
-            Assert.Equal("none", BuildChecksFixture.Text(coalesce, "operandKind"));
-        }
     }
 
     /// <summary>A rule using the new construct properties requires the version that introduced them.</summary>

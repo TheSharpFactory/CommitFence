@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\App\CF.Cli\CF.Cli.csproj" />
     <ProjectReference Include="..\..\Dependencies\CF.Adapters\CF.Adapters.csproj" />
+    <ProjectReference Include="..\..\Dependencies\CF.Analysis\CF.Analysis.csproj" />
     <ProjectReference Include="..\..\Dependencies\CF.Core\CF.Core.csproj" />
     <ProjectReference Include="..\..\Dependencies\CF.Languages.CSharp\CF.Languages.CSharp.csproj" />
     <ProjectReference Include="..\..\Dependencies\CF.Composition\CF.Composition.csproj" />

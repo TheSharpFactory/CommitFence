@@ -157,16 +157,16 @@ public sealed class RulesEditingTests
             Assert.Equal(ExitCode.Passed, warned.ExitCode);
             Assert.Contains("warning TEAM016", warned.Output, StringComparison.Ordinal);
 
-            // off: nothing is found, the listings say it is off, and a rule that needs a build still leaves the review incomplete
+            // off: nothing is found, the listings say it is off, and a rule about what the code means is judged from the file, so nothing is left unrun
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "disable", "TEAM016").ExitCode);
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "add", "TEAM017", "--for", "usage", "--title", "No clock", "--where", "target=System.DateTime.Now", "--forbid").ExitCode);
             Assert.True(HasLineWithBoth(commands.Run("rules", "list").Output, "TEAM016", "(off)"));
             Assert.Contains("off", commands.Run("rules", "show", "TEAM016").Output, StringComparison.Ordinal);
             var disabled = Review(fixture, "Methods.cs");
 
-            Assert.Equal(ExitCode.Incomplete, disabled.ExitCode);
+            Assert.Equal(ExitCode.Passed, disabled.ExitCode);
             Assert.DoesNotContain("TEAM016", disabled.Output, StringComparison.Ordinal);
-            Assert.Contains("not run: TEAM017", disabled.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("not run", disabled.Output, StringComparison.Ordinal);
 
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "enable", "TEAM016").ExitCode);
             Assert.Contains("warning TEAM016", Review(fixture, "Methods.cs").Output, StringComparison.Ordinal);

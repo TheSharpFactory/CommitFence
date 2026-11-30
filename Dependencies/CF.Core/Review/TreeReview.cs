@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -9,7 +8,7 @@ namespace CF.Core.Review;
 
 /// <summary>
 /// Reviews what a push, the staged content or a range changes in a repository: finds the repository, takes the program's
-/// lock and the review lock, resolves the scope into change sets and reviews each.
+/// lock, resolves the scope into change sets and reviews each.
 /// </summary>
 /// <remarks>
 /// When the scope cannot be established the result is incomplete, never a pass.
@@ -20,11 +19,9 @@ public sealed class TreeReview
 
     private readonly IClock _clock;
     private readonly IGit _git;
-    private readonly IReviewLock _reviewLock;
     private readonly IProgramLock _programLock;
     private readonly ChangeResolver _changeResolver;
     private readonly ChangeSetReview _changeSetReview;
-    private readonly IStructureJudgments _structureJudgments;
     private readonly IReviewHistory _history;
 
     /// <summary>
@@ -35,21 +32,19 @@ public sealed class TreeReview
     {
         _clock = parts.Clock;
         _git = parts.Git;
-        _reviewLock = parts.ReviewLock;
         _programLock = parts.ProgramLock;
         _changeResolver = parts.ChangeResolver;
         _changeSetReview = parts.ChangeSetReview;
-        _structureJudgments = parts.StructureJudgments;
         _history = parts.History;
     }
 
     /// <summary>
-    /// Reviews the change in the repository the folder belongs to. The settings file is read from the reviewed tree
+    /// Reviews the change in the repository the folder belongs to. The settings file is read from the working folder
     /// unless a path is given.
     /// </summary>
     /// <param name="folder">The folder used to locate the repository.</param>
     /// <param name="scope">The push, staged content or range to review.</param>
-    /// <param name="settingsPath">The settings path to use, or null to read it from the tree.</param>
+    /// <param name="settingsPath">The settings path to use, or null to read it from the working folder.</param>
     /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
     public ReviewResult Review(string folder, ReviewScope scope, string settingsPath)
@@ -66,16 +61,7 @@ public sealed class TreeReview
             // an update of the program waits for this review: the lock is held for as long as the review runs
             using(_programLock.HoldForReview())
             {
-                var request = new TreeReviewRequest(repository, scope, settingsPath, started);
-
-                // a review without a build moves no private copy, so it has nothing to hold
-                if(scope.Quick)
-                    return FinishLocked(request);
-
-                using(_reviewLock.Acquire(repository))
-                {
-                    return FinishLocked(request);
-                }
+                return FinishLocked(new TreeReviewRequest(repository, scope, settingsPath, started));
             }
         }
         catch(Exception exception) when(exception is ScopeException || exception is GitException || exception is TimeoutException)
@@ -87,7 +73,7 @@ public sealed class TreeReview
     private ReviewResult FinishLocked(TreeReviewRequest request)
     {
         var scope = request.Scope;
-        var run = new ReviewRun(scope.Quick);
+        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope), ReviewsChangeWithoutBuild(scope));
         var result = (ReviewResult)null;
         var ended = default(DateTimeOffset);
 
@@ -102,9 +88,27 @@ public sealed class TreeReview
         }
 
         if(scope.Kind == ScopeKind.Push && scope.RecordsHistory && _history != null)
-            Record(request, result, ended, run.RanBuild);
+            Record(request, result, ended, !scope.Quick);
 
         return result;
+    }
+
+    /// <summary>
+    /// A folder on command is judged where it lies, with no build: that is decided by the kind of the scope, never by the
+    /// shape of a change set.
+    /// </summary>
+    private static bool ReviewsWholeFolder(ReviewScope scope)
+    {
+        return scope.Kind == ScopeKind.WholeFolder;
+    }
+
+    /// <summary>
+    /// The staged changes, a range of commits and a push are judged where they lie, with no build, whether or not the
+    /// review was asked quick: decided by the kind of the scope as well.
+    /// </summary>
+    private static bool ReviewsChangeWithoutBuild(ReviewScope scope)
+    {
+        return scope.Kind == ScopeKind.Staged || scope.Kind == ScopeKind.Range || scope.Kind == ScopeKind.Push;
     }
 
     private void Record(TreeReviewRequest request, ReviewResult result, DateTimeOffset ended, bool full)
@@ -174,26 +178,17 @@ public sealed class TreeReview
     private ReviewResult ReviewLocked(TreeReviewRequest request, ReviewRun run, out DateTimeOffset ended)
     {
         var repository = request.Repository;
-        var wholeFolder = (string)null;
         var changeSets = _changeResolver.Resolve(repository, request.Scope);
 
         foreach(var changeSet in changeSets)
         {
             run.Tree = changeSet.Tree;
             _changeSetReview.Review(repository, changeSet, request.SettingsPath, run);
-            wholeFolder = changeSet.WholeFolder;
         }
 
         ended = _clock.Now;
-        var folder = string.CompareOrdinal(wholeFolder, string.Empty) == 0 ? Path.GetFileName(repository.WorkFolder) : wholeFolder;
-        var judgment = run.StructureJudgedAt(ended, folder);
-
-        if(judgment != null && _structureJudgments != null)
-            _structureJudgments.Save(repository, judgment);
-
         var reviewed = new ReviewedRepository
         {
-            Judgment = judgment,
             Repository = repository,
             OnlyChange = changeSets.Count == 1 ? changeSets[0] : null,
             RemoteAddress = FindRemoteAddress(repository, request.Scope)

@@ -205,10 +205,17 @@ internal sealed class CommandRunner
         }
         catch(SettingsException exception)
         {
-            var shownPath = IsSettingsReadFromTree(arguments) ? SettingsFileName.Default + " (in the tree under review)" : settingsPath;
-
-            return Fail(SettingsFileName.FormatError(shownPath, exception));
+            return Fail(SettingsFileName.FormatError(ShownSettingsPath(arguments, settingsPath), exception));
         }
+    }
+
+    private static string ShownSettingsPath(ReviewArguments arguments, string settingsPath)
+    {
+        if(!IsSettingsReadFromWorkingFolder(arguments))
+            return settingsPath;
+
+        // no review makes a build, and every one reads the settings file where it lies, in the working folder
+        return SettingsFileName.Default + " (in the working folder)";
     }
 
     private ExitCode RunReviewCommand(ReviewArguments arguments, string settingsPath)
@@ -226,7 +233,7 @@ internal sealed class CommandRunner
         return new ChangesReviewCommand(_productInfo, _reviewService, _environment, changes).Run();
     }
 
-    private static bool IsSettingsReadFromTree(ReviewArguments arguments)
+    private static bool IsSettingsReadFromWorkingFolder(ReviewArguments arguments)
     {
         return arguments.Mode != ReviewMode.Files && arguments.SettingsPath == null;
     }

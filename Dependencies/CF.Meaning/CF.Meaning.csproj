@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the collectors of facts live in CF.Analysis; the compiler loads this one file, so they are compiled into it by link -->
+    <Compile Include="..\CF.Analysis\Facts\*.cs" LinkBase="Facts" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- the tests reach the internal types -->
     <InternalsVisibleTo Include="CF.Tests" />
   </ItemGroup>

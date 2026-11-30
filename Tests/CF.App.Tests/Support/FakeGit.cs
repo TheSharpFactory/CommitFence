@@ -114,6 +114,11 @@ internal sealed class FakeGit : IGit
         throw new NotSupportedException();
     }
 
+    public IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin)
+    {
+        throw new NotSupportedException();
+    }
+
     public string ReadDiff(RepositoryLocation repository, string before, string after)
     {
         throw new NotSupportedException();
@@ -130,11 +135,6 @@ internal sealed class FakeGit : IGit
     }
 
     public string CurrentBranch(RepositoryLocation repository)
-    {
-        throw new NotSupportedException();
-    }
-
-    public bool HasUncommittedWork(RepositoryLocation repository, string folder)
     {
         throw new NotSupportedException();
     }

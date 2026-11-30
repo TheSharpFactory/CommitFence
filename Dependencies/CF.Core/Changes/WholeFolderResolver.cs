@@ -8,15 +8,15 @@ using CF.Core.Ports;
 namespace CF.Core.Changes;
 
 /// <summary>
-/// Turns the target of a whole review into one change set: the last commit's files under the target, read against
+/// Turns the target of a whole review into one change set: the files the last commit lists under the target, read against
 /// nothing.
 /// </summary>
 /// <remarks>
 /// The target is a folder, the folder of a project file, or nothing for the whole repository. A project is judged by
 /// its folder only: a project that compiles files from outside its own folder is judged for the files inside it, and
-/// a second project in the same folder is judged too. The content is the last commit, never the working folder. A
-/// target written in other letters than the tracked folder is taken for it when exactly one tracked folder or project
-/// file differs from it in case alone.
+/// a second project in the same folder is judged too. Git says which files there are; their content is what the working
+/// folder holds, which the review reads where it lies. A target written in other letters than the tracked folder is taken
+/// for it when exactly one tracked folder or project file differs from it in case alone.
 /// </remarks>
 internal sealed class WholeFolderResolver
 {
@@ -49,18 +49,17 @@ internal sealed class WholeFolderResolver
             throw new ScopeException("the last commit has no tree");
 
         var target = FindTarget(relative, tree);
-        var label = "the whole of " + (target.Folder.Length == 0 ? "the repository" : target.Folder);
+        var label = "the whole of " + (target.Folder.Length == 0 ? "the repository" : target.Folder) + ", as it is in the working folder";
         var request = new WholeChangeSetRequest
         {
             Label = label,
-            Commit = commit,
             Tree = tree,
             Folder = target.Folder,
             Paths = target.Paths
         };
         var changeSet = _builder.BuildWhole(request);
 
-        return NoteUncommittedWork(changeSet, target.Folder).WithCommit(commit);
+        return changeSet.WithCommit(commit);
     }
 
     /// <summary>
@@ -78,13 +77,6 @@ internal sealed class WholeFolderResolver
         var tracked = FolderOf(ChooseTrackedSpelling(relative, tree), tree);
 
         return new WholeFolderTarget(tracked, _git.ListFiles(_repository, tree, tracked));
-    }
-
-    private ChangeSet NoteUncommittedWork(ChangeSet changeSet, string folder)
-    {
-        return _git.HasUncommittedWork(_repository, folder)
-            ? changeSet.WithUncommittedWork("The working folder holds changes that are not committed; they are not part of this review.")
-            : changeSet;
     }
 
     /// <summary>

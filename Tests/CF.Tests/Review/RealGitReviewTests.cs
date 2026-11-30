@@ -17,6 +17,8 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class RealGitReviewTests
 {
+    private static string LeftOutLine { get; } = "This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, the structure rules, and whether a const field is needed as a constant.";
+    private static string HistoryFileName { get; } = "history.jsonl";
     private static readonly string _clean = ReviewSources.Class("Core", ReviewSources.Add);
     private static readonly string _cleanAndMore = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice);
     private static readonly string _breach = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad);
@@ -72,6 +74,52 @@ public sealed class RealGitReviewTests
             Assert.Contains("refs/heads/clean-topic", text, StringComparison.Ordinal);
             Assert.Equal(remoteBefore, repository.RemoteRefs());
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
+
+            AssertOnlyTheHistoryIsKept(sandbox.DataFolder);
+        }
+    }
+
+    /// <summary>
+    /// A push of two refs, one whose tree is the working folder's and one that is not checked out, each with a breach: both are
+    /// reported, the push review makes no build and leaves no folder in the data folder, and the review says that the file of
+    /// the ref that is not checked out was judged as git holds it.
+    /// </summary>
+    [Fact]
+    public void APushOfTwoRefsJudgesTheOneNotCheckedOutFromWhatGitHolds()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("two-refs");
+            var topicSource = ReviewSources.Class("Topic", ReviewSources.Add, ReviewSources.SignBad);
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
+            var initial = repository.Commit("initial");
+
+            repository.Git("checkout", "-q", "-b", "topic");
+            repository.Write("src/Topic.cs", topicSource);
+            var topicTip = repository.Commit("a breach on the branch that is not checked out");
+            repository.Git("checkout", "-q", "main");
+            repository.Write("src/Core.cs", _breach);
+            var mainTip = repository.Commit("a breach on the branch that is checked out");
+            var input = $"refs/heads/main {mainTip} refs/heads/main {initial}\nrefs/heads/topic {topicTip} refs/heads/topic {initial}\n";
+            var arguments = new List<string> { "review", "--hook", "pre-push", "origin", repository.Remote };
+
+            var review = sandbox.Execute(new ProcessRequest
+            {
+                FileName = GitSandbox.ProgramPath,
+                Arguments = arguments,
+                WorkingFolder = repository.Folder,
+                Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+                StandardInput = input,
+                TimeLimit = TimeSpan.FromMinutes(10)
+            });
+
+            Assert.True(review.ExitCode == 1, $"Expected the push review to block with two findings, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+            Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.Contains($"src/Topic.cs({ReviewSources.LineOf(topicSource, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.Contains("1 file was judged as git holds it", review.Output, StringComparison.Ordinal);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Output, StringComparison.Ordinal);
+            AssertOnlyTheHistoryIsKept(sandbox.DataFolder);
         }
     }
 
@@ -152,7 +200,72 @@ public sealed class RealGitReviewTests
             Assert.True(review.ExitCode == 1, $"Expected the staged review to block with a finding, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
             Assert.Contains("TEAM010", review.Output, StringComparison.Ordinal);
+            Assert.Contains(LeftOutLine, review.Output, StringComparison.Ordinal);
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
+
+            if(Directory.Exists(sandbox.DataFolder))
+                Assert.Empty(Directory.GetDirectories(sandbox.DataFolder));
+        }
+    }
+
+    /// <summary>
+    /// A range whose head commit holds a breach while the file on disk is fixed: the review makes no build and reads the
+    /// working folder, but a file the working folder holds in another version than the head commit is judged from the text
+    /// git holds, so the breach is reported at the commit's line; the review says so, leaves no folder in the data folder and
+    /// leaves the developer's work as it was.
+    /// </summary>
+    [Fact]
+    public void ARangeReviewJudgesTheCommitWhenTheFileOnDiskWasFixedAfterwards()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("range-fixed");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
+            var baseCommit = repository.Commit("initial");
+
+            repository.Write("src/Core.cs", _breach);
+            repository.Commit("a breaking change");
+            repository.LeaveWorkInProgress();
+            repository.Write("src/Core.cs", _fixed);
+            var stateBefore = repository.CaptureDeveloperState();
+
+            var review = sandbox.RunProgram(repository.Folder, "review", "--base", baseCommit, "--head", "HEAD");
+
+            Assert.True(review.ExitCode == 1, $"Expected the range review to block with a finding, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+            Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.Contains("TEAM010", review.Output, StringComparison.Ordinal);
+            Assert.Contains("1 file was judged as git holds it", review.Output, StringComparison.Ordinal);
+            Assert.Contains(LeftOutLine, review.Output, StringComparison.Ordinal);
+            Assert.Equal(stateBefore, repository.CaptureDeveloperState());
+
+            if(Directory.Exists(sandbox.DataFolder))
+                Assert.Empty(Directory.GetDirectories(sandbox.DataFolder));
+        }
+    }
+
+    /// <summary>
+    /// A staged review that was not asked quick is the same review as with <c>--quick</c>: the same findings and the same exit code.
+    /// </summary>
+    [Fact]
+    public void AStagedReviewReportsWhatTheQuickOneReports()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("staged-same");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
+            repository.Commit("initial");
+            repository.Write("src/Core.cs", _breach);
+            repository.Git("add", "src/Core.cs");
+
+            var plain = sandbox.RunProgram(repository.Folder, "review", "--staged");
+            var quick = sandbox.RunProgram(repository.Folder, "review", "--staged", "--quick");
+
+            Assert.True(plain.ExitCode == 1, $"Expected the staged review to block with a finding, but it exited with {plain.ExitCode}:{Environment.NewLine}{plain.Output}{plain.Error}");
+            Assert.Equal(quick.ExitCode, plain.ExitCode);
+            Assert.Equal(FindingLines(quick.Output), FindingLines(plain.Output));
+            Assert.Contains("TEAM010", plain.Output, StringComparison.Ordinal);
         }
     }
 
@@ -431,9 +544,37 @@ public sealed class RealGitReviewTests
         }
     }
 
+    /// <summary>
+    /// A push review is recorded in the history of reviews and keeps nothing else: the data folder holds the one folder of the
+    /// repository (the files of the install beside it do not count), and that folder holds the history file alone (no private copy, no lock, no judgment of layers).
+    /// </summary>
+    private static void AssertOnlyTheHistoryIsKept(string dataFolder)
+    {
+        var folder = Assert.Single(Directory.GetDirectories(dataFolder));
+
+        Assert.Empty(Directory.GetDirectories(folder));
+
+        var file = Assert.Single(Directory.GetFiles(folder));
+
+        Assert.Equal(HistoryFileName, Path.GetFileName(file));
+    }
+
     private static void SetExecutable(string path)
     {
         if(!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static List<string> FindingLines(string output)
+    {
+        var lines = new List<string>();
+
+        foreach(var range in output.AsSpan().EnumerateLines())
+        {
+            if(range.IndexOf("TEAM010", StringComparison.Ordinal) >= 0)
+                lines.Add(range.ToString());
+        }
+
+        return lines;
     }
 }

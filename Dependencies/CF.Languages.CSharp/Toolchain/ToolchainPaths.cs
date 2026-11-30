@@ -4,7 +4,7 @@ using System.IO;
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>
-/// Paths of the build, written one way so that they can be compared: full, with forward slashes.
+/// Paths written one way so that they can be compared: full, with forward slashes.
 /// </summary>
 /// <remarks>
 /// Case matters as it does on the system: it is ignored on Windows and macOS and counts on Linux, where two paths that
@@ -24,16 +24,6 @@ internal static class ToolchainPaths
     public static string Combine(string folder, string relativePath)
     {
         return Normalize(Path.Combine(folder, relativePath));
-    }
-
-    public static string FolderOf(string path)
-    {
-        var directory = Path.GetDirectoryName(Normalize(path));
-
-        if(directory == null)
-            directory = string.Empty;
-
-        return Normalize(directory);
     }
 
     public static bool IsUnder(string folder, string path)

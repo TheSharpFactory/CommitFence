@@ -42,7 +42,7 @@ internal static class StatsTimings
         StableSort.Sort(full, CompareMilliseconds);
 
         var typical = Median(full);
-        var quickNote = quick == 0 ? string.Empty : $"{quick} of them quick {(quick == 1 ? "review" : "reviews")}, which build nothing";
+        var quickNote = quick == 0 ? string.Empty : $"{quick} of them quick {(quick == 1 ? "review" : "reviews")}";
         var bands = new List<StatsTimeBand>
         {
             new StatsTimeBand("Under 5 s", byBand[0].Count, Notes(typical, 0, WithSlowest(quickNote, byBand[0], slowest))),

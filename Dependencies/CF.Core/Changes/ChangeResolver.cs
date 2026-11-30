@@ -75,7 +75,7 @@ public sealed class ChangeResolver
             before = _git.EmptyTree(repository);
 
         // the commit is read once: the tree it is compared with and the commit the result names are the same one
-        var changeSet = builder.Build("staged changes", before, staged);
+        var changeSet = builder.Build("staged changes", before, staged).WithStagedTree();
 
         if(commit == null)
             return changeSet.WithCommit(string.Empty);

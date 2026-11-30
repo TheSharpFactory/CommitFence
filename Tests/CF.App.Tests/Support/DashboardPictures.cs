@@ -164,7 +164,7 @@ internal static class DashboardPictures
     {
         return new StatsTiming(6400, new StatsReviewTime(new DateTimeOffset(2026, 11, 17, 9, 12, 0, TimeSpan.Zero), 48000, 38),
         new StatsTimeBand[] {
-            new StatsTimeBand("Under 5 s", 15, "5 of them quick reviews, which build nothing"),
+            new StatsTimeBand("Under 5 s", 15, "5 of them quick reviews"),
             new StatsTimeBand("5 to 10 s", 65, "Typical: 6.4 s"),
             new StatsTimeBand("10 to 20 s", 2, "12 s and 18 s"),
             new StatsTimeBand("Over 20 s", 2, "27 s, and the slowest: 48 s, Tue 17 Nov, 09:12, 38 files")

@@ -115,6 +115,9 @@ public sealed class ReviewResult
     /// <summary>Whether the review intentionally omitted the checks that require a build.</summary>
     public bool IsQuick { get; internal init; }
 
+    /// <summary>Whether the review made no build, as a quick review or the review of a whole folder.</summary>
+    public bool MadeNoBuild { get; internal init; }
+
     /// <summary>
     /// A short account of the review.
     /// </summary>
@@ -141,11 +144,6 @@ public sealed class ReviewResult
     /// Source text supplied by path for a result constructed without tree data. Use <see cref="SourceOf" /> for a finding.
     /// </summary>
     public IReadOnlyDictionary<string, string> Sources { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Whether the working folder held changes that were not committed when a folder was reviewed: they are not part of the review.
-    /// </summary>
-    public bool LeavesOutUncommittedWork { get; init; }
 
     /// <summary>
     /// How many findings each rule has, the rule with the most first and rules with as many by identifier.

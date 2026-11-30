@@ -69,6 +69,63 @@ internal static class ReviewSources
         }
         """;
 
+    public static string NoSystemTuple { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CR17-3",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 17: no System.Tuple",
+            "where": { "targetType": { "matches": "System.Tuple*" } },
+            "forbid": true
+        }
+        """;
+
+    public static string NoDateTimeNow { get; } = /*lang=json,strict*/ """
+        {
+            "id": "TEAM012",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Use IClock, not DateTime.Now",
+            "where": { "target": "System.DateTime.Now" },
+            "forbid": true
+        }
+        """;
+
+    public static string FieldNeededAsConstant { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CR19-1",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "Rule 19: a static get-only property instead of const, unless the language needs a constant",
+            "where": { "isConst": true, "neededAsConstant": false },
+            "forbid": true
+        }
+        """;
+
+    public static string SwitchOnEnumsAndIntegers { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CR16-2",
+            "language": "csharp",
+            "for": "switch-statement",
+            "severity": "block",
+            "title": "Rule 16: switch only on enums and integers",
+            "require": { "governingKind": ["enum", "integer"] }
+        }
+        """;
+
+    /// <summary>
+    /// What a review of a whole folder says it left out, because it makes no build.
+    /// </summary>
+    public static string FolderReviewLeftOut { get; } = "This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, and the structure rules.";
+
+    /// <summary>
+    /// What a review of a change (the staged changes, a range of commits) says it left out, because it makes no build.
+    /// </summary>
+    public static string ChangeReviewLeftOut { get; } = "This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, the structure rules, and whether a const field is needed as a constant.";
+
     public static string ProjectFile { get; } = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>

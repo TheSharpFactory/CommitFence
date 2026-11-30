@@ -14,23 +14,21 @@ using CF.Languages.CSharp.Toolchain;
 namespace CF.Languages.CSharp;
 
 /// <summary>
-/// The C# language plug-in: its catalog, its reader and its toolchain, its meaning (which the build answers) and the rules of its .editorconfig.
+/// The C# language plug-in: its catalog, its reader, its meaning of a piece of code, what it asks of the machine's .NET SDK and the rules of its .editorconfig.
 /// </summary>
 public sealed class CSharpLanguage : ILanguage
 {
     /// <summary>
-    /// Creates the plug-in. The toolchain runs the machine's dotnet through the process port and keeps its own files in
-    /// the data folder.
+    /// Creates the plug-in. It asks the machine's dotnet which SDK it would use through the process port, and removes what
+    /// older versions kept in the data folder.
     /// </summary>
     /// <param name="processRunner">The process port used to run dotnet commands.</param>
     /// <param name="fileSystem">The file system port used to inspect repository files and SDK folders.</param>
-    /// <param name="dataFolder">The data folder where the toolchain stores cached build logs and evidence.</param>
+    /// <param name="dataFolder">The data folder where older versions kept build logs and evidence.</param>
     public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem, IDataFolder dataFolder)
     {
-        var toolchain = new CSharpToolchain(processRunner, fileSystem, dataFolder);
-
-        Toolchain = toolchain;
-        Meaning = new CSharpMeaningSource(toolchain);
+        Toolchain = new CSharpToolchain(fileSystem, dataFolder);
+        Meaning = new CSharpMeaningSource();
         var dotnet = new DotnetTool(processRunner);
 
         Fixer = new CSharpFixer(dotnet);

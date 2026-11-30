@@ -24,24 +24,22 @@ internal static class BuildChecksFixture
     }
 
     /// <summary>
-    /// The artifacts of the file at path, read with the symbols of the settings, after a build with those settings
-    /// compiled all the sources.
+    /// The artifacts of the file at path, after a build with the settings compiled all the sources.
     /// </summary>
     public static IReadOnlyList<Artifact> Read(IReadOnlyDictionary<string, string> sources, string path, CompileSettings build)
     {
         var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, TreeName), sources, build);
 
-        return Read(sources, path, new MeaningAnalysis[] { analysis }, Array.Empty<string>());
+        return Read(sources, path, new MeaningAnalysis[] { analysis });
     }
 
     /// <summary>
-    /// The artifacts of the file at path, read with the symbols given (as the review reads it) and judged by the answers of
-    /// every build.
+    /// The artifacts of the file at path, read as the review reads it and judged by the answers of every build.
     /// </summary>
-    public static IReadOnlyList<Artifact> Read(IReadOnlyDictionary<string, string> sources, string path, IReadOnlyList<MeaningAnalysis> builds, IReadOnlyList<string> readSymbols)
+    public static IReadOnlyList<Artifact> Read(IReadOnlyDictionary<string, string> sources, string path, IReadOnlyList<MeaningAnalysis> builds)
     {
         var file = new CodeFile(path, "csharp", sources[path]);
-        var syntax = new CSharpCodeReader().Read(file, readSymbols);
+        var syntax = new CSharpCodeReader().Read(file);
         var answers = MeaningCompiler.Answers(builds.ToArray());
 
         return new MeaningApplier(new MeaningIndex(answers)).Apply(file, syntax);

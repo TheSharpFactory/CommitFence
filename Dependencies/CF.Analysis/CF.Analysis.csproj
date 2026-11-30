@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>CF.Analysis</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the compiler's workspace: it reads a project's files from disk and answers what the code means, with no build -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CF.Core\CF.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the tests reach the internal types -->
+    <InternalsVisibleTo Include="CF.Tests" />
+    <InternalsVisibleTo Include="CF.App.Tests" />
+    <!-- temporary: the C# plug-in keeps calling the moved internal types until the callers use the library alone -->
+    <InternalsVisibleTo Include="CF.Languages.CSharp" />
+  </ItemGroup>
+
+</Project>

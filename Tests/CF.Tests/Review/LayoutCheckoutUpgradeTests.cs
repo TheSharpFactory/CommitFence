@@ -10,12 +10,15 @@ namespace CF.Tests.Review;
 /// <summary>Checks that upgrades refresh tracked files in the private copy.</summary>
 public sealed class LayoutCheckoutUpgradeTests
 {
-    /// <summary>Reviews the same tree after a legacy checkout converted its LF files to CRLF.</summary>
+    /// <summary>
+    /// Moves the private copy to the same tree again after a legacy checkout converted its LF files to CRLF: no review of a
+    /// range, of the staged changes or of a folder makes a private copy any more, so the snapshot store is asked directly.
+    /// </summary>
     /// <param name="hasOldMarker">Whether the private copy records its old settings.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SameTreeReviewRefreshesLegacyLineEndings(bool hasOldMarker)
+    public void SameTreeMoveRefreshesLegacyLineEndings(bool hasOldMarker)
     {
         using(var sandbox = new GitSandbox())
         {
@@ -33,6 +36,9 @@ public sealed class LayoutCheckoutUpgradeTests
                 ["GIT_WORK_TREE"] = copy
             };
             var source = "public class Sample { }\n";
+
+            repository.Write("README.txt", "readme\n");
+            repository.Commit("base");
 
             repository.Write("Demo.csproj", ReviewSources.ProjectFile + "\n");
             repository.Write("Sample.cs", source);
@@ -67,11 +73,11 @@ public sealed class LayoutCheckoutUpgradeTests
             Assert.Equal(0, changes.ExitCode);
             Assert.Empty(changes.Output);
 
-            var review = sandbox.RunProgram(repository.Folder, "review", "--all");
+            var moved = new GitSnapshotStore(sandbox.Runner, data).MoveTo(location, tree);
 
+            Assert.Equal(copy, moved);
             Assert.Equal(source, File.ReadAllText(sourcePath));
             Assert.Equal("keep", File.ReadAllText(buildOutput));
-            Assert.Equal(0, review.ExitCode);
         }
     }
 }

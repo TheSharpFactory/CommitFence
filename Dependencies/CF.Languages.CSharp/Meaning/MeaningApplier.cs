@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using CF.Analysis.Catalog;
+using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog;
-using CF.Languages.CSharp.Catalog.Types;
 
 namespace CF.Languages.CSharp.Meaning;
 
@@ -42,7 +42,6 @@ internal sealed partial class MeaningApplier
         }
 
         result.AddRange(CreateUsages(file));
-        result.AddRange(CreateCompilerWarnings(file));
         return result;
     }
 
@@ -94,9 +93,6 @@ internal sealed partial class MeaningApplier
 
         if(artifact.Type == CSharpNames.Method)
             return FindMethodProperties(file, artifact);
-
-        if(artifact.Type == ProjectType.Name)
-            return FindProjectProperties(file);
 
         if(artifact.Type == FieldType.Field)
             return FindFieldProperties(file, artifact);

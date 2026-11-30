@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using CF.Analysis.Facts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 

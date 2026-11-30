@@ -27,9 +27,6 @@ internal sealed class SarifRunProperties
     [JsonPropertyName("commitfence/baseTreeReviewed")]
     public string BaseTreeReviewed { get; init; }
 
-    [JsonPropertyName("commitfence/leavesOutUncommittedWork")]
-    public bool LeavesOutUncommittedWork { get; init; }
-
     [JsonPropertyName("commitfence/summary")]
     public string Summary { get; init; }
 

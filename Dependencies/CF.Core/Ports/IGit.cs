@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace CF.Core.Ports;
 
 /// <summary>
-/// What the product asks of git, always about git's own objects and refs: never the working folder, and nothing is
-/// written to the developer's repository except objects (the staged tree).
+/// What the product asks of git, always about git's own objects and refs, and nothing is written to the developer's
+/// repository except objects (the staged tree). One question reads the working folder: which of some files differ there
+/// from a tree.
 /// </summary>
 /// <remarks>
 /// Every method throws <see cref="GitException" /> when git cannot be run or fails unexpectedly.
@@ -100,6 +101,18 @@ public interface IGit
     string ReadFile(RepositoryLocation repository, string tree, string path);
 
     /// <summary>
+    /// Which of these files hold something else in the working folder than they hold in the tree: a file that is missing
+    /// there, or has other content once git has applied the repository's line-ending settings. Nothing is written to the
+    /// repository, its index included. Git is asked once for every fifty files, and not at all for an empty list.
+    /// </summary>
+    /// <param name="repository">The repository holding the tree and the working folder.</param>
+    /// <param name="tree">The tree object id to compare the working folder with.</param>
+    /// <param name="paths">The repository-relative file paths using forward slashes; git is given them literally.</param>
+    /// <param name="origin">Where the tree comes from, which decides the index git reads: the caller's for a staged tree, the repository's own for a commit's.</param>
+    /// <returns>The paths among <paramref name="paths"/> that differ, as git writes them, in git's order.</returns>
+    IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin);
+
+    /// <summary>
     /// The unified diff, with no context lines and with renames detected, from one tree or commit to another.
     /// </summary>
     /// <param name="repository">The repository holding both trees or commits.</param>
@@ -138,15 +151,6 @@ public interface IGit
     /// <param name="repository">The repository to inspect.</param>
     /// <returns>The checked-out branch name, the short commit id when HEAD is detached, or <c>null</c> when HEAD cannot be resolved.</returns>
     string CurrentBranch(RepositoryLocation repository);
-
-    /// <summary>
-    /// Whether the working folder holds anything not committed under the folder (changed, staged or untracked; empty
-    /// means the whole repository). It reads the status without taking a lock or touching the index.
-    /// </summary>
-    /// <param name="repository">The repository to inspect.</param>
-    /// <param name="folder">The repository-relative folder path to check, or an empty string for the whole repository.</param>
-    /// <returns><c>true</c> if any file under <paramref name="folder"/> is modified, staged, or untracked; otherwise, <c>false</c>.</returns>
-    bool HasUncommittedWork(RepositoryLocation repository, string folder);
 
     /// <summary>
     /// The branch that is checked out, or <c>null</c> when HEAD is detached or the repository has no branch.

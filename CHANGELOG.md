@@ -3,6 +3,96 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.12 — 2026-11-30
+
+### No review builds the code any more
+
+- **Every review reads the files and judges them with the new analysis library.** The hook before a commit, the hook
+  before a push, `commitfence review --push`, `--base` and `--head`, `--staged`, `--files`, `--all` and the three
+  choices of the app's Review screen no longer run `dotnet build`, no longer check out a copy of the repository and
+  take no lock. Git says which files and which lines a commit or a push changes; the files are read where they are.
+- **How long it takes**, measured on Windows from the start of the program to its end: the hook before a commit about
+  1.2 seconds for a commit of three files; a push of the same three files 1.7 to 2 seconds; the whole of CommitFence's
+  own source, 1,651 files, 8 to 10 seconds with `review --all .`, where it took about a minute and left a copy of the
+  repository behind.
+- **The rules about what the code means are judged in every review**, the hook before a commit included: for example
+  "no System.Tuple", "switch only on enums and integers", "slice text with ReadOnlySpan<char>, not string.Substring,
+  Split or IndexOf" and "a static get-only property instead of const, unless the language needs a constant". They used
+  to need a build.
+- **A name that cannot be resolved gives no answer, never a guess.** The library reads the files of the folder or the
+  one file it is given, and the reference assemblies of the installed .NET SDK. A name that comes from a NuGet
+  package, from code a source generator writes or from another folder is not known to it: the rule is not judged on
+  that piece of code and nothing is reported for it.
+- **The .NET SDK must still be installed.** The library reads its reference assemblies. Without an SDK no C# rule is
+  judged, and the review says so and ends incomplete.
+
+### What a review no longer reports
+
+Each review names these in one line, "This review made no build: it left out ...", and they are never counted as
+passed:
+
+- the diagnostics of `.editorconfig` rules,
+- the compiler's errors and warnings: a push of code that does not compile is no longer stopped,
+- the rules that read a project's build settings,
+- the structure rules: the directions between layers are not judged in this version. `commitfence structure show`
+  and the Architecture screen keep their diagram and editing, and show a judgment only if an earlier version saved
+  one.
+
+`commitfence fix` and the fix of the app act on `.editorconfig` findings only, so they find nothing to fix in this
+version.
+
+### What is judged is what is committed or pushed
+
+- **A file changed on disk after it was staged or committed is judged as git holds it.** The hook before a commit
+  used to judge the file on disk. Now a breach that is staged and then fixed on disk without `git add` still stops the
+  commit, and a file staged clean and broken on disk afterwards passes. The same holds for a push and for a range of
+  commits, and for a pushed branch that is not the one checked out. The review says "1 file was judged as git holds
+  it, because the working folder holds another version; the rules that read a file's name or folder were not judged
+  for it."
+- **`commitfence.json` and the shared rules file are read from the working folder in every review**, a push
+  included. A message about that file says "commitfence.json (in the working folder)".
+
+### A whole folder
+
+- **`commitfence review --all` reads the working folder.** Git still lists the files; their content is what is on
+  disk, changes that are not committed included. The review is headed "the whole of <folder>, as it is in the working
+  folder", and says so when the folder holds a file git does not track, which takes no part in the findings.
+- The files of a folder are judged together, so a name one file declares resolves in another: a `switch` over an enum
+  of another file is not reported, and a `const` field that another file needs as a constant is not reported.
+- When one file does not parse, the others are judged one at a time and the review says so.
+- `--quick` is accepted with `--all` and with `--staged`, and changes nothing: no review builds.
+
+### Smaller changes
+
+- A line that starts with `#if` inside a string or a comment no longer makes a review incomplete.
+- A review of named files judges the rules about what the code means, and no longer ends with the advice to run a
+  build.
+- Trying a rule on sample code, `commitfence rules try` and the Try it panel, judges the rules about what the code
+  means with no build: 12 of 73 rules still cannot be tried on sample code, where 29 could not.
+- The rules catalog and the condition editor say "Not known from the file alone" where they said "Needs the build".
+- The SARIF report no longer carries the property `commitfence/leavesOutUncommittedWork`.
+- The code that built and evaluated C# projects is removed from the program, about 14,700 lines with its tests. What
+  an earlier version left in the data folder for a repository that is gone is still removed as before.
+
+### Known in this version
+
+- On a checkout that holds its files with CRLF line endings while git holds them with LF (`core.autocrlf` on), a rule on
+  line endings reads the file on disk and reports it, in the hook before a commit as in 1.0.0.11 and now also in a review
+  of a push. A repository whose `.gitattributes` keeps every file LF on disk is not affected.
+- A rule on a class's `folder` reads the file's full directory on disk, not a path that starts at the top of the
+  repository: write the folder so that it matches the end of the path, for example `*/JsonContexts`.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.11 — 2026-11-30
 
 ### The hook before a commit

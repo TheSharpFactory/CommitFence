@@ -27,23 +27,9 @@ public sealed class MeaningAnswers
     public IReadOnlyList<MeaningUse> Uses { get; init; }
 
     /// <summary>
-    /// The keys of the parts of the build that answered.
-    /// </summary>
-    public IReadOnlyList<string> Parts { get; init; }
-
-    /// <summary>
     /// A sentence for each part that should have answered and did not, or for the whole when nothing could be asked.
     /// </summary>
     public IReadOnlyList<string> Gaps { get; init; }
-
-    /// <summary>
-    /// A short entry for each part whose build fails, such as "Bad (net11.0): 1 compile error".
-    /// </summary>
-    /// <remarks>
-    /// Each of them is also a gap. A gap of another kind, such as a missing SDK or a project that cannot be loaded, is
-    /// not a failed build: the code may be fine, and fixing the build would not help.
-    /// </remarks>
-    public IReadOnlyList<string> FailedBuilds { get; init; }
 
     /// <summary>
     /// The assemblies built from the source of the tree.
@@ -76,9 +62,7 @@ public sealed class MeaningAnswers
             Language = language,
             Declarations = new List<MeaningDeclaration>(),
             Uses = new List<MeaningUse>(),
-            Parts = new List<string>(),
             Gaps = new List<string> { reason },
-            FailedBuilds = new List<string>(),
             TreeAssemblies = new List<string>()
         };
     }

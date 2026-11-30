@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using CF.Core.Code;
+using CF.Core.Findings;
+using CF.Core.Rules;
+
+namespace CF.Analysis;
+
+/// <summary>
+/// Judges the rules on the artifacts of the files, with the core's own judge.
+/// </summary>
+/// <remarks>
+/// A rule is judged only on the artifacts of its type that have every property its conditions name: an artifact the
+/// compiler had no answer for, or one that cannot have the property (a fragment has no file name), is not judged and
+/// gives no finding and no exception. The same finding is reported once in a file.
+/// </remarks>
+internal sealed class RuleJudge
+{
+    private static string LanguageId { get; } = "csharp";
+
+    private readonly List<JudgedRule> _rules = new List<JudgedRule>();
+
+    public RuleJudge(IReadOnlyList<RuleDefinition> rules)
+    {
+        foreach(var rule in rules)
+        {
+            if(string.CompareOrdinal(rule.Language, LanguageId) == 0)
+                _rules.Add(new JudgedRule(rule));
+        }
+    }
+
+    /// <summary>
+    /// The findings of every rule on one file: the rules in the order they were given, and in each the artifacts in the
+    /// order the walker made them.
+    /// </summary>
+    /// <param name="file">The walked file.</param>
+    /// <returns>The findings, each reported once.</returns>
+    public IReadOnlyList<Finding> Judge(WalkedFile file)
+    {
+        var byType = GroupByType(file.Artifacts);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var reported = new List<Finding>();
+
+        foreach(var judged in _rules)
+        {
+            if(!byType.TryGetValue(judged.Rule.ArtifactType, out var artifacts))
+                continue;
+
+            var judgeable = Judgeable(judged, artifacts);
+
+            foreach(var finding in RuleEvaluator.Evaluate(judged.Rule, judgeable))
+            {
+                if(seen.Add(KeyOf(finding)))
+                    reported.Add(finding);
+            }
+        }
+
+        return reported;
+    }
+
+    private static Dictionary<string, List<Artifact>> GroupByType(IReadOnlyList<Artifact> artifacts)
+    {
+        var byType = new Dictionary<string, List<Artifact>>(StringComparer.Ordinal);
+
+        foreach(var artifact in artifacts)
+        {
+            if(!byType.TryGetValue(artifact.Type, out var ofType))
+            {
+                ofType = new List<Artifact>();
+                byType[artifact.Type] = ofType;
+            }
+
+            ofType.Add(artifact);
+        }
+
+        return byType;
+    }
+
+    private static List<Artifact> Judgeable(JudgedRule judged, List<Artifact> artifacts)
+    {
+        var judgeable = new List<Artifact>(artifacts.Count);
+
+        foreach(var artifact in artifacts)
+        {
+            if(HasEveryProperty(artifact, judged.PropertyNames))
+                judgeable.Add(artifact);
+        }
+
+        return judgeable;
+    }
+
+    private static bool HasEveryProperty(Artifact artifact, IReadOnlyList<string> names)
+    {
+        foreach(var name in names)
+        {
+            if(artifact.FindProperty(name) == null)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static string KeyOf(Finding finding)
+    {
+        return string.Concat(
+            finding.RuleId,
+            "\n",
+            finding.Line.Value.ToString(CultureInfo.InvariantCulture),
+            "\n",
+            finding.Column.Value.ToString(CultureInfo.InvariantCulture),
+            "\n",
+            finding.Message);
+    }
+}

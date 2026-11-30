@@ -34,14 +34,14 @@ internal sealed class VerdictViewModel
     public string HeadingTail { get; init; } = string.Empty;
 
     /// <summary>
-    /// Whether the line that says what the review leaves out ("Uncommitted changes are not part of this review.") stands under the facts.
+    /// Whether the line that says what the review leaves out (the changes that are not staged) stands under the facts.
     /// </summary>
     public bool LeavesOutUncommitted { get; init; }
 
     /// <summary>
-    /// What that line says: the uncommitted work for a folder, the unstaged changes for a review of the staged changes.
+    /// What that line says: which changes are not staged.
     /// </summary>
-    public string LeavesOutText { get; init; } = "Uncommitted changes are not part of this review.";
+    public string LeavesOutText { get; init; } = string.Empty;
 
     /// <summary>
     /// A line of content under the lead of a block before a review: a fact, with the icon of a file.
@@ -161,11 +161,6 @@ internal sealed class VerdictViewModel
     /// Whether the line that says what the review leaves out is a quiet fact (the staged changes) and not a strip.
     /// </summary>
     public bool LeavesOutQuiet { get; init; }
-
-    public bool LeavesOutAsStrip
-    {
-        get { return LeavesOutUncommitted && !LeavesOutQuiet; }
-    }
 
     public bool LeavesOutAsFact
     {

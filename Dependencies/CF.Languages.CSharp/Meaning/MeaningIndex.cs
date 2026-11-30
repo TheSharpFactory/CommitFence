@@ -18,16 +18,12 @@ internal sealed class MeaningIndex
     private readonly SwitchFacts _switches;
     private readonly ConstructFacts _constructs;
     private readonly ConstFieldFacts _constFields;
-    private readonly ProjectFacts _projects;
-    private readonly CompilerWarningFacts _compilerWarnings;
 
     public MeaningIndex(MeaningAnswers answers)
     {
         _switches = SwitchFacts.For(answers);
         _constructs = ConstructFacts.For(answers);
         _constFields = ConstFieldFacts.For(answers);
-        _projects = ProjectFacts.For(answers);
-        _compilerWarnings = CompilerWarningFacts.For(answers);
 
         foreach(var declaration in answers.Declarations)
         {
@@ -87,21 +83,6 @@ internal sealed class MeaningIndex
             return null;
 
         return _constFields.FindNeeded(file, span);
-    }
-
-    /// <summary>The evaluated MSBuild facts for this project file, or null when not evaluated.</summary>
-    public ProjectFact FindProject(string file)
-    {
-        if(_projects == null)
-            return null;
-
-        return _projects.Find(file);
-    }
-
-    /// <summary>The warnings the compiler gave on a file, or none when no build answered for it.</summary>
-    public IReadOnlyList<CompilerWarningFact> FindCompilerWarnings(string file)
-    {
-        return _compilerWarnings == null ? Array.Empty<CompilerWarningFact>() : _compilerWarnings.Find(file);
     }
 
     private void AddDeclaration(MeaningDeclaration declaration)

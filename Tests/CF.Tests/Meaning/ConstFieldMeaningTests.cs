@@ -13,9 +13,6 @@ namespace CF.Tests.Meaning;
 /// <summary>Whether a const field is needed as a constant, as the build says.</summary>
 public sealed class ConstFieldMeaningTests
 {
-    private static readonly string[] _extraSymbols = new string[] { "EXTRA" };
-    private static readonly string[] _expectedNames = new string[] { "Always", "Value" };
-
     private static string Constants { get; } = "Constants.cs";
     private static string Users { get; } = "Users.cs";
     private static string ConstantsSource { get; } = """
@@ -116,19 +113,6 @@ public sealed class ConstFieldMeaningTests
             }
         }
         """;
-    private static string SwitchedOff { get; } = """
-        namespace Examples;
-
-        internal sealed class Example
-        {
-            public const int Always = 1;
-        #if EXTRA
-            public const int Extra = 2;
-            public int Value;
-        #endif
-        }
-        """;
-
     private static readonly FrozenDictionary<string, bool> _expected = new Dictionary<string, bool>(StringComparer.Ordinal)
     {
         ["AttributeName"] = true,
@@ -235,30 +219,6 @@ public sealed class ConstFieldMeaningTests
         var limit = Assert.Single(BuildChecksFixture.OfType(artifacts, "field"));
 
         Assert.True(BuildChecksFixture.Flag(limit, "neededAsConstant"));
-    }
-
-    /// <summary>The artifacts omit an uncompiled const and keep the compiled non-const field.</summary>
-    [Fact]
-    public void AConstThatNoBuildCompiledIsLeftOutAndAFieldThatIsNotConstIsKept()
-    {
-        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { ["Example.cs"] = SwitchedOff };
-        var analysis = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-const-off"), sources, new CompileSettings());
-
-        var artifacts = BuildChecksFixture.Read(sources, "Example.cs", new MeaningAnalysis[] { analysis }, _extraSymbols);
-
-        var fields = BuildChecksFixture.OfType(artifacts, "field");
-        var names = new List<string>(fields.Count);
-
-        foreach(var field in fields)
-        {
-            names.Add(BuildChecksFixture.Text(field, "name"));
-        }
-
-        Assert.Equal(_expectedNames, names);
-
-        var value = NamedField(fields, "Value");
-
-        Assert.False(BuildChecksFixture.Flag(value, "neededAsConstant"));
     }
 
     /// <summary>The constant requirement rule blocks the four const fields that can become static readonly.</summary>

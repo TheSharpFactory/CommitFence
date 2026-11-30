@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/Dependencies/">
     <Project Path="Dependencies/CF.Adapters/CF.Adapters.csproj" />
+    <Project Path="Dependencies/CF.Analysis/CF.Analysis.csproj" />
     <Project Path="Dependencies/CF.Composition/CF.Composition.csproj" />
     <Project Path="Dependencies/CF.Core/CF.Core.csproj" />
     <Project Path="Dependencies/CF.Languages.CSharp/CF.Languages.CSharp.csproj" />

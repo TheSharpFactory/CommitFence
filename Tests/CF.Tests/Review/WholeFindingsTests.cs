@@ -6,8 +6,8 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Collections;
 using CF.Core.Findings;
-using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -83,7 +83,8 @@ public sealed class WholeFindingsTests
     }
 
     /// <summary>
-    /// A whole-folder review reports findings and rule counts only for files inside the selected folder.
+    /// A whole-folder review judges the files where they lie in the working folder, with the analysis library and no build: it
+    /// reports findings and rule counts only for files inside the selected folder, and names what it left out.
     /// </summary>
     [Fact]
     public void WholeReviewReportsOnlyFindingsInSelectedFiles()
@@ -94,20 +95,17 @@ public sealed class WholeFindingsTests
         using(var harness = new ReviewHarness())
         {
             var settings = "{ \"rules\": [" + ReviewSources.Team010 + "], " + Structure + " }\n";
+            var toolchain = new FakeToolchain();
 
-            harness.Fake.AddCommit("head", new Dictionary<string, string>(StringComparer.Ordinal)
+            CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["commitfence.json"] = settings,
                 ["src/App/Util/Helper.cs"] = helper,
                 ["src/App/Other.cs"] = other,
                 ["src/Clean/Fine.cs"] = ReviewSources.Class("Fine", ReviewSources.SignOk)
             });
-            harness.Fake.Name("HEAD", "head");
-            var answers = CreateAnswers("src/App/Util/Helper.cs", "src/App/Other.cs");
-            var toolchainAnswer = new FixedToolchainAnswer(CreateAnalyzerFindings("src/App/Util/Helper.cs", "src/App/Other.cs"), answers);
-            var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
-
-            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
+            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
+            harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
 
             var nested = Review(harness, "src/App/Util");
             var repository = Review(harness, string.Empty);
@@ -115,7 +113,7 @@ public sealed class WholeFindingsTests
 
             Assert.Equal(Expected("src/App/Util/Helper.cs", helper), SummariesOf(nested));
             Assert.Equal(ExitCode.Blocked, nested.ExitCode);
-            Assert.Equal(new RuleCount[] { new RuleCount("ARCH001", 1), new RuleCount("IDE0044", 1), new RuleCount("TEAM010", 1) }, nested.CountByRule());
+            Assert.Equal(new RuleCount[] { new RuleCount("TEAM010", 1) }, nested.CountByRule());
 
             var expectedRepository = new List<ExpectedFindingSummary>();
 
@@ -123,18 +121,23 @@ public sealed class WholeFindingsTests
             expectedRepository.AddRange(Expected("src/App/Util/Helper.cs", helper));
 
             Assert.Equal(expectedRepository, SummariesOf(repository));
-            Assert.Equal(new RuleCount[] { new RuleCount("ARCH001", 2), new RuleCount("IDE0044", 2), new RuleCount("TEAM010", 2) }, repository.CountByRule());
+            Assert.Equal(new RuleCount[] { new RuleCount("TEAM010", 2) }, repository.CountByRule());
 
             Assert.Empty(clean.Findings);
             Assert.Equal(ExitCode.Passed, clean.ExitCode);
+
+            // the layer rule and the build's diagnostics are named as left out, never reported or passed in silence
+            Assert.Contains(ReviewSources.FolderReviewLeftOut, repository.Skipped);
+            Assert.Contains(ReviewSources.FolderReviewLeftOut, clean.Skipped);
         }
     }
 
     /// <summary>
-    /// A C# file outside any project still blocks on syntax rules while recording a coverage gap without invoking dotnet.
+    /// A C# file outside any project is judged like any other: a whole-folder review needs no project, so it blocks on the
+    /// file's own findings, records no coverage gap and starts no dotnet.
     /// </summary>
     [Fact]
-    public void LooseFileCanBlockAnIncompleteReview()
+    public void LooseFileIsJudgedWithNoProjectAndNoGap()
     {
         var loose = ReviewSources.Class("Loose", ReviewSources.SignBad);
         var runner = new ScriptedProcessRunner();
@@ -142,8 +145,8 @@ public sealed class WholeFindingsTests
         using(var harness = new ReviewHarness())
         {
             harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem(), new FolderOfTest(Path.Combine(harness.Scratch, "data"))) };
-            harness.Fake.AddCommit("head", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["Loose.cs"] = loose });
-            harness.Fake.Name("HEAD", "head");
+            harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
+            CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["Loose.cs"] = loose });
 
             var result = Review(harness, string.Empty);
 
@@ -155,29 +158,32 @@ public sealed class WholeFindingsTests
             Assert.Equal("TEAM010", finding.RuleId);
             Assert.Equal(ReviewSources.LineOf(loose, "if(x > 0)"), finding.Line);
 
-            var gap = ReviewResults.SingleFailedCoverage(result.Coverage);
+            foreach(var entry in result.Coverage)
+            {
+                Assert.Equal(CoverageStatus.Reviewed, entry.Status);
+            }
 
-            Assert.Equal("Loose.cs", gap.What);
-            Assert.Contains("no project compiles this file", gap.Reason, StringComparison.Ordinal);
             Assert.Empty(runner.Requests);
         }
     }
 
     /// <summary>
-    /// An unreadable project or failing prerequisite leaves the selected project review incomplete without reporting prerequisite findings.
+    /// A whole-folder review makes no build, so a project that cannot be read or whose prerequisite does not build changes
+    /// nothing: the files are judged, no process is started and the review names the build as left out.
     /// </summary>
-    /// <param name="selectedProjectCannotBeRead">True to simulate evaluation failure on the selected project; false to fail building its prerequisite.</param>
+    /// <param name="selectedProjectCannotBeRead">True when the scripted dotnet would fail to evaluate the selected project; false when it would fail to build its prerequisite.</param>
     [Theory]
     [InlineData(false, TestDisplayName = "a prerequisite of the selected project does not build")]
     [InlineData(true, TestDisplayName = "the selected project cannot be read")]
-    public void FailedPrerequisiteMakesSelectedProjectIncomplete(bool selectedProjectCannotBeRead)
+    public void NoBuildIsMadeSoNoProjectCanFailIt(bool selectedProjectCannotBeRead)
     {
         var runner = ScriptedDotnet.Create(selectedProjectCannotBeRead);
 
         using(var harness = new ReviewHarness())
         {
             harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem(), new FolderOfTest(Path.Combine(harness.Scratch, "data"))) };
-            harness.Fake.AddCommit("head", new Dictionary<string, string>(StringComparer.Ordinal)
+            harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
+            CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010),
                 ["App/App.csproj"] = ReviewSources.ProjectFile,
@@ -185,26 +191,19 @@ public sealed class WholeFindingsTests
                 ["Lib/Lib.csproj"] = ReviewSources.ProjectFile,
                 ["Lib/Lib.cs"] = ReviewSources.Class("Lib", ReviewSources.SignBad)
             });
-            harness.Fake.Name("HEAD", "head");
 
             var result = Review(harness, "App");
 
-            Assert.Equal(ExitCode.Incomplete, result.ExitCode);
-            Assert.False(HasBlockingFinding(result.Findings));
-            Assert.False(HasFindingInFolder(result.Findings, "Lib/"));
+            Assert.Equal(ExitCode.Passed, result.ExitCode);
+            Assert.Empty(result.Findings);
+            Assert.Empty(runner.Requests);
+            Assert.Contains(ReviewSources.FolderReviewLeftOut, result.Skipped);
 
-            var builds = BuildRequests(runner.Requests);
-
-            if(selectedProjectCannotBeRead)
+            foreach(var entry in result.Coverage)
             {
-                Assert.Empty(builds);
-                Assert.True(HasExactFailedCoverage(result.Coverage, "App", "cannot evaluate"));
-                return;
+                Assert.Equal(CoverageStatus.Reviewed, entry.Status);
+                Assert.StartsWith("App/", entry.What, StringComparison.Ordinal);
             }
-
-            Assert.EndsWith("Lib.csproj", Assert.Single(builds).Arguments[1], StringComparison.Ordinal);
-            Assert.True(HasPrefixFailedCoverage(result.Coverage, "Lib", "does not build"));
-            Assert.True(HasPrefixFailedCoverage(result.Coverage, "App", "prerequisite Lib"));
         }
     }
 
@@ -221,6 +220,7 @@ public sealed class WholeFindingsTests
         {
             var external = Path.Combine(harness.Scratch, "external.json");
 
+            harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
             File.WriteAllText(external, ReviewSources.Settings(ReviewSources.NoRun));
             AddHead(harness, committed, source);
 
@@ -245,7 +245,6 @@ public sealed class WholeFindingsTests
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
             Assert.Contains(external, outcome.Text, StringComparison.Ordinal);
-            Assert.Empty(toolchain.Requests);
         }
 
         using(var harness = new ReviewHarness())
@@ -258,73 +257,30 @@ public sealed class WholeFindingsTests
             var outcome = harness.Run("review", "--all");
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
-            Assert.Contains("commitfence.json (in the tree under review)", outcome.Text, StringComparison.Ordinal);
-            Assert.Empty(toolchain.Requests);
+            Assert.Contains("commitfence.json (in the working folder)", outcome.Text, StringComparison.Ordinal);
         }
-    }
-
-    private static bool HasBlockingFinding(IReadOnlyList<Finding> findings)
-    {
-        foreach(var finding in findings)
-        {
-            if(finding.Severity == Severity.Block)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool HasFindingInFolder(IReadOnlyList<Finding> findings, string prefix)
-    {
-        foreach(var finding in findings)
-        {
-            if(finding.File != null && finding.File.StartsWith(prefix, StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static List<ProcessRequest> BuildRequests(IReadOnlyList<ProcessRequest> requests)
-    {
-        var matcher = new RequestWithArgument("-t:Build");
-        var builds = new List<ProcessRequest>();
-
-        foreach(var request in requests)
-        {
-            if(matcher.Matches(request))
-                builds.Add(request);
-        }
-
-        return builds;
-    }
-
-    private static bool HasExactFailedCoverage(IReadOnlyList<Coverage> coverage, string what, string reasonSubstring)
-    {
-        foreach(var entry in coverage)
-        {
-            if(string.CompareOrdinal(entry.What, what) == 0 && entry.Status == CoverageStatus.Failed && entry.Reason.Contains(reasonSubstring, StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool HasPrefixFailedCoverage(IReadOnlyList<Coverage> coverage, string whatPrefix, string reasonSubstring)
-    {
-        foreach(var entry in coverage)
-        {
-            if(entry.What.StartsWith(whatPrefix, StringComparison.Ordinal) && entry.Status == CoverageStatus.Failed && entry.Reason.Contains(reasonSubstring, StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
     }
 
     private static void AddHead(ReviewHarness harness, string settings, string source)
     {
-        harness.Fake.AddCommit("head", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Core.cs"] = source });
+        CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Core.cs"] = source });
+    }
+
+    /// <summary>
+    /// The last commit lists the files, and the working folder holds them: a whole review reads them where they lie.
+    /// </summary>
+    private static void CommitHead(ReviewHarness harness, Dictionary<string, string> files)
+    {
+        harness.Fake.AddCommit("head", files);
         harness.Fake.Name("HEAD", "head");
+
+        foreach(var file in files)
+        {
+            var path = Path.Combine(harness.RepositoryFolder, file.Key);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, file.Value);
+        }
     }
 
     private static ReviewResult Review(ReviewHarness harness, string target)
@@ -348,20 +304,15 @@ public sealed class WholeFindingsTests
     }
 
     /// <summary>
-    /// What the review has for one file: the syntax rule at its line, the warning of the build at line 3, and the layer
-    /// direction at line 8.
+    /// What the review has for one file: the syntax rule at its line. The warning of the build and the layer direction are
+    /// left out by a review that makes no build.
     /// </summary>
     private static List<ExpectedFindingSummary> Expected(string file, string source)
     {
-        var expected = new List<ExpectedFindingSummary>
+        return new List<ExpectedFindingSummary>
         {
-            new ExpectedFindingSummary(file, 3, "IDE0044", Severity.Warn),
-            new ExpectedFindingSummary(file, 8, "ARCH001", Severity.Block),
             new ExpectedFindingSummary(file, ReviewSources.LineOf(source, "if(x > 0)"), "TEAM010", Severity.Block)
         };
-
-        StableSort.Sort(expected, CompareFindingSummaries);
-        return expected;
     }
 
     private static int CompareFindingSummaries(ExpectedFindingSummary left, ExpectedFindingSummary right)
@@ -377,63 +328,5 @@ public sealed class WholeFindingsTests
             return byLine;
 
         return string.CompareOrdinal(left.RuleId, right.RuleId);
-    }
-
-    private static List<Finding> CreateAnalyzerFindings(params string[] files)
-    {
-        var findings = new List<Finding>(files.Length);
-
-        foreach(var file in files)
-        {
-            findings.Add(new Finding
-            {
-                RuleId = "IDE0044",
-                Source = FindingSource.EditorConfig,
-                Severity = Severity.Warn,
-                Language = "csharp",
-                Project = "Demo",
-                TargetFramework = "net11.0",
-                File = file,
-                Line = 3,
-                Column = 1,
-                Message = "make it readonly",
-                Reach = ArtifactReach.OfSpan(new SourceSpan(3, 1, 3, 10))
-            });
-        }
-
-        return findings;
-    }
-
-    private static MeaningAnswers CreateAnswers(params string[] files)
-    {
-        var uses = new List<MeaningUse>(files.Length);
-
-        foreach(var file in files)
-        {
-            uses.Add(new MeaningUse
-            {
-                File = file,
-                Member = "Sign",
-                MemberNamespace = "Demo.Low",
-                MemberAssembly = "Demo",
-                Used = "Demo.High.Thing.Do",
-                UsedType = "Demo.High.Thing",
-                UsedNamespace = "Demo.High",
-                UsedAssembly = "Demo",
-                UsedFile = "src/High/Thing.cs",
-                Places = new List<SourcePoint> { new SourcePoint(8, 13) }
-            });
-        }
-
-        return new MeaningAnswers
-        {
-            Language = "csharp",
-            Declarations = new List<MeaningDeclaration>(),
-            Uses = uses,
-            Parts = new List<string>(),
-            Gaps = new List<string>(),
-            FailedBuilds = new List<string>(),
-            TreeAssemblies = new List<string>()
-        };
     }
 }

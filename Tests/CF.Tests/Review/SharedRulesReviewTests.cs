@@ -9,8 +9,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// A review of a commit whose commitfence.json extends a shared rule file: the file is found in the private copy of the
-/// tree, in a sibling folder of the repository or in a submodule, and a file that cannot be used fails the review.
+/// A review of a range whose commitfence.json extends a shared rule file: the settings file and the shared file are read
+/// from the working folder, inside it or in a sibling folder of it, and a file that cannot be used fails the review.
 /// </summary>
 public sealed class SharedRulesReviewTests
 {
@@ -18,9 +18,10 @@ public sealed class SharedRulesReviewTests
     private static readonly string[] _oldParents = new string[] { "old" };
 
     /// <summary>
-    /// Reviews resolve extended shared rule files both inside the reviewed tree and in a sibling repository folder.
+    /// Reviews resolve extended shared rule files both inside the working folder and in a folder beside it: the working
+    /// folder holds the settings the case reviews with.
     /// </summary>
-    /// <param name="inTree">True when the shared rules file is inside the tree; false when it sits beside the repository.</param>
+    /// <param name="inTree">True when the shared rules file is inside the working folder; false when it sits beside the working folder.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -35,8 +36,6 @@ public sealed class SharedRulesReviewTests
 
             if(!inTree)
             {
-                // the private copy sits deeper than the repository, so that only the repository's own folder reaches the sibling
-                harness.Snapshots = new FakeSnapshots(harness.Fake, Path.Combine(harness.Scratch, "copies", "tree"));
                 Directory.CreateDirectory(Path.GetDirectoryName(sharedFullPath));
                 File.WriteAllText(sharedFullPath, SharedRules);
             }
@@ -45,7 +44,12 @@ public sealed class SharedRulesReviewTests
             AddCommits(harness, new SharedRulesCommitRequest { Name = "new", Settings = settings, InTree = inTree, Method = ReviewSources.SignBad, SharedText = SharedRules });
             AddCommits(harness, new SharedRulesCommitRequest { Name = "off", Settings = offSettings, InTree = inTree, Method = ReviewSources.SignBad, SharedText = SharedRules });
 
+            harness.WriteCommitToWorkFolder("new");
+
             var blocked = harness.Run("review", "--base", "old", "--head", "new");
+
+            harness.WriteCommitToWorkFolder("off");
+
             var switchedOff = harness.Run("review", "--base", "old", "--head", "off");
 
             Assert.Equal(ExitCode.Blocked, blocked.ExitCode);
@@ -68,6 +72,8 @@ public sealed class SharedRulesReviewTests
             AddCommits(harness, new SharedRulesCommitRequest { Name = "old", Settings = settings, InTree = true, Method = ReviewSources.SignOk, SharedText = SharedRules });
             AddCommits(harness, new SharedRulesCommitRequest { Name = "new", Settings = settings, InTree = true, Method = ReviewSources.SignBad, SharedText = SharedRules });
 
+            harness.WriteCommitToWorkFolder("new");
+
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
@@ -87,6 +93,8 @@ public sealed class SharedRulesReviewTests
 
             AddCommits(harness, new SharedRulesCommitRequest { Name = "old", Settings = settings, InTree = true, Method = ReviewSources.SignOk, SharedText = SharedRules });
             AddCommits(harness, new SharedRulesCommitRequest { Name = "new", Settings = settings, InTree = true, Method = ReviewSources.SignBad, SharedText = SharedRules });
+
+            harness.WriteCommitToWorkFolder("new");
 
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
             var output = outcome.Output.AsSpan();
@@ -112,6 +120,8 @@ public sealed class SharedRulesReviewTests
             AddCommits(harness, new SharedRulesCommitRequest { Name = "old", Settings = settings, InTree = true, Method = ReviewSources.SignOk, SharedText = SharedRules });
             harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["Core.cs"] = ReviewSources.Class("Core", ReviewSources.SignOk), ["notes.txt"] = "a note" }, _oldParents);
 
+            harness.WriteCommitToWorkFolder("new");
+
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
@@ -132,6 +142,8 @@ public sealed class SharedRulesReviewTests
 
             AddCommits(harness, new SharedRulesCommitRequest { Name = "old", Settings = settings, InTree = true, Method = ReviewSources.SignOk, SharedText = newerShared });
             AddCommits(harness, new SharedRulesCommitRequest { Name = "new", Settings = settings, InTree = true, Method = ReviewSources.SignBad, SharedText = newerShared });
+
+            harness.WriteCommitToWorkFolder("new");
 
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
@@ -154,6 +166,8 @@ public sealed class SharedRulesReviewTests
             AddCommits(harness, new SharedRulesCommitRequest { Name = "old", Settings = settings, InTree = true, Method = ReviewSources.SignOk, SharedText = SharedRules });
             AddCommits(harness, new SharedRulesCommitRequest { Name = "new", Settings = settings, InTree = true, Method = ReviewSources.SignBad, SharedText = SharedRules });
 
+            harness.WriteCommitToWorkFolder("new");
+
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
@@ -174,6 +188,8 @@ public sealed class SharedRulesReviewTests
 
             AddCommits(harness, new SharedRulesCommitRequest { Name = "old", Settings = settings, InTree = true, Method = ReviewSources.SignOk, SharedText = newerShared });
             AddCommits(harness, new SharedRulesCommitRequest { Name = "new", Settings = settings, InTree = true, Method = ReviewSources.SignBad, SharedText = newerShared });
+
+            harness.WriteCommitToWorkFolder("new");
 
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 

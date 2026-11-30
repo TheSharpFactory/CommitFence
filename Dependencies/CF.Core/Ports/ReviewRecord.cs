@@ -33,7 +33,7 @@ public sealed class ReviewRecord
     [JsonRequired]
     public long DurationMilliseconds { get; init; }
 
-    /// <summary>Whether the review built the code, rather than a quick review that builds nothing.</summary>
+    /// <summary>Whether the review was not asked quick. A record made before no review built the code says whether a build ran.</summary>
     [JsonRequired]
     public bool Full { get; init; }
 

@@ -398,5 +398,6 @@ public sealed class SarifReportTests
     {
         harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings });
         harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [CorePath] = after }, "old");
+        harness.WriteCommitToWorkFolder("new");
     }
 }

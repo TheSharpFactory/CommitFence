@@ -12,7 +12,8 @@ public enum TryStatus
     Tried,
 
     /// <summary>
-    /// The rule needs what the compiler knows, so it cannot be tried on code alone.
+    /// The rule judges what only a build reports (the compiler's warnings, project files, whether a const field is needed
+    /// as a constant), or what the code means could not be read, so it cannot be tried on code alone.
     /// </summary>
     NeedsBuild,
 

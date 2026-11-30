@@ -31,12 +31,12 @@ public sealed class ReviewPolicyTests
 
     private static readonly FileRuleStrictnessCase[] _fileRuleStrictnessCases = new FileRuleStrictnessCase[]
     {
-        new FileRuleStrictnessCase { Name = "strict maps warning to block", Preset = "strict", Word = "warning", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Blocked, FileEffect = Severity.Block },
-        new FileRuleStrictnessCase { Name = "quiet suppresses suggestion", Preset = "quiet", Word = "suggestion", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed, FileEffect = null },
-        new FileRuleStrictnessCase { Name = "quiet with team rule blocks without promoting suggestion", Preset = "quiet", Word = "suggestion", TeamRule = true, CompileError = false, ExpectedCode = ExitCode.Blocked, FileEffect = null },
-        new FileRuleStrictnessCase { Name = "strict keeps blocking file diagnostic alongside compile error", Preset = "strict", Word = "warning", TeamRule = false, CompileError = true, ExpectedCode = ExitCode.Blocked, FileEffect = Severity.Block },
-        new FileRuleStrictnessCase { Name = "strict defaults unset file severity to warn", Preset = "strict", Word = null, TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed, FileEffect = Severity.Warn },
-        new FileRuleStrictnessCase { Name = "quiet keeps error as block", Preset = "quiet", Word = "error", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Blocked, FileEffect = Severity.Block }
+        new FileRuleStrictnessCase { Name = "strict maps warning to block", Preset = "strict", Word = "warning", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed },
+        new FileRuleStrictnessCase { Name = "quiet suppresses suggestion", Preset = "quiet", Word = "suggestion", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed },
+        new FileRuleStrictnessCase { Name = "quiet with team rule blocks without promoting suggestion", Preset = "quiet", Word = "suggestion", TeamRule = true, CompileError = false, ExpectedCode = ExitCode.Blocked },
+        new FileRuleStrictnessCase { Name = "strict keeps blocking file diagnostic alongside compile error", Preset = "strict", Word = "warning", TeamRule = false, CompileError = true, ExpectedCode = ExitCode.Passed },
+        new FileRuleStrictnessCase { Name = "strict defaults unset file severity to warn", Preset = "strict", Word = null, TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed },
+        new FileRuleStrictnessCase { Name = "quiet keeps error as block", Preset = "quiet", Word = "error", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed }
     };
 
     private static readonly CSharpExemptionCase[] _csharpExemptionCases = new CSharpExemptionCase[]
@@ -59,7 +59,7 @@ public sealed class ReviewPolicyTests
     public static TheoryData<string> RangeExemptionCaseNames { get; } = NamedCases.Names(_rangeExemptionCases);
 
     /// <summary>
-    /// The strictness mapping case names checked by <see cref="RangeMapsOnlyFileRulesAndKeepsCompileErrors"/>.
+    /// The case names checked by <see cref="RangeLeavesOutFileRulesAndCompileErrorsWhateverTheStrictness"/>.
     /// </summary>
     public static TheoryData<string> FileRuleStrictnessCaseNames { get; } = NamedCases.Names(_fileRuleStrictnessCases);
 
@@ -124,67 +124,29 @@ public sealed class ReviewPolicyTests
     }
 
     /// <summary>
-    /// Strictness presets map file diagnostics without suppressing compile errors or team rules.
+    /// A range review makes no build: whatever strictness the settings choose, it reports no .editorconfig diagnostic and no
+    /// compiler error and names them as left out; a team rule is judged as the settings say.
     /// </summary>
-    /// <param name="caseName">The name of the file rule strictness case to run.</param>
+    /// <param name="caseName">The name of the case to run.</param>
     [Theory]
     [MemberData(nameof(FileRuleStrictnessCaseNames))]
-    public void RangeMapsOnlyFileRulesAndKeepsCompileErrors(string caseName)
+    public void RangeLeavesOutFileRulesAndCompileErrorsWhateverTheStrictness(string caseName)
     {
         var testCase = NamedCases.Find(_fileRuleStrictnessCases, caseName);
         var settings = $"{{ \"strictness\": \"{testCase.Preset}\", \"rules\": [" + (testCase.TeamRule ? ReviewSources.Team010 : "") + "] }";
         var after = WithLine(testCase.CompileError ? "// commitfence:allow CS1002: still a compile error" : "", BadIf.Replace("x > 0", "x != 0", StringComparison.Ordinal));
-        var line = ReviewSources.LineOf(after, "if(x != 0)");
-        var reach = ArtifactReach.OfSpan(new SourceSpan(line, 1, line, 9));
-        var findings = new List<Finding>
-        {
-            new Finding
-            {
-                RuleId = "CA1000",
-                Source = FindingSource.EditorConfig,
-                Severity = string.CompareOrdinal(testCase.Word, "error") == 0 ? Severity.Block : Severity.Warn,
-                Language = "csharp",
-                Project = "Demo",
-                TargetFramework = "net11.0",
-                File = Path,
-                Line = line,
-                Column = 1,
-                Message = "File diagnostic",
-                Reach = reach,
-                FileSeverity = testCase.Word
-            }
-        };
 
-        if(testCase.CompileError)
-        {
-            findings.Add(new Finding
-            {
-                RuleId = "CS1002",
-                Source = FindingSource.Compiler,
-                Severity = Severity.Block,
-                Language = "csharp",
-                Project = "Demo",
-                TargetFramework = "net11.0",
-                File = Path,
-                Line = line,
-                Column = 1,
-                Message = "Compile error"
-            });
-        }
-
-        var toolchainAnswer = new FixedToolchainAnswer(findings, FakeToolchain.CompleteAnswers());
-        var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
-
-        using(var harness = new ReviewHarness { Languages = new List<ILanguage> { new TestLanguage(toolchain) } })
+        using(var harness = new ReviewHarness())
         {
             AddChanges(harness, settings, ReviewSources.Class("Core", ReviewSources.SignOk), after);
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
 
             Assert.Equal(testCase.ExpectedCode, result.ExitCode);
-            Assert.Equal(testCase.FileEffect, SeverityOfRule(result.Findings, "CA1000"));
+            Assert.Null(SeverityOfRule(result.Findings, "CA1000"));
             Assert.Equal(testCase.TeamRule ? Severity.Block : null, SeverityOfRule(result.Findings, "TEAM010"));
-            Assert.Equal(testCase.CompileError, HasCompileError(result.Findings));
+            Assert.False(HasCompileError(result.Findings));
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, result.Skipped);
         }
     }
 
@@ -267,5 +229,6 @@ public sealed class ReviewPolicyTests
     {
         harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [Path] = before });
         harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [Path] = after }, "old");
+        harness.WriteCommitToWorkFolder("new");
     }
 }

@@ -55,7 +55,7 @@ public sealed class RulesTrialTests
     private static readonly UnavailableTrialCase[] _unavailableCases = new UnavailableTrialCase[]
     {
         new UnavailableTrialCase { Name = "an unclosed method", RuleId = "TEAM010", Code = "void A() { if(x) { } ", Expected = "does not parse|(1," },
-        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "TEAM012", Code = "void A() { }", Expected = "cannot be tried without a build" }
+        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "CR25-4", Code = "void A() { }", Expected = "cannot be tried without a build|compiler's warnings" }
     };
 
     private static readonly UnreadableSettingsCase[] _unreadableCases = new UnreadableSettingsCase[]
@@ -130,7 +130,7 @@ public sealed class RulesTrialTests
             var declaredAccess = SingleLineStartingWith(lines, "declaredAccess");
 
             Assert.Contains("text", declaredAccess, StringComparison.Ordinal);
-            Assert.Contains("needs the build", declaredAccess, StringComparison.Ordinal);
+            Assert.Contains("not known from the file alone", declaredAccess, StringComparison.Ordinal);
             Assert.DoesNotContain("if-statement", result.Output, StringComparison.Ordinal);
         }
     }
@@ -179,7 +179,7 @@ public sealed class RulesTrialTests
     {
         var testCase = NamedCases.Find(_unavailableCases, caseName);
 
-        using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.ClockRule))
+        using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.WarningRule))
         {
             var result = fixture.Commands.RunWithInput(testCase.Code, "rules", "try", testCase.RuleId);
 
@@ -230,7 +230,8 @@ public sealed class RulesTrialTests
     }
 
     /// <summary>
-    /// Conditional compilation branches that are skipped mark the review incomplete unless a blocking finding occurs elsewhere.
+    /// A file with a conditional section marks the review incomplete, whichever branch is read, unless a blocking finding
+    /// occurs elsewhere: a plain scan for the section cannot tell a branch that was read from one that was not.
     /// </summary>
     [Fact]
     public void UnreadConditionalCodeChangesCoverageAndVerdict()
@@ -241,11 +242,11 @@ public sealed class RulesTrialTests
             fixture.Write("src/Hidden.cs", Hidden);
             fixture.Write("src/Visible.cs", Visible);
 
-            // a conditional section whose one branch is the one that is read leaves nothing unread
+            // a conditional section is said to be read in part even when the branch that is read is the one the code is for
             var taken = fixture.Commands.Run("review", "--files", "src/Taken.cs");
 
-            Assert.Equal(ExitCode.Passed, taken.ExitCode);
-            Assert.DoesNotContain("read in part", taken.Output, StringComparison.Ordinal);
+            Assert.Equal(ExitCode.Incomplete, taken.ExitCode);
+            Assert.Contains("src/Taken.cs: incomplete: read in part", taken.Output, StringComparison.Ordinal);
 
             // a breach behind a symbol is not seen, so a pass would be a pass nobody earned
             var hidden = fixture.Commands.Run("review", "--files", "src/Hidden.cs");

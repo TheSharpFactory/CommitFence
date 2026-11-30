@@ -287,7 +287,7 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
             case ReviewKind.Staged:
                 return hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.";
             case ReviewKind.Folder:
-                return hasCommit ? $"The copy in the last commit, `{commit}`." : "The copy in the last commit.";
+                return "The copy in the working folder when the review ran.";
             case ReviewKind.Push:
                 return hasCommit ? $"Commit `{commit}` in this push." : "The copy in this push.";
             default:

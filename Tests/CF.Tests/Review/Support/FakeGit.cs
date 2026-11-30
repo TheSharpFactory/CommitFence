@@ -48,6 +48,16 @@ internal sealed class FakeGit : IGit
     /// </summary>
     public Action AfterHeadRead { get; set; }
 
+    /// <summary>
+    /// What happens right after the working folder was compared with a tree: a test lets time pass here, as a review does.
+    /// </summary>
+    public Action AfterComparison { get; set; }
+
+    /// <summary>
+    /// The tree whose comparison with the working folder git does not finish, or nothing.
+    /// </summary>
+    public string TreeThatTimesOut { get; set; } = string.Empty;
+
     public string StagedTree { get; set; } = EmptyTreeId;
 
     public List<string> RemoteTips { get; } = new List<string>();
@@ -303,6 +313,9 @@ internal sealed class FakeGit : IGit
             _comparisonOrigins.Add(origin);
         }
 
+        if(string.CompareOrdinal(tree, TreeThatTimesOut) == 0)
+            throw new GitException("git diff failed: git did not finish within 120 seconds and was stopped");
+
         var held = FilesOf(tree);
         var differing = new List<string>();
 
@@ -313,6 +326,9 @@ internal sealed class FakeGit : IGit
             if(!File.Exists(onDisk) || !held.TryGetValue(path, out var text) || string.CompareOrdinal(File.ReadAllText(onDisk), text) != 0)
                 differing.Add(path);
         }
+
+        if(AfterComparison != null)
+            AfterComparison();
 
         return differing;
     }

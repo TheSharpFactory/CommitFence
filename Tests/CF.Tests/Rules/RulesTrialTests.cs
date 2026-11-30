@@ -130,7 +130,7 @@ public sealed class RulesTrialTests
             var declaredAccess = SingleLineStartingWith(lines, "declaredAccess");
 
             Assert.Contains("text", declaredAccess, StringComparison.Ordinal);
-            Assert.Contains("needs the build", declaredAccess, StringComparison.Ordinal);
+            Assert.Contains("not known from the file alone", declaredAccess, StringComparison.Ordinal);
             Assert.DoesNotContain("if-statement", result.Output, StringComparison.Ordinal);
         }
     }

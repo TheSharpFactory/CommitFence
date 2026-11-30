@@ -55,7 +55,7 @@ internal sealed class ReviewRun
     public bool ReviewsFolder { get; }
 
     /// <summary>
-    /// Whether this is the review of a change that makes no build (the staged changes, a range of commits): it judges the
+    /// Whether this is the review of a change that makes no build (the staged changes, a range of commits, a push): it judges the
     /// files of the working folder, or what git holds for the ones the working folder holds in another version.
     /// </summary>
     public bool ReviewsChangeWithoutBuild { get; }

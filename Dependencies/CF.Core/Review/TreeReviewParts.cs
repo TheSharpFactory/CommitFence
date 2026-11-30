@@ -15,7 +15,7 @@ public sealed class TreeReviewParts
     /// <summary>Reads the repository.</summary>
     public IGit Git { get; init; }
 
-    /// <summary>Keeps two reviews of one repository from running at once.</summary>
+    /// <summary>Keeps two reviews that build in one repository from running at once. No review of a tree builds any more, so this review takes none.</summary>
     public IReviewLock ReviewLock { get; init; }
 
     /// <summary>Keeps an update from replacing the program while a review runs.</summary>

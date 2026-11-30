@@ -60,33 +60,32 @@ public sealed class GitFailureTests
     }
 
     /// <summary>
-    /// A checkout timeout on an earlier pushed ref leaves the lock clean so later refs still review.
+    /// There is no checkout to time out: the slow git call of a push review is the comparison of the working folder with the
+    /// tree of a ref. A comparison that times out leaves that ref incomplete with git's message, and the next ref is still judged.
     /// </summary>
     [Fact]
-    public void ACheckoutTimeoutDoesNotPreventReviewingTheNextPushedRef()
+    public void AComparisonTimeoutDoesNotPreventReviewingTheNextPushedRef()
     {
         using(var harness = new ReviewHarness())
         {
-            var slow = harness.Fake.AddCommit("slow", new Dictionary<string, string>(StringComparer.Ordinal) { ["about.txt"] = "first ref\n" });
+            var slow = harness.Fake.AddCommit("slow", new Dictionary<string, string>(StringComparer.Ordinal) { ["Slow.cs"] = ReviewSources.Class("Slow", ReviewSources.Add) });
             var breaking = harness.Fake.AddCommit("breaking", new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010),
                 ["Core.cs"] = ReviewSources.Class("Core", ReviewSources.SignBad)
             });
-            var checkout = new SlowRefCheckoutScript(harness.Fake);
-            var runner = new ScriptedProcessRunner()
-                .Route(new RequestWithArgument("read-tree").Matches, checkout.Run)
-                .Route(new RequestWithArgument("diff-files").Matches, AnswerEmptyOutput);
 
-            harness.Snapshots = new GitSnapshotStore(runner, new FolderOfTest(Path.Combine(harness.Scratch, "data")));
+            harness.Fake.TreeThatTimesOut = FakeGit.TreeIdOf("slow");
+            harness.WriteCommitToWorkFolder("breaking");
             var zero = new string('0', 40);
             var input = $"refs/heads/slow {slow} refs/heads/slow {zero}\nrefs/heads/main {breaking} refs/heads/main {zero}\n";
 
             var review = harness.RunWithInput(_prePushHookCommand, input);
 
-            Assert.Contains("refs/heads/slow: incomplete: git read-tree failed: checkout timed out", review.Text, StringComparison.Ordinal);
+            Assert.Contains("refs/heads/slow: incomplete: git diff failed: git did not finish within 120 seconds and was stopped", review.Text, StringComparison.Ordinal);
             Assert.Contains("error TEAM010", review.Text, StringComparison.Ordinal);
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
+            Assert.Empty(harness.FakeSnapshotStore.Moves);
         }
     }
 
@@ -102,11 +101,6 @@ public sealed class GitFailureTests
         }
 
         return Assert.Single(matches);
-    }
-
-    private static ProcessResult AnswerEmptyOutput(ProcessRequest request)
-    {
-        return ScriptedProcessRunner.Output(string.Empty);
     }
 
     private static ProcessResult AnswerVerify(ProcessRequest request)

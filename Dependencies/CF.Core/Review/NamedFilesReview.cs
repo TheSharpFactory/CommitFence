@@ -107,12 +107,11 @@ public sealed class NamedFilesReview
             }
         }
 
-        MeaningRulePass.ReportNotRun(settings.ActiveRules, withoutAnalysis, "it needs what the compiler knows about the code, and a review of named files does not build", run);
+        MeaningRulePass.ReportNotRun(settings.ActiveRules, withoutAnalysis, "it cannot be judged from the named files alone, and a review of named files reads nothing else", run);
         if(!settings.Structure.IsEmpty)
             run.AddNotRun(StructureRuleInfo.LayerDirectionId, "the layer directions compare the tree before a push with the tree after it, and a review of named files has neither");
 
         StructureReview.ReportUnsupported(settings.Structure, run);
-        AdviseHowToRunThem(run);
     }
 
     private static void ReportNotJudgedAlone(IReadOnlyList<RuleDefinition> rules, ICodeAnalysis analysis, ReviewRun run)
@@ -127,18 +126,5 @@ public sealed class NamedFilesReview
             if(reason != null)
                 run.AddNotRun(rule.Id, reason);
         }
-    }
-
-    private static void AdviseHowToRunThem(ReviewRun run)
-    {
-        var count = run.CountNotRun();
-
-        if(count == 0)
-            return;
-
-        var rules = count == 1 ? "1 rule needs" : $"{count} rules need";
-        var theyWereNotRun = count == 1 ? "it was not run" : "they were not run";
-
-        run.AddAdvice($"{rules} a build, and a review of named files does not run a build, so {theyWereNotRun}: commitfence review --staged or a push runs {(count == 1 ? "it" : "them")}.");
     }
 }

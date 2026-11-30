@@ -259,7 +259,7 @@ public sealed class WholeFindingsTests
             var outcome = harness.Run("review", "--all");
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
-            Assert.Contains("commitfence.json (in the tree under review)", outcome.Text, StringComparison.Ordinal);
+            Assert.Contains("commitfence.json (in the working folder)", outcome.Text, StringComparison.Ordinal);
             Assert.Empty(toolchain.Requests);
         }
     }

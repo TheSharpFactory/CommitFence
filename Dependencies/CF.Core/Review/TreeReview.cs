@@ -9,7 +9,7 @@ namespace CF.Core.Review;
 
 /// <summary>
 /// Reviews what a push, the staged content or a range changes in a repository: finds the repository, takes the program's
-/// lock and the review lock, resolves the scope into change sets and reviews each.
+/// lock, resolves the scope into change sets and reviews each, with no build.
 /// </summary>
 /// <remarks>
 /// When the scope cannot be established the result is incomplete, never a pass.
@@ -20,7 +20,6 @@ public sealed class TreeReview
 
     private readonly IClock _clock;
     private readonly IGit _git;
-    private readonly IReviewLock _reviewLock;
     private readonly IProgramLock _programLock;
     private readonly ChangeResolver _changeResolver;
     private readonly ChangeSetReview _changeSetReview;
@@ -35,7 +34,6 @@ public sealed class TreeReview
     {
         _clock = parts.Clock;
         _git = parts.Git;
-        _reviewLock = parts.ReviewLock;
         _programLock = parts.ProgramLock;
         _changeResolver = parts.ChangeResolver;
         _changeSetReview = parts.ChangeSetReview;
@@ -44,12 +42,12 @@ public sealed class TreeReview
     }
 
     /// <summary>
-    /// Reviews the change in the repository the folder belongs to. The settings file is read from the reviewed tree
-    /// (from the working folder for a review that makes no build) unless a path is given.
+    /// Reviews the change in the repository the folder belongs to. The settings file is read from the working folder
+    /// unless a path is given.
     /// </summary>
     /// <param name="folder">The folder used to locate the repository.</param>
     /// <param name="scope">The push, staged content or range to review.</param>
-    /// <param name="settingsPath">The settings path to use, or null to read it from the tree.</param>
+    /// <param name="settingsPath">The settings path to use, or null to read it from the working folder.</param>
     /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
     public ReviewResult Review(string folder, ReviewScope scope, string settingsPath)
@@ -63,19 +61,11 @@ public sealed class TreeReview
             if(repository == null)
                 return CreateIncompleteResult("the current folder is not inside a git repository", started);
 
-            // an update of the program waits for this review: the lock is held for as long as the review runs
+            // an update of the program waits for this review: the lock is held for as long as the review runs; no review
+            // builds or moves a private copy, so none has a review lock to take
             using(_programLock.HoldForReview())
             {
-                var request = new TreeReviewRequest(repository, scope, settingsPath, started);
-
-                // a review without a build moves no private copy, so it has nothing to hold
-                if(MakesNoBuild(scope))
-                    return FinishLocked(request);
-
-                using(_reviewLock.Acquire(repository))
-                {
-                    return FinishLocked(request);
-                }
+                return FinishLocked(new TreeReviewRequest(repository, scope, settingsPath, started));
             }
         }
         catch(Exception exception) when(exception is ScopeException || exception is GitException || exception is TimeoutException)
@@ -117,17 +107,12 @@ public sealed class TreeReview
     }
 
     /// <summary>
-    /// The staged changes and a range of commits are judged where they lie, with no build, whether or not the review was
-    /// asked quick: decided by the kind of the scope as well. A push still builds.
+    /// The staged changes, a range of commits and a push are judged where they lie, with no build, whether or not the
+    /// review was asked quick: decided by the kind of the scope as well.
     /// </summary>
     private static bool ReviewsChangeWithoutBuild(ReviewScope scope)
     {
-        return scope.Kind == ScopeKind.Staged || scope.Kind == ScopeKind.Range;
-    }
-
-    private static bool MakesNoBuild(ReviewScope scope)
-    {
-        return scope.Quick || ReviewsWholeFolder(scope) || ReviewsChangeWithoutBuild(scope);
+        return scope.Kind == ScopeKind.Staged || scope.Kind == ScopeKind.Range || scope.Kind == ScopeKind.Push;
     }
 
     private void Record(TreeReviewRequest request, ReviewResult result, DateTimeOffset ended, bool full)

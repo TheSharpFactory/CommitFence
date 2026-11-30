@@ -138,7 +138,7 @@ public sealed class HookReviewTests
     }
 
     /// <summary>
-    /// Hook review checks <c>requires</c> and unknown settings keys before skipping non-code pushes or judging rules.
+    /// Hook review checks <c>requires</c> and unknown settings keys of the settings file in the working folder before skipping non-code pushes or judging rules.
     /// </summary>
     /// <param name="caseName">The name of the hook settings review case to run.</param>
     [Theory]
@@ -155,6 +155,9 @@ public sealed class HookReviewTests
             harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = testCase.Settings, ["README.md"] = string.CompareOrdinal(testCase.Change, "readme") == 0 ? "second text\n" : "first text\n", ["src/Core.cs"] = after }, "old");
             harness.Fake.RemoteTips.Add(FakeGit.IdOf("old"));
 
+            // the settings are read from the working folder, which holds the pushed commit
+            harness.WriteCommitToWorkFolder("new");
+
             var outcome = harness.RunWithInput(_hookArguments, PushLine("new", "old"));
 
             Assert.Equal(testCase.ExpectedExit, outcome.ExitCode);
@@ -169,22 +172,25 @@ public sealed class HookReviewTests
     }
 
     /// <summary>
-    /// When two pushed refs touch the same path, the prompt renders each ref's own rule text and source excerpt.
+    /// When two pushed refs touch the same path, the prompt renders the one rule text of the settings file in the working
+    /// folder, whatever settings the refs hold, and each ref's own source excerpt.
     /// </summary>
     [Fact]
-    public void PromptUsesEachTreesRuleAndSourceForTheSameFile()
+    public void PromptUsesTheWorkingFoldersRuleAndEachRefsSourceForTheSameFile()
     {
         using(var harness = new ReviewHarness())
         {
             var path = "src/Core.cs";
             var firstRule = ReviewSources.Team010.Replace("No braces", "First rule: no braces", StringComparison.Ordinal);
             var secondRule = ReviewSources.Team010.Replace("No braces", "Second rule: no braces", StringComparison.Ordinal);
+            var workingRule = ReviewSources.Team010.Replace("No braces", "Working folder rule: no braces", StringComparison.Ordinal);
             var firstSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 1", StringComparison.Ordinal));
             var secondSource = ReviewSources.Class("Core", ReviewSources.SignBad.Replace("x > 0", "x > 2", StringComparison.Ordinal));
 
             harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010) });
             harness.Fake.AddCommit("first", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(firstRule), [path] = firstSource }, "old");
             harness.Fake.AddCommit("second", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(secondRule), [path] = secondSource }, "old");
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, "commitfence.json"), ReviewSources.Settings(workingRule));
 
             var outcome = harness.RunWithInput(_promptHookArguments, PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal));
 
@@ -200,19 +206,22 @@ public sealed class HookReviewTests
             var firstBlock = output.Slice(0, cut).ToString();
             var secondBlock = after.ToString();
 
-            Assert.Contains("TEAM010: First rule: no braces", firstBlock, StringComparison.Ordinal);
+            Assert.Contains("TEAM010: Working folder rule: no braces", firstBlock, StringComparison.Ordinal);
             Assert.Contains("x > 1", firstBlock, StringComparison.Ordinal);
             Assert.DoesNotContain("x > 2", firstBlock, StringComparison.Ordinal);
-            Assert.Contains("TEAM010: Second rule: no braces", secondBlock, StringComparison.Ordinal);
+            Assert.Contains("TEAM010: Working folder rule: no braces", secondBlock, StringComparison.Ordinal);
             Assert.Contains("x > 2", secondBlock, StringComparison.Ordinal);
+            Assert.DoesNotContain("First rule", outcome.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Second rule", outcome.Output, StringComparison.Ordinal);
         }
     }
 
     /// <summary>
-    /// Findings at the same file and line across three pushed trees remain distinct when their source or rule title differs.
+    /// Findings at the same file and line across three pushed refs remain distinct when their source differs: all are judged
+    /// by the one settings file of the working folder, so a ref that holds other settings and the same source adds none.
     /// </summary>
     [Fact]
-    public void FindingsOfDifferentTreesAreKeptWhenTheirSourceOrRuleDiffers()
+    public void FindingsOfDifferentRefsAreKeptWhenTheirSourceDiffers()
     {
         using(var harness = new ReviewHarness())
         {
@@ -229,10 +238,14 @@ public sealed class HookReviewTests
             var input = PushLine("first", "old") + "\n" + PushLine("second", "old").Replace("refs/heads/main", "refs/heads/topic", StringComparison.Ordinal)
                 + "\n" + PushLine("third", "old").Replace("refs/heads/main", "refs/heads/other", StringComparison.Ordinal);
 
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, "commitfence.json"), ReviewSources.Settings(withMessage));
+
             var outcome = harness.RunWithInput(_promptHookArguments, input);
 
             Assert.Equal(ExitCode.Blocked, outcome.ExitCode);
-            Assert.Contains("3 of 3", outcome.Output, StringComparison.Ordinal);
+            Assert.Contains("2 of 2", outcome.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("3 of 3", outcome.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Braces are not allowed", outcome.Output, StringComparison.Ordinal);
         }
     }
 

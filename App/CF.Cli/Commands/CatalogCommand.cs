@@ -10,7 +10,7 @@ namespace CF.Cli.Commands;
 
 /// <summary>
 /// Prints the artifact types of the languages and their properties, with the kind of value each takes and whether it
-/// needs the build.
+/// is read from the file alone.
 /// </summary>
 internal sealed class CatalogCommand
 {
@@ -43,7 +43,7 @@ internal sealed class CatalogCommand
 
     private void PrintArtifactType(ArtifactType artifactType)
     {
-        var note = artifactType.KnownOnlyFromMeaning ? " (needs the build)" : string.Empty;
+        var note = artifactType.KnownOnlyFromMeaning ? " (not known from the file alone)" : string.Empty;
 
         _output.WriteLine($"  {artifactType.Name}{note}: {artifactType.Description}");
         var width = WidestName(artifactType);
@@ -90,6 +90,6 @@ internal sealed class CatalogCommand
 
     private static string FormatKind(PropertyDescriptor property)
     {
-        return property.Kind == PropertyKind.Meaning ? "needs the build" : "reads the file";
+        return property.Kind == PropertyKind.Meaning ? "not known from the file alone" : "reads the file";
     }
 }

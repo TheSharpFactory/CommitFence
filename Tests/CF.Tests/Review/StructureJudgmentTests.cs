@@ -128,6 +128,50 @@ public sealed class StructureJudgmentTests
         }
     }
 
+    /// <summary>
+    /// A push review makes no build either: it judges no structure, names the rule as left out, and neither refreshes nor
+    /// clears the judgment an earlier review recorded.
+    /// </summary>
+    [Fact]
+    public void APushReviewLeavesTheJudgmentOfAnEarlierReviewAsItWas()
+    {
+        using(var harness = new ReviewHarness())
+        {
+            var files = new SystemFileSystem();
+            var data = new TestDataFolder(Path.Combine(harness.Scratch, "judgments"));
+            var judgments = new FileStructureJudgments(data, files);
+            var toolchain = new FakeToolchain { Answer = new FixedToolchainAnswer(Array.Empty<Core.Findings.Finding>(), Answers(FilePath)).Answer };
+            var source = "namespace Demo.App;\n\nclass Caller { }\n";
+
+            harness.StructureJudgments = judgments;
+            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(Answers(FilePath))) };
+            harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source });
+            harness.Fake.AddCommit("after", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source + "\n" }, "before");
+            harness.WriteCommitToWorkFolder("after");
+            judgments.Save(harness.Fake.Repository, EarlierJudgment());
+
+            var original = File.ReadAllText(Assert.Single(Directory.GetFiles(data.RootFolder, "*.json", SearchOption.AllDirectories)));
+            var pushed = new PushedRef("refs/heads/main", FakeGit.IdOf("after"), "refs/heads/main", FakeGit.IdOf("before"));
+            var scope = ReviewScope.ForPush("origin", "https://example.invalid/origin", PushedRefs.FromRefs(new PushedRef[] { pushed }));
+
+            var review = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
+            var service = new StructureService(new StructureServiceParts
+            {
+                Files = files,
+                SettingsLock = new FileSettingsLock(data),
+                Languages = harness.Languages,
+                Git = harness.Git,
+                Judgments = judgments
+            });
+
+            Assert.Equal(ExitCode.Passed, review.ExitCode);
+            Assert.Empty(review.Findings);
+            Assert.Empty(toolchain.Requests);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Skipped);
+            AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
+        }
+    }
+
     private static StructureJudgment EarlierJudgment()
     {
         var breach = new StructureBreach

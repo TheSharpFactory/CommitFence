@@ -53,7 +53,7 @@ internal sealed class ReviewExecution
         }
         catch(SettingsException exception)
         {
-            var shown = SettingsFileName.Default + " (in the tree under review)";
+            var shown = SettingsFileName.Default + " (in the working folder)";
 
             return new ReviewRunOutcome(answer, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
         }
@@ -75,7 +75,7 @@ internal sealed class ReviewExecution
         }
         catch(SettingsException exception)
         {
-            var shown = SettingsFileName.Default + " (in the tree under review)";
+            var shown = SettingsFileName.Default + " (in the working folder)";
 
             return new ReviewRunOutcome(null, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
         }

@@ -10,8 +10,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// The whole-folder review on real git, and the push whose answer the warm private copy and a cold rebuild must agree on.
-/// These start git and real builds.
+/// The whole-folder review on real git, and the push and the range review that must agree on code that does not compile.
+/// These start git and the program.
 /// </summary>
 public sealed partial class WholeRealGitTests
 {
@@ -103,12 +103,11 @@ public sealed partial class WholeRealGitTests
     }
 
     /// <summary>
-    /// A renamed library file breaks a multi-targeted consumer: the push hook, which still builds, reports the compile error,
-    /// and a range review of the same commits makes no build, so it reports no compile error and names the compiler's errors
-    /// as left out.
+    /// A renamed library file breaks a multi-targeted consumer. Neither the push hook nor a range review of the same commits
+    /// makes a build: the push is not stopped, both report no finding and both name the compiler's errors as left out.
     /// </summary>
     [Fact]
-    public void ARangeReviewLeavesOutTheCompileErrorThatTheBuildingPushReports()
+    public void APushAndARangeReviewAgreeAndLeaveOutTheCompileError()
     {
         Assert.SkipUnless(HasReferencePackOf("9."), "the targeting pack of net9.0 is not installed, and a review never fetches packages, so the fixture cannot target net9.0");
         using(var sandbox = new GitSandbox())
@@ -126,9 +125,9 @@ public sealed partial class WholeRealGitTests
             repository.Commit("initial");
             repository.Git("push", "-q", "--no-verify", "origin", "main");
 
-            // the warm-up: a clean push through the hook, so that the private copy and the kept answers exist
+            // a clean push through the hook
             repository.Write("Library/Extra.cs", "namespace Library;\n\npublic static class Extra\n{\n    public static int Two()\n    {\n        return 2;\n    }\n}\n");
-            var warmTip = repository.Commit("a clean change that warms the private copy");
+            var warmTip = repository.Commit("a clean change");
             var warm = sandbox.RunGit(repository.Folder, "push", "origin", "main");
 
             Assert.Equal(0, warm.ExitCode);
@@ -141,24 +140,22 @@ public sealed partial class WholeRealGitTests
             var brokenTip = repository.Commit("Greeter.cs is renamed and Old() is removed");
 
             var push = sandbox.RunGit(repository.Folder, "push", "origin", "main");
-            var cold = sandbox.RunProgramWith(repository.Folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["COMMITFENCE_DATA_FOLDER"] = Path.Combine(sandbox.Root, "data-cold") }, "review", "--base", warmTip, "--head", brokenTip);
+            var range = sandbox.RunProgram(repository.Folder, "review", "--base", warmTip, "--head", brokenTip);
 
             var hookText = push.Output + push.Error;
 
-            Assert.NotEqual(0, push.ExitCode);
-            Assert.Equal("refs/heads/main " + warmTip, repository.RemoteRefs());
-            var useLine = ReviewSources.LineOf(Consumer, "Greeter.Old()");
+            // no build, so the compiler's error is not found and the push is not stopped
+            Assert.True(push.ExitCode == 0, "the hook said: " + hookText);
+            Assert.Equal("refs/heads/main " + brokenTip, repository.RemoteRefs());
+            Assert.Empty(FindingsIn(hookText));
+            Assert.DoesNotContain("CS0117", hookText, StringComparison.Ordinal);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, hookText, StringComparison.Ordinal);
 
-            // the whole text of the hook goes with a failure: on another system that is the only evidence there is
-            Assert.True(Regex.IsMatch(hookText, $@"(?m)^Consumer/Use\.cs\({useLine},\d+\): error CS0117: .*\[Consumer, net9\.0\]\s*$"), "the hook said: " + hookText);
-            Assert.DoesNotContain("[Consumer, net11.0", hookText, StringComparison.Ordinal);
-
-            // the range review makes no build: no compile error, and it says what it left out
-            Assert.Equal(0, cold.ExitCode);
-            Assert.Empty(FindingsIn(cold.Output));
-            Assert.DoesNotContain("CS0117", cold.Output, StringComparison.Ordinal);
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, cold.Output, StringComparison.Ordinal);
-            Assert.NotEmpty(FindingsIn(hookText));
+            // the range review of the same commits agrees
+            Assert.Equal(0, range.ExitCode);
+            Assert.Empty(FindingsIn(range.Output));
+            Assert.DoesNotContain("CS0117", range.Output, StringComparison.Ordinal);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, range.Output, StringComparison.Ordinal);
         }
     }
 

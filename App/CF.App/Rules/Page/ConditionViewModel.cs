@@ -15,8 +15,8 @@ namespace CF.App.Rules.Page;
 /// </summary>
 internal sealed partial class ConditionViewModel : ObservableObject
 {
-    private static string QuickGroup { get; } = "Read from the file: runs in quick mode";
-    private static string BuildGroup { get; } = "Needs the build: full review only";
+    private static string QuickGroup { get; } = "Read from the file";
+    private static string BuildGroup { get; } = "Not known from the file alone";
     private static string CountSuffix { get; } = " count";
     private static string DepthSuffix { get; } = " depth";
 

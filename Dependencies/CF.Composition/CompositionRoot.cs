@@ -125,7 +125,7 @@ public static class CompositionRoot
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
         var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
         var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, analyses);
-        var namedFiles = new NamedFilesReview(parts.Clock, request.Languages, settings, fileReviewer);
+        var namedFiles = new NamedFilesReview(parts.Clock, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
         {
             Parts = parts,

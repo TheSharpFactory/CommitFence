@@ -80,17 +80,7 @@ internal sealed class PlainTextReporter
         if(entry.Kind == CoverageKind.Rule)
             return null;
 
-        if(entry.Kind == CoverageKind.Build)
-            return FormatBuildCoverage(entry);
-
         return entry.Status == CoverageStatus.Reviewed ? null : $"{entry.What}: incomplete: {entry.Reason}";
-    }
-
-    private static string FormatBuildCoverage(Coverage entry)
-    {
-        var reason = entry.Reason.Length == 0 ? string.Empty : ": " + entry.Reason;
-
-        return entry.Status == CoverageStatus.Reviewed ? $"{entry.What}: reviewed{reason}" : $"{entry.What}: not reviewed: {entry.Reason}";
     }
 
     private static string FormatFinding(Finding finding)

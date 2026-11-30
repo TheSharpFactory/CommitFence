@@ -27,6 +27,6 @@ internal static class CompilerWarningType
             CoverageMeaning(Message, PropertyValueType.Text, "The compiler diagnostic message.", NoValues)
         };
 
-        return new ArtifactType(Name, "A C# compiler warning on a source file of the review. Only known from the build.", properties, true) { RuleVersion = CoverageRuleVersion };
+        return new ArtifactType(Name, "A C# compiler warning on a source file of the review. CommitFence does not judge it.", properties, true) { RuleVersion = CoverageRuleVersion };
     }
 }

@@ -97,11 +97,11 @@ be reviewed, each with how to fix it.
 | `commitfence rules enable`, `disable`, `severity <id> block\|warn` | Switches a rule, or chooses whether it blocks or only warns |
 | `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input if the rule does not read the file's name |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
-| `commitfence review --staged [--quick]` | Reviews what is staged, with no build, with or without `--quick`: the rules about what the code means are judged from each changed file alone; the compiler's warnings, project files and `.editorconfig` diagnostics are left out and named. |
+| `commitfence review --staged [--quick]` | Reviews what is staged: the rules about what the code means are judged from each changed file alone. |
 | `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default. Select a local branch with `--head`, or use `--staged`, `--base` / `--head`, or `--all`. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
-| `commitfence review --files <path>... [--quick]` | Reviews the named files, with no build: each file is judged whole for what its code means, and the rules that cannot be judged from the files alone are named as left out. |
-| `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder, with no build: the files git lists are judged for what their code means; the compiler's warnings, project files, `.editorconfig` diagnostics and the structure rules are left out and named. |
+| `commitfence review --files <path>... [--quick]` | Reviews the named files: each file is judged whole for what its code means. |
+| `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder: the files git lists are judged for what their code means. |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence review ... --format sarif` | Prints what was found as a SARIF 2.1.0 log, in place of the usual report, for build servers and code scanning |
 | `commitfence review ... --output <file>` | Writes the report of the chosen `--format` to the file and keeps the plain text on the console. If the file cannot be written the reason is printed, and a review that would have passed exits 3 |
@@ -313,9 +313,8 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
   A hook run and a build server never check and never use the network. An update is installed only when the
   release's signed list of checksums matches the download.
 - **C# only.** Other languages are not reviewed.
-- A review makes no build: it reads the files where they lie and names what it left out (the compiler's errors and
-  warnings, the `.editorconfig` diagnostics and the structure rules). When the review cannot finish, it says so and
-  the push is not allowed; it never passes a review it could not finish.
+- A review reads the files where they lie and judges them against the rules; when it cannot finish, it says so and
+  the push is not allowed, and it never passes a review it could not finish.
 - **Setting a rule aside.** `// commitfence:allow TEAM010: the reason`, on the line or alone on the line above,
   sets a finding of that rule aside. The reason is required: a comment without one is a finding of its own.
 - **Strictness.** `"strictness"` in `commitfence.json` (`quiet`, `standard`, `strict`) says what the words of

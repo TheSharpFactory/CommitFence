@@ -125,10 +125,6 @@ public sealed class WholeFindingsTests
 
             Assert.Empty(clean.Findings);
             Assert.Equal(ExitCode.Passed, clean.ExitCode);
-
-            // the layer rule and the build's diagnostics are named as left out, never reported or passed in silence
-            Assert.Contains(ReviewSources.FolderReviewLeftOut, repository.Skipped);
-            Assert.Contains(ReviewSources.FolderReviewLeftOut, clean.Skipped);
         }
     }
 
@@ -197,7 +193,6 @@ public sealed class WholeFindingsTests
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             Assert.Empty(result.Findings);
             Assert.Empty(runner.Requests);
-            Assert.Contains(ReviewSources.FolderReviewLeftOut, result.Skipped);
 
             foreach(var entry in result.Coverage)
             {

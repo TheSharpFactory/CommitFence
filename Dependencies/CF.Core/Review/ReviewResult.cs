@@ -112,11 +112,8 @@ public sealed class ReviewResult
     /// </summary>
     public IReadOnlyList<string> Skipped { get; init; }
 
-    /// <summary>Whether the review intentionally omitted the checks that require a build.</summary>
+    /// <summary>Whether the person or the hook asked for a quick review.</summary>
     public bool IsQuick { get; internal init; }
-
-    /// <summary>Whether the review made no build, as a quick review or the review of a whole folder.</summary>
-    public bool MadeNoBuild { get; internal init; }
 
     /// <summary>
     /// A short account of the review.

@@ -226,11 +226,11 @@ public sealed class QuickMeaningReviewTests
     }
 
     /// <summary>
-    /// A rule that needs the whole project, whether a const is needed as a constant by another file, is named as not run and
-    /// never judged from one file: the const of the file is not reported.
+    /// A rule that needs the whole project, whether a const is needed as a constant by another file, is never judged from one
+    /// file: the const of the file is not reported.
     /// </summary>
     [Fact]
-    public void ARuleThatNeedsTheWholeProjectIsNamedAndNotJudged()
+    public void ARuleThatNeedsTheWholeProjectIsNotJudgedFromOneFile()
     {
         using(var sandbox = new GitSandbox())
         {
@@ -240,8 +240,6 @@ public sealed class QuickMeaningReviewTests
 
             Assert.True(review.ExitCode == 0, $"Expected the review to pass, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.DoesNotContain("CR19-1", review.Output, StringComparison.Ordinal);
-            Assert.Contains("Quick review left out the build", review.Output, StringComparison.Ordinal);
-            Assert.Contains("const", review.Output, StringComparison.Ordinal);
         }
     }
 

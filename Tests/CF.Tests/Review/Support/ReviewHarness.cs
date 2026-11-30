@@ -201,6 +201,6 @@ internal sealed class ReviewHarness : IDisposable
             History = History
         });
 
-        return new ReviewService(new NamedFilesReview(Clock, Languages, settings, fileReviewer), tree, new PushScopeFinder(Git));
+        return new ReviewService(new NamedFilesReview(Clock, settings, fileReviewer), tree, new PushScopeFinder(Git));
     }
 }

@@ -168,7 +168,7 @@ public sealed class RealGitReviewTests
 
             repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
             repository.Commit("initial");
-            var git = new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder));
+            var git = new GitCommandLine(sandbox.Runner);
             var finder = new StagedScopeFinder(git, git);
 
             repository.Write("src/Core.cs", _cleanAndMore);
@@ -200,7 +200,7 @@ public sealed class RealGitReviewTests
 
             repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
             repository.Commit("initial");
-            var git = new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder));
+            var git = new GitCommandLine(sandbox.Runner);
             var finder = new StagedScopeFinder(git, git);
 
             repository.Write("src/Billing/Invoice.cs", _clean);
@@ -275,7 +275,7 @@ public sealed class RealGitReviewTests
             repository.Git("update-ref", "refs/remotes/fork/main", published);
             repository.Git("config", "remote.pushDefault", "backup");
             repository.Git("config", "branch.main.pushRemote", "fork");
-            var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder)));
+            var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner));
 
             var fork = finder.Find(repository.Folder);
 
@@ -341,7 +341,7 @@ public sealed class RealGitReviewTests
             repository.Git("update-ref", "refs/remotes/origin/main", published);
             if(pushDefault != null)
                 repository.Git("config", "push.default", pushDefault);
-            var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner, new FolderOfTest(sandbox.DataFolder)));
+            var finder = new PushScopeFinder(new GitCommandLine(sandbox.Runner));
 
             var answer = finder.Find(repository.Folder);
 
@@ -413,7 +413,7 @@ public sealed class RealGitReviewTests
             repository.Commit("initial");
             var tree = repository.Git("rev-parse", "HEAD^{tree}");
             var data = new FolderOfTest(Path.Combine(sandbox.Root, "private-copies"));
-            var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
+            var location = new GitCommandLine(sandbox.Runner).FindRepository(repository.Folder);
             var store = new GitSnapshotStore(sandbox.Runner, data);
 
             var folder = store.MoveTo(location, tree);

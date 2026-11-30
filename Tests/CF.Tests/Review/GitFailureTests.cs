@@ -32,7 +32,7 @@ public sealed class GitFailureTests
             var runner = CreateGitScript(harness, scenario);
             var dataFolder = new FolderOfTest(Path.Combine(harness.Scratch, "data"));
 
-            harness.Git = new GitCommandLine(runner, dataFolder);
+            harness.Git = new GitCommandLine(runner);
             harness.Snapshots = new GitSnapshotStore(runner, dataFolder);
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("base", "head"), null);

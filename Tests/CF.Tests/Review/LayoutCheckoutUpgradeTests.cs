@@ -21,7 +21,7 @@ public sealed class LayoutCheckoutUpgradeTests
         {
             var repository = sandbox.CreateRepository("legacy-checkout");
             var data = new FolderOfTest(sandbox.DataFolder);
-            var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
+            var location = new GitCommandLine(sandbox.Runner).FindRepository(repository.Folder);
             var folder = RepositoryDataFolder.For(data.RootFolder, location);
             var copy = Path.Combine(folder, "tree");
             var sourcePath = Path.Combine(copy, "Sample.cs");

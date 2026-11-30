@@ -27,7 +27,7 @@ public sealed class PrivateCopiesTests
         {
             var repository = sandbox.CreateRepository("gone-repo");
             var data = new FolderOfTest(sandbox.DataFolder);
-            var git = new GitCommandLine(sandbox.Runner, data);
+            var git = new GitCommandLine(sandbox.Runner);
             var store = new GitSnapshotStore(sandbox.Runner, data);
             var copies = new FilePrivateCopies(data);
 
@@ -64,7 +64,7 @@ public sealed class PrivateCopiesTests
         {
             var repository = sandbox.CreateRepository("present-repo");
             var data = new FolderOfTest(sandbox.DataFolder);
-            var git = new GitCommandLine(sandbox.Runner, data);
+            var git = new GitCommandLine(sandbox.Runner);
             var store = new GitSnapshotStore(sandbox.Runner, data);
             var copies = new FilePrivateCopies(data);
 
@@ -317,7 +317,7 @@ public sealed class PrivateCopiesTests
         {
             var repository = sandbox.CreateRepository("unwritable-record");
             var data = new FolderOfTest(sandbox.DataFolder);
-            var git = new GitCommandLine(sandbox.Runner, data);
+            var git = new GitCommandLine(sandbox.Runner);
             var store = new GitSnapshotStore(sandbox.Runner, data);
 
             repository.Write("Sample.cs", "public class Sample { }\n");

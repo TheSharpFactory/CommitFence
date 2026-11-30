@@ -262,7 +262,7 @@ public sealed class FixServiceTests
         var store = new GitSnapshotStore(sandbox.Runner, data);
         var runner = formatter != null ? formatter : sandbox.Runner;
         var service = new FixService(new Core.Code.ILanguage[] { new CSharpLanguage(runner, files, data) }, store, new FileReviewLock(data), files);
-        var location = new GitCommandLine(sandbox.Runner, data).FindRepository(repository.Folder);
+        var location = new GitCommandLine(sandbox.Runner).FindRepository(repository.Folder);
 
         return new FixServiceSetup(store, service, location);
     }

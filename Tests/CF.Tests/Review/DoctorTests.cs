@@ -186,7 +186,7 @@ public sealed class DoctorTests
             var service = Service(new DoctorServiceRequest
             {
                 Folder = folder.Path,
-                Git = new GitCommandLine(runner, data),
+                Git = new GitCommandLine(runner),
                 DataFolder = data,
                 GitRunner = runner,
                 Dotnet = new ScriptedProcessRunner()
@@ -235,7 +235,7 @@ public sealed class DoctorTests
             var service = Service(new DoctorServiceRequest
             {
                 Folder = repo.Folder,
-                Git = new GitCommandLine(sandbox.Runner, data),
+                Git = new GitCommandLine(sandbox.Runner),
                 DataFolder = data,
                 GitRunner = sandbox.Runner,
                 Dotnet = Dotnet(true, "11.0.100")
@@ -290,7 +290,7 @@ public sealed class DoctorTests
         {
             var repo = sandbox.CreateRepository("copy");
             var data = new FolderOfTest(sandbox.DataFolder);
-            var git = new GitCommandLine(sandbox.Runner, data);
+            var git = new GitCommandLine(sandbox.Runner);
             var store = new GitSnapshotStore(sandbox.Runner, data);
             var repository = git.FindRepository(repo.Folder);
 

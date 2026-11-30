@@ -66,9 +66,15 @@ public sealed class TreeReview
             // an update of the program waits for this review: the lock is held for as long as the review runs
             using(_programLock.HoldForReview())
             {
+                var request = new TreeReviewRequest(repository, scope, settingsPath, started);
+
+                // a review without a build moves no private copy, so it has nothing to hold
+                if(scope.Quick)
+                    return FinishLocked(request);
+
                 using(_reviewLock.Acquire(repository))
                 {
-                    return FinishLocked(new TreeReviewRequest(repository, scope, settingsPath, started));
+                    return FinishLocked(request);
                 }
             }
         }

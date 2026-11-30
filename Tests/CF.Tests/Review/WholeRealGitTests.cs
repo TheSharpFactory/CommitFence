@@ -44,8 +44,6 @@ public sealed partial class WholeRealGitTests
         }
         """;
 
-    // the directives of the fixture are written with @@ and become # here, so that a review of this file does not take them for
-    // conditional code of its own
     private static string Consumer { get; } = """
         namespace Consumer;
 
@@ -58,14 +56,14 @@ public sealed partial class WholeRealGitTests
 
             public static int Legacy()
             {
-        @@if NET9_0
+        #if NET9_0
                 return Library.Greeter.Old();
-        @@else
+        #else
                 return 0;
-        @@endif
+        #endif
             }
         }
-        """.Replace("@@", "#", StringComparison.Ordinal);
+        """;
 
     /// <summary>
     /// Running <c>review --all</c> judges the files git lists as the working folder holds them, reports nothing of a file

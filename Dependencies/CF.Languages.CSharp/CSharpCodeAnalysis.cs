@@ -5,6 +5,8 @@ using CF.Analysis.Catalog.Types;
 using CF.Core.Findings;
 using CF.Core.Rules;
 using CF.Languages.CSharp.Catalog.Types;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace CF.Languages.CSharp;
 
@@ -51,24 +53,13 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
 
     /// <inheritdoc />
     /// <remarks>
-    /// A plain scan for a line that starts with the directive, after spaces: no parser reads the text.
+    /// A plain scan for a line that starts with an <c>#if</c> or <c>#elif</c> directive, after spaces, is the cheap first
+    /// step: a text with no such line is not parsed. Only when a line does start so is the text parsed, because the line may
+    /// be inside a raw string literal, a verbatim string or a comment, where it is no directive.
     /// </remarks>
     public bool HasCodeSwitchedBySymbols(string code)
     {
-        var rest = code.AsSpan();
-
-        while(rest.Length > 0)
-        {
-            var end = rest.IndexOf('\n');
-            var line = end >= 0 ? rest.Slice(0, end) : rest;
-
-            rest = end >= 0 ? rest.Slice(end + 1) : ReadOnlySpan<char>.Empty;
-
-            if(StartsConditionalSection(line))
-                return true;
-        }
-
-        return false;
+        return HasLineStartingConditionalSection(code) && HasConditionalDirective(code);
     }
 
     /// <inheritdoc />
@@ -110,6 +101,24 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
         }
     }
 
+    private static bool HasLineStartingConditionalSection(string code)
+    {
+        var rest = code.AsSpan();
+
+        while(rest.Length > 0)
+        {
+            var end = rest.IndexOf('\n');
+            var line = end >= 0 ? rest.Slice(0, end) : rest;
+
+            rest = end >= 0 ? rest.Slice(end + 1) : ReadOnlySpan<char>.Empty;
+
+            if(StartsConditionalSection(line))
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool StartsConditionalSection(ReadOnlySpan<char> line)
     {
         var directive = line.TrimStart();
@@ -117,7 +126,22 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
         if(directive.Length == 0 || directive[0] != '#')
             return false;
 
-        return directive.Slice(1).TrimStart().StartsWith("if", StringComparison.Ordinal);
+        var name = directive.Slice(1).TrimStart();
+
+        return name.StartsWith("if", StringComparison.Ordinal) || name.StartsWith("elif", StringComparison.Ordinal);
+    }
+
+    private static bool HasConditionalDirective(string code)
+    {
+        var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
+
+        foreach(var trivia in tree.GetRoot().DescendantTrivia())
+        {
+            if(trivia.IsKind(SyntaxKind.IfDirectiveTrivia) || trivia.IsKind(SyntaxKind.ElifDirectiveTrivia))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool AsksIfNeededAsConstant(IReadOnlyList<RuleCondition> conditions)

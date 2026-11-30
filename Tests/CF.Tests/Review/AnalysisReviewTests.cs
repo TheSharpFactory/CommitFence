@@ -49,6 +49,17 @@ public sealed class AnalysisReviewTests
         }
         """;
 
+    private static string DirectivesInAString { get; } = """"
+        public string Text()
+        {
+            return """
+                #if DEBUG
+                a line of text
+                #endif
+                """;
+        }
+        """";
+
     private static string NamedLikeItsFile { get; } = /*lang=json,strict*/ """
         {
             "id": "CR22-2",
@@ -177,6 +188,24 @@ public sealed class AnalysisReviewTests
             Assert.Contains($"{ExamplePath}({ReviewSources.LineOf(source, "Tuple.Create(1, 2)")},", review.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("not run", review.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("does not build", review.Output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A staged file whose only <c>#if</c> is a line inside a raw string literal is reviewed whole: it is not read in part and
+    /// the review is not incomplete.
+    /// </summary>
+    [Fact]
+    public void ADirectiveInsideAStringDoesNotMakeTheReviewIncomplete()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = Prepare(sandbox, ReviewSources.Settings(ReviewSources.Team010), new StagedExample { After = ReviewSources.Class("Quoted", DirectivesInAString) });
+
+            var review = RunForm(sandbox, repository, "staged");
+
+            Assert.True(review.ExitCode == 0, $"Expected the review to pass, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+            Assert.DoesNotContain("read in part", review.Output, StringComparison.Ordinal);
         }
     }
 

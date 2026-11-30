@@ -46,7 +46,7 @@ internal static class ConstructFactWriter
 
     /// <summary>
     /// What the other side of a comparison with null is; nothing when the expression is not one, and nothing when the type of
-    /// the other side does not resolve.
+    /// the other side does not resolve or was bound with an error.
     /// </summary>
     public static string NullComparisonOperand(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
     {
@@ -61,12 +61,15 @@ internal static class ConstructFactWriter
         var other = leftIsNull ? node.Right : node.Left;
         var type = model.GetTypeInfo(other, cancellation).Type;
 
+        if(ErrorBinding.IsBoundWithError(type, model, other.SpanStart, cancellation))
+            return null;
+
         return OperandKind(type);
     }
 
     /// <summary>
     /// What the member reached through this is; nothing when the access is not written with this, and nothing when the member
-    /// does not resolve (such as an extension method of a package).
+    /// does not resolve or was bound with an error (such as an extension method of a package).
     /// </summary>
     public static string ThisAccessMember(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
     {
@@ -74,6 +77,9 @@ internal static class ConstructFactWriter
             return null;
 
         var symbol = model.GetSymbolInfo(node.Name, cancellation).Symbol;
+
+        if(ErrorBinding.IsBoundWithError(symbol, model, node.Name.SpanStart, cancellation))
+            return null;
 
         return MemberKind(symbol);
     }

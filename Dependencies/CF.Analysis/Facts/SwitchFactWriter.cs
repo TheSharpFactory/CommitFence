@@ -24,11 +24,15 @@ internal static class SwitchFactWriter
 
     /// <summary>
     /// The kind of the expression type switched on: enum, integer, string, char, boolean or other; nothing when the type does
-    /// not resolve (a name the compiler cannot find, such as a type of a package), which is no answer and never "other".
+    /// not resolve or was bound with an error (a name the compiler cannot find, such as a type of a package, or one it binds to
+    /// another type of the same name), which is no answer and never "other".
     /// </summary>
     public static string GoverningKind(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
     {
         var type = model.GetTypeInfo(statement.Expression, cancellation).Type;
+
+        if(ErrorBinding.IsBoundWithError(type, model, statement.Expression.SpanStart, cancellation))
+            return null;
 
         if(type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             type = named.TypeArguments[0];

@@ -71,6 +71,44 @@ public sealed class CodeAnalyzerRulesTests
         }
         """;
 
+    private static string ComparisonSwitch { get; } = """
+        using System;
+
+        namespace Sample;
+
+        public class Router
+        {
+            public int Route(Comparison comparison)
+            {
+                switch(comparison)
+                {
+                    case Comparison.A:
+                        return 1;
+                }
+
+                return 0;
+            }
+        }
+        """;
+
+    private static string ComparisonEnumType { get; } = """
+        public enum Comparison
+        {
+            A,
+            B
+        }
+        """;
+
+    private static string ComparisonEnumFile { get; } = """
+        namespace Sample;
+
+        public enum Comparison
+        {
+            A,
+            B
+        }
+        """;
+
     private static string MissingThisCall { get; } = """
         namespace Sample;
 
@@ -328,6 +366,36 @@ public sealed class CodeAnalyzerRulesTests
 
         Assert.Empty(CodeAnalyzer.AnalyzeFragment(MissingSwitch, rules));
         Assert.Equal("CR16-2 7:9", Assert.Single(Places(CodeAnalyzer.AnalyzeFragment(TextSwitch, rules))));
+    }
+
+    /// <summary>
+    /// A switch over a name that the compiler binds with an error, such as an enum of another file whose name is also that of a
+    /// generic delegate of the framework, gives no answer; with the enum declared, or with a string, the rule judges as before.
+    /// </summary>
+    [Fact]
+    public void ASwitchOverANameBoundWithAnErrorIsNotReported()
+    {
+        var rules = ProductRules.Only("CR16-2");
+        var text = ComparisonSwitch.Replace("Comparison comparison", "string comparison").Replace("Comparison.A", "\"a\"");
+
+        Assert.Empty(CodeAnalyzer.AnalyzeFragment(ComparisonSwitch, rules));
+        Assert.Empty(CodeAnalyzer.AnalyzeFragment(ComparisonSwitch + "\n" + ComparisonEnumType, rules));
+        Assert.Equal("CR16-2 9:9", Assert.Single(Places(CodeAnalyzer.AnalyzeFragment(text, rules))));
+    }
+
+    /// <summary>
+    /// A switch in one file over an enum that another file of the folder declares is judged with the enum: no finding.
+    /// </summary>
+    [Fact]
+    public void ASwitchOverAnEnumOfAnotherFileIsNotReported()
+    {
+        using(var folder = new TestFolder())
+        {
+            Write(folder, "Comparison.cs", ComparisonEnumFile);
+            Write(folder, "Router.cs", ComparisonSwitch);
+
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR16-2")));
+        }
     }
 
     /// <summary>

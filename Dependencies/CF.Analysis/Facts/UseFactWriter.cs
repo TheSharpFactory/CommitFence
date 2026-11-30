@@ -46,14 +46,14 @@ internal sealed class UseFactWriter
 
         var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
 
-        AddTarget(TargetOf(symbol), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
+        AddTarget(TargetOf(symbol, name.SpanStart), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
     }
 
     /// <summary>Records an explicitly written unsigned 32-bit type, including declarations without operations.</summary>
     public void Add(PredefinedTypeSyntax type)
     {
         if(type.Keyword.IsKind(SyntaxKind.UIntKeyword))
-            AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32)), type, type.SpanStart, UsePlace.Reference);
+            AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32), type.SpanStart), type, type.SpanStart, UsePlace.Reference);
     }
 
     /// <summary>Records a written tuple type, including declarations with no operation.</summary>
@@ -64,7 +64,7 @@ internal sealed class UseFactWriter
 
         var type = _model.GetTypeInfo(tuple, _cancellation).Type;
 
-        AddTarget(TargetOf(type), tuple, tuple.SpanStart, UsePlace.Reference);
+        AddTarget(TargetOf(type, tuple.SpanStart), tuple, tuple.SpanStart, UsePlace.Reference);
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ internal sealed class UseFactWriter
             return;
         }
 
-        AddTarget(TargetOf(symbol), scope, position, place);
+        AddTarget(TargetOf(symbol, position), scope, position, place);
         AddTypeArguments(symbol.ContainingType, scope, position, 0);
     }
 
@@ -135,7 +135,7 @@ internal sealed class UseFactWriter
 
     private void AddMethod(IMethodSymbol method, SyntaxNode scope, int position, UsePlace place)
     {
-        AddTarget(TargetOf(method), scope, position, place);
+        AddTarget(TargetOf(method, position), scope, position, place);
         AddTypeArguments(method.ContainingType, scope, position, 0);
         foreach(var argument in method.TypeArguments)
         {
@@ -176,7 +176,7 @@ internal sealed class UseFactWriter
     private void AddNamedType(INamedTypeSymbol type, SyntaxNode scope, int position, int depth)
     {
         if(!IsOfTheLanguage(type))
-            AddTarget(TargetOf(type), scope, position, UsePlace.Reference);
+            AddTarget(TargetOf(type, position), scope, position, UsePlace.Reference);
 
         AddTypeArguments(type, scope, position, depth);
     }
@@ -199,9 +199,13 @@ internal sealed class UseFactWriter
         return type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_DateTime && type.SpecialType != SpecialType.System_UInt32;
     }
 
-    private UseTarget TargetOf(ISymbol symbol)
+    private UseTarget TargetOf(ISymbol symbol, int position)
     {
         if(symbol == null)
+            return null;
+
+        // a generic type written without its type arguments was bound with an error: no use, even when the model hands back a type
+        if(ErrorBinding.IsGenericWithoutArguments(symbol, _model, position, _cancellation))
             return null;
 
         if(_targets.TryGetValue(symbol, out var known))

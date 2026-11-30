@@ -66,10 +66,11 @@ public sealed partial class WholeRealGitTests
         """;
 
     /// <summary>
-    /// Running <c>review --all</c> reviews HEAD rather than working-tree edits and leaves local work intact.
+    /// Running <c>review --all</c> judges the files git lists as the working folder holds them, reports nothing of a file
+    /// git does not track, says so, and leaves local work intact.
     /// </summary>
     [Fact]
-    public void WholeReviewUsesHeadAndPreservesLocalWork()
+    public void WholeReviewJudgesTheWorkingFolderAndPreservesLocalWork()
     {
         var breach = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad);
 
@@ -77,10 +78,11 @@ public sealed partial class WholeRealGitTests
         {
             var repository = sandbox.CreateRepository("whole");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", breach));
-            repository.Commit("a committed breach");
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignOk)), new FileText("src/Old.cs", ReviewSources.Class("Old", ReviewSources.Add, ReviewSources.SignBad)));
+            repository.Commit("a clean file and a committed breach");
             repository.LeaveWorkInProgress();
-            repository.Write("src/Core.cs", ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignOk));
+            repository.Write("src/Core.cs", breach);
+            repository.Write("src/Old.cs", ReviewSources.Class("Old", ReviewSources.Add, ReviewSources.SignOk));
             repository.Write("docs/staged.txt", "a staged edit\n");
             repository.Git("add", "docs/staged.txt");
             repository.Write("src/Extra.cs", ReviewSources.Class("Extra", ReviewSources.SignBad));
@@ -90,7 +92,10 @@ public sealed partial class WholeRealGitTests
 
             Assert.Equal(1, review.ExitCode);
             Assert.Contains($"src/Core.cs({ReviewSources.LineOf(breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Old.cs", review.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("Extra.cs", review.Output, StringComparison.Ordinal);
+            Assert.Contains("A file git does not track is not part of this review.", review.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("not committed", review.Output, StringComparison.Ordinal);
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
         }
     }

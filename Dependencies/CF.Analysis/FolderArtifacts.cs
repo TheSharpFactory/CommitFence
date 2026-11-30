@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.ExceptionServices;
 using CF.Core.Code;
 
@@ -13,15 +12,13 @@ namespace CF.Analysis;
 internal sealed class FolderArtifacts
 {
     private readonly ProjectAnalysis _analysis;
-    private readonly string _root;
     private readonly IReadOnlyList<string> _paths;
     private readonly WalkedFile[] _files;
     private readonly Exception[] _failures;
 
-    public FolderArtifacts(ProjectAnalysis analysis, string root, IReadOnlyList<string> paths)
+    public FolderArtifacts(ProjectAnalysis analysis, IReadOnlyList<string> paths)
     {
         _analysis = analysis;
-        _root = root;
         _paths = paths;
         _files = new WalkedFile[paths.Count];
         _failures = new Exception[paths.Count];
@@ -64,12 +61,6 @@ internal sealed class FolderArtifacts
 
         FileWalking.RejectSyntaxErrors(model.SyntaxTree, path);
 
-        return FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = RelativeTo(path), JoinsConstFields = true });
-    }
-
-    // Forward slashes, as the path of a file is written in a repository.
-    private string RelativeTo(string path)
-    {
-        return Path.GetRelativePath(_root, path).Replace('\\', '/');
+        return FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), JoinsConstFields = true });
     }
 }

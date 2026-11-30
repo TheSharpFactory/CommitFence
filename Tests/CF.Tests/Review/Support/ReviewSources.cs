@@ -105,6 +105,11 @@ internal static class ReviewSources
         }
         """;
 
+    /// <summary>
+    /// What a review of a whole folder says it left out, because it makes no build.
+    /// </summary>
+    public static string FolderReviewLeftOut { get; } = "This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, and the structure rules.";
+
     public static string ProjectFile { get; } = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>

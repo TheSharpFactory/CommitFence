@@ -19,7 +19,7 @@ internal sealed class ReviewVerdicts
     private static string StagedNothingBlocks { get; } = "No blocking findings in the staged changes";
     private static int MostStagedFilesListed { get; } = 8;
     private static string NoFolderHeading { get; } = "No folder reviewed yet";
-    private static string NoFolderLead { get; } = "It is read as the last commit holds it, old findings included.";
+    private static string NoFolderLead { get; } = "It is read as the working folder holds it, old findings included.";
 
     private readonly IClock _clock;
 
@@ -407,7 +407,7 @@ internal sealed class ReviewVerdicts
         var files = covered.Count;
 
         if(isFolder)
-            facts.Add(new FactViewModel("commit", "As of the last commit"));
+            facts.Add(new FactViewModel("commit", "As it is in the working folder"));
 
         if(files > 0)
         {

@@ -31,7 +31,7 @@ public sealed class StructureJudgmentTests
     /// <summary>
     /// A recorded structure judgment persists across file reviews and incomplete runs, and clears only on a passing review.
     /// </summary>
-    /// <param name="wholeFolder">Whether to run a whole-folder review rather than a commit range review.</param>
+    /// <param name="wholeFolder">Whether to run a whole-folder review, which makes no build and judges no structure, rather than a commit range review.</param>
     /// <param name="failWrite">Whether persisting the judgment fails because the target directory is a file.</param>
     /// <param name="originalPath">The pre-rename source path, or null when the file was not renamed.</param>
     [Theory]
@@ -83,6 +83,16 @@ public sealed class StructureJudgmentTests
             var scope = wholeFolder ? ReviewScope.ForWholeFolder(Path.Combine(harness.RepositoryFolder, "src", "App")) : ReviewScope.ForRange("before", "after");
             var review = harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
 
+            if(wholeFolder)
+            {
+                // a folder on command makes no build, so it judges no structure: it names the rule as left out and records nothing
+                Assert.Equal(ExitCode.Passed, review.ExitCode);
+                Assert.Empty(review.Findings);
+                Assert.Contains(ReviewSources.FolderReviewLeftOut, review.Skipped);
+                Assert.Null(service.Show(harness.RepositoryFolder).LastJudgment);
+                return;
+            }
+
             if(string.CompareOrdinal(originalPath, "src/App/Original.cs") == 0)
             {
                 Assert.Equal(ExitCode.Passed, review.ExitCode);
@@ -115,7 +125,7 @@ public sealed class StructureJudgmentTests
             };
 
             Assert.Equal(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero), recorded.EndedAt);
-            Assert.Equal(wholeFolder ? "src/App" : null, recorded.Folder);
+            Assert.Null(recorded.Folder);
             Assert.Equal(expected, breach);
             Assert.Equal("app may not use store. Caller.Run uses Secret, in src/App/Caller.cs, line 4.", breach.Sentence);
             Assert.Equal("1 use breaks a direction", report.JudgmentSentence(recorded.EndedAt));
@@ -138,8 +148,7 @@ public sealed class StructureJudgmentTests
             var cleanReport = service.Show(harness.RepositoryFolder);
 
             Assert.Empty(Assert.IsType<StructureJudgment>(cleanReport.LastJudgment).Breaches);
-            Assert.Equal($"Nothing breaks them in the last review of {(wholeFolder ? "src/App" : "the changes")}, today 12:00",
-                cleanReport.JudgmentSentence(recorded.EndedAt));
+            Assert.Equal("Nothing breaks them in the last review of the changes, today 12:00", cleanReport.JudgmentSentence(recorded.EndedAt));
         }
     }
 

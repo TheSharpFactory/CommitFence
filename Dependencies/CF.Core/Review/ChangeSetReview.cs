@@ -14,7 +14,8 @@ namespace CF.Core.Review;
 /// working folder): the syntax rules on the files of the change set (the files a push changed, or every file under the
 /// folder of a whole review), each read in every way the build compiles it, then the rules that need meaning and the
 /// structure rules, judged from what the language's own tools answered. A review with no build gives each file of code to
-/// the analysis of its language instead.
+/// the analysis of its language instead; the review of a whole folder on command gives the files of code of a language to
+/// its analysis together, as one folder.
 /// </summary>
 /// <remarks>
 /// A change set whose tree cannot be reviewed, for whatever reason, is recorded as not reviewed and the review goes on
@@ -60,7 +61,7 @@ public sealed class ChangeSetReview
         try
         {
             // a review without a build reads the files where they are: nothing is checked out for it
-            var folder = run.Quick ? repository.WorkFolder : _snapshots.MoveTo(repository, changeSet.Tree);
+            var folder = run.WithoutBuild ? repository.WorkFolder : _snapshots.MoveTo(repository, changeSet.Tree);
             var tree = new TreeUnderReview(repository, changeSet, folder, settingsPath);
 
             ReviewTree(tree, run);
@@ -86,7 +87,7 @@ public sealed class ChangeSetReview
     /// </summary>
     private void ReviewTree(TreeUnderReview tree, ReviewRun run)
     {
-        var toolchainWork = run.Quick ? new List<ToolchainWork>() : _toolchains.FindWork(tree);
+        var toolchainWork = run.WithoutBuild ? new List<ToolchainWork>() : _toolchains.FindWork(tree);
 
         NoteFilesNotLookedAt(tree, toolchainWork, run);
         var workFolder = tree.GivenSettingsPath == null ? tree.Repository.WorkFolder : null;
@@ -110,7 +111,12 @@ public sealed class ChangeSetReview
         SettingsInTree.NoteSharedRules(settings, run);
         try
         {
-            if(run.Quick)
+            if(run.ReviewsFolder)
+            {
+                // the files of code of a folder on command are judged together by the analysis of their language, with no build
+                ReviewFolder(files, run);
+            }
+            else if(run.Quick)
             {
                 // each file of code is judged by the analysis of its language, with no build
                 ReviewFiles(files, Array.Empty<FileReading>(), run);
@@ -214,6 +220,25 @@ public sealed class ChangeSetReview
             run.AddNote($"{count} {tree.ChangeSet.NameOfFiles(count)} of no known language {(count == 1 ? "was" : "were")} not looked at.");
     }
 
+    private void ReviewFolder(ChangeSetFiles files, ReviewRun run)
+    {
+        var settings = files.Settings;
+
+        if(settings == null)
+            return;
+
+        var wholeFolder = files.Tree.ChangeSet.WholeFolder;
+
+        _fileReviewer.ReviewFolder(new FolderReviewRequest
+        {
+            Files = files.Files,
+            TreeFolder = files.Tree.Folder,
+            WholeFolder = wholeFolder == null ? string.Empty : wholeFolder,
+            Rules = settings.ActiveRules,
+            Run = run
+        });
+    }
+
     private List<ReadSource> ReviewFiles(ChangeSetFiles files, IReadOnlyList<FileReading> readings, ReviewRun run)
     {
         var sources = new List<ReadSource>();
@@ -232,7 +257,7 @@ public sealed class ChangeSetReview
                     readingsOfFile.Add(reading);
             }
 
-            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile, WithoutBuild = run.Quick };
+            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile, WithoutBuild = run.WithoutBuild };
             var source = _fileReviewer.Review(fileToReview, settings.ActiveRules, run);
 
             if(source != null)

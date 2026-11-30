@@ -10,7 +10,10 @@ namespace CF.Tests.Review;
 /// <summary>Checks that upgrades refresh tracked files in the private copy.</summary>
 public sealed class LayoutCheckoutUpgradeTests
 {
-    /// <summary>Reviews the same tree after a legacy checkout converted its LF files to CRLF.</summary>
+    /// <summary>
+    /// Reviews the same tree, as a range review that builds, after a legacy checkout converted its LF files to CRLF: a review
+    /// of a whole folder makes no private copy, so a range review is the one that keeps it.
+    /// </summary>
     /// <param name="hasOldMarker">Whether the private copy records its old settings.</param>
     [Theory]
     [InlineData(false)]
@@ -33,6 +36,9 @@ public sealed class LayoutCheckoutUpgradeTests
                 ["GIT_WORK_TREE"] = copy
             };
             var source = "public class Sample { }\n";
+
+            repository.Write("README.txt", "readme\n");
+            var baseCommit = repository.Commit("base");
 
             repository.Write("Demo.csproj", ReviewSources.ProjectFile + "\n");
             repository.Write("Sample.cs", source);
@@ -67,7 +73,7 @@ public sealed class LayoutCheckoutUpgradeTests
             Assert.Equal(0, changes.ExitCode);
             Assert.Empty(changes.Output);
 
-            var review = sandbox.RunProgram(repository.Folder, "review", "--all");
+            var review = sandbox.RunProgram(repository.Folder, "review", "--base", baseCommit, "--head", "HEAD");
 
             Assert.Equal(source, File.ReadAllText(sourcePath));
             Assert.Equal("keep", File.ReadAllText(buildOutput));

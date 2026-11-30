@@ -28,7 +28,7 @@ internal sealed class PromptReporter
         var prompt = AgentPrompt.ForReview(request);
 
         _output.Write(prompt.Replace("\n", Environment.NewLine) + Environment.NewLine);
-        if(result.IsQuick)
+        if(result.MadeNoBuild)
         {
             foreach(var skipped in result.Skipped)
             {

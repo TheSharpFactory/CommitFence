@@ -18,7 +18,7 @@ internal sealed class WalkRequest
     public SemanticModel Model { get; init; }
 
     /// <summary>
-    /// The path the file's name and folder are read from, relative to the folder analysed, with forward slashes; null when
+    /// The full path the file's name and folder are read from, with forward slashes; null when
     /// the code has no file: the four properties that read the name or the folder are then not written.
     /// </summary>
     public string NamedPath { get; init; }

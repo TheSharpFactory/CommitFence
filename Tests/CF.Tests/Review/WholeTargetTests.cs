@@ -187,15 +187,15 @@ public sealed class WholeTargetTests
     }
 
     /// <summary>
-    /// Uncommitted-work notices during whole-folder review reflect only dirty files inside the selected folder.
+    /// A whole-folder review reads the files where they lie, so uncommitted work is not left out of it: no notice about it is
+    /// given, whatever the working folder holds, and the change set says where the code comes from.
     /// </summary>
     /// <param name="editedPath">The dirty file path, or null when the working tree is clean.</param>
-    /// <param name="expectedNotice">Whether an uncommitted-work notice is expected for <c>src/App</c>.</param>
     [Theory]
-    [InlineData(null, false, TestDisplayName = "nothing is uncommitted")]
-    [InlineData("docs/guide.md", false, TestDisplayName = "only a file outside the folder is edited")]
-    [InlineData("src/App/Program.cs", true, TestDisplayName = "a file inside the folder is edited")]
-    public void DirtyWorkNoticeIsLimitedToTheSelectedFolder(string editedPath, bool expectedNotice)
+    [InlineData(null, TestDisplayName = "nothing is uncommitted")]
+    [InlineData("docs/guide.md", TestDisplayName = "only a file outside the folder is edited")]
+    [InlineData("src/App/Program.cs", TestDisplayName = "a file inside the folder is edited")]
+    public void NoNoticeOfUncommittedWorkIsGivenForAFolderReadWhereItLies(string editedPath)
     {
         using(var harness = new ReviewHarness())
         {
@@ -208,8 +208,10 @@ public sealed class WholeTargetTests
 
             var changeSet = resolver.Resolve(Path.Combine(repository.WorkFolder, "src", "App"));
 
-            Assert.Equal(expectedNotice, changeSet.HasUncommittedWork);
-            Assert.Equal("src/App", Assert.Single(harness.Fake.UncommittedChecks));
+            Assert.False(changeSet.HasUncommittedWork);
+            Assert.Empty(harness.Fake.UncommittedChecks);
+            Assert.Equal("the whole of src/App, as it is in the working folder", changeSet.Label);
+            Assert.Equal("the whole of src/App, as it is in the working folder: 3 files.", changeSet.Note);
         }
     }
 

@@ -101,7 +101,7 @@ be reviewed, each with how to fix it.
 | `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default. Select a local branch with `--head`, or use `--staged`, `--base` / `--head`, or `--all`. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
 | `commitfence review --files <path>... [--quick]` | Reviews the named files. `--quick` skips the build: each file is judged whole for what its code means, and the rules that need a build are named as left out. |
-| `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
+| `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder, with no build: the files git lists are judged for what their code means; the compiler's warnings, project files, `.editorconfig` diagnostics and the structure rules are left out and named. |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence review ... --format sarif` | Prints what was found as a SARIF 2.1.0 log, in place of the usual report, for build servers and code scanning |
 | `commitfence review ... --output <file>` | Writes the report of the chosen `--format` to the file and keeps the plain text on the console. If the file cannot be written the reason is printed, and a review that would have passed exits 3 |

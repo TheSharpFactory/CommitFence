@@ -28,7 +28,7 @@ internal enum ReviewMode
     Range,
 
     /// <summary>
-    /// The whole of a folder, a project or the repository, as the last commit holds it.
+    /// The whole of a folder, a project or the repository, as the working folder holds the files the last commit lists.
     /// </summary>
     All
 }

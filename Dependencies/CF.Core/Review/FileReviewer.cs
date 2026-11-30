@@ -114,6 +114,15 @@ public sealed class FileReviewer
     }
 
     /// <summary>
+    /// Reviews the whole of a folder on command, with no build: see <see cref="FolderReviewer" />.
+    /// </summary>
+    /// <param name="request">The files git lists, where they are read and the rules.</param>
+    internal void ReviewFolder(FolderReviewRequest request)
+    {
+        new FolderReviewer(_fileSystem, _languages, this).Review(request);
+    }
+
+    /// <summary>
     /// The file judged by the analysis alone: what its code breaks of the rules that apply to it, kept to the lines of the
     /// change when the review has one.
     /// </summary>
@@ -172,7 +181,12 @@ public sealed class FileReviewer
         return null;
     }
 
-    private static string DoesNotParse(CodeReadException exception)
+    /// <summary>
+    /// The coverage reason of a file whose code cannot be parsed.
+    /// </summary>
+    /// <param name="exception">What the reader said.</param>
+    /// <returns>The reason, with the place of the first error when it is known.</returns>
+    internal static string DoesNotParse(CodeReadException exception)
     {
         var place = !exception.Line.HasValue ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
 
@@ -208,7 +222,14 @@ public sealed class FileReviewer
         return new List<ReadWay> { new ReadWay(new List<FileReading>(), artifacts) };
     }
 
-    private string TryReadText(string readPath, string path, ReviewRun run)
+    /// <summary>
+    /// The text of a file, or nothing when it cannot be read, which is then recorded in the run as a failed file.
+    /// </summary>
+    /// <param name="readPath">The path the text is read from.</param>
+    /// <param name="path">The path the file is reported under.</param>
+    /// <param name="run">The run that records a failure.</param>
+    /// <returns>The text, or null.</returns>
+    internal string TryReadText(string readPath, string path, ReviewRun run)
     {
         try
         {
@@ -250,7 +271,14 @@ public sealed class FileReviewer
         return false;
     }
 
-    private static List<RuleDefinition> ApplicableRules(IReadOnlyList<RuleDefinition> rules, ILanguage language, string path)
+    /// <summary>
+    /// The rules that apply to a file: enabled, of the language, for an artifact the file can hold, and with paths that hold it.
+    /// </summary>
+    /// <param name="rules">The active rules.</param>
+    /// <param name="language">The language that owns the file.</param>
+    /// <param name="path">The path of the file in the repository.</param>
+    /// <returns>The rules that apply.</returns>
+    internal static List<RuleDefinition> ApplicableRules(IReadOnlyList<RuleDefinition> rules, ILanguage language, string path)
     {
         var applicable = new List<RuleDefinition>();
 

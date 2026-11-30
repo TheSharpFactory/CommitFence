@@ -69,7 +69,7 @@ public sealed class TreeReview
                 var request = new TreeReviewRequest(repository, scope, settingsPath, started);
 
                 // a review without a build moves no private copy, so it has nothing to hold
-                if(scope.Quick)
+                if(scope.Quick || ReviewsWholeFolder(scope))
                     return FinishLocked(request);
 
                 using(_reviewLock.Acquire(repository))
@@ -87,7 +87,7 @@ public sealed class TreeReview
     private ReviewResult FinishLocked(TreeReviewRequest request)
     {
         var scope = request.Scope;
-        var run = new ReviewRun(scope.Quick);
+        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope));
         var result = (ReviewResult)null;
         var ended = default(DateTimeOffset);
 
@@ -105,6 +105,15 @@ public sealed class TreeReview
             Record(request, result, ended, run.RanBuild);
 
         return result;
+    }
+
+    /// <summary>
+    /// A folder on command is judged where it lies, with no build: that is decided by the kind of the scope, never by the
+    /// shape of a change set.
+    /// </summary>
+    private static bool ReviewsWholeFolder(ReviewScope scope)
+    {
+        return scope.Kind == ScopeKind.WholeFolder;
     }
 
     private void Record(TreeReviewRequest request, ReviewResult result, DateTimeOffset ended, bool full)

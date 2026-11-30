@@ -28,14 +28,31 @@ internal sealed class ReviewRun
     private readonly HashSet<string> _stoppedByBuild = new HashSet<string>(StringComparer.Ordinal);
     private bool _uncommittedWork;
 
-    public ReviewRun(bool quick = false)
+    public ReviewRun(bool quick = false, bool reviewsFolder = false)
     {
         Quick = quick;
+        ReviewsFolder = reviewsFolder;
         if(quick)
+        {
             _skipped.Add("Quick review left out the build, .editorconfig diagnostics, the compiler's warnings, project and solution files, whether a const field is needed as a constant, and structure rules.");
+        }
+        else if(reviewsFolder)
+        {
+            _skipped.Add("This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, and the structure rules.");
+        }
     }
 
+    /// <summary>Whether the person or the hook asked for a quick review.</summary>
     public bool Quick { get; }
+
+    /// <summary>Whether this is the review of a whole folder on command, which judges the files of the working folder.</summary>
+    public bool ReviewsFolder { get; }
+
+    /// <summary>Whether the review makes no build: a quick review and the review of a whole folder.</summary>
+    public bool WithoutBuild
+    {
+        get { return Quick || ReviewsFolder; }
+    }
 
     public bool RanBuild { get; set; }
 
@@ -460,6 +477,7 @@ internal sealed class ReviewRun
             SummaryAfterSharedNotes = Summarize(false),
             ReviewedRules = _rules,
             IsQuick = Quick,
+            MadeNoBuild = WithoutBuild,
             ReportedTrees = _reportedTrees,
             ReviewedSources = sources,
             StructureJudgment = judgment,

@@ -77,7 +77,8 @@ public static class CodeAnalyzer
     /// the findings of the files a rule is for. A rule of another language, or for something that is not C# code (a
     /// project file, a solution, the compiler's warnings), finds nothing. A property a condition asks about that an artifact
     /// lacks (the compiler gave no answer for it) keeps that artifact out of the rule; no exception comes of it. Whether a const
-    /// field is needed as a constant is told from all the files of the folder.
+    /// field is needed as a constant is told from all the files of the folder. A class's folder is its file's own directory, in
+    /// full, as <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" /> writes it.
     /// </remarks>
     /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
@@ -100,7 +101,7 @@ public static class CodeAnalyzer
 
         using(var analysis = new ProjectAnalysis(source))
         {
-            var walked = new FolderArtifacts(analysis, Path.GetFullPath(folder), paths);
+            var walked = new FolderArtifacts(analysis, paths);
 
             Parallel.For(0, paths.Count, walked.Walk);
             walked.ThrowFirstFailure();

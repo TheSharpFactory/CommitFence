@@ -288,7 +288,7 @@ internal sealed class ReviewFindingRows
     }
 
     /// <summary>
-    /// Where the lines a finding shows come from: the commit of a push, the index, or the last commit of a folder.
+    /// Where the lines a finding shows come from: the commit of a push, the index, or the working folder for a folder.
     /// </summary>
     private CodeOrigin OriginOf(ReviewResult result, ReviewKind kind)
     {

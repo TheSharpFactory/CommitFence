@@ -72,11 +72,11 @@ public sealed class CodeAnalyzerFileTests
     }
 
     /// <summary>
-    /// A class's folder is the file's own directory, so a JsonSerializerContext is found outside a JsonContexts folder and
-    /// not inside one.
+    /// A class's folder inside its project is told from the project folder the caller gives, so a JsonSerializerContext is
+    /// found outside the JsonContexts folder of its project and not inside it; with no project folder the rule is not judged.
     /// </summary>
     [Fact]
-    public void AClassIsJudgedByTheFolderOfItsFile()
+    public void AClassIsJudgedByItsFolderInItsProject()
     {
         using(var folder = new TestFolder())
         {
@@ -86,8 +86,9 @@ public sealed class CodeAnalyzerFileTests
             var outside = Write(folder, "AppContext.cs", JsonContext);
             var rules = ProductRules.Only("CR24-1");
 
-            Assert.Empty(CodeAnalyzer.AnalyzeFile(inside, rules));
-            Assert.Equal(outside, Assert.Single(CodeAnalyzer.AnalyzeFile(outside, rules)).File);
+            Assert.Empty(CodeAnalyzer.AnalyzeFile(inside, folder.Path, rules));
+            Assert.Equal(outside, Assert.Single(CodeAnalyzer.AnalyzeFile(outside, folder.Path, rules)).File);
+            Assert.Empty(CodeAnalyzer.AnalyzeFile(outside, rules));
         }
     }
 

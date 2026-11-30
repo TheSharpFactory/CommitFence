@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// Writes symbols the one way CommitFence reads them: full names without the language's keywords for types

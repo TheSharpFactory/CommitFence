@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// What an invocation or an object creation says about the call: the type arguments it was made with and the parameter

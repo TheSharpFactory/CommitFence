@@ -3,7 +3,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// Writes what a declaration is, as the compiler knows it.

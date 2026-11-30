@@ -3,7 +3,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// Turns one syntax tree and its semantic model into facts: what each declaration is and what each name, and each thing

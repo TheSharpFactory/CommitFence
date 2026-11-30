@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// What a name refers to, reduced to what CommitFence asks: the thing used (a member written as Type.Member, or a

@@ -3,7 +3,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>Writes the kind of a switch statement's expression type at the location of the switch keyword.</summary>
 internal static class SwitchFactWriter

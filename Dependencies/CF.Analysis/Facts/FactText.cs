@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// Writes the fields of a fact into one line.

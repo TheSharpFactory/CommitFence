@@ -1,4 +1,4 @@
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>Where a name of a const field is written, as far as needing a constant goes.</summary>
 internal enum ConstContextKind

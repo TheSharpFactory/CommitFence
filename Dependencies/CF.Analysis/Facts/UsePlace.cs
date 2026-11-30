@@ -1,4 +1,4 @@
-namespace CF.Meaning;
+namespace CF.Analysis.Facts;
 
 /// <summary>
 /// What is known of one occurrence of a use: the simple name written there, and whether and how it is a call.

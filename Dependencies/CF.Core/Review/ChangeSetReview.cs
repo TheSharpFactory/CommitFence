@@ -117,7 +117,7 @@ public sealed class ChangeSetReview
                 // the files of code of a folder on command are judged together by the analysis of their language, with no build
                 ReviewFolder(files, run);
             }
-            else if(run.Quick)
+            else if(run.WithoutBuild)
             {
                 // each file of code is judged by the analysis of its language, with no build
                 ReviewFilesWithoutBuild(files, run);

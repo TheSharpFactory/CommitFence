@@ -89,6 +89,29 @@ public sealed class ReviewHistoryTests
     }
 
     /// <summary>
+    /// A review is recorded as full when it was not asked quick, whether or not a build ran: a push review that made no build still
+    /// counts for the typical time of the statistics. Only a push can be recorded, and a push is never asked quick.
+    /// </summary>
+    [Fact]
+    public void AReviewThatWasNotAskedQuickIsRecordedFullEvenWhenNoBuildRan()
+    {
+        using(var harness = new ReviewHarness())
+        {
+            var history = new FileReviewHistory(new FixedDataFolder(Path.Combine(harness.Scratch, "history")));
+
+            harness.History = history;
+            harness.Languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
+            var scope = PreparePush(harness, false);
+
+            harness.Service().ReviewChanges(harness.RepositoryFolder, scope, null);
+
+            var record = Assert.Single(history.Read(harness.Fake.Repository).Records);
+
+            Assert.True(record.Full);
+        }
+    }
+
+    /// <summary>
     /// Running <c>fix</c> leaves push history untouched and <c>stats</c> counts hook, CLI, and app reviews separately.
     /// </summary>
     /// <param name="apply">Whether <c>--apply</c> is passed to the <c>fix</c> command.</param>

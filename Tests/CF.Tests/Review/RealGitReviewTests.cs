@@ -17,6 +17,7 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class RealGitReviewTests
 {
+    private static string LeftOutLine { get; } = "This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, the structure rules, and whether a const field is needed as a constant.";
     private static readonly string _clean = ReviewSources.Class("Core", ReviewSources.Add);
     private static readonly string _cleanAndMore = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice);
     private static readonly string _breach = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.SignBad);
@@ -152,7 +153,36 @@ public sealed class RealGitReviewTests
             Assert.True(review.ExitCode == 1, $"Expected the staged review to block with a finding, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
             Assert.Contains("TEAM010", review.Output, StringComparison.Ordinal);
+            Assert.Contains(LeftOutLine, review.Output, StringComparison.Ordinal);
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
+
+            if(Directory.Exists(sandbox.DataFolder))
+                Assert.Empty(Directory.GetDirectories(sandbox.DataFolder));
+        }
+    }
+
+    /// <summary>
+    /// A staged review that was not asked quick is the same review as with <c>--quick</c>: the same findings and the same exit code.
+    /// </summary>
+    [Fact]
+    public void AStagedReviewReportsWhatTheQuickOneReports()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("staged-same");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
+            repository.Commit("initial");
+            repository.Write("src/Core.cs", _breach);
+            repository.Git("add", "src/Core.cs");
+
+            var plain = sandbox.RunProgram(repository.Folder, "review", "--staged");
+            var quick = sandbox.RunProgram(repository.Folder, "review", "--staged", "--quick");
+
+            Assert.True(plain.ExitCode == 1, $"Expected the staged review to block with a finding, but it exited with {plain.ExitCode}:{Environment.NewLine}{plain.Output}{plain.Error}");
+            Assert.Equal(quick.ExitCode, plain.ExitCode);
+            Assert.Equal(FindingLines(quick.Output), FindingLines(plain.Output));
+            Assert.Contains("TEAM010", plain.Output, StringComparison.Ordinal);
         }
     }
 
@@ -435,5 +465,18 @@ public sealed class RealGitReviewTests
     {
         if(!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static List<string> FindingLines(string output)
+    {
+        var lines = new List<string>();
+
+        foreach(var range in output.AsSpan().EnumerateLines())
+        {
+            if(range.IndexOf("TEAM010", StringComparison.Ordinal) >= 0)
+                lines.Add(range.ToString());
+        }
+
+        return lines;
     }
 }

@@ -69,7 +69,7 @@ public sealed class TreeReview
                 var request = new TreeReviewRequest(repository, scope, settingsPath, started);
 
                 // a review without a build moves no private copy, so it has nothing to hold
-                if(scope.Quick || ReviewsWholeFolder(scope))
+                if(MakesNoBuild(scope))
                     return FinishLocked(request);
 
                 using(_reviewLock.Acquire(repository))
@@ -87,7 +87,7 @@ public sealed class TreeReview
     private ReviewResult FinishLocked(TreeReviewRequest request)
     {
         var scope = request.Scope;
-        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope));
+        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope), ReviewsStaged(scope));
         var result = (ReviewResult)null;
         var ended = default(DateTimeOffset);
 
@@ -102,7 +102,7 @@ public sealed class TreeReview
         }
 
         if(scope.Kind == ScopeKind.Push && scope.RecordsHistory && _history != null)
-            Record(request, result, ended, run.RanBuild);
+            Record(request, result, ended, !scope.Quick);
 
         return result;
     }
@@ -114,6 +114,20 @@ public sealed class TreeReview
     private static bool ReviewsWholeFolder(ReviewScope scope)
     {
         return scope.Kind == ScopeKind.WholeFolder;
+    }
+
+    /// <summary>
+    /// The staged changes are judged where they lie, with no build, whether or not the review was asked quick: decided by
+    /// the kind of the scope as well.
+    /// </summary>
+    private static bool ReviewsStaged(ReviewScope scope)
+    {
+        return scope.Kind == ScopeKind.Staged;
+    }
+
+    private static bool MakesNoBuild(ReviewScope scope)
+    {
+        return scope.Quick || ReviewsWholeFolder(scope) || ReviewsStaged(scope);
     }
 
     private void Record(TreeReviewRequest request, ReviewResult result, DateTimeOffset ended, bool full)

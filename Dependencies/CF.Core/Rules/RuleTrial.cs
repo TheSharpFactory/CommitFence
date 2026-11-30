@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using CF.Core.Code;
-using CF.Core.Structure;
 
 namespace CF.Core.Rules;
 
@@ -8,27 +7,40 @@ namespace CF.Core.Rules;
 /// Judges each artifact of a rule's type in some code: the rule breaks it, follows it, or does not cover it, with the
 /// reason in words.
 /// </summary>
-internal static class RuleTrial
+/// <remarks>
+/// The paths of the rule are not judged here: the caller knows where the code is.
+/// </remarks>
+public static class RuleTrial
 {
-    public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string fileName)
+    /// <summary>
+    /// Judges every artifact of the rule's type, each with all the properties its conditions ask about.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="artifacts">The artifacts of the code, in source order.</param>
+    /// <returns>One verdict for each artifact of the rule's type, in the order given.</returns>
+    public static IReadOnlyList<ArtifactVerdict> Judge(RuleDefinition rule, IReadOnlyList<Artifact> artifacts)
     {
         var verdicts = new List<ArtifactVerdict>();
 
         foreach(var artifact in artifacts)
         {
             if(string.CompareOrdinal(artifact.Type, rule.ArtifactType) == 0)
-                verdicts.Add(JudgeArtifact(rule, artifact, fileName));
+                verdicts.Add(JudgeArtifact(rule, artifact));
         }
 
         return verdicts;
     }
 
-    private static ArtifactVerdict JudgeArtifact(RuleDefinition rule, Artifact artifact, string fileName)
+    /// <summary>
+    /// Judges one artifact of the rule's type: a where condition leaves it out, the rule forbids it, a required condition
+    /// does not hold, or every required condition holds.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="artifact">The artifact, which has every property a required condition asks about.</param>
+    /// <returns>The verdict.</returns>
+    public static ArtifactVerdict JudgeArtifact(RuleDefinition rule, Artifact artifact)
     {
-        if(fileName != null && !PathFilter.Matches(rule.Paths, fileName))
-            return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, "the file is outside the paths of the rule");
-
-        var leftOut = FindFailure(rule.Where, artifact, "the rule looks only at");
+        var leftOut = FindLeftOut(rule, artifact);
 
         if(leftOut != null)
             return new ArtifactVerdict(TryOutcome.NotCovered, artifact.Span, leftOut);
@@ -42,6 +54,29 @@ internal static class RuleTrial
             return new ArtifactVerdict(TryOutcome.BreaksIt, artifact.Span, broken);
 
         return new ArtifactVerdict(TryOutcome.FollowsIt, artifact.Span, "every required condition holds");
+    }
+
+    /// <summary>
+    /// The reason a where condition leaves the artifact out of the rule, looking only at the conditions whose property the
+    /// artifact has.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="artifact">The artifact.</param>
+    /// <returns>The reason, or nothing when no condition that can be checked leaves the artifact out.</returns>
+    public static string FindLeftOut(RuleDefinition rule, Artifact artifact)
+    {
+        foreach(var condition in rule.Where)
+        {
+            if(artifact.FindProperty(condition.PropertyName) == null)
+                continue;
+
+            var reason = FindFailure(new RuleCondition[] { condition }, artifact, "the rule looks only at");
+
+            if(reason != null)
+                return reason;
+        }
+
+        return null;
     }
 
     private static string FindFailure(IReadOnlyList<RuleCondition> conditions, Artifact artifact, string verb)

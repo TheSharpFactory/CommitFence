@@ -116,13 +116,13 @@ internal sealed class ProjectAnalysis : IDisposable
             var path = Path.GetFullPath(file);
 
             _files.Add(path);
-            documents.Add(MakeDocument(path, File.ReadAllText(path)));
+            documents.Add(MakeDocument(path, File.ReadAllText(path), SourceCodeKind.Regular));
         }
 
         if(FragmentFile != null)
         {
             _files.Add(FragmentFile);
-            documents.Add(MakeDocument(FragmentFile, source.Fragment));
+            documents.Add(MakeDocument(FragmentFile, source.Fragment, source.FragmentKind));
         }
 
         foreach(var reference in source.References)
@@ -142,13 +142,14 @@ internal sealed class ProjectAnalysis : IDisposable
             metadataReferences: references);
     }
 
-    private DocumentInfo MakeDocument(string path, string code)
+    private DocumentInfo MakeDocument(string path, string code, SourceCodeKind kind)
     {
         var text = SourceText.From(code, Encoding.UTF8);
 
         return DocumentInfo.Create(
             DocumentId.CreateNewId(_projectId),
             Path.GetFileName(path),
+            sourceCodeKind: kind,
             loader: TextLoader.From(TextAndVersion.Create(text, VersionStamp.Create(), path)),
             filePath: path);
     }

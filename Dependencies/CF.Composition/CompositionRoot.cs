@@ -44,7 +44,8 @@ public static class CompositionRoot
         {
             new CSharpLanguage(processRunner, fileSystem)
         };
-        var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages);
+        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+        var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages, analyses);
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
         var judgments = new FileStructureJudgments(dataFolder, fileSystem);
         var history = new FileReviewHistory(dataFolder);
@@ -52,6 +53,7 @@ public static class CompositionRoot
         {
             Parts = parts,
             Languages = languages,
+            Analyses = analyses,
             SettingsFile = settingsFile,
             History = history,
             Status = git
@@ -121,8 +123,7 @@ public static class CompositionRoot
     {
         var parts = request.Parts;
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
-        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
-        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, analyses);
+        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, request.Analyses);
         var namedFiles = new NamedFilesReview(parts.Clock, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
         {

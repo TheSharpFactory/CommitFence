@@ -142,14 +142,11 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rules);
 
-        FragmentSyntax.Check(code);
-
-        var source = SourceOf(ProjectName, Array.Empty<string>(), code);
+        var source = FragmentSource(code);
 
         using(var analysis = new ProjectAnalysis(source))
         {
-            var model = analysis.ModelOf(analysis.FragmentFile);
-            var walked = FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+            var walked = WalkFragment(analysis);
 
             return new RuleJudge(rules).Judge(walked);
         }
@@ -190,15 +187,103 @@ public static class CodeAnalyzer
 
         using(var analysis = new ProjectAnalysis(source))
         {
-            var model = analysis.ModelOf(path);
-
-            // the caller knows the file, so the message does not name it
-            FileWalking.RejectSyntaxErrors(model.SyntaxTree, null);
-
-            var walked = FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), JoinsConstFields = false });
+            var walked = WalkFile(analysis, path);
 
             return new RuleJudge(rules).Judge(walked);
         }
+    }
+
+    /// <summary>
+    /// Tells what one rule says of each artifact of its type in one piece of C# code, as one unit of one file and with no build:
+    /// it breaks it, follows it, or does not cover it, with the reason.
+    /// </summary>
+    /// <remarks>
+    /// The code is read exactly as <see cref="AnalyzeFragment(string, IReadOnlyList{RuleDefinition})" /> reads it. The paths of
+    /// the rule are not applied. A rule of another language gives no verdict. An artifact lacking a property a condition names
+    /// (the compiler had no answer, or the code has no file) is not covered, and says so.
+    /// </remarks>
+    /// <param name="code">The code.</param>
+    /// <param name="rule">The rule to try, whatever its enabled flag.</param>
+    /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code.</returns>
+    /// <exception cref="ArgumentNullException">The code or the rule is null.</exception>
+    /// <exception cref="CodeReadException">The code cannot be parsed, as a file or as a script.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static IReadOnlyList<ArtifactVerdict> JudgeFragment(string code, RuleDefinition rule)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(rule);
+
+        var source = FragmentSource(code);
+
+        using(var analysis = new ProjectAnalysis(source))
+        {
+            var walked = WalkFragment(analysis);
+
+            return TrialJudge.Judge(walked, rule);
+        }
+    }
+
+    /// <summary>
+    /// Tells what one rule says of each artifact of its type in one C# file, as one unit of one file and with no build: it
+    /// breaks it, follows it, or does not cover it, with the reason.
+    /// </summary>
+    /// <remarks>
+    /// The file is read exactly as <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" /> reads it, whatever its
+    /// ending, and its name is known. The paths of the rule are not applied. A rule of another language gives no verdict. An
+    /// artifact lacking a property a condition names (the compiler had no answer, or whether a const field is needed as a
+    /// constant) is not covered, and says so.
+    /// </remarks>
+    /// <param name="file">The path of the file.</param>
+    /// <param name="rule">The rule to try, whatever its enabled flag.</param>
+    /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code.</returns>
+    /// <exception cref="ArgumentNullException">The file or the rule is null.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="CodeReadException">The file has a syntax error; the message gives the place in the file and does not name it.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static IReadOnlyList<ArtifactVerdict> JudgeFile(string file, RuleDefinition rule)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(rule);
+
+        var path = Path.GetFullPath(file);
+
+        if(!File.Exists(path))
+            throw new FileNotFoundException("The file does not exist.", path);
+
+        var source = SourceOf(ProjectName, new string[] { path }, null);
+
+        using(var analysis = new ProjectAnalysis(source))
+        {
+            var walked = WalkFile(analysis, path);
+
+            return TrialJudge.Judge(walked, rule);
+        }
+    }
+
+    private static ProjectSource FragmentSource(string code)
+    {
+        var source = SourceOf(ProjectName, Array.Empty<string>(), code);
+
+        source.FragmentKind = FragmentSyntax.KindOf(code);
+
+        return source;
+    }
+
+    private static WalkedFile WalkFragment(ProjectAnalysis analysis)
+    {
+        var model = analysis.ModelOf(analysis.FragmentFile);
+
+        return FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+    }
+
+    private static WalkedFile WalkFile(ProjectAnalysis analysis, string path)
+    {
+        var model = analysis.ModelOf(path);
+
+        // the caller knows the file, so the message does not name it
+        FileWalking.RejectSyntaxErrors(model.SyntaxTree, null);
+
+        return FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), JoinsConstFields = false });
     }
 
     private static ProjectSource SourceOf(string name, IReadOnlyList<string> files, string fragment)

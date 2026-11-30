@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
 
 namespace CF.Analysis;
 
@@ -24,6 +25,11 @@ internal sealed class ProjectSource
     /// <see cref="ProjectAnalysis.FragmentFile" />.
     /// </summary>
     public string Fragment { get; set; }
+
+    /// <summary>
+    /// How the fragment is read: as a file, or as a script, which is statements or one member on their own.
+    /// </summary>
+    public SourceCodeKind FragmentKind { get; set; } = SourceCodeKind.Regular;
 
     /// <summary>
     /// The full path of each assembly the code refers to.

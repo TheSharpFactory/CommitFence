@@ -21,10 +21,9 @@ internal enum TryPhase
     Refused,
 
     /// <summary>
-    /// The rule judges what only a build reports, or what the code means could not be read, so it cannot be tried on code
-    /// alone.
+    /// The rule judges what sample code alone does not tell, or the analysis cannot run, so it cannot be tried on the code.
     /// </summary>
-    NeedsBuild,
+    CannotBeTried,
 
     /// <summary>
     /// The code does not parse.

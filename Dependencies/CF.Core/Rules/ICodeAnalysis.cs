@@ -23,10 +23,11 @@ public interface ICodeAnalysis
     bool JudgesFile(string path);
 
     /// <summary>
-    /// Why a file judged on its own cannot answer the rule.
+    /// Why code judged on its own, with no build and no other file, cannot answer the rule: a rule that is tried on sample
+    /// code, or judged in a file alone.
     /// </summary>
     /// <param name="rule">The rule.</param>
-    /// <returns>Nothing when a file judged on its own answers the rule; otherwise the reason, in plain words.</returns>
+    /// <returns>Nothing when code judged on its own answers the rule; otherwise the reason, in plain words.</returns>
     string WhyNotJudgedAlone(RuleDefinition rule);
 
     /// <summary>
@@ -65,4 +66,26 @@ public interface ICodeAnalysis
     /// <exception cref="CodeReadException">The code cannot be parsed.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
     IReadOnlyList<Finding> AnalyzeFragment(string code, IReadOnlyList<RuleDefinition> rules);
+
+    /// <summary>
+    /// Tells what a rule says of each artifact of its type in one piece of code, to try the rule on it: the code is read as
+    /// <see cref="AnalyzeFragment(string, IReadOnlyList{RuleDefinition})" /> reads it.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="rule">The rule to try.</param>
+    /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code. The paths of the rule are not applied.</returns>
+    /// <exception cref="CodeReadException">The code cannot be parsed.</exception>
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    IReadOnlyList<ArtifactVerdict> JudgeFragment(string code, RuleDefinition rule);
+
+    /// <summary>
+    /// Tells what a rule says of each artifact of its type in one file, to try the rule on it: the file is read as
+    /// <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" /> reads it.
+    /// </summary>
+    /// <param name="file">The path of the file.</param>
+    /// <param name="rule">The rule to try.</param>
+    /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code. The paths of the rule are not applied.</returns>
+    /// <exception cref="CodeReadException">The file has a syntax error.</exception>
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    IReadOnlyList<ArtifactVerdict> JudgeFile(string file, RuleDefinition rule);
 }

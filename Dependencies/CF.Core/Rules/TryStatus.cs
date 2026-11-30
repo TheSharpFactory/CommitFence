@@ -12,10 +12,11 @@ public enum TryStatus
     Tried,
 
     /// <summary>
-    /// The rule judges what only a build reports (the compiler's warnings, project files, whether a const field is needed
-    /// as a constant), or what the code means could not be read, so it cannot be tried on code alone.
+    /// The rule judges what sample code alone does not tell (the compiler's warnings, a project or a solution file, whether a
+    /// const field is needed as a constant, what only an evaluated project knows), or the analysis cannot run on this
+    /// machine, so it cannot be tried on the code.
     /// </summary>
-    NeedsBuild,
+    CannotBeTried,
 
     /// <summary>
     /// The code does not parse, so nothing can be said about its artifacts.

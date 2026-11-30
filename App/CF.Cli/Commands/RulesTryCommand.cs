@@ -34,23 +34,22 @@ internal sealed class RulesTryCommand
 
     public ExitCode Run()
     {
-        var source = ReadSource();
-        var name = _file == null ? null : ReportedPath(_file);
-        var result = _ruleService.TryRule(_settingsPath, _ruleId, source, name);
+        var result = _file == null ? _ruleService.TryRuleOnCode(_settingsPath, _ruleId, _input.ReadToEnd()) : _ruleService.TryRuleOnFile(_settingsPath, _ruleId, ReadableFile());
 
-        Print(result, name == null ? StandardInputName : name);
+        Print(result, _file == null ? StandardInputName : ReportedPath(_file));
 
         return result.Status == TryStatus.Tried ? ExitCode.Passed : ExitCode.Incomplete;
     }
 
-    private string ReadSource()
+    private string ReadableFile()
     {
-        if(_file == null)
-            return _input.ReadToEnd();
+        var path = Path.GetFullPath(_file, _currentFolder);
 
         try
         {
-            return File.ReadAllText(Path.GetFullPath(_file, _currentFolder));
+            File.OpenRead(path).Dispose();
+
+            return path;
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
@@ -76,9 +75,9 @@ internal sealed class RulesTryCommand
             return;
         }
 
-        if(result.Status == TryStatus.NeedsBuild)
+        if(result.Status == TryStatus.CannotBeTried)
         {
-            _output.WriteLine($"{_ruleId}: cannot be tried without a build: {result.Reason}.");
+            _output.WriteLine($"{_ruleId}: cannot be tried on sample code: {result.Reason}.");
             return;
         }
 

@@ -5,8 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace CF.Analysis;
 
 /// <summary>
-/// Tells whether a fragment of code can be read at all: as a file, or as a script, which is statements or one member on
-/// their own.
+/// Tells what a fragment of code is: a whole file, or a script, which is statements or one member on their own.
 /// </summary>
 internal static class FragmentSyntax
 {
@@ -15,20 +14,23 @@ internal static class FragmentSyntax
     private static readonly CSharpParseOptions _scriptOptions = _fileOptions.WithKind(SourceCodeKind.Script);
 
     /// <summary>
-    /// Throws unless the code parses as a file or as a script.
+    /// What the fragment is, which is how the compilation reads it afterwards.
     /// </summary>
     /// <param name="code">The fragment.</param>
+    /// <returns><see cref="SourceCodeKind.Regular" /> when it parses as a file, otherwise <see cref="SourceCodeKind.Script" />.</returns>
     /// <exception cref="CodeReadException">The code parses neither way; the error is the first one of its parse as a file.</exception>
-    public static void Check(string code)
+    public static SourceCodeKind KindOf(string code)
     {
         var whole = CSharpSyntaxTree.ParseText(code, _fileOptions);
 
         if(!FileWalking.HasSyntaxErrors(whole))
-            return;
+            return SourceCodeKind.Regular;
 
         var part = CSharpSyntaxTree.ParseText(code, _scriptOptions);
 
         if(FileWalking.HasSyntaxErrors(part))
             FileWalking.RejectSyntaxErrors(whole, null);
+
+        return SourceCodeKind.Script;
     }
 }

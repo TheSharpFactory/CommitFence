@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using CF.Core.Code;
+using CF.Core.Ports;
+using CF.Core.Rules;
+using CF.Core.Structure;
+
+namespace CF.Core.Services;
+
+/// <summary>
+/// Tries a rule on sample code, as a person sees it before saving the rule: pasted code, or the code of a file. The code is
+/// judged by the language's analysis, the same one a review uses; only a project or a solution file is read by the language's
+/// reader.
+/// </summary>
+internal sealed class SampleCodeTrial
+{
+    private readonly IFileSystem _fileSystem;
+    private readonly IReadOnlyList<ILanguage> _languages;
+    private readonly IReadOnlyList<ICodeAnalysis> _analyses;
+
+    public SampleCodeTrial(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses)
+    {
+        _fileSystem = fileSystem;
+        _languages = languages;
+        _analyses = analyses;
+    }
+
+    /// <summary>
+    /// Tries the rule on pasted code, which has no file.
+    /// </summary>
+    public RuleTryResult OnCode(RuleDefinition rule, string code)
+    {
+        var language = LanguageOf(rule);
+
+        if(ReadsFileName(rule, language))
+            return NeedsFileName(rule);
+
+        var analysis = AnalysisOf(language);
+        var refusal = analysis.WhyNotJudgedAlone(rule);
+
+        if(refusal != null)
+            return CannotBeTried(refusal);
+
+        try
+        {
+            return Tried(analysis.JudgeFragment(code, rule));
+        }
+        catch(CodeReadException exception)
+        {
+            return DoesNotParse(exception);
+        }
+        catch(AnalysisNotReadyException exception)
+        {
+            return CannotBeTried(exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// Tries the rule on the code of a file, which the rule's paths are matched against.
+    /// </summary>
+    public RuleTryResult OnFile(RuleDefinition rule, string settingsPath, string filePath)
+    {
+        var language = LanguageOf(rule);
+        var analysis = AnalysisOf(language);
+        var full = Path.GetFullPath(filePath);
+        var shownName = ShownName(settingsPath, full);
+
+        if(language.OwnsFile(full) && !analysis.JudgesFile(full))
+            return Outside(rule, shownName, OnProjectFile(rule, language, full, shownName));
+
+        var refusal = analysis.WhyNotJudgedAlone(rule);
+
+        if(refusal != null)
+            return CannotBeTried(refusal);
+
+        try
+        {
+            return Outside(rule, shownName, Tried(analysis.JudgeFile(full, rule)));
+        }
+        catch(CodeReadException exception)
+        {
+            return DoesNotParse(exception);
+        }
+        catch(AnalysisNotReadyException exception)
+        {
+            return CannotBeTried(exception.Message);
+        }
+    }
+
+    private RuleTryResult OnProjectFile(RuleDefinition rule, ILanguage language, string full, string shownName)
+    {
+        try
+        {
+            var file = new CodeFile(shownName, language.Id, _fileSystem.ReadAllText(full));
+            var artifacts = language.Reader.Read(file);
+
+            if(MeaningNeeds.Has(rule, language))
+                return CannotBeTried("the rule asks what only an evaluated project knows");
+
+            return Tried(RuleTrial.Judge(rule, artifacts));
+        }
+        catch(CodeReadException exception)
+        {
+            return DoesNotParse(exception);
+        }
+    }
+
+    // the rule's paths are matched against the path of the file from the folder of the settings file, with forward slashes
+    private static RuleTryResult Outside(RuleDefinition rule, string shownName, RuleTryResult result)
+    {
+        if(result.Status != TryStatus.Tried || PathFilter.Matches(rule.Paths, shownName))
+            return result;
+
+        var verdicts = new List<ArtifactVerdict>(result.Verdicts.Count);
+
+        foreach(var verdict in result.Verdicts)
+        {
+            verdicts.Add(new ArtifactVerdict(TryOutcome.NotCovered, verdict.Span, "the file is outside the paths of the rule"));
+        }
+
+        return Tried(verdicts);
+    }
+
+    private static string ShownName(string settingsPath, string full)
+    {
+        var folder = Path.GetDirectoryName(settingsPath);
+
+        if(string.IsNullOrEmpty(folder))
+            return full.Replace('\\', '/');
+
+        return Path.GetRelativePath(folder, full).Replace('\\', '/');
+    }
+
+    private ILanguage LanguageOf(RuleDefinition rule)
+    {
+        var language = RuleLanguages.Find(_languages, rule.Language);
+
+        if(language == null)
+            throw new InvalidOperationException($"The product has no language '{rule.Language}'.");
+
+        return language;
+    }
+
+    private ICodeAnalysis AnalysisOf(ILanguage language)
+    {
+        foreach(var analysis in _analyses)
+        {
+            if(string.CompareOrdinal(analysis.LanguageId, language.Id) == 0)
+                return analysis;
+        }
+
+        throw new InvalidOperationException($"The product has no code analysis for '{language.Id}'.");
+    }
+
+    private static bool ReadsFileName(RuleDefinition rule, ILanguage language)
+    {
+        var artifactType = language.Catalog.FindArtifactType(rule.ArtifactType);
+
+        if(artifactType == null)
+            return false;
+
+        return AskReadsFileName(rule.Where, artifactType) || AskReadsFileName(rule.Require, artifactType);
+    }
+
+    private static bool AskReadsFileName(IReadOnlyList<RuleCondition> conditions, ArtifactType artifactType)
+    {
+        foreach(var condition in conditions)
+        {
+            var property = artifactType.FindProperty(condition.PropertyName);
+
+            if(property != null && property.ReadsFileName)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static RuleTryResult NeedsFileName(RuleDefinition rule)
+    {
+        return new RuleTryResult
+        {
+            Status = TryStatus.NeedsFileName,
+            Verdicts = Array.Empty<ArtifactVerdict>(),
+            Reason = $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>."
+        };
+    }
+
+    private static RuleTryResult CannotBeTried(string reason)
+    {
+        return new RuleTryResult
+        {
+            Status = TryStatus.CannotBeTried,
+            Verdicts = new List<ArtifactVerdict>(),
+            Reason = reason
+        };
+    }
+
+    private static RuleTryResult DoesNotParse(CodeReadException exception)
+    {
+        return new RuleTryResult
+        {
+            Status = TryStatus.DoesNotParse,
+            Verdicts = new List<ArtifactVerdict>(),
+            Reason = exception.Message,
+            Line = exception.Line,
+            Column = exception.Column
+        };
+    }
+
+    private static RuleTryResult Tried(IReadOnlyList<ArtifactVerdict> verdicts)
+    {
+        return new RuleTryResult
+        {
+            Status = TryStatus.Tried,
+            Verdicts = verdicts,
+            Reason = string.Empty
+        };
+    }
+}

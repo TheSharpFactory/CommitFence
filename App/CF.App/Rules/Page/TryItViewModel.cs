@@ -282,7 +282,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     {
         get
         {
-            return Phase == TryPhase.Unfinished || Phase == TryPhase.Refused || Phase == TryPhase.NeedsBuild || Phase == TryPhase.NoArtifact;
+            return Phase == TryPhase.Unfinished || Phase == TryPhase.Refused || Phase == TryPhase.CannotBeTried || Phase == TryPhase.NoArtifact;
         }
     }
 
@@ -573,10 +573,10 @@ internal sealed partial class TryItViewModel : ObservableObject
 
         var result = answer.Result;
 
-        if(result.Status == TryStatus.NeedsBuild)
+        if(result.Status == TryStatus.CannotBeTried)
         {
-            Message = Sentence("cannot be tried without a build: " + result.Reason);
-            Phase = TryPhase.NeedsBuild;
+            Message = Sentence("cannot be tried on sample code: " + result.Reason);
+            Phase = TryPhase.CannotBeTried;
         }
         else if(result.Status == TryStatus.DoesNotParse)
         {

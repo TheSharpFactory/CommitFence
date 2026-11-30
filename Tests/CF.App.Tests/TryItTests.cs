@@ -173,9 +173,9 @@ public sealed class TryItTests
             }),
             ["build"] = TryAnswer.Of(new RuleTryResult
             {
-                Status = TryStatus.NeedsBuild,
+                Status = TryStatus.CannotBeTried,
                 Verdicts = new List<ArtifactVerdict>(),
-                Reason = "the rule judges the compiler's warnings, which only a build reports"
+                Reason = "the rule judges the compiler's warnings, which CommitFence does not report"
             }),
             ["refused"] = TryAnswer.Refused("The property is not one of the artifact.")
         };
@@ -192,8 +192,8 @@ public sealed class TryItTests
         await CheckAsync(tryIt, "nothing", TryPhase.NoArtifact);
         Assert.Contains("if statement", tryIt.Message, StringComparison.Ordinal);
         await CheckAsync(tryIt, "break 3", TryPhase.Tried);
-        await CheckAsync(tryIt, "build", TryPhase.NeedsBuild);
-        Assert.Equal("Cannot be tried without a build: the rule judges the compiler's warnings, which only a build reports.", tryIt.Message);
+        await CheckAsync(tryIt, "build", TryPhase.CannotBeTried);
+        Assert.Equal("Cannot be tried on sample code: the rule judges the compiler's warnings, which CommitFence does not report.", tryIt.Message);
         await CheckAsync(tryIt, "break 4", TryPhase.Tried);
         await CheckAsync(tryIt, "refused", TryPhase.Refused);
         Assert.Contains("not one of the artifact", tryIt.Message, StringComparison.Ordinal);

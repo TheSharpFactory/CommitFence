@@ -27,7 +27,7 @@ internal sealed class RuleServiceDouble : IRuleService
         var dataFolderPort = new FixedDataFolder(dataFolder);
         var languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), fileSystem) };
 
-        _inner = new RuleService(fileSystem, new FileSettingsLock(dataFolderPort), languages);
+        _inner = new RuleService(fileSystem, new FileSettingsLock(dataFolderPort), languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() });
     }
 
     /// <summary>
@@ -169,13 +169,18 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.TryChangedRule(request);
     }
 
-    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)
+    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string code)
     {
-        return _inner.TryNewRule(settingsPath, draft, sourceText, fileName);
+        return _inner.TryNewRule(settingsPath, draft, code);
     }
 
-    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
+    public RuleTryResult TryRuleOnCode(string settingsPath, string ruleId, string code)
     {
-        return _inner.TryRule(settingsPath, ruleId, sourceText, fileName);
+        return _inner.TryRuleOnCode(settingsPath, ruleId, code);
+    }
+
+    public RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath)
+    {
+        return _inner.TryRuleOnFile(settingsPath, ruleId, filePath);
     }
 }

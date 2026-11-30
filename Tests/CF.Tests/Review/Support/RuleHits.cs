@@ -13,14 +13,16 @@ internal static class RuleHits
     /// </summary>
     public static int Count(string output, string ruleId)
     {
-        var marker = "error " + ruleId + ":";
+        var marker = ("error " + ruleId + ":").AsSpan();
+        var rest = output.AsSpan();
         var count = 0;
-        var start = output.IndexOf(marker, StringComparison.Ordinal);
+        var start = rest.IndexOf(marker, StringComparison.Ordinal);
 
         while(start >= 0)
         {
             count++;
-            start = output.IndexOf(marker, start + marker.Length, StringComparison.Ordinal);
+            rest = rest.Slice(start + marker.Length);
+            start = rest.IndexOf(marker, StringComparison.Ordinal);
         }
 
         return count;

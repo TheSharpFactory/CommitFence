@@ -12,19 +12,20 @@ using Microsoft.CodeAnalysis.Text;
 namespace CF.Analysis;
 
 /// <summary>
-/// Answers what the code of one project means, from its files on disk, with no build and no file written.
+/// Answers what the code of one unit means, from its files on disk or from a fragment of text, with no build and no
+/// file written. The facts of different files may be asked for at the same time.
 /// </summary>
 /// <remarks>
 /// The files are read once, when the analysis is made, and the compiler's workspace holds them in memory. A file that
 /// is changed on disk afterwards is not read again: make a new analysis.
 /// </remarks>
-public sealed class ProjectAnalysis : IDisposable
+internal sealed class ProjectAnalysis : IDisposable
 {
     private readonly AdhocWorkspace _workspace;
     private readonly ProjectId _projectId;
     private readonly HashSet<string> _files;
     private readonly Dictionary<string, SyntaxTree> _trees;
-    private Compilation _compilation;
+    private readonly Lazy<Compilation> _compilation;
 
     /// <summary>
     /// Reads the files and the references of the project. Nothing is compiled until a file is asked about.
@@ -35,12 +36,22 @@ public sealed class ProjectAnalysis : IDisposable
         if(source == null)
             throw new ArgumentNullException(nameof(source));
 
-        _files = new HashSet<string>(PathComparer());
-        _trees = new Dictionary<string, SyntaxTree>(PathComparer());
+        _files = new HashSet<string>(FilePaths.Comparer());
+        _trees = new Dictionary<string, SyntaxTree>(FilePaths.Comparer());
+        _compilation = new Lazy<Compilation>(Compile);
         _projectId = ProjectId.CreateNewId();
         _workspace = new AdhocWorkspace();
+
+        if(source.Fragment != null)
+            FragmentFile = "Fragment.cs";
+
         _workspace.AddProject(MakeProject(source));
     }
+
+    /// <summary>
+    /// The name that stands for the fragment of text in <see cref="ProjectSource.Fragment" />, where the source has one.
+    /// </summary>
+    public string FragmentFile { get; }
 
     /// <summary>
     /// The fact lines of one file of the project.
@@ -85,18 +96,9 @@ public sealed class ProjectAnalysis : IDisposable
         _workspace.Dispose();
     }
 
-    // File paths are compared without regard to case where the file system does not tell them apart (Windows).
-    private static StringComparer PathComparer()
-    {
-        if(OperatingSystem.IsWindows())
-            return StringComparer.OrdinalIgnoreCase;
-
-        return StringComparer.Ordinal;
-    }
-
     private ProjectInfo MakeProject(ProjectSource source)
     {
-        var documents = new List<DocumentInfo>(source.Files.Count);
+        var documents = new List<DocumentInfo>(source.Files.Count + 1);
         var references = new List<MetadataReference>(source.References.Count);
 
         foreach(var file in source.Files)
@@ -104,7 +106,13 @@ public sealed class ProjectAnalysis : IDisposable
             var path = Path.GetFullPath(file);
 
             _files.Add(path);
-            documents.Add(MakeDocument(path));
+            documents.Add(MakeDocument(path, File.ReadAllText(path)));
+        }
+
+        if(FragmentFile != null)
+        {
+            _files.Add(FragmentFile);
+            documents.Add(MakeDocument(FragmentFile, source.Fragment));
         }
 
         foreach(var reference in source.References)
@@ -118,15 +126,15 @@ public sealed class ProjectAnalysis : IDisposable
             source.Name,
             source.Name,
             LanguageNames.CSharp,
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithAllowUnsafe(true),
             parseOptions: new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.Parse, SourceCodeKind.Regular, source.Symbols),
             documents: documents,
             metadataReferences: references);
     }
 
-    private DocumentInfo MakeDocument(string path)
+    private DocumentInfo MakeDocument(string path, string code)
     {
-        var text = SourceText.From(File.ReadAllText(path), Encoding.UTF8);
+        var text = SourceText.From(code, Encoding.UTF8);
 
         return DocumentInfo.Create(
             DocumentId.CreateNewId(_projectId),
@@ -140,30 +148,36 @@ public sealed class ProjectAnalysis : IDisposable
         if(file == null)
             throw new ArgumentNullException(nameof(file));
 
-        var path = Path.GetFullPath(file);
+        var path = FullPathOf(file);
 
         if(!_files.Contains(path))
             throw new ArgumentException("The file is not one of the project's files: " + file, nameof(file));
 
-        var compilation = Compile();
+        var compilation = _compilation.Value;
 
         return compilation.GetSemanticModel(_trees[path]);
     }
 
+    // The name of the fragment is not a path on disk: it stays as it is.
+    private string FullPathOf(string file)
+    {
+        if(FragmentFile != null && FilePaths.Comparer().Equals(file, FragmentFile))
+            return FragmentFile;
+
+        return Path.GetFullPath(file);
+    }
+
+    // Runs once, whichever thread asks first: the others wait for it.
     private Compilation Compile()
     {
-        if(_compilation != null)
-            return _compilation;
-
         var project = _workspace.CurrentSolution.GetProject(_projectId);
+        var compilation = project.GetCompilationAsync().GetAwaiter().GetResult();
 
-        _compilation = project.GetCompilationAsync().GetAwaiter().GetResult();
-
-        foreach(var tree in _compilation.SyntaxTrees)
+        foreach(var tree in compilation.SyntaxTrees)
         {
             _trees[tree.FilePath] = tree;
         }
 
-        return _compilation;
+        return compilation;
     }
 }

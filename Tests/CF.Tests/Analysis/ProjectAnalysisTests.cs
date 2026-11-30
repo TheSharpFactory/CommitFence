@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Analysis;
-using CF.Core.Texts;
 using CF.Tests.Analysis.Support;
 using CF.Tests.Meaning.Support;
 using Xunit;
@@ -45,8 +44,8 @@ public sealed class ProjectAnalysisTests
             {
                 var facts = analysis.FactsOf(project.SourceFile);
 
-                Assert.Equal("12:30,13:28", PlacesOfUse(facts, "System.DateTime.Now"));
-                Assert.Equal("14:21", PlacesOfUse(facts, "Sample.Stamp.Now"));
+                Assert.Equal("12:30,13:28", FactPlaces.PlacesOfUse(facts, "System.DateTime.Now"));
+                Assert.Equal("14:21", FactPlaces.PlacesOfUse(facts, "Sample.Stamp.Now"));
             }
         }
     }
@@ -138,21 +137,5 @@ public sealed class ProjectAnalysisTests
         }
 
         return "ErrorsOf did not refuse the file";
-    }
-
-    // The places of one thing used, as the fact writes them (line:column, comma between), over every member that uses it.
-    private static string PlacesOfUse(IReadOnlyList<string> facts, string used)
-    {
-        var places = new List<string>();
-
-        foreach(var fact in facts)
-        {
-            var fields = TextPieces.PiecesOf(fact.AsSpan(), '|');
-
-            if(string.CompareOrdinal(fields[0], "U") == 0 && string.CompareOrdinal(fields[4], used) == 0)
-                places.Add(fields[9]);
-        }
-
-        return string.Join(",", places);
     }
 }

@@ -56,9 +56,14 @@ public sealed class FileReviewer
     /// </summary>
     /// <remarks>
     /// A file of code is judged by the analysis of its language; any other file that a rule is about is read as it is
-    /// written. The change of the file is null for a file named on the command line.
+    /// written. The change of the file is null for a file named on the command line. The project folder of a file of code is
+    /// looked for between the file and the repository's folder, never above it.
     /// </remarks>
-    internal void Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
+    /// <param name="file">The file to review.</param>
+    /// <param name="rules">The active rules.</param>
+    /// <param name="run">The run that collects what is found.</param>
+    /// <param name="repositoryFolder">The full path of the folder the search for the file's project file stops at.</param>
+    internal void Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, string repositoryFolder)
     {
         var change = file.Change;
         var path = file.ReportedPath.Replace('\\', '/');
@@ -91,7 +96,9 @@ public sealed class FileReviewer
         {
             var applicable = ApplicableRules(rules, language, path);
 
-            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable }, run);
+            var projectFolder = ProjectFolderOf(file, language, repositoryFolder, run);
+
+            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, ProjectFolder = projectFolder }, run);
 
             return;
         }
@@ -105,6 +112,18 @@ public sealed class FileReviewer
 
         run.AddFindings(change == null ? findings : ReachFilter.Keep(findings, change));
         AddCoverage(language, codeFile, run);
+    }
+
+    /// <summary>
+    /// The folder of the project of a file read from the working folder; a file judged from the text git holds has none, as
+    /// it is judged as code with no file.
+    /// </summary>
+    private string ProjectFolderOf(FileToReview file, ILanguage language, string repositoryFolder, ReviewRun run)
+    {
+        if(file.TextFromGit != null || repositoryFolder == null)
+            return null;
+
+        return run.ProjectFoldersOf(language, _fileSystem).Find(repositoryFolder, file.ReadPath);
     }
 
     /// <summary>
@@ -160,7 +179,7 @@ public sealed class FileReviewer
             if(request.File.TextFromGit != null)
                 return request.Analysis.AnalyzeFragment(request.Code.Content, request.Rules);
 
-            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Rules);
+            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.ProjectFolder, request.Rules);
         }
         catch(CodeReadException exception)
         {

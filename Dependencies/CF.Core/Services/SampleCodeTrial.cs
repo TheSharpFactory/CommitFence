@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CF.Core.Code;
 using CF.Core.Ports;
+using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Structure;
 
@@ -76,7 +77,9 @@ internal sealed class SampleCodeTrial
 
         try
         {
-            return Outside(rule, shownName, Tried(analysis.JudgeFile(full, rule)));
+            var projectFolder = FindProjectFolder(language, settingsPath, full);
+
+            return Outside(rule, shownName, Tried(analysis.JudgeFile(full, projectFolder, rule)));
         }
         catch(CodeReadException exception)
         {
@@ -86,6 +89,17 @@ internal sealed class SampleCodeTrial
         {
             return CannotBeTried(exception.Message);
         }
+    }
+
+    // the folder of the settings file is the repository's folder: the project of the file is looked for no higher than there
+    private string FindProjectFolder(ILanguage language, string settingsPath, string full)
+    {
+        var repositoryFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+
+        if(repositoryFolder == null)
+            return null;
+
+        return new ProjectFolders(_fileSystem, language.Toolchain).Find(repositoryFolder, full);
     }
 
     private RuleTryResult OnProjectFile(RuleDefinition rule, ILanguage language, string full, string shownName)

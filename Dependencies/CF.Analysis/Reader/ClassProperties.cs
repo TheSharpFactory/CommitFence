@@ -16,8 +16,12 @@ namespace CF.Analysis.Reader;
 /// </summary>
 internal static class ClassProperties
 {
-    /// <summary>Builds the syntax properties of a class declaration; the two that read the file's name and folder are left out when there is no file path.</summary>
-    public static IReadOnlyList<Property> Create(ClassDeclarationSyntax node, SourceLines lines, string filePath)
+    /// <summary>
+    /// Builds the syntax properties of a class declaration; the two that read the file's name and folder are left out when
+    /// there is no file path, and the one that reads the folder inside the project is left out when the project folder is not
+    /// known.
+    /// </summary>
+    public static IReadOnlyList<Property> Create(ClassDeclarationSyntax node, SourceLines lines, string filePath, string projectFolder)
     {
         var properties = new PropertyList()
             .Syntax(CSharpNames.Name, node.Identifier.ValueText)
@@ -30,6 +34,8 @@ internal static class ClassProperties
         {
             properties.Syntax(CSharpNames.IsNamedLikeFile, string.Equals(node.Identifier.ValueText, Path.GetFileNameWithoutExtension(filePath), StringComparison.Ordinal));
             properties.Syntax(ClassType.Folder, FolderOf(filePath));
+
+            AddFolderInProject(properties, filePath, projectFolder);
         }
 
         return properties
@@ -62,6 +68,44 @@ internal static class ClassProperties
             return "/";
 
         return string.Concat("/", folder);
+    }
+
+    private static void AddFolderInProject(PropertyList properties, string filePath, string projectFolder)
+    {
+        if(projectFolder == null)
+            return;
+
+        var folderInProject = FolderInProjectOf(filePath, projectFolder);
+
+        if(folderInProject != null)
+            properties.Syntax(ClassType.FolderInProject, folderInProject);
+    }
+
+    // The path from the project's folder to the file's folder, starting with a slash; null when the file's folder is not
+    // inside the project's, which only a caller that gives paths that do not belong together can cause.
+    private static string FolderInProjectOf(string filePath, string projectFolder)
+    {
+        var file = filePath.Replace('\\', '/').AsSpan();
+        var project = projectFolder.Replace('\\', '/').AsSpan().TrimEnd('/');
+        var lastSlash = file.LastIndexOf('/');
+
+        if(lastSlash < 0)
+            return null;
+
+        var folder = file.Slice(0, lastSlash);
+
+        if(!folder.StartsWith(project, FilePaths.Comparison()))
+            return null;
+
+        var inside = folder.Slice(project.Length);
+
+        if(inside.IsEmpty)
+            return "/";
+
+        if(inside[0] != '/')
+            return null;
+
+        return inside.ToString();
     }
 
     private static string BaseTypesOf(BaseListSyntax baseList)

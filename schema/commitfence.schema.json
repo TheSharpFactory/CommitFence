@@ -1633,7 +1633,11 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "folder": {
-          "description": "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root). Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The full folder of the file on disk, with forward slashes and starting with /. To match a folder wherever the repository is, write the end of the path: */Services. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "folderInProject": {
+          "description": "The folder of the file inside its project: the path from the folder that holds the project file to the folder of the file, with forward slashes and starting with / (/ when the file is beside the project file). Not known when the code has no file or no project file is found for it. Needs CommitFence 1.0.0.13 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "baseTypes": {

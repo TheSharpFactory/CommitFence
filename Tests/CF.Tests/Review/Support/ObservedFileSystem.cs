@@ -22,6 +22,9 @@ internal sealed class ObservedFileSystem : IFileSystem
         _afterRead = afterRead;
     }
 
+    /// <summary>Every folder the review asked to list, in the order it asked.</summary>
+    public List<string> ListedFolders { get; } = new List<string>();
+
     public string ResolveRealPath(string path)
     {
         return _inner.ResolveRealPath(path);
@@ -95,6 +98,13 @@ internal sealed class ObservedFileSystem : IFileSystem
     public DateTime LastWriteTimeUtc(string path)
     {
         return _inner.LastWriteTimeUtc(path);
+    }
+
+    public IReadOnlyList<string> ListFiles(string folder)
+    {
+        ListedFolders.Add(folder);
+
+        return _inner.ListFiles(folder);
     }
 
     public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)

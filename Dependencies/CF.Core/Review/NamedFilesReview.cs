@@ -55,9 +55,12 @@ public sealed class NamedFilesReview
 
         SettingsInTree.NoteSharedRules(settings, run);
 
+        // the folder of the settings file is the repository's folder: a file's project is looked for no higher than there
+        var repositoryFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+
         foreach(var file in files)
         {
-            ReviewOne(file, settings.ActiveRules, run);
+            ReviewOne(file, settings.ActiveRules, run, repositoryFolder);
         }
 
         if(!quick)
@@ -68,11 +71,11 @@ public sealed class NamedFilesReview
         return run.ToResult(_clock.Now - started);
     }
 
-    private void ReviewOne(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
+    private void ReviewOne(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, string repositoryFolder)
     {
         try
         {
-            _fileReviewer.Review(file, rules, run);
+            _fileReviewer.Review(file, rules, run, repositoryFolder);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {

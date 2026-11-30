@@ -148,6 +148,15 @@ public interface IFileSystem
     IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames);
 
     /// <summary>
+    /// The full paths of the files that lie in the folder itself: the folders below it are not entered.
+    /// </summary>
+    /// <param name="folder">The folder to list.</param>
+    /// <returns>The full path of each file in the folder, in ordinal order.</returns>
+    /// <exception cref="IOException">The folder cannot be listed, for instance because it does not exist.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not list the folder.</exception>
+    IReadOnlyList<string> ListFiles(string folder);
+
+    /// <summary>
     /// The path with every symbolic link in it replaced by what it points to, so that the same folder has one name
     /// however it is reached. A part of the path that does not exist is left as it is.
     /// </summary>

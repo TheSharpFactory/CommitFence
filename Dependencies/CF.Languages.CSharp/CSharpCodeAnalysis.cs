@@ -76,11 +76,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFile(string file, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFile(file, rules);
+            return CodeAnalyzer.AnalyzeFile(file, projectFolder, rules);
         }
         catch(SdkNotFoundException exception)
         {
@@ -115,11 +115,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, RuleDefinition rule)
+    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule)
     {
         try
         {
-            return CodeAnalyzer.JudgeFile(file, rule);
+            return CodeAnalyzer.JudgeFile(file, projectFolder, rule);
         }
         catch(SdkNotFoundException exception)
         {

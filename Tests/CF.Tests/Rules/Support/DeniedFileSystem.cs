@@ -92,6 +92,11 @@ internal sealed class DeniedFileSystem : IFileSystem
         return _inner.LastWriteTimeUtc(path);
     }
 
+    public IReadOnlyList<string> ListFiles(string folder)
+    {
+        return _inner.ListFiles(folder);
+    }
+
     public IReadOnlyList<string> FindFiles(string folder, string extension, IReadOnlyList<string> skippedFolderNames)
     {
         return _inner.FindFiles(folder, extension, skippedFolderNames);

@@ -18,6 +18,9 @@ internal static class CatalogProperties
     /// <summary>The version a rule asks for when it uses what a method says about being partial or having a body.</summary>
     public static string PartialMethodRuleVersion { get; } = "1.0.0.9";
 
+    /// <summary>The version a rule asks for when it uses the folder of a class's file inside its project.</summary>
+    public static string FolderInProjectRuleVersion { get; } = "1.0.0.13";
+
     public static string[] NoValues { get; } = Array.Empty<string>();
 
     public static string[] DeclaredAccesses { get; } = { "public", "internal", "protected", "private", "protected internal", "private protected" };

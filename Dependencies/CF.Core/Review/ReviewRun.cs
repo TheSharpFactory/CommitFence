@@ -4,6 +4,7 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Collections;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Rules;
 
 namespace CF.Core.Review;
@@ -22,6 +23,7 @@ internal sealed class ReviewRun
     private readonly List<string> _notes = new List<string>();
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
+    private readonly Dictionary<string, ProjectFolders> _projectFolders = new Dictionary<string, ProjectFolders>(StringComparer.Ordinal);
     private int _judgedAsGitHolds;
 
     public ReviewRun(bool quick = false, bool reviewsFolder = false)
@@ -37,6 +39,25 @@ internal sealed class ReviewRun
     public bool ReviewsFolder { get; }
 
     public string Tree { get; set; }
+
+    /// <summary>
+    /// What finds the project folders of this review's files in a language: the same one for the whole review, so that each
+    /// folder is listed at most once.
+    /// </summary>
+    /// <param name="language">The language whose project files are looked for.</param>
+    /// <param name="fileSystem">What lists the folders.</param>
+    /// <returns>The finder of this review for the language.</returns>
+    public ProjectFolders ProjectFoldersOf(ILanguage language, IFileSystem fileSystem)
+    {
+        if(_projectFolders.TryGetValue(language.Id, out var found))
+            return found;
+
+        var created = new ProjectFolders(fileSystem, language.Toolchain);
+
+        _projectFolders.Add(language.Id, created);
+
+        return created;
+    }
 
     private readonly Dictionary<SourceKey, string> _sources = new Dictionary<SourceKey, string>();
     private readonly Dictionary<Finding, string> _reportedTrees = new Dictionary<Finding, string>();

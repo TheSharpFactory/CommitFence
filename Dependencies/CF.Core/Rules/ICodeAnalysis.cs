@@ -51,11 +51,12 @@ public interface ICodeAnalysis
     /// Finds what the code of one file breaks of the rules.
     /// </summary>
     /// <param name="file">The path of the file.</param>
+    /// <param name="projectFolder">The full path of the folder that holds the file's project file, as the caller found it; null when none is known.</param>
     /// <param name="rules">The rules to judge.</param>
     /// <returns>The findings, each with the full path of the file.</returns>
     /// <exception cref="CodeReadException">The file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    IReadOnlyList<Finding> AnalyzeFile(string file, IReadOnlyList<RuleDefinition> rules);
+    IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules);
 
     /// <summary>
     /// Finds what one piece of code breaks of the rules.
@@ -80,12 +81,13 @@ public interface ICodeAnalysis
 
     /// <summary>
     /// Tells what a rule says of each artifact of its type in one file, to try the rule on it: the file is read as
-    /// <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" /> reads it.
+    /// <see cref="AnalyzeFile(string, string, IReadOnlyList{RuleDefinition})" /> reads it.
     /// </summary>
     /// <param name="file">The path of the file.</param>
+    /// <param name="projectFolder">The full path of the folder that holds the file's project file, as the caller found it; null when none is known.</param>
     /// <param name="rule">The rule to try.</param>
     /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code. The paths of the rule are not applied.</returns>
     /// <exception cref="CodeReadException">The file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    IReadOnlyList<ArtifactVerdict> JudgeFile(string file, RuleDefinition rule);
+    IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule);
 }

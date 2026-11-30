@@ -44,7 +44,10 @@ internal static class ConstructFactWriter
         return Write("T", model.SyntaxTree.FilePath, start, kind);
     }
 
-    /// <summary>What the other side of a comparison with null is, or nothing when the expression is not one.</summary>
+    /// <summary>
+    /// What the other side of a comparison with null is; nothing when the expression is not one, and nothing when the type of
+    /// the other side does not resolve.
+    /// </summary>
     public static string NullComparisonOperand(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.IsKind(SyntaxKind.EqualsExpression) && !node.IsKind(SyntaxKind.NotEqualsExpression))
@@ -61,7 +64,10 @@ internal static class ConstructFactWriter
         return OperandKind(type);
     }
 
-    /// <summary>What the member reached through this is, or nothing when the access is not written with this.</summary>
+    /// <summary>
+    /// What the member reached through this is; nothing when the access is not written with this, and nothing when the member
+    /// does not resolve (such as an extension method of a package).
+    /// </summary>
     public static string ThisAccessMember(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.Expression.IsKind(SyntaxKind.ThisExpression))
@@ -84,8 +90,8 @@ internal static class ConstructFactWriter
 
     private static string OperandKind(ITypeSymbol type)
     {
-        if(type == null)
-            return "other";
+        if(type == null || type.TypeKind == TypeKind.Error)
+            return null;
 
         if(type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             return "nullable-value";
@@ -98,6 +104,9 @@ internal static class ConstructFactWriter
 
     private static string MemberKind(ISymbol symbol)
     {
+        if(symbol == null)
+            return null;
+
         // a reduced extension method is a method too: it is told apart first
         if(symbol is IMethodSymbol method)
             return method.IsExtensionMethod ? "extension-method" : "method";

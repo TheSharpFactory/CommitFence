@@ -8,16 +8,24 @@ namespace CF.Analysis.Facts;
 /// <summary>Writes the kind of a switch statement's expression type at the location of the switch keyword.</summary>
 internal static class SwitchFactWriter
 {
-    /// <summary>Writes an S fact with the source path, line, column and governing kind.</summary>
+    /// <summary>Writes an S fact with the source path, line, column and governing kind; nothing when the type does not resolve.</summary>
     public static string Write(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
     {
+        var kind = GoverningKind(model, statement, cancellation);
+
+        if(kind == null)
+            return null;
+
         var start = model.SyntaxTree.GetLineSpan(statement.SwitchKeyword.Span, cancellation).StartLinePosition;
 
         return FactText.Join("S", model.SyntaxTree.FilePath, (start.Line + 1).ToString(CultureInfo.InvariantCulture),
-            (start.Character + 1).ToString(CultureInfo.InvariantCulture), GoverningKind(model, statement, cancellation));
+            (start.Character + 1).ToString(CultureInfo.InvariantCulture), kind);
     }
 
-    /// <summary>The kind of the expression type switched on: enum, integer, string, char, boolean or other.</summary>
+    /// <summary>
+    /// The kind of the expression type switched on: enum, integer, string, char, boolean or other; nothing when the type does
+    /// not resolve (a name the compiler cannot find, such as a type of a package), which is no answer and never "other".
+    /// </summary>
     public static string GoverningKind(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
     {
         var type = model.GetTypeInfo(statement.Expression, cancellation).Type;
@@ -30,8 +38,8 @@ internal static class SwitchFactWriter
 
     private static string KindOf(ITypeSymbol type)
     {
-        if(type == null)
-            return "other";
+        if(type == null || type.TypeKind == TypeKind.Error)
+            return null;
 
         if(type.TypeKind == TypeKind.Enum)
             return "enum";

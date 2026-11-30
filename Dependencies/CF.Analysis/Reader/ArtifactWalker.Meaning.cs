@@ -92,15 +92,20 @@ internal sealed partial class ArtifactWalker
         return properties;
     }
 
-    /// <summary>The syntax properties with the kind of the expression a switch statement switches on.</summary>
+    /// <summary>The syntax properties with the kind of the expression a switch statement switches on; as they were when that type does not resolve.</summary>
     private IReadOnlyList<Property> WithGoverningKind(IReadOnlyList<Property> syntax, SwitchStatementSyntax node)
     {
         if(_model == null)
             return syntax;
 
+        var kind = SwitchFactWriter.GoverningKind(_model, node, CancellationToken.None);
+
+        if(kind == null)
+            return syntax;
+
         var properties = new List<Property>(syntax);
 
-        properties.Add(MeaningText(SwitchStatementType.GoverningKind, SwitchFactWriter.GoverningKind(_model, node, CancellationToken.None)));
+        properties.Add(MeaningText(SwitchStatementType.GoverningKind, kind));
 
         return properties;
     }
@@ -129,7 +134,10 @@ internal sealed partial class ArtifactWalker
         return properties;
     }
 
-    /// <summary>Adds what the other side of a comparison with null is, or what a member reached through this is; none on every other construct.</summary>
+    /// <summary>
+    /// Adds what the other side of a comparison with null is, or what a member reached through this is; none on every other
+    /// construct, and nothing for a property whose name the compiler cannot resolve.
+    /// </summary>
     private void AddConstructMeaning(PropertyList properties, SyntaxNode node, string kind)
     {
         if(_model == null)
@@ -144,8 +152,12 @@ internal sealed partial class ArtifactWalker
         if(node is MemberAccessExpressionSyntax access && string.CompareOrdinal(kind, ConstructKinds.ThisAccess) == 0)
             member = ConstructFactWriter.ThisAccessMember(_model, access, CancellationToken.None);
 
-        properties.Meaning(ConstructType.OperandKind, operand);
-        properties.Meaning(ConstructType.MemberKind, member);
+        // a name the compiler cannot resolve gives no answer: the property is not written
+        if(operand != null)
+            properties.Meaning(ConstructType.OperandKind, operand);
+
+        if(member != null)
+            properties.Meaning(ConstructType.MemberKind, member);
     }
 
     private Artifact CreateUsage(UseTarget target, UseSpot spot)

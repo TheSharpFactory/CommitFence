@@ -15,6 +15,14 @@ namespace CF.Tests.Analysis;
 /// </summary>
 public sealed class CodeAnalyzerRulesTests
 {
+    private static string[] TuplePlaces { get; } = { "CR17-3 7:23", "CR17-3 7:29" };
+
+    private static string[] BothRulesPlaces { get; } = { "TEAM010 7:9", "TEAM011 15:5" };
+
+    private static string[] UnusedConstPlaces { get; } = { "CR19-1 7:5" };
+
+    private static string[] PartialClassPlaces { get; } = { "CR26-2 3:1", "CR26-2 3:1" };
+
     private static string TupleCall { get; } = """
         namespace Sample;
 
@@ -23,6 +31,68 @@ public sealed class CodeAnalyzerRulesTests
             public object Make()
             {
                 return System.Tuple.Create(1, 2);
+            }
+        }
+        """;
+
+    private static string MissingSwitch { get; } = """
+        namespace Sample;
+
+        public class Router
+        {
+            public int Route()
+            {
+                switch(Missing.Kind.Value)
+                {
+                    case 1:
+                        return 1;
+                }
+
+                return 0;
+            }
+        }
+        """;
+
+    private static string TextSwitch { get; } = """
+        namespace Sample;
+
+        public class Router
+        {
+            public int Route(string text)
+            {
+                switch(text)
+                {
+                    case "a":
+                        return 1;
+                }
+
+                return 0;
+            }
+        }
+        """;
+
+    private static string MissingThisCall { get; } = """
+        namespace Sample;
+
+        public class Window
+        {
+            public void Run()
+            {
+                this.MissingExtension();
+            }
+        }
+        """;
+
+    private static string ThisField { get; } = """
+        namespace Sample;
+
+        public class Window
+        {
+            private int _count;
+
+            public int Run()
+            {
+                return this._count;
             }
         }
         """;
@@ -109,7 +179,7 @@ public sealed class CodeAnalyzerRulesTests
 
         var found = CodeAnalyzer.AnalyzeFragment(TupleCall, rules);
 
-        Assert.Equal(new string[] { "CR17-3 7:23", "CR17-3 7:29" }, Places(found));
+        Assert.Equal(TuplePlaces, Places(found));
         Assert.Equal(FindingLines.Sorted(TodayFindings.Of(rules, TupleCall, false)), FindingLines.Sorted(found));
 
         foreach(var finding in found)
@@ -128,7 +198,7 @@ public sealed class CodeAnalyzerRulesTests
     {
         var rules = RulesFixture.Parse("{ \"rules\": [ " + RulesFixture.BracedIfRule + ", " + RulesFixture.MethodRule + " ] }").Rules;
 
-        Assert.Equal(new string[] { "TEAM010 7:9", "TEAM011 15:5" }, Places(CodeAnalyzer.AnalyzeFragment(BreaksBoth, rules)));
+        Assert.Equal(BothRulesPlaces, Places(CodeAnalyzer.AnalyzeFragment(BreaksBoth, rules)));
         Assert.Empty(CodeAnalyzer.AnalyzeFragment(KeepsBoth, rules));
     }
 
@@ -170,7 +240,7 @@ public sealed class CodeAnalyzerRulesTests
 
             var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR19-1"));
 
-            Assert.Equal(new string[] { "CR19-1 7:5" }, Places(found));
+            Assert.Equal(UnusedConstPlaces, Places(found));
             Assert.Equal(names, found[0].File);
 
             // one fragment cannot tell, and has no file name: those rules are not judged on it, and that is no error
@@ -192,7 +262,7 @@ public sealed class CodeAnalyzerRulesTests
 
             var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR26-2"));
 
-            Assert.Equal(new string[] { "CR26-2 3:1", "CR26-2 3:1" }, Places(found));
+            Assert.Equal(PartialClassPlaces, Places(found));
             Assert.Equal(first, found[0].File);
             Assert.Equal(second, found[1].File);
         }
@@ -247,6 +317,32 @@ public sealed class CodeAnalyzerRulesTests
         }
     }
 
+    /// <summary>
+    /// A switch over a type that does not resolve, such as a package's enum, gives no answer, so the rule about what a switch
+    /// is on is not judged there; the same rule still finds a switch over a type that resolves and breaks it.
+    /// </summary>
+    [Fact]
+    public void ASwitchOverATypeThatDoesNotResolveIsNotReported()
+    {
+        var rules = ProductRules.Only("CR16-2");
+
+        Assert.Empty(CodeAnalyzer.AnalyzeFragment(MissingSwitch, rules));
+        Assert.Equal("CR16-2 7:9", Assert.Single(Places(CodeAnalyzer.AnalyzeFragment(TextSwitch, rules))));
+    }
+
+    /// <summary>
+    /// A member reached through this that does not resolve, such as a package's extension method, gives no answer, so the
+    /// rule about this. is not judged there; the same rule still finds a member that resolves and breaks it.
+    /// </summary>
+    [Fact]
+    public void AMemberReachedThroughThisThatDoesNotResolveIsNotReported()
+    {
+        var rules = ProductRules.Only("CR03-1");
+
+        Assert.Empty(CodeAnalyzer.AnalyzeFragment(MissingThisCall, rules));
+        Assert.Equal("CR03-1 9:16", Assert.Single(Places(CodeAnalyzer.AnalyzeFragment(ThisField, rules))));
+    }
+
     private static string Write(TestFolder folder, string name, string text)
     {
         var path = Path.Combine(folder.Path, name);
@@ -256,7 +352,7 @@ public sealed class CodeAnalyzerRulesTests
         return path;
     }
 
-    private static IReadOnlyList<string> Places(IReadOnlyList<Finding> findings)
+    private static List<string> Places(IReadOnlyList<Finding> findings)
     {
         var places = new List<string>();
 

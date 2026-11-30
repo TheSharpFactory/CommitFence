@@ -24,7 +24,7 @@ internal static class FactCollector
                 facts.Add(declaration);
 
             if(node is SwitchStatementSyntax statement)
-                facts.Add(SwitchFactWriter.Write(model, statement, cancellation));
+                AddIfAnswered(facts, SwitchFactWriter.Write(model, statement, cancellation));
 
             var construct = ReadConstructFact(model, node, collector.Constants, cancellation);
 
@@ -37,6 +37,13 @@ internal static class FactCollector
         facts.AddRange(collector.Uses.ToFacts());
         facts.AddRange(collector.Constants.ToFacts());
         return facts;
+    }
+
+    // a name the compiler cannot resolve gives no fact
+    private static void AddIfAnswered(List<string> facts, string fact)
+    {
+        if(fact != null)
+            facts.Add(fact);
     }
 
     private static string ReadConstructFact(SemanticModel model, SyntaxNode node, ConstFactWriter constants, CancellationToken cancellation)

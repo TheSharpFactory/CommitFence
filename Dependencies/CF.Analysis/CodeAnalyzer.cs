@@ -9,7 +9,7 @@ using CF.Core.Rules;
 namespace CF.Analysis;
 
 /// <summary>
-/// Reads what C# code means, with no build and no file written: the code of a folder, or a fragment of code.
+/// Reads what C# code means, with no build and no file written: the code of a folder, of one file, or a fragment of code.
 /// </summary>
 /// <remarks>
 /// The code is read against the reference assemblies of the .NET installed on this machine. A name that cannot be
@@ -149,6 +149,51 @@ public static class CodeAnalyzer
         {
             var model = analysis.ModelOf(analysis.FragmentFile);
             var walked = FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+
+            return new RuleJudge(rules).Judge(walked);
+        }
+    }
+
+    /// <summary>
+    /// Finds what the code of one C# file breaks of the rules, as one unit of one file and with no build: the file is read
+    /// from disk.
+    /// </summary>
+    /// <remarks>
+    /// The file is read as a file, never as statements or one member on their own. Its name is known, so the four properties
+    /// that read a file's name or folder are written: a class's folder is the file's own directory, in full, written with
+    /// forward slashes and starting with a slash (the library does not know the root of a repository). Whether a const field
+    /// is needed as a constant, which one file cannot tell, is not written, and a rule that asks about it is not judged. The
+    /// paths of the rules are not applied.
+    /// </remarks>
+    /// <param name="file">The path of the file.</param>
+    /// <param name="rules">The rules to judge, all of them, whatever their enabled flag.</param>
+    /// <returns>
+    /// The findings: the rules in the order given and in each rule the artifacts in the order of the code; the same rule,
+    /// line, column and message once. The file of a finding is the full path.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The file or the rules are null.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="CodeReadException">The file has a syntax error; the message names the file.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static IReadOnlyList<Finding> AnalyzeFile(string file, IReadOnlyList<RuleDefinition> rules)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        var path = Path.GetFullPath(file);
+
+        if(!File.Exists(path))
+            throw new FileNotFoundException("The file does not exist.", path);
+
+        var source = SourceOf(ProjectName, new string[] { path }, null);
+
+        using(var analysis = new ProjectAnalysis(source))
+        {
+            var model = analysis.ModelOf(path);
+
+            FileWalking.RejectSyntaxErrors(model.SyntaxTree, path);
+
+            var walked = FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), JoinsConstFields = false });
 
             return new RuleJudge(rules).Judge(walked);
         }

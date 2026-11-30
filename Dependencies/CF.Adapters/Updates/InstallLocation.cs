@@ -6,7 +6,7 @@ namespace CF.Adapters.Updates;
 
 /// <summary>
 /// Where the running program was unpacked, and whether an update can replace it there. A release download is
-/// commitfence(.exe), commitfenceapp(.exe), the folder analyzers and the licence files in one folder, or only
+/// commitfence(.exe), commitfenceapp(.exe) and the licence files in one folder, or only
 /// commitfence and what goes with it; on macOS the app is CommitFence.app, which holds both programs.
 /// </summary>
 internal sealed class InstallLocation

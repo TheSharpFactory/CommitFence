@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Rules;
-using CF.Core.Structure;
 
 namespace CF.Core.Review;
 
@@ -13,15 +11,14 @@ namespace CF.Core.Review;
 /// Reviews named files against the rules of a settings file, as they lie in a folder.
 /// </summary>
 /// <remarks>
-/// Nothing is built, so the structure rules are reported as not run, unless the review is quick. Each file of code of a
-/// language that has an analysis is judged by it, from the file alone, as in a review of staged files without a build: the
-/// rules such a file cannot answer are reported as not run. A file that holds conditional sections is read in part, so the
-/// review is incomplete.
+/// Each file of code of a language that has an analysis is judged by it, from the file alone, as in a review of staged
+/// files; the rules such a file cannot answer are not judged, and not listed. The structure rules this version does not
+/// judge are reported as not run, unless the review is quick. A file that holds conditional sections is read in part, so
+/// the review is incomplete.
 /// </remarks>
 public sealed class NamedFilesReview
 {
     private readonly IClock _clock;
-    private readonly IReadOnlyList<ILanguage> _languages;
     private readonly SettingsInTree _settings;
     private readonly FileReviewer _fileReviewer;
 
@@ -29,13 +26,11 @@ public sealed class NamedFilesReview
     /// Creates the review.
     /// </summary>
     /// <param name="clock">The clock used to measure the review.</param>
-    /// <param name="languages">The languages available to the review.</param>
     /// <param name="settings">The reader for the review settings.</param>
     /// <param name="fileReviewer">The reviewer for each named file.</param>
-    public NamedFilesReview(IClock clock, IReadOnlyList<ILanguage> languages, SettingsInTree settings, FileReviewer fileReviewer)
+    public NamedFilesReview(IClock clock, SettingsInTree settings, FileReviewer fileReviewer)
     {
         _clock = clock;
-        _languages = languages;
         _settings = settings;
         _fileReviewer = fileReviewer;
     }
@@ -45,7 +40,7 @@ public sealed class NamedFilesReview
     /// </summary>
     /// <param name="settingsPath">The path of the settings file.</param>
     /// <param name="files">The named files to review.</param>
-    /// <param name="quick">Whether to omit the checks that require a build.</param>
+    /// <param name="quick">Whether the review was asked quick.</param>
     /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
     public ReviewResult Review(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
@@ -60,71 +55,31 @@ public sealed class NamedFilesReview
 
         SettingsInTree.NoteSharedRules(settings, run);
 
+        // the folder of the settings file is the repository's folder: a file's project is looked for no higher than there
+        var repositoryFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+
         foreach(var file in files)
         {
-            ReviewOne(file, settings.ActiveRules, run);
+            ReviewOne(file, settings.ActiveRules, run, repositoryFolder);
         }
 
         if(!quick)
-            ReportNotRun(settings, run);
+            StructureReview.ReportUnsupported(settings.Structure, run);
 
         run.ApplyPolicies(settings.Strictness, activeRules: settings.ActiveRules);
 
         return run.ToResult(_clock.Now - started);
     }
 
-    private void ReviewOne(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
+    private void ReviewOne(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, string repositoryFolder)
     {
         try
         {
-            _fileReviewer.Review(file, rules, run);
+            _fileReviewer.Review(file, rules, run, repositoryFolder);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             run.AddCoverage(file.ReportedPath.Replace('\\', '/'), CoverageStatus.Failed, FailureText.Describe(exception));
-        }
-    }
-
-    /// <summary>
-    /// A language with an analysis judges its code rules from the files themselves: only the rules a file judged on its
-    /// own cannot answer are named. The rules of a language with none that need meaning are named whole.
-    /// </summary>
-    private void ReportNotRun(RuleSettings settings, ReviewRun run)
-    {
-        var withoutAnalysis = new List<ILanguage>();
-
-        foreach(var language in _languages)
-        {
-            var analysis = _fileReviewer.AnalysisOf(language);
-
-            if(analysis == null)
-            {
-                withoutAnalysis.Add(language);
-            }
-            else
-            {
-                ReportNotJudgedAlone(settings.ActiveRules, analysis, run);
-            }
-        }
-
-        MeaningRulePass.ReportNotRun(settings.ActiveRules, withoutAnalysis, "it cannot be judged from the named files alone, and a review of named files reads nothing else", run);
-        if(!settings.Structure.IsEmpty)
-            run.AddNotRun(StructureRuleInfo.LayerDirectionId, "the layer directions compare the tree before a push with the tree after it, and a review of named files has neither");
-
-        StructureReview.ReportUnsupported(settings.Structure, run);
-    }
-
-    private static void ReportNotJudgedAlone(IReadOnlyList<RuleDefinition> rules, ICodeAnalysis analysis, ReviewRun run)
-    {
-        foreach(var rule in rules)
-        {
-            if(string.CompareOrdinal(rule.Language, analysis.LanguageId) != 0)
-                continue;
-
-            var reason = analysis.WhyNotJudgedAlone(rule);
-
-            if(reason != null)
-                run.AddNotRun(rule.Id, reason);
         }
     }
 }

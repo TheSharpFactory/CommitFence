@@ -66,11 +66,6 @@
             "for": "project",
             "severity": "block",
             "title": "Rule 37: net11.0, RootNamespace, documentation file and code style in the build; no ImplicitUsings or Nullable",
-            "where": {
-                "name": {
-                    "not": "CF.Meaning.csproj"
-                }
-            },
             "require": {
                 "targetFramework": "net11.0",
                 "rootNamespace": {
@@ -88,34 +83,6 @@
                     "disable"
                 ]
             }
-        },
-        {
-            "id": "TEAM016",
-            "language": "csharp",
-            "for": "project",
-            "severity": "block",
-            "title": "The analyzer the team's compiler loads targets netstandard2.0",
-            "where": {
-                "name": "CF.Meaning.csproj"
-            },
-            "require": {
-                "targetFramework": "netstandard2.0",
-                "rootNamespace": {
-                    "not": ""
-                },
-                "generateDocumentationFile": "true",
-                "enforceCodeStyleInBuild": "true",
-                "implicitUsings": [
-                    "",
-                    "disable",
-                    "false"
-                ],
-                "nullable": [
-                    "",
-                    "disable"
-                ]
-            },
-            "why": "A compiler loads this file, and the oldest compiler a team may use only loads netstandard2.0. Everything else of rule 37 holds for it."
         },
         {
             "id": "CR39-7",
@@ -166,10 +133,6 @@
             "app": [
                 "namespace:CF.App",
                 "project:commitfenceapp"
-            ],
-            "meaning": [
-                "namespace:CF.Meaning",
-                "project:CF.Meaning"
             ]
         },
         "directions": {

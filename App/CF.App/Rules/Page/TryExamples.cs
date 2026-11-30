@@ -2,7 +2,7 @@ namespace CF.App.Rules.Page;
 
 /// <summary>
 /// The code that "Load an example" puts in the box of Try it: one for each kind of artifact that can be tried on code alone, each with
-/// several artifacts that differ in what rules are written about. A kind with no example (a usage needs the build) has no button.
+/// several artifacts that differ in what rules are written about. A kind with no example (a usage) has no button.
 /// </summary>
 internal static class TryExamples
 {

@@ -8,8 +8,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// Two range reviews of one repository at the same time: a review that makes no build takes no review lock and moves no
-/// private copy, so neither waits for the other and each reports its own tree.
+/// Two range reviews of one repository at the same time: each reads the working folder, so neither waits for the other
+/// and each reports its own tree.
 /// </summary>
 public sealed class ConcurrentReviewTests
 {

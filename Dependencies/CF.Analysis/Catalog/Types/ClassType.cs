@@ -12,6 +12,9 @@ internal static class ClassType
     /// <summary>The folder property name.</summary>
     public static string Folder { get; } = "folder";
 
+    /// <summary>The folderInProject property name.</summary>
+    public static string FolderInProject { get; } = "folderInProject";
+
     /// <summary>The baseTypes property name.</summary>
     public static string BaseTypes { get; } = "baseTypes";
 
@@ -41,9 +44,19 @@ internal static class ClassType
                 Name = Folder,
                 Kind = PropertyKind.Syntax,
                 ValueType = PropertyValueType.Text,
-                Description = "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root).",
+                Description = "The full folder of the file on disk, with forward slashes and starting with /. To match a folder wherever the repository is, write the end of the path: */Services.",
                 AllowedValues = NoValues,
                 RuleVersion = CoverageRuleVersion,
+                ReadsFileName = true
+            },
+            new PropertyDescriptor
+            {
+                Name = FolderInProject,
+                Kind = PropertyKind.Syntax,
+                ValueType = PropertyValueType.Text,
+                Description = "The folder of the file inside its project: the path from the folder that holds the project file to the folder of the file, with forward slashes and starting with / (/ when the file is beside the project file). Not known when the code has no file or no project file is found for it.",
+                AllowedValues = NoValues,
+                RuleVersion = FolderInProjectRuleVersion,
                 ReadsFileName = true
             },
             CoverageSyntax(BaseTypes, PropertyValueType.Text, "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.", NoValues),

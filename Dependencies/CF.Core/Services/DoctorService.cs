@@ -44,7 +44,6 @@ public sealed class DoctorService : IDoctorService
             checks.AddRange(language.DoctorChecks);
         }
 
-        checks.Add(new PrivateCopyDoctorCheck(parts.Snapshots));
         checks.Add(new EditorConfigDoctorCheck(files));
 
         return checks;
@@ -129,7 +128,7 @@ public sealed class DoctorService : IDoctorService
         }
         catch(Exception exception) when(DoctorCheck.IsMachineFailure(exception))
         {
-            // The private copy check reports the cause; the machine panel can only leave the path unknown.
+            // The machine panel can only leave the path unknown.
             return null;
         }
     }
@@ -245,7 +244,7 @@ public sealed class DoctorService : IDoctorService
             case DoctorImpact.Program:
                 return new DoctorText("Until it is fixed, a push ends as Review incomplete and is refused.");
             case DoctorImpact.Sdk:
-                return new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.");
+                return new DoctorText("Until it is fixed, no C# rule is judged: the review says so, ends as Review incomplete, and the push is refused.");
             case DoctorImpact.Review:
                 return new DoctorText("A review may not finish until it is fixed.");
             default:

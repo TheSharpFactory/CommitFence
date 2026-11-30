@@ -26,6 +26,7 @@ internal static class FileWalking
             Lines = new SourceLines(model.SyntaxTree),
             Model = model,
             NamedPath = request.NamedPath,
+            ProjectFolder = request.ProjectFolder,
             JoinsConstFields = request.JoinsConstFields
         });
 

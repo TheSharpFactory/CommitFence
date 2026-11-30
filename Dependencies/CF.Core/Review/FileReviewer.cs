@@ -27,7 +27,7 @@ public sealed class FileReviewer
     /// </summary>
     /// <param name="fileSystem">The source file reader.</param>
     /// <param name="languages">The supported languages in ownership priority order.</param>
-    /// <param name="analyses">What judges the code of a language with no build, one for each language that has one.</param>
+    /// <param name="analyses">What judges the code of a language, one for each language that has one.</param>
     public FileReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses)
     {
         _fileSystem = fileSystem;
@@ -56,9 +56,14 @@ public sealed class FileReviewer
     /// </summary>
     /// <remarks>
     /// A file of code is judged by the analysis of its language; any other file that a rule is about is read as it is
-    /// written. The change of the file is null for a file named on the command line.
+    /// written. The change of the file is null for a file named on the command line. The project folder of a file of code is
+    /// looked for between the file and the repository's folder, never above it.
     /// </remarks>
-    internal void Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
+    /// <param name="file">The file to review.</param>
+    /// <param name="rules">The active rules.</param>
+    /// <param name="run">The run that collects what is found.</param>
+    /// <param name="repositoryFolder">The full path of the folder the search for the file's project file stops at.</param>
+    internal void Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, string repositoryFolder)
     {
         var change = file.Change;
         var path = file.ReportedPath.Replace('\\', '/');
@@ -91,7 +96,9 @@ public sealed class FileReviewer
         {
             var applicable = ApplicableRules(rules, language, path);
 
-            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable }, run);
+            var projectFolder = ProjectFolderOf(file, language, repositoryFolder, run);
+
+            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, ProjectFolder = projectFolder }, run);
 
             return;
         }
@@ -108,7 +115,19 @@ public sealed class FileReviewer
     }
 
     /// <summary>
-    /// Reviews the whole of a folder on command, with no build: see <see cref="FolderReviewer" />.
+    /// The folder of the project of a file read from the working folder; a file judged from the text git holds has none, as
+    /// it is judged as code with no file.
+    /// </summary>
+    private string ProjectFolderOf(FileToReview file, ILanguage language, string repositoryFolder, ReviewRun run)
+    {
+        if(file.TextFromGit != null || repositoryFolder == null)
+            return null;
+
+        return run.ProjectFoldersOf(language, _fileSystem).Find(repositoryFolder, file.ReadPath);
+    }
+
+    /// <summary>
+    /// Reviews the whole of a folder on command: see <see cref="FolderReviewer" />.
     /// </summary>
     /// <param name="request">The files git lists, where they are read and the rules.</param>
     internal void ReviewFolder(FolderReviewRequest request)
@@ -160,7 +179,7 @@ public sealed class FileReviewer
             if(request.File.TextFromGit != null)
                 return request.Analysis.AnalyzeFragment(request.Code.Content, request.Rules);
 
-            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Rules);
+            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.ProjectFolder, request.Rules);
         }
         catch(CodeReadException exception)
         {
@@ -195,14 +214,14 @@ public sealed class FileReviewer
     }
 
     /// <summary>
-    /// A file read with no symbol defined, because no build said how it is compiled, is read in part when it holds
+    /// A file read with no symbol defined is read in part when it holds
     /// conditional sections: the review is then incomplete, never a pass.
     /// </summary>
     private static void AddCoverage(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
         if(language.Reader.HasConditionalSections(codeFile))
         {
-            run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read; a review with a build reads it");
+            run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read");
         }
         else
         {

@@ -81,7 +81,7 @@ internal sealed class FolderReviewer
     {
         var file = new FileToReview(change.Path, Path.Combine(request.TreeFolder, change.Path)) { Change = change };
 
-        _fileReviewer.Review(file, request.Rules, request.Run);
+        _fileReviewer.Review(file, request.Rules, request.Run, request.TreeFolder);
     }
 
     private void JudgeCode(ICodeAnalysis analysis, List<ListedCode> listed, FolderReviewRequest request)
@@ -225,13 +225,16 @@ internal sealed class FolderReviewer
     /// The folder could not be judged as a whole: each listed file is judged alone, as a review of named files does, and the
     /// run says what stopped the whole.
     /// </summary>
-    private static void JudgeOneAtATime(ICodeAnalysis analysis, List<ListedCode> readable, string cause, FolderReviewRequest request)
+    private void JudgeOneAtATime(ICodeAnalysis analysis, List<ListedCode> readable, string cause, FolderReviewRequest request)
     {
         request.Run.AddNote($"{cause}, so the files were judged one at a time; {ConstantLeftOut}.");
 
         foreach(var file in readable)
         {
             var rules = FileReviewer.ApplicableRules(request.Rules, file.Language, file.ReportedPath);
+            var projectFolders = request.Run.ProjectFoldersOf(file.Language, _fileSystem);
+
+            file.ProjectFolder = projectFolders.Find(request.TreeFolder, file.FullPath);
 
             JudgeAlone(analysis, file, rules, request.Run);
         }
@@ -245,7 +248,7 @@ internal sealed class FolderReviewer
         {
             var reported = new List<Finding>();
 
-            foreach(var finding in analysis.AnalyzeFile(file.FullPath, rules))
+            foreach(var finding in analysis.AnalyzeFile(file.FullPath, file.ProjectFolder, rules))
             {
                 reported.Add(finding.InFile(path));
             }

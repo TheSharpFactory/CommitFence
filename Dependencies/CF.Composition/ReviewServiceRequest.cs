@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Ports;
+using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 
 namespace CF.Composition;
@@ -13,6 +14,8 @@ internal sealed class ReviewServiceRequest
     public CompositionParts Parts { get; init; }
 
     public IReadOnlyList<ILanguage> Languages { get; init; }
+
+    public IReadOnlyList<ICodeAnalysis> Analyses { get; init; }
 
     public SettingsFile SettingsFile { get; init; }
 

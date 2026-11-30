@@ -73,7 +73,7 @@ public sealed class TreeReview
     private ReviewResult FinishLocked(TreeReviewRequest request)
     {
         var scope = request.Scope;
-        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope), ReviewsChangeWithoutBuild(scope));
+        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope));
         var result = (ReviewResult)null;
         var ended = default(DateTimeOffset);
 
@@ -100,15 +100,6 @@ public sealed class TreeReview
     private static bool ReviewsWholeFolder(ReviewScope scope)
     {
         return scope.Kind == ScopeKind.WholeFolder;
-    }
-
-    /// <summary>
-    /// The staged changes, a range of commits and a push are judged where they lie, with no build, whether or not the
-    /// review was asked quick: decided by the kind of the scope as well.
-    /// </summary>
-    private static bool ReviewsChangeWithoutBuild(ReviewScope scope)
-    {
-        return scope.Kind == ScopeKind.Staged || scope.Kind == ScopeKind.Range || scope.Kind == ScopeKind.Push;
     }
 
     private void Record(TreeReviewRequest request, ReviewResult result, DateTimeOffset ended, bool full)

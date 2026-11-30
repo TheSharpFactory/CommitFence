@@ -39,7 +39,7 @@ public sealed class TryExamplesTests
 
         using(var host = new RulesHost(settings))
         {
-            var result = host.Service.TryRule(host.SettingsPath, "TRY1", example, null);
+            var result = host.Service.TryRuleOnCode(host.SettingsPath, "TRY1", example);
 
             Assert.Equal(TryStatus.Tried, result.Status);
             Assert.True(result.Verdicts.Count >= 2, $"Expected at least two '{artifactType}' verdicts in its example, found {result.Verdicts.Count}.");

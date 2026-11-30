@@ -16,4 +16,7 @@ internal sealed class CodeAnalysisRequest
     public ICodeAnalysis Analysis { get; init; }
 
     public IReadOnlyList<RuleDefinition> Rules { get; init; }
+
+    /// <summary>The full path of the folder that holds the file's project file; null when there is none, and for a file judged from the text git holds.</summary>
+    public string ProjectFolder { get; init; }
 }

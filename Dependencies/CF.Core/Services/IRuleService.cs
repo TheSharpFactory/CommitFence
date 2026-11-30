@@ -175,29 +175,42 @@ public interface IRuleService
     RuleTryResult TryChangedRule(RuleTrialRequest request);
 
     /// <summary>
-    /// Runs a rule that is not saved yet, as <see cref="AddRule" /> would add it, on source text, saving nothing and taking
+    /// Runs a rule that is not saved yet, as <see cref="AddRule" /> would add it, on pasted code, saving nothing and taking
     /// no lock. A draft that adding would refuse is refused here with the same <see cref="RuleChangeException" />.
     /// </summary>
     /// <param name="settingsPath">The path of the repository settings file.</param>
     /// <param name="draft">The contents of the proposed rule.</param>
-    /// <param name="sourceText">The source code to check.</param>
-    /// <param name="fileName">The source file name, or null for pasted code.</param>
+    /// <param name="code">The pasted code to check.</param>
     /// <returns>The verdict for each artifact, or the reason the rule could not be tried.</returns>
-    RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName);
+    RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string code);
 
     /// <summary>
-    /// Runs a rule on source text and says, for each artifact of the rule's type, whether the code breaks the rule,
-    /// follows it, or is not covered by it.
+    /// Runs a rule on pasted code and says, for each artifact of the rule's type, whether the code breaks the rule, follows
+    /// it, or is not covered by it.
     /// </summary>
     /// <remarks>
-    /// The file name is only used for the rule's paths; nothing means they are not applied. A rule that needs meaning is
-    /// tried on what the code means, read with no build; only a rule for a kind of artifact that a build alone can judge is
-    /// not tried, and the result says which kind.
+    /// The code is judged by the analysis a review uses, with no build. A rule that reads the file's name, or that is for a
+    /// project or a solution file, a const field needed as a constant or the compiler's warnings, is not tried, and the
+    /// result says why. The paths of the rule are not applied: pasted code has no file.
     /// </remarks>
     /// <param name="settingsPath">The path of the repository settings file.</param>
     /// <param name="ruleId">The identifier of the rule to try.</param>
-    /// <param name="sourceText">The source code to check.</param>
-    /// <param name="fileName">The source file name, or null for pasted code.</param>
+    /// <param name="code">The pasted code to check.</param>
     /// <returns>The verdict for each artifact, or the reason the rule could not be tried.</returns>
-    RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName);
+    RuleTryResult TryRuleOnCode(string settingsPath, string ruleId, string code);
+
+    /// <summary>
+    /// Runs a rule on the code of a file and says, for each artifact of the rule's type, whether the code breaks the rule,
+    /// follows it, or is not covered by it.
+    /// </summary>
+    /// <remarks>
+    /// A file of code is judged by the analysis a review uses, with no build, whatever its ending. A project or a solution file
+    /// is read as it is written. The paths of the rule are matched against the path of the file from the folder of the
+    /// settings file; a file outside them is not covered.
+    /// </remarks>
+    /// <param name="settingsPath">The path of the repository settings file.</param>
+    /// <param name="ruleId">The identifier of the rule to try.</param>
+    /// <param name="filePath">The path of the file; it must exist.</param>
+    /// <returns>The verdict for each artifact, or the reason the rule could not be tried.</returns>
+    RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath);
 }

@@ -44,10 +44,11 @@ internal sealed class CommandHarness
     /// </summary>
     public CommandResult RunWithInput(string input, params string[] arguments)
     {
-        var languages = new List<ILanguage> { new CSharpLanguage(_processRunner, _fileSystem, DataFolder) };
+        var languages = new List<ILanguage> { new CSharpLanguage(_processRunner, _fileSystem) };
         var settingsFile = new SettingsFile(_fileSystem, new SettingsReader(languages));
         var settings = new SettingsInTree(_fileSystem, settingsFile, "1.0.0.0");
-        var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), languages, settings, new FileReviewer(_fileSystem, languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() }));
+        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+        var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), settings, new FileReviewer(_fileSystem, languages, analyses));
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment
@@ -62,7 +63,7 @@ internal sealed class CommandHarness
         };
         var runner = new CommandRunner(new CommitFenceServices
         {
-            Rules = new RuleService(_fileSystem, _settingsLock, languages),
+            Rules = new RuleService(_fileSystem, _settingsLock, languages, analyses),
             Review = new ReviewService(namedFiles, null, null),
             Settings = new SettingsService(_fileSystem, _settingsLock, languages),
             Structure = new StructureService(new StructureServiceParts

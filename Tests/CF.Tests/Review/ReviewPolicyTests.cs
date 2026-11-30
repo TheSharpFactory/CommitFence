@@ -146,7 +146,6 @@ public sealed class ReviewPolicyTests
             Assert.Null(SeverityOfRule(result.Findings, "CA1000"));
             Assert.Equal(testCase.TeamRule ? Severity.Block : null, SeverityOfRule(result.Findings, "TEAM010"));
             Assert.False(HasCompileError(result.Findings));
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, result.Skipped);
         }
     }
 

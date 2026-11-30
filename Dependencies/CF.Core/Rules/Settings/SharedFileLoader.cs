@@ -8,9 +8,8 @@ namespace CF.Core.Rules.Settings;
 /// Finds and reads the shared rule files a repository file extends, for one repository file.
 /// </summary>
 /// <remarks>
-/// A relative path is taken from the folder of the repository file. A review reads that file from a private copy of the
-/// tree, which holds neither a sibling folder of the repository nor the files of a git submodule: when the path leaves
-/// the copy, or the file is not in it, the path is taken from the repository's own work folder instead.
+/// A relative path is taken from the folder of the repository file: when the path leaves that folder, or the file is not
+/// there, the path is taken from the repository's own work folder instead.
 /// </remarks>
 internal sealed class SharedFileLoader
 {

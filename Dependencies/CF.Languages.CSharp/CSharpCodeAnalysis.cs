@@ -15,9 +15,9 @@ namespace CF.Languages.CSharp;
 /// </summary>
 public sealed class CSharpCodeAnalysis : ICodeAnalysis
 {
-    private static string CompilerWarningsReason { get; } = "the rule judges the compiler's warnings, which this review does not report";
+    private static string CompilerWarningsReason { get; } = "the rule judges the compiler's warnings, which CommitFence does not report";
 
-    private static string ProjectFilesReason { get; } = "the rule judges project and solution files, which this review does not read";
+    private static string ProjectFilesReason { get; } = "the rule is for a project or a solution file, and this is C# code";
 
     private static string ConstantReason { get; } = "the rule judges whether a const field is needed as a constant, which depends on the other files of the project and not on this code alone";
 
@@ -76,11 +76,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFile(string file, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFile(file, rules);
+            return CodeAnalyzer.AnalyzeFile(file, projectFolder, rules);
         }
         catch(SdkNotFoundException exception)
         {
@@ -94,6 +94,32 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
         try
         {
             return CodeAnalyzer.AnalyzeFragment(code, rules);
+        }
+        catch(SdkNotFoundException exception)
+        {
+            throw new AnalysisNotReadyException(exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<ArtifactVerdict> JudgeFragment(string code, RuleDefinition rule)
+    {
+        try
+        {
+            return CodeAnalyzer.JudgeFragment(code, rule);
+        }
+        catch(SdkNotFoundException exception)
+        {
+            throw new AnalysisNotReadyException(exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule)
+    {
+        try
+        {
+            return CodeAnalyzer.JudgeFile(file, projectFolder, rule);
         }
         catch(SdkNotFoundException exception)
         {

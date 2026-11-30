@@ -93,7 +93,7 @@ internal sealed partial class ReasonViewModel : ObservableObject
 
     /// <summary>
     /// A path with a drive letter or a leading slash and more than three parts is an ellipsis and its last two parts. The words
-    /// around a path are never cut. The app is not told where the review's private copy is, so a path inside it is cut the same way.
+    /// around a path are never cut.
     /// </summary>
     public static string CutPaths(string text)
     {

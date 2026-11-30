@@ -22,8 +22,8 @@
   <a href="https://github.com/TheSharpFactory/CommitFence/issues">Questions and bugs</a>
 </p>
 
-CommitFence reads what a push would send, builds the changed projects with your own compiler, and judges the code
-against the rules in `commitfence.json` and the rules your `.editorconfig` already sets. A rule that blocks stops the
+CommitFence reads the files a push would send and judges the code with its own analysis library, against the rules in
+`commitfence.json` and the rules your `.editorconfig` already sets. A rule that blocks stops the
 push, with the file, the line and the reason. Only what the push touches is judged, so an old breach in code you did
 not change never stops you. It comes as a command line, for the `pre-push` hook, and an app, to write and try rules
 and to read a review.
@@ -33,13 +33,13 @@ and to read a review.
 1. **Download** the [latest release](https://github.com/TheSharpFactory/CommitFence/releases/latest) for your
    system: `CommitFence-win-x64.zip` (or `win-arm64`), `CommitFence-osx-arm64.zip` (or `osx-x64`) or
    `CommitFence-linux-x64.tar.gz` holds the app with the command line beside it; the `commitfence-cli-*` downloads hold
-   the command line alone. Unzip it into a folder you can write to. It is self-contained, so you do not need .NET to
-   run it.
+   the command line alone. Unzip it into a folder you can write to. It is self-contained, so it needs no .NET runtime
+   of its own; a review reads the reference assemblies of the .NET SDK, so the .NET SDK must be installed on the machine.
 2. **Install the command line** for your user: run `commitfence install`. It records where the program is and puts its
    folder on your `PATH`.
 3. **Set a repository up:** in the repository, run `commitfence init`. It writes a `commitfence.json` with no rules and
    adds the review as the first command of a supported `pre-push` hook. For an unrecognised hook, it prints the path and
-   the line to add. Use `--hook pre-commit` for a build-free review of the staged files, or `--print` to preview both writes.
+   the line to add. Use `--hook pre-commit` for a review of the staged files, or `--print` to preview both writes.
    In the app, Rules can start the settings file and Doctor can preview and add the line to a supported existing hook.
 
    ```
@@ -61,8 +61,7 @@ runs the rule on the code you type or paste and marks each place that breaks it,
 **Review.** What the push would send: the verdict, every finding under its file with the code around it, and the files
 of the push, or of the staged changes before a commit: every file the review covered, the ones without findings in a list
 you can filter. "Open at line" opens a finding's file at its line, and says so
-when the code on disk has moved. A finding of a rule of `.editorconfig` can be fixed there: the SDK's formatter
-prepares the change, you see all of it, and "Apply fix" writes it.
+when the code on disk has moved.
 
 ![The Review screen after a refused push: one finding blocks it and three only warn, with the code of the blocking finding and the files reviewed](docs/images/review-screen.png)
 
@@ -97,11 +96,10 @@ be reviewed, each with how to fix it.
 | `commitfence rules enable`, `disable`, `severity <id> block\|warn` | Switches a rule, or chooses whether it blocks or only warns |
 | `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input if the rule does not read the file's name |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
-| `commitfence review --staged [--quick]` | Reviews what is staged, with no build, with or without `--quick`: the rules about what the code means are judged from each changed file alone; the compiler's warnings, project files and `.editorconfig` diagnostics are left out and named. |
-| `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default. Select a local branch with `--head`, or use `--staged`, `--base` / `--head`, or `--all`. |
+| `commitfence review --staged [--quick]` | Reviews what is staged: the rules about what the code means are judged from each changed file alone. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
-| `commitfence review --files <path>... [--quick]` | Reviews the named files, with no build: each file is judged whole for what its code means, and the rules that cannot be judged from the files alone are named as left out. |
-| `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder, with no build: the files git lists are judged for what their code means; the compiler's warnings, project files, `.editorconfig` diagnostics and the structure rules are left out and named. |
+| `commitfence review --files <path>... [--quick]` | Reviews the named files: each file is judged whole for what its code means. |
+| `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder: the files git lists are judged for what their code means. |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence review ... --format sarif` | Prints what was found as a SARIF 2.1.0 log, in place of the usual report, for build servers and code scanning |
 | `commitfence review ... --output <file>` | Writes the report of the chosen `--format` to the file and keeps the plain text on the console. If the file cannot be written the reason is printed, and a review that would have passed exits 3 |
@@ -114,11 +112,11 @@ report `--output` could not write.
 
 On a build server, four steps in order. The example is a GitHub Actions job for pull requests into `main`:
 
-1. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
-   checksums and the download against it, unpacks the program with its `analyzers` folder and puts the folder on the
+1. **Check the repository out with its history, and install the .NET SDK.** A review of a range reads the commits of the
+   range with git, and it reads the SDK's reference assemblies to judge the C# code.
+2. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
+   checksums and the download against it, unpacks the program and puts the folder on the
    job's path. Give it a version (`--version <version>`, or `-Version <version>` on Windows) to stay on one release.
-2. **Restore the packages** with `dotnet restore`. A review builds the changed projects in a private copy and takes
-   packages only from what is already on the machine; it never uses the network.
 3. **Review**, and write the SARIF log.
 4. **Upload the log**, even when the review blocks, so the findings show on the pull request's lines; the job still
    fails from the review's exit code.
@@ -142,7 +140,6 @@ jobs:
         run: |
           curl -fsSL https://raw.githubusercontent.com/TheSharpFactory/CommitFence/main/scripts/install-commitfence.sh -o "$RUNNER_TEMP/install-commitfence.sh"
           sh "$RUNNER_TEMP/install-commitfence.sh"
-      - run: dotnet restore
       - run: commitfence review --base origin/main --head HEAD --format sarif --output commitfence.sarif
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -202,12 +199,12 @@ A rule can also be about a whole file (`"for": "file"`, with its `name` and `typ
 needs CommitFence 1.0.0.6 or newer, so saving it writes `"requires": "1.0.0.6"`: an older program then says the review
 is incomplete and asks to be updated.
 
-A rule can be about if statements, methods, classes, files, and usages resolved by the build. It can also be about
+A rule can be about if statements, methods, classes, files, and usages (what a name in the code refers to). It can also be about
 constructs (forbidden C# syntax, one kind each: `?.`, `??`, patterns, lambdas, local functions, `new()`, `[1, 2]`,
 primary constructors, `using var`, tuples, `#nullable`, `!`, `this.`, attributes on the same line, `== null` on a
 nullable value, and more), statements (blank lines between steps: after an early return, before a guard, before the
-first action, before a test's assertions), loops, fields, properties, constructors, switch statements, compiler
-warnings from the build (so a team can make `CS0162` or `CS0219` block), projects and solutions. Run
+first action, before a test's assertions), loops, fields, properties, constructors, switch statements, projects
+and solutions. Run
 `commitfence catalog csharp` for the full list of what a rule can be about and every property it can look at.
 
 A rule can forbid something altogether, apply only to some paths, and carry a message and a reason. Here are two rules
@@ -313,9 +310,8 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
   A hook run and a build server never check and never use the network. An update is installed only when the
   release's signed list of checksums matches the download.
 - **C# only.** Other languages are not reviewed.
-- A review makes no build: it reads the files where they lie and names what it left out (the compiler's errors and
-  warnings, the `.editorconfig` diagnostics and the structure rules). When the review cannot finish, it says so and
-  the push is not allowed; it never passes a review it could not finish.
+- A review reads the files where they lie and judges them against the rules; when it cannot finish, it says so and
+  the push is not allowed, and it never passes a review it could not finish.
 - **Setting a rule aside.** `// commitfence:allow TEAM010: the reason`, on the line or alone on the line above,
   sets a finding of that rule aside. The reason is required: a comment without one is a finding of its own.
 - **Strictness.** `"strictness"` in `commitfence.json` (`quiet`, `standard`, `strict`) says what the words of
@@ -333,7 +329,7 @@ dotnet run --project App/CF.Cli -- --version
 dotnet test CF.slnx
 ```
 
-Requires the .NET 11 SDK. The tests are xUnit; a few of them run real git and a real build, so they need `git` on the
+Requires the .NET 11 SDK. The tests are xUnit; a few of them run real git, so they need `git` on the
 `PATH`. CI builds and runs them on Windows, Linux and macOS on every push.
 
 ## Repository
@@ -344,10 +340,9 @@ Requires the .NET 11 SDK. The tests are xUnit; a few of them run real git and a 
 | `App/CF.Cli` | The command line (`commitfence`) |
 | `Dependencies/CF.Core` | The review, the rules and the ports to the outside world |
 | `Dependencies/CF.Adapters` | The ports' real work: git, files, processes |
-| `Dependencies/CF.Languages.CSharp` | C#: the catalog, the syntax and the build with Roslyn |
-| `Dependencies/CF.Meaning` | The analyzer the team's compiler loads to learn what the code means |
+| `Dependencies/CF.Languages.CSharp` | C#: the catalog, the syntax and the analysis with Roslyn |
 | `Dependencies/CF.Composition` | Puts the parts together for both programs |
-| `Tests/CF.Tests` | The tests of the review, the rules, the build and the updater (xUnit) |
+| `Tests/CF.Tests` | The tests of the review, the rules, the analysis and the updater (xUnit) |
 | `Tests/CF.App.Tests` | The tests of the app, run without a display (xUnit, Avalonia headless) |
 | `.github/` | CI and the release workflow |
 

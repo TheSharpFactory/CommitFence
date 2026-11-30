@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using CF.Analysis;
+using CF.Core.Findings;
+using CF.Core.Rules;
 using CF.Tests.Analysis.Support;
 using Xunit;
 
 namespace CF.Tests.Analysis;
 
 /// <summary>
-/// Checks the two entry points of the analysis: a fragment of code and a folder.
+/// Checks the two entry points of the analysis that take rules: a fragment of code and a folder.
 /// </summary>
 public sealed class CodeAnalyzerTests
 {
@@ -31,21 +34,23 @@ public sealed class CodeAnalyzerTests
         """;
 
     /// <summary>
-    /// A fragment gives one file with no path, and the property DateTime.Now is found at each spelling and not at another Now.
+    /// A fragment gives findings with no path, and the property DateTime.Now is found at each spelling and not at another Now.
     /// </summary>
     [Fact]
-    public void AFragmentGivesTheFactsOfItsCode()
+    public void AFragmentFindsThePropertyAtEachSpellingAndNotAtAnotherNow()
     {
-        var result = CodeAnalyzer.AnalyzeFragment(Sample);
+        var found = CodeAnalyzer.AnalyzeFragment(Sample, ProductRules.Only("TEAM012"));
 
-        Assert.Single(result.Files);
-        Assert.Null(result.Files[0].Path);
-        Assert.Equal("12:30,13:28", FactPlaces.PlacesOfUse(result.Files[0].Facts, "System.DateTime.Now"));
-        Assert.Equal("14:21", FactPlaces.PlacesOfUse(result.Files[0].Facts, "Sample.Stamp.Now"));
+        Assert.Equal(new string[] { "TEAM012 12:30", "TEAM012 13:28" }, Places(found));
+
+        foreach(var finding in found)
+        {
+            Assert.Null(finding.File);
+        }
     }
 
     /// <summary>
-    /// A folder gives its files in ordinal order of the paths as one unit, and leaves out what is under bin and obj.
+    /// A folder gives the findings of its files in ordinal order of the paths as one unit, and leaves out what is under bin and obj.
     /// </summary>
     [Fact]
     public void AFolderIsOneUnitWithoutItsBuildFolders()
@@ -54,17 +59,16 @@ public sealed class CodeAnalyzerTests
 
         try
         {
-            WriteFile(folder, "Helper.cs", "namespace Sample;\n\npublic static class Helper\n{\n    public static int Value;\n}\n");
-            WriteFile(folder, "Use.cs", "namespace Sample;\n\npublic class User\n{\n    public int Read()\n    {\n        return Helper.Value;\n    }\n}\n");
-            WriteFile(folder, "obj/Generated.cs", "namespace Sample;\n\npublic class FromObj\n{\n}\n");
-            WriteFile(folder, "bin/Built.cs", "namespace Sample;\n\npublic class FromBin\n{\n}\n");
+            WriteFile(folder, "Use.cs", "namespace Sample;\n\npublic class User\n{\n    public object Read()\n    {\n        return System.DateTime.Now;\n    }\n}\n");
+            WriteFile(folder, "Helper.cs", "namespace Sample;\n\npublic static class Helper\n{\n    public static object Value = System.DateTime.Now;\n}\n");
+            WriteFile(folder, "obj/Generated.cs", "namespace Sample;\n\npublic class FromObj\n{\n    public object Value = System.DateTime.Now;\n}\n");
+            WriteFile(folder, "bin/Built.cs", "namespace Sample;\n\npublic class FromBin\n{\n    public object Value = System.DateTime.Now;\n}\n");
 
-            var result = CodeAnalyzer.AnalyzeFolder(folder);
+            var found = CodeAnalyzer.AnalyzeFolder(folder, ProductRules.Only("TEAM012"));
 
-            Assert.Equal(2, result.Files.Count);
-            Assert.Equal(Path.Combine(Path.GetFullPath(folder), "Helper.cs"), result.Files[0].Path);
-            Assert.Equal(Path.Combine(Path.GetFullPath(folder), "Use.cs"), result.Files[1].Path);
-            Assert.Equal("7:23", FactPlaces.PlacesOfUse(result.Files[1].Facts, "Sample.Helper.Value"));
+            Assert.Equal(2, found.Count);
+            Assert.Equal(Path.Combine(Path.GetFullPath(folder), "Helper.cs"), found[0].File);
+            Assert.Equal(Path.Combine(Path.GetFullPath(folder), "Use.cs"), found[1].File);
         }
         finally
         {
@@ -73,17 +77,14 @@ public sealed class CodeAnalyzerTests
     }
 
     /// <summary>
-    /// A name that cannot be resolved gives no exception and no fact that is not true.
+    /// A name that cannot be resolved gives no exception and no finding that is not true.
     /// </summary>
     [Fact]
     public void AnUnresolvedNameIsSkipped()
     {
         var code = "public class Stamp\n{\n    public void Run()\n    {\n        var now = Missing.Thing.Now;\n    }\n}\n";
 
-        var result = CodeAnalyzer.AnalyzeFragment(code);
-
-        Assert.Single(result.Files);
-        Assert.Equal(string.Empty, FactPlaces.PlacesOfUse(result.Files[0].Facts, "System.DateTime.Now"));
+        Assert.Empty(CodeAnalyzer.AnalyzeFragment(code, ProductRules.Only("TEAM012")));
     }
 
     /// <summary>
@@ -101,7 +102,7 @@ public sealed class CodeAnalyzerTests
     {
         try
         {
-            CodeAnalyzer.AnalyzeFolder(folder);
+            CodeAnalyzer.AnalyzeFolder(folder, new List<RuleDefinition>());
         }
         catch(DirectoryNotFoundException refused)
         {
@@ -109,6 +110,20 @@ public sealed class CodeAnalyzerTests
         }
 
         return "AnalyzeFolder did not refuse the folder";
+    }
+
+    private static List<string> Places(IReadOnlyList<Finding> findings)
+    {
+        var places = new List<string>();
+
+        foreach(var finding in findings)
+        {
+            places.Add(finding.RuleId + " " + finding.Line.Value + ":" + finding.Column.Value);
+        }
+
+        places.Sort(StringComparer.Ordinal);
+
+        return places;
     }
 
     private static void WriteFile(string folder, string relative, string text)

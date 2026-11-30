@@ -23,6 +23,12 @@ internal sealed class WalkRequest
     /// </summary>
     public string NamedPath { get; init; }
 
+    /// <summary>
+    /// The full path of the folder that holds the file's project file, as the caller says it; null when it is not known, and
+    /// then the class property that reads the folder inside the project is not written.
+    /// </summary>
+    public string ProjectFolder { get; init; }
+
     /// <summary>Whether the const fields of other files are joined afterwards, so that a const field's answer waits for them.</summary>
     public bool JoinsConstFields { get; init; }
 }

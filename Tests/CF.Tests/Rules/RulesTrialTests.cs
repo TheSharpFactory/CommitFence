@@ -55,7 +55,7 @@ public sealed class RulesTrialTests
     private static readonly UnavailableTrialCase[] _unavailableCases = new UnavailableTrialCase[]
     {
         new UnavailableTrialCase { Name = "an unclosed method", RuleId = "TEAM010", Code = "void A() { if(x) { } ", Expected = "does not parse|(1," },
-        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "CR25-4", Code = "void A() { }", Expected = "cannot be tried without a build|compiler's warnings" }
+        new UnavailableTrialCase { Name = "a rule that needs a build", RuleId = "CR25-4", Code = "void A() { }", Expected = "cannot be tried on sample code|compiler's warnings" }
     };
 
     private static readonly UnreadableSettingsCase[] _unreadableCases = new UnreadableSettingsCase[]

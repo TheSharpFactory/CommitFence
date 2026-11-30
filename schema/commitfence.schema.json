@@ -137,7 +137,7 @@
             "An if statement. Each else if is an if statement of its own, and it is found where the if keyword after the else is.",
             "A method of a class, struct, record or interface. Constructors, local functions, lambdas and accessors are not methods.",
             "A class. Structs, records and interfaces are not classes.",
-            "A place where code refers to a type or to a member of a type, as the compiler resolved the name. Only known from the build.",
+            "A place where code refers to a type or to a member of a type, as the compiler resolved the name.",
             "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes. Rules for it need CommitFence 1.0.0.6 or newer.",
             "A piece of C# syntax a team may forbid, one per place it is written. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A for, foreach, while or do loop. Rules for it need CommitFence 1.0.0.8 or newer.",
@@ -148,7 +148,7 @@
             "A solution file. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A C# statement directly inside a block or switch section. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A property or indexer of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A C# compiler warning on a source file of the review. Only known from the build. Rules for it need CommitFence 1.0.0.8 or newer."
+            "A C# compiler warning on a source file of the review. CommitFence does not judge it. Rules for it need CommitFence 1.0.0.8 or newer."
           ]
         },
         "severity": {
@@ -1633,7 +1633,11 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "folder": {
-          "description": "The folder of the file, relative to the repository, with forward slashes and starting with / (/ at the root). Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The full folder of the file on disk, with forward slashes and starting with /. To match a folder wherever the repository is, write the end of the path: */Services. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/textCondition"
+        },
+        "folderInProject": {
+          "description": "The folder of the file inside its project: the path from the folder that holds the project file to the folder of the file, with forward slashes and starting with / (/ when the file is beside the project file). Not known when the code has no file or no project file is found for it. Needs CommitFence 1.0.0.13 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "baseTypes": {
@@ -1664,7 +1668,7 @@
     },
     "conditions-usage": {
       "type": "object",
-      "description": "A place where code refers to a type or to a member of a type, as the compiler resolved the name. Only known from the build.",
+      "description": "A place where code refers to a type or to a member of a type, as the compiler resolved the name.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
@@ -3589,7 +3593,7 @@
     },
     "conditions-compiler-warning": {
       "type": "object",
-      "description": "A C# compiler warning on a source file of the review. Only known from the build. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A C# compiler warning on a source file of the review. CommitFence does not judge it. Rules for it need CommitFence 1.0.0.8 or newer.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {

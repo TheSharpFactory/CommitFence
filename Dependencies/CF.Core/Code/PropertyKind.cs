@@ -6,12 +6,12 @@ namespace CF.Core.Code;
 public enum PropertyKind
 {
     /// <summary>
-    /// Known from reading the file, no build needed.
+    /// Known from reading the file alone.
     /// </summary>
     Syntax,
 
     /// <summary>
-    /// Known only from the compiler, so it needs the build.
+    /// Known only from the compiler, not from reading the file alone.
     /// </summary>
     Meaning
 }

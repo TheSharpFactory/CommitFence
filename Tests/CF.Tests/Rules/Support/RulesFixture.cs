@@ -74,7 +74,7 @@ internal sealed class RulesFixture : IDisposable
     /// </summary>
     public static RuleSettings Parse(string text)
     {
-        var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), new SystemFileSystem(), new TestDataFolder(TestPaths.Temp)) };
+        var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), new SystemFileSystem()) };
 
         return new SettingsReader(languages).Read(text);
     }

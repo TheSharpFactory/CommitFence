@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -15,8 +14,6 @@ namespace CF.Core.Services;
 /// </summary>
 public sealed class RuleService : IRuleService
 {
-    private static string PastedCodeName { get; } = "(pasted code)";
-
     private readonly ISettingsLock _settingsLock;
     private readonly IReadOnlyList<ILanguage> _languages;
     private readonly SettingsFile _settingsFile;
@@ -24,6 +21,7 @@ public sealed class RuleService : IRuleService
     private readonly SettingsSaver _settingsSaver;
     private readonly RuleEditor _ruleEditor;
     private readonly FileRules _fileRules;
+    private readonly SampleCodeTrial _sampleTrial;
 
     /// <summary>
     /// Creates the service for these languages.
@@ -31,7 +29,8 @@ public sealed class RuleService : IRuleService
     /// <param name="fileSystem">The file system used to read and save settings.</param>
     /// <param name="settingsLock">The lock that serializes settings changes.</param>
     /// <param name="languages">The languages that define the rule catalogs.</param>
-    public RuleService(IFileSystem fileSystem, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages)
+    /// <param name="analyses">The code analyses that judge a rule tried on sample code, one for each language that has one.</param>
+    public RuleService(IFileSystem fileSystem, ISettingsLock settingsLock, IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses)
     {
         _settingsLock = settingsLock;
         _languages = languages;
@@ -40,6 +39,7 @@ public sealed class RuleService : IRuleService
         _settingsSaver = new SettingsSaver(fileSystem, _settingsReader);
         _ruleEditor = new RuleEditor(languages);
         _fileRules = new FileRules(languages);
+        _sampleTrial = new SampleCodeTrial(fileSystem, languages, analyses);
     }
 
     /// <inheritdoc />
@@ -342,8 +342,6 @@ public sealed class RuleService : IRuleService
     {
         var settingsPath = request.SettingsPath;
         var ruleId = request.RuleId;
-        var sourceText = request.SourceText;
-        var fileName = request.FileName;
         var change = request.Change;
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
@@ -356,11 +354,11 @@ public sealed class RuleService : IRuleService
 
         CheckWouldSave(settingsPath, text, settings, entries);
 
-        return Try(changed, sourceText, fileName);
+        return _sampleTrial.OnCode(changed, request.SourceText);
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string sourceText, string fileName)
+    public RuleTryResult TryNewRule(string settingsPath, RuleDraft draft, string code)
     {
         var text = ReadSettingsText(settingsPath);
         var settings = ParseAt(settingsPath, text);
@@ -372,114 +370,28 @@ public sealed class RuleService : IRuleService
         entries.Add(RuleEntry.ForRule(created));
         CheckWouldSave(settingsPath, text, settings, entries);
 
-        return Try(created, sourceText, fileName);
+        return _sampleTrial.OnCode(created, code);
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryRule(string settingsPath, string ruleId, string sourceText, string fileName)
+    public RuleTryResult TryRuleOnCode(string settingsPath, string ruleId, string code)
     {
         var rule = FindExistingRule(settingsPath, LoadSettings(settingsPath), ruleId);
 
-        return Try(rule, sourceText, fileName);
+        return _sampleTrial.OnCode(rule, code);
+    }
+
+    /// <inheritdoc />
+    public RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath)
+    {
+        var rule = FindExistingRule(settingsPath, LoadSettings(settingsPath), ruleId);
+
+        return _sampleTrial.OnFile(rule, settingsPath, filePath);
     }
 
     private void CheckWouldSave(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries)
     {
         _settingsSaver.CheckWouldSave(settingsPath, settings.WithEntries(entries), NewlineOf(currentText));
-    }
-
-    private RuleTryResult Try(RuleDefinition rule, string sourceText, string fileName)
-    {
-        var language = RuleLanguages.Find(_languages, rule.Language);
-
-        if(language == null)
-            throw new InvalidOperationException($"The product has no language '{rule.Language}'.");
-
-        if(string.IsNullOrEmpty(fileName) && ReadsFileName(rule, language))
-        {
-            return new RuleTryResult
-            {
-                Status = TryStatus.NeedsFileName,
-                Verdicts = Array.Empty<ArtifactVerdict>(),
-                Reason = $"This rule reads the file's name, so it cannot be tried on pasted code. Try it on a file with commitfence rules try {rule.Id} <file>."
-            };
-        }
-
-        var file = new CodeFile(fileName == null ? PastedNameFor(language) : fileName, language.Id, sourceText);
-        var artifacts = (IReadOnlyList<Artifact>)null;
-
-        try
-        {
-            artifacts = language.Reader.ReadPiece(file);
-        }
-        catch(CodeReadException exception)
-        {
-            return new RuleTryResult
-            {
-                Status = TryStatus.DoesNotParse,
-                Verdicts = new List<ArtifactVerdict>(),
-                Reason = exception.Message,
-                Line = exception.Line,
-                Column = exception.Column
-            };
-        }
-
-        if(!MeaningNeeds.Has(rule, language))
-            return Tried(rule, artifacts, fileName);
-
-        var answer = MeaningTrial.Enrich(language, rule, file, artifacts);
-
-        if(answer.Reason != null)
-        {
-            return new RuleTryResult
-            {
-                Status = TryStatus.NeedsBuild,
-                Verdicts = new List<ArtifactVerdict>(),
-                Reason = answer.Reason
-            };
-        }
-
-        return Tried(rule, answer.Artifacts, fileName);
-    }
-
-    private static RuleTryResult Tried(RuleDefinition rule, IReadOnlyList<Artifact> artifacts, string fileName)
-    {
-        return new RuleTryResult
-        {
-            Status = TryStatus.Tried,
-            Verdicts = RuleTrial.Judge(rule, artifacts, fileName),
-            Reason = string.Empty
-        };
-    }
-
-    /// <summary>
-    /// The name of pasted code: it ends as the files of the language do, because a language that reads meaning from the
-    /// text of a file knows its files by their ending.
-    /// </summary>
-    private static string PastedNameFor(ILanguage language)
-    {
-        if(language.FileEndings.Count == 0)
-            return PastedCodeName;
-
-        return PastedCodeName + language.FileEndings[0];
-    }
-
-    private static bool ReadsFileName(RuleDefinition rule, ILanguage language)
-    {
-        var artifactType = language.Catalog.FindArtifactType(rule.ArtifactType);
-
-        if(artifactType == null)
-            return false;
-
-        foreach(var condition in rule.Where.Concat(rule.Require))
-        {
-            var property = artifactType.FindProperty(condition.PropertyName);
-
-            if(property != null && property.ReadsFileName)
-                return true;
-        }
-
-        return false;
     }
 
     private static LanguageCatalog CreateCatalog(ILanguage language, string artifactTypeName)

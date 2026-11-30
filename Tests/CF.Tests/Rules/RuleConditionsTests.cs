@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Changes;
@@ -280,10 +281,13 @@ public sealed class RuleConditionsTests
         {
             var data = fixture.Commands.DataFolder;
             var files = new SystemFileSystem();
-            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), files, data) };
-            var service = new RuleService(files, new FileSettingsLock(data), languages);
-            var fromPaste = service.TryRule(fixture.SettingsPath, "NAME", source, null);
-            var fromFile = service.TryRule(fixture.SettingsPath, "NAME", source, "src/Order.cs");
+            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), files) };
+            var service = new RuleService(files, new FileSettingsLock(data), languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() });
+
+            fixture.Write("src/Order.cs", source);
+
+            var fromPaste = service.TryRuleOnCode(fixture.SettingsPath, "NAME", source);
+            var fromFile = service.TryRuleOnFile(fixture.SettingsPath, "NAME", Path.Combine(fixture.Folder, "src", "Order.cs"));
 
             Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
             Assert.Empty(fromPaste.Verdicts);

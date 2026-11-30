@@ -76,7 +76,7 @@ public sealed class DoctorMachine : IDoctorMachine
 
         var version = FileVersionInfo.GetVersionInfo(path);
 
-        if(version.ProductName == "CommitFence" || version.ProductName == InstallLocation.CommandLineName || version.ProductName == "CF.Meaning")
+        if(version.ProductName == "CommitFence" || version.ProductName == InstallLocation.CommandLineName)
             return version.ProductVersion;
 
         return null;

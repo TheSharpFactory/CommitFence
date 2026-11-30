@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Code;
@@ -112,11 +113,13 @@ public sealed class ClassAndFilePropertiesTests
         {
             var data = fixture.Commands.DataFolder;
             var files = new SystemFileSystem();
-            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), files, data) };
-            var service = new RuleService(files, new FileSettingsLock(data), languages);
+            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), files) };
+            var service = new RuleService(files, new FileSettingsLock(data), languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() });
 
-            var fromPaste = service.TryRule(fixture.SettingsPath, "CHECK", source, null);
-            var fromFile = service.TryRule(fixture.SettingsPath, "CHECK", source, filePath);
+            fixture.Write(filePath, source);
+
+            var fromPaste = service.TryRuleOnCode(fixture.SettingsPath, "CHECK", source);
+            var fromFile = service.TryRuleOnFile(fixture.SettingsPath, "CHECK", Path.Combine(fixture.Folder, filePath));
 
             Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
             Assert.Empty(fromPaste.Verdicts);

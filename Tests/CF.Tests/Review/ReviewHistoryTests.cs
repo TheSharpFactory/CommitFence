@@ -11,6 +11,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Services;
 using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
@@ -149,7 +150,7 @@ public sealed class ReviewHistoryTests
                         ShowTrace = false
                     };
                     var data = new FixedDataFolder(Path.Combine(harness.Scratch, "data"));
-                    var rules = new RuleService(harness.FileSystem, new FileSettingsLock(data), harness.Languages);
+                    var rules = new RuleService(harness.FileSystem, new FileSettingsLock(data), harness.Languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() });
                     var stats = new StatsService(harness.Git, harness.Clock, history, rules);
                     var runner = new CommandRunner(new CommitFenceServices { Review = review, Stats = stats }, environment);
 
@@ -443,7 +444,7 @@ public sealed class ReviewHistoryTests
             "dotnet_diagnostic.IDE0055.severity = warning\ndotnet_diagnostic.CA1822.severity = warning\ndotnet_diagnostic.IDE0005.severity = warning\n");
         var files = new SystemFileSystem();
         var data = new FixedDataFolder(Path.Combine(folder, "data"));
-        var languages = new List<ILanguage> { new CSharpLanguage(new ProcessRunner(), files, data) };
+        var languages = new List<ILanguage> { new CSharpLanguage(new ProcessRunner(), files) };
         var memory = new MemoryHistory { ReadError = readError };
 
         if(!empty)
@@ -461,7 +462,7 @@ public sealed class ReviewHistoryTests
             memory.Unreadable = 2;
         }
 
-        return new StatsService(new FakeGit(folder), new FixedClock(_today), memory, new RuleService(files, new FileSettingsLock(data), languages));
+        return new StatsService(new FakeGit(folder), new FixedClock(_today), memory, new RuleService(files, new FileSettingsLock(data), languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() }));
     }
 
     private static ReviewScope PreparePush(ReviewHarness harness, bool blocked)

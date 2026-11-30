@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Threading;
-using CF.Analysis.Facts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -51,19 +49,6 @@ internal sealed class ProjectAnalysis : IDisposable
     /// The name that stands for the fragment of text in <see cref="ProjectSource.Fragment" />, where the source has one.
     /// </summary>
     public string FragmentFile { get; }
-
-    /// <summary>
-    /// The fact lines of one file of the project.
-    /// </summary>
-    /// <param name="file">A file of the project, as the project names it.</param>
-    /// <returns>One line for each fact that the code of the file states.</returns>
-    /// <exception cref="ArgumentException">The file is not one of the project's files.</exception>
-    public IReadOnlyList<string> FactsOf(string file)
-    {
-        var model = ModelOf(file);
-
-        return FactCollector.Collect(model, CancellationToken.None);
-    }
 
     /// <summary>
     /// The compiler's errors in one file of the project.
@@ -116,13 +101,13 @@ internal sealed class ProjectAnalysis : IDisposable
             var path = Path.GetFullPath(file);
 
             _files.Add(path);
-            documents.Add(MakeDocument(path, File.ReadAllText(path)));
+            documents.Add(MakeDocument(path, File.ReadAllText(path), SourceCodeKind.Regular));
         }
 
         if(FragmentFile != null)
         {
             _files.Add(FragmentFile);
-            documents.Add(MakeDocument(FragmentFile, source.Fragment));
+            documents.Add(MakeDocument(FragmentFile, source.Fragment, source.FragmentKind));
         }
 
         foreach(var reference in source.References)
@@ -142,13 +127,14 @@ internal sealed class ProjectAnalysis : IDisposable
             metadataReferences: references);
     }
 
-    private DocumentInfo MakeDocument(string path, string code)
+    private DocumentInfo MakeDocument(string path, string code, SourceCodeKind kind)
     {
         var text = SourceText.From(code, Encoding.UTF8);
 
         return DocumentInfo.Create(
             DocumentId.CreateNewId(_projectId),
             Path.GetFileName(path),
+            sourceCodeKind: kind,
             loader: TextLoader.From(TextAndVersion.Create(text, VersionStamp.Create(), path)),
             filePath: path);
     }

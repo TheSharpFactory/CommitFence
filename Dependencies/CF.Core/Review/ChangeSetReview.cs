@@ -233,7 +233,7 @@ public sealed class ChangeSetReview
 
             var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, TextFromGit = textFromGit };
 
-            _fileReviewer.Review(fileToReview, settings.ActiveRules, run);
+            _fileReviewer.Review(fileToReview, settings.ActiveRules, run, files.Tree.Folder);
         }
     }
 }

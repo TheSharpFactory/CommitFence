@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
-using CF.Adapters.Git;
 using CF.Adapters.Machine;
-using CF.Adapters.Storage;
 using CF.App.Tests.Support;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -85,11 +83,10 @@ internal sealed class FixReviewFixture : IFixService
 
     public FixReviewFixture(string scratch)
     {
-        var data = new FixedDataFolder(Path.Combine(scratch, "data"));
         var folder = Path.Combine(scratch, "invoicing");
 
         _repository = new RepositoryLocation(folder, Path.Combine(folder, ".git"));
-        _apply = new FixService(Array.Empty<Core.Code.ILanguage>(), new GitSnapshotStore(new NoProcessRunner(), data), new FileReviewLock(data), new SystemFileSystem());
+        _apply = new FixService(new SystemFileSystem());
     }
 
     public ManualResetEventSlim Gate { get; init; }

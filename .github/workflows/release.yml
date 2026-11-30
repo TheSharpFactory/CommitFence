@@ -51,13 +51,10 @@ jobs:
             # symbol and documentation files of the projects are not part of a download
             rm -f out/app-$rid/*.pdb out/cli-$rid/*.pdb out/app-$rid/*.xml out/cli-$rid/*.xml
 
-            # the app download always includes the command line, from the same build, next to the app; the command
-            # line needs its analyzers folder beside it (the analyzer the team's compiler loads from disk)
+            # the app download always includes the command line, from the same build, next to the app
             cli=commitfence
             case $rid in win-*) cli=commitfence.exe ;; esac
             cp out/cli-$rid/$cli out/app-$rid/
-            rm -rf out/app-$rid/analyzers
-            cp -R out/cli-$rid/analyzers out/app-$rid/analyzers
             python3 .github/scripts/collect_licenses.py out/app-$rid/licenses \
               App/CF.App/obj/project.assets.json App/CF.Cli/obj/project.assets.json
 

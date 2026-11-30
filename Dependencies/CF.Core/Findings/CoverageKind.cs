@@ -11,11 +11,6 @@ public enum CoverageKind
     File,
 
     /// <summary>
-    /// A part of the language's own build: a project and framework, or a file the build does not cover.
-    /// </summary>
-    Build,
-
-    /// <summary>
     /// A rule of the settings file that could not be run.
     /// </summary>
     Rule

@@ -79,7 +79,4 @@ public sealed class CommitFenceServices
 
     /// <summary>Previews and applies fixes for findings.</summary>
     public IFixService Fixes { get; init; }
-
-    /// <summary>Removes what repositories that no longer exist left in the data folder.</summary>
-    public ICleanUpService CleanUp { get; init; }
 }

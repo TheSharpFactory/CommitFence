@@ -6,8 +6,8 @@ using CF.Core.Ports;
 namespace CF.Core.Review;
 
 /// <summary>
-/// What the stages of a change set's review share: the repository, the change set, the folder that holds the private
-/// copy of its tree, and the settings file the review was asked to use.
+/// What the stages of a change set's review share: the repository, the change set, the folder that holds its tree,
+/// and the settings file the review was asked to use.
 /// </summary>
 internal sealed class TreeUnderReview
 {
@@ -29,7 +29,7 @@ internal sealed class TreeUnderReview
     public ChangeSet ChangeSet { get; }
 
     /// <summary>
-    /// The folder that holds the tree under review: the private copy, or the working folder for a review without a build.
+    /// The folder that holds the tree under review: the working folder.
     /// </summary>
     public string Folder { get; }
 
@@ -39,8 +39,7 @@ internal sealed class TreeUnderReview
     public string GivenSettingsPath { get; }
 
     /// <summary>
-    /// The settings file of this review: the one given, or the file of the default name in the private copy,
-    /// or in the working folder for a review without a build.
+    /// The settings file of this review: the one given, or the file of the default name in the working folder.
     /// </summary>
     public string SettingsPath()
     {

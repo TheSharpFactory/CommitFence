@@ -35,7 +35,7 @@ public sealed class DoctorTests
     private static readonly SdkSelectionCase[] _sdkSelectionCases = new SdkSelectionCase[]
     {
         new SdkSelectionCase { Name = "global.json pinned SDK missing when rollForward disabled", GlobalJson = GlobalJson, Selected = false, Found = "global.json asks for 10.0.100 and does not roll forward; this machine has 11.0.100 only." },
-        new SdkSelectionCase { Name = "no global.json selects newest net11 SDK", GlobalJson = null, Selected = true, Found = "No global.json, so the newest: 11.0.100, which builds net11.0." },
+        new SdkSelectionCase { Name = "no global.json selects newest net11 SDK", GlobalJson = null, Selected = true, Found = "No global.json, so the newest: 11.0.100, which provides the reference assemblies of net11.0." },
         new SdkSelectionCase { Name = "global.json pinned SDK installed passes", GlobalJson = GlobalJson, Selected = true, Found = "global.json asks for 10.0.100 and dotnet selects 10.0.100." }
     };
 
@@ -50,13 +50,6 @@ public sealed class DoctorTests
         new DoctorCommandFailureCase { Name = "late hook after git lfs", Script = HookScripts.LateHookScript, Line = 4, Verdict = "Until it is fixed, a push that sends a commit ends as Review incomplete and is refused." },
         new DoctorCommandFailureCase { Name = "late hook after local script", Script = HookScripts.LateShellHookScript, Line = 4, Verdict = "Until it is fixed, a push that sends a commit can end as Review incomplete and be refused." },
         new DoctorCommandFailureCase { Name = "hook without exit guard", Script = HookScripts.NoStopHookScript, Line = 2, Verdict = "Until it is fixed, a review that refuses a push may not stop it." }
-    };
-
-    private static readonly MeaningVersionCase[] _meaningVersionCases = new MeaningVersionCase[]
-    {
-        new MeaningVersionCase { Name = "missing hook program falls back to program path and passes", HookExists = false, ComponentVersion = FixedProduct.ProgramVersion, Outcome = DoctorOutcome.Passes },
-        new MeaningVersionCase { Name = "existing hook program with matching component version passes", HookExists = true, ComponentVersion = "0.2", Outcome = DoctorOutcome.Passes },
-        new MeaningVersionCase { Name = "existing hook program with mismatched component version fails", HookExists = true, ComponentVersion = FixedProduct.ProgramVersion, Outcome = DoctorOutcome.Fails }
     };
 
     /// <summary>
@@ -78,11 +71,6 @@ public sealed class DoctorTests
     /// The failing doctor command case names evaluated by <see cref="CommandShowsFailureWithSourceAndThenAReadyRepository"/>.
     /// </summary>
     public static TheoryData<string> DoctorCommandFailureCaseNames { get; } = NamedCases.Names(_doctorCommandFailureCases);
-
-    /// <summary>
-    /// The meaning component version case names evaluated by <see cref="MeaningUsesTheExistingConfiguredProgramAndItsVersion"/>.
-    /// </summary>
-    public static TheoryData<string> MeaningVersionCaseNames { get; } = NamedCases.Names(_meaningVersionCases);
 
     /// <summary>
     /// The hook program check verifies <c>commitfence.path</c> exists on disk and meets the repository <c>requires</c> floor.
@@ -131,8 +119,7 @@ public sealed class DoctorTests
                 DoctorFixtures.Write(global, testCase.GlobalJson);
 
             var runner = Dotnet(testCase.Selected, testCase.GlobalJson == null ? "11.0.100" : "10.0.100");
-            var data = new FolderOfTest(Path.Combine(folder.Path, "data"));
-            var language = new CSharpLanguage(runner, _files, data);
+            var language = new CSharpLanguage(runner, _files);
             var result = language.DoctorChecks[0].Run(DoctorFixtures.Context(repository));
 
             Assert.Equal(testCase.Selected ? DoctorOutcome.Passes : DoctorOutcome.Fails, result.Outcome);
@@ -157,7 +144,7 @@ public sealed class DoctorTests
             var repository = new RepositoryLocation(folder.Path, Path.Combine(folder.Path, ".git"));
 
             DoctorFixtures.Write(Path.Combine(folder.Path, "global.json"), testCase.GlobalJson);
-            var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files, new FolderOfTest(folder.Path));
+            var language = new CSharpLanguage(Dotnet(false, "10.0.100"), _files);
 
             var result = language.DoctorChecks[0].Run(DoctorFixtures.Context(repository));
 
@@ -173,7 +160,7 @@ public sealed class DoctorTests
     }
 
     /// <summary>
-    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining six checks stay not checked.
+    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining four checks stay not checked.
     /// </summary>
     [Fact]
     public void WithoutGitOnlyTheFirstCheckFails()
@@ -188,14 +175,13 @@ public sealed class DoctorTests
                 Folder = folder.Path,
                 Git = new GitCommandLine(runner),
                 DataFolder = data,
-                GitRunner = runner,
                 Dotnet = new ScriptedProcessRunner()
             });
 
             var report = service.Check(folder.Path);
 
             Assert.False(report.Ready);
-            Assert.Equal(7, report.Checks.Count);
+            Assert.Equal(5, report.Checks.Count);
             Assert.Equal(DoctorOutcome.Fails, report.Checks[0].Outcome);
             Assert.Equal("git was not found on the PATH.", report.Checks[0].Found.ToString());
             Assert.Equal("Not checked: it needs git to find the program.", report.Checks[1].Found.ToString());
@@ -229,7 +215,6 @@ public sealed class DoctorTests
             repo.Git("config", "commitfence.path", program);
             repo.Write(path, testCase.Script);
             repo.Write("commitfence", "");
-            repo.Write("analyzers/CF.Meaning.dll", "");
             repo.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1822.severity = error\n");
             var data = new FolderOfTest(sandbox.DataFolder);
             var service = Service(new DoctorServiceRequest
@@ -237,7 +222,6 @@ public sealed class DoctorTests
                 Folder = repo.Folder,
                 Git = new GitCommandLine(sandbox.Runner),
                 DataFolder = data,
-                GitRunner = sandbox.Runner,
                 Dotnet = Dotnet(true, "11.0.100")
             });
 
@@ -280,89 +264,6 @@ public sealed class DoctorTests
         }
     }
 
-    /// <summary>
-    /// Inspecting a private snapshot reports absent, clean, index-locked, and out-of-order states without modifying tracked files.
-    /// </summary>
-    [Fact]
-    public void SnapshotInspectionDetectsTrackedDamageWithoutRepairingIt()
-    {
-        using(var sandbox = new GitSandbox())
-        {
-            var repo = sandbox.CreateRepository("copy");
-            var data = new FolderOfTest(sandbox.DataFolder);
-            var git = new GitCommandLine(sandbox.Runner);
-            var store = new GitSnapshotStore(sandbox.Runner, data);
-            var repository = git.FindRepository(repo.Folder);
-
-            var absent = store.Inspect(repository);
-
-            Assert.Equal(PrivateCopyState.Absent, absent.State);
-            Assert.False(Directory.Exists(absent.Folder));
-
-            repo.Write("tracked.txt", "tracked\n");
-            repo.Commit("Add tracked file");
-            var copy = store.MoveTo(repository, git.ResolveTree(repository, "HEAD"));
-            var tracked = Path.Combine(copy, "tracked.txt");
-
-            DoctorFixtures.Write(Path.Combine(copy, "untracked.txt"), "untracked");
-
-            Assert.Equal(PrivateCopyState.InOrder, store.Inspect(repository).State);
-
-            var lockPath = Path.Combine(absent.Folder, "index.lock");
-
-            DoctorFixtures.Write(lockPath, "");
-            var check = new PrivateCopyDoctorCheck(store);
-            var locked = check.Run(DoctorFixtures.Context(repository));
-
-            Assert.Equal(DoctorOutcome.Fails, locked.Outcome);
-            Assert.Equal("The private copy's index is locked by a review that stopped.", locked.Found.ToString());
-            Assert.Contains(lockPath, locked.Fix.Text.ToString(), StringComparison.Ordinal);
-            Assert.True(DoctorFixtures.HasCopyTextAction(locked.Fix.Actions, lockPath));
-            File.Delete(lockPath);
-
-            File.Delete(tracked);
-
-            Assert.Equal(PrivateCopyState.OutOfOrder, store.Inspect(repository).State);
-            Assert.False(File.Exists(tracked));
-        }
-    }
-
-    /// <summary>
-    /// The meaning analyzer check reads <c>CF.Meaning.dll</c> beside the existing configured program and compares its version.
-    /// </summary>
-    /// <param name="caseName">The name of the meaning version case to run.</param>
-    [Theory]
-    [MemberData(nameof(MeaningVersionCaseNames))]
-    public void MeaningUsesTheExistingConfiguredProgramAndItsVersion(string caseName)
-    {
-        var testCase = NamedCases.Find(_meaningVersionCases, caseName);
-
-        using(var folder = new TestFolder())
-        {
-            var program = Path.Combine(folder.Path, "commitfence");
-            var hooked = Path.Combine(folder.Path, "hooked", "commitfence");
-            var git = new DoctorGitStub(folder.Path) { ProgramSetting = hooked };
-
-            if(testCase.HookExists)
-                DoctorFixtures.Write(hooked, "");
-
-            var installation = Path.GetDirectoryName(testCase.HookExists ? hooked : program);
-
-            DoctorFixtures.Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
-            var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = testCase.ComponentVersion };
-            var context = new DoctorContext(git.Repository)
-            {
-                ProgramPath = program,
-                ProgramVersion = FixedProduct.ProgramVersion,
-                Machine = machine,
-                Git = git
-            };
-            var language = new CSharpLanguage(new ScriptedProcessRunner(), _files, new FolderOfTest(folder.Path));
-
-            Assert.Equal(testCase.Outcome, language.DoctorChecks[1].Run(context).Outcome);
-        }
-    }
-
     private static string LineAt(string text, int oneBasedLine)
     {
         var lines = TextPieces.LinesOf(text);
@@ -393,7 +294,7 @@ public sealed class DoctorTests
 
     private static DoctorService Service(DoctorServiceRequest request)
     {
-        var languages = new List<ILanguage> { new CSharpLanguage(request.Dotnet, _files, request.DataFolder) };
+        var languages = new List<ILanguage> { new CSharpLanguage(request.Dotnet, _files) };
 
         return new DoctorService(new DoctorServiceParts
         {
@@ -403,7 +304,6 @@ public sealed class DoctorTests
             Machine = DoctorFixtures.Context(new RepositoryLocation(request.Folder, "")).Machine,
             DataFolder = request.DataFolder,
             Files = _files,
-            Snapshots = new GitSnapshotStore(request.GitRunner, request.DataFolder),
             Settings = new SettingsFile(_files, new SettingsReader(languages)),
             Languages = languages
         });

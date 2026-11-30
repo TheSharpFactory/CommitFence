@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -57,16 +56,12 @@ internal sealed partial class ReviewReasonsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// What could not be reviewed, as a list under the verdict: the build first, then the others as the body gives them.
+    /// What could not be reviewed, as a list under the verdict, as the body gives them.
     /// </summary>
     public static ReviewReasonsViewModel Of(ReviewResult result, Action openDoctor)
     {
         var entries = Unreviewed(result);
         var reasons = new List<ReasonViewModel>(entries.Count);
-
-        StableSort.Sort(entries, CompareCoverage);
-
-        var hasBuild = entries.Count > 0 && entries[0].Kind == CoverageKind.Build;
 
         for(var i = 0; i < entries.Count; i++)
         {
@@ -75,7 +70,7 @@ internal sealed partial class ReviewReasonsViewModel : ObservableObject
             reasons.Add(ReasonViewModel.Parse(entry.What, entry.Reason, i == 0, openDoctor));
         }
 
-        var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons") + (hasBuild ? ", the build first" : string.Empty);
+        var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons");
 
         return new ReviewReasonsViewModel(reasons, line);
     }
@@ -94,11 +89,6 @@ internal sealed partial class ReviewReasonsViewModel : ObservableObject
         }
 
         return entries;
-    }
-
-    private static int CompareCoverage(Coverage left, Coverage right)
-    {
-        return (right.Kind == CoverageKind.Build).CompareTo(left.Kind == CoverageKind.Build);
     }
 
     /// <summary>The list of a page with nothing that could not be checked.</summary>

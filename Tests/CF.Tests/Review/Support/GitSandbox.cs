@@ -69,7 +69,7 @@ internal sealed class GitSandbox : IDisposable
     }
 
     /// <summary>
-    /// Where the program keeps its private copies and answers.
+    /// Where the program keeps its data.
     /// </summary>
     public string DataFolder
     {

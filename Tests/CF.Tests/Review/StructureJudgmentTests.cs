@@ -86,13 +86,10 @@ public sealed class StructureJudgmentTests
 
             if(wholeFolder)
             {
-                // a folder on command makes no build, so it judges no structure: it names the rule as left out and records nothing
-                Assert.Contains(ReviewSources.FolderReviewLeftOut, review.Skipped);
+                // a folder on command judges no structure and records nothing
                 Assert.Null(service.Show(harness.RepositoryFolder).LastJudgment);
                 return;
             }
-
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Skipped);
 
             if(failWrite)
             {
@@ -154,7 +151,6 @@ public sealed class StructureJudgmentTests
 
             Assert.Equal(ExitCode.Passed, review.ExitCode);
             Assert.Empty(review.Findings);
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Skipped);
             AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
         }
     }

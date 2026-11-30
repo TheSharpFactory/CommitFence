@@ -125,10 +125,6 @@ public sealed class WholeFindingsTests
 
             Assert.Empty(clean.Findings);
             Assert.Equal(ExitCode.Passed, clean.ExitCode);
-
-            // the layer rule and the build's diagnostics are named as left out, never reported or passed in silence
-            Assert.Contains(ReviewSources.FolderReviewLeftOut, repository.Skipped);
-            Assert.Contains(ReviewSources.FolderReviewLeftOut, clean.Skipped);
         }
     }
 
@@ -144,7 +140,7 @@ public sealed class WholeFindingsTests
 
         using(var harness = new ReviewHarness())
         {
-            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem(), new FolderOfTest(Path.Combine(harness.Scratch, "data"))) };
+            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem()) };
             harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
             CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["Loose.cs"] = loose });
 
@@ -181,7 +177,7 @@ public sealed class WholeFindingsTests
 
         using(var harness = new ReviewHarness())
         {
-            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem(), new FolderOfTest(Path.Combine(harness.Scratch, "data"))) };
+            harness.Languages = new List<ILanguage> { new CSharpLanguage(runner, new SystemFileSystem()) };
             harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
             CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -197,7 +193,6 @@ public sealed class WholeFindingsTests
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             Assert.Empty(result.Findings);
             Assert.Empty(runner.Requests);
-            Assert.Contains(ReviewSources.FolderReviewLeftOut, result.Skipped);
 
             foreach(var entry in result.Coverage)
             {

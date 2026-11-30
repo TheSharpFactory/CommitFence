@@ -266,21 +266,18 @@ fi
 if [ ! -f "$unpack_dir/commitfence" ]; then
     fail "The unpacked archive does not contain commitfence. Nothing was installed."
 fi
-if [ ! -d "$unpack_dir/analyzers" ]; then
-    fail "The unpacked archive does not contain the analyzers folder. Nothing was installed."
-fi
 
 chmod +x "$unpack_dir/commitfence"
 
 mkdir -p "$target_dir"
 abs_target=$(cd "$target_dir" && pwd)
 
-# Remove previous subdirectories before copying so stale analyzer files do not remain.
-rm -rf "$abs_target/analyzers" "$abs_target/licenses"
+# Remove the previous licenses folder before copying so stale files do not remain.
+rm -rf "$abs_target/licenses"
 cp -Rp "$unpack_dir"/. "$abs_target"/
 
-if [ ! -x "$abs_target/commitfence" ] || [ ! -d "$abs_target/analyzers" ]; then
-    fail "Installation into $abs_target did not leave commitfence and analyzers in place."
+if [ ! -x "$abs_target/commitfence" ]; then
+    fail "Installation into $abs_target did not leave commitfence in place."
 fi
 
 if [ -n "${GITHUB_PATH:-}" ]; then

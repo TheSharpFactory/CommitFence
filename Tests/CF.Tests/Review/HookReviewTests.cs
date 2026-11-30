@@ -62,14 +62,14 @@ public sealed class HookReviewTests
     public static TheoryData<string> HookSettingsCaseNames { get; } = NamedCases.Names(_hookSettingsCases);
 
     /// <summary>
-    /// Quick review mode reviews files on disk across staged, hook, and files forms without running a build.
+    /// Quick review mode reviews files on disk across staged, hook, and files forms.
     /// </summary>
     /// <param name="form">The CLI review target flag under test.</param>
     [Theory]
     [InlineData("--staged")]
     [InlineData("--hook")]
     [InlineData("--files")]
-    public void QuickReviewReadsFilesAndLeavesTheBuildOut(string form)
+    public void QuickReviewReadsFiles(string form)
     {
         using(var harness = new ReviewHarness())
         {
@@ -93,7 +93,6 @@ public sealed class HookReviewTests
 
             Assert.Equal(ExitCode.Passed, result.ExitCode);
             Assert.Contains("1 of 1 files reviewed", result.Output, StringComparison.Ordinal);
-            Assert.Contains("Quick review left out the build", result.Output, StringComparison.Ordinal);
         }
     }
 

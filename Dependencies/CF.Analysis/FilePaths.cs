@@ -15,4 +15,13 @@ internal static class FilePaths
 
         return StringComparer.Ordinal;
     }
+
+    // The same choice as Comparer, for the methods that take a StringComparison.
+    public static StringComparison Comparison()
+    {
+        if(OperatingSystem.IsWindows())
+            return StringComparison.OrdinalIgnoreCase;
+
+        return StringComparison.Ordinal;
+    }
 }

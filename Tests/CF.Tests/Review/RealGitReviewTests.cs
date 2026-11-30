@@ -17,7 +17,6 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class RealGitReviewTests
 {
-    private static string LeftOutLine { get; } = "This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, the structure rules, and whether a const field is needed as a constant.";
     private static string HistoryFileName { get; } = "history.jsonl";
     private static readonly string _clean = ReviewSources.Class("Core", ReviewSources.Add);
     private static readonly string _cleanAndMore = ReviewSources.Class("Core", ReviewSources.Add, ReviewSources.Twice);
@@ -118,7 +117,6 @@ public sealed class RealGitReviewTests
             Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
             Assert.Contains($"src/Topic.cs({ReviewSources.LineOf(topicSource, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
             Assert.Contains("1 file was judged as git holds it", review.Output, StringComparison.Ordinal);
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Output, StringComparison.Ordinal);
             AssertOnlyTheHistoryIsKept(sandbox.DataFolder);
         }
     }
@@ -200,7 +198,6 @@ public sealed class RealGitReviewTests
             Assert.True(review.ExitCode == 1, $"Expected the staged review to block with a finding, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
             Assert.Contains("TEAM010", review.Output, StringComparison.Ordinal);
-            Assert.Contains(LeftOutLine, review.Output, StringComparison.Ordinal);
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
 
             if(Directory.Exists(sandbox.DataFolder))
@@ -236,7 +233,6 @@ public sealed class RealGitReviewTests
             Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
             Assert.Contains("TEAM010", review.Output, StringComparison.Ordinal);
             Assert.Contains("1 file was judged as git holds it", review.Output, StringComparison.Ordinal);
-            Assert.Contains(LeftOutLine, review.Output, StringComparison.Ordinal);
             Assert.Equal(stateBefore, repository.CaptureDeveloperState());
 
             if(Directory.Exists(sandbox.DataFolder))
@@ -511,42 +507,8 @@ public sealed class RealGitReviewTests
     }
 
     /// <summary>
-    /// Reusing an existing private snapshot restores edited or deleted tracked files to the exact reviewed tree.
-    /// </summary>
-    [Fact]
-    public void ReusingSnapshotRestoresTrackedContent()
-    {
-        using(var sandbox = new GitSandbox())
-        {
-            var repository = sandbox.CreateRepository("snapshot");
-
-            repository.Write("a.txt", "committed a\n");
-            repository.Write("b.txt", "committed b\n");
-            repository.Write("sub/c.txt", "committed c\n");
-            repository.Commit("initial");
-            var tree = repository.Git("rev-parse", "HEAD^{tree}");
-            var data = new FolderOfTest(Path.Combine(sandbox.Root, "private-copies"));
-            var location = new GitCommandLine(sandbox.Runner).FindRepository(repository.Folder);
-            var store = new GitSnapshotStore(sandbox.Runner, data);
-
-            var folder = store.MoveTo(location, tree);
-
-            Assert.Equal("committed a\n", File.ReadAllText(Path.Combine(folder, "a.txt")));
-            File.WriteAllText(Path.Combine(folder, "a.txt"), "edited and longer than it was\n");
-            File.Delete(Path.Combine(folder, "b.txt"));
-
-            var again = store.MoveTo(location, tree);
-
-            Assert.Equal(folder, again);
-            Assert.Equal("committed a\n", File.ReadAllText(Path.Combine(again, "a.txt")));
-            Assert.Equal("committed b\n", File.ReadAllText(Path.Combine(again, "b.txt")));
-            Assert.Equal("committed c\n", File.ReadAllText(Path.Combine(again, "sub", "c.txt")));
-        }
-    }
-
-    /// <summary>
     /// A push review is recorded in the history of reviews and keeps nothing else: the data folder holds the one folder of the
-    /// repository (the files of the install beside it do not count), and that folder holds the history file alone (no private copy, no lock, no judgment of layers).
+    /// repository (the files of the install beside it do not count), and that folder holds the history file alone (no lock, no judgment of layers).
     /// </summary>
     private static void AssertOnlyTheHistoryIsKept(string dataFolder)
     {

@@ -1,0 +1,80 @@
+using System.IO;
+using CF.Core.Review;
+using CF.Tests.Review.Support;
+using Xunit;
+
+namespace CF.Tests.Review;
+
+/// <summary>
+/// Checks where a review looks for the project file of a file: between the file and the repository's folder, each folder once.
+/// </summary>
+public sealed class ProjectFoldersTests
+{
+    /// <summary>
+    /// A file three folders deep in a repository with no project file lists exactly the folders from its own up to the
+    /// repository's, none above, and a file beside it, or higher up in the repository, lists nothing new.
+    /// </summary>
+    [Fact]
+    public void TheSearchStopsAtTheRepositoryAndListsEachFolderOnce()
+    {
+        using(var folder = new TestFolder())
+        {
+            var repository = Path.Combine(folder.Path, "repository");
+            var second = Path.Combine(repository, "one", "two");
+            var deepest = Path.Combine(second, "three");
+
+            Directory.CreateDirectory(deepest);
+
+            var fileSystem = new ObservedFileSystem(ReadsNothing, ReadsNothingAfter);
+            var projectFolders = new ProjectFolders(fileSystem, new FakeToolchain());
+
+            Assert.Null(projectFolders.Find(repository, Path.Combine(deepest, "First.cs")));
+            Assert.Equal(new string[] { deepest, second, Path.Combine(repository, "one"), repository }, fileSystem.ListedFolders);
+
+            var listed = fileSystem.ListedFolders.Count;
+
+            Assert.Null(projectFolders.Find(repository, Path.Combine(deepest, "Second.cs")));
+            Assert.Null(projectFolders.Find(repository, Path.Combine(second, "Third.cs")));
+            Assert.Equal(listed, fileSystem.ListedFolders.Count);
+        }
+    }
+
+    /// <summary>
+    /// The nearest folder with a project file is found, the one of the repository itself is looked at, and a file outside the
+    /// repository has none and makes no listing.
+    /// </summary>
+    [Fact]
+    public void TheNearestProjectFolderIsFoundAndAFileOutsideTheRepositoryHasNone()
+    {
+        using(var folder = new TestFolder())
+        {
+            var repository = Path.Combine(folder.Path, "repository");
+            var inner = Path.Combine(repository, "App", "Inner");
+            var outside = Path.Combine(folder.Path, "elsewhere");
+
+            Directory.CreateDirectory(inner);
+            Directory.CreateDirectory(outside);
+            File.WriteAllText(Path.Combine(repository, "Root.csproj"), "<Project />");
+            File.WriteAllText(Path.Combine(outside, "Elsewhere.csproj"), "<Project />");
+
+            var fileSystem = new ObservedFileSystem(ReadsNothing, ReadsNothingAfter);
+            var projectFolders = new ProjectFolders(fileSystem, new FakeToolchain());
+
+            Assert.Equal(repository, projectFolders.Find(repository, Path.Combine(inner, "File.cs")));
+            Assert.Equal(new string[] { inner, Path.Combine(repository, "App"), repository }, fileSystem.ListedFolders);
+
+            fileSystem.ListedFolders.Clear();
+
+            Assert.Null(projectFolders.Find(repository, Path.Combine(outside, "File.cs")));
+            Assert.Empty(fileSystem.ListedFolders);
+        }
+    }
+
+    private static void ReadsNothing(string path)
+    {
+    }
+
+    private static void ReadsNothingAfter(string path, string text)
+    {
+    }
+}

@@ -64,7 +64,7 @@ public sealed class SettingsScreenTests
                 Assert.Equal(_standardLabel, CurrentChoiceLabels(model.Choices));
                 Assert.StartsWith("Your own would start as Standard, shown in grey.", model.PresetNote, StringComparison.Ordinal);
                 Assert.StartsWith("With Standard, **41** rules of the file block a push, **26** only warn and **11** are off.", model.Sentence, StringComparison.Ordinal);
-                Assert.Equal("Files ending in .cs: 502 in invoicing. A full review builds them with the repository's .NET SDK.", Assert.Single(model.LanguageCards).Detail);
+                Assert.Equal("Files ending in .cs: 502 in invoicing. A full review judges them with the reference assemblies of the repository's .NET SDK.", Assert.Single(model.LanguageCards).Detail);
                 Assert.Equal("Each language comes as a plug-in. This version has one.", model.LanguagesNote);
 
                 var segments = host.Find<SegmentedList>(IsStrictnessChoice);

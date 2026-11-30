@@ -30,20 +30,9 @@ public interface ILanguage
     ICodeReader Reader { get; }
 
     /// <summary>
-    /// The language's own tools, run on the private copy of the tree under review, or nothing when the language has none.
+    /// The language's own tools, or nothing when the language has none.
     /// </summary>
     IToolchain Toolchain { get; }
-
-    /// <summary>The tool that can fix a finding of this language, when one is available.</summary>
-    IFixer Fixer
-    {
-        get { return null; }
-    }
-
-    /// <summary>
-    /// Where the language's meaning comes from, or nothing when the language has none.
-    /// </summary>
-    IMeaningSource Meaning { get; }
 
     /// <summary>
     /// The rules the language's tools take from the repository's own files, or nothing when the language has none.

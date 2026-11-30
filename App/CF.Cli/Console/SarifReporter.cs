@@ -212,7 +212,7 @@ internal sealed class SarifReporter
             if(entry.Status == CoverageStatus.Reviewed)
                 reviewed++;
 
-            if(entry.Status != CoverageStatus.Reviewed || entry.Kind == CoverageKind.Build)
+            if(entry.Status != CoverageStatus.Reviewed)
                 notReviewed.Add(CreateEntry(entry));
         }
 

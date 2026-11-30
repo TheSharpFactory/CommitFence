@@ -11,7 +11,7 @@ internal sealed class FakeLanguageService : ILanguageService
 {
     private static readonly string[] _csharpExtensions = new string[] { ".cs" };
 
-    public IReadOnlyList<LanguageReport> Reports { get; set; } = new LanguageReport[] { new LanguageReport("C#", _csharpExtensions, 502, "A full review builds them with the repository's .NET SDK.") };
+    public IReadOnlyList<LanguageReport> Reports { get; set; } = new LanguageReport[] { new LanguageReport("C#", _csharpExtensions, 502, "A full review judges them with the reference assemblies of the repository's .NET SDK.") };
 
     public IReadOnlyList<LanguageReport> Show(string folder)
     {

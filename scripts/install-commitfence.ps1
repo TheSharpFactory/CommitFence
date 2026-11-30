@@ -6,7 +6,7 @@ Installs the CommitFence command-line tool from GitHub Releases.
 .DESCRIPTION
 Downloads the CommitFence CLI release for Windows x64 or Windows arm64,
 verifies SHA256SUMS.txt with CommitFence's public key, checks the archive's
-SHA-256 checksum, unpacks it with its analyzers folder, appends the folder to
+SHA-256 checksum, unpacks it, appends the folder to
 GITHUB_PATH when set, and prints the install folder and reported version.
 
 .PARAMETER Version
@@ -220,27 +220,21 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $unpackDir 'commitfence.exe') -PathType Leaf)) {
         throw 'The unpacked archive does not contain commitfence.exe. Nothing was installed.'
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $unpackDir 'analyzers') -PathType Container)) {
-        throw 'The unpacked archive does not contain the analyzers folder. Nothing was installed.'
-    }
 
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
     $resolvedDir = (Resolve-Path -LiteralPath $targetDir).Path
 
-    # Remove previous subdirectories before copying so stale analyzer files do not remain.
-    foreach ($subDirName in @('analyzers', 'licenses')) {
-        $existingSubDir = Join-Path $resolvedDir $subDirName
-        if (Test-Path -LiteralPath $existingSubDir) {
-            Remove-Item -LiteralPath $existingSubDir -Recurse -Force
-        }
+    # Remove the previous licenses folder before copying so stale files do not remain.
+    $existingLicenses = Join-Path $resolvedDir 'licenses'
+    if (Test-Path -LiteralPath $existingLicenses) {
+        Remove-Item -LiteralPath $existingLicenses -Recurse -Force
     }
 
     Get-ChildItem -LiteralPath $unpackDir -Force | Copy-Item -Destination $resolvedDir -Recurse -Force
 
     $exePath = Join-Path $resolvedDir 'commitfence.exe'
-    $analyzersPath = Join-Path $resolvedDir 'analyzers'
-    if (-not (Test-Path -LiteralPath $exePath -PathType Leaf) -or -not (Test-Path -LiteralPath $analyzersPath -PathType Container)) {
-        throw "Installation into $resolvedDir did not leave commitfence.exe and analyzers in place."
+    if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+        throw "Installation into $resolvedDir did not leave commitfence.exe in place."
     }
 
     if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_PATH)) {

@@ -26,15 +26,13 @@ internal static class ReleaseFixtures
     }
 
     /// <summary>
-    /// An installed release in a folder: the command line, the analyzers, the licences, a file of the user's, and, for the
+    /// An installed release in a folder: the command line, the licences, a file of the user's, and, for the
     /// full download, the app.
     /// </summary>
     public static InstallLocation CreateInstall(string folder, PackageKind kind)
     {
         Directory.CreateDirectory(Path.Combine(folder, "licenses"));
-        Directory.CreateDirectory(Path.Combine(folder, "analyzers"));
         File.WriteAllText(Path.Combine(folder, Program("commitfence")), "old cli");
-        File.WriteAllText(Path.Combine(folder, "analyzers", "CF.Meaning.dll"), "old analyzer");
         File.WriteAllText(Path.Combine(folder, "LICENSE"), "old license");
         File.WriteAllText(Path.Combine(folder, "licenses", "Old.txt"), "old");
         File.WriteAllText(Path.Combine(folder, "notes.txt"), "mine");
@@ -78,9 +76,7 @@ internal static class ReleaseFixtures
         var source = Path.Combine(feed.Folder, "package-source-" + Guid.NewGuid().ToString("N"));
 
         Directory.CreateDirectory(Path.Combine(source, "licenses"));
-        Directory.CreateDirectory(Path.Combine(source, "analyzers"));
         File.WriteAllText(Path.Combine(source, Program("commitfence")), "new cli");
-        File.WriteAllText(Path.Combine(source, "analyzers", "CF.Meaning.dll"), "new analyzer");
         File.WriteAllText(Path.Combine(source, "LICENSE"), "new license");
         File.WriteAllText(Path.Combine(source, "THIRD-PARTY-NOTICES.md"), "new notices");
         File.WriteAllText(Path.Combine(source, "licenses", "New.txt"), "new");

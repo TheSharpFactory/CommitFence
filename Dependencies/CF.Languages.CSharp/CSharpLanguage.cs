@@ -6,34 +6,28 @@ using CF.Core.Setup;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.EditorConfig;
-using CF.Languages.CSharp.Fixer;
-using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp;
 
 /// <summary>
-/// The C# language plug-in: its catalog, its reader, its meaning of a piece of code, what it asks of the machine's .NET SDK and the rules of its .editorconfig.
+/// The C# language plug-in: its catalog, its reader, what it asks of the machine's .NET SDK and the rules of its .editorconfig.
 /// </summary>
 public sealed class CSharpLanguage : ILanguage
 {
     /// <summary>
-    /// Creates the plug-in. It asks the machine's dotnet which SDK it would use through the process port, and removes what
-    /// older versions kept in the data folder.
+    /// Creates the plug-in. It asks the machine's dotnet which SDK it would use through the process port.
     /// </summary>
     /// <param name="processRunner">The process port used to run dotnet commands.</param>
     /// <param name="fileSystem">The file system port used to inspect repository files and SDK folders.</param>
-    /// <param name="dataFolder">The data folder where older versions kept build logs and evidence.</param>
-    public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem, IDataFolder dataFolder)
+    public CSharpLanguage(IProcessRunner processRunner, IFileSystem fileSystem)
     {
-        Toolchain = new CSharpToolchain(fileSystem, dataFolder);
-        Meaning = new CSharpMeaningSource();
+        Toolchain = new CSharpToolchain();
         var dotnet = new DotnetTool(processRunner);
 
-        Fixer = new CSharpFixer(dotnet);
         RepositoryRules = new EditorConfigRules(fileSystem, dotnet);
-        DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem) };
+        DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem) };
     }
 
     /// <inheritdoc />
@@ -58,12 +52,6 @@ public sealed class CSharpLanguage : ILanguage
     public IToolchain Toolchain { get; }
 
     /// <inheritdoc />
-    public IFixer Fixer { get; }
-
-    /// <inheritdoc />
-    public IMeaningSource Meaning { get; }
-
-    /// <inheritdoc />
     public IRepositoryRules RepositoryRules { get; }
 
     /// <inheritdoc />
@@ -75,7 +63,7 @@ public sealed class CSharpLanguage : ILanguage
     /// <inheritdoc />
     public string FullReviewNote
     {
-        get { return "A full review builds them with the repository's .NET SDK."; }
+        get { return "A full review judges them with the reference assemblies of the repository's .NET SDK."; }
     }
 
     /// <inheritdoc />

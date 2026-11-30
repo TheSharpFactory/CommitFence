@@ -12,7 +12,6 @@ using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Languages.CSharp;
-using CF.Tests.Toolchain.Support;
 
 namespace CF.Tests.Review.Support;
 
@@ -69,7 +68,7 @@ internal sealed class ReviewHarness : IDisposable
     /// </summary>
     public void UseCSharp()
     {
-        Languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), FileSystem, new TestDataFolder(Path.Combine(_folder.Path, "data"))) };
+        Languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), FileSystem) };
         Analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
     }
 
@@ -201,6 +200,6 @@ internal sealed class ReviewHarness : IDisposable
             History = History
         });
 
-        return new ReviewService(new NamedFilesReview(Clock, Languages, settings, fileReviewer), tree, new PushScopeFinder(Git));
+        return new ReviewService(new NamedFilesReview(Clock, settings, fileReviewer), tree, new PushScopeFinder(Git));
     }
 }

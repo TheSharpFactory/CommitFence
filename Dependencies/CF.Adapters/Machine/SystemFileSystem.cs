@@ -200,6 +200,16 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<string> ListFiles(string folder)
+    {
+        var files = new List<string>(Directory.GetFiles(folder));
+
+        files.Sort(StringComparer.Ordinal);
+
+        return files;
+    }
+
+    /// <inheritdoc />
     public string ResolveRealPath(string path)
     {
         return ResolveRealPath(Path.GetFullPath(path), 0);

@@ -72,7 +72,7 @@ public sealed class LayoutReviewTests
         }
     }
 
-    /// <summary>Checks that the private copy does not convert an LF blob under a local autofix setting.</summary>
+    /// <summary>Checks that a review reads an LF blob as committed under a local autofix setting.</summary>
     [Fact]
     public void ReadsCommittedLfEvenWithLocalAutocrlfEnabled()
     {

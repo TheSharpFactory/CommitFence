@@ -35,6 +35,6 @@ internal static class UsageType
             CoverageMeaning(PassedParameterTypes, PropertyValueType.Text, "For a call, the types of the parameters that receive an argument the code wrote (or a params array), in parameter order, full names joined by a comma and a space. An argument that is the constant null does not count, and neither does a parameter left to its default value. For an extension method called as a member, the first is the type of the receiver. Empty on a reference.", NoValues)
         };
 
-        return new ArtifactType(CSharpNames.Usage, "A place where code refers to a type or to a member of a type, as the compiler resolved the name. Only known from the build.", properties, true);
+        return new ArtifactType(CSharpNames.Usage, "A place where code refers to a type or to a member of a type, as the compiler resolved the name.", properties, true);
     }
 }

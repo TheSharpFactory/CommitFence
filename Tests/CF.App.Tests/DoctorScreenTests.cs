@@ -301,7 +301,7 @@ public sealed class DoctorScreenTests
             var result = Samples.Result(new ResultSample
             {
                 Outcome = ReviewOutcome.Incomplete,
-                Coverage = new Coverage[] { Samples.NotReviewed("Billing.csproj", "The machine is not ready: the .NET SDK is not installed (the dotnet command cannot be started), so the C# code cannot be built."), Samples.NotReviewed("src/c.cs", "the file does not parse") }
+                Coverage = new Coverage[] { Samples.NotReviewed("Billing.csproj", "The machine is not ready: the .NET SDK is not installed (the dotnet command cannot be started), so the C# code cannot be judged."), Samples.NotReviewed("src/c.cs", "the file does not parse") }
             });
 
             shell.Review.Result = new FixedReviewResult(result).Answer;

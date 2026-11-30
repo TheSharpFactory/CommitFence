@@ -13,13 +13,21 @@ internal sealed class FolderArtifacts
 {
     private readonly ProjectAnalysis _analysis;
     private readonly IReadOnlyList<string> _paths;
+    private readonly Dictionary<string, string> _projectFolders;
     private readonly WalkedFile[] _files;
     private readonly Exception[] _failures;
 
-    public FolderArtifacts(ProjectAnalysis analysis, IReadOnlyList<string> paths)
+    /// <summary>
+    /// Starts the walk of a folder's files.
+    /// </summary>
+    /// <param name="analysis">What the compiler says of the files.</param>
+    /// <param name="paths">The full paths of the files.</param>
+    /// <param name="projectFolders">The project folder of each file that has one, keyed by the file's path; read, never changed.</param>
+    public FolderArtifacts(ProjectAnalysis analysis, IReadOnlyList<string> paths, Dictionary<string, string> projectFolders)
     {
         _analysis = analysis;
         _paths = paths;
+        _projectFolders = projectFolders;
         _files = new WalkedFile[paths.Count];
         _failures = new Exception[paths.Count];
     }
@@ -61,6 +69,8 @@ internal sealed class FolderArtifacts
 
         FileWalking.RejectSyntaxErrors(model.SyntaxTree, path);
 
-        return FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), JoinsConstFields = true });
+        _projectFolders.TryGetValue(path, out var projectFolder);
+
+        return FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), ProjectFolder = projectFolder, JoinsConstFields = true });
     }
 }

@@ -182,7 +182,7 @@ internal sealed class RuleWrites
     {
         try
         {
-            return TryAnswer.Of(_rules.TryNewRule(_folder.SettingsPath, draft, code, null));
+            return TryAnswer.Of(_rules.TryNewRule(_folder.SettingsPath, draft, code));
         }
         catch(Exception exception) when(IsRefusal(exception))
         {

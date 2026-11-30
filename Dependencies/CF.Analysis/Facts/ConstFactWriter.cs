@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -14,20 +13,17 @@ namespace CF.Analysis.Facts;
 /// where it names a const field in a place that needs a constant.
 /// </summary>
 /// <remarks>
-/// There are three facts. K is a const field declaration: file, line and column where the declaration starts, and the
-/// keys of the fields it declares, separated by semicolons. Q is a const field named where the language needs a
-/// constant: file and key. E is a const field named in the initializer of another const field: file, the key of the
-/// field that holds the initializer and the key of the field named. A key is the field written as Type.Member with full
-/// names. The analyzer sees one syntax tree at a time, so the reader joins the facts of every tree: a field is needed as
-/// a constant when a Q fact names it, or an E fact names it from a field that is needed itself. A name inside nameof or
-/// typeof is not a use of the value and is left out. Only const fields declared in the source of the compilation are
-/// followed: a use from another project is not seen.
+/// A const field is needed where the language needs a constant, or where the initializer of another const field names it;
+/// a chain records each such naming from a holder. A key is the field written as Type.Member with full names. One syntax
+/// tree is seen at a time, so the chains of every file are joined afterwards: a field is needed as a constant when it is
+/// needed directly, or a chain names it from a field that is needed itself. A name inside nameof or typeof is not a use of
+/// the value and is left out. Only const fields declared in the source of the compilation are followed: a use from
+/// another project is not seen.
 /// </remarks>
 internal sealed class ConstFactWriter
 {
     private readonly SemanticModel _model;
     private readonly CancellationToken _cancellation;
-    private readonly SortedSet<string> _references = new SortedSet<string>(StringComparer.Ordinal);
     private readonly SortedSet<string> _needed = new SortedSet<string>(StringComparer.Ordinal);
     private readonly List<ConstChain> _chains = new List<ConstChain>();
 
@@ -35,24 +31,6 @@ internal sealed class ConstFactWriter
     {
         _model = model;
         _cancellation = cancellation;
-    }
-
-    /// <summary>The K fact of a const field declaration, or nothing for any other field.</summary>
-    public string WriteDeclaration(FieldDeclarationSyntax node)
-    {
-        var keys = KeysOf(node);
-
-        if(keys == null)
-            return null;
-
-        var start = _model.SyntaxTree.GetLineSpan(node.Span, _cancellation).StartLinePosition;
-
-        return FactText.Join(
-            "K",
-            _model.SyntaxTree.FilePath,
-            (start.Line + 1).ToString(CultureInfo.InvariantCulture),
-            (start.Character + 1).ToString(CultureInfo.InvariantCulture),
-            string.Join(";", keys));
     }
 
     /// <summary>The keys of the fields a const field declaration declares, or nothing for any other field.</summary>
@@ -84,7 +62,7 @@ internal sealed class ConstFactWriter
         get { return _chains; }
     }
 
-    /// <summary>Takes in a simple name: when it names a const field where a constant is needed, a fact is kept for it.</summary>
+    /// <summary>Takes in a simple name: when it names a const field where a constant is needed, that field is kept as needed.</summary>
     public void Add(SimpleNameSyntax name)
     {
         var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
@@ -100,22 +78,10 @@ internal sealed class ConstFactWriter
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
 
         if(context == ConstContextKind.Needed)
-        {
-            _references.Add(FactText.Join("Q", _model.SyntaxTree.FilePath, KeyOf(field)));
             _needed.Add(KeyOf(field));
-        }
 
         if(context == ConstContextKind.Initializer && _model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol holder)
-        {
-            _references.Add(FactText.Join("E", _model.SyntaxTree.FilePath, KeyOf(holder), KeyOf(field)));
             _chains.Add(new ConstChain(KeyOf(holder), KeyOf(field)));
-        }
-    }
-
-    /// <summary>The Q and E facts, each once.</summary>
-    public IEnumerable<string> ToFacts()
-    {
-        return _references;
     }
 
     /// <summary>

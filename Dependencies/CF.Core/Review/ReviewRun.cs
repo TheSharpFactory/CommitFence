@@ -4,6 +4,7 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Collections;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Rules;
 
 namespace CF.Core.Review;
@@ -22,25 +23,13 @@ internal sealed class ReviewRun
     private readonly List<string> _notes = new List<string>();
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
+    private readonly Dictionary<string, ProjectFolders> _projectFolders = new Dictionary<string, ProjectFolders>(StringComparer.Ordinal);
     private int _judgedAsGitHolds;
 
-    public ReviewRun(bool quick = false, bool reviewsFolder = false, bool reviewsChange = false)
+    public ReviewRun(bool quick = false, bool reviewsFolder = false)
     {
         Quick = quick;
         ReviewsFolder = reviewsFolder;
-        ReviewsChangeWithoutBuild = reviewsChange;
-        if(quick)
-        {
-            _skipped.Add("Quick review left out the build, .editorconfig diagnostics, the compiler's warnings, project and solution files, whether a const field is needed as a constant, and structure rules.");
-        }
-        else if(reviewsFolder)
-        {
-            _skipped.Add("This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, and the structure rules.");
-        }
-        else if(reviewsChange)
-        {
-            _skipped.Add("This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, the structure rules, and whether a const field is needed as a constant.");
-        }
     }
 
     /// <summary>Whether the person or the hook asked for a quick review.</summary>
@@ -49,19 +38,26 @@ internal sealed class ReviewRun
     /// <summary>Whether this is the review of a whole folder on command, which judges the files of the working folder.</summary>
     public bool ReviewsFolder { get; }
 
-    /// <summary>
-    /// Whether this is the review of a change that makes no build (the staged changes, a range of commits, a push): it judges the
-    /// files of the working folder, or what git holds for the ones the working folder holds in another version.
-    /// </summary>
-    public bool ReviewsChangeWithoutBuild { get; }
-
-    /// <summary>Whether the review makes no build: a quick review, the review of a whole folder and the review of a change that makes no build.</summary>
-    public bool WithoutBuild
-    {
-        get { return Quick || ReviewsFolder || ReviewsChangeWithoutBuild; }
-    }
-
     public string Tree { get; set; }
+
+    /// <summary>
+    /// What finds the project folders of this review's files in a language: the same one for the whole review, so that each
+    /// folder is listed at most once.
+    /// </summary>
+    /// <param name="language">The language whose project files are looked for.</param>
+    /// <param name="fileSystem">What lists the folders.</param>
+    /// <returns>The finder of this review for the language.</returns>
+    public ProjectFolders ProjectFoldersOf(ILanguage language, IFileSystem fileSystem)
+    {
+        if(_projectFolders.TryGetValue(language.Id, out var found))
+            return found;
+
+        var created = new ProjectFolders(fileSystem, language.Toolchain);
+
+        _projectFolders.Add(language.Id, created);
+
+        return created;
+    }
 
     private readonly Dictionary<SourceKey, string> _sources = new Dictionary<SourceKey, string>();
     private readonly Dictionary<Finding, string> _reportedTrees = new Dictionary<Finding, string>();
@@ -378,7 +374,6 @@ internal sealed class ReviewRun
             SummaryAfterSharedNotes = Summarize(false),
             ReviewedRules = _rules,
             IsQuick = Quick,
-            MadeNoBuild = WithoutBuild,
             ReportedTrees = _reportedTrees,
             ReviewedSources = sources,
             ExemptedFindings = _exempted,
@@ -467,25 +462,14 @@ internal sealed class ReviewRun
     private string DescribeCoverage()
     {
         var files = new List<Coverage>();
-        var builds = new List<Coverage>();
-        var parts = new List<string>();
 
         foreach(var entry in _coverage)
         {
             if(entry.Kind == CoverageKind.File)
                 files.Add(entry);
-
-            if(entry.Kind == CoverageKind.Build)
-                builds.Add(entry);
         }
 
-        if(files.Count > 0 || builds.Count == 0)
-            parts.Add($"{CountReviewed(files)} of {files.Count} files reviewed");
-
-        if(builds.Count > 0)
-            parts.Add($"{CountReviewed(builds)} of {builds.Count} builds checked");
-
-        return string.Join(", ", parts);
+        return $"{CountReviewed(files)} of {files.Count} files reviewed";
     }
 
     private static int CountReviewed(IReadOnlyList<Coverage> entries)

@@ -17,6 +17,7 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     private readonly CodeFile _file;
     private readonly SourceLines _lines;
     private readonly string _namedPath;
+    private readonly string _projectFolder;
     private readonly List<Artifact> _artifacts = new List<Artifact>();
     private readonly Stack<Artifact> _parents = new Stack<Artifact>();
 
@@ -38,6 +39,7 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
         _file = request.File;
         _lines = request.Lines;
         _namedPath = request.NamedPath;
+        _projectFolder = request.ProjectFolder;
         _model = request.Model;
         _joinsConstFields = request.JoinsConstFields;
         _collector = new UseCollector(request.Model, CancellationToken.None);

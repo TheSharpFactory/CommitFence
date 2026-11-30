@@ -13,6 +13,5 @@
     <Project Path="Dependencies/CF.Composition/CF.Composition.csproj" />
     <Project Path="Dependencies/CF.Core/CF.Core.csproj" />
     <Project Path="Dependencies/CF.Languages.CSharp/CF.Languages.CSharp.csproj" />
-    <Project Path="Dependencies/CF.Meaning/CF.Meaning.csproj" />
   </Folder>
 </Solution>

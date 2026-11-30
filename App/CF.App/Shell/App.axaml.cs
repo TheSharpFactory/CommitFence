@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -57,8 +56,5 @@ internal sealed partial class App : Application
         guard.Install();
         window.Closed += new ModelDisposal(model).OnClosed;
         desktop.MainWindow = window;
-
-        // what repositories that no longer exist left in the data folder: in the background, so the window never waits
-        _ = Task.Run(services.CleanUp.RemoveGoneCopiesIfDue);
     }
 }

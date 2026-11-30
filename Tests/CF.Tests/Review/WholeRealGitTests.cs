@@ -147,13 +147,11 @@ public sealed partial class WholeRealGitTests
             Assert.Equal("refs/heads/main " + brokenTip, repository.RemoteRefs());
             Assert.Empty(FindingsIn(hookText));
             Assert.DoesNotContain("CS0117", hookText, StringComparison.Ordinal);
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, hookText, StringComparison.Ordinal);
 
             // the range review of the same commits agrees
             Assert.Equal(0, range.ExitCode);
             Assert.Empty(FindingsIn(range.Output));
             Assert.DoesNotContain("CS0117", range.Output, StringComparison.Ordinal);
-            Assert.Contains(ReviewSources.ChangeReviewLeftOut, range.Output, StringComparison.Ordinal);
         }
     }
 

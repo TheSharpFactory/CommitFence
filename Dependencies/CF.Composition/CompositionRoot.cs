@@ -42,9 +42,10 @@ public static class CompositionRoot
         };
         var languages = new List<ILanguage>
         {
-            new CSharpLanguage(processRunner, fileSystem, dataFolder)
+            new CSharpLanguage(processRunner, fileSystem)
         };
-        var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages);
+        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+        var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages, analyses);
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
         var judgments = new FileStructureJudgments(dataFolder, fileSystem);
         var history = new FileReviewHistory(dataFolder);
@@ -52,6 +53,7 @@ public static class CompositionRoot
         {
             Parts = parts,
             Languages = languages,
+            Analyses = analyses,
             SettingsFile = settingsFile,
             History = history,
             Status = git
@@ -73,7 +75,6 @@ public static class CompositionRoot
             Machine = new DoctorMachine(fileSystem, productInfo.Version),
             DataFolder = dataFolder,
             Files = fileSystem,
-            Snapshots = new GitSnapshotStore(processRunner, dataFolder),
             Settings = settingsFile,
             Languages = languages
         });
@@ -103,8 +104,7 @@ public static class CompositionRoot
             Machine = new FileMachineSettings(dataFolder),
             Exemptions = new ExemptionService(git, languages),
             Stats = new StatsService(git, parts.Clock, history, rules),
-            Fixes = new FixService(languages, new GitSnapshotStore(processRunner, dataFolder), new FileReviewLock(dataFolder), fileSystem),
-            CleanUp = new CleanUpService(new FilePrivateCopies(dataFolder), new FileCleanUpRecord(dataFolder), parts.Clock, languages)
+            Fixes = new FixService(fileSystem)
         };
     }
 
@@ -123,9 +123,8 @@ public static class CompositionRoot
     {
         var parts = request.Parts;
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
-        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
-        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, analyses);
-        var namedFiles = new NamedFilesReview(parts.Clock, request.Languages, settings, fileReviewer);
+        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, request.Analyses);
+        var namedFiles = new NamedFilesReview(parts.Clock, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
         {
             Parts = parts,

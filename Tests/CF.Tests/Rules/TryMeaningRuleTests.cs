@@ -113,17 +113,17 @@ public sealed class TryMeaningRuleTests
     }
 
     /// <summary>
-    /// A rule about the compiler's warnings still cannot be tried without a build, and says that it is the warnings.
+    /// A rule about the compiler's warnings still cannot be tried on sample code, and says that it is the warnings.
     /// </summary>
     [Fact]
-    public void ARuleAboutTheCompilersWarningsStillNeedsABuild()
+    public void ARuleAboutTheCompilersWarningsStillCannotBeTried()
     {
         using(var fixture = RulesFixture.Canonical(RulesFixture.WarningRule))
         {
             var result = fixture.Commands.RunWithInput(TupleSample, "rules", "try", "CR25-4");
 
             Assert.Equal(ExitCode.Incomplete, result.ExitCode);
-            Assert.Contains("cannot be tried without a build", result.Output, StringComparison.Ordinal);
+            Assert.Contains("cannot be tried on sample code", result.Output, StringComparison.Ordinal);
             Assert.Contains("compiler's warnings", result.Output, StringComparison.Ordinal);
         }
     }

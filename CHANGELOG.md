@@ -3,6 +3,63 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.13 — 2026-11-30
+
+### CommitFence starts no build
+
+- **No build and no formatter is started.** The only programs CommitFence starts are git, and `dotnet --version` and
+  `dotnet --list-sdks` to find the installed .NET SDK. One analysis library reads the code, in reviews and when a
+  rule is tried.
+- **No copy of a repository is kept.** The data folder holds the history of reviews and nothing of a repository.
+- **The downloads have no `analyzers` folder**, and the install scripts no longer look for one.
+- **A review ends with its findings and its verdict.** The lines that listed what a review did not check are gone.
+  A review of named files that finds nothing ends as passed.
+- **`commitfence doctor` has five checks:** the hook, the program git finds, no other copy on the `PATH`, the .NET
+  SDK, and `.editorconfig`.
+- **`commitfence fix` and "Apply fix" answer "No automatic fix." for every finding** in this version.
+
+### Trying a rule
+
+- **`commitfence rules try` and the Try it panel judge the sample with the same analysis as a review.**
+- A rule that cannot be tried on a sample says "cannot be tried on sample code" and why.
+- A piece of code the sample does not explain, such as a `switch` over an enum the sample does not declare, is shown
+  as not covered: "`governingKind` is not known, this code alone does not tell it".
+- A `.cs` file given to `commitfence rules try <rule> <file>` is read as a file, so it has to parse as one. Pasted
+  code may still be statements or one member on their own.
+
+### A class's folder inside its project
+
+- **New property of a class, `folderInProject`:** the path from the folder that holds the project file to the folder
+  of the class's file, with forward slashes and starting with `/` (`/JsonContexts`; `/` beside the project file). A
+  settings file with a rule that names it asks for `"requires": "1.0.0.13"`.
+- **The team rule "a JsonSerializerContext lives in the JsonContexts folder" now requires `folderInProject` to be
+  `/JsonContexts`:** the `JsonContexts` folder of the class's own project. The shared rules file,
+  `team/commitfence.json`, asks for 1.0.0.13.
+- `folder` is described as what it is: the full folder of the file on disk. To match a folder wherever the
+  repository is, write the end of the path, for example `*/Services`.
+- CommitFence looks for a project file only inside the folder under review, or between a file and the top of its
+  repository, never above.
+- `folderInProject` has no value, and a rule that names it is not judged, in two cases: `commitfence review --all`
+  of a subfolder whose project file is above that subfolder, and a file that is judged as git holds it because the
+  working folder holds another version.
+
+### Smaller changes
+
+- The README says the .NET SDK must be installed on the machine, and its steps for a build server no longer restore
+  packages.
+- The catalog describes a usage and a compiler warning as they are now.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.12 — 2026-11-30
 
 ### No review builds the code any more

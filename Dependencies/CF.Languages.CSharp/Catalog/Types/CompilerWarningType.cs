@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using CF.Core.Code;
-using static CF.Languages.CSharp.Catalog.CatalogProperties;
+using static CF.Analysis.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
 

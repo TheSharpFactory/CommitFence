@@ -1,6 +1,6 @@
 using System.Collections.Generic;
+using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog.Types;
 
 namespace CF.Languages.CSharp.Meaning;
 

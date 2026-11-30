@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CF.Analysis;
+using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.Reader;

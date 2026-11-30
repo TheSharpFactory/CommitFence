@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection.Metadata;
 using System.Xml;
 using System.Xml.Linq;
+using CF.Analysis.Reader;
 using CF.Core.Code;
 using CF.Core.Collections;
 using Microsoft.CodeAnalysis;

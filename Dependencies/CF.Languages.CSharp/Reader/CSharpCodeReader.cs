@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using CF.Analysis.Reader;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

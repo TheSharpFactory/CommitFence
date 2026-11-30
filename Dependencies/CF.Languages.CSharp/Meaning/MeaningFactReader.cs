@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using CF.Analysis.Catalog.Types;
+using CF.Analysis.Reader;
 using CF.Core.Code;
 using CF.Core.Texts;
-using CF.Languages.CSharp.Catalog.Types;
-using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp.Meaning;

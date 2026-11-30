@@ -10,8 +10,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\CF.Core\CF.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- the tests reach the internal types -->
     <InternalsVisibleTo Include="CF.Tests" />
+    <InternalsVisibleTo Include="CF.App.Tests" />
+    <!-- temporary: the C# plug-in keeps calling the moved internal types until the callers use the library alone -->
+    <InternalsVisibleTo Include="CF.Languages.CSharp" />
   </ItemGroup>
 
 </Project>

@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using CF.Analysis.Catalog;
+using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
 
 namespace CF.Languages.CSharp.Meaning;

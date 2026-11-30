@@ -1,7 +1,7 @@
 using System.Collections.Generic;
+using CF.Analysis.Catalog.Types;
+using CF.Analysis.Reader;
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog.Types;
-using CF.Languages.CSharp.Reader;
 
 namespace CF.Languages.CSharp.Meaning;
 

@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
+using CF.Analysis.Catalog;
+using CF.Analysis.Reader;
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Catalog.Types;
 using Microsoft.CodeAnalysis.Text;
 

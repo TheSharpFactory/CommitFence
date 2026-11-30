@@ -153,15 +153,6 @@ public interface IGit
     string CurrentBranch(RepositoryLocation repository);
 
     /// <summary>
-    /// Whether the working folder holds anything not committed under the folder (changed, staged or untracked; empty
-    /// means the whole repository). It reads the status without taking a lock or touching the index.
-    /// </summary>
-    /// <param name="repository">The repository to inspect.</param>
-    /// <param name="folder">The repository-relative folder path to check, or an empty string for the whole repository.</param>
-    /// <returns><c>true</c> if any file under <paramref name="folder"/> is modified, staged, or untracked; otherwise, <c>false</c>.</returns>
-    bool HasUncommittedWork(RepositoryLocation repository, string folder);
-
-    /// <summary>
     /// The branch that is checked out, or <c>null</c> when HEAD is detached or the repository has no branch.
     /// </summary>
     /// <param name="repository">The repository to inspect.</param>

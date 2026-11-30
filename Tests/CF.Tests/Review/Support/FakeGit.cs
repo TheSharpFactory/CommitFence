@@ -25,7 +25,6 @@ internal sealed class FakeGit : IGit
     private readonly Dictionary<string, string> _revisions = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly List<TreeComparison> _diffs = new List<TreeComparison>();
     private readonly List<IReadOnlyList<IReadOnlyList<string>>> _textRequests = new List<IReadOnlyList<IReadOnlyList<string>>>();
-    private readonly List<string> _uncommittedChecks = new List<string>();
     private readonly List<TreeOrigin> _comparisonOrigins = new List<TreeOrigin>();
 
     public FakeGit(string workFolder)
@@ -69,11 +68,6 @@ internal sealed class FakeGit : IGit
     public string Branch { get; set; } = "main";
 
     public BranchUpstream UpstreamOfBranch { get; set; }
-
-    /// <summary>
-    /// Whether the working folder holds work that is not committed under the folder it is asked about.
-    /// </summary>
-    public Func<string, bool> HasWork { get; set; } = NoUncommittedWork;
 
     /// <summary>
     /// Replaces the diff between two trees (the ids it is given are the ones the product passes).
@@ -122,17 +116,6 @@ internal sealed class FakeGit : IGit
             lock(_syncRoot)
             {
                 return _comparisonOrigins.ToList();
-            }
-        }
-    }
-
-    public IReadOnlyList<string> UncommittedChecks
-    {
-        get
-        {
-            lock(_syncRoot)
-            {
-                return _uncommittedChecks.ToList();
             }
         }
     }
@@ -376,16 +359,6 @@ internal sealed class FakeGit : IGit
         return Branch;
     }
 
-    public bool HasUncommittedWork(RepositoryLocation repository, string folder)
-    {
-        lock(_syncRoot)
-        {
-            _uncommittedChecks.Add(folder);
-        }
-
-        return HasWork(folder);
-    }
-
     public string CheckedOutBranch(RepositoryLocation repository)
     {
         return Branch;
@@ -414,11 +387,6 @@ internal sealed class FakeGit : IGit
     public BranchUpstream Upstream(RepositoryLocation repository, string branch)
     {
         return UpstreamOfBranch;
-    }
-
-    private static bool NoUncommittedWork(string folder)
-    {
-        return false;
     }
 
     private bool HasDescendantIn(string candidate, HashSet<string> candidates)

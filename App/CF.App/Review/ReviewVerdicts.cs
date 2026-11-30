@@ -305,10 +305,7 @@ internal sealed class ReviewVerdicts
                 Lead = string.Empty,
                 Counts = counts,
                 Facts = facts
-            })
-            {
-                LeavesOutUncommitted = result.LeavesOutUncommittedWork
-            };
+            });
         }
 
         if(findings.Count == 0)
@@ -322,8 +319,7 @@ internal sealed class ReviewVerdicts
                 Facts = facts
             })
             {
-                HeadingTail = tail,
-                LeavesOutUncommitted = result.LeavesOutUncommittedWork
+                HeadingTail = tail
             };
         }
 
@@ -345,8 +341,7 @@ internal sealed class ReviewVerdicts
             Facts = facts
         })
         {
-            HeadingTail = tail,
-            LeavesOutUncommitted = result.LeavesOutUncommittedWork
+            HeadingTail = tail
         };
     }
 

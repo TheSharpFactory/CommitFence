@@ -138,9 +138,4 @@ internal sealed class FakeGit : IGit
     {
         throw new NotSupportedException();
     }
-
-    public bool HasUncommittedWork(RepositoryLocation repository, string folder)
-    {
-        throw new NotSupportedException();
-    }
 }

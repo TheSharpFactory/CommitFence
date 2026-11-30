@@ -18,7 +18,6 @@ public sealed class ChangeSet
         RuleFilesChanged = ruleFilesChanged;
         Note = request.Note;
         WholeFolder = wholeFolder;
-        HasUncommittedWork = false;
         Commit = string.Empty;
     }
 
@@ -31,7 +30,6 @@ public sealed class ChangeSet
         RuleFilesChanged = source.RuleFilesChanged;
         Note = source.Note;
         WholeFolder = source.WholeFolder;
-        HasUncommittedWork = source.HasUncommittedWork;
         Commit = source.Commit;
         Origin = source.Origin;
     }
@@ -98,11 +96,6 @@ public sealed class ChangeSet
     public TreeOrigin Origin { get; private init; } = TreeOrigin.Commit;
 
     /// <summary>
-    /// Whether the working folder holds changes that are not committed and so are not part of this review.
-    /// </summary>
-    public bool HasUncommittedWork { get; private init; }
-
-    /// <summary>
     /// What this change set calls its files in a sentence: the files of a change are "changed files", the files of a
     /// whole review are just "files".
     /// </summary>
@@ -123,16 +116,6 @@ public sealed class ChangeSet
     public ChangeSet WithNote(string sentence)
     {
         return new ChangeSet(this) { Note = Note + " " + sentence };
-    }
-
-    /// <summary>
-    /// The same change set, marked as left alone by the working folder's changes that are not committed.
-    /// </summary>
-    /// <param name="sentence">The sentence to add after the note.</param>
-    /// <returns>A copy of this change set that has uncommitted work, whose note ends with the sentence.</returns>
-    public ChangeSet WithUncommittedWork(string sentence)
-    {
-        return new ChangeSet(this) { Note = Note + " " + sentence, HasUncommittedWork = true };
     }
 
     /// <summary>

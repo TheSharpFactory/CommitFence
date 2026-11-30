@@ -440,18 +440,6 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     }
 
     /// <inheritdoc />
-    public bool HasUncommittedWork(RepositoryLocation repository, string folder)
-    {
-        // no lock and no refresh of the index, and no file system monitor started by the status
-        var arguments = new List<string> { "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--" };
-
-        if(folder.Length > 0)
-            arguments.Add(Pathspec(folder));
-
-        return _git.RunChecked(repository, arguments).Length > 0;
-    }
-
-    /// <inheritdoc />
     public WorkingStatus Read(RepositoryLocation repository)
     {
         // every untracked file on its own line: a new folder is not one file
@@ -505,14 +493,6 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     private static bool IsRenameOrCopy(char status)
     {
         return status == 'R' || status == 'C';
-    }
-
-    /// <summary>
-    /// A folder as a pathspec: from the top of the repository, taken literally.
-    /// </summary>
-    private static string Pathspec(string folder)
-    {
-        return ":(top,literal)" + folder;
     }
 
     private string Resolve(RepositoryLocation repository, string expression)

@@ -22,7 +22,6 @@ internal sealed class ReviewRun
     private readonly List<string> _notes = new List<string>();
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
-    private bool _uncommittedWork;
     private int _judgedAsGitHolds;
 
     public ReviewRun(bool quick = false, bool reviewsFolder = false, bool reviewsChange = false)
@@ -271,11 +270,6 @@ internal sealed class ReviewRun
             _coverage.Add(entry);
     }
 
-    public void MarkUncommittedWork()
-    {
-        _uncommittedWork = true;
-    }
-
     public void RememberSource(ILanguage language, CodeFile file, IReadOnlyList<LineRange> changedLines)
     {
         _sources[new SourceKey(Tree, file.Path)] = file.Content;
@@ -387,7 +381,6 @@ internal sealed class ReviewRun
             MadeNoBuild = WithoutBuild,
             ReportedTrees = _reportedTrees,
             ReviewedSources = sources,
-            LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted,
             Repository = repository,
             TreeReviewed = onlyChange == null || onlyChange.Tree == null ? string.Empty : onlyChange.Tree,

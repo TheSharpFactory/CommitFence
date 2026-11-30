@@ -185,29 +185,21 @@ public sealed class WholeTargetTests
     }
 
     /// <summary>
-    /// A whole-folder review reads the files where they lie, so uncommitted work is not left out of it: no notice about it is
-    /// given, whatever the working folder holds, and the change set says where the code comes from.
+    /// A whole-folder review reads the files where they lie, and the change set says where the code comes from.
     /// </summary>
-    /// <param name="editedPath">The dirty file path, or null when the working tree is clean.</param>
-    [Theory]
-    [InlineData(null, TestDisplayName = "nothing is uncommitted")]
-    [InlineData("docs/guide.md", TestDisplayName = "only a file outside the folder is edited")]
-    [InlineData("src/App/Program.cs", TestDisplayName = "a file inside the folder is edited")]
-    public void NoNoticeOfUncommittedWorkIsGivenForAFolderReadWhereItLies(string editedPath)
+    [Fact]
+    public void AFolderIsReadWhereItLiesAndTheChangeSetSaysSo()
     {
         using(var harness = new ReviewHarness())
         {
             harness.Fake.AddCommit("head", _headFiles);
             harness.Fake.Name("HEAD", "head");
-            harness.Fake.HasWork = new EditedPathWorkCheck(editedPath).HasWork;
             var languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
             var repository = harness.Fake.Repository;
             var resolver = new WholeFolderResolver(harness.Fake, repository, new ChangeSetBuilder(harness.Fake, repository, languages), languages);
 
             var changeSet = resolver.Resolve(Path.Combine(repository.WorkFolder, "src", "App"));
 
-            Assert.False(changeSet.HasUncommittedWork);
-            Assert.Empty(harness.Fake.UncommittedChecks);
             Assert.Equal("the whole of src/App, as it is in the working folder", changeSet.Label);
             Assert.Equal("the whole of src/App, as it is in the working folder: 3 files.", changeSet.Note);
         }

@@ -406,13 +406,12 @@ public sealed class ReviewScreenTests
     /// </summary>
     /// <param name="target">The kind of target that is picked.</param>
     /// <param name="relative">The path of the target inside the repository.</param>
-    /// <param name="leavesOutUncommitted">Whether the review leaves out the work that is not committed.</param>
     /// <param name="clean">Whether the review finds nothing.</param>
     [Theory]
-    [InlineData("repository", "", false, false)]
-    [InlineData("subfolder", "src/Billing", true, false)]
-    [InlineData("project", "src/Billing/Billing.csproj", false, true)]
-    public async Task FolderRunUsesTheSelectedTarget(string target, string relative, bool leavesOutUncommitted, bool clean)
+    [InlineData("repository", "", false)]
+    [InlineData("subfolder", "src/Billing", false)]
+    [InlineData("project", "src/Billing/Billing.csproj", true)]
+    public async Task FolderRunUsesTheSelectedTarget(string target, string relative, bool clean)
     {
         using(var host = new ReviewHost())
         {
@@ -441,8 +440,7 @@ public sealed class ReviewScreenTests
                 Coverage = new Coverage[] { Samples.Reviewed("src/Billing/a.cs") },
                 Skipped = new List<string>(),
                 Summary = string.Empty,
-                Duration = TimeSpan.FromSeconds(1),
-                LeavesOutUncommittedWork = leavesOutUncommitted
+                Duration = TimeSpan.FromSeconds(1)
             };
 
             host.Review.Result = new FixedReviewResult(result).Answer;
@@ -462,7 +460,7 @@ public sealed class ReviewScreenTests
             var expectedLabel = relative.Length == 0 ? "invoicing" : relative;
 
             Assert.Equal($"in {expectedLabel}", model.Verdict.HeadingTail);
-            Assert.Equal(leavesOutUncommitted, model.Verdict.LeavesOutUncommitted);
+            Assert.False(model.Verdict.LeavesOutUncommitted);
             if(clean)
             {
                 Assert.Equal(VerdictKind.FolderClean, model.Verdict.Kind);

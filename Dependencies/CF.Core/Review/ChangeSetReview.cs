@@ -43,9 +43,6 @@ public sealed class ChangeSetReview
         if(changeSet.RuleFilesChanged.Count > 0)
             run.AddNote("Rule files changed: " + string.Join(", ", changeSet.RuleFilesChanged) + ".");
 
-        if(changeSet.HasUncommittedWork)
-            run.MarkUncommittedWork();
-
         if(changeSet.Tree.Length == 0)
             return;
 

@@ -146,11 +146,6 @@ public sealed class ReviewResult
     public IReadOnlyDictionary<string, string> Sources { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether the working folder held changes that were not committed when a folder was reviewed: they are not part of the review.
-    /// </summary>
-    public bool LeavesOutUncommittedWork { get; init; }
-
-    /// <summary>
     /// How many findings each rule has, the rule with the most first and rules with as many by identifier.
     /// </summary>
     /// <returns>The count per rule, highest first, with ties ordered by rule identifier.</returns>

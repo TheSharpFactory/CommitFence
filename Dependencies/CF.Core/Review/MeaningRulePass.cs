@@ -75,7 +75,7 @@ internal static class MeaningRulePass
             return;
 
         var found = FindAnswers(request.Answers, language);
-        var problem = FindProblem(language, found, request.WithoutBuild);
+        var problem = FindProblem(language, found);
 
         if(problem != null)
         {
@@ -133,7 +133,7 @@ internal static class MeaningRulePass
         return language.CanHoldArtifact(path, rule.ArtifactType) && PathFilter.Matches(rule.Paths, path);
     }
 
-    private static string FindProblem(ILanguage language, MeaningAnswers answers, bool withoutBuild)
+    private static string FindProblem(ILanguage language, MeaningAnswers answers)
     {
         if(language.Meaning == null)
             return $"the {language.Name} plug-in has no source of meaning";
@@ -147,7 +147,7 @@ internal static class MeaningRulePass
             return failedBuild;
 
         if(!answers.IsComplete)
-            return (withoutBuild ? "what the code means could not be read: " : "the build did not answer completely: ") + answers.Gaps[0];
+            return "the build did not answer completely: " + answers.Gaps[0];
 
         return null;
     }

@@ -264,7 +264,7 @@ public sealed class QuickMeaningReviewTests
     }
 
     /// <summary>
-    /// Where the .NET SDK is not found, the review says so, names the rule as not run and is incomplete: it never passes in
+    /// Where the .NET SDK is not found, the review says so, names the file as not judged and is incomplete: it never passes in
     /// silence.
     /// </summary>
     [Fact]
@@ -281,7 +281,8 @@ public sealed class QuickMeaningReviewTests
 
             Assert.True(review.ExitCode == 2, $"Expected the review to be incomplete, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Contains("the .NET SDK was not found on this machine", review.Output, StringComparison.Ordinal);
-            Assert.Contains("CR17-3 was not run", review.Output, StringComparison.Ordinal);
+            Assert.Contains(ExamplePath, review.Output, StringComparison.Ordinal);
+            Assert.Contains("not judged: the .NET SDK was not found on this machine", review.Output, StringComparison.Ordinal);
         }
     }
 

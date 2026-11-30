@@ -13,31 +13,53 @@ namespace CF.Core.Review;
 /// Reviews one source file: finds the language that owns it, reads it into artifacts and applies the syntax rules.
 /// </summary>
 /// <remarks>
-/// A file compiled in several ways by the build is read once for each way. Whatever cannot be done is recorded in the
-/// run as a file that was not reviewed.
+/// A file compiled in several ways by the build is read once for each way. In a review that makes no build, a file of code
+/// goes to the analysis of its language, when there is one, and is not read into artifacts here. Whatever cannot be done
+/// is recorded in the run as a file that was not reviewed.
 /// </remarks>
 public sealed class FileReviewer
 {
     private readonly IFileSystem _fileSystem;
     private readonly IReadOnlyList<ILanguage> _languages;
+    private readonly IReadOnlyList<ICodeAnalysis> _analyses;
 
     /// <summary>
     /// Creates the reviewer.
     /// </summary>
     /// <param name="fileSystem">The source file reader.</param>
     /// <param name="languages">The supported languages in ownership priority order.</param>
-    public FileReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages)
+    /// <param name="analyses">What judges the code of a language with no build, one for each language that has one.</param>
+    public FileReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses)
     {
         _fileSystem = fileSystem;
         _languages = languages;
+        _analyses = analyses;
+    }
+
+    /// <summary>
+    /// The analysis that judges the code of the language, when it has one.
+    /// </summary>
+    /// <param name="language">The language.</param>
+    /// <returns>The analysis, or null.</returns>
+    internal ICodeAnalysis AnalysisOf(ILanguage language)
+    {
+        foreach(var analysis in _analyses)
+        {
+            if(string.CompareOrdinal(analysis.LanguageId, language.Id) == 0)
+                return analysis;
+        }
+
+        return null;
     }
 
     /// <summary>
     /// Reviews the file.
     /// </summary>
     /// <remarks>
-    /// The file's readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
-    /// source for the rules that need meaning when the file was read; its change is null for a file named on the command line.
+    /// The file's readings are the ways a build compiles it; with none, the file is read as it is written. A file of code in
+    /// a review that makes no build is judged by the analysis of its language instead, and nothing is returned for it.
+    /// Returns the source for the rules that need meaning when the file was read; its change is null for a file named on the
+    /// command line.
     /// </remarks>
     internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
     {
@@ -66,6 +88,18 @@ public sealed class FileReviewer
         var codeFile = new CodeFile(path, language.Id, content);
 
         run.RememberSource(language, codeFile, change == null ? null : change.ChangedLines);
+
+        var analysis = file.WithoutBuild ? AnalysisOf(language) : null;
+
+        if(analysis != null && analysis.JudgesFile(path))
+        {
+            var applicable = ApplicableRules(rules, language, path);
+
+            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable }, run);
+
+            return null;
+        }
+
         var ways = readings.Count > 0 ? ReadingRules.Read(language, codeFile, readings, run) : ReadAsWritten(language, codeFile, run);
 
         if(ways == null)
@@ -77,6 +111,72 @@ public sealed class FileReviewer
         AddCoverage(language, codeFile, readings, run);
 
         return new ReadSource(language, codeFile, ways, change);
+    }
+
+    /// <summary>
+    /// The file judged by the analysis alone: what its code breaks of the rules that apply to it, kept to the lines of the
+    /// change when the review has one.
+    /// </summary>
+    private static void JudgeWithAnalysis(CodeAnalysisRequest request, ReviewRun run)
+    {
+        var findings = TryAnalyze(request, run);
+
+        if(findings == null)
+            return;
+
+        var change = request.File.Change;
+        var reported = new List<Finding>();
+
+        foreach(var finding in findings)
+        {
+            reported.Add(finding.InFile(request.Code.Path));
+        }
+
+        run.AddFindings(change == null ? reported : ReachFilter.Keep(reported, change));
+
+        if(request.Analysis.HasCodeSwitchedBySymbols(request.Code.Content))
+        {
+            run.AddCoverage(request.Code.Path, CoverageStatus.Failed, "read in part: code switched by a symbol may not have been judged");
+        }
+        else
+        {
+            run.AddCoverage(request.Code.Path, CoverageStatus.Reviewed, string.Empty);
+        }
+    }
+
+    private static IReadOnlyList<Finding> TryAnalyze(CodeAnalysisRequest request, ReviewRun run)
+    {
+        var path = request.Code.Path;
+
+        try
+        {
+            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Rules);
+        }
+        catch(CodeReadException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, DoesNotParse(exception));
+        }
+        catch(AnalysisNotReadyException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, "not judged: " + exception.Message);
+        }
+        catch(IOException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, "cannot be read: " + exception.Message);
+        }
+        catch(UnauthorizedAccessException exception)
+        {
+            run.AddCoverage(path, CoverageStatus.Failed, "cannot be read: " + exception.Message);
+        }
+
+        return null;
+    }
+
+    private static string DoesNotParse(CodeReadException exception)
+    {
+        var place = !exception.Line.HasValue ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
+
+        return $"does not parse{place}: {exception.Message}";
     }
 
     /// <summary>
@@ -134,9 +234,7 @@ public sealed class FileReviewer
         }
         catch(CodeReadException exception)
         {
-            var place = !exception.Line.HasValue ? string.Empty : $" at line {exception.Line}, column {exception.Column}";
-
-            run.AddCoverage(file.Path, CoverageStatus.Failed, $"does not parse{place}: {exception.Message}");
+            run.AddCoverage(file.Path, CoverageStatus.Failed, DoesNotParse(exception));
             return null;
         }
     }
@@ -150,6 +248,19 @@ public sealed class FileReviewer
         }
 
         return false;
+    }
+
+    private static List<RuleDefinition> ApplicableRules(IReadOnlyList<RuleDefinition> rules, ILanguage language, string path)
+    {
+        var applicable = new List<RuleDefinition>();
+
+        foreach(var rule in rules)
+        {
+            if(AppliesToFile(rule, language, path))
+                applicable.Add(rule);
+        }
+
+        return applicable;
     }
 
     private static bool AppliesToFile(RuleDefinition rule, ILanguage language, string path)

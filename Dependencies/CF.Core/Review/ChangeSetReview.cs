@@ -13,7 +13,8 @@ namespace CF.Core.Review;
 /// Reviews one change set, read from a private copy of exactly its tree (or, for a review without a build, from the
 /// working folder): the syntax rules on the files of the change set (the files a push changed, or every file under the
 /// folder of a whole review), each read in every way the build compiles it, then the rules that need meaning and the
-/// structure rules, judged from what the language's own tools answered.
+/// structure rules, judged from what the language's own tools answered. A review with no build gives each file of code to
+/// the analysis of its language instead.
 /// </summary>
 /// <remarks>
 /// A change set whose tree cannot be reviewed, for whatever reason, is recorded as not reviewed and the review goes on
@@ -111,11 +112,8 @@ public sealed class ChangeSetReview
         {
             if(run.Quick)
             {
-                var sources = ReviewFiles(files, Array.Empty<FileReading>(), run);
-
-                // a change with no file of code gives the rules that judge code nothing to judge
-                if(settings != null && sources.Count > 0)
-                    QuickMeaningPass.Run(new QuickMeaningRequest { Rules = settings.ActiveRules, Sources = sources, Languages = _languages }, run);
+                // each file of code is judged by the analysis of its language, with no build
+                ReviewFiles(files, Array.Empty<FileReading>(), run);
             }
             else
             {
@@ -234,7 +232,7 @@ public sealed class ChangeSetReview
                     readingsOfFile.Add(reading);
             }
 
-            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile };
+            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile, WithoutBuild = run.Quick };
             var source = _fileReviewer.Review(fileToReview, settings.ActiveRules, run);
 
             if(source != null)

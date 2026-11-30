@@ -8,6 +8,7 @@ using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Languages.CSharp;
@@ -46,7 +47,7 @@ internal sealed class CommandHarness
         var languages = new List<ILanguage> { new CSharpLanguage(_processRunner, _fileSystem, DataFolder) };
         var settingsFile = new SettingsFile(_fileSystem, new SettingsReader(languages));
         var settings = new SettingsInTree(_fileSystem, settingsFile, "1.0.0.0");
-        var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), languages, settings, new FileReviewer(_fileSystem, languages));
+        var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), languages, settings, new FileReviewer(_fileSystem, languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() }));
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment

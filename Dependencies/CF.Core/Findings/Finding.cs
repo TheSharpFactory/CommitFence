@@ -142,4 +142,33 @@ public sealed class Finding
             CoveredMessage = CoveredMessage
         };
     }
+
+    /// <summary>
+    /// The same finding, reported under another path of the same file.
+    /// </summary>
+    /// <param name="path">The path the finding is reported under.</param>
+    /// <returns>A copy of the finding with the file replaced.</returns>
+    internal Finding InFile(string path)
+    {
+        return new Finding
+        {
+            RuleId = RuleId,
+            Source = Source,
+            Severity = Severity,
+            Language = Language,
+            Project = Project,
+            TargetFramework = TargetFramework,
+            File = path,
+            Line = Line,
+            Column = Column,
+            Message = Message,
+            Why = Why,
+            Reach = Reach,
+            FileSeverity = FileSeverity,
+            ProjectFile = ProjectFile,
+            BuildFramework = BuildFramework,
+            CoveredRuleId = CoveredRuleId,
+            CoveredMessage = CoveredMessage
+        };
+    }
 }

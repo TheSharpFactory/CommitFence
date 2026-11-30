@@ -8,6 +8,7 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 
@@ -55,6 +56,11 @@ internal sealed class ReviewHarness : IDisposable
     public IFileSystem FileSystem { get; set; }
 
     public IReadOnlyList<ILanguage> Languages { get; set; }
+
+    /// <summary>
+    /// What judges code with no build, one for each language that has it: none by default, as for the test language.
+    /// </summary>
+    public IReadOnlyList<ICodeAnalysis> Analyses { get; set; } = Array.Empty<ICodeAnalysis>();
 
     public IStructureJudgments StructureJudgments { get; set; }
 
@@ -116,7 +122,7 @@ internal sealed class ReviewHarness : IDisposable
     {
         var settingsFile = new SettingsFile(FileSystem, new SettingsReader(Languages));
         var settings = new SettingsInTree(FileSystem, settingsFile, FixedProduct.ProgramVersion);
-        var fileReviewer = new FileReviewer(FileSystem, Languages);
+        var fileReviewer = new FileReviewer(FileSystem, Languages, Analyses);
         var logs = new LogFoldersOfTest(Path.Combine(_folder.Path, "logs"));
         var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
         {

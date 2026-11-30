@@ -5,6 +5,7 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Languages.CSharp;
 
@@ -29,7 +30,7 @@ internal sealed class ReviewHarness
             Languages = languages,
             Snapshots = snapshots,
             Settings = new SettingsInTree(fileSystem, settingsFile, "1.0.0.0"),
-            FileReviewer = new FileReviewer(fileSystem, languages),
+            FileReviewer = new FileReviewer(fileSystem, languages, Array.Empty<ICodeAnalysis>()),
             Toolchains = new ToolchainStage(languages, logs),
             StructureReview = new StructureReview(git, snapshots, logs, settingsFile),
             Git = git

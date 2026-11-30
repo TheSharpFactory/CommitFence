@@ -173,7 +173,7 @@ public static class CodeAnalyzer
     /// </returns>
     /// <exception cref="ArgumentNullException">The file or the rules are null.</exception>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
-    /// <exception cref="CodeReadException">The file has a syntax error; the message names the file.</exception>
+    /// <exception cref="CodeReadException">The file has a syntax error; the message gives the place in the file and does not name it.</exception>
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
     public static IReadOnlyList<Finding> AnalyzeFile(string file, IReadOnlyList<RuleDefinition> rules)
     {
@@ -191,7 +191,8 @@ public static class CodeAnalyzer
         {
             var model = analysis.ModelOf(path);
 
-            FileWalking.RejectSyntaxErrors(model.SyntaxTree, path);
+            // the caller knows the file, so the message does not name it
+            FileWalking.RejectSyntaxErrors(model.SyntaxTree, null);
 
             var walked = FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), JoinsConstFields = false });
 

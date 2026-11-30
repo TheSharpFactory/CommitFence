@@ -106,14 +106,14 @@ public sealed class MeaningReviewTests
             var clean = commands.Run("review", "--files", "src/Domain/Clean.cs", "--settings", "commitfence.json");
             var braced = commands.Run("review", "--files", "src/Domain/Braced.cs", "--settings", "commitfence.json");
 
-            // nothing found is still not a pass: three rules need a build that a review of named files does not run, and it says which
+            // nothing found is still not a pass: the layer rule needs the build that a review of named files does not run, and it says so; the rules about what the code means are judged from the file itself
             Assert.Equal(ExitCode.Incomplete, clean.ExitCode);
             Assert.DoesNotContain(" error ", clean.Output, StringComparison.Ordinal);
 
             foreach(var output in new string[] { clean.Output, braced.Output })
             {
-                // the two that share a reason are one line; the layer rule has its own reason
-                Assert.Contains("not run: 2 rules were not run (TEAM011, TEAM012)", output, StringComparison.Ordinal);
+                Assert.DoesNotContain("TEAM011", output, StringComparison.Ordinal);
+                Assert.DoesNotContain("TEAM012", output, StringComparison.Ordinal);
                 Assert.Contains("not run: ARCH001", output, StringComparison.Ordinal);
             }
 

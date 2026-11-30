@@ -1,0 +1,68 @@
+using System.Collections.Generic;
+using CF.Core.Code;
+using CF.Core.Findings;
+
+namespace CF.Core.Rules;
+
+/// <summary>
+/// What judges the code of one language against the rules, as the language's plug-in answers it: the review gives it
+/// the prepared rules and a place to read, and it gives back the findings.
+/// </summary>
+public interface ICodeAnalysis
+{
+    /// <summary>
+    /// The identifier of the language it judges, such as csharp.
+    /// </summary>
+    string LanguageId { get; }
+
+    /// <summary>
+    /// Whether the path is a file of code it reads.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <returns>True for a file of code of its language, whatever the case of its ending.</returns>
+    bool JudgesFile(string path);
+
+    /// <summary>
+    /// Why a file judged on its own cannot answer the rule.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <returns>Nothing when a file judged on its own answers the rule; otherwise the reason, in plain words.</returns>
+    string WhyNotJudgedAlone(RuleDefinition rule);
+
+    /// <summary>
+    /// Whether the text has code that a symbol switches on or off.
+    /// </summary>
+    /// <param name="code">The text of a file.</param>
+    /// <returns>True when the text has conditional sections; it may be true for a text that was read whole.</returns>
+    bool HasCodeSwitchedBySymbols(string code);
+
+    /// <summary>
+    /// Finds what the code of every file under a folder breaks of the rules.
+    /// </summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="rules">The rules to judge.</param>
+    /// <returns>The findings, each with the full path of its file.</returns>
+    /// <exception cref="CodeReadException">A file has a syntax error.</exception>
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    IReadOnlyList<Finding> AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules);
+
+    /// <summary>
+    /// Finds what the code of one file breaks of the rules.
+    /// </summary>
+    /// <param name="file">The path of the file.</param>
+    /// <param name="rules">The rules to judge.</param>
+    /// <returns>The findings, each with the full path of the file.</returns>
+    /// <exception cref="CodeReadException">The file has a syntax error.</exception>
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    IReadOnlyList<Finding> AnalyzeFile(string file, IReadOnlyList<RuleDefinition> rules);
+
+    /// <summary>
+    /// Finds what one piece of code breaks of the rules.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="rules">The rules to judge.</param>
+    /// <returns>The findings, with no file.</returns>
+    /// <exception cref="CodeReadException">The code cannot be parsed.</exception>
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    IReadOnlyList<Finding> AnalyzeFragment(string code, IReadOnlyList<RuleDefinition> rules);
+}

@@ -17,7 +17,4 @@ internal sealed class MeaningRulePassRequest
     public IReadOnlyList<LanguageAnswers> Answers { get; init; }
 
     public IReadOnlyList<ILanguage> Languages { get; init; }
-
-    /// <summary>Whether the answers were read with no build, so a gap in them is not a build that failed.</summary>
-    public bool WithoutBuild { get; init; }
 }

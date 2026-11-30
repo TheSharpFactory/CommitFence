@@ -8,6 +8,7 @@ using CF.Adapters.Updates;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
 using CF.Languages.CSharp;
@@ -123,7 +124,8 @@ public static class CompositionRoot
     {
         var parts = request.Parts;
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
-        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages);
+        var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+        var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, analyses);
         var namedFiles = new NamedFilesReview(parts.Clock, request.Languages, settings, fileReviewer);
         var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
         {

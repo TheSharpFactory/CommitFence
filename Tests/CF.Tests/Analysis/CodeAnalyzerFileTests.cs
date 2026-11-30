@@ -149,7 +149,8 @@ public sealed class CodeAnalyzerFileTests
             Assert.NotNull(withoutRules);
             Assert.NotNull(missing);
             Assert.NotNull(broken);
-            Assert.Contains(bad, broken.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(bad, broken.Message, StringComparison.Ordinal);
+            Assert.Equal(1, broken.Line);
         }
     }
 

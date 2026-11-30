@@ -116,15 +116,6 @@ public sealed class ChangeSet
     }
 
     /// <summary>
-    /// What this change set calls the tree under review, as opposed to the tree before it.
-    /// </summary>
-    /// <returns>The phrase that names the tree after the change.</returns>
-    public string NameOfTreeAfter()
-    {
-        return IsWholeReview ? "the tree under review" : "the tree after the push";
-    }
-
-    /// <summary>
     /// The same change set with one more sentence on what was looked at.
     /// </summary>
     /// <param name="sentence">The sentence to add after the note.</param>

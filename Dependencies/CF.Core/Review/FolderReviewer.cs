@@ -79,7 +79,7 @@ internal sealed class FolderReviewer
     /// </summary>
     private void ReviewOnItsOwn(ChangedFile change, FolderReviewRequest request)
     {
-        var file = new FileToReview(change.Path, Path.Combine(request.TreeFolder, change.Path)) { Change = change, WithoutBuild = true };
+        var file = new FileToReview(change.Path, Path.Combine(request.TreeFolder, change.Path)) { Change = change };
 
         _fileReviewer.Review(file, request.Rules, request.Run);
     }

@@ -11,13 +11,15 @@ using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
+using CF.Languages.CSharp;
+using CF.Tests.Toolchain.Support;
 
 namespace CF.Tests.Review.Support;
 
 /// <summary>
 /// The review as the command line runs it, put together from the product's own parts over a repository in memory: the
-/// real resolver, settings, readers and rules, and the fakes for git, the private copy, the locks and the build. A test
-/// changes the parts it needs before it runs a command.
+/// real resolver, settings, readers and rules, and the fakes for git and the program lock. A test changes the parts it
+/// needs before it runs a command.
 /// </summary>
 internal sealed class ReviewHarness : IDisposable
 {
@@ -30,7 +32,6 @@ internal sealed class ReviewHarness : IDisposable
         Directory.CreateDirectory(RepositoryFolder);
         Fake = new FakeGit(RepositoryFolder);
         Git = Fake;
-        Snapshots = new FakeSnapshots(Fake, Path.Combine(_folder.Path, "snapshot"));
         FileSystem = new SystemFileSystem();
         Languages = new List<ILanguage> { new TestLanguage() };
     }
@@ -49,10 +50,6 @@ internal sealed class ReviewHarness : IDisposable
 
     public IGit Git { get; set; }
 
-    public ISnapshotStore Snapshots { get; set; }
-
-    public IReviewLock ReviewLock { get; set; } = new NoReviewLock();
-
     public IFileSystem FileSystem { get; set; }
 
     public IReadOnlyList<ILanguage> Languages { get; set; }
@@ -62,11 +59,61 @@ internal sealed class ReviewHarness : IDisposable
     /// </summary>
     public IReadOnlyList<ICodeAnalysis> Analyses { get; set; } = Array.Empty<ICodeAnalysis>();
 
-    public IStructureJudgments StructureJudgments { get; set; }
-
     public IReviewHistory History { get; set; }
 
     public FixedClock Clock { get; } = new FixedClock(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
+
+    /// <summary>
+    /// Puts the real C# language and the real analysis of C# in place of the test language: for a test that reviews files
+    /// as the product does.
+    /// </summary>
+    public void UseCSharp()
+    {
+        Languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), FileSystem, new TestDataFolder(Path.Combine(_folder.Path, "data"))) };
+        Analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+    }
+
+    /// <summary>
+    /// Makes a commit of the fake git from every file the repository folder holds now.
+    /// </summary>
+    /// <param name="commitName">The name the commit is added under.</param>
+    /// <returns>The id of the commit's tree.</returns>
+    public string CommitFolder(string commitName)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach(var path in Directory.EnumerateFiles(RepositoryFolder, "*", SearchOption.AllDirectories))
+        {
+            files[Path.GetRelativePath(RepositoryFolder, path).Replace('\\', '/')] = File.ReadAllText(path);
+        }
+
+        Fake.AddCommit(commitName, files);
+
+        return FakeGit.TreeIdOf(commitName);
+    }
+
+    /// <summary>
+    /// Reviews one change set whose files are in the repository folder, the way a review of a change reviews it.
+    /// </summary>
+    /// <param name="changeSet">The change set to review.</param>
+    /// <returns>What the review found and covered.</returns>
+    public ReviewResult ReviewChangeSet(ChangeSet changeSet)
+    {
+        var settingsFile = new SettingsFile(FileSystem, new SettingsReader(Languages));
+        var settings = new SettingsInTree(FileSystem, settingsFile, FixedProduct.ProgramVersion);
+        var review = new ChangeSetReview(new ChangeSetReviewParts
+        {
+            Languages = Languages,
+            Settings = settings,
+            FileReviewer = new FileReviewer(FileSystem, Languages, Analyses),
+            Git = Git
+        });
+        var run = new ReviewRun();
+
+        review.Review(Fake.Repository, changeSet, null, run);
+
+        return run.ToResult(TimeSpan.Zero);
+    }
 
     /// <summary>
     /// The review service, put together from the parts as they are now; the same service from then on.
@@ -77,11 +124,6 @@ internal sealed class ReviewHarness : IDisposable
             _service = CreateService();
 
         return _service;
-    }
-
-    public FakeSnapshots FakeSnapshotStore
-    {
-        get { return Snapshots as FakeSnapshots; }
     }
 
     /// <summary>
@@ -142,26 +184,20 @@ internal sealed class ReviewHarness : IDisposable
         var settingsFile = new SettingsFile(FileSystem, new SettingsReader(Languages));
         var settings = new SettingsInTree(FileSystem, settingsFile, FixedProduct.ProgramVersion);
         var fileReviewer = new FileReviewer(FileSystem, Languages, Analyses);
-        var logs = new LogFoldersOfTest(Path.Combine(_folder.Path, "logs"));
         var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
         {
             Languages = Languages,
-            Snapshots = Snapshots,
             Settings = settings,
             FileReviewer = fileReviewer,
-            Toolchains = new ToolchainStage(Languages, logs),
-            StructureReview = new StructureReview(Git, Snapshots, logs, settingsFile),
             Git = Git
         });
         var tree = new TreeReview(new TreeReviewParts
         {
             Clock = Clock,
             Git = Git,
-            ReviewLock = ReviewLock,
             ProgramLock = new NoProgramLock(),
             ChangeResolver = new ChangeResolver(Git, Languages),
             ChangeSetReview = changeSetReview,
-            StructureJudgments = StructureJudgments,
             History = History
         });
 

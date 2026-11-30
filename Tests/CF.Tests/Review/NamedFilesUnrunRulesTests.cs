@@ -1,25 +1,15 @@
 using System;
-using System.Collections.Generic;
-using CF.Core.Findings;
 using CF.Core.Review;
-using CF.Tests.Meaning.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
-using ReviewResults = CF.Tests.Review.Support.ReviewResults;
 
-namespace CF.Tests.Meaning;
+namespace CF.Tests.Review;
 
 /// <summary>
-/// What a review says when the evidence about meaning is missing, and what a review of named files leaves unsaid.
+/// What a review of named files leaves unsaid.
 /// </summary>
-public sealed class MeaningReviewTests
+public sealed class NamedFilesUnrunRulesTests
 {
-    private static readonly string[] _reportsModule = new string[] { "namespace:Shop.Reports" };
-    private static readonly string[] _infrastructureModule = new string[] { "namespace:Shop.Infrastructure" };
-
-    private static readonly string[] _goodSources = new string[] { "Good/Secret.cs", "Good/Report.cs" };
-    private static readonly string[] _badSources = new string[] { "Bad/Other.cs" };
-
     private static string RulesAndLayers()
     {
         return /*lang=json,strict*/ """
@@ -61,37 +51,6 @@ public sealed class MeaningReviewTests
             """;
     }
 
-    private static string LayerSettings()
-    {
-        return MeaningSettings.Layers(
-            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["reports"] = _reportsModule, ["infrastructure"] = _infrastructureModule },
-            "infrastructure -> reports");
-    }
-
-    /// <summary>A compiler log without its closing entry leaves the structure review incomplete.</summary>
-    [Fact]
-    public void MissingClosingEntryMakesStructureReviewIncomplete()
-    {
-        var good = new FakeProject("Good/Good.csproj", new FakeUnit("net11.0", _goodSources, new List<string>()));
-        var bad = new FakeProject("Bad/Bad.csproj", new FakeUnit("net11.0", _badSources, new List<string>()));
-
-        using(var fixture = new FakeBuildFixture(LayerSettings(), good, bad))
-        {
-            // the project Good breaks a layer direction; the project Bad has facts in its log and no closing entry of the analyzer
-            fixture.Dotnet.BuildAnswerFor = new StructureBuildAnswer(fixture.Tree).Answer;
-
-            var review = fixture.Review(ReviewHarness.Changed("Good/Report.cs"), ReviewHarness.Changed("Bad/Other.cs"));
-
-            Assert.Equal(ExitCode.Incomplete, review.ExitCode);
-            var entry = FailedBuild(review.Coverage);
-
-            Assert.Equal("Bad (net11.0)", entry.What);
-            Assert.Contains("closing entry", entry.Reason, StringComparison.Ordinal);
-            Assert.True(SkippedLayerRule(review.Skipped));
-            Assert.False(ReviewResults.HasFinding(review.Findings, "ARCH001"));
-        }
-    }
-
     /// <summary>A file review names unrun rules and gives blocking findings priority.</summary>
     [Fact]
     public void FileReviewNamesUnrunRulesAndPrioritizesBlockingFindings()
@@ -121,29 +80,5 @@ public sealed class MeaningReviewTests
             Assert.Equal(ExitCode.Blocked, braced.ExitCode);
             Assert.Contains("Braced.cs(7,9): error TEAM010", braced.Output, StringComparison.Ordinal);
         }
-    }
-
-    private static Coverage FailedBuild(IReadOnlyList<Coverage> coverage)
-    {
-        var matches = new List<Coverage>();
-
-        foreach(var entry in coverage)
-        {
-            if(entry.Kind == CoverageKind.Build && entry.Status == CoverageStatus.Failed)
-                matches.Add(entry);
-        }
-
-        return Assert.Single(matches);
-    }
-
-    private static bool SkippedLayerRule(IReadOnlyList<string> skipped)
-    {
-        foreach(var sentence in skipped)
-        {
-            if(sentence.StartsWith("ARCH001 was not run", StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
     }
 }

@@ -85,7 +85,6 @@ public sealed class GitFailureTests
             Assert.Contains("refs/heads/slow: incomplete: git diff failed: git did not finish within 120 seconds and was stopped", review.Text, StringComparison.Ordinal);
             Assert.Contains("error TEAM010", review.Text, StringComparison.Ordinal);
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
-            Assert.Empty(harness.FakeSnapshotStore.Moves);
         }
     }
 

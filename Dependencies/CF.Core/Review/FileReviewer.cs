@@ -13,9 +13,8 @@ namespace CF.Core.Review;
 /// Reviews one source file: finds the language that owns it, reads it into artifacts and applies the syntax rules.
 /// </summary>
 /// <remarks>
-/// A file compiled in several ways by the build is read once for each way. In a review that makes no build, a file of code
-/// goes to the analysis of its language, when there is one, and is not read into artifacts here. Whatever cannot be done
-/// is recorded in the run as a file that was not reviewed.
+/// A file of code goes to the analysis of its language, when there is one, and is not read into artifacts here; any other
+/// file is read as it is written. Whatever cannot be done is recorded in the run as a file that was not reviewed.
 /// </remarks>
 public sealed class FileReviewer
 {
@@ -56,40 +55,37 @@ public sealed class FileReviewer
     /// Reviews the file.
     /// </summary>
     /// <remarks>
-    /// The file's readings are the ways a build compiles it; with none, the file is read as it is written. A file of code in
-    /// a review that makes no build is judged by the analysis of its language instead, and nothing is returned for it.
-    /// Returns the source for the rules that need meaning when the file was read; its change is null for a file named on the
-    /// command line.
+    /// A file of code is judged by the analysis of its language; any other file that a rule is about is read as it is
+    /// written. The change of the file is null for a file named on the command line.
     /// </remarks>
-    internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
+    internal void Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
     {
         var change = file.Change;
-        var readings = file.Readings;
         var path = file.ReportedPath.Replace('\\', '/');
         var language = ReviewLanguages.OwnerOf(_languages, path);
 
         if(language == null)
         {
             run.AddCoverage(path, CoverageStatus.Skipped, "no language of the product owns this kind of file");
-            return null;
+            return;
         }
 
         if(language.ReadsOnlyWithApplicableRules(path) && !HasApplicableRule(rules, language, path))
         {
             run.AddCoverage(path, CoverageStatus.Reviewed, string.Empty);
-            return null;
+            return;
         }
 
         var content = file.TextFromGit != null ? file.TextFromGit : TryReadText(file.ReadPath, path, run);
 
         if(content == null)
-            return null;
+            return;
 
         var codeFile = new CodeFile(path, language.Id, content);
 
         run.RememberSource(language, codeFile, change == null ? null : change.ChangedLines);
 
-        var analysis = file.WithoutBuild ? AnalysisOf(language) : null;
+        var analysis = AnalysisOf(language);
 
         if(analysis != null && analysis.JudgesFile(path))
         {
@@ -97,20 +93,18 @@ public sealed class FileReviewer
 
             JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable }, run);
 
-            return null;
+            return;
         }
 
-        var ways = readings.Count > 0 ? ReadingRules.Read(language, codeFile, readings, run) : ReadAsWritten(language, codeFile, run);
+        var artifacts = TryReadArtifacts(language, codeFile, run);
 
-        if(ways == null)
-            return null;
+        if(artifacts == null)
+            return;
 
-        var findings = ReadingRules.Evaluate(rules, language, ways);
+        var findings = SyntaxRules.Evaluate(rules, language, artifacts);
 
         run.AddFindings(change == null ? findings : ReachFilter.Keep(findings, change));
-        AddCoverage(language, codeFile, readings, run);
-
-        return new ReadSource(language, codeFile, ways, change);
+        AddCoverage(language, codeFile, run);
     }
 
     /// <summary>
@@ -204,9 +198,9 @@ public sealed class FileReviewer
     /// A file read with no symbol defined, because no build said how it is compiled, is read in part when it holds
     /// conditional sections: the review is then incomplete, never a pass.
     /// </summary>
-    private static void AddCoverage(ILanguage language, CodeFile codeFile, IReadOnlyList<FileReading> readings, ReviewRun run)
+    private static void AddCoverage(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
-        if(readings.Count == 0 && language.Reader.HasConditionalSections(codeFile))
+        if(language.Reader.HasConditionalSections(codeFile))
         {
             run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read; a review with a build reads it");
         }
@@ -214,19 +208,6 @@ public sealed class FileReviewer
         {
             run.AddCoverage(codeFile.Path, CoverageStatus.Reviewed, string.Empty);
         }
-    }
-
-    /// <summary>
-    /// The file read with no symbol defined, for a review that has no build to say how the file is compiled.
-    /// </summary>
-    private static List<ReadWay> ReadAsWritten(ILanguage language, CodeFile codeFile, ReviewRun run)
-    {
-        var artifacts = TryReadArtifacts(language, codeFile, run);
-
-        if(artifacts == null)
-            return null;
-
-        return new List<ReadWay> { new ReadWay(new List<FileReading>(), artifacts) };
     }
 
     /// <summary>
@@ -254,6 +235,10 @@ public sealed class FileReviewer
         return null;
     }
 
+    /// <summary>
+    /// The file read with no symbol defined, as it is written, or nothing when it does not parse, which is then recorded in
+    /// the run as a failed file.
+    /// </summary>
     private static IReadOnlyList<Artifact> TryReadArtifacts(ILanguage language, CodeFile file, ReviewRun run)
     {
         try

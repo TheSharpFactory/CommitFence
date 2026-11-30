@@ -16,8 +16,6 @@ internal sealed class ReviewServiceRequest
 
     public SettingsFile SettingsFile { get; init; }
 
-    public IStructureJudgments Judgments { get; init; }
-
     public IReviewHistory History { get; init; }
 
     public IWorkingStatus Status { get; init; }

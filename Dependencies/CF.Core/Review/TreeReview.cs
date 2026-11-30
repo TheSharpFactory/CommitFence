@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -9,7 +8,7 @@ namespace CF.Core.Review;
 
 /// <summary>
 /// Reviews what a push, the staged content or a range changes in a repository: finds the repository, takes the program's
-/// lock, resolves the scope into change sets and reviews each, with no build.
+/// lock, resolves the scope into change sets and reviews each.
 /// </summary>
 /// <remarks>
 /// When the scope cannot be established the result is incomplete, never a pass.
@@ -23,7 +22,6 @@ public sealed class TreeReview
     private readonly IProgramLock _programLock;
     private readonly ChangeResolver _changeResolver;
     private readonly ChangeSetReview _changeSetReview;
-    private readonly IStructureJudgments _structureJudgments;
     private readonly IReviewHistory _history;
 
     /// <summary>
@@ -37,7 +35,6 @@ public sealed class TreeReview
         _programLock = parts.ProgramLock;
         _changeResolver = parts.ChangeResolver;
         _changeSetReview = parts.ChangeSetReview;
-        _structureJudgments = parts.StructureJudgments;
         _history = parts.History;
     }
 
@@ -61,8 +58,7 @@ public sealed class TreeReview
             if(repository == null)
                 return CreateIncompleteResult("the current folder is not inside a git repository", started);
 
-            // an update of the program waits for this review: the lock is held for as long as the review runs; no review
-            // builds or moves a private copy, so none has a review lock to take
+            // an update of the program waits for this review: the lock is held for as long as the review runs
             using(_programLock.HoldForReview())
             {
                 return FinishLocked(new TreeReviewRequest(repository, scope, settingsPath, started));
@@ -182,26 +178,17 @@ public sealed class TreeReview
     private ReviewResult ReviewLocked(TreeReviewRequest request, ReviewRun run, out DateTimeOffset ended)
     {
         var repository = request.Repository;
-        var wholeFolder = (string)null;
         var changeSets = _changeResolver.Resolve(repository, request.Scope);
 
         foreach(var changeSet in changeSets)
         {
             run.Tree = changeSet.Tree;
             _changeSetReview.Review(repository, changeSet, request.SettingsPath, run);
-            wholeFolder = changeSet.WholeFolder;
         }
 
         ended = _clock.Now;
-        var folder = string.CompareOrdinal(wholeFolder, string.Empty) == 0 ? Path.GetFileName(repository.WorkFolder) : wholeFolder;
-        var judgment = run.StructureJudgedAt(ended, folder);
-
-        if(judgment != null && _structureJudgments != null)
-            _structureJudgments.Save(repository, judgment);
-
         var reviewed = new ReviewedRepository
         {
-            Judgment = judgment,
             Repository = repository,
             OnlyChange = changeSets.Count == 1 ? changeSets[0] : null,
             RemoteAddress = FindRemoteAddress(repository, request.Scope)

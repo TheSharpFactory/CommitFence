@@ -6,22 +6,11 @@ namespace CF.Core.Code;
 /// Where a language's meaning comes from: what the compiler knows and syntax does not.
 /// </summary>
 /// <remarks>
-/// It answers for the tree before a push, from answers kept from an earlier review of the same tree or by building it,
-/// and it turns the answers into the meaning properties of the artifacts the reader found.
+/// It turns the answers into the meaning properties of the artifacts the reader found, and answers for a piece of code
+/// with no build, for trying a rule.
 /// </remarks>
 public interface IMeaningSource
 {
-    /// <summary>
-    /// The answers for a tree that is not the one just reviewed.
-    /// </summary>
-    /// <remarks>
-    /// Answers kept for exactly this tree, the same tools and the same settings of ours are used; otherwise the tree is
-    /// built. A tree that cannot be built gives answers with gaps.
-    /// </remarks>
-    /// <param name="request">The target tree, checkout folder, log folder, and build parts to collect.</param>
-    /// <returns>The collected semantic answers, including any coverage gaps.</returns>
-    MeaningAnswers Collect(MeaningRequest request);
-
     /// <summary>
     /// The artifacts of the file with their meaning properties, and the artifacts that only meaning knows, such as
     /// usages.

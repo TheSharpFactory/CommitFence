@@ -54,7 +54,6 @@ public sealed class ConcurrentReviewTests
             Assert.Equal(ReviewOutcome.Blocked, firstResult.Outcome);
             Assert.Equal("src/Core.cs", Assert.Single(firstResult.Findings).File);
             Assert.Equal(ReviewOutcome.Clean, secondResult.Outcome);
-            Assert.Empty(harness.FakeSnapshotStore.Moves);
         }
     }
 }

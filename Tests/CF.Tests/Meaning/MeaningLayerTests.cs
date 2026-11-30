@@ -3,8 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CF.Core.Code;
 using CF.Core.Collections;
-using CF.Core.Findings;
-using CF.Core.Review;
+using CF.Core.Structure;
 using CF.Core.Texts;
 using CF.Languages.CSharp.Meaning;
 using CF.Tests.Meaning.Support;
@@ -13,8 +12,7 @@ using Xunit;
 namespace CF.Tests.Meaning;
 
 /// <summary>
-/// The layer directions: what counts as a dependency, which of them are new in a push, and what the review says when it
-/// cannot place one.
+/// The layer directions: what counts as a dependency, and which uses the judge cannot place in a module.
 /// </summary>
 public sealed class MeaningLayerTests
 {
@@ -23,88 +21,6 @@ public sealed class MeaningLayerTests
     private static readonly string[] _allowedFolder = new string[] { "folder:src/Shop.Shared/Allowed/**" };
     private static readonly string[] _forbiddenNamespace = new string[] { "namespace:Shop.Shared.Forbidden" };
     private static readonly string[] _allowedNamespace = new string[] { "namespace:Shop.Shared.Allowed" };
-
-    private static string Secret { get; } = """
-        using System;
-
-        namespace Shop.Infrastructure;
-
-        public class Secret
-        {
-            public int Fn()
-            {
-                return 3;
-            }
-        }
-
-        """;
-
-    private static string Factory { get; } = """
-        using System;
-        using Shop.Infrastructure;
-
-        namespace Shop.Factory;
-
-        public static class Source
-        {
-            public static Secret Make()
-            {
-                return new Secret();
-            }
-        }
-
-        """;
-
-    private static string ServiceBefore { get; } = """
-        using System;
-        using Shop.Factory;
-        using Shop.Infrastructure;
-
-        namespace Shop.Reports;
-
-        public class Service
-        {
-            private static readonly object _a = new Secret(),
-                _b = 1;
-
-            public static event Func<int>? E1 = Source.Make().Fn,
-                E2 = null;
-
-            public static object P1 { get; } = new Secret();
-
-            public int Count { get; } = 1;
-        }
-
-        """;
-
-    private static string ServiceAfter { get; } = """
-        using System;
-        using Shop.Factory;
-        using Shop.Infrastructure;
-
-        namespace Shop.Reports;
-
-        // a comment that moves every line below it
-        // and another
-        public class Service
-        {
-            private static readonly object _a = new Secret(),
-                _b = new Secret(); // new
-
-            public static event Func<int>? E1 = Source.Make().Fn,
-                E2 = Source.Make().Fn; // new
-
-            public static object P1 { get; } = new Secret();
-
-            public int Count { get; } = 2;
-
-            public object Added()
-            {
-                return new Secret(); // new
-            }
-        }
-
-        """;
 
     private static string Forms { get; } = """
         using System;
@@ -185,13 +101,13 @@ public sealed class MeaningLayerTests
         };
     }
 
-    private static List<int?> LinesOf(IEnumerable<Finding> findings)
+    private static List<int?> LinesOf(IEnumerable<StructureViolation> violations)
     {
         var lines = new List<int?>();
 
-        foreach(var finding in findings)
+        foreach(var violation in violations)
         {
-            lines.Add(finding.Line);
+            lines.Add(violation.Place.Line);
         }
 
         StableSort.Sort(lines, CompareLines);
@@ -211,30 +127,6 @@ public sealed class MeaningLayerTests
         }
 
         return marked;
-    }
-
-    /// <summary>Baseline comparison reports only new member dependencies.</summary>
-    [Fact]
-    public void OnlyNewMemberDependenciesSurviveBaselineComparison()
-    {
-        var folder = Path.Combine(TestPaths.Temp, "cf-meaning-baseline");
-        var before = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["Infrastructure/Secret.cs"] = Secret, ["Factory/Source.cs"] = Factory, ["Reports/Service.cs"] = ServiceBefore });
-        var after = MeaningCompiler.Analyze("Shop", folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["Infrastructure/Secret.cs"] = Secret, ["Factory/Source.cs"] = Factory, ["Reports/Service.cs"] = ServiceAfter });
-        var harness = new MeaningHarness();
-
-        harness.Before.Before = MeaningCompiler.Answers(before);
-        var settings = MeaningSettings.Layers(CreateNamespaceModules(), "factory -> infrastructure", "reports -> factory");
-
-        var result = harness.Layers(settings, MeaningCompiler.Answers(after));
-
-        // the second field, the second event and the new method; the old uses, the property and the edited initializer are not new
-        foreach(var finding in result.Findings)
-        {
-            Assert.Equal("Reports/Service.cs", finding.File);
-        }
-
-        Assert.Equal(MarkedLines(ServiceAfter, "// new"), LinesOf(result.Findings));
-        Assert.Equal(ExitCode.Blocked, result.ExitCode);
     }
 
     /// <summary>A layer rule finds dependencies even when the source never writes the type name.</summary>
@@ -300,17 +192,18 @@ public sealed class MeaningLayerTests
         modules["domain"] = new string[] { "namespace:Shop.Domain" };
         var settings = MeaningSettings.Layers(modules, "infrastructure -> domain", "factory -> infrastructure", "factory -> domain", "reports -> domain", "reports -> factory");
 
-        var result = new MeaningHarness().Layers(settings, MeaningCompiler.Answers(analysis), true);
+        var judge = new MeaningHarness().Judge(settings);
+        var answers = MeaningCompiler.Answers(analysis);
+        var violations = judge.Judge(answers);
 
-        // one finding for each member that depends on the forbidden layer without ever writing its name, and none for the allowed one
-        foreach(var finding in result.Findings)
+        // one violation for each member that depends on the forbidden layer without ever writing its name, and none for the allowed one
+        foreach(var violation in violations)
         {
-            Assert.Equal("ARCH001", finding.RuleId);
-            Assert.Equal("Reports/Forms.cs", finding.File);
+            Assert.Equal("Reports/Forms.cs", violation.Use.File);
         }
 
-        Assert.Equal(MarkedLines(Forms, "// L"), LinesOf(result.Findings));
-        Assert.Empty(result.Skipped);
+        Assert.Equal(MarkedLines(Forms, "// L"), LinesOf(violations));
+        Assert.Empty(judge.FindUnplaced(answers));
     }
 
     /// <summary>Both referencing assemblies resolve the same linked declaration.</summary>
@@ -380,64 +273,30 @@ public sealed class MeaningLayerTests
             "consumer -> allowed");
 
         // the file of the type is unknown (its project was not compiled): the folder cannot say where the type is
-        var unplaced = new MeaningHarness().Layers(byFolder, Answers(Use(string.Empty)), true);
+        var unplacedJudge = new MeaningHarness().Judge(byFolder);
+        var unplacedAnswers = Answers(Use(string.Empty));
 
-        Assert.Equal(ExitCode.Incomplete, unplaced.ExitCode);
-        Assert.Empty(unplaced.Findings);
-        var reason = Assert.Single(unplaced.Skipped);
+        Assert.Empty(unplacedJudge.Judge(unplacedAnswers));
+        var unplaced = Assert.Single(unplacedJudge.FindUnplaced(unplacedAnswers));
 
-        Assert.Contains("ARCH001", reason, StringComparison.Ordinal);
-        Assert.Contains("src/Shop.Consumer/Consumer.cs", reason, StringComparison.Ordinal);
-        Assert.Contains("Shop.Consumer.Consumer.Go", reason, StringComparison.Ordinal);
-        Assert.Contains("Shop.Shared.Forbidden.Secret", reason, StringComparison.Ordinal);
-        Assert.Contains("Shop.Shared", reason, StringComparison.Ordinal);
+        Assert.Equal("src/Shop.Consumer/Consumer.cs", unplaced.File);
+        Assert.Equal("Shop.Consumer.Consumer.Go", unplaced.Member);
+        Assert.Equal("Shop.Shared.Forbidden.Secret", unplaced.UsedType);
+        Assert.Equal("Shop.Shared", unplaced.UsedAssembly);
 
         // the namespace alone places the same use, and it is a breach
-        var byName = new MeaningHarness().Layers(byNamespace, Answers(Use(string.Empty)), true);
+        var byNameJudge = new MeaningHarness().Judge(byNamespace);
+        var byName = byNameJudge.Judge(Answers(Use(string.Empty)));
 
-        Assert.Equal(ExitCode.Blocked, byName.ExitCode);
-        Assert.Equal("src/Shop.Consumer/Consumer.cs", Assert.Single(byName.Findings).File);
-        Assert.Empty(byName.Skipped);
+        Assert.Equal("src/Shop.Consumer/Consumer.cs", Assert.Single(byName).Use.File);
+        Assert.Empty(byNameJudge.FindUnplaced(Answers(Use(string.Empty))));
 
         // with the file of the type known, the folder places it too
-        var placed = new MeaningHarness().Layers(byFolder, Answers(Use("src/Shop.Shared/Forbidden/Secret.cs")), true);
+        var placedJudge = new MeaningHarness().Judge(byFolder);
+        var placedAnswers = Answers(Use("src/Shop.Shared/Forbidden/Secret.cs"));
 
-        Assert.Equal(ExitCode.Blocked, placed.ExitCode);
-        Assert.Equal(9, Assert.Single(placed.Findings).Line);
-        Assert.Empty(placed.Skipped);
-    }
-
-    /// <summary>A first push treats every violation as new.</summary>
-    [Fact]
-    public void FirstPushTreatsEveryViolationAsNew()
-    {
-        var settings = MeaningSettings.Layers(
-            new Dictionary<string, string[]>(StringComparer.Ordinal) { ["consumer"] = _consumerModule, ["forbidden"] = _forbiddenNamespace },
-            "forbidden -> consumer");
-        var harness = new MeaningHarness();
-
-        var first = harness.Layers(settings, Answers(Use("src/Shop.Shared/Forbidden/Secret.cs")), true);
-
-        Assert.Equal(ExitCode.Blocked, first.ExitCode);
-        Assert.Equal(9, Assert.Single(first.Findings).Line);
-
-        foreach(var entry in first.Coverage)
-        {
-            Assert.Equal(CoverageStatus.Reviewed, entry.Status);
-        }
-
-        Assert.Empty(first.Skipped);
-        Assert.Empty(harness.Before.Requests);
-        Assert.Empty(harness.Snapshots.Moves);
-
-        // the same use in a push whose tree before has it already is old, and that tree is built
-        var later = new MeaningHarness();
-
-        later.Before.Before = Answers(Use("src/Shop.Shared/Forbidden/Secret.cs"));
-        var second = later.Layers(settings, Answers(Use("src/Shop.Shared/Forbidden/Secret.cs")));
-
-        Assert.Empty(second.Findings);
-        Assert.Single(later.Before.Requests);
+        Assert.Equal(9, Assert.Single(placedJudge.Judge(placedAnswers)).Place.Line);
+        Assert.Empty(placedJudge.FindUnplaced(placedAnswers));
     }
 
     private static int CompareLines(int? left, int? right)

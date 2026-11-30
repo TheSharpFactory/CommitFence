@@ -53,7 +53,6 @@ public static class CompositionRoot
             Parts = parts,
             Languages = languages,
             SettingsFile = settingsFile,
-            Judgments = judgments,
             History = history,
             Status = git
         });
@@ -131,7 +130,6 @@ public static class CompositionRoot
         {
             Parts = parts,
             Languages = request.Languages,
-            SettingsFile = request.SettingsFile,
             Settings = settings,
             FileReviewer = fileReviewer
         });
@@ -139,11 +137,9 @@ public static class CompositionRoot
         {
             Clock = parts.Clock,
             Git = parts.Git,
-            ReviewLock = new FileReviewLock(parts.DataFolder),
             ProgramLock = new FileProgramLock(),
             ChangeResolver = new ChangeResolver(parts.Git, request.Languages),
             ChangeSetReview = changeSetReview,
-            StructureJudgments = request.Judgments,
             History = request.History
         });
 
@@ -152,21 +148,12 @@ public static class CompositionRoot
 
     private static ChangeSetReview CreateChangeSetReview(ChangeSetReviewRequest request)
     {
-        var parts = request.Parts;
-        var snapshots = new GitSnapshotStore(parts.ProcessRunner, parts.DataFolder);
-        var reviewLogs = new ReviewLogFolders(parts.DataFolder);
-        var toolchain = new ToolchainStage(request.Languages, reviewLogs);
-        var structure = new StructureReview(parts.Git, snapshots, reviewLogs, request.SettingsFile);
-
         return new ChangeSetReview(new ChangeSetReviewParts
         {
             Languages = request.Languages,
-            Snapshots = snapshots,
             Settings = request.Settings,
             FileReviewer = request.FileReviewer,
-            Toolchains = toolchain,
-            StructureReview = structure,
-            Git = parts.Git
+            Git = request.Parts.Git
         });
     }
 }

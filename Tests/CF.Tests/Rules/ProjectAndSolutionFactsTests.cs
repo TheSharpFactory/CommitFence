@@ -1,77 +1,22 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Languages.CSharp;
-using CF.Languages.CSharp.Catalog;
-using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Reader;
-using CF.Languages.CSharp.Toolchain;
+using CF.Tests.Review.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
 
 namespace CF.Tests.Rules;
 
-/// <summary>Checks project and solution ownership, syntax reading, XML exemptions, and MSBuild evaluation facts.</summary>
+/// <summary>Checks project and solution ownership, syntax reading, XML exemptions, and the review of project and solution files.</summary>
 public sealed class ProjectAndSolutionFactsTests
 {
     private static readonly string[] _expectedEndings = new string[] { ".cs", ".csproj", ".slnx", ".sln" };
-
-    private static string ProjectRules { get; } = /*lang=json,strict*/ """
-        {
-            "rules": [
-                {
-                    "id": "CR37-1",
-                    "language": "csharp",
-                    "for": "project",
-                    "severity": "block",
-                    "title": "Project must match team settings",
-                    "require": {
-                        "targetFramework": "net11.0",
-                        "nullable": ["", "disable"],
-                        "implicitUsings": ["", "disable"],
-                        "generateDocumentationFile": "true",
-                        "enforceCodeStyleInBuild": "true"
-                    }
-                },
-                {
-                    "id": "CR37-2",
-                    "language": "csharp",
-                    "for": "solution",
-                    "severity": "block",
-                    "title": "Solutions must use slnx",
-                    "require": { "format": "slnx" }
-                },
-                {
-                    "id": "CR38-1",
-                    "language": "csharp",
-                    "for": "project",
-                    "severity": "block",
-                    "title": "Executables set English resource languages",
-                    "where": { "outputType": ["Exe", "WinExe"] },
-                    "require": {
-                        "satelliteResourceLanguages": "en-US;en",
-                        "resourceLanguages": "en"
-                    }
-                },
-                {
-                    "id": "CR39-1",
-                    "language": "csharp",
-                    "for": "project",
-                    "severity": "block",
-                    "title": "No pinned package versions or lock files",
-                    "require": {
-                        "pinnedVersions": false,
-                        "restorePackagesWithLockFile": ["", "false"]
-                    }
-                }
-            ]
-        }
-        """;
 
     /// <summary>The C# language owns .cs, .csproj, .slnx, and .sln files.</summary>
     [Fact]
@@ -177,163 +122,72 @@ public sealed class ProjectAndSolutionFactsTests
         }
     }
 
-    /// <summary>A value inherited from Directory.Build.props is evaluated by MSBuild and checked by project rules.</summary>
+    /// <summary>An XML allow comment above the project element sets aside a project rule breach in a review of a change.</summary>
     [Fact]
-    public void DirectoryBuildPropsValuesAreEvaluatedOnProjectArtifacts()
+    public void AnXmlAllowCommentSetsAsideAProjectRuleFinding()
     {
-        using(var folder = new LinkedFolder())
+        using(var harness = new ReviewHarness())
         {
-            var tree = Path.Combine(folder.Path, "tree");
-
-            TreeFiles.Write(tree, "Directory.Build.props", """
-            <Project>
-              <PropertyGroup>
-                <TargetFramework>net11.0</TargetFramework>
-                <GenerateDocumentationFile>true</GenerateDocumentationFile>
-                <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-                <SatelliteResourceLanguages>en-US;en</SatelliteResourceLanguages>
-                <ResourceLanguages>en</ResourceLanguages>
-              </PropertyGroup>
-            </Project>
-            """);
-            TreeFiles.Write(tree, "App/App.csproj", """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <OutputType>Exe</OutputType>
-              </PropertyGroup>
-            </Project>
-            """);
-            TreeFiles.Write(tree, "App/Program.cs", "namespace App;\n\n/// <summary>Entry point.</summary>\npublic static class Program\n{\n    /// <summary>Runs the app.</summary>\n    public static void Main()\n    {\n    }\n}\n");
-            TreeFiles.Write(tree, "Legacy.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
-            TreeFiles.Write(tree, "commitfence.json", ProjectRules);
-
-            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
-            var harness = ReviewHarness.ForCSharp(runner, Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-            var files = new List<ChangedFile>
-        {
-            new ChangedFile
+            TreeFiles.Write(harness.RepositoryFolder, "App/App.csproj", "<Project Sdk=\"Wrong.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n  </PropertyGroup>\n</Project>\n");
+            TreeFiles.Write(harness.RepositoryFolder, "commitfence.json", /*lang=json,strict*/ """
             {
-                Path = "App/App.csproj",
-                Language = "csharp",
-                Status = ChangeStatus.Added,
-                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
-            },
-            new ChangedFile
-            {
-                Path = "App/Program.cs",
-                Language = "csharp",
-                Status = ChangeStatus.Added,
-                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
-            },
-            new ChangedFile
-            {
-                Path = "Legacy.sln",
-                Language = "csharp",
-                Status = ChangeStatus.Added,
-                ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+                "rules": [
+                    {
+                        "id": "CR37-SDK",
+                        "language": "csharp",
+                        "for": "project",
+                        "severity": "block",
+                        "title": "Projects use Microsoft.NET.Sdk",
+                        "require": { "sdk": "Microsoft.NET.Sdk" }
+                    }
+                ]
             }
-        };
+            """);
+            harness.UseCSharp();
+            var files = new List<ChangedFile>
+            {
+                new ChangedFile
+                {
+                    Path = "App/App.csproj",
+                    Language = "csharp",
+                    Status = ChangeStatus.Added,
+                    ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
+                }
+            };
 
-            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            var review = harness.ReviewChangeSet(ChangeSet.ForWholeReview(new ChangeSetRequest
             {
                 Label = "whole tree",
                 BeforeTree = "tree-before",
-                Tree = "tree-after",
+                Tree = harness.CommitFolder("after"),
                 Files = files,
                 Note = string.Empty
             }));
 
             Assert.Equal(ExitCode.Blocked, review.ExitCode);
-            AssertNoFinding(review.Findings, "CR37-1");
-            AssertNoFinding(review.Findings, "CR38-1");
-            AssertNoFinding(review.Findings, "CR39-1");
-            var slnFinding = SingleFinding(review.Findings, "CR37-2");
-
-            Assert.Equal("Legacy.sln", slnFinding.File);
+            Assert.Equal("App/App.csproj", SingleFinding(review.Findings, "CR37-SDK").File);
 
             // an XML allow comment above <Project> exempts a project rule breach
-            TreeFiles.Write(tree, "App/App.csproj", """
-            <!-- commitfence:allow CR38-1: legacy executable -->
-            <Project Sdk="Microsoft.NET.Sdk">
+            TreeFiles.Write(harness.RepositoryFolder, "App/App.csproj", """
+            <!-- commitfence:allow CR37-SDK: legacy project -->
+            <Project Sdk="Wrong.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
-                <ResourceLanguages></ResourceLanguages>
               </PropertyGroup>
             </Project>
             """);
 
-            var exempted = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            var exempted = harness.ReviewChangeSet(ChangeSet.ForWholeReview(new ChangeSetRequest
             {
                 Label = "whole tree",
                 BeforeTree = "tree-before",
-                Tree = "tree-after",
+                Tree = harness.CommitFolder("after"),
                 Files = files,
                 Note = string.Empty
             }));
 
-            AssertNoFinding(exempted.Findings, "CR38-1");
-            SingleExemption(exempted.ExemptedFindings, "CR38-1", "legacy executable");
-        }
-    }
-
-    /// <summary>MSBuild evaluation surfaces pinned PackageReference versions, sorted package names, multi-target frameworks, and lock-file settings.</summary>
-    [Fact]
-    public void PinnedPackageVersionAndPackagesAreReadFromMsBuildEvaluation()
-    {
-        using(var folder = new LinkedFolder())
-        {
-            var tree = Path.Combine(folder.Path, "tree");
-
-            TreeFiles.Write(tree, "Directory.Build.props", """
-            <Project>
-              <PropertyGroup>
-                <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-              </PropertyGroup>
-            </Project>
-            """);
-            TreeFiles.Write(tree, "Lib/Lib.csproj", """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFrameworks>net9.0;net11.0</TargetFrameworks>
-                <RootNamespace>Custom.Lib</RootNamespace>
-              </PropertyGroup>
-              <ItemGroup>
-                <PackageReference Include="Zeta.Pkg" Version="2.0.0" />
-                <PackageReference Include="Alpha.Pkg" Version="[1.2.3]" />
-              </ItemGroup>
-            </Project>
-            """);
-
-            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
-            var evaluator = new ProjectEvaluator(new DotnetTool(runner));
-            var projectPath = ToolchainPaths.Combine(tree, "Lib/Lib.csproj");
-            var evaluations = evaluator.EvaluateAll(new ProjectFile[] { new ProjectFile(projectPath, "Lib") }, tree);
-
-            var evaluation = Assert.Single(evaluations);
-
-            Assert.Null(evaluation.Failure);
-
-            var unit = evaluation.Units[0];
-            var unitFacts = new UnitFacts
-            {
-                PartKey = unit.PartKeyIn(tree),
-                FactLines = Array.Empty<string>(),
-                ClosingLine = string.Empty,
-                Declarations = Array.Empty<MeaningDeclaration>(),
-                Uses = Array.Empty<MeaningUse>()
-            };
-            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
-            var codeFile = new CodeFile("Lib/Lib.csproj", "csharp", File.ReadAllText(projectPath));
-            var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);
-            var enriched = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, syntaxArtifacts);
-
-            var project = Assert.Single(enriched);
-
-            Assert.Equal("net9.0;net11.0", ReadText(project, "targetFramework"));
-            Assert.Equal("Custom.Lib", ReadText(project, "rootNamespace"));
-            Assert.Equal("true", ReadText(project, "restorePackagesWithLockFile"));
-            Assert.Equal("Alpha.Pkg, Zeta.Pkg", ReadText(project, "packages"));
-            Assert.True(ReadFlag(project, "pinnedVersions"));
+            AssertNoFinding(exempted.Findings, "CR37-SDK");
+            SingleExemption(exempted.ExemptedFindings, "CR37-SDK", "legacy project");
         }
     }
 
@@ -341,15 +195,15 @@ public sealed class ProjectAndSolutionFactsTests
     [Fact]
     public void SolutionOnlyPushWithoutSettingsPasses()
     {
-        using(var folder = new TestFolder())
+        using(var harness = new ReviewHarness())
         {
-            var tree = Path.Combine(folder.Path, "tree");
+            var tree = harness.RepositoryFolder;
 
             TreeFiles.Write(tree, "src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
             TreeFiles.Write(tree, "src/App/App.cs", "namespace App;\n\npublic sealed class App\n{\n}\n");
             TreeFiles.Write(tree, "App.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
 
-            var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            harness.UseCSharp();
             var slnChange = new List<ChangedFile> { new ChangedFile
             {
                 Path = "App.sln",
@@ -358,11 +212,11 @@ public sealed class ProjectAndSolutionFactsTests
                 ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
             } };
 
-            var review = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var review = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "solution edit",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = slnChange,
                 Note = string.Empty
             }, new List<string>()));
@@ -376,9 +230,9 @@ public sealed class ProjectAndSolutionFactsTests
     [Fact]
     public void SolutionOnlyPushReviewsCompleteWithOtherMeaningRulesAndAppliesSolutionRules()
     {
-        using(var folder = new TestFolder())
+        using(var harness = new ReviewHarness())
         {
-            var tree = Path.Combine(folder.Path, "tree");
+            var tree = harness.RepositoryFolder;
 
             TreeFiles.Write(tree, "src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
             TreeFiles.Write(tree, "src/App/App.cs", "namespace App;\n\npublic sealed class App\n{\n}\n");
@@ -400,7 +254,7 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            harness.UseCSharp();
             var slnChange = new List<ChangedFile> { new ChangedFile
             {
                 Path = "App.sln",
@@ -416,11 +270,11 @@ public sealed class ProjectAndSolutionFactsTests
                 ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
             } };
 
-            var withoutSolutionRule = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var withoutSolutionRule = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "solution edit",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = slnChange,
                 Note = string.Empty
             }, new List<string>()));
@@ -454,11 +308,11 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var slnxReview = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var slnxReview = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "slnx edit",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = slnxChange,
                 Note = string.Empty
             }, new List<string>()));
@@ -467,11 +321,11 @@ public sealed class ProjectAndSolutionFactsTests
             Assert.Equal(ReviewOutcome.Clean, slnxReview.Outcome);
             Assert.Empty(slnxReview.Skipped);
 
-            var slnReview = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var slnReview = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "sln edit",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = slnChange,
                 Note = string.Empty
             }, new List<string>()));
@@ -489,9 +343,9 @@ public sealed class ProjectAndSolutionFactsTests
     [Fact]
     public void MalformedXmlProjectOrSolutionOnlyFailsWhenApplicableRuleExists()
     {
-        using(var folder = new TestFolder())
+        using(var harness = new ReviewHarness())
         {
-            var tree = Path.Combine(folder.Path, "tree");
+            var tree = harness.RepositoryFolder;
 
             TreeFiles.Write(tree, "App.slnx", "<Solution>");
             TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project>");
@@ -511,7 +365,7 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            harness.UseCSharp();
             var changes = new List<ChangedFile>
         {
             new ChangedFile
@@ -530,11 +384,11 @@ public sealed class ProjectAndSolutionFactsTests
             }
         };
 
-            var noProjectOrSolutionRules = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var noProjectOrSolutionRules = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "malformed xml",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = changes,
                 Note = string.Empty
             }, new List<string>()));
@@ -558,11 +412,11 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var withSolutionRule = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var withSolutionRule = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "malformed slnx",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = changes,
                 Note = string.Empty
             }, new List<string>()));
@@ -588,11 +442,11 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var withProjectRule = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var withProjectRule = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "malformed csproj",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = changes,
                 Note = string.Empty
             }, new List<string>()));
@@ -605,39 +459,16 @@ public sealed class ProjectAndSolutionFactsTests
         }
     }
 
-    /// <summary>An unevaluated .csproj marks build-dependent project rules not run for that file while syntax project rules still run.</summary>
+    /// <summary>A project rule that the text of the .csproj answers blocks it, read as it is written.</summary>
     [Fact]
-    public void UnevaluatedProjectMarksMeaningRulesNotRunWhileSyntaxRulesStillRun()
+    public void ASyntaxRuleBlocksAProjectFileReadAsItIsWritten()
     {
-        using(var folder = new TestFolder())
+        using(var harness = new ReviewHarness())
         {
-            var tree = Path.Combine(folder.Path, "tree");
+            var tree = harness.RepositoryFolder;
 
             TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project Sdk=\"Wrong.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
-            TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
-            {
-                "rules": [
-                    {
-                        "id": "CR37-1",
-                        "language": "csharp",
-                        "for": "project",
-                        "severity": "block",
-                        "title": "Projects target net11.0",
-                        "require": { "targetFramework": "net11.0" }
-                    },
-                    {
-                        "id": "CR37-NAME",
-                        "language": "csharp",
-                        "for": "project",
-                        "severity": "block",
-                        "title": "Fixture project name check",
-                        "require": { "name": "Fixture.csproj" }
-                    }
-                ]
-            }
-            """);
-
-            var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
+            harness.UseCSharp();
             var changes = new List<ChangedFile> { new ChangedFile
             {
                 Path = "obj/Fixture.csproj",
@@ -645,20 +476,6 @@ public sealed class ProjectAndSolutionFactsTests
                 Status = ChangeStatus.Modified,
                 ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
             } };
-
-            var incomplete = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
-            {
-                Label = "unevaluated csproj",
-                BeforeTree = "before",
-                Tree = "after",
-                Files = changes,
-                Note = string.Empty
-            }, new List<string>()));
-
-            Assert.Equal(ExitCode.Incomplete, incomplete.ExitCode);
-            Assert.Equal(ReviewOutcome.Incomplete, incomplete.Outcome);
-            Assert.True(HasSkippedSentence(incomplete.Skipped, "CR37-1 was not run:", "obj/Fixture.csproj"));
-            Assert.False(HasSkippedPrefix(incomplete.Skipped, "CR37-NAME was not run:"));
 
             TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
@@ -683,11 +500,11 @@ public sealed class ProjectAndSolutionFactsTests
             }
             """);
 
-            var syntaxStillBlocks = harness.Review(ChangeSet.ForChanges(new ChangeSetRequest
+            var syntaxStillBlocks = harness.ReviewChangeSet(ChangeSet.ForChanges(new ChangeSetRequest
             {
                 Label = "unevaluated csproj with sdk rule",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = changes,
                 Note = string.Empty
             }, new List<string>()));
@@ -697,88 +514,6 @@ public sealed class ProjectAndSolutionFactsTests
 
             Assert.Equal("CR37-SDK", sdkFinding.RuleId);
             Assert.Equal("obj/Fixture.csproj", sdkFinding.File);
-            Assert.True(HasSkippedSentence(syntaxStillBlocks.Skipped, "CR37-1 was not run:", "obj/Fixture.csproj"));
-        }
-    }
-
-    /// <summary>Multi-targeted projects keep uniform property values and join differing values by semicolon in TargetFrameworks order.</summary>
-    [Fact]
-    public void MultiTargetProjectJoinsDifferingPropertiesInTargetFrameworksOrder()
-    {
-        var catalog = new CSharpArtifactCatalog();
-        var projectType = catalog.FindArtifactType("project");
-
-        Assert.NotNull(projectType);
-        var nullableProperty = projectType.FindProperty("nullable");
-        var nullableDescription = nullableProperty == null ? string.Empty : nullableProperty.Description;
-
-        Assert.Contains("TargetFrameworks", nullableDescription, StringComparison.Ordinal);
-        Assert.Contains(";", nullableDescription, StringComparison.Ordinal);
-
-        using(var folder = new LinkedFolder())
-        {
-            var tree = Path.Combine(folder.Path, "tree");
-
-            TreeFiles.Write(tree, "Multi/Multi.csproj", """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFrameworks>net9.0;net11.0</TargetFrameworks>
-                <RootNamespace>Custom.Multi</RootNamespace>
-              </PropertyGroup>
-              <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'">
-                <Nullable>disable</Nullable>
-              </PropertyGroup>
-              <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
-                <Nullable>enable</Nullable>
-              </PropertyGroup>
-              <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
-                <PackageReference Include="Beta.Pkg" Version="1.0.0" />
-              </ItemGroup>
-              <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-                <PackageReference Include="Alpha.Pkg" Version="2.0.0" />
-              </ItemGroup>
-            </Project>
-            """);
-
-            var runner = new IsolatedProcessRunner(Path.Combine(folder.Path, "home"), Path.Combine(folder.Path, "packages"));
-            var evaluator = new ProjectEvaluator(new DotnetTool(runner));
-            var projectPath = ToolchainPaths.Combine(tree, "Multi/Multi.csproj");
-            var evaluations = evaluator.EvaluateAll(new ProjectFile[] { new ProjectFile(projectPath, "Multi") }, tree);
-
-            var evaluation = Assert.Single(evaluations);
-
-            Assert.Null(evaluation.Failure);
-
-            var unit = evaluation.Units[0];
-            var unitFacts = new UnitFacts
-            {
-                PartKey = unit.PartKeyIn(tree),
-                FactLines = Array.Empty<string>(),
-                ClosingLine = string.Empty,
-                Declarations = Array.Empty<MeaningDeclaration>(),
-                Uses = Array.Empty<MeaningUse>()
-            };
-            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
-            var codeFile = new CodeFile("Multi/Multi.csproj", "csharp", File.ReadAllText(projectPath));
-            var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);
-            var enriched = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, syntaxArtifacts);
-
-            var project = Assert.Single(enriched);
-
-            Assert.Equal("net9.0;net11.0", ReadText(project, "targetFramework"));
-            Assert.Equal("disable;enable", ReadText(project, "nullable"));
-            Assert.Equal("Custom.Multi", ReadText(project, "rootNamespace"));
-            Assert.Equal(string.Empty, ReadText(project, "implicitUsings"));
-            Assert.Equal("Alpha.Pkg, Beta.Pkg", ReadText(project, "packages"));
-
-            var reversed = new ProjectFactBuilder("Multi/Multi.csproj", "net11.0;net9.0");
-
-            reversed.AddUnitProperties(new Dictionary<string, string>(StringComparer.Ordinal) { ["Nullable"] = "enable", ["RootNamespace"] = "Custom.Multi" });
-            reversed.AddUnitProperties(new Dictionary<string, string>(StringComparer.Ordinal) { ["Nullable"] = "disable", ["RootNamespace"] = "Custom.Multi" });
-            var reversedFact = reversed.Build();
-
-            Assert.Equal("enable;disable", reversedFact.Nullable);
-            Assert.Equal("Custom.Multi", reversedFact.RootNamespace);
         }
     }
 
@@ -788,14 +523,6 @@ public sealed class ProjectAndSolutionFactsTests
 
         Assert.NotNull(found);
         return found.Value.Text;
-    }
-
-    private static bool ReadFlag(Artifact artifact, string property)
-    {
-        var found = artifact.FindProperty(property);
-
-        Assert.NotNull(found);
-        return found.Value.Flag;
     }
 
     private static void AssertNoFinding(IReadOnlyList<Finding> findings, string ruleId)
@@ -851,27 +578,5 @@ public sealed class ProjectAndSolutionFactsTests
         }
 
         return Assert.Single(matches);
-    }
-
-    private static bool HasSkippedSentence(IReadOnlyList<string> skipped, string prefix, string pathPart)
-    {
-        foreach(var sentence in skipped)
-        {
-            if(sentence.StartsWith(prefix, StringComparison.Ordinal) && sentence.Contains(pathPart, StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool HasSkippedPrefix(IReadOnlyList<string> skipped, string prefix)
-    {
-        foreach(var sentence in skipped)
-        {
-            if(sentence.StartsWith(prefix, StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
     }
 }

@@ -62,7 +62,7 @@ public sealed class NamedFilesReview
 
         foreach(var file in files)
         {
-            ReviewOne(file.ForReviewWithoutBuild(), settings.ActiveRules, run);
+            ReviewOne(file, settings.ActiveRules, run);
         }
 
         if(!quick)

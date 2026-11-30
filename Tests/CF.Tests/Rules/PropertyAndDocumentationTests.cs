@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using System.IO;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Review;
 using CF.Languages.CSharp.Reader;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -670,41 +670,14 @@ public sealed class PropertyAndDocumentationTests
             }
             """;
 
-        using(var folder = new TestFolder())
-        {
-            var tree = Path.Combine(folder.Path, "tree");
+        var review = ReviewWholeTree(settings, source);
 
-            TreeFiles.Write(tree, "commitfence.json", settings);
-            TreeFiles.Write(tree, "src/Sample.cs", source);
-
-            var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
-            var files = new List<ChangedFile>
-            {
-                new ChangedFile
-                {
-                    Path = "src/Sample.cs",
-                    Language = "csharp",
-                    Status = ChangeStatus.Added,
-                    ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
-                }
-            };
-
-            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
-            {
-                Label = "whole tree",
-                BeforeTree = "before",
-                Tree = "after",
-                Files = files,
-                Note = string.Empty
-            }));
-
-            Assert.Equal(ExitCode.Blocked, review.ExitCode);
-            Assert.Equal(4, review.Findings.Count);
-            Assert.Equal(1, CountFindings(review, "CR25-3"));
-            Assert.Equal(1, CountFindings(review, "CR26-4"));
-            Assert.Equal(1, CountFindings(review, "CR26-5"));
-            Assert.Equal(1, CountFindings(review, "CR26-6"));
-        }
+        Assert.Equal(ExitCode.Blocked, review.ExitCode);
+        Assert.Equal(4, review.Findings.Count);
+        Assert.Equal(1, CountFindings(review, "CR25-3"));
+        Assert.Equal(1, CountFindings(review, "CR26-4"));
+        Assert.Equal(1, CountFindings(review, "CR26-5"));
+        Assert.Equal(1, CountFindings(review, "CR26-6"));
     }
 
     /// <summary>
@@ -762,14 +735,25 @@ public sealed class PropertyAndDocumentationTests
             }
             """;
 
-        using(var folder = new TestFolder())
+        var review = ReviewWholeTree(settings, source);
+
+        Assert.Equal(ExitCode.Blocked, review.ExitCode);
+        Assert.Equal(ReviewOutcome.Blocked, review.Outcome);
+        Assert.Empty(review.Skipped);
+        var finding = Assert.Single(review.Findings);
+
+        Assert.Equal("TEAM010", finding.RuleId);
+        Assert.Equal("src/Sample.cs", finding.File);
+    }
+
+    private static ReviewResult ReviewWholeTree(string settings, string source)
+    {
+        using(var harness = new ReviewHarness())
         {
-            var tree = Path.Combine(folder.Path, "tree");
+            TreeFiles.Write(harness.RepositoryFolder, "commitfence.json", settings);
+            TreeFiles.Write(harness.RepositoryFolder, "src/Sample.cs", source);
+            harness.UseCSharp();
 
-            TreeFiles.Write(tree, "commitfence.json", settings);
-            TreeFiles.Write(tree, "src/Sample.cs", source);
-
-            var harness = ReviewHarness.ForCSharp(new FakeDotnet(tree), Path.Combine(folder.Path, "data"), new FolderSnapshots(tree), new EmptyTreeGit());
             var files = new List<ChangedFile>
             {
                 new ChangedFile
@@ -781,22 +765,14 @@ public sealed class PropertyAndDocumentationTests
                 }
             };
 
-            var review = harness.Review(ChangeSet.ForWholeReview(new ChangeSetRequest
+            return harness.ReviewChangeSet(ChangeSet.ForWholeReview(new ChangeSetRequest
             {
                 Label = "whole tree",
                 BeforeTree = "before",
-                Tree = "after",
+                Tree = harness.CommitFolder("after"),
                 Files = files,
                 Note = string.Empty
             }));
-
-            Assert.Equal(ExitCode.Blocked, review.ExitCode);
-            Assert.Equal(ReviewOutcome.Blocked, review.Outcome);
-            Assert.Empty(review.Skipped);
-            var finding = Assert.Single(review.Findings);
-
-            Assert.Equal("TEAM010", finding.RuleId);
-            Assert.Equal("src/Sample.cs", finding.File);
         }
     }
 

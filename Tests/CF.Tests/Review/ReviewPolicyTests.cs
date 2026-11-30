@@ -124,9 +124,8 @@ public sealed class ReviewPolicyTests
     }
 
     /// <summary>
-    /// A range review makes no build: whatever strictness the settings choose and whatever a build would answer (an
-    /// .editorconfig diagnostic, a compiler error), it reports neither and names them as left out; a team rule is judged
-    /// as the settings say. Each case names what the scripted build would have said.
+    /// A range review makes no build: whatever strictness the settings choose, it reports no .editorconfig diagnostic and no
+    /// compiler error and names them as left out; a team rule is judged as the settings say.
     /// </summary>
     /// <param name="caseName">The name of the case to run.</param>
     [Theory]
@@ -136,48 +135,8 @@ public sealed class ReviewPolicyTests
         var testCase = NamedCases.Find(_fileRuleStrictnessCases, caseName);
         var settings = $"{{ \"strictness\": \"{testCase.Preset}\", \"rules\": [" + (testCase.TeamRule ? ReviewSources.Team010 : "") + "] }";
         var after = WithLine(testCase.CompileError ? "// commitfence:allow CS1002: still a compile error" : "", BadIf.Replace("x > 0", "x != 0", StringComparison.Ordinal));
-        var line = ReviewSources.LineOf(after, "if(x != 0)");
-        var reach = ArtifactReach.OfSpan(new SourceSpan(line, 1, line, 9));
-        var findings = new List<Finding>
-        {
-            new Finding
-            {
-                RuleId = "CA1000",
-                Source = FindingSource.EditorConfig,
-                Severity = string.CompareOrdinal(testCase.Word, "error") == 0 ? Severity.Block : Severity.Warn,
-                Language = "csharp",
-                Project = "Demo",
-                TargetFramework = "net11.0",
-                File = Path,
-                Line = line,
-                Column = 1,
-                Message = "File diagnostic",
-                Reach = reach,
-                FileSeverity = testCase.Word
-            }
-        };
 
-        if(testCase.CompileError)
-        {
-            findings.Add(new Finding
-            {
-                RuleId = "CS1002",
-                Source = FindingSource.Compiler,
-                Severity = Severity.Block,
-                Language = "csharp",
-                Project = "Demo",
-                TargetFramework = "net11.0",
-                File = Path,
-                Line = line,
-                Column = 1,
-                Message = "Compile error"
-            });
-        }
-
-        var toolchainAnswer = new FixedToolchainAnswer(findings, FakeToolchain.CompleteAnswers());
-        var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
-
-        using(var harness = new ReviewHarness { Languages = new List<ILanguage> { new TestLanguage(toolchain) } })
+        using(var harness = new ReviewHarness())
         {
             AddChanges(harness, settings, ReviewSources.Class("Core", ReviewSources.SignOk), after);
 
@@ -188,7 +147,6 @@ public sealed class ReviewPolicyTests
             Assert.Equal(testCase.TeamRule ? Severity.Block : null, SeverityOfRule(result.Findings, "TEAM010"));
             Assert.False(HasCompileError(result.Findings));
             Assert.Contains(ReviewSources.ChangeReviewLeftOut, result.Skipped);
-            Assert.Empty(toolchain.Requests);
         }
     }
 

@@ -4,9 +4,7 @@ using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Collections;
 using CF.Core.Findings;
-using CF.Core.Ports;
 using CF.Core.Rules;
-using CF.Core.Structure;
 
 namespace CF.Core.Review;
 
@@ -24,8 +22,6 @@ internal sealed class ReviewRun
     private readonly List<string> _notes = new List<string>();
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
-    private readonly List<string> _advice = new List<string>();
-    private readonly HashSet<string> _stoppedByBuild = new HashSet<string>(StringComparer.Ordinal);
     private bool _uncommittedWork;
     private int _judgedAsGitHolds;
 
@@ -66,8 +62,6 @@ internal sealed class ReviewRun
         get { return Quick || ReviewsFolder || ReviewsChangeWithoutBuild; }
     }
 
-    public bool RanBuild { get; set; }
-
     public string Tree { get; set; }
 
     private readonly Dictionary<SourceKey, string> _sources = new Dictionary<SourceKey, string>();
@@ -76,9 +70,6 @@ internal sealed class ReviewRun
     private readonly HashSet<FindingKey> _pendingKeys = new HashSet<FindingKey>();
     private readonly Dictionary<JudgedKey, int> _findingPositions = new Dictionary<JudgedKey, int>();
     private readonly HashSet<CoverageKey> _coverageKeys = new HashSet<CoverageKey>();
-    private readonly Dictionary<FindingKey, StructureBreach> _structureBreaches = new Dictionary<FindingKey, StructureBreach>();
-    private bool _judgedStructure;
-    private bool _missedStructure;
 
     public void AddFindings(IEnumerable<Finding> findings)
     {
@@ -108,56 +99,10 @@ internal sealed class ReviewRun
         return string.CompareOrdinal(left.RuleId, right.RuleId);
     }
 
-    public void AddStructureFinding(StructureViolation violation)
-    {
-        var finding = StructureFindings.Create(violation);
-        var use = violation.Use;
-        var breach = new StructureBreach
-        {
-            FromModule = violation.FromModule,
-            ToModule = violation.ToModule,
-            Member = use.Member,
-            UsedType = use.UsedType,
-            File = use.File,
-            Line = violation.Place.Line
-        };
-
-        _structureBreaches.TryAdd(KeyOf(finding), breach);
-        if(_pendingKeys.Add(KeyOf(finding)))
-            _pending.Add(finding);
-    }
-
-    public void MarkStructureJudged()
-    {
-        _judgedStructure = true;
-    }
-
-    public void MarkStructureIncomplete()
-    {
-        _missedStructure = true;
-    }
-
-    public StructureJudgment StructureJudgedAt(DateTimeOffset endedAt, string folder)
-    {
-        if(!_judgedStructure || _missedStructure)
-            return null;
-
-        var breaches = new List<StructureBreach>();
-
-        foreach(var finding in _findings)
-        {
-            if(finding.Source == FindingSource.StructureRule && _structureBreaches.TryGetValue(KeyOf(finding), out var breach))
-                breaches.Add(breach);
-        }
-
-        return new StructureJudgment(endedAt, folder, breaches);
-    }
-
     public void ApplyPolicies(Strictness strictness, Func<Finding, IReadOnlyList<SourceExemption>> readSource = null,
         IReadOnlyList<RuleDefinition> activeRules = null, Func<IReadOnlyList<FileRule>> readFileRules = null)
     {
         var kept = new List<Finding>();
-        var coveredDiagnostics = new HashSet<DiagnosticPlace>();
 
         foreach(var finding in _pending)
         {
@@ -170,28 +115,12 @@ internal sealed class ReviewRun
             }
 
             kept.Add(finding);
-            if(finding.CoveredRuleId != null && finding.File != null && finding.Line.HasValue)
-            {
-                var message = finding.CoveredMessage;
-
-                coveredDiagnostics.Add(new DiagnosticPlace
-                {
-                    RuleId = finding.CoveredRuleId,
-                    File = PlaceFile(finding.File),
-                    Line = finding.Line.Value,
-                    Column = NormalizedColumn(finding.Column),
-                    Message = message == null ? string.Empty : message
-                });
-            }
         }
 
         var fileRules = (IReadOnlyList<FileRule>)null;
 
         foreach(var finding in kept)
         {
-            if(IsCoveredDiagnostic(finding, coveredDiagnostics))
-                continue;
-
             var teamRule = finding.Source == FindingSource.CodeRule ? FindTeamRule(activeRules, finding.RuleId) : null;
 
             if(finding.Source == FindingSource.EditorConfig && fileRules == null)
@@ -239,43 +168,6 @@ internal sealed class ReviewRun
         }
 
         return null;
-    }
-
-    private static bool IsCoveredDiagnostic(Finding finding, HashSet<DiagnosticPlace> coveredDiagnostics)
-    {
-        if(coveredDiagnostics.Count == 0)
-            return false;
-
-        if(finding.Source != FindingSource.Compiler && finding.Source != FindingSource.EditorConfig)
-            return false;
-
-        if(finding.File == null || !finding.Line.HasValue)
-            return false;
-
-        return coveredDiagnostics.Contains(new DiagnosticPlace
-        {
-            RuleId = finding.RuleId,
-            File = PlaceFile(finding.File),
-            Line = finding.Line.Value,
-            Column = NormalizedColumn(finding.Column),
-            Message = finding.Message
-        });
-    }
-
-    /// <summary>
-    /// A file path as a key for matching diagnostics: letter case does not tell two files apart where the file system
-    /// ignores it, so the compiler's path and the repository's path of one file match.
-    /// </summary>
-    private static string PlaceFile(string file)
-    {
-        var path = file.Replace('\\', '/');
-
-        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? path.ToUpperInvariant() : path;
-    }
-
-    private static int NormalizedColumn(int? column)
-    {
-        return column.HasValue ? Math.Max(column.Value, 1) : 0;
     }
 
     private Finding AddUnderStrictness(Finding finding, Strictness strictness, ReviewedRule rule)
@@ -449,33 +341,6 @@ internal sealed class ReviewRun
     }
 
     /// <summary>
-    /// Reports a rule as not run because a build fails, and counts it for the advice at the end of the summary.
-    /// </summary>
-    /// <param name="ruleId">The rule that was not run.</param>
-    /// <param name="reason">Why, as <see cref="FailedBuildReason"/> words it.</param>
-    public void AddNotRunForFailedBuild(string ruleId, string reason)
-    {
-        AddNotRun(ruleId, reason);
-        _stoppedByBuild.Add(ruleId);
-    }
-
-    /// <summary>
-    /// How many rules this review did not run.
-    /// </summary>
-    public int CountNotRun()
-    {
-        return _skipped.Count;
-    }
-
-    /// <summary>
-    /// A sentence for the end of the summary, on what the person can do about what the review could not do.
-    /// </summary>
-    public void AddAdvice(string sentence)
-    {
-        _advice.Add(sentence);
-    }
-
-    /// <summary>
     /// The result of a review of named files, outside any repository.
     /// </summary>
     public ReviewResult ToResult(TimeSpan duration)
@@ -488,7 +353,6 @@ internal sealed class ReviewRun
     /// </summary>
     public ReviewResult ToResult(TimeSpan duration, ReviewedRepository reviewed)
     {
-        var judgment = reviewed.Judgment;
         var repository = reviewed.Repository;
         var onlyChange = reviewed.OnlyChange;
         var remoteAddress = reviewed.RemoteAddress;
@@ -523,7 +387,6 @@ internal sealed class ReviewRun
             MadeNoBuild = WithoutBuild,
             ReportedTrees = _reportedTrees,
             ReviewedSources = sources,
-            StructureJudgment = judgment,
             LeavesOutUncommittedWork = _uncommittedWork,
             ExemptedFindings = _exempted,
             Repository = repository,
@@ -590,18 +453,9 @@ internal sealed class ReviewRun
         if(notReviewed > 0)
             summary += $" {notReviewed} could not be reviewed, so the review is incomplete.";
 
-        if(_stoppedByBuild.Count > 0)
-            summary += $" The build fails, so {DescribeStoppedRules()} not run: fix the build first, then review again.";
-
         notes.Add(summary);
-        notes.AddRange(_advice);
 
         return string.Join(" ", notes);
-    }
-
-    private string DescribeStoppedRules()
-    {
-        return _stoppedByBuild.Count == 1 ? "1 rule that needs it was" : $"{_stoppedByBuild.Count} rules that need it were";
     }
 
     private int CountBlocking()

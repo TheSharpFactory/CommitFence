@@ -150,8 +150,6 @@ public sealed class WholeTargetTests
             var outcome = harness.Run(arguments);
 
             Assert.Equal(expectedExit, outcome.ExitCode);
-            Assert.Empty(toolchain.Requests);
-            Assert.Empty(harness.FakeSnapshotStore.Moves);
             if(string.CompareOrdinal(scenario, "AmbiguousLetterCase") == 0)
             {
                 Assert.Contains("'src/Lib'", outcome.Text, StringComparison.Ordinal);

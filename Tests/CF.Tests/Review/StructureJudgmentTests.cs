@@ -4,7 +4,6 @@ using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Changes;
-using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Services;
@@ -54,13 +53,6 @@ public sealed class StructureJudgmentTests
 
             var judgments = new FileStructureJudgments(data, files);
 
-            harness.StructureJudgments = judgments;
-            var before = originalPath == null ? FakeToolchain.CompleteAnswers() : Answers(originalPath);
-            var after = Answers(FilePath);
-            var toolchainAnswer = new FixedToolchainAnswer(Array.Empty<Core.Findings.Finding>(), after);
-            var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
-
-            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(before)) };
             var source = "namespace Demo.App;\n\nclass Caller { }\n";
 
             harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [originalPath != null ? originalPath : FilePath] = source });
@@ -91,7 +83,6 @@ public sealed class StructureJudgmentTests
 
             Assert.Equal(ExitCode.Passed, review.ExitCode);
             Assert.Empty(review.Findings);
-            Assert.Empty(toolchain.Requests);
 
             if(wholeFolder)
             {
@@ -140,11 +131,8 @@ public sealed class StructureJudgmentTests
             var files = new SystemFileSystem();
             var data = new TestDataFolder(Path.Combine(harness.Scratch, "judgments"));
             var judgments = new FileStructureJudgments(data, files);
-            var toolchain = new FakeToolchain { Answer = new FixedToolchainAnswer(Array.Empty<Core.Findings.Finding>(), Answers(FilePath)).Answer };
             var source = "namespace Demo.App;\n\nclass Caller { }\n";
 
-            harness.StructureJudgments = judgments;
-            harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(Answers(FilePath))) };
             harness.Fake.AddCommit("before", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source });
             harness.Fake.AddCommit("after", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = Settings, [FilePath] = source + "\n" }, "before");
             harness.WriteCommitToWorkFolder("after");
@@ -166,7 +154,6 @@ public sealed class StructureJudgmentTests
 
             Assert.Equal(ExitCode.Passed, review.ExitCode);
             Assert.Empty(review.Findings);
-            Assert.Empty(toolchain.Requests);
             Assert.Contains(ReviewSources.ChangeReviewLeftOut, review.Skipped);
             AssertEarlierJudgmentKept(service.Show(harness.RepositoryFolder), data.RootFolder, original);
         }
@@ -195,33 +182,5 @@ public sealed class StructureJudgmentTests
         Assert.Equal(new DateTimeOffset(2026, 11, 20, 9, 30, 0, TimeSpan.Zero), recorded.EndedAt);
         Assert.Equal("app may not use store. Caller.Run uses Secret, in src/App/Caller.cs, line 4.", breach.Sentence);
         Assert.Equal(original, File.ReadAllText(Assert.Single(Directory.GetFiles(dataFolder, "*.json", SearchOption.AllDirectories))));
-    }
-
-    private static MeaningAnswers Answers(string path)
-    {
-        var use = new MeaningUse
-        {
-            File = path,
-            Member = "Caller.Run",
-            MemberNamespace = "Demo.App",
-            MemberAssembly = "App",
-            Used = "Secret.Open",
-            UsedType = "Secret",
-            UsedNamespace = "Demo.Store",
-            UsedAssembly = "Store",
-            UsedFile = "src/Store/Secret.cs",
-            Places = new List<SourcePoint> { new SourcePoint(4, 5) }
-        };
-
-        return new MeaningAnswers
-        {
-            Language = "csharp",
-            Declarations = Array.Empty<MeaningDeclaration>(),
-            Uses = new List<MeaningUse> { use },
-            Parts = Array.Empty<string>(),
-            Gaps = Array.Empty<string>(),
-            FailedBuilds = Array.Empty<string>(),
-            TreeAssemblies = Array.Empty<string>()
-        };
     }
 }

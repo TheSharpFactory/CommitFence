@@ -129,7 +129,6 @@ public sealed class WholeFindingsTests
             // the layer rule and the build's diagnostics are named as left out, never reported or passed in silence
             Assert.Contains(ReviewSources.FolderReviewLeftOut, repository.Skipped);
             Assert.Contains(ReviewSources.FolderReviewLeftOut, clean.Skipped);
-            Assert.Empty(toolchain.Requests);
         }
     }
 
@@ -246,7 +245,6 @@ public sealed class WholeFindingsTests
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
             Assert.Contains(external, outcome.Text, StringComparison.Ordinal);
-            Assert.Empty(toolchain.Requests);
         }
 
         using(var harness = new ReviewHarness())
@@ -260,7 +258,6 @@ public sealed class WholeFindingsTests
 
             Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
             Assert.Contains("commitfence.json (in the working folder)", outcome.Text, StringComparison.Ordinal);
-            Assert.Empty(toolchain.Requests);
         }
     }
 

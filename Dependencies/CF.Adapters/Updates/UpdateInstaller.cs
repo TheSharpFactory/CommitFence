@@ -435,8 +435,8 @@ internal sealed class UpdateInstaller
     }
 
     /// <summary>
-    /// Renames each file or folder the package replaces to "*.cf-old" and moves the new one in, the programs and the
-    /// analyzers folder together. On a failure the moves done so far are undone in reverse.
+    /// Renames each file or folder the package replaces to "*.cf-old" and moves the new one in, the programs together.
+    /// On a failure the moves done so far are undone in reverse.
     /// </summary>
     private void Swap(string unpacked)
     {

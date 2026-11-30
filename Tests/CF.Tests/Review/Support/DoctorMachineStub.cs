@@ -4,7 +4,7 @@ using CF.Core.Ports;
 namespace CF.Tests.Review.Support;
 
 /// <summary>
-/// A stub machine probe for Doctor tests with configurable program and component versions.
+/// A stub machine probe for Doctor tests with a configurable program version.
 /// </summary>
 internal sealed class DoctorMachineStub : IDoctorMachine
 {
@@ -16,8 +16,6 @@ internal sealed class DoctorMachineStub : IDoctorMachine
     public string ProgramPath { get; }
 
     public string Version { get; init; } = FixedProduct.ProgramVersion;
-
-    public string ComponentVersion { get; init; }
 
     public string FindOnPath(string name)
     {
@@ -31,9 +29,6 @@ internal sealed class DoctorMachineStub : IDoctorMachine
 
     public string ReadVersion(string path)
     {
-        if(string.CompareOrdinal(Path.GetFileName(path), "CF.Meaning.dll") == 0 && ComponentVersion != null)
-            return ComponentVersion;
-
         return Version;
     }
 

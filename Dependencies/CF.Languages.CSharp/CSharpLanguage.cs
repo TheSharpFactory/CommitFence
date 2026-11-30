@@ -29,7 +29,7 @@ public sealed class CSharpLanguage : ILanguage
         var dotnet = new DotnetTool(processRunner);
 
         RepositoryRules = new EditorConfigRules(fileSystem, dotnet);
-        DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem), new MeaningDoctorCheck(Name, fileSystem) };
+        DoctorChecks = new IDoctorCheck[] { new SdkDoctorCheck(Name, dotnet, fileSystem) };
     }
 
     /// <inheritdoc />

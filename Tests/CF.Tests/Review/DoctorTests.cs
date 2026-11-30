@@ -52,13 +52,6 @@ public sealed class DoctorTests
         new DoctorCommandFailureCase { Name = "hook without exit guard", Script = HookScripts.NoStopHookScript, Line = 2, Verdict = "Until it is fixed, a review that refuses a push may not stop it." }
     };
 
-    private static readonly MeaningVersionCase[] _meaningVersionCases = new MeaningVersionCase[]
-    {
-        new MeaningVersionCase { Name = "missing hook program falls back to program path and passes", HookExists = false, ComponentVersion = FixedProduct.ProgramVersion, Outcome = DoctorOutcome.Passes },
-        new MeaningVersionCase { Name = "existing hook program with matching component version passes", HookExists = true, ComponentVersion = "0.2", Outcome = DoctorOutcome.Passes },
-        new MeaningVersionCase { Name = "existing hook program with mismatched component version fails", HookExists = true, ComponentVersion = FixedProduct.ProgramVersion, Outcome = DoctorOutcome.Fails }
-    };
-
     /// <summary>
     /// The program version floor case names evaluated by <see cref="ComparesTheConfiguredProgramWithTheRepositoryFloor"/>.
     /// </summary>
@@ -78,11 +71,6 @@ public sealed class DoctorTests
     /// The failing doctor command case names evaluated by <see cref="CommandShowsFailureWithSourceAndThenAReadyRepository"/>.
     /// </summary>
     public static TheoryData<string> DoctorCommandFailureCaseNames { get; } = NamedCases.Names(_doctorCommandFailureCases);
-
-    /// <summary>
-    /// The meaning component version case names evaluated by <see cref="MeaningUsesTheExistingConfiguredProgramAndItsVersion"/>.
-    /// </summary>
-    public static TheoryData<string> MeaningVersionCaseNames { get; } = NamedCases.Names(_meaningVersionCases);
 
     /// <summary>
     /// The hook program check verifies <c>commitfence.path</c> exists on disk and meets the repository <c>requires</c> floor.
@@ -172,7 +160,7 @@ public sealed class DoctorTests
     }
 
     /// <summary>
-    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining five checks stay not checked.
+    /// When <c>git</c> is missing from PATH, only the first doctor check fails and the remaining four checks stay not checked.
     /// </summary>
     [Fact]
     public void WithoutGitOnlyTheFirstCheckFails()
@@ -193,7 +181,7 @@ public sealed class DoctorTests
             var report = service.Check(folder.Path);
 
             Assert.False(report.Ready);
-            Assert.Equal(6, report.Checks.Count);
+            Assert.Equal(5, report.Checks.Count);
             Assert.Equal(DoctorOutcome.Fails, report.Checks[0].Outcome);
             Assert.Equal("git was not found on the PATH.", report.Checks[0].Found.ToString());
             Assert.Equal("Not checked: it needs git to find the program.", report.Checks[1].Found.ToString());
@@ -227,7 +215,6 @@ public sealed class DoctorTests
             repo.Git("config", "commitfence.path", program);
             repo.Write(path, testCase.Script);
             repo.Write("commitfence", "");
-            repo.Write("analyzers/CF.Meaning.dll", "");
             repo.Write(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1822.severity = error\n");
             var data = new FolderOfTest(sandbox.DataFolder);
             var service = Service(new DoctorServiceRequest
@@ -274,42 +261,6 @@ public sealed class DoctorTests
             Assert.Equal(ExitCode.Passed, ready.ExitCode);
             Assert.StartsWith("Ready for pushes", ready.Output, StringComparison.Ordinal);
             Assert.Equal(ExitCode.BadSettingsOrUsage, RunCommand(repo.Folder, service, "doctor", "--fix").ExitCode);
-        }
-    }
-
-    /// <summary>
-    /// The meaning analyzer check reads <c>CF.Meaning.dll</c> beside the existing configured program and compares its version.
-    /// </summary>
-    /// <param name="caseName">The name of the meaning version case to run.</param>
-    [Theory]
-    [MemberData(nameof(MeaningVersionCaseNames))]
-    public void MeaningUsesTheExistingConfiguredProgramAndItsVersion(string caseName)
-    {
-        var testCase = NamedCases.Find(_meaningVersionCases, caseName);
-
-        using(var folder = new TestFolder())
-        {
-            var program = Path.Combine(folder.Path, "commitfence");
-            var hooked = Path.Combine(folder.Path, "hooked", "commitfence");
-            var git = new DoctorGitStub(folder.Path) { ProgramSetting = hooked };
-
-            if(testCase.HookExists)
-                DoctorFixtures.Write(hooked, "");
-
-            var installation = Path.GetDirectoryName(testCase.HookExists ? hooked : program);
-
-            DoctorFixtures.Write(Path.Combine(installation, "analyzers", "CF.Meaning.dll"), "");
-            var machine = new DoctorMachineStub(program) { Version = "0.2", ComponentVersion = testCase.ComponentVersion };
-            var context = new DoctorContext(git.Repository)
-            {
-                ProgramPath = program,
-                ProgramVersion = FixedProduct.ProgramVersion,
-                Machine = machine,
-                Git = git
-            };
-            var language = new CSharpLanguage(new ScriptedProcessRunner(), _files);
-
-            Assert.Equal(testCase.Outcome, language.DoctorChecks[1].Run(context).Outcome);
         }
     }
 

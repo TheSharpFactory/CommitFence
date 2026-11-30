@@ -32,7 +32,7 @@ public sealed class CodeAnalyzerEqualityTests
         "Dependencies/CF.Languages.CSharp/Meaning/MeaningApplier.cs",
         "Tests/CF.Tests/Review/Support/ReviewSources.cs",
         "Dependencies/CF.Analysis/Catalog/Types/ConstructType.cs",
-        "Tests/CF.Tests/Meaning/TupleUsageTests.cs",
+        "Tests/CF.Tests/Rules/ConstructTests.cs",
         "Dependencies/CF.Core/Rules/Settings/SettingsFile.cs",
         "App/CF.App/Rules/RulesUndoViewModel.cs",
         "App/CF.App/Settings/EffectPicker.axaml.cs",

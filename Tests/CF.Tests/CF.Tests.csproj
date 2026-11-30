@@ -24,8 +24,6 @@
     <ProjectReference Include="..\..\Dependencies\CF.Core\CF.Core.csproj" />
     <ProjectReference Include="..\..\Dependencies\CF.Languages.CSharp\CF.Languages.CSharp.csproj" />
     <ProjectReference Include="..\..\Dependencies\CF.Composition\CF.Composition.csproj" />
-    <!-- the analyzer the team's compiler loads: the meaning tests run it over code compiled in memory -->
-    <ProjectReference Include="..\..\Dependencies\CF.Meaning\CF.Meaning.csproj" />
   </ItemGroup>
 
 </Project>

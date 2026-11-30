@@ -213,7 +213,6 @@ public sealed class UpdateCommandTests
 
             Assert.Contains("is now version 9.0.0.0", _output.ToString(), StringComparison.Ordinal);
             Assert.Equal("new cli", File.ReadAllText(Path.Combine(install.Folder, ReleaseFixtures.Program("commitfence"))));
-            Assert.Equal("new analyzer", File.ReadAllText(Path.Combine(install.Folder, "analyzers", "CF.Meaning.dll")));
             Assert.Equal("new license", File.ReadAllText(Path.Combine(install.Folder, "LICENSE")));
             Assert.True(File.Exists(Path.Combine(install.Folder, "licenses", "New.txt")));
             Assert.False(File.Exists(Path.Combine(install.Folder, "licenses", "Old.txt")));

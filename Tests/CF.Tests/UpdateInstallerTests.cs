@@ -215,7 +215,6 @@ public sealed class UpdateInstallerTests
             // the program is as it was, so the update can be tried again
             await ReleaseFixtures.CreateInstaller(feed, ReleaseFixtures.InstallRequest(release, install, null, null)).RunAsync();
             Assert.Equal("new app", File.ReadAllText(Path.Combine(install.Folder, _appName)));
-            Assert.Equal("new analyzer", File.ReadAllText(Path.Combine(install.Folder, "analyzers", "CF.Meaning.dll")));
         }
     }
 

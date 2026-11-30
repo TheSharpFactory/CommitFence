@@ -115,7 +115,7 @@ report `--output` could not write.
 On a build server, four steps in order. The example is a GitHub Actions job for pull requests into `main`:
 
 1. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
-   checksums and the download against it, unpacks the program with its `analyzers` folder and puts the folder on the
+   checksums and the download against it, unpacks the program and puts the folder on the
    job's path. Give it a version (`--version <version>`, or `-Version <version>` on Windows) to stay on one release.
 2. **Restore the packages** with `dotnet restore`. A review builds the changed projects in a private copy and takes
    packages only from what is already on the machine; it never uses the network.
@@ -344,7 +344,6 @@ Requires the .NET 11 SDK. The tests are xUnit; a few of them run real git and a 
 | `Dependencies/CF.Core` | The review, the rules and the ports to the outside world |
 | `Dependencies/CF.Adapters` | The ports' real work: git, files, processes |
 | `Dependencies/CF.Languages.CSharp` | C#: the catalog, the syntax and the build with Roslyn |
-| `Dependencies/CF.Meaning` | The analyzer the team's compiler loads to learn what the code means |
 | `Dependencies/CF.Composition` | Puts the parts together for both programs |
 | `Tests/CF.Tests` | The tests of the review, the rules, the build and the updater (xUnit) |
 | `Tests/CF.App.Tests` | The tests of the app, run without a display (xUnit, Avalonia headless) |

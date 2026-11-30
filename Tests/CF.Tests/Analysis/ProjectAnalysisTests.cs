@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using CF.Analysis;
 using CF.Tests.Analysis.Support;
-using CF.Tests.Meaning.Support;
 using Xunit;
 
 namespace CF.Tests.Analysis;
@@ -46,29 +44,6 @@ public sealed class ProjectAnalysisTests
 
                 Assert.Equal("12:30,13:28", FactPlaces.PlacesOfUse(facts, "System.DateTime.Now"));
                 Assert.Equal("14:21", FactPlaces.PlacesOfUse(facts, "Sample.Stamp.Now"));
-            }
-        }
-    }
-
-    /// <summary>
-    /// The facts of the workspace are those of the analyzer that a build loads, run over the same code in memory.
-    /// </summary>
-    [Fact]
-    public void TheFactsAgreeWithTheAnalyzerOfTheBuild()
-    {
-        using(var project = new SampleProject(Sample))
-        {
-            using(var analysis = new ProjectAnalysis(project.WithRuntime()))
-            {
-                var sources = new Dictionary<string, string>(StringComparer.Ordinal) { ["Sample.cs"] = Sample };
-                var expected = new List<string>(MeaningCompiler.Analyze("Sample", project.Folder, sources).Facts);
-                var actual = new List<string>(analysis.FactsOf(project.SourceFile));
-
-                expected.Sort(StringComparer.Ordinal);
-                actual.Sort(StringComparer.Ordinal);
-
-                Assert.NotEmpty(actual);
-                Assert.Equal(expected, actual);
             }
         }
     }

@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace CF.Core.Ports;
 
 /// <summary>
-/// What the product asks of git, always about git's own objects and refs: never the working folder, and nothing is
-/// written to the developer's repository except objects (the staged tree).
+/// What the product asks of git, always about git's own objects and refs, and nothing is written to the developer's
+/// repository except objects (the staged tree). One question reads the working folder: which of some files differ there
+/// from a tree.
 /// </summary>
 /// <remarks>
 /// Every method throws <see cref="GitException" /> when git cannot be run or fails unexpectedly.
@@ -98,6 +99,18 @@ public interface IGit
     /// <param name="path">The repository-relative file path using forward slashes.</param>
     /// <returns>The blob contents as text, or <c>null</c> when <paramref name="tree"/> has no file at <paramref name="path"/>.</returns>
     string ReadFile(RepositoryLocation repository, string tree, string path);
+
+    /// <summary>
+    /// Which of these files hold something else in the working folder than they hold in the tree: a file that is missing
+    /// there, or has other content once git has applied the repository's line-ending settings. Nothing is written to the
+    /// repository, its index included. Git is asked once for every fifty files, and not at all for an empty list.
+    /// </summary>
+    /// <param name="repository">The repository holding the tree and the working folder.</param>
+    /// <param name="tree">The tree object id to compare the working folder with.</param>
+    /// <param name="paths">The repository-relative file paths using forward slashes; git is given them literally.</param>
+    /// <param name="origin">Where the tree comes from, which decides the index git reads: the caller's for a staged tree, the repository's own for a commit's.</param>
+    /// <returns>The paths among <paramref name="paths"/> that differ, as git writes them, in git's order.</returns>
+    IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin);
 
     /// <summary>
     /// The unified diff, with no context lines and with renames detected, from one tree or commit to another.

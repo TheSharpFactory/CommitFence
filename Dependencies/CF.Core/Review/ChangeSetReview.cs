@@ -11,7 +11,8 @@ namespace CF.Core.Review;
 
 /// <summary>
 /// Reviews one change set, read from a private copy of exactly its tree (or, for a review without a build, from the
-/// working folder): the syntax rules on the files of the change set (the files a push changed, or every file under the
+/// working folder, except for the files the working folder holds in another version than the tree, which are read from
+/// git): the syntax rules on the files of the change set (the files a push changed, or every file under the
 /// folder of a whole review), each read in every way the build compiles it, then the rules that need meaning and the
 /// structure rules, judged from what the language's own tools answered. A review with no build gives each file of code to
 /// the analysis of its language instead; the review of a whole folder on command gives the files of code of a language to
@@ -119,7 +120,7 @@ public sealed class ChangeSetReview
             else if(run.Quick)
             {
                 // each file of code is judged by the analysis of its language, with no build
-                ReviewFiles(files, Array.Empty<FileReading>(), run);
+                ReviewFilesWithoutBuild(files, run);
             }
             else
             {
@@ -239,7 +240,45 @@ public sealed class ChangeSetReview
         });
     }
 
+    /// <summary>
+    /// The files of the change set, with no build. They are read where they are, in the working folder, except the ones the
+    /// working folder holds in another version than the tree under review: those are judged from the text git holds.
+    /// </summary>
+    private void ReviewFilesWithoutBuild(ChangeSetFiles files, ReviewRun run)
+    {
+        if(files.Settings == null)
+            return;
+
+        var differing = FindFilesDifferingInWorkFolder(files);
+
+        ReviewFiles(files, Array.Empty<FileReading>(), differing, run);
+    }
+
+    /// <summary>
+    /// Which of the files to review the working folder holds in another version than the tree under review, asked of git
+    /// once for all of them. A failure of git is not caught: the change set is then not reviewed.
+    /// </summary>
+    private HashSet<string> FindFilesDifferingInWorkFolder(ChangeSetFiles files)
+    {
+        var paths = new List<string>(files.Files.Count);
+
+        foreach(var file in files.Files)
+        {
+            paths.Add(file.Path);
+        }
+
+        // the staged tree is the only one a review with no build has: git reads the index the caller works with
+        var differing = _git.PathsDifferingInWorkFolder(files.Tree.Repository, files.Tree.ChangeSet.Tree, paths, TreeOrigin.StagedIndex);
+
+        return new HashSet<string>(differing, StringComparer.Ordinal);
+    }
+
     private List<ReadSource> ReviewFiles(ChangeSetFiles files, IReadOnlyList<FileReading> readings, ReviewRun run)
+    {
+        return ReviewFiles(files, readings, new HashSet<string>(StringComparer.Ordinal), run);
+    }
+
+    private List<ReadSource> ReviewFiles(ChangeSetFiles files, IReadOnlyList<FileReading> readings, HashSet<string> differing, ReviewRun run)
     {
         var sources = new List<ReadSource>();
         var settings = files.Settings;
@@ -257,7 +296,20 @@ public sealed class ChangeSetReview
                     readingsOfFile.Add(reading);
             }
 
-            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile, WithoutBuild = run.WithoutBuild };
+            var textFromGit = (string)null;
+
+            if(differing.Contains(file.Path))
+            {
+                textFromGit = _git.ReadFile(files.Tree.Repository, files.Tree.ChangeSet.Tree, file.Path);
+
+                if(textFromGit == null)
+                {
+                    run.AddCoverage(file.Path, CoverageStatus.Failed, "cannot be read from git");
+                    continue;
+                }
+            }
+
+            var fileToReview = new FileToReview(file.Path, Path.Combine(files.Tree.Folder, file.Path)) { Change = file, Readings = readingsOfFile, WithoutBuild = run.WithoutBuild, TextFromGit = textFromGit };
             var source = _fileReviewer.Review(fileToReview, settings.ActiveRules, run);
 
             if(source != null)

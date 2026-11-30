@@ -10,8 +10,9 @@ namespace CF.Analysis;
 /// </summary>
 internal static class FragmentSyntax
 {
-    private static readonly CSharpParseOptions _fileOptions = new CSharpParseOptions(LanguageVersion.Latest);
-    private static readonly CSharpParseOptions _scriptOptions = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Script);
+    // the same language version and symbols as the compilation reads with: code the compilation cannot parse must not pass here
+    private static readonly CSharpParseOptions _fileOptions = ProjectAnalysis.ParseOptionsOf(CodeAnalyzer.Symbols);
+    private static readonly CSharpParseOptions _scriptOptions = _fileOptions.WithKind(SourceCodeKind.Script);
 
     /// <summary>
     /// Throws unless the code parses as a file or as a script.

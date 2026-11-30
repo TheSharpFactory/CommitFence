@@ -48,11 +48,17 @@ public sealed class FileToReview
     public bool WithoutBuild { get; init; }
 
     /// <summary>
+    /// The text the review is about, when the file in the working folder is not that text: what git holds for the file in
+    /// the tree under review. Nothing when the file is read from <see cref="ReadPath" />.
+    /// </summary>
+    public string TextFromGit { get; init; }
+
+    /// <summary>
     /// The same file for a review that makes no build.
     /// </summary>
     /// <returns>A copy of the file with <see cref="WithoutBuild" /> set.</returns>
     internal FileToReview ForReviewWithoutBuild()
     {
-        return new FileToReview(ReportedPath, ReadPath) { Change = Change, Readings = Readings, WithoutBuild = true };
+        return new FileToReview(ReportedPath, ReadPath) { Change = Change, Readings = Readings, WithoutBuild = true, TextFromGit = TextFromGit };
     }
 }

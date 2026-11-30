@@ -100,14 +100,16 @@ public sealed class HookReviewTests
     }
 
     /// <summary>
-    /// A review without a build reads the file where it lies in the working folder: it moves no private copy and never
-    /// asks for the review lock. The staged content is clean and the file on disk is not, so the finding shows which was read.
+    /// A review without a build judges what is staged and not what the working folder holds now: it moves no private copy and
+    /// never asks for the review lock. The staged content is clean and the file on disk is not, so the review passing shows
+    /// that the staged content was read. The harness has no analysis of a language: the old reader reads the staged text,
+    /// and the note of files judged by the analysis is not made.
     /// </summary>
     /// <param name="form">The CLI review target flag under test.</param>
     [Theory]
     [InlineData("--staged")]
     [InlineData("--hook")]
-    public void QuickReviewReadsTheWorkingFolderAndMovesNoCopy(string form)
+    public void QuickReviewJudgesWhatIsStagedNotTheWorkingFolderAndMovesNoCopy(string form)
     {
         using(var harness = new ReviewHarness())
         {
@@ -123,9 +125,9 @@ public sealed class HookReviewTests
 
             var result = RunQuickReview(harness, form);
 
-            Assert.Equal(ExitCode.Blocked, result.ExitCode);
-            Assert.Contains("TEAM010", result.Output, StringComparison.Ordinal);
-            Assert.Contains("Example.cs", result.Output, StringComparison.Ordinal);
+            Assert.Equal(ExitCode.Passed, result.ExitCode);
+            Assert.DoesNotContain("TEAM010", result.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("as git holds", result.Output, StringComparison.Ordinal);
             Assert.Empty(harness.FakeSnapshotStore.Moves);
             Assert.Equal(0, _locksAsked);
         }

@@ -27,6 +27,7 @@ internal sealed class ReviewRun
     private readonly List<string> _advice = new List<string>();
     private readonly HashSet<string> _stoppedByBuild = new HashSet<string>(StringComparer.Ordinal);
     private bool _uncommittedWork;
+    private int _judgedAsGitHolds;
 
     public ReviewRun(bool quick = false, bool reviewsFolder = false)
     {
@@ -382,6 +383,37 @@ internal sealed class ReviewRun
     {
         if(!_notes.Contains(note))
             _notes.Add(note);
+    }
+
+    /// <summary>
+    /// Counts one more file judged from the text git holds for it, because the working folder holds another version, and
+    /// keeps the one note that says so up to date. The review is not incomplete for it.
+    /// </summary>
+    public void NoteFileJudgedAsGitHolds()
+    {
+        var previous = _judgedAsGitHolds == 0 ? null : DescribeFilesJudgedAsGitHolds(_judgedAsGitHolds);
+
+        _judgedAsGitHolds++;
+
+        var note = DescribeFilesJudgedAsGitHolds(_judgedAsGitHolds);
+        var position = previous == null ? -1 : _notes.IndexOf(previous);
+
+        if(position < 0)
+        {
+            AddNote(note);
+        }
+        else
+        {
+            _notes[position] = note;
+        }
+    }
+
+    private static string DescribeFilesJudgedAsGitHolds(int count)
+    {
+        if(count == 1)
+            return "1 file was judged as git holds it, because the working folder holds another version; the rules that read a file's name or folder were not judged for it.";
+
+        return $"{count} files were judged as git holds them, because the working folder holds another version; the rules that read a file's name or folder were not judged for them.";
     }
 
     /// <summary>

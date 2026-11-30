@@ -17,7 +17,7 @@ namespace CF.Analysis;
 /// </remarks>
 public static class CodeAnalyzer
 {
-    private static IReadOnlyList<string> Symbols { get; } = new string[] { "TRACE", "DEBUG" };
+    internal static IReadOnlyList<string> Symbols { get; } = new string[] { "TRACE", "DEBUG" };
 
     private static string ProjectName { get; } = "Analysis";
 

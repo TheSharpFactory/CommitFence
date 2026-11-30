@@ -95,6 +95,17 @@ internal sealed class ProjectAnalysis : IDisposable
         _workspace.Dispose();
     }
 
+    /// <summary>
+    /// How the project reads every file of C#: the language version and the symbols defined. A syntax check that must agree
+    /// with the compilation reads with the same options.
+    /// </summary>
+    /// <param name="symbols">The preprocessor symbols defined.</param>
+    /// <returns>The options the files of a project are parsed with.</returns>
+    public static CSharpParseOptions ParseOptionsOf(IReadOnlyList<string> symbols)
+    {
+        return new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.Parse, SourceCodeKind.Regular, symbols);
+    }
+
     private ProjectInfo MakeProject(ProjectSource source)
     {
         var documents = new List<DocumentInfo>(source.Files.Count + 1);
@@ -126,7 +137,7 @@ internal sealed class ProjectAnalysis : IDisposable
             source.Name,
             LanguageNames.CSharp,
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithAllowUnsafe(true),
-            parseOptions: new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.Parse, SourceCodeKind.Regular, source.Symbols),
+            parseOptions: ParseOptionsOf(source.Symbols),
             documents: documents,
             metadataReferences: references);
     }

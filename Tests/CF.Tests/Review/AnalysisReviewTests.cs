@@ -117,6 +117,7 @@ public sealed class AnalysisReviewTests
             Assert.True(review.ExitCode == 1, $"Expected the review to block, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Contains($"src/Order.cs({ReviewSources.LineOf(after, "public class Invoice")},", review.Output, StringComparison.Ordinal);
             Assert.Contains("CR22-2", review.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("as git holds", review.Output, StringComparison.Ordinal);
         }
     }
 

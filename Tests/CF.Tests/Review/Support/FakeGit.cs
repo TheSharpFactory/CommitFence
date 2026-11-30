@@ -281,6 +281,22 @@ internal sealed class FakeGit : IGit
         return FilesOf(tree).TryGetValue(path, out var text) ? text : null;
     }
 
+    public IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin)
+    {
+        var held = FilesOf(tree);
+        var differing = new List<string>();
+
+        foreach(var path in paths)
+        {
+            var onDisk = Path.Combine(repository.WorkFolder, path);
+
+            if(!File.Exists(onDisk) || !held.TryGetValue(path, out var text) || string.CompareOrdinal(File.ReadAllText(onDisk), text) != 0)
+                differing.Add(path);
+        }
+
+        return differing;
+    }
+
     public string ReadDiff(RepositoryLocation repository, string before, string after)
     {
         lock(_syncRoot)

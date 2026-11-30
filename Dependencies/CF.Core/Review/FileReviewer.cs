@@ -80,7 +80,7 @@ public sealed class FileReviewer
             return null;
         }
 
-        var content = TryReadText(file.ReadPath, path, run);
+        var content = file.TextFromGit != null ? file.TextFromGit : TryReadText(file.ReadPath, path, run);
 
         if(content == null)
             return null;
@@ -128,6 +128,9 @@ public sealed class FileReviewer
     /// </summary>
     private static void JudgeWithAnalysis(CodeAnalysisRequest request, ReviewRun run)
     {
+        if(request.File.TextFromGit != null)
+            run.NoteFileJudgedAsGitHolds();
+
         var findings = TryAnalyze(request, run);
 
         if(findings == null)
@@ -159,6 +162,10 @@ public sealed class FileReviewer
 
         try
         {
+            // the text git holds is judged as code with no file: the working folder holds another version of it
+            if(request.File.TextFromGit != null)
+                return request.Analysis.AnalyzeFragment(request.Code.Content, request.Rules);
+
             return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Rules);
         }
         catch(CodeReadException exception)

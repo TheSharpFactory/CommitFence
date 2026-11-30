@@ -69,6 +69,11 @@ internal sealed class EmptyTreeGit : IGit
         throw new NotSupportedException();
     }
 
+    public IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin)
+    {
+        throw new NotSupportedException();
+    }
+
     public string ReadDiff(RepositoryLocation repository, string before, string after)
     {
         throw new NotSupportedException();

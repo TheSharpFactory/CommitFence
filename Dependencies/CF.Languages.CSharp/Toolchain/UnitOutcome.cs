@@ -28,6 +28,11 @@ internal sealed class UnitOutcome
     public UnitFacts Facts { get; init; }
 
     /// <summary>
+    /// The errors that made the build fail, counted in words, or null when the build did not fail.
+    /// </summary>
+    public string BuildErrors { get; init; }
+
+    /// <summary>
     /// The same outcome with more findings, which come first.
     /// </summary>
     public UnitOutcome WithMoreFindings(IReadOnlyList<Finding> more)
@@ -42,7 +47,8 @@ internal sealed class UnitOutcome
             Status = Status,
             Reason = Reason,
             Findings = combined,
-            Facts = Facts
+            Facts = Facts,
+            BuildErrors = BuildErrors
         };
     }
 
@@ -57,7 +63,8 @@ internal sealed class UnitOutcome
             Status = Status,
             Reason = reason,
             Findings = Findings,
-            Facts = Facts
+            Facts = Facts,
+            BuildErrors = BuildErrors
         };
     }
 
@@ -73,14 +80,15 @@ internal sealed class UnitOutcome
         };
     }
 
-    public static UnitOutcome Broken(string reason, IReadOnlyList<Finding> findings)
+    public static UnitOutcome Broken(string errors, IReadOnlyList<Finding> findings)
     {
         return new UnitOutcome
         {
             Succeeded = false,
             Status = CoverageStatus.Reviewed,
-            Reason = reason,
-            Findings = findings
+            Reason = "the build fails: " + errors,
+            Findings = findings,
+            BuildErrors = errors
         };
     }
 

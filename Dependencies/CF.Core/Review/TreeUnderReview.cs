@@ -29,7 +29,7 @@ internal sealed class TreeUnderReview
     public ChangeSet ChangeSet { get; }
 
     /// <summary>
-    /// The folder that holds the private copy of the tree under review.
+    /// The folder that holds the tree under review: the private copy, or the working folder for a review without a build.
     /// </summary>
     public string Folder { get; }
 
@@ -39,7 +39,8 @@ internal sealed class TreeUnderReview
     public string GivenSettingsPath { get; }
 
     /// <summary>
-    /// The settings file of this review: the one given, or the file of the default name in the private copy.
+    /// The settings file of this review: the one given, or the file of the default name in the private copy,
+    /// or in the working folder for a review without a build.
     /// </summary>
     public string SettingsPath()
     {

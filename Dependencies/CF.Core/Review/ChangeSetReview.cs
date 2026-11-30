@@ -10,10 +10,10 @@ using CF.Core.Rules;
 namespace CF.Core.Review;
 
 /// <summary>
-/// Reviews one change set, read from a private copy of exactly its tree: the syntax rules on the files of the change
-/// set (the files a push changed, or every file under the folder of a whole review), each read in every way the build
-/// compiles it, then the rules that need meaning and the structure rules, judged from what the language's own tools
-/// answered.
+/// Reviews one change set, read from a private copy of exactly its tree (or, for a review without a build, from the
+/// working folder): the syntax rules on the files of the change set (the files a push changed, or every file under the
+/// folder of a whole review), each read in every way the build compiles it, then the rules that need meaning and the
+/// structure rules, judged from what the language's own tools answered.
 /// </summary>
 /// <remarks>
 /// A change set whose tree cannot be reviewed, for whatever reason, is recorded as not reviewed and the review goes on
@@ -58,7 +58,9 @@ public sealed class ChangeSetReview
 
         try
         {
-            var tree = new TreeUnderReview(repository, changeSet, _snapshots.MoveTo(repository, changeSet.Tree), settingsPath);
+            // a review without a build reads the files where they are: nothing is checked out for it
+            var folder = run.Quick ? repository.WorkFolder : _snapshots.MoveTo(repository, changeSet.Tree);
+            var tree = new TreeUnderReview(repository, changeSet, folder, settingsPath);
 
             ReviewTree(tree, run);
         }

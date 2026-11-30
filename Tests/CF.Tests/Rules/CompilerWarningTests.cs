@@ -9,6 +9,7 @@ using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Languages.CSharp.Meaning;
 using CF.Languages.CSharp.Toolchain;
+using CF.Tests.Meaning.Support;
 using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
@@ -223,7 +224,7 @@ public sealed class CompilerWarningTests
                 Uses = Array.Empty<MeaningUse>(),
                 CompilerWarnings = warnings
             };
-            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unit }, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unit }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
             var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 
@@ -265,7 +266,7 @@ public sealed class CompilerWarningTests
             CompilerWarnings = new CompilerWarningFact[] { new CompilerWarningFact("src/Sample.cs", span, "CS0162", "Unreachable code detected") }
         };
 
-        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, Array.Empty<string>(), Array.Empty<string>());
+        var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { first, second }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
         var codeFile = new CodeFile("src/Sample.cs", "csharp", "namespace Sample;\n");
         var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, Array.Empty<Artifact>());
 
@@ -420,11 +421,11 @@ public sealed class CompilerWarningTests
             };
 
             kept.Save("empty-key", tree, new UnitFacts[] { emptyUnit });
-            var emptyJson = File.ReadAllText(Path.Combine(data, "csharp", "answers", "empty-key.json"));
+            var emptyJson = KeptFiles.ReadJson(KeptFiles.FileOf(data, tree, "empty-key"));
 
             Assert.Contains("\"warnings\":[]", emptyJson, StringComparison.Ordinal);
 
-            var reloadedEmpty = kept.Find("empty-key", new string[] { part });
+            var reloadedEmpty = kept.Find("empty-key", tree, new string[] { part });
 
             Assert.NotNull(reloadedEmpty);
             Assert.Empty(reloadedEmpty[0].CompilerWarnings);
@@ -441,7 +442,7 @@ public sealed class CompilerWarningTests
 
             kept.Save("warned-key", tree, new UnitFacts[] { warnedUnit });
 
-            var reloadedWarned = kept.Find("warned-key", new string[] { part });
+            var reloadedWarned = kept.Find("warned-key", tree, new string[] { part });
 
             Assert.NotNull(reloadedWarned);
             var restored = Assert.Single(reloadedWarned[0].CompilerWarnings);
@@ -470,9 +471,9 @@ public sealed class CompilerWarningTests
             }
             };
 
-            File.WriteAllText(Path.Combine(data, "csharp", "answers", "legacy-key.json"), JsonSerializer.Serialize(legacyFile, KeptJsonContext.Default.KeptFileDto));
+            KeptFiles.WriteJson(KeptFiles.FileOf(data, tree, "legacy-key"), JsonSerializer.Serialize(legacyFile, KeptJsonContext.Default.KeptFileDto));
 
-            Assert.Null(kept.Find("legacy-key", new string[] { part }));
+            Assert.Null(kept.Find("legacy-key", tree, new string[] { part }));
         }
     }
 }

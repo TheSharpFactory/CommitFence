@@ -28,7 +28,7 @@ public static class CompositionRoot
         var processRunner = new ProcessRunner();
         var dataFolder = new UserDataFolder();
         var fileSystem = new SystemFileSystem();
-        var git = new GitCommandLine(processRunner, dataFolder);
+        var git = new GitCommandLine(processRunner);
         var productInfo = new ProductInfoService();
         var parts = new CompositionParts
         {

@@ -118,6 +118,26 @@ public interface IFileSystem
     void DeleteFile(string path);
 
     /// <summary>
+    /// Deletes the folder with everything in it; nothing happens when it does not exist.
+    /// </summary>
+    /// <param name="path">The directory path to delete.</param>
+    void DeleteFolder(string path);
+
+    /// <summary>
+    /// The size of the file.
+    /// </summary>
+    /// <param name="path">The file path to measure.</param>
+    /// <returns>The length of the file in bytes.</returns>
+    long FileSize(string path);
+
+    /// <summary>
+    /// When the file was last written.
+    /// </summary>
+    /// <param name="path">The file path to inspect.</param>
+    /// <returns>The time of the last write, in UTC.</returns>
+    DateTime LastWriteTimeUtc(string path);
+
+    /// <summary>
     /// The full paths of every file below the folder whose name ends with the extension (such as ".csproj"), found
     /// without entering the folders whose names are given.
     /// </summary>

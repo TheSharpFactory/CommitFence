@@ -239,9 +239,9 @@ public sealed class StructureEditingTests
             var review = fixture.Commands.Run("review", "--files", "Caller.cs");
 
             Assert.Equal(ExitCode.Incomplete, review.ExitCode);
-            Assert.Contains("not run: structure references", review.Output, StringComparison.Ordinal);
-            Assert.Contains("not run: structure layout", review.Output, StringComparison.Ordinal);
-            Assert.Contains("not run: structure noCycles", review.Output, StringComparison.Ordinal);
+
+            // the three share one reason, so they are one line
+            Assert.Contains("not run: 3 rules were not run (structure references, structure layout, structure noCycles)", review.Output, StringComparison.Ordinal);
         }
     }
 

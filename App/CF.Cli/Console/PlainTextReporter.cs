@@ -44,9 +44,9 @@ internal sealed class PlainTextReporter
                 _output.WriteLine(line);
         }
 
-        foreach(var sentence in result.Skipped)
+        foreach(var line in NotRunLines.Of(result))
         {
-            _output.WriteLine("not run: " + sentence);
+            _output.WriteLine(line);
         }
 
         if(_countByRule && result.Findings.Count > 0)

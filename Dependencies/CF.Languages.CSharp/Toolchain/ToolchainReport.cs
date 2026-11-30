@@ -18,6 +18,7 @@ internal sealed class ToolchainReport
     private readonly List<FileReading> _readings = new List<FileReading>();
     private readonly List<UnitFacts> _facts = new List<UnitFacts>();
     private readonly List<string> _gaps = new List<string>();
+    private readonly List<string> _failedBuilds = new List<string>();
     private IReadOnlyList<string> _treeAssemblies = new List<string>();
 
     public bool RanBuild { get; set; }
@@ -74,7 +75,19 @@ internal sealed class ToolchainReport
         else if(outcome.Status == CoverageStatus.Reviewed)
         {
             AddGap($"{label}: {outcome.Reason}");
+            AddFailedBuild(label, outcome);
         }
+    }
+
+    private void AddFailedBuild(string label, UnitOutcome outcome)
+    {
+        if(outcome.BuildErrors == null)
+            return;
+
+        var entry = $"{label}: {outcome.BuildErrors}";
+
+        if(!_failedBuilds.Contains(entry))
+            _failedBuilds.Add(entry);
     }
 
     public ToolchainResult ToResult()
@@ -92,7 +105,7 @@ internal sealed class ToolchainReport
 
     public MeaningAnswers ToAnswers()
     {
-        return MeaningAnswerBuilder.Build(_facts, _gaps, _treeAssemblies);
+        return MeaningAnswerBuilder.Build(_facts, _gaps, _failedBuilds, _treeAssemblies);
     }
 
     /// <summary>

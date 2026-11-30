@@ -322,7 +322,7 @@ public sealed class ProjectAndSolutionFactsTests
                 Declarations = Array.Empty<MeaningDeclaration>(),
                 Uses = Array.Empty<MeaningUse>()
             };
-            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("Lib/Lib.csproj", "csharp", File.ReadAllText(projectPath));
             var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);
             var enriched = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, syntaxArtifacts);
@@ -758,7 +758,7 @@ public sealed class ProjectAndSolutionFactsTests
                 Declarations = Array.Empty<MeaningDeclaration>(),
                 Uses = Array.Empty<MeaningUse>()
             };
-            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>());
+            var answers = MeaningAnswerBuilder.Build(new UnitFacts[] { unitFacts }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
             var codeFile = new CodeFile("Multi/Multi.csproj", "csharp", File.ReadAllText(projectPath));
             var syntaxArtifacts = new CSharpCodeReader().Read(codeFile);
             var enriched = new MeaningApplier(new MeaningIndex(answers)).Apply(codeFile, syntaxArtifacts);

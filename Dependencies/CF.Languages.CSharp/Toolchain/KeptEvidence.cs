@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using CF.Core.Ports;
 
@@ -27,7 +26,7 @@ internal sealed class KeptEvidence
     public KeptEvidence(IFileSystem fileSystem, IDataFolder dataFolder, string treeFolder)
     {
         _fileSystem = fileSystem;
-        _folder = ToolchainPaths.Combine(Path.Combine(dataFolder.RootFolder, "csharp", "evidence"), NameOf(ToolchainPaths.Normalize(treeFolder)));
+        _folder = ToolchainPaths.Combine(Path.Combine(dataFolder.RootFolder, "csharp", "evidence"), HashedName.OfTreeFolder(treeFolder));
     }
 
     /// <summary>
@@ -100,7 +99,7 @@ internal sealed class KeptEvidence
 
         foreach(var partKey in partKeys)
         {
-            wanted.Add(NameOf(partKey));
+            wanted.Add(HashedName.Of(partKey));
         }
 
         foreach(var path in FindEntryFiles())
@@ -133,11 +132,6 @@ internal sealed class KeptEvidence
 
     private string PathOf(string partKey, string extension)
     {
-        return ToolchainPaths.Combine(_folder, NameOf(partKey) + extension);
-    }
-
-    private static string NameOf(string text)
-    {
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant().AsSpan(0, 32).ToString();
+        return ToolchainPaths.Combine(_folder, HashedName.Of(partKey) + extension);
     }
 }

@@ -3,6 +3,45 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.11 — 2026-11-30
+
+### The hook before a commit
+
+- **It reads the files where they are.** A review without a build (`commitfence review --hook pre-commit`, which is
+  the line `commitfence init --hook pre-commit` installs, and `review --staged --quick`) reads the files of the commit
+  in the working folder. It no longer checks out a copy of the repository, takes no lock, and leaves nothing in
+  CommitFence's data folder. On a small repository it takes about half a second.
+- Git still says which files and which lines the commit changes; their content, and `commitfence.json`, are read from
+  disk. A file that is staged and then edited without `git add` is reviewed as it is on disk.
+
+### Reviews that build
+
+- **A build that fails says so once.** When a project does not build, the rules that need the compiler cannot run.
+  The review now gives every one of them the same reason, "the build fails, so nothing is known about what the code
+  refers to. Fix the build first", with the project and the number of errors, and ends its summary with that advice
+  and the number of rules it concerns. The errors are counted in plain words ("1 compile error", "2 errors of rules
+  set to error").
+- **The plain report is shorter.** Rules that were not run for the same reason are one line that names them all,
+  instead of one line each.
+- **The data folder stops growing.** What a review keeps of a tree it has built is compressed (19 times smaller on
+  CommitFence's own source) and limited to about 100 MB for each repository, the two newest always kept. The files
+  earlier versions kept are removed at the first review that builds.
+
+### Documentation
+
+- The README's install step for a build server names no particular version.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.10 — 2026-11-29
 
 ### The team's rules (`team/commitfence.json` and `CONTRIBUTING.md`)

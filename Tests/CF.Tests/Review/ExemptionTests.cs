@@ -80,7 +80,7 @@ public sealed class ExemptionTests
         using(var sandbox = new GitSandbox())
         {
             var data = new TestDataFolder(sandbox.DataFolder);
-            var service = new ExemptionService(new GitCommandLine(sandbox.Runner, data), new ILanguage[] { new TestLanguage() });
+            var service = new ExemptionService(new GitCommandLine(sandbox.Runner), new ILanguage[] { new TestLanguage() });
             var repository = sandbox.CreateRepository("shop");
 
             // no commit yet is an answer of its own

@@ -19,6 +19,8 @@ public sealed class HookReviewTests
     private static readonly string[] _hookArguments = new string[] { "review", "--hook", "pre-push", RemoteName, "https://example.invalid/origin" };
     private static readonly string[] _promptHookArguments = new string[] { "review", "--hook", "pre-push", RemoteName, "https://example.invalid/origin", "--format", "prompt" };
 
+    private int _locksAsked;
+
     private static readonly HookSettingsReviewCase[] _hookSettingsCases = new HookSettingsReviewCase[]
     {
         new HookSettingsReviewCase
@@ -94,6 +96,38 @@ public sealed class HookReviewTests
             Assert.Contains("1 of 1 files reviewed", result.Output, StringComparison.Ordinal);
             Assert.Contains("Quick review left out the build", result.Output, StringComparison.Ordinal);
             Assert.Empty(toolchain.Requests);
+        }
+    }
+
+    /// <summary>
+    /// A review without a build reads the file where it lies in the working folder: it moves no private copy and never
+    /// asks for the review lock. The staged content is clean and the file on disk is not, so the finding shows which was read.
+    /// </summary>
+    /// <param name="form">The CLI review target flag under test.</param>
+    [Theory]
+    [InlineData("--staged")]
+    [InlineData("--hook")]
+    public void QuickReviewReadsTheWorkingFolderAndMovesNoCopy(string form)
+    {
+        using(var harness = new ReviewHarness())
+        {
+            var staged = ReviewSources.Class("Example", ReviewSources.SignOk);
+            var onDisk = ReviewSources.Class("Example", ReviewSources.SignBad);
+            var settings = ReviewSources.Settings(ReviewSources.Team010);
+
+            harness.ReviewLock = new ProbedReviewLock(new NoReviewLock(), RememberLockAsked);
+            harness.Fake.AddCommit("index", new Dictionary<string, string>(StringComparer.Ordinal) { ["Example.cs"] = staged, ["commitfence.json"] = settings });
+            harness.Fake.StagedTree = FakeGit.TreeIdOf("index");
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, "Example.cs"), onDisk);
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, "commitfence.json"), settings);
+
+            var result = RunQuickReview(harness, form);
+
+            Assert.Equal(ExitCode.Blocked, result.ExitCode);
+            Assert.Contains("TEAM010", result.Output, StringComparison.Ordinal);
+            Assert.Contains("Example.cs", result.Output, StringComparison.Ordinal);
+            Assert.Empty(harness.FakeSnapshotStore.Moves);
+            Assert.Equal(0, _locksAsked);
         }
     }
 
@@ -260,6 +294,11 @@ public sealed class HookReviewTests
             Assert.Equal(ExitCode.Passed, outcome.ExitCode);
             Assert.Contains("Rule files changed: commitfence.json", outcome.Text, StringComparison.Ordinal);
         }
+    }
+
+    private void RememberLockAsked(int count)
+    {
+        _locksAsked = count;
     }
 
     private static CommandOutcome RunQuickReview(ReviewHarness harness, string form)

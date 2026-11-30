@@ -220,10 +220,10 @@ public sealed class MeaningFormatTests
             var kept = new KeptAnswers(new SystemFileSystem(), new TestDataFolder(folder.Path));
 
             kept.Save("tree-key", analysis.TreeFolder, new UnitFacts[] { unit });
-            var back = kept.Find("tree-key", new string[] { analysis.PartKey });
+            var back = kept.Find("tree-key", analysis.TreeFolder, new string[] { analysis.PartKey });
 
             Assert.NotNull(back);
-            var answers = MeaningAnswerBuilder.Build(back, new List<string>(), new List<string>());
+            var answers = MeaningAnswerBuilder.Build(back, new List<string>(), new List<string>(), new List<string>());
             var file = new CodeFile(ExampleFile, "csharp", Uses);
             var artifacts = new MeaningApplier(new MeaningIndex(answers)).Apply(file, new CSharpCodeReader().Read(file));
 
@@ -233,10 +233,10 @@ public sealed class MeaningFormatTests
             Assert.True(HasStringIntCall(artifacts));
 
             // the same file with its closing entry written in format 3 is not used
-            var path = Assert.Single(Directory.GetFiles(folder.Path, "tree-key.json", SearchOption.AllDirectories));
+            var path = KeptFiles.FileOf(folder.Path, analysis.TreeFolder, "tree-key");
 
-            File.WriteAllText(path, File.ReadAllText(path).Replace("END|4|", "END|3|", StringComparison.Ordinal));
-            Assert.Null(kept.Find("tree-key", new string[] { analysis.PartKey }));
+            KeptFiles.WriteJson(path, KeptFiles.ReadJson(path).Replace("END|4|", "END|3|", StringComparison.Ordinal));
+            Assert.Null(kept.Find("tree-key", analysis.TreeFolder, new string[] { analysis.PartKey }));
         }
     }
 

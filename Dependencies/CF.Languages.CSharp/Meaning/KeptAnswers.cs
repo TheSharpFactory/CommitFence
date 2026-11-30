@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Text.Json;
 using CF.Core.Code;
 using CF.Core.Ports;
@@ -9,33 +10,53 @@ using CF.Languages.CSharp.Toolchain;
 namespace CF.Languages.CSharp.Meaning;
 
 /// <summary>
-/// The answers kept for trees already built, in the product's data folder, one file for each key (see
-/// <see cref="MeaningKey" />).
+/// The answers kept for trees already built, in the product's data folder: a folder for each private copy, and in it a
+/// gzip-compressed file for each key (see <see cref="MeaningKey" />).
 /// </summary>
 /// <remarks>
 /// The tree before a push has normally been reviewed already as the tree after an earlier push, so one build is enough.
 /// A kept file is read like a log: its facts must match their closing entry, or they are not used.
+/// The folder of a private copy is rolled after every save, so that the data folder does not grow without end: see
+/// <see cref="KeptAnswersTrim" />.
 /// </remarks>
 internal sealed class KeptAnswers
 {
+    /// <summary>
+    /// What the kept files of one private copy may add up to, the two newest apart: 100 MB. A tree of this product's own
+    /// size is about 3.3 MB compressed, so about thirty trees are kept, far more than the push after this one will ask for.
+    /// </summary>
+    public static long BudgetPerCopy { get; } = 100L * 1024 * 1024;
+
+    /// <summary>
+    /// The ending of a kept file.
+    /// </summary>
+    public static string FileExtension { get; } = ".json.gz";
+
     private readonly IFileSystem _fileSystem;
     private readonly string _folder;
+    private readonly KeptAnswersTrim _trim;
 
     public KeptAnswers(IFileSystem fileSystem, IDataFolder dataFolder)
+        : this(fileSystem, dataFolder, BudgetPerCopy)
+    {
+    }
+
+    internal KeptAnswers(IFileSystem fileSystem, IDataFolder dataFolder, long budgetPerCopy)
     {
         _fileSystem = fileSystem;
         _folder = ToolchainPaths.Combine(Path.Combine(dataFolder.RootFolder, "csharp"), "answers");
+        _trim = new KeptAnswersTrim(fileSystem, _folder, budgetPerCopy);
     }
 
     /// <summary>
-    /// The kept facts of every part asked for, or nothing when the key has no file, the file cannot be trusted, or some
-    /// part is not in it.
+    /// The kept facts of every part asked for, or nothing when the key has no file in the folder of the private copy, the
+    /// file cannot be read or was kept for another folder, or some part is not in it.
     /// </summary>
-    public IReadOnlyList<UnitFacts> Find(string key, IReadOnlyList<string> parts)
+    public IReadOnlyList<UnitFacts> Find(string key, string treeFolder, IReadOnlyList<string> parts)
     {
-        var file = ReadFile(key);
+        var file = ReadFile(key, treeFolder);
 
-        if(file == null || file.Parts == null || file.TreeFolder == null)
+        if(file == null || file.Parts == null || file.TreeFolder == null || !IsSameFolder(file.TreeFolder, treeFolder))
             return null;
 
         var reader = new MeaningFactReader(file.TreeFolder);
@@ -60,7 +81,7 @@ internal sealed class KeptAnswers
     /// </summary>
     public void Save(string key, string treeFolder, IReadOnlyList<UnitFacts> units)
     {
-        var existing = ReadFile(key);
+        var existing = ReadFile(key, treeFolder);
         var updatedKeys = new HashSet<string>(StringComparer.Ordinal);
 
         foreach(var unit in units)
@@ -70,7 +91,7 @@ internal sealed class KeptAnswers
 
         var parts = new List<KeptPartDto>();
 
-        if(existing != null && string.CompareOrdinal(existing.TreeFolder, treeFolder) == 0 && existing.Parts != null)
+        if(existing != null && existing.TreeFolder != null && IsSameFolder(existing.TreeFolder, treeFolder) && existing.Parts != null)
         {
             foreach(var existingPart in existing.Parts)
             {
@@ -84,8 +105,29 @@ internal sealed class KeptAnswers
             parts.Add(ToDto(unit));
         }
 
-        _fileSystem.CreateFolder(_folder);
-        new OneStepFile(_fileSystem).Put(PathOf(key), JsonSerializer.Serialize(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }, KeptJsonContext.Default.KeptFileDto));
+        var copyFolder = CopyFolderOf(treeFolder);
+
+        _fileSystem.CreateFolder(copyFolder);
+        new OneStepFile(_fileSystem).Put(PathOf(key, copyFolder), Compress(new KeptFileDto { TreeFolder = treeFolder, Parts = parts }));
+        _trim.Trim(copyFolder);
+    }
+
+    private static bool IsSameFolder(string kept, string asked)
+    {
+        return string.Equals(ToolchainPaths.Normalize(kept), ToolchainPaths.Normalize(asked), ToolchainPaths.Comparison);
+    }
+
+    private static byte[] Compress(KeptFileDto file)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(file, KeptJsonContext.Default.KeptFileDto);
+        var packed = new MemoryStream();
+
+        using(var gzip = new GZipStream(packed, CompressionLevel.Optimal, true))
+        {
+            gzip.Write(json);
+        }
+
+        return packed.ToArray();
     }
 
     private static KeptPartDto FindPart(List<KeptPartDto> parts, string partKey)
@@ -171,52 +213,39 @@ internal sealed class KeptAnswers
     /// </summary>
     public void RemoveOf(string treeFolder)
     {
-        var gone = ToolchainPaths.Normalize(treeFolder);
-
-        foreach(var path in FindKeptFiles())
-        {
-            var file = ReadPath(path);
-            var isOfTheFolder = file != null && file.TreeFolder != null && string.Equals(ToolchainPaths.Normalize(file.TreeFolder), gone, ToolchainPaths.Comparison);
-
-            if(isOfTheFolder)
-                _fileSystem.DeleteFile(path);
-        }
+        _fileSystem.DeleteFolder(CopyFolderOf(treeFolder));
     }
 
-    private IReadOnlyList<string> FindKeptFiles()
+    private KeptFileDto ReadFile(string key, string treeFolder)
     {
-        try
-        {
-            return _fileSystem.FindFiles(_folder, ".json", new List<string>());
-        }
-        catch(DirectoryNotFoundException)
-        {
-            return new List<string>();
-        }
-    }
+        var path = PathOf(key, CopyFolderOf(treeFolder));
 
-    private KeptFileDto ReadFile(string key)
-    {
-        return ReadPath(PathOf(key));
-    }
-
-    private KeptFileDto ReadPath(string path)
-    {
         if(!_fileSystem.FileExists(path))
             return null;
 
         try
         {
-            return JsonSerializer.Deserialize(_fileSystem.ReadAllText(path), KeptJsonContext.Default.KeptFileDto);
+            using(var stream = _fileSystem.OpenRead(path))
+            {
+                using(var gzip = new GZipStream(stream, CompressionMode.Decompress))
+                {
+                    return JsonSerializer.Deserialize(gzip, KeptJsonContext.Default.KeptFileDto);
+                }
+            }
         }
-        catch(Exception exception) when(exception is JsonException || exception is IOException)
+        catch(Exception exception) when(exception is JsonException || exception is InvalidDataException || exception is IOException || exception is UnauthorizedAccessException)
         {
             return null;
         }
     }
 
-    private string PathOf(string key)
+    private string CopyFolderOf(string treeFolder)
     {
-        return ToolchainPaths.Combine(_folder, key + ".json");
+        return ToolchainPaths.Combine(_folder, HashedName.OfTreeFolder(treeFolder));
+    }
+
+    private static string PathOf(string key, string copyFolder)
+    {
+        return ToolchainPaths.Combine(copyFolder, key + FileExtension);
     }
 }

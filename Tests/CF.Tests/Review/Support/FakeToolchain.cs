@@ -92,6 +92,7 @@ internal sealed class FakeToolchain : IToolchain
             Uses = new List<MeaningUse>(),
             Parts = new List<string>(),
             Gaps = new List<string>(),
+            FailedBuilds = new List<string>(),
             TreeAssemblies = new List<string>()
         };
     }

@@ -92,6 +92,14 @@ public sealed class StructureReview
     {
         var changeSet = tree.ChangeSet;
 
+        var failedBuild = FailedBuildReason.Describe(after.Answers);
+
+        if(failedBuild != null)
+        {
+            run.AddNotRunForFailedBuild(StructureRuleInfo.LayerDirectionId, failedBuild);
+            return false;
+        }
+
         if(!after.Answers.IsComplete)
         {
             run.AddNotRun(StructureRuleInfo.LayerDirectionId, $"the build did not answer completely for {changeSet.NameOfTreeAfter()}: " + after.Answers.Gaps[0]);

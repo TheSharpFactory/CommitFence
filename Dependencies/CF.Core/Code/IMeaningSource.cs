@@ -46,4 +46,18 @@ public interface IMeaningSource
     {
         return null;
     }
+
+    /// <summary>
+    /// What the changed files mean, read with no build, for a review that makes none.
+    /// </summary>
+    /// <remarks>
+    /// Each file is read on its own: a name it uses that is declared in another file, or comes from a package, gives no
+    /// answer, so a rule does not match there. Nothing is built, no copy is made and nothing is written.
+    /// </remarks>
+    /// <param name="files">The changed source files of the language, with their text.</param>
+    /// <returns>The answers and the kinds of artifact they cannot judge, or <c>null</c> when the language cannot answer without a build.</returns>
+    MeaningWithoutBuild CollectWithoutBuild(IReadOnlyList<CodeFile> files)
+    {
+        return null;
+    }
 }

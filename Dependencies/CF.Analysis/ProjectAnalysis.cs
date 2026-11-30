@@ -116,7 +116,7 @@ internal sealed class ProjectAnalysis : IDisposable
 
         foreach(var reference in source.References)
         {
-            references.Add(MetadataReference.CreateFromFile(reference));
+            references.Add(LoadedReferences.Of(reference));
         }
 
         return ProjectInfo.Create(

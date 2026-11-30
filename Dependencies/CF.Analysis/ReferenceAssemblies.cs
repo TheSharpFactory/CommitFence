@@ -37,7 +37,7 @@ internal static class ReferenceAssemblies
     /// The reference assemblies of the newest .NET installed on this machine, found once.
     /// </summary>
     /// <returns>The full path of each assembly, in ordinal order.</returns>
-    /// <exception cref="InvalidOperationException">No .NET was found.</exception>
+    /// <exception cref="SdkNotFoundException">No .NET was found.</exception>
     public static IReadOnlyList<string> Installed()
     {
         return _installed.Value;
@@ -82,7 +82,7 @@ internal static class ReferenceAssemblies
                 return fromVariable;
         }
 
-        var onPath = FolderOfDotnetOnPath();
+        var onPath = FolderOfDotnetOn(Environment.GetEnvironmentVariable(PathVariable));
 
         if(onPath != null)
         {
@@ -92,13 +92,19 @@ internal static class ReferenceAssemblies
                 return fromPath;
         }
 
-        throw new InvalidOperationException("the .NET SDK was not found on this machine");
+        throw new SdkNotFoundException();
     }
 
-    private static string FolderOfDotnetOnPath()
+    /// <summary>
+    /// The folder of the .NET that the <c>dotnet</c> found on a search path belongs to: where the program really is, so a
+    /// <c>dotnet</c> that is a symbolic link (as on Linux and macOS) is followed to its target.
+    /// </summary>
+    /// <param name="searchPath">The folders to look in, separated as the platform separates a PATH.</param>
+    /// <returns>The folder that holds the program, or null when no folder of the search path holds one.</returns>
+    public static string FolderOfDotnetOn(string searchPath)
     {
         var executable = OperatingSystem.IsWindows() ? WindowsExecutable : UnixExecutable;
-        var rest = Environment.GetEnvironmentVariable(PathVariable).AsSpan();
+        var rest = searchPath.AsSpan();
 
         while(rest.Length > 0)
         {
@@ -107,11 +113,27 @@ internal static class ReferenceAssemblies
 
             rest = end >= 0 ? rest.Slice(end + 1) : ReadOnlySpan<char>.Empty;
 
-            if(folder.Length > 0 && File.Exists(Path.Combine(folder.ToString(), executable)))
-                return folder.ToString();
+            if(folder.Length == 0)
+                continue;
+
+            var program = Path.Combine(folder.ToString(), executable);
+
+            if(File.Exists(program))
+                return FolderOfTarget(program);
         }
 
         return null;
+    }
+
+    // The folder of the file a link points to, whatever the number of links in between; the folder of the file itself when it is no link.
+    private static string FolderOfTarget(string program)
+    {
+        var target = File.ResolveLinkTarget(program, true);
+
+        if(target == null)
+            return Path.GetDirectoryName(program);
+
+        return Path.GetDirectoryName(target.FullName);
     }
 
     // The folder under the parent whose name is the prefix and a version number, the newest by number; null when none.

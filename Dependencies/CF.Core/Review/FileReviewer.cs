@@ -37,7 +37,7 @@ public sealed class FileReviewer
     /// </summary>
     /// <remarks>
     /// The file's readings are the ways a build compiles it; with none, the file is read as it is written. Returns the
-    /// changed source for the rules that need meaning when the review has a change and the file was read.
+    /// source for the rules that need meaning when the file was read; its change is null for a file named on the command line.
     /// </remarks>
     internal ReadSource Review(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
     {
@@ -76,7 +76,7 @@ public sealed class FileReviewer
         run.AddFindings(change == null ? findings : ReachFilter.Keep(findings, change));
         AddCoverage(language, codeFile, readings, run);
 
-        return change == null ? null : new ReadSource(language, codeFile, ways, change);
+        return new ReadSource(language, codeFile, ways, change);
     }
 
     /// <summary>

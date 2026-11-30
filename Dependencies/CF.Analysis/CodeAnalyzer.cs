@@ -24,7 +24,7 @@ public static class CodeAnalyzer
     /// <returns>The facts of each file, in the ordinal order of the full paths.</returns>
     /// <exception cref="ArgumentNullException">The folder is null.</exception>
     /// <exception cref="System.IO.DirectoryNotFoundException">The folder does not exist.</exception>
-    /// <exception cref="InvalidOperationException">The .NET SDK was not found on this machine.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
     public static AnalysisResult AnalyzeFolder(string folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
@@ -48,7 +48,7 @@ public static class CodeAnalyzer
     /// <param name="code">The code; it need not compile on its own.</param>
     /// <returns>The one analysed file, whose path is null.</returns>
     /// <exception cref="ArgumentNullException">The code is null.</exception>
-    /// <exception cref="InvalidOperationException">The .NET SDK was not found on this machine.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
     public static AnalysisResult AnalyzeFragment(string code)
     {
         ArgumentNullException.ThrowIfNull(code);

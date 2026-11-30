@@ -39,6 +39,55 @@ public sealed class ReferenceAssembliesTests
         }
     }
 
+    /// <summary>
+    /// A <c>dotnet</c> on the PATH that is a symbolic link is followed to its target: the packs lie beside the target, not
+    /// beside the link.
+    /// </summary>
+    [Fact]
+    public void ADotnetThatIsALinkIsFollowedToItsTarget()
+    {
+        var root = Path.Combine(TestPaths.Temp, "cf-dotnet-" + Guid.NewGuid().ToString("N"));
+        var program = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
+
+        try
+        {
+            var real = Path.Combine(root, "real");
+            var links = Path.Combine(root, "links");
+
+            AddPack(real, "11.0.0", "net11.0");
+            Directory.CreateDirectory(links);
+            File.WriteAllText(Path.Combine(real, program), string.Empty);
+
+            if(!TryLink(Path.Combine(links, program), Path.Combine(real, program)))
+                Assert.Skip("this machine does not let a program make a symbolic link");
+
+            Assert.Equal(real, ReferenceAssemblies.FolderOfDotnetOn(links));
+            Assert.Null(ReferenceAssemblies.FolderOfDotnetOn(Path.Combine(root, "nothing-here")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static bool TryLink(string link, string target)
+    {
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+
+            return true;
+        }
+        catch(UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch(IOException)
+        {
+            return false;
+        }
+    }
+
     private static void AddPack(string root, string version, string framework)
     {
         var folder = Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", version, "ref", framework);

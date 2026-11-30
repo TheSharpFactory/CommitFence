@@ -111,7 +111,11 @@ public sealed class ChangeSetReview
         {
             if(run.Quick)
             {
-                ReviewFiles(files, Array.Empty<FileReading>(), run);
+                var sources = ReviewFiles(files, Array.Empty<FileReading>(), run);
+
+                // a change with no file of code gives the rules that judge code nothing to judge
+                if(settings != null && sources.Count > 0)
+                    QuickMeaningPass.Run(new QuickMeaningRequest { Rules = settings.ActiveRules, Sources = sources, Languages = _languages }, run);
             }
             else
             {

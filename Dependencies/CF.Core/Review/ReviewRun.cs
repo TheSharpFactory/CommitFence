@@ -32,7 +32,7 @@ internal sealed class ReviewRun
     {
         Quick = quick;
         if(quick)
-            _skipped.Add("Quick review left out the build, .editorconfig diagnostics, rules that need the compiler, and structure rules.");
+            _skipped.Add("Quick review left out the build, .editorconfig diagnostics, the compiler's warnings, project and solution files, whether a const field is needed as a constant, and structure rules.");
     }
 
     public bool Quick { get; }

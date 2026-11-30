@@ -13,8 +13,9 @@ namespace CF.Core.Review;
 /// Reviews named files against the rules of a settings file, as they lie in a folder.
 /// </summary>
 /// <remarks>
-/// Nothing is built, so the rules that need meaning, and the structure rules, are reported as not run, and a file that
-/// holds conditional sections is read in part, so the review is incomplete.
+/// Nothing is built, so the structure rules are reported as not run, and so are the rules that need meaning, unless the
+/// review is quick: then each file is read for what it means on its own, as in a review of staged files without a build. A
+/// file that holds conditional sections is read in part, so the review is incomplete.
 /// </remarks>
 public sealed class NamedFilesReview
 {
@@ -57,29 +58,42 @@ public sealed class NamedFilesReview
         var settings = _settings.Read(settingsPath);
 
         SettingsInTree.NoteSharedRules(settings, run);
+        var sources = new List<ReadSource>();
+
         foreach(var file in files)
         {
-            ReviewOne(file, settings.ActiveRules, run);
+            var source = ReviewOne(file, settings.ActiveRules, run);
+
+            if(source != null)
+                sources.Add(source);
         }
 
-        if(!quick)
+        if(quick)
+        {
+            QuickMeaningPass.Run(new QuickMeaningRequest { Rules = settings.ActiveRules, Sources = sources, Languages = _languages }, run);
+        }
+        else
+        {
             ReportNotRun(settings, run);
+        }
 
         run.ApplyPolicies(settings.Strictness, activeRules: settings.ActiveRules);
 
         return run.ToResult(_clock.Now - started);
     }
 
-    private void ReviewOne(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
+    private ReadSource ReviewOne(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run)
     {
         try
         {
-            _fileReviewer.Review(file, rules, run);
+            return _fileReviewer.Review(file, rules, run);
         }
         catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
         {
             run.AddCoverage(file.ReportedPath.Replace('\\', '/'), CoverageStatus.Failed, FailureText.Describe(exception));
         }
+
+        return null;
     }
 
     private void ReportNotRun(RuleSettings settings, ReviewRun run)

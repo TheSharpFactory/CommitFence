@@ -97,10 +97,10 @@ be reviewed, each with how to fix it.
 | `commitfence rules enable`, `disable`, `severity <id> block\|warn` | Switches a rule, or chooses whether it blocks or only warns |
 | `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input if the rule does not read the file's name |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
-| `commitfence review --staged [--quick]` | Reviews what is staged. `--quick` skips the build and rules that depend on it. |
+| `commitfence review --staged [--quick]` | Reviews what is staged. `--quick` skips the build: the rules about what the code means are judged from each changed file alone; the compiler's warnings, project files and `.editorconfig` diagnostics are left out and named. |
 | `commitfence fix <rule> <file> [--apply]` | Previews an .editorconfig fix for the whole file, or applies it if the file still matches the reviewed version. Uses the pushed changes by default. Select a local branch with `--head`, or use `--staged`, `--base` / `--head`, or `--all`. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
-| `commitfence review --files <path>... [--quick]` | Reviews the named files. `--quick` treats the rules requiring a build as intentionally omitted. |
+| `commitfence review --files <path>... [--quick]` | Reviews the named files. `--quick` skips the build: each file is judged whole for what its code means, and the rules that need a build are named as left out. |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder, as of the last commit |
 | `commitfence review ... --format prompt` | Prints what was found as a prompt to hand to an AI coding agent, in place of the usual report |
 | `commitfence review ... --format sarif` | Prints what was found as a SARIF 2.1.0 log, in place of the usual report, for build servers and code scanning |

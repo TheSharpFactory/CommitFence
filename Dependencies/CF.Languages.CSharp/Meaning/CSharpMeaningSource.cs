@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using CF.Analysis;
 using CF.Core.Code;
+using CF.Languages.CSharp.Catalog.Types;
 using CF.Languages.CSharp.Reader;
 using CF.Languages.CSharp.Toolchain;
 
@@ -15,6 +17,10 @@ namespace CF.Languages.CSharp.Meaning;
 /// </remarks>
 internal sealed class CSharpMeaningSource : IMeaningSource
 {
+    // The kinds of artifact whose rules a build alone can judge: the compiler's warnings, the project and solution files, and a
+    // const field that another file may need as a constant, which one file cannot tell.
+    private static readonly string[] _needingTheBuild = { CompilerWarningType.Name, ProjectType.Name, SolutionType.Name, FieldType.Field };
+
     private readonly CSharpToolchain _toolchain;
     private MeaningAnswers _laidOut;
     private MeaningApplier _applier;
@@ -38,6 +44,23 @@ internal sealed class CSharpMeaningSource : IMeaningSource
         }
 
         return _applier.Apply(file, artifacts);
+    }
+
+    public MeaningWithoutBuild CollectWithoutBuild(IReadOnlyList<CodeFile> files)
+    {
+        return new MeaningWithoutBuild { Answers = AnswersWithoutBuild(files), ArtifactTypesNeedingTheBuild = _needingTheBuild };
+    }
+
+    private static MeaningAnswers AnswersWithoutBuild(IReadOnlyList<CodeFile> files)
+    {
+        try
+        {
+            return FragmentMeaning.Of(files);
+        }
+        catch(SdkNotFoundException exception)
+        {
+            return FragmentMeaning.Missing(exception.Message);
+        }
     }
 
     public string FindMissingCoverage(CodeFile file, MeaningAnswers answers)

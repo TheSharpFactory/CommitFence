@@ -69,6 +69,42 @@ internal static class ReviewSources
         }
         """;
 
+    public static string NoSystemTuple { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CR17-3",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Rule 17: no System.Tuple",
+            "where": { "targetType": { "matches": "System.Tuple*" } },
+            "forbid": true
+        }
+        """;
+
+    public static string NoDateTimeNow { get; } = /*lang=json,strict*/ """
+        {
+            "id": "TEAM012",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Use IClock, not DateTime.Now",
+            "where": { "target": "System.DateTime.Now" },
+            "forbid": true
+        }
+        """;
+
+    public static string FieldNeededAsConstant { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CR19-1",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "Rule 19: a static get-only property instead of const, unless the language needs a constant",
+            "where": { "isConst": true, "neededAsConstant": false },
+            "forbid": true
+        }
+        """;
+
     public static string ProjectFile { get; } = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>

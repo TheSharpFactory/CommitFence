@@ -33,10 +33,28 @@ internal sealed class MeaningFactReader
     private static int ChainFields { get; } = 4;
 
     private readonly string _treeFolder;
+    private readonly string _fragmentName;
+    private readonly string _fragmentPath;
 
     public MeaningFactReader(string treeFolder)
     {
         _treeFolder = treeFolder;
+    }
+
+    private MeaningFactReader(string fragmentName, string fragmentPath)
+    {
+        _treeFolder = string.Empty;
+        _fragmentName = fragmentName;
+        _fragmentPath = fragmentPath;
+    }
+
+    /// <summary>
+    /// A reader for the facts of one fragment of code, which name the file the fragment was given as <paramref name="fragmentName" />:
+    /// it reads them as the facts of the file at <paramref name="fragmentPath" />.
+    /// </summary>
+    public static MeaningFactReader ForFragment(string fragmentName, string fragmentPath)
+    {
+        return new MeaningFactReader(fragmentName, fragmentPath);
     }
 
     /// <summary>
@@ -53,7 +71,26 @@ internal sealed class MeaningFactReader
 
         CheckClosing(closing, factLines, expectedFiles);
 
-        var batch = new FactBatch(closing[2]);
+        return ReadFacts(factLines, closingLines[0], partKey, closing[2]);
+    }
+
+    /// <summary>
+    /// The facts of one fragment of code, which were read with no build and so have no closing entry to check them against.
+    /// </summary>
+    /// <remarks>
+    /// Only for a reader made by <see cref="ForFragment" />. A fact of a build's log is never read this way.
+    /// </remarks>
+    public UnitFacts ReadFragment(IReadOnlyList<string> factLines, string partKey, string assembly)
+    {
+        if(_fragmentName == null)
+            throw new InvalidOperationException("only a reader made for a fragment reads facts that have no closing entry");
+
+        return ReadFacts(factLines, string.Empty, partKey, assembly);
+    }
+
+    private UnitFacts ReadFacts(IReadOnlyList<string> factLines, string closingLine, string partKey, string assembly)
+    {
+        var batch = new FactBatch(assembly);
         var foreign = 0;
 
         foreach(var line in factLines)
@@ -70,7 +107,7 @@ internal sealed class MeaningFactReader
         {
             PartKey = partKey,
             FactLines = factLines,
-            ClosingLine = closingLines[0],
+            ClosingLine = closingLine,
             Declarations = batch.Declarations,
             Uses = batch.Uses,
             Switches = batch.Switches,
@@ -355,6 +392,9 @@ internal sealed class MeaningFactReader
     {
         if(path.Length == 0)
             return string.Empty;
+
+        if(_fragmentName != null)
+            return string.CompareOrdinal(path, _fragmentName) == 0 ? _fragmentPath : null;
 
         var relative = ToolchainPaths.RelativeTo(_treeFolder, path);
 

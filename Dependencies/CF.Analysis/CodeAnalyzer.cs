@@ -27,8 +27,7 @@ public static class CodeAnalyzer
     /// <exception cref="InvalidOperationException">The .NET SDK was not found on this machine.</exception>
     public static AnalysisResult AnalyzeFolder(string folder)
     {
-        if(folder == null)
-            throw new ArgumentNullException(nameof(folder));
+        ArgumentNullException.ThrowIfNull(folder);
 
         var paths = SourceFolder.FilesUnder(folder);
         var source = SourceOf(ProjectName, paths, null);
@@ -52,8 +51,7 @@ public static class CodeAnalyzer
     /// <exception cref="InvalidOperationException">The .NET SDK was not found on this machine.</exception>
     public static AnalysisResult AnalyzeFragment(string code)
     {
-        if(code == null)
-            throw new ArgumentNullException(nameof(code));
+        ArgumentNullException.ThrowIfNull(code);
 
         var source = SourceOf(ProjectName, Array.Empty<string>(), code);
 

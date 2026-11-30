@@ -33,8 +33,7 @@ internal sealed class ProjectAnalysis : IDisposable
     /// <param name="source">What the project is made of.</param>
     public ProjectAnalysis(ProjectSource source)
     {
-        if(source == null)
-            throw new ArgumentNullException(nameof(source));
+        ArgumentNullException.ThrowIfNull(source);
 
         _files = new HashSet<string>(FilePaths.Comparer());
         _trees = new Dictionary<string, SyntaxTree>(FilePaths.Comparer());
@@ -145,8 +144,7 @@ internal sealed class ProjectAnalysis : IDisposable
 
     private SemanticModel ModelOf(string file)
     {
-        if(file == null)
-            throw new ArgumentNullException(nameof(file));
+        ArgumentNullException.ThrowIfNull(file);
 
         var path = FullPathOf(file);
 

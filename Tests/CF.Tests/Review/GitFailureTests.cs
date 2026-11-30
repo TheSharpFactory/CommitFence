@@ -19,21 +19,22 @@ public sealed class GitFailureTests
     private static readonly string[] _prePushHookCommand = new string[] { "review", "--hook", "pre-push", "origin", "local" };
 
     /// <summary>
-    /// A git diff or checkout failure marks the review incomplete and names the failing command.
+    /// A git diff failure marks a range review incomplete and names the failing command, whether the diff of the range or
+    /// the comparison of the working folder with the tree (there is no checkout) fails or times out.
     /// </summary>
     /// <param name="scenario">The git failure scenario under test.</param>
     [Theory]
     [InlineData("MissingObjectInTheDiff")]
-    [InlineData("CheckoutThatTimesOut")]
+    [InlineData("ComparisonThatTimesOut")]
     public void GitReadFailureLeavesReviewIncomplete(string scenario)
     {
         using(var harness = new ReviewHarness())
         {
             var runner = CreateGitScript(harness, scenario);
-            var dataFolder = new FolderOfTest(Path.Combine(harness.Scratch, "data"));
 
+            // a review that makes no build reads the settings file in the working folder
+            File.WriteAllText(Path.Combine(harness.RepositoryFolder, "commitfence.json"), ReviewSources.Settings(ReviewSources.Team010));
             harness.Git = new GitCommandLine(runner);
-            harness.Snapshots = new GitSnapshotStore(runner, dataFolder);
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("base", "head"), null);
 
@@ -51,8 +52,10 @@ public sealed class GitFailureTests
                 return;
             }
 
-            Assert.Contains("git read-tree failed", failed.Reason, StringComparison.Ordinal);
+            Assert.Contains("git diff failed: git did not finish within 120 seconds", failed.Reason, StringComparison.Ordinal);
             Assert.Contains("base..head", failed.What, StringComparison.Ordinal);
+            Assert.Single(runner.Requests, new RequestWithArgument("--name-only").Matches);
+            Assert.DoesNotContain(runner.Requests, new RequestWithArgument("read-tree").Matches);
         }
     }
 
@@ -111,7 +114,7 @@ public sealed class GitFailureTests
         return ScriptedProcessRunner.Output(ResolveRevision(request.Arguments[request.Arguments.Count - 1]) + "\n");
     }
 
-    private static ProcessResult AnswerReadTreeTimeout(ProcessRequest request)
+    private static ProcessResult AnswerComparisonTimeout(ProcessRequest request)
     {
         return new ProcessResult(-2, string.Empty, "git did not finish within 120 seconds and was stopped", true);
     }
@@ -127,8 +130,8 @@ public sealed class GitFailureTests
         return new ScriptedProcessRunner()
             .Route(new RequestWithArgument("--show-toplevel").Matches, topLevel.Answer)
             .Route(new RequestWithArgument("--verify").Matches, AnswerVerify)
-            .Route(new RequestWithArgument("diff").Matches, diffAnswer.Answer)
-            .Route(new RequestWithArgument("read-tree").Matches, AnswerReadTreeTimeout);
+            .Route(new RequestWithArgument("--name-only").Matches, AnswerComparisonTimeout)
+            .Route(new RequestWithArgument("diff").Matches, diffAnswer.Answer);
     }
 
     /// <summary>

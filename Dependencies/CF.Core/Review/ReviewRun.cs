@@ -29,11 +29,11 @@ internal sealed class ReviewRun
     private bool _uncommittedWork;
     private int _judgedAsGitHolds;
 
-    public ReviewRun(bool quick = false, bool reviewsFolder = false, bool reviewsStaged = false)
+    public ReviewRun(bool quick = false, bool reviewsFolder = false, bool reviewsChange = false)
     {
         Quick = quick;
         ReviewsFolder = reviewsFolder;
-        ReviewsStaged = reviewsStaged;
+        ReviewsChangeWithoutBuild = reviewsChange;
         if(quick)
         {
             _skipped.Add("Quick review left out the build, .editorconfig diagnostics, the compiler's warnings, project and solution files, whether a const field is needed as a constant, and structure rules.");
@@ -42,7 +42,7 @@ internal sealed class ReviewRun
         {
             _skipped.Add("This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, and the structure rules.");
         }
-        else if(reviewsStaged)
+        else if(reviewsChange)
         {
             _skipped.Add("This review made no build: it left out the .editorconfig diagnostics, the compiler's errors and warnings, the rules that read a project's build settings, the structure rules, and whether a const field is needed as a constant.");
         }
@@ -54,13 +54,16 @@ internal sealed class ReviewRun
     /// <summary>Whether this is the review of a whole folder on command, which judges the files of the working folder.</summary>
     public bool ReviewsFolder { get; }
 
-    /// <summary>Whether this is the review of the staged changes, which judges the files of the working folder or what git holds for them.</summary>
-    public bool ReviewsStaged { get; }
+    /// <summary>
+    /// Whether this is the review of a change that makes no build (the staged changes, a range of commits): it judges the
+    /// files of the working folder, or what git holds for the ones the working folder holds in another version.
+    /// </summary>
+    public bool ReviewsChangeWithoutBuild { get; }
 
-    /// <summary>Whether the review makes no build: a quick review, the review of a whole folder and the review of the staged changes.</summary>
+    /// <summary>Whether the review makes no build: a quick review, the review of a whole folder and the review of a change that makes no build.</summary>
     public bool WithoutBuild
     {
-        get { return Quick || ReviewsFolder || ReviewsStaged; }
+        get { return Quick || ReviewsFolder || ReviewsChangeWithoutBuild; }
     }
 
     public bool RanBuild { get; set; }

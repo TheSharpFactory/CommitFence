@@ -26,6 +26,7 @@ internal sealed class FakeGit : IGit
     private readonly List<TreeComparison> _diffs = new List<TreeComparison>();
     private readonly List<IReadOnlyList<IReadOnlyList<string>>> _textRequests = new List<IReadOnlyList<IReadOnlyList<string>>>();
     private readonly List<string> _uncommittedChecks = new List<string>();
+    private readonly List<TreeOrigin> _comparisonOrigins = new List<TreeOrigin>();
 
     public FakeGit(string workFolder)
     {
@@ -97,6 +98,20 @@ internal sealed class FakeGit : IGit
             lock(_syncRoot)
             {
                 return _textRequests.ToList();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The origin of the tree each comparison of the working folder with a tree was asked for, in order.
+    /// </summary>
+    public IReadOnlyList<TreeOrigin> ComparisonOrigins
+    {
+        get
+        {
+            lock(_syncRoot)
+            {
+                return _comparisonOrigins.ToList();
             }
         }
     }
@@ -283,6 +298,11 @@ internal sealed class FakeGit : IGit
 
     public IReadOnlyList<string> PathsDifferingInWorkFolder(RepositoryLocation repository, string tree, IReadOnlyList<string> paths, TreeOrigin origin)
     {
+        lock(_syncRoot)
+        {
+            _comparisonOrigins.Add(origin);
+        }
+
         var held = FilesOf(tree);
         var differing = new List<string>();
 

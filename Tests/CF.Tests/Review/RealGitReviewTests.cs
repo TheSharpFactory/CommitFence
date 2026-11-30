@@ -162,6 +162,42 @@ public sealed class RealGitReviewTests
     }
 
     /// <summary>
+    /// A range whose head commit holds a breach while the file on disk is fixed: the review makes no build and reads the
+    /// working folder, but a file the working folder holds in another version than the head commit is judged from the text
+    /// git holds, so the breach is reported at the commit's line; the review says so, leaves no folder in the data folder and
+    /// leaves the developer's work as it was.
+    /// </summary>
+    [Fact]
+    public void ARangeReviewJudgesTheCommitWhenTheFileOnDiskWasFixedAfterwards()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("range-fixed");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", _clean));
+            var baseCommit = repository.Commit("initial");
+
+            repository.Write("src/Core.cs", _breach);
+            repository.Commit("a breaking change");
+            repository.LeaveWorkInProgress();
+            repository.Write("src/Core.cs", _fixed);
+            var stateBefore = repository.CaptureDeveloperState();
+
+            var review = sandbox.RunProgram(repository.Folder, "review", "--base", baseCommit, "--head", "HEAD");
+
+            Assert.True(review.ExitCode == 1, $"Expected the range review to block with a finding, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+            Assert.Contains($"src/Core.cs({ReviewSources.LineOf(_breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.Contains("TEAM010", review.Output, StringComparison.Ordinal);
+            Assert.Contains("1 file was judged as git holds it", review.Output, StringComparison.Ordinal);
+            Assert.Contains(LeftOutLine, review.Output, StringComparison.Ordinal);
+            Assert.Equal(stateBefore, repository.CaptureDeveloperState());
+
+            if(Directory.Exists(sandbox.DataFolder))
+                Assert.Empty(Directory.GetDirectories(sandbox.DataFolder));
+        }
+    }
+
+    /// <summary>
     /// A staged review that was not asked quick is the same review as with <c>--quick</c>: the same findings and the same exit code.
     /// </summary>
     [Fact]

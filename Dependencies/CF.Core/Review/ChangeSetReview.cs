@@ -267,8 +267,9 @@ public sealed class ChangeSetReview
             paths.Add(file.Path);
         }
 
-        // the staged tree is the only one a review with no build has: git reads the index the caller works with
-        var differing = _git.PathsDifferingInWorkFolder(files.Tree.Repository, files.Tree.ChangeSet.Tree, paths, TreeOrigin.StagedIndex);
+        // a staged tree is compared with the index the caller works with, a commit's tree with the repository's own
+        var changeSet = files.Tree.ChangeSet;
+        var differing = _git.PathsDifferingInWorkFolder(files.Tree.Repository, changeSet.Tree, paths, changeSet.Origin);
 
         return new HashSet<string>(differing, StringComparer.Ordinal);
     }

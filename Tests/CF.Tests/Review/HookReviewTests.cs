@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Core.Code;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Texts;
 using CF.Tests.Review.Support;
@@ -130,6 +131,9 @@ public sealed class HookReviewTests
             Assert.DoesNotContain("as git holds", result.Output, StringComparison.Ordinal);
             Assert.Empty(harness.FakeSnapshotStore.Moves);
             Assert.Equal(0, _locksAsked);
+
+            // a staged tree is compared with the index the caller works with
+            Assert.Equal(TreeOrigin.StagedIndex, Assert.Single(harness.Fake.ComparisonOrigins));
         }
     }
 
@@ -263,7 +267,8 @@ public sealed class HookReviewTests
     }
 
     /// <summary>
-    /// A commit changing only <c>commitfence.json</c> validates settings without invoking a build toolchain.
+    /// A range changing only <c>commitfence.json</c> validates the settings file in the working folder without invoking a
+    /// build toolchain.
     /// </summary>
     /// <param name="scenario">The settings-only change scenario under test.</param>
     [Theory]
@@ -281,6 +286,7 @@ public sealed class HookReviewTests
             harness.Languages = new List<ILanguage> { new TestLanguage(toolchain) };
             harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010), ["src/Core.cs"] = source });
             harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = newSettings, ["src/Core.cs"] = source }, "old");
+            harness.WriteCommitToWorkFolder("new");
 
             var outcome = harness.Run("review", "--base", "old", "--head", "new");
 
@@ -289,7 +295,7 @@ public sealed class HookReviewTests
             {
                 Assert.Equal(ExitCode.BadSettingsOrUsage, outcome.ExitCode);
                 Assert.Contains("commitfence.json", outcome.Text, StringComparison.Ordinal);
-                Assert.Contains("tree under review", outcome.Text, StringComparison.Ordinal);
+                Assert.Contains("commitfence.json (in the working folder)", outcome.Text, StringComparison.Ordinal);
                 return;
             }
 

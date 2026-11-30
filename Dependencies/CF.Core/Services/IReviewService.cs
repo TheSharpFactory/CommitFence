@@ -26,9 +26,12 @@ public interface IReviewService
     /// it, in the repository the folder belongs to.
     /// </summary>
     /// <remarks>
-    /// The code is read from a private copy of the tree under review, never from the working folder, and only findings
-    /// on what the change touched are kept. When the scope cannot be established the result is incomplete, never a
-    /// pass. The settings file is read from that tree unless a path is given.
+    /// The code of a push is read from a private copy of the tree under review, never from the working folder. A review
+    /// of a range or of the staged changes makes no build: it reads the code and the settings file from the working
+    /// folder, except a changed file the working folder holds in another version than the tree under review, which it
+    /// judges from the text git holds. Only findings on what the change touched are kept. When the scope cannot be
+    /// established the result is incomplete, never a pass. The settings file is read from the tree (the working folder
+    /// for a review that makes no build) unless a path is given.
     /// </remarks>
     /// <param name="folder">A folder used to locate the repository.</param>
     /// <param name="scope">The changes or committed files to review.</param>

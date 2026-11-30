@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CF.Core.Ports;
 
 namespace CF.Core.Changes;
 
@@ -32,6 +33,7 @@ public sealed class ChangeSet
         WholeFolder = source.WholeFolder;
         HasUncommittedWork = source.HasUncommittedWork;
         Commit = source.Commit;
+        Origin = source.Origin;
     }
 
     /// <summary>
@@ -90,6 +92,12 @@ public sealed class ChangeSet
     public string Commit { get; private init; }
 
     /// <summary>
+    /// Where <see cref="Tree" /> comes from: the tree of a commit (a range, a pushed ref, a whole review) unless the change
+    /// set was taken from what is staged.
+    /// </summary>
+    public TreeOrigin Origin { get; private init; } = TreeOrigin.Commit;
+
+    /// <summary>
     /// Whether the working folder holds changes that are not committed and so are not part of this review.
     /// </summary>
     public bool HasUncommittedWork { get; private init; }
@@ -144,6 +152,15 @@ public sealed class ChangeSet
     public ChangeSet WithCommit(string commit)
     {
         return new ChangeSet(this) { Commit = commit };
+    }
+
+    /// <summary>
+    /// The same change set, whose tree was written from what is staged.
+    /// </summary>
+    /// <returns>A copy of this change set that says its tree comes from the staged index.</returns>
+    public ChangeSet WithStagedTree()
+    {
+        return new ChangeSet(this) { Origin = TreeOrigin.StagedIndex };
     }
 
     /// <summary>

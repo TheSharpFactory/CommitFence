@@ -44,6 +44,8 @@ public sealed partial class WholeRealGitTests
         }
         """;
 
+    // the directives of the fixture are written with @@ and become # here, so that a review of this file does not take them for
+    // conditional code of its own
     private static string Consumer { get; } = """
         namespace Consumer;
 
@@ -56,14 +58,14 @@ public sealed partial class WholeRealGitTests
 
             public static int Legacy()
             {
-        #if NET9_0
+        @@if NET9_0
                 return Library.Greeter.Old();
-        #else
+        @@else
                 return 0;
-        #endif
+        @@endif
             }
         }
-        """;
+        """.Replace("@@", "#", StringComparison.Ordinal);
 
     /// <summary>
     /// Running <c>review --all</c> judges the files git lists as the working folder holds them, reports nothing of a file
@@ -101,10 +103,12 @@ public sealed partial class WholeRealGitTests
     }
 
     /// <summary>
-    /// A warm push hook review and a cold range review report the exact same compile error when a renamed library file breaks a multi-targeted consumer.
+    /// A renamed library file breaks a multi-targeted consumer: the push hook, which still builds, reports the compile error,
+    /// and a range review of the same commits makes no build, so it reports no compile error and names the compiler's errors
+    /// as left out.
     /// </summary>
     [Fact]
-    public void WarmPushAndColdReviewFindTheSameBrokenConsumer()
+    public void ARangeReviewLeavesOutTheCompileErrorThatTheBuildingPushReports()
     {
         Assert.SkipUnless(HasReferencePackOf("9."), "the targeting pack of net9.0 is not installed, and a review never fetches packages, so the fixture cannot target net9.0");
         using(var sandbox = new GitSandbox())
@@ -148,11 +152,13 @@ public sealed partial class WholeRealGitTests
             // the whole text of the hook goes with a failure: on another system that is the only evidence there is
             Assert.True(Regex.IsMatch(hookText, $@"(?m)^Consumer/Use\.cs\({useLine},\d+\): error CS0117: .*\[Consumer, net9\.0\]\s*$"), "the hook said: " + hookText);
             Assert.DoesNotContain("[Consumer, net11.0", hookText, StringComparison.Ordinal);
-            Assert.Equal(1, cold.ExitCode);
-            var hookFindings = FindingsIn(hookText);
 
-            Assert.NotEmpty(hookFindings);
-            Assert.Equal(FindingsIn(cold.Output), hookFindings);
+            // the range review makes no build: no compile error, and it says what it left out
+            Assert.Equal(0, cold.ExitCode);
+            Assert.Empty(FindingsIn(cold.Output));
+            Assert.DoesNotContain("CS0117", cold.Output, StringComparison.Ordinal);
+            Assert.Contains(ReviewSources.ChangeReviewLeftOut, cold.Output, StringComparison.Ordinal);
+            Assert.NotEmpty(FindingsIn(hookText));
         }
     }
 

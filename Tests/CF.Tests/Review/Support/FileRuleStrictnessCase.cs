@@ -1,10 +1,9 @@
-using CF.Core.Findings;
 using CF.Core.Review;
 
 namespace CF.Tests.Review.Support;
 
 /// <summary>
-/// One strictness and compile-error mapping test case for <see cref="ReviewPolicyTests"/>.
+/// One case of <see cref="ReviewPolicyTests"/>: what a scripted build would say about a range, and the exit code the range review gives.
 /// </summary>
 internal sealed class FileRuleStrictnessCase : INamedCase
 {
@@ -19,6 +18,4 @@ internal sealed class FileRuleStrictnessCase : INamedCase
     public bool CompileError { get; init; }
 
     public ExitCode ExpectedCode { get; init; }
-
-    public Severity? FileEffect { get; init; }
 }

@@ -205,10 +205,20 @@ internal sealed class CommandRunner
         }
         catch(SettingsException exception)
         {
-            var shownPath = IsSettingsReadFromTree(arguments) ? SettingsFileName.Default + " (in the tree under review)" : settingsPath;
-
-            return Fail(SettingsFileName.FormatError(shownPath, exception));
+            return Fail(SettingsFileName.FormatError(ShownSettingsPath(arguments, settingsPath), exception));
         }
+    }
+
+    private static string ShownSettingsPath(ReviewArguments arguments, string settingsPath)
+    {
+        if(!IsSettingsReadFromTree(arguments))
+            return settingsPath;
+
+        // a review of a range makes no build and reads the settings file where it lies, in the working folder
+        if(arguments.Mode == ReviewMode.Range)
+            return SettingsFileName.Default + " (in the working folder)";
+
+        return SettingsFileName.Default + " (in the tree under review)";
     }
 
     private ExitCode RunReviewCommand(ReviewArguments arguments, string settingsPath)

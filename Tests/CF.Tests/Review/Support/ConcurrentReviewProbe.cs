@@ -6,13 +6,13 @@ using System.Threading.Tasks;
 namespace CF.Tests.Review.Support;
 
 /// <summary>
-/// Coordinates and records file reads, tree moves, and lock contention for concurrent review tests.
+/// Holds the first of two reviews while it reads a file of the working folder, and records the files read, for the tests of
+/// reviews that run at the same time.
 /// </summary>
 internal sealed class ConcurrentReviewProbe
 {
     private readonly Lock _syncRoot = new Lock();
     private readonly TaskCompletionSource _firstIsReading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly TaskCompletionSource _secondIsWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _letFirstGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _sourceReads;
 
@@ -23,19 +23,12 @@ internal sealed class ConcurrentReviewProbe
         get { return _firstIsReading.Task; }
     }
 
-    public Task SecondIsWaiting
-    {
-        get { return _secondIsWaiting.Task; }
-    }
-
-    public Thread SecondThread { get; private set; }
-
     public void BeforeRead(string path)
     {
         if(!path.EndsWith("Core.cs", StringComparison.Ordinal) || Interlocked.Increment(ref _sourceReads) != 1)
             return;
 
-        // the first review has its tree in the private copy and is about to read it: it waits here
+        // the first review is about to read its file in the working folder: it waits here
         _firstIsReading.SetResult();
         _letFirstGo.Task.GetAwaiter().GetResult();
     }
@@ -44,21 +37,6 @@ internal sealed class ConcurrentReviewProbe
     {
         if(path.EndsWith("Core.cs", StringComparison.Ordinal))
             Record("read:" + text.AsSpan().Slice(0, 9).Trim().ToString());
-    }
-
-    public void OnTreeMoved(string tree)
-    {
-        Record("move:" + (string.CompareOrdinal(tree, FakeGit.TreeIdOf("headA")) == 0 ? "A" : "B"));
-    }
-
-    public void OnLockAsked(int count)
-    {
-        if(count != 2)
-            return;
-
-        SecondThread = Thread.CurrentThread;
-        Record("asked:B");
-        _secondIsWaiting.SetResult();
     }
 
     public void ReleaseFirst()

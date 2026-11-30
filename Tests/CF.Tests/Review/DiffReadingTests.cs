@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using CF.Core.Changes;
-using CF.Core.Code;
 using CF.Core.Collections;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Rules;
+using CF.Languages.CSharp;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -62,6 +64,8 @@ public sealed class DiffReadingTests
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
 
+            // the tree of a range is a commit's: git compares the working folder with it by the repository's own index
+            Assert.Equal(TreeOrigin.Commit, Assert.Single(harness.Fake.ComparisonOrigins));
             Assert.Equal(expected, OrderedLocations(result.Findings));
             Assert.Equal(expected.Count == 0 ? ReviewOutcome.Clean : ReviewOutcome.Blocked, result.Outcome);
         }
@@ -107,6 +111,7 @@ public sealed class DiffReadingTests
 
             harness.Fake.DiffAnswer = diffAnswer.Answer;
             harness.Fake.TextDiffAnswer = textDiffAnswer.Answer;
+            harness.WriteCommitToWorkFolder("new");
 
             var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
 
@@ -196,43 +201,9 @@ public sealed class DiffReadingTests
         var before = ReviewSources.ClassWith("public class Box", protectedMethod);
         var after = ReviewSources.ClassWith("internal class Box", protectedMethod);
         var line = ReviewSources.LineOf(after, "protected int Size");
-        var declarations = new List<MeaningDeclaration>
-        {
-            new MeaningDeclaration
-            {
-                File = "src/Doc.cs",
-                Start = new SourcePoint(3, 1),
-                Kind = "class",
-                Name = "Box",
-                Assembly = "Demo",
-                Access = "internal",
-                ContainerAccess = string.Empty
-            },
-            new MeaningDeclaration
-            {
-                File = "src/Doc.cs",
-                Start = new SourcePoint(line, 5),
-                Kind = "method",
-                Name = "Size",
-                Assembly = "Demo",
-                Access = "protected",
-                ContainerAccess = "internal"
-            }
-        };
-        var answers = new MeaningAnswers
-        {
-            Language = "csharp",
-            Declarations = declarations,
-            Uses = new List<MeaningUse>(),
-            Parts = new List<string>(),
-            Gaps = new List<string>(),
-            FailedBuilds = new List<string>(),
-            TreeAssemblies = new List<string>()
-        };
-        var toolchainAnswer = new FixedToolchainAnswer(new List<Finding>(), answers);
-        var toolchain = new FakeToolchain { Answer = toolchainAnswer.Answer };
 
-        harness.Languages = new List<ILanguage> { new TestLanguage(toolchain, new FakeMeaningSource(answers)) };
+        // the meaning of the header (the class is internal) comes from the real analysis of the C# code, with no build
+        harness.Analyses = new List<ICodeAnalysis> { new CSharpCodeAnalysis() };
         AddChange(harness, string.Join(",", ReviewSources.Team011Written, ReviewSources.Team011), before, after);
 
         return new List<ExpectedFindingLocation>
@@ -282,5 +253,6 @@ public sealed class DiffReadingTests
 
         harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Doc.cs"] = before });
         harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Doc.cs"] = after }, "old");
+        harness.WriteCommitToWorkFolder("new");
     }
 }

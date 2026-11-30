@@ -113,6 +113,25 @@ internal sealed class ReviewHarness : IDisposable
         return new CommandOutcome(exitCode, output.ToString(), error.ToString());
     }
 
+    /// <summary>
+    /// Writes the files of a commit the fake git holds into the repository folder, the settings file included: a review
+    /// that makes no build reads the working folder, and a commit of the fake git is on no disk until a test puts it there.
+    /// A commit a test leaves out of the folder is read from git, as a file the working folder holds in another version is.
+    /// </summary>
+    /// <param name="commitName">The name the commit was added under.</param>
+    public void WriteCommitToWorkFolder(string commitName)
+    {
+        var files = Fake.FilesOf(FakeGit.TreeIdOf(commitName));
+
+        foreach(var file in files)
+        {
+            var path = Path.Combine(RepositoryFolder, file.Key);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, file.Value);
+        }
+    }
+
     public void Dispose()
     {
         _folder.Dispose();

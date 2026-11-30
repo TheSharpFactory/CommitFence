@@ -45,7 +45,7 @@ public sealed class TreeReview
 
     /// <summary>
     /// Reviews the change in the repository the folder belongs to. The settings file is read from the reviewed tree
-    /// unless a path is given.
+    /// (from the working folder for a review that makes no build) unless a path is given.
     /// </summary>
     /// <param name="folder">The folder used to locate the repository.</param>
     /// <param name="scope">The push, staged content or range to review.</param>
@@ -87,7 +87,7 @@ public sealed class TreeReview
     private ReviewResult FinishLocked(TreeReviewRequest request)
     {
         var scope = request.Scope;
-        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope), ReviewsStaged(scope));
+        var run = new ReviewRun(scope.Quick, ReviewsWholeFolder(scope), ReviewsChangeWithoutBuild(scope));
         var result = (ReviewResult)null;
         var ended = default(DateTimeOffset);
 
@@ -117,17 +117,17 @@ public sealed class TreeReview
     }
 
     /// <summary>
-    /// The staged changes are judged where they lie, with no build, whether or not the review was asked quick: decided by
-    /// the kind of the scope as well.
+    /// The staged changes and a range of commits are judged where they lie, with no build, whether or not the review was
+    /// asked quick: decided by the kind of the scope as well. A push still builds.
     /// </summary>
-    private static bool ReviewsStaged(ReviewScope scope)
+    private static bool ReviewsChangeWithoutBuild(ReviewScope scope)
     {
-        return scope.Kind == ScopeKind.Staged;
+        return scope.Kind == ScopeKind.Staged || scope.Kind == ScopeKind.Range;
     }
 
     private static bool MakesNoBuild(ReviewScope scope)
     {
-        return scope.Quick || ReviewsWholeFolder(scope) || ReviewsStaged(scope);
+        return scope.Quick || ReviewsWholeFolder(scope) || ReviewsChangeWithoutBuild(scope);
     }
 
     private void Record(TreeReviewRequest request, ReviewResult result, DateTimeOffset ended, bool full)

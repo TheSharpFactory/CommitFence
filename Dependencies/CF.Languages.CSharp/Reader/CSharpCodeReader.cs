@@ -9,8 +9,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CF.Languages.CSharp.Reader;
 
 /// <summary>
-/// Reads C# with Roslyn's parser alone: no build, no project, no meaning. Code switched by #if is read with the symbols
-/// it is given, or with none defined.
+/// Reads C# with Roslyn's parser alone: no build, no project, no meaning. Code switched by #if is read with no symbols
+/// defined.
 /// </summary>
 internal sealed class CSharpCodeReader : ICodeReader
 {
@@ -45,16 +45,6 @@ internal sealed class CSharpCodeReader : ICodeReader
             RejectSyntaxErrors(whole);
 
         return WalkArtifacts(file, part);
-    }
-
-    public IReadOnlyList<Artifact> Read(CodeFile file, IReadOnlyList<string> definedSymbols)
-    {
-        var nonCode = TryReadNonCode(file);
-
-        if(nonCode != null)
-            return nonCode;
-
-        return ReadWith(file, _plainOptions.WithPreprocessorSymbols(definedSymbols));
     }
 
     public bool HasConditionalSections(CodeFile file)

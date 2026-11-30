@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
-using System.Text;
 using CF.Analysis.Catalog.Types;
 using CF.Analysis.Reader;
 using CF.Core.Code;
@@ -12,18 +10,14 @@ using CF.Languages.CSharp.Toolchain;
 namespace CF.Languages.CSharp.Meaning;
 
 /// <summary>
-/// Turns the notes of the meaning analyzer in one compiler log into facts, after checking them against the closing
-/// entry.
+/// Turns the fact lines of the meaning analyzer into facts: those of one fragment of code, or those of a compiled tree.
 /// </summary>
 /// <remarks>
-/// The check is that there is exactly one closing entry, in the format this version reads, and its count and checksum
-/// are those of the facts found. A log without it, or cut short, is not evidence.
+/// A fact line that is not written as this version reads it is not evidence: the reading throws
+/// <see cref="MeaningLogException" />.
 /// </remarks>
 internal sealed class MeaningFactReader
 {
-    private static string FormatVersion { get; } = "4";
-    private static string ClosingLabel { get; } = "END";
-    private static int ClosingFields { get; } = 6;
     private static int DeclarationFields { get; } = 8;
     private static int UseFields { get; } = 14;
     private static int SwitchFields { get; } = 5;
@@ -58,37 +52,34 @@ internal sealed class MeaningFactReader
     }
 
     /// <summary>
-    /// The facts of one project and framework.
+    /// The facts of one compiled project and framework, which name their files by their full path.
     /// </summary>
     /// <remarks>
-    /// Throws <see cref="MeaningLogException" /> when the log is not complete evidence;
-    /// <paramref name="expectedFiles" /> is how many source files the build said the project compiles, and fewer files
-    /// analyzed than that is a log that was cut short.
+    /// Only for a reader made with the folder of the tree. The tests' own compiler reads the facts of the analyzer this way.
     /// </remarks>
-    public UnitFacts Read(IReadOnlyList<string> factLines, IReadOnlyList<string> closingLines, string partKey, int expectedFiles)
+    public UnitFacts ReadTree(IReadOnlyList<string> factLines, string assembly)
     {
-        var closing = ReadClosing(closingLines);
+        if(_fragmentName != null)
+            throw new InvalidOperationException("only a reader made for a tree reads facts that name their files by their full path");
 
-        CheckClosing(closing, factLines, expectedFiles);
-
-        return ReadFacts(factLines, closingLines[0], partKey, closing[2]);
+        return ReadFacts(factLines, assembly);
     }
 
     /// <summary>
-    /// The facts of one fragment of code, which were read with no build and so have no closing entry to check them against.
+    /// The facts of one fragment of code, which were read with no build.
     /// </summary>
     /// <remarks>
-    /// Only for a reader made by <see cref="ForFragment" />. A fact of a build's log is never read this way.
+    /// Only for a reader made by <see cref="ForFragment" />.
     /// </remarks>
-    public UnitFacts ReadFragment(IReadOnlyList<string> factLines, string partKey, string assembly)
+    public UnitFacts ReadFragment(IReadOnlyList<string> factLines, string assembly)
     {
         if(_fragmentName == null)
             throw new InvalidOperationException("only a reader made for a fragment reads facts that have no closing entry");
 
-        return ReadFacts(factLines, string.Empty, partKey, assembly);
+        return ReadFacts(factLines, assembly);
     }
 
-    private UnitFacts ReadFacts(IReadOnlyList<string> factLines, string closingLine, string partKey, string assembly)
+    private UnitFacts ReadFacts(IReadOnlyList<string> factLines, string assembly)
     {
         var batch = new FactBatch(assembly);
         var foreign = 0;
@@ -105,61 +96,12 @@ internal sealed class MeaningFactReader
 
         return new UnitFacts
         {
-            PartKey = partKey,
-            FactLines = factLines,
-            ClosingLine = closingLine,
             Declarations = batch.Declarations,
             Uses = batch.Uses,
             Switches = batch.Switches,
             Constructs = batch.Constructs,
             ConstFields = batch.ConstFields()
         };
-    }
-
-    private static string[] ReadClosing(IReadOnlyList<string> closingLines)
-    {
-        if(closingLines.Count == 0)
-            throw new MeaningLogException("the log has no closing entry of the meaning analyzer, so its facts may be missing or cut short (the repository may have switched analyzers off)");
-
-        if(closingLines.Count > 1)
-            throw new MeaningLogException("the log has more than one closing entry of the meaning analyzer");
-
-        var fields = FactLine.Split(closingLines[0]);
-
-        if(fields.Length != ClosingFields || string.CompareOrdinal(fields[0], ClosingLabel) != 0)
-            throw new MeaningLogException("the closing entry of the meaning analyzer is not written as expected");
-
-        if(string.CompareOrdinal(fields[1], FormatVersion) != 0)
-            throw new MeaningLogException($"the meaning analyzer wrote format {fields[1]}, and this version of CommitFence reads format {FormatVersion}");
-
-        return fields;
-    }
-
-    private static void CheckClosing(string[] closing, IReadOnlyList<string> factLines, int expectedFiles)
-    {
-        var count = FactLine.ReadNumber(closing[4], "the number of facts");
-
-        if(count != factLines.Count)
-            throw new MeaningLogException($"the closing entry of the meaning analyzer counts {count} facts and the log holds {factLines.Count}");
-
-        if(string.CompareOrdinal(closing[5], Checksum(factLines)) != 0)
-            throw new MeaningLogException("the checksum in the closing entry of the meaning analyzer is not that of the facts in the log");
-
-        var analyzed = FactLine.ReadNumber(closing[3], "the number of files analyzed");
-
-        if(analyzed < expectedFiles)
-            throw new MeaningLogException($"the meaning analyzer looked at {analyzed} of the {expectedFiles} source files the project compiles");
-    }
-
-    private static string Checksum(IReadOnlyList<string> factLines)
-    {
-        var sorted = new List<string>(factLines);
-
-        sorted.Sort(StringComparer.Ordinal);
-
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", sorted)));
-
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     /// <summary>

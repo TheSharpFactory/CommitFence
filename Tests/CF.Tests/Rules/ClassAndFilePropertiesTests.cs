@@ -112,7 +112,7 @@ public sealed class ClassAndFilePropertiesTests
         {
             var data = fixture.Commands.DataFolder;
             var files = new SystemFileSystem();
-            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(fixture.Folder), files, data) };
+            var languages = new List<ILanguage> { new CSharpLanguage(new FakeDotnet(), files, data) };
             var service = new RuleService(files, new FileSettingsLock(data), languages);
 
             var fromPaste = service.TryRule(fixture.SettingsPath, "CHECK", source, null);

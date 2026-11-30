@@ -26,17 +26,6 @@ public interface IMeaningSource
     IReadOnlyList<Artifact> Apply(CodeFile file, IReadOnlyList<Artifact> artifacts, MeaningAnswers answers);
 
     /// <summary>
-    /// Why the build answers do not cover this file for rules that need meaning, or nothing when they do.
-    /// </summary>
-    /// <param name="file">The source file to check coverage for.</param>
-    /// <param name="answers">The semantic answers collected from the build.</param>
-    /// <returns>A plain explanation of why semantic coverage is missing, or <c>null</c> when covered.</returns>
-    string FindMissingCoverage(CodeFile file, MeaningAnswers answers)
-    {
-        return null;
-    }
-
-    /// <summary>
     /// What the changed files mean, read with no build, for a review that makes none.
     /// </summary>
     /// <remarks>

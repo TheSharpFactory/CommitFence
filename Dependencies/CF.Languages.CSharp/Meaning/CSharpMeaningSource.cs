@@ -3,18 +3,14 @@ using CF.Analysis;
 using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;
-using CF.Languages.CSharp.Reader;
-using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp.Meaning;
 
 /// <summary>
-/// Where C# meaning comes from: the facts our analyzer writes into the compiler's log during the review's build
-///.
+/// Where C# meaning comes from: what the compiler's own reading of a piece of code says, with no build.
 /// </summary>
 /// <remarks>
-/// It answers for the tree before a push through the toolchain, and turns the answers into the meaning properties of
-/// the catalog. A review applies one set of answers to many files, so the layout of the answers is made once.
+/// It answers for a piece of code, to try a rule, and turns the answers into the meaning properties of the catalog. A review applies one set of answers to many files, so the layout of the answers is made once.
 /// </remarks>
 internal sealed class CSharpMeaningSource : IMeaningSource
 {
@@ -28,19 +24,8 @@ internal sealed class CSharpMeaningSource : IMeaningSource
         new ArtifactTypeNeedingTheBuild { Name = FieldType.Field, Reason = "the rule judges whether a const field is needed as a constant, which depends on the other files of the project and not on this code alone" }
     };
 
-    private readonly CSharpToolchain _toolchain;
     private MeaningAnswers _laidOut;
     private MeaningApplier _applier;
-
-    public CSharpMeaningSource(CSharpToolchain toolchain)
-    {
-        _toolchain = toolchain;
-    }
-
-    public MeaningAnswers Collect(MeaningRequest request)
-    {
-        return _toolchain.AnswerFor(request);
-    }
 
     public IReadOnlyList<Artifact> Apply(CodeFile file, IReadOnlyList<Artifact> artifacts, MeaningAnswers answers)
     {
@@ -68,18 +53,5 @@ internal sealed class CSharpMeaningSource : IMeaningSource
         {
             return FragmentMeaning.Missing(exception.Message);
         }
-    }
-
-    public string FindMissingCoverage(CodeFile file, MeaningAnswers answers)
-    {
-        if(!ProjectFileReader.IsProjectFile(file.Path))
-            return null;
-
-        var facts = ProjectFacts.For(answers);
-
-        if(facts != null && facts.Find(file.Path) != null)
-            return null;
-
-        return $"no build evaluated {file.Path}";
     }
 }

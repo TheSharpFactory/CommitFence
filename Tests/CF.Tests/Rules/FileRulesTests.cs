@@ -265,7 +265,7 @@ public sealed class FileRulesTests
         fixture.Write(".editorconfig", builder.ToString());
         fixture.Write("tests/C.g.cs", string.Empty);
         fixture.Write("tests/C.old.cs", string.Empty);
-        var reader = new EditorConfigRules(new SystemFileSystem(), new DotnetTool(new FakeDotnet(TestPaths.Temp)));
+        var reader = new EditorConfigRules(new SystemFileSystem(), new DotnetTool(new FakeDotnet()));
 
         return Assert.Single(reader.Read(fixture.Folder).Rules);
     }

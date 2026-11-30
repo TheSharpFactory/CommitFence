@@ -58,8 +58,6 @@ public sealed class MeaningCoverageTests
         }
         """;
 
-    private static readonly string[] _extraSymbols = new string[] { "EXTRA" };
-
     /// <summary>Uses retain the written name of each occurrence, including inferred types and unnamed uses.</summary>
     [Fact]
     public void UsageNamesComeFromTheSource()
@@ -83,15 +81,15 @@ public sealed class MeaningCoverageTests
         }
     }
 
-    /// <summary>Switches use the compiled expression type and are omitted from meaning rules when uncompiled.</summary>
+    /// <summary>Switches use the compiled expression type, and code under a symbol that is not defined is not read.</summary>
     [Fact]
     public void SwitchesHaveSectionsAndGoverningKinds()
     {
         var file = new CodeFile(ExampleFile, "csharp", SwitchSource);
-        var syntax = new CSharpCodeReader().Read(file, _extraSymbols);
+        var syntax = new CSharpCodeReader().Read(file);
         var artifacts = Apply(file, syntax);
 
-        Assert.Equal(6, BuildChecksFixture.OfType(syntax, "switch-statement").Count);
+        Assert.Equal(5, BuildChecksFixture.OfType(syntax, "switch-statement").Count);
 
         var compiled = BuildChecksFixture.OfType(artifacts, "switch-statement");
 

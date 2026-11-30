@@ -20,7 +20,7 @@ internal static class MeaningAnswerBuilder
 
     private static readonly string[] _typeKinds = { "class", "struct", "record", "interface", "enum", "delegate" };
 
-    public static MeaningAnswers Build(IReadOnlyList<UnitFacts> units, IReadOnlyList<string> gaps, IReadOnlyList<string> failedBuilds, IReadOnlyList<string> treeAssemblies)
+    public static MeaningAnswers Build(IReadOnlyList<UnitFacts> units, IReadOnlyList<string> gaps, IReadOnlyList<string> treeAssemblies)
     {
         var declarationKeys = new HashSet<string>(StringComparer.Ordinal);
         var declarations = new List<MeaningDeclaration>();
@@ -42,7 +42,6 @@ internal static class MeaningAnswerBuilder
         }
 
         var files = FindTypeFiles(declarations);
-        var parts = DistinctParts(units);
         var resolvedUses = new List<MeaningUse>(uses.Count);
 
         foreach(var use in uses)
@@ -55,36 +54,15 @@ internal static class MeaningAnswerBuilder
             Language = LanguageId,
             Declarations = declarations,
             Uses = resolvedUses,
-            Parts = parts,
             Gaps = gaps,
-            FailedBuilds = failedBuilds,
             TreeAssemblies = treeAssemblies
         };
 
         SwitchFacts.Keep(answers, new SwitchFacts(units));
         ConstructFacts.Keep(answers, new ConstructFacts(units));
         ConstFieldFacts.Keep(answers, new ConstFieldFacts(units));
-        CompilerWarningFacts.Keep(answers, new CompilerWarningFacts(units));
-        var projectFacts = ProjectFacts.CaptureFor(units);
-
-        if(projectFacts != null)
-            ProjectFacts.Keep(answers, projectFacts);
 
         return answers;
-    }
-
-    private static List<string> DistinctParts(IReadOnlyList<UnitFacts> units)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var parts = new List<string>();
-
-        foreach(var unit in units)
-        {
-            if(seen.Add(unit.PartKey))
-                parts.Add(unit.PartKey);
-        }
-
-        return parts;
     }
 
     private static string DeclarationKey(MeaningDeclaration declaration)

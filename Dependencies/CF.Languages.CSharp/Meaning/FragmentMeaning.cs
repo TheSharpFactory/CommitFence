@@ -38,7 +38,7 @@ internal static class FragmentMeaning
                 units.Add(FactsOf(file));
         }
 
-        return MeaningAnswerBuilder.Build(units, new List<string>(), new List<string>(), new List<string>());
+        return MeaningAnswerBuilder.Build(units, new List<string>(), new List<string>());
     }
 
     /// <summary>
@@ -56,6 +56,6 @@ internal static class FragmentMeaning
         var analysed = CodeAnalyzer.AnalyzeFragment(file.Content).Files[0];
         var reader = MeaningFactReader.ForFragment(FragmentName, file.Path);
 
-        return reader.ReadFragment(analysed.Facts, file.Path, FragmentAssembly);
+        return reader.ReadFragment(analysed.Facts, FragmentAssembly);
     }
 }

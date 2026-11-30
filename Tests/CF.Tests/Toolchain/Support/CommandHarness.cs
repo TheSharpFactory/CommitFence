@@ -32,7 +32,7 @@ internal sealed class CommandHarness
     {
         _folder = folder;
         _fileSystem = fileSystem == null ? new SystemFileSystem() : fileSystem;
-        _processRunner = processRunner == null ? new FakeDotnet(folder) : processRunner;
+        _processRunner = processRunner == null ? new FakeDotnet() : processRunner;
         DataFolder = new TestDataFolder(Path.Combine(folder, "data"));
         _settingsLock = settingsLock == null ? new FileSettingsLock(DataFolder) : settingsLock;
     }

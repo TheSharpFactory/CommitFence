@@ -106,7 +106,7 @@ public sealed class MeaningFormatTests
         var integer = MeaningCompiler.AnalyzeWith("Examples", Path.Combine(TestPaths.Temp, "cf-meaning-kinds"), sources, new CompileSettings());
         var text = MeaningCompiler.AnalyzeWith("ExamplesWide", Path.Combine(TestPaths.Temp, "cf-meaning-kinds"), sources, new CompileSettings { Symbols = _wideSymbols });
 
-        var artifacts = BuildChecksFixture.Read(sources, ExampleFile, new MeaningAnalysis[] { integer, text }, Array.Empty<string>());
+        var artifacts = BuildChecksFixture.Read(sources, ExampleFile, new MeaningAnalysis[] { integer, text });
 
         var switches = BuildChecksFixture.OfType(artifacts, "switch-statement");
         var expectedKinds = new string[] { "integer", "string" };

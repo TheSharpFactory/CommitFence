@@ -89,36 +89,6 @@ public sealed class Finding
     /// </summary>
     public ArtifactReach Reach { get; init; }
 
-    /// <summary>
-    /// The same finding, said to hold for these projects and target frameworks only.
-    /// </summary>
-    /// <param name="project">The projects the finding holds for.</param>
-    /// <param name="targetFramework">The target frameworks the finding holds for.</param>
-    /// <returns>A copy of the finding with the projects and target frameworks replaced.</returns>
-    public Finding HoldingFor(string project, string targetFramework)
-    {
-        return new Finding
-        {
-            RuleId = RuleId,
-            Source = Source,
-            Severity = Severity,
-            Language = Language,
-            Project = project,
-            TargetFramework = targetFramework,
-            File = File,
-            Line = Line,
-            Column = Column,
-            Message = Message,
-            Why = Why,
-            Reach = Reach,
-            FileSeverity = FileSeverity,
-            ProjectFile = ProjectFile,
-            BuildFramework = BuildFramework,
-            CoveredRuleId = CoveredRuleId,
-            CoveredMessage = CoveredMessage
-        };
-    }
-
     internal Finding WithSeverity(Severity severity)
     {
         return new Finding

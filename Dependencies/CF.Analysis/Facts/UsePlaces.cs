@@ -22,6 +22,14 @@ internal sealed class UsePlaces
     private readonly HashSet<int> _writtenTuples = new HashSet<int>();
     private bool _hasOnePlacePerLine;
 
+    public UsePlaces(UseTarget target)
+    {
+        Target = target;
+    }
+
+    /// <summary>What the places use.</summary>
+    public UseTarget Target { get; }
+
     /// <summary>Records a use, joining what syntax and operations find at the same place.</summary>
     public void Add(int position, UsePlace place)
     {
@@ -44,6 +52,24 @@ internal sealed class UsePlaces
     }
 
     /// <summary>
+    /// The places as line and column with what is known of each, in file order.
+    /// </summary>
+    public IReadOnlyList<UseSpot> Spots(SyntaxTree tree, CancellationToken cancellation)
+    {
+        var spots = new List<UseSpot>();
+        var written = _hasOnePlacePerLine ? OnePerLine(tree, cancellation) : _places;
+
+        foreach(var place in written)
+        {
+            var start = tree.GetLineSpan(new TextSpan(place.Key, 0), cancellation).StartLinePosition;
+
+            spots.Add(new UseSpot(start.Line + 1, start.Character + 1, place.Value));
+        }
+
+        return spots;
+    }
+
+    /// <summary>
     /// Writes the positions as line and column pairs, then the names, the call marks, the type arguments and the passed
     /// parameter types as parallel lists. A list leaves out its empty entries at the end.
     /// </summary>
@@ -54,23 +80,20 @@ internal sealed class UsePlaces
         var calls = new List<string>();
         var typeArguments = new List<string>();
         var passed = new List<string>();
-        var written = _hasOnePlacePerLine ? OnePerLine(tree, cancellation) : _places;
 
-        foreach(var place in written)
+        foreach(var spot in Spots(tree, cancellation))
         {
             if(positions.Length > 0)
                 positions.Append(',');
 
-            var start = tree.GetLineSpan(new TextSpan(place.Key, 0), cancellation).StartLinePosition;
-
-            positions.Append((start.Line + 1).ToString(CultureInfo.InvariantCulture));
+            positions.Append(spot.Line.ToString(CultureInfo.InvariantCulture));
             positions.Append(':');
-            positions.Append((start.Character + 1).ToString(CultureInfo.InvariantCulture));
+            positions.Append(spot.Column.ToString(CultureInfo.InvariantCulture));
 
-            names.Add(place.Value.WrittenName);
-            calls.Add(place.Value.IsCall ? "1" : string.Empty);
-            typeArguments.Add(place.Value.TypeArguments);
-            passed.Add(place.Value.PassedParameterTypes);
+            names.Add(spot.Detail.WrittenName);
+            calls.Add(spot.Detail.IsCall ? "1" : string.Empty);
+            typeArguments.Add(spot.Detail.TypeArguments);
+            passed.Add(spot.Detail.PassedParameterTypes);
         }
 
         return FactText.Join(positions.ToString(), JoinList(names, ","), JoinList(calls, ","), JoinList(typeArguments, ";"), JoinList(passed, ";"));

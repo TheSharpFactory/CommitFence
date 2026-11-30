@@ -16,17 +16,23 @@ namespace CF.Analysis.Reader;
 /// </summary>
 internal static class ClassProperties
 {
-    /// <summary>Builds the syntax properties of a class declaration.</summary>
+    /// <summary>Builds the syntax properties of a class declaration; the two that read the file's name and folder are left out when there is no file path.</summary>
     public static IReadOnlyList<Property> Create(ClassDeclarationSyntax node, SourceLines lines, string filePath)
     {
-        return new PropertyList()
+        var properties = new PropertyList()
             .Syntax(CSharpNames.Name, node.Identifier.ValueText)
             .Syntax(CSharpNames.WrittenAccess, AccessRules.WrittenAccess(node.Modifiers))
             .Syntax(CSharpNames.Modifiers, DeclarationFacts.ModifierText(node.Modifiers))
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(node.Parent as TypeDeclarationSyntax))
-            .Syntax(CSharpNames.IsNested, node.Parent is TypeDeclarationSyntax)
-            .Syntax(CSharpNames.IsNamedLikeFile, string.Equals(node.Identifier.ValueText, Path.GetFileNameWithoutExtension(filePath), StringComparison.Ordinal))
-            .Syntax(ClassType.Folder, FolderOf(filePath))
+            .Syntax(CSharpNames.IsNested, node.Parent is TypeDeclarationSyntax);
+
+        if(filePath != null)
+        {
+            properties.Syntax(CSharpNames.IsNamedLikeFile, string.Equals(node.Identifier.ValueText, Path.GetFileNameWithoutExtension(filePath), StringComparison.Ordinal));
+            properties.Syntax(ClassType.Folder, FolderOf(filePath));
+        }
+
+        return properties
             .Syntax(ClassType.BaseTypes, BaseTypesOf(node.BaseList))
             .Syntax(CSharpNames.IsPartial, node.Modifiers.Any(SyntaxKind.PartialKeyword))
             .Syntax(CSharpNames.Lines, lines.LineCount(node))

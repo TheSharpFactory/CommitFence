@@ -28,6 +28,8 @@ internal sealed class ConstFactWriter
     private readonly SemanticModel _model;
     private readonly CancellationToken _cancellation;
     private readonly SortedSet<string> _references = new SortedSet<string>(StringComparer.Ordinal);
+    private readonly SortedSet<string> _needed = new SortedSet<string>(StringComparer.Ordinal);
+    private readonly List<ConstChain> _chains = new List<ConstChain>();
 
     public ConstFactWriter(SemanticModel model, CancellationToken cancellation)
     {
@@ -37,6 +39,24 @@ internal sealed class ConstFactWriter
 
     /// <summary>The K fact of a const field declaration, or nothing for any other field.</summary>
     public string WriteDeclaration(FieldDeclarationSyntax node)
+    {
+        var keys = KeysOf(node);
+
+        if(keys == null)
+            return null;
+
+        var start = _model.SyntaxTree.GetLineSpan(node.Span, _cancellation).StartLinePosition;
+
+        return FactText.Join(
+            "K",
+            _model.SyntaxTree.FilePath,
+            (start.Line + 1).ToString(CultureInfo.InvariantCulture),
+            (start.Character + 1).ToString(CultureInfo.InvariantCulture),
+            string.Join(";", keys));
+    }
+
+    /// <summary>The keys of the fields a const field declaration declares, or nothing for any other field.</summary>
+    public IReadOnlyList<string> KeysOf(FieldDeclarationSyntax node)
     {
         if(!node.Modifiers.Any(SyntaxKind.ConstKeyword))
             return null;
@@ -49,14 +69,19 @@ internal sealed class ConstFactWriter
                 keys.Add(KeyOf(field));
         }
 
-        var start = _model.SyntaxTree.GetLineSpan(node.Span, _cancellation).StartLinePosition;
+        return keys;
+    }
 
-        return FactText.Join(
-            "K",
-            _model.SyntaxTree.FilePath,
-            (start.Line + 1).ToString(CultureInfo.InvariantCulture),
-            (start.Character + 1).ToString(CultureInfo.InvariantCulture),
-            string.Join(";", keys));
+    /// <summary>The key of each const field named where the language needs a constant.</summary>
+    public IReadOnlyCollection<string> NeededKeys
+    {
+        get { return _needed; }
+    }
+
+    /// <summary>Each const field named in the initializer of another const field.</summary>
+    public IReadOnlyList<ConstChain> Chains
+    {
+        get { return _chains; }
     }
 
     /// <summary>Takes in a simple name: when it names a const field where a constant is needed, a fact is kept for it.</summary>
@@ -75,10 +100,16 @@ internal sealed class ConstFactWriter
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
 
         if(context == ConstContextKind.Needed)
+        {
             _references.Add(FactText.Join("Q", _model.SyntaxTree.FilePath, KeyOf(field)));
+            _needed.Add(KeyOf(field));
+        }
 
         if(context == ConstContextKind.Initializer && _model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol holder)
+        {
             _references.Add(FactText.Join("E", _model.SyntaxTree.FilePath, KeyOf(holder), KeyOf(field)));
+            _chains.Add(new ConstChain(KeyOf(holder), KeyOf(field)));
+        }
     }
 
     /// <summary>The Q and E facts, each once.</summary>

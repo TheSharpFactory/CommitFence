@@ -7,7 +7,7 @@ internal sealed partial class ArtifactWalker
 {
     public override void VisitClassDeclaration(ClassDeclarationSyntax node)
     {
-        Enter(CSharpNames.Class, node, ClassProperties.Create(node, _lines, _file.Path), ArtifactReaches.ForClass(node, _lines));
+        Enter(CSharpNames.Class, node, WithDeclaredAccess(ClassProperties.Create(node, _lines, _namedPath), node, false), ArtifactReaches.ForClass(node, _lines));
         base.VisitClassDeclaration(node);
         _parents.Pop();
     }

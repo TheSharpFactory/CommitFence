@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace CF.Analysis.Reader;
+namespace CF.Languages.CSharp.Reader;
 
 /// <summary>
 /// Lazily builds a single-file semantic model so constant expressions in SuppressMessage attributes can be evaluated

@@ -25,6 +25,18 @@ internal sealed class PropertyList
         return Add(name, PropertyKind.Syntax, PropertyValue.FromBoolean(flag));
     }
 
+    /// <summary>Adds a property whose value the compiler's answers give.</summary>
+    public PropertyList Meaning(string name, string text)
+    {
+        return Add(name, PropertyKind.Meaning, PropertyValue.FromText(text));
+    }
+
+    /// <summary>Adds a property whose value the compiler's answers give.</summary>
+    public PropertyList Meaning(string name, bool flag)
+    {
+        return Add(name, PropertyKind.Meaning, PropertyValue.FromBoolean(flag));
+    }
+
     public IReadOnlyList<Property> ToList()
     {
         return _properties;

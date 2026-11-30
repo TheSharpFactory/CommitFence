@@ -29,6 +29,7 @@ internal static class DeclarationFactWriter
             return null;
 
         var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
+        var access = AccessOf(symbol);
 
         return FactText.Join(
             "D",
@@ -37,8 +38,24 @@ internal static class DeclarationFactWriter
             (start.Character + 1).ToString(CultureInfo.InvariantCulture),
             kind,
             symbol is INamedTypeSymbol type ? SymbolText.TypeName(type) : SymbolText.Signature(symbol),
-            SymbolText.Access(symbol.DeclaredAccessibility),
-            ContainerAccess(symbol));
+            access.Access,
+            access.ContainerAccess);
+    }
+
+    /// <summary>The declared access of a declaration and of the type that holds it, or nothing when the compiler has no symbol for it.</summary>
+    public static DeclaredAccess AccessOf(SemanticModel model, SyntaxNode node, CancellationToken cancellation)
+    {
+        var symbol = model.GetDeclaredSymbol(node, cancellation);
+
+        if(symbol == null)
+            return null;
+
+        return AccessOf(symbol);
+    }
+
+    private static DeclaredAccess AccessOf(ISymbol symbol)
+    {
+        return new DeclaredAccess(SymbolText.Access(symbol.DeclaredAccessibility), ContainerAccess(symbol));
     }
 
     private static string ContainerAccess(ISymbol symbol)

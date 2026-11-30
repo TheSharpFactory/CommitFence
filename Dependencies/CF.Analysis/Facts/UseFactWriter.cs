@@ -120,6 +120,19 @@ internal sealed class UseFactWriter
         }
     }
 
+    /// <summary>Every target used, with every place it is used, in the order of the facts.</summary>
+    public IReadOnlyList<UseGroup> Groups()
+    {
+        var groups = new List<UseGroup>();
+
+        foreach(var use in _uses)
+        {
+            groups.Add(new UseGroup(use.Value.Target, use.Value.Spots(_model.SyntaxTree, _cancellation)));
+        }
+
+        return groups;
+    }
+
     private void AddMethod(IMethodSymbol method, SyntaxNode scope, int position, UsePlace place)
     {
         AddTarget(TargetOf(method), scope, position, place);
@@ -220,7 +233,7 @@ internal sealed class UseFactWriter
 
         if(!_uses.TryGetValue(key, out var places))
         {
-            places = new UsePlaces();
+            places = new UsePlaces(target);
             _uses[key] = places;
         }
 

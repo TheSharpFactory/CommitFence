@@ -14,9 +14,7 @@ internal static class FactCollector
     public static IReadOnlyList<string> Collect(SemanticModel model, CancellationToken cancellation)
     {
         var facts = new List<string>();
-        var uses = new UseFactWriter(model, cancellation);
-        var resolved = new ResolvedUses(model, uses, cancellation);
-        var constants = new ConstFactWriter(model, cancellation);
+        var collector = new UseCollector(model, cancellation);
 
         foreach(var node in model.SyntaxTree.GetRoot(cancellation).DescendantNodes())
         {
@@ -25,31 +23,19 @@ internal static class FactCollector
             if(declaration != null)
                 facts.Add(declaration);
 
-            if(node is SimpleNameSyntax name)
-            {
-                uses.Add(name);
-                constants.Add(name);
-            }
-
-            if(node is PredefinedTypeSyntax type)
-                uses.Add(type);
-
-            if(node is TupleTypeSyntax tuple)
-                uses.Add(tuple);
-
             if(node is SwitchStatementSyntax statement)
                 facts.Add(SwitchFactWriter.Write(model, statement, cancellation));
 
-            var construct = ReadConstructFact(model, node, constants, cancellation);
+            var construct = ReadConstructFact(model, node, collector.Constants, cancellation);
 
             if(construct != null)
                 facts.Add(construct);
 
-            resolved.Add(node);
+            collector.Take(node);
         }
 
-        facts.AddRange(uses.ToFacts());
-        facts.AddRange(constants.ToFacts());
+        facts.AddRange(collector.Uses.ToFacts());
+        facts.AddRange(collector.Constants.ToFacts());
         return facts;
     }
 

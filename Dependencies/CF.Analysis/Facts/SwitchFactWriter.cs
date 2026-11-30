@@ -11,15 +11,21 @@ internal static class SwitchFactWriter
     /// <summary>Writes an S fact with the source path, line, column and governing kind.</summary>
     public static string Write(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
     {
+        var start = model.SyntaxTree.GetLineSpan(statement.SwitchKeyword.Span, cancellation).StartLinePosition;
+
+        return FactText.Join("S", model.SyntaxTree.FilePath, (start.Line + 1).ToString(CultureInfo.InvariantCulture),
+            (start.Character + 1).ToString(CultureInfo.InvariantCulture), GoverningKind(model, statement, cancellation));
+    }
+
+    /// <summary>The kind of the expression type switched on: enum, integer, string, char, boolean or other.</summary>
+    public static string GoverningKind(SemanticModel model, SwitchStatementSyntax statement, CancellationToken cancellation)
+    {
         var type = model.GetTypeInfo(statement.Expression, cancellation).Type;
 
         if(type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             type = named.TypeArguments[0];
 
-        var start = model.SyntaxTree.GetLineSpan(statement.SwitchKeyword.Span, cancellation).StartLinePosition;
-
-        return FactText.Join("S", model.SyntaxTree.FilePath, (start.Line + 1).ToString(CultureInfo.InvariantCulture),
-            (start.Character + 1).ToString(CultureInfo.InvariantCulture), KindOf(type));
+        return KindOf(type);
     }
 
     private static string KindOf(ITypeSymbol type)

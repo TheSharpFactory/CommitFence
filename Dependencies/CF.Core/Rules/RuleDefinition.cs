@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CF.Core.Findings;
 
@@ -94,6 +95,30 @@ public sealed class RuleDefinition
             Require = Require,
             Forbid = Forbid,
             Paths = Paths,
+            Message = Message,
+            Why = Why,
+            Enabled = Enabled,
+            SharedFrom = SharedFrom
+        };
+    }
+
+    /// <summary>
+    /// The same rule with no paths, so that it looks at every file: for a caller that judges the paths itself.
+    /// </summary>
+    /// <returns>A copy of the rule with an empty list of paths.</returns>
+    public RuleDefinition WithoutPaths()
+    {
+        return new RuleDefinition
+        {
+            Id = Id,
+            Language = Language,
+            ArtifactType = ArtifactType,
+            Severity = Severity,
+            Title = Title,
+            Where = Where,
+            Require = Require,
+            Forbid = Forbid,
+            Paths = Array.Empty<string>(),
             Message = Message,
             Why = Why,
             Enabled = Enabled,

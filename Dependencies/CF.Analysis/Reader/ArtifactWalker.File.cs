@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CF.Analysis.Catalog;
@@ -15,13 +16,7 @@ internal sealed partial class ArtifactWalker
     {
         var span = _lines.SpanBetween(node.FullSpan);
         var reach = new ArtifactReach(span, Array.Empty<SourceSpan>(), null) { IsWholeFile = true };
-        var properties = new PropertyList()
-            .Syntax(CSharpNames.Name, Path.GetFileName(_file.Path))
-            .Syntax(CSharpNames.TypesInFile, CountTypes(node.Members))
-            .Syntax(CSharpNames.Lines, CountLines(node))
-            .Syntax(FileType.LineEndings, LineEndingsOf(node))
-            .Syntax(FileType.HasTypeNamedLikeFile, HasTypeNamed(node.Members, ExpectedTypeName(_file.Path)))
-            .ToList();
+        var properties = FileProperties(node);
 
         _artifacts.Add(new Artifact
         {
@@ -36,6 +31,24 @@ internal sealed partial class ArtifactWalker
             VisitDirectives(node);
 
         base.VisitCompilationUnit(node);
+    }
+
+    /// <summary>The properties of the file; the two that read its name are left out when the code has no file.</summary>
+    private IReadOnlyList<Property> FileProperties(CompilationUnitSyntax node)
+    {
+        var properties = new PropertyList();
+
+        if(_namedPath != null)
+            properties.Syntax(CSharpNames.Name, Path.GetFileName(_namedPath));
+
+        properties.Syntax(CSharpNames.TypesInFile, CountTypes(node.Members));
+        properties.Syntax(CSharpNames.Lines, CountLines(node));
+        properties.Syntax(FileType.LineEndings, LineEndingsOf(node));
+
+        if(_namedPath != null)
+            properties.Syntax(FileType.HasTypeNamedLikeFile, HasTypeNamed(node.Members, ExpectedTypeName(_namedPath)));
+
+        return properties.ToList();
     }
 
     private static int CountTypes(SyntaxList<MemberDeclarationSyntax> members)

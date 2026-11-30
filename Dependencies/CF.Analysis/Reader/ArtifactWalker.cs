@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Threading;
+using CF.Analysis.Facts;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,13 +16,31 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
 {
     private readonly CodeFile _file;
     private readonly SourceLines _lines;
+    private readonly string _namedPath;
     private readonly List<Artifact> _artifacts = new List<Artifact>();
     private readonly Stack<Artifact> _parents = new Stack<Artifact>();
 
+    /// <summary>
+    /// A walker that reads the syntax alone: no meaning property and no usage artifact. The file's own path names the file.
+    /// </summary>
     public ArtifactWalker(CodeFile file, SourceLines lines)
     {
         _file = file;
         _lines = lines;
+        _namedPath = file.Path;
+    }
+
+    /// <summary>
+    /// A walker that is given what the compiler says, and so also writes the meaning properties and the usage artifacts.
+    /// </summary>
+    public ArtifactWalker(WalkRequest request)
+    {
+        _file = request.File;
+        _lines = request.Lines;
+        _namedPath = request.NamedPath;
+        _model = request.Model;
+        _joinsConstFields = request.JoinsConstFields;
+        _collector = new UseCollector(request.Model, CancellationToken.None);
     }
 
     public IReadOnlyList<Artifact> Artifacts

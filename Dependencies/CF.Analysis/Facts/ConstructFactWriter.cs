@@ -21,6 +21,32 @@ internal static class ConstructFactWriter
     /// <summary>The fact of a comparison with null, or nothing when the expression is not one.</summary>
     public static string WriteNullComparison(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
     {
+        var kind = NullComparisonOperand(model, node, cancellation);
+
+        if(kind == null)
+            return null;
+
+        var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
+
+        return Write("N", model.SyntaxTree.FilePath, start, kind);
+    }
+
+    /// <summary>The fact of a member access written with this, or nothing when the access is not one.</summary>
+    public static string WriteThisAccess(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
+    {
+        var kind = ThisAccessMember(model, node, cancellation);
+
+        if(kind == null)
+            return null;
+
+        var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
+
+        return Write("T", model.SyntaxTree.FilePath, start, kind);
+    }
+
+    /// <summary>What the other side of a comparison with null is, or nothing when the expression is not one.</summary>
+    public static string NullComparisonOperand(SemanticModel model, BinaryExpressionSyntax node, CancellationToken cancellation)
+    {
         if(!node.IsKind(SyntaxKind.EqualsExpression) && !node.IsKind(SyntaxKind.NotEqualsExpression))
             return null;
 
@@ -31,21 +57,19 @@ internal static class ConstructFactWriter
 
         var other = leftIsNull ? node.Right : node.Left;
         var type = model.GetTypeInfo(other, cancellation).Type;
-        var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
 
-        return Write("N", model.SyntaxTree.FilePath, start, OperandKind(type));
+        return OperandKind(type);
     }
 
-    /// <summary>The fact of a member access written with this, or nothing when the access is not one.</summary>
-    public static string WriteThisAccess(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
+    /// <summary>What the member reached through this is, or nothing when the access is not written with this.</summary>
+    public static string ThisAccessMember(SemanticModel model, MemberAccessExpressionSyntax node, CancellationToken cancellation)
     {
         if(!node.Expression.IsKind(SyntaxKind.ThisExpression))
             return null;
 
         var symbol = model.GetSymbolInfo(node.Name, cancellation).Symbol;
-        var start = model.SyntaxTree.GetLineSpan(node.Span, cancellation).StartLinePosition;
 
-        return Write("T", model.SyntaxTree.FilePath, start, MemberKind(symbol));
+        return MemberKind(symbol);
     }
 
     private static string Write(string label, string filePath, LinePosition start, string word)

@@ -142,7 +142,13 @@ internal sealed class ProjectAnalysis : IDisposable
             filePath: path);
     }
 
-    private SemanticModel ModelOf(string file)
+    /// <summary>
+    /// What the compiler says of one file of the project.
+    /// </summary>
+    /// <param name="file">A file of the project, as the project names it.</param>
+    /// <returns>The semantic model of the file's syntax tree.</returns>
+    /// <exception cref="ArgumentException">The file is not one of the project's files.</exception>
+    public SemanticModel ModelOf(string file)
     {
         ArgumentNullException.ThrowIfNull(file);
 

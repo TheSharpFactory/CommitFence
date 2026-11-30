@@ -348,9 +348,9 @@ internal sealed partial class ArtifactWalker
     {
         var properties = new PropertyList()
             .Syntax(ConstructType.Kind, kind)
-            .Syntax(CSharpNames.Lines, reach.Own.EndLine - reach.Own.StartLine + 1)
-            .ToList();
+            .Syntax(CSharpNames.Lines, reach.Own.EndLine - reach.Own.StartLine + 1);
 
-        AddLeaf(ConstructType.Name, node, properties, reach);
+        AddConstructMeaning(properties, node, kind);
+        AddLeaf(ConstructType.Name, node, properties.ToList(), reach);
     }
 }

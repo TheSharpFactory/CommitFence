@@ -105,6 +105,17 @@ internal static class ReviewSources
         }
         """;
 
+    public static string SwitchOnEnumsAndIntegers { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CR16-2",
+            "language": "csharp",
+            "for": "switch-statement",
+            "severity": "block",
+            "title": "Rule 16: switch only on enums and integers",
+            "require": { "governingKind": ["enum", "integer"] }
+        }
+        """;
+
     /// <summary>
     /// What a review of a whole folder says it left out, because it makes no build.
     /// </summary>

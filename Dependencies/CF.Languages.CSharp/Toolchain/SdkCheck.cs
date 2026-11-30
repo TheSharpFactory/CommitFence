@@ -18,7 +18,7 @@ internal sealed class SdkCheck
     }
 
     /// <summary>
-    /// The version of the SDK the tree would be built with, or a plain message that says what is missing and what to do.
+    /// The version of the SDK that dotnet selects for the tree, or a plain message that says what is missing and what to do.
     /// </summary>
     public SdkCheckResult Check(string treeFolder)
     {
@@ -28,10 +28,10 @@ internal sealed class SdkCheck
             return SdkCheckResult.Ready(result.Output.Trim());
 
         if(result.TimedOut)
-            return SdkCheckResult.NotReady("The machine is not ready: the dotnet command did not answer in time (" + DotnetTool.SummarizeErrors(result) + "), so the C# code cannot be built. Check that dotnet runs from a terminal, then try again.");
+            return SdkCheckResult.NotReady("The machine is not ready: the dotnet command did not answer in time (" + DotnetTool.SummarizeErrors(result) + "), so the C# code cannot be judged. Check that dotnet runs from a terminal, then try again.");
 
         if(result.ExitCode == -1)
-            return SdkCheckResult.NotReady("The machine is not ready: the .NET SDK is not installed (the dotnet command cannot be started), so the C# code cannot be built. Install the .NET SDK the repository uses, then try again.");
+            return SdkCheckResult.NotReady("The machine is not ready: the .NET SDK is not installed (the dotnet command cannot be started), so the C# code cannot be judged. Install the .NET SDK the repository uses, then try again.");
 
         return SdkCheckResult.NotReady("The machine is not ready: no installed .NET SDK fits the global.json of this repository (dotnet says: " + DotnetTool.SummarizeErrors(result) + "). Install the SDK version global.json asks for, or change global.json, then try again.");
     }

@@ -65,7 +65,7 @@ internal sealed class FakeDoctorService : IDoctorService
         {
             hookFails ? FailingHook() : Passing("Git and the hook", "The pre-push hook runs CommitFence first", new DoctorText("Line 2 of ", DoctorTextPart.CodeText(".git/hooks/pre-push"), ", ending in ", DoctorTextPart.CodeText("|| exit $?"), ", so it can stop a push.")),
             Passing("Git and the hook", "Git finds the program", new DoctorText(DoctorTextPart.CodeText("commitfence.path"), " is ", DoctorTextPart.CodeText(program), $", version {Samples.InstalledVersion}.")),
-            Passing("C#", "The .NET SDK the repository needs is installed", new DoctorText("No global.json, so the newest: 11.0.100, which builds net11.0."))
+            Passing("C#", "The .NET SDK the repository needs is installed", new DoctorText("No global.json, so the newest: 11.0.100, which provides the reference assemblies of net11.0."))
         };
         var machine = new DoctorMachineFacts
         {
@@ -116,7 +116,7 @@ internal sealed class FakeDoctorService : IDoctorService
             Impact = DoctorImpact.Sdk
         };
 
-        return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, a full review cannot build the push, so the push ends as Review incomplete and is refused.") };
+        return report with { Checks = checks, Heading = "1 check fails", Verdict = new DoctorText("Until it is fixed, no C# rule is judged: the review says so, ends as Review incomplete, and the push is refused.") };
     }
 
     /// <summary>

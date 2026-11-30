@@ -6,7 +6,7 @@ public enum DoctorImpact
     /// <summary>A review may be affected.</summary>
     Review,
 
-    /// <summary>The review cannot build the push.</summary>
+    /// <summary>No C# rule can be judged.</summary>
     Sdk,
 
     /// <summary>The hook cannot start a suitable program.</summary>

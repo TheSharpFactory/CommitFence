@@ -18,7 +18,7 @@ internal sealed class LanguageCardViewModel
     public string Detail { get; }
 
     /// <summary>
-    /// "Files ending in .cs: 502 in CommitFence. A full review builds them with the repository's .NET SDK."
+    /// "Files ending in .cs: 502 in CommitFence. A full review judges them with the reference assemblies of the repository's .NET SDK."
     /// </summary>
     private static string DetailOf(LanguageReport report, string repositoryName)
     {

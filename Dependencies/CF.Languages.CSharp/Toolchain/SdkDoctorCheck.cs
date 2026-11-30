@@ -80,7 +80,7 @@ internal sealed partial class SdkDoctorCheck : DoctorCheck
 
         if(selection.Problem == null && version.Success)
         {
-            return Pass(new DoctorText("No ", CodeText(GlobalJson), ", so the newest: ", CodeText(selection.Version), ", which builds ",
+            return Pass(new DoctorText("No ", CodeText(GlobalJson), ", so the newest: ", CodeText(selection.Version), ", which provides the reference assemblies of ",
                 CodeText("net" + version.Groups["framework"].Value), "."), selection.Version);
         }
 

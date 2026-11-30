@@ -27,7 +27,7 @@ public sealed class FileReviewer
     /// </summary>
     /// <param name="fileSystem">The source file reader.</param>
     /// <param name="languages">The supported languages in ownership priority order.</param>
-    /// <param name="analyses">What judges the code of a language with no build, one for each language that has one.</param>
+    /// <param name="analyses">What judges the code of a language, one for each language that has one.</param>
     public FileReviewer(IFileSystem fileSystem, IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses)
     {
         _fileSystem = fileSystem;
@@ -108,7 +108,7 @@ public sealed class FileReviewer
     }
 
     /// <summary>
-    /// Reviews the whole of a folder on command, with no build: see <see cref="FolderReviewer" />.
+    /// Reviews the whole of a folder on command: see <see cref="FolderReviewer" />.
     /// </summary>
     /// <param name="request">The files git lists, where they are read and the rules.</param>
     internal void ReviewFolder(FolderReviewRequest request)
@@ -195,14 +195,14 @@ public sealed class FileReviewer
     }
 
     /// <summary>
-    /// A file read with no symbol defined, because no build said how it is compiled, is read in part when it holds
+    /// A file read with no symbol defined is read in part when it holds
     /// conditional sections: the review is then incomplete, never a pass.
     /// </summary>
     private static void AddCoverage(ILanguage language, CodeFile codeFile, ReviewRun run)
     {
         if(language.Reader.HasConditionalSections(codeFile))
         {
-            run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read; a review with a build reads it");
+            run.AddCoverage(codeFile.Path, CoverageStatus.Failed, "read in part: code switched by a symbol was not read");
         }
         else
         {

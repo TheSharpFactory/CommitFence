@@ -35,7 +35,7 @@ public sealed class DoctorTests
     private static readonly SdkSelectionCase[] _sdkSelectionCases = new SdkSelectionCase[]
     {
         new SdkSelectionCase { Name = "global.json pinned SDK missing when rollForward disabled", GlobalJson = GlobalJson, Selected = false, Found = "global.json asks for 10.0.100 and does not roll forward; this machine has 11.0.100 only." },
-        new SdkSelectionCase { Name = "no global.json selects newest net11 SDK", GlobalJson = null, Selected = true, Found = "No global.json, so the newest: 11.0.100, which builds net11.0." },
+        new SdkSelectionCase { Name = "no global.json selects newest net11 SDK", GlobalJson = null, Selected = true, Found = "No global.json, so the newest: 11.0.100, which provides the reference assemblies of net11.0." },
         new SdkSelectionCase { Name = "global.json pinned SDK installed passes", GlobalJson = GlobalJson, Selected = true, Found = "global.json asks for 10.0.100 and dotnet selects 10.0.100." }
     };
 

@@ -68,7 +68,7 @@ public sealed class CSharpLanguage : ILanguage
     /// <inheritdoc />
     public string FullReviewNote
     {
-        get { return "A full review builds them with the repository's .NET SDK."; }
+        get { return "A full review judges them with the reference assemblies of the repository's .NET SDK."; }
     }
 
     /// <inheritdoc />

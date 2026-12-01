@@ -16,6 +16,7 @@ internal sealed class PlaceWrite
         Removed = new List<string>();
         Effects = new List<string>();
         Values = new List<WrittenValue>();
+        OwnNameProofs = new List<IOwnNameProof>();
     }
 
     /// <summary>True when every step wrote; false when a step gave a reason.</summary>
@@ -35,6 +36,12 @@ internal sealed class PlaceWrite
 
     /// <summary>True when a step rewrote a name, so the name must bind to the same symbol after the fix.</summary>
     public bool RewritesName { get; private set; }
+
+    /// <summary>True when a step rewrote one simple name, which the fixed text must bind to the same symbol.</summary>
+    public bool UsesSimpleNameProof { get; private set; }
+
+    /// <summary>The steps that rewrote a name and prove it by themselves.</summary>
+    public List<IOwnNameProof> OwnNameProofs { get; }
 
     /// <summary>The changes of every step.</summary>
     public List<TextEdit> Edits { get; }
@@ -73,6 +80,15 @@ internal sealed class PlaceWrite
     public void NoteNameRewritten()
     {
         RewritesName = true;
+        UsesSimpleNameProof = true;
+    }
+
+    /// <summary>Notes that a step rewrote a name and proves it by itself.</summary>
+    /// <param name="proof">The step's own proof.</param>
+    public void NoteOwnNameProof(IOwnNameProof proof)
+    {
+        RewritesName = true;
+        OwnNameProofs.Add(proof);
     }
 
     /// <summary>Adds what one step wrote.</summary>

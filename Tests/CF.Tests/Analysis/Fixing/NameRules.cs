@@ -45,4 +45,22 @@ internal static class NameRules
 
         return Forbidding(id, "usage", where);
     }
+
+    /// <summary>A rule that asks the counter of every for loop to be one name.</summary>
+    public static RuleDefinition LoopCounterIs(string id, string name)
+    {
+        var where = Conditions(Condition("kind", Comparison.Is, Text("for")));
+        var require = Conditions(Condition("counter", Comparison.Is, Text(name)));
+
+        return Requiring(id, "loop", where, require);
+    }
+
+    /// <summary>A rule that asks the counter of every for loop to be one of two names.</summary>
+    public static RuleDefinition LoopCounterIsOneOf(string id, string first, string second)
+    {
+        var where = Conditions(Condition("kind", Comparison.Is, Text("for")));
+        var require = Conditions(Condition("counter", Comparison.IsOneOf, Text(first), Text(second)));
+
+        return Requiring(id, "loop", where, require);
+    }
 }

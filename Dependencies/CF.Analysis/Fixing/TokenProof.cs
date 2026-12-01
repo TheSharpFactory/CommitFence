@@ -36,51 +36,39 @@ internal static class TokenProof
     {
         var before = new List<SyntaxToken>(input.Original.Tree.GetRoot().DescendantTokens());
         var after = new List<SyntaxToken>(input.Fixed.Tree.GetRoot().DescendantTokens());
-        var i = 0;
-        var j = 0;
-
-        while(i < before.Count && j < after.Count)
+        var plainAdded = new List<string>(added);
+        var plainRemoved = new List<string>(removed);
+        var plain = new TokenAlignment
         {
-            if(IsSame(before[i], after[j]))
-            {
-                i++;
-                j++;
-            }
-            else if(TakeOut(added, after[j].Text))
-            {
-                j++;
-            }
-            else if(TakeOut(removed, before[i].Text))
-            {
-                i++;
-            }
-            else
-            {
-                return Differs(input, before[i], after[j]);
-            }
-        }
+            Before = before,
+            After = after,
+            Added = plainAdded,
+            Removed = plainRemoved,
+            Original = input.Original,
+            LooksAhead = false
+        };
+        var failure = plain.Failure();
 
-        for(; j < after.Count; j++)
+        if(failure == null)
+            return null;
+
+        // Where a token is declared both added and removed the plain way on can be the wrong one: it is tried again looking ahead.
+        var lookingAdded = new List<string>(added);
+        var lookingRemoved = new List<string>(removed);
+        var looking = new TokenAlignment
         {
-            if(!TakeOut(added, after[j].Text))
-                return RunReasons.CodeChanged("the fixed text has the token " + RunReasons.Quoted(after[j].Text) + " that was not there");
-        }
+            Before = before,
+            After = after,
+            Added = lookingAdded,
+            Removed = lookingRemoved,
+            Original = input.Original,
+            LooksAhead = true
+        };
 
-        for(; i < before.Count; i++)
-        {
-            if(!TakeOut(removed, before[i].Text))
-                return RunReasons.CodeChanged("the token " + RunReasons.Quoted(before[i].Text) + " at line " + LineOf(input.Original, before[i]) + " is gone");
-        }
+        if(looking.Failure() == null)
+            return null;
 
-        if(added.Count > 0 || removed.Count > 0)
-            return RunReasons.CodeChanged("a token a writer declared was not found: " + RunReasons.Quoted(First(added, removed)));
-
-        return null;
-    }
-
-    private static string Differs(ProofInput input, SyntaxToken before, SyntaxToken after)
-    {
-        return RunReasons.CodeChanged("the token " + RunReasons.Quoted(before.Text) + " at line " + LineOf(input.Original, before) + " became " + RunReasons.Quoted(after.Text));
+        return failure;
     }
 
     private static string CheckComments(SyntaxTree original, SyntaxTree fixedTree)
@@ -168,39 +156,5 @@ internal static class TokenProof
             || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
             || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
             || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
-    }
-
-    private static bool IsSame(SyntaxToken before, SyntaxToken after)
-    {
-        return before.RawKind == after.RawKind && string.CompareOrdinal(before.Text, after.Text) == 0;
-    }
-
-    // One declared token with this text is used up; false when none is left.
-    private static bool TakeOut(List<string> declared, string text)
-    {
-        for(var i = 0; i < declared.Count; i++)
-        {
-            if(string.CompareOrdinal(declared[i], text) == 0)
-            {
-                declared.RemoveAt(i);
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static string First(List<string> added, List<string> removed)
-    {
-        if(added.Count > 0)
-            return added[0];
-
-        return removed[0];
-    }
-
-    private static int LineOf(FixWalk walk, SyntaxToken token)
-    {
-        return walk.LineOf(token.SpanStart);
     }
 }

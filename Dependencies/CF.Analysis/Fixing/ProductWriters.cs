@@ -29,6 +29,9 @@ internal static class ProductWriters
 
         writers.Add(new UsageNameWriter());
         plainForms.Add(new ThisAccessForm());
+        plainForms.Add(new TargetTypedNewForm());
+        plainForms.Add(new NullComparisonForm());
+        writers.Add(new CounterWriter());
 
         writers.AddRange(DeclarationWriters.Create());
 

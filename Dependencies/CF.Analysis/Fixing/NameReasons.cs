@@ -84,4 +84,84 @@ internal static class NameReasons
     {
         return "the value is not the other name of the type at the place";
     }
+
+    public static string TypeCannotBeResolved()
+    {
+        return "the type cannot be resolved in this file alone";
+    }
+
+    public static string TypeWouldMeanAnother(string name)
+    {
+        return "`" + name + "` would mean another type here";
+    }
+
+    public static string TypeCannotBeWritten()
+    {
+        return "the type cannot be written in code";
+    }
+
+    public static string ComparedIsNotNullableValue()
+    {
+        return "the compared value is not a nullable value type";
+    }
+
+    public static string ComparedCannotBeResolved()
+    {
+        return "the compared value cannot be resolved in this file alone";
+    }
+
+    public static string ComparisonInExpressionTree()
+    {
+        return "the comparison is inside an expression tree";
+    }
+
+    public static string CommentInComparison()
+    {
+        return "a comment sits inside the comparison";
+    }
+
+    public static string ComparisonHasItsOwnOperator()
+    {
+        return "the comparison is made by an operator written for the nullable type";
+    }
+
+    public static string NotAForCounter()
+    {
+        return "the loop is not a for loop that declares a variable";
+    }
+
+    public static string NotAWritableName()
+    {
+        return "the value is not a name a variable can have";
+    }
+
+    public static string CounterNameTaken(string name)
+    {
+        return "`" + name + "` is already used here";
+    }
+
+    public static string CounterNamedInsideNameof()
+    {
+        return "the counter is named inside nameof";
+    }
+
+    public static string CounterUseDoesNotResolve()
+    {
+        return "a use of the counter does not resolve";
+    }
+
+    public static string CounterInExpressionTree()
+    {
+        return "the counter is used inside an expression tree";
+    }
+
+    public static string CounterNamesAMember()
+    {
+        return "the counter gives its name to a member of an anonymous type or to an element of a tuple";
+    }
+
+    public static string CounterTextIsKept()
+    {
+        return "the counter is passed where the text of the argument is kept";
+    }
 }

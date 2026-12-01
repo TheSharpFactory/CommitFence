@@ -21,8 +21,7 @@ internal static class PlaceWriting
 
             write.Add(result);
 
-            if(step.Writer is INameRewriting || step.PlainForm is INameRewriting)
-                write.NoteNameRewritten();
+            NoteName(write, step);
 
             if(step.Writer != null)
             {
@@ -35,6 +34,26 @@ internal static class PlaceWriting
         }
 
         return write;
+    }
+
+    private static void NoteName(PlaceWrite write, FixStep step)
+    {
+        if(step.Writer is IOwnNameProof writerProof)
+        {
+            write.NoteOwnNameProof(writerProof);
+
+            return;
+        }
+
+        if(step.PlainForm is IOwnNameProof plainFormProof)
+        {
+            write.NoteOwnNameProof(plainFormProof);
+
+            return;
+        }
+
+        if(step.Writer is INameRewriting || step.PlainForm is INameRewriting)
+            write.NoteNameRewritten();
     }
 
     private static WriteResult WriteStep(FixStep step, Place place)

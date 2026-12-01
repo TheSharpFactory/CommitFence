@@ -68,4 +68,28 @@ public sealed class SymbolIdentityTests
         Assert.False(SymbolIdentity.AreSame(missing[0], field[0]));
         Assert.False(SymbolIdentity.AreSame(field[0], missing[0]));
     }
+
+    /// <summary>
+    /// A local or a parameter is the same symbol when it is declared at the same place of the text once the changes made to the
+    /// text are followed, and is not the same when the place it is declared at is not where the other one is.
+    /// </summary>
+    [Fact]
+    public void ALocalAndAParameterAreTheSameWhenDeclaredAtTheSamePlaceOnceTheTextMoved()
+    {
+        var text = Lines("class A", "{", "    void M(int p)", "    {", "        var a = 1;", "        a = p;", "    }", "}");
+        var moved = text.Insert(20, "ore");
+        var trail = new PositionTrail();
+
+        trail.Add(new PositionMap(new List<TextEdit> { new TextEdit(20, 0, "ore") }));
+
+        var before = SymbolsNamed(text, "a");
+        var parameterBefore = SymbolsNamed(text, "p");
+        var after = SymbolsNamed(moved, "a");
+        var parameterAfter = SymbolsNamed(moved, "p");
+
+        Assert.True(SymbolIdentity.AreSameAt(before[0], after[0], trail));
+        Assert.True(SymbolIdentity.AreSameAt(parameterBefore[0], parameterAfter[0], trail));
+        Assert.False(SymbolIdentity.AreSameAt(before[0], parameterAfter[0], trail));
+        Assert.False(SymbolIdentity.AreSameAt(before[0], after[0], new PositionTrail()));
+    }
 }

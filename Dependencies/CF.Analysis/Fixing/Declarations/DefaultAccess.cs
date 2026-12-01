@@ -1,12 +1,12 @@
 using CF.CodeGeneration;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Analysis.Fixing.Declarations;
 
 /// <summary>
 /// The access the language gives a declaration that writes none, for the plain cases only: a member declared directly in a
-/// class or a struct is private; a type declared directly in a namespace or in the file is internal; a type declared inside a
-/// class or a struct is private. Anywhere else the table has no answer.
+/// class, a struct, a record or a record struct (a member of an extension block included) is private; a type declared directly
+/// in a namespace or in the file is internal; a type declared inside one of those is private. Anywhere else the table has no
+/// answer.
 /// </summary>
 internal static class DefaultAccess
 {
@@ -25,7 +25,7 @@ internal static class DefaultAccess
             return true;
         }
 
-        if(site.Node.Parent is ClassDeclarationSyntax || site.Node.Parent is StructDeclarationSyntax)
+        if(site.Around.HasPrivateDefault)
         {
             access = AccessModifiers.Private;
 

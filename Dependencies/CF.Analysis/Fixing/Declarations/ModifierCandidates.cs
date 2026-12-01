@@ -119,7 +119,13 @@ internal sealed class ModifierCandidates
             return;
 
         _texts.Add(text);
-        _values.Add(new ReachableValue(PropertyValue.FromText(text), false));
+        _values.Add(new ReachableValue(PropertyValue.FromText(text), KeepsProgram(fresh, member)));
+    }
+
+    // Only an access that is the default of the place, written or taken away, leaves the program as it is.
+    private bool KeepsProgram(DeclarationBase fresh, ModifierMember member)
+    {
+        return member == ModifierMember.Access && DefaultAccess.Keeps(_site, _site.Model.AccessModifier, fresh.AccessModifier);
     }
 
     // The keywords that are in one text and not in the other, each counted once, all belong to the member that was changed.

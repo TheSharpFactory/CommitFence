@@ -195,4 +195,26 @@ public sealed class DocumentationCompleteTests
         Assert.Empty(fixedCode.NotFixed);
         Assert.Empty(fixedCode.Changes);
     }
+    /// <summary>
+    /// A comment with a summary, on a method whose type is written over several lines, gets a returns on one line and closed.
+    /// </summary>
+    [Fact]
+    public void AReturnsForATypeWrittenOverSeveralLinesIsOnOneLineAndClosed()
+    {
+        var text = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+        var expected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", "    /// <returns>", "    /// Dictionary of  string, int", "    /// </returns>", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+
+        AssertCompleted(text, expected, "This adds `returns` to the documentation, with no words. Write it before you commit.", "method");
+    }
+
+    /// <summary>
+    /// A comment that does not start its line is not completed below: the lines would take the white space of the line it is on.
+    /// </summary>
+    [Fact]
+    public void ACommentThatDoesNotStartItsLineIsNotCompletedBelow()
+    {
+        var text = Lines("class A { /// <summary>Counts.</summary>", "    int Count(int x)", "    {", "        return x;", "    }", "}");
+
+        AssertLeftAlone(text, "method", "the documentation comment does not start its line");
+    }
 }

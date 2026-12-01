@@ -1,3 +1,4 @@
+using CF.Core.Rules;
 using CF.Tests.CodeGeneration;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.Declarations.DeclarationFixSupport;
@@ -94,5 +95,37 @@ public sealed class DeclaredAccessWordTests
 
         Assert.Equal(text, fixedCode.Text);
         Assert.Empty(fixedCode.Fixed);
+    }
+    /// <summary>
+    /// A value that only the where names, and that cannot be written, does not stop the fix: the values that can be written are
+    /// the ones the rule is judged on, and a rule that forbids is told what it can become, never a value it forbids.
+    /// </summary>
+    [Fact]
+    public void AValueNamedOnlyInTheWhereThatCannotBeWrittenDoesNotStopTheFix()
+    {
+        var text = Lines("class A", "{", "    public virtual void M()", "    {", "    }", "}");
+        var access = Requiring(
+            "T-A",
+            "method",
+            Conditions(Condition("declaredAccess", Comparison.IsOneOf, Text("public"), Text("private"))),
+            Conditions(Condition("declaredAccess", Comparison.Matches, Text("internal"))));
+        var modifiers = Requiring(
+            "T-B",
+            "method",
+            Conditions(Condition("modifiers", Comparison.IsOneOf, Text("public virtual"), Text("public abstract"))),
+            Conditions(Condition("modifiers", Comparison.Matches, Text("*override*"))));
+        var forbidding = Forbidding("T-C", "method", Conditions(Condition("declaredAccess", Comparison.IsOneOf, Text("public"), Text("private"))));
+
+        var madeInternal = Fix(text, access);
+        var madeOverride = Fix(text, modifiers);
+        var forbidden = Fix(text, forbidding);
+
+        Assert.Equal(Lines("class A", "{", "    internal virtual void M()", "    {", "    }", "}"), madeInternal.Text);
+        Assert.Empty(madeInternal.NotFixed);
+        Assert.Equal(Lines("class A", "{", "    public override void M()", "    {", "    }", "}"), madeOverride.Text);
+        Assert.Empty(madeOverride.NotFixed);
+        Assert.Equal(text, forbidden.Text);
+        Assert.Single(forbidden.NotFixed);
+        Assert.Equal("`declaredAccess` can become `internal`, `protected`, `protected internal` or `private protected`, and the rule does not say which", forbidden.NotFixed[0].Reason);
     }
 }

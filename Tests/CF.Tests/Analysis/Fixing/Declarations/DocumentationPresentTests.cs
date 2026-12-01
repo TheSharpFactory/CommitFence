@@ -337,4 +337,35 @@ public sealed class DocumentationPresentTests
 
         AssertDocumented(fixedCode.Text, "method", true);
     }
+    /// <summary>
+    /// A type written over several lines goes into the comment on one line, and the comment is whole and closed; the declaration
+    /// keeps its own lines.
+    /// </summary>
+    [Fact]
+    public void ATypeWrittenOverSeveralLinesGoesIntoTheCommentOnOneLine()
+    {
+        var method = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+        var property = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<", "        string,", "        int> Items { get; set; }", "}");
+        var methodExpected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>", "    /// <para></para>", "    /// </summary>", "    /// <returns>", "    /// Dictionary of  string, int", "    /// </returns>", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+        var propertyExpected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>", "    /// <para></para>", "    /// </summary>", "    /// <value>", "    /// Dictionary of  string, int", "    /// </value>", "    Dictionary<", "        string,", "        int> Items { get; set; }", "}");
+
+        AssertWrote(method, methodExpected, "method", true);
+        AssertWrote(property, propertyExpected, "property", false);
+    }
+
+    /// <summary>
+    /// A type that holds a comment cannot be said in one line without the comment: the place is left alone and the reason says so.
+    /// </summary>
+    [Fact]
+    public void ATypeThatHoldsACommentIsLeftAlone()
+    {
+        var text = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<string, /* the key */ int> M()", "    {", "        return null;", "    }", "}");
+
+        var fixedCode = Fix(text, Present("method"));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal("a comment sits inside the type the documentation describes", fixedCode.NotFixed[0].Reason);
+    }
 }

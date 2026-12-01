@@ -5,9 +5,9 @@ using CF.Core.Code;
 namespace CF.Analysis.Fixing.Declarations;
 
 /// <summary>
-/// Every modifier text a declaration could have, with no code at hand: an access, static, readonly, an inheritance modifier and
-/// partial, each there or not, in the order the writer of the model writes them. It is what a rule is asked about before any
-/// declaration is looked at.
+/// Every modifier text a declaration could have, with no code at hand: an access, static, readonly, an inheritance modifier,
+/// partial and async, each there or not, in the order the writer of the model writes them: the access, static, new, readonly,
+/// the other inheritance modifiers, then partial and async. It is what a rule is asked about before any declaration is looked at.
 /// </summary>
 internal static class ModifierSpace
 {
@@ -32,10 +32,13 @@ internal static class ModifierSpace
         return values;
     }
 
-    // The eight ways static, readonly and partial can each be there or not, written in the order of the writer of the model.
+    // The sixteen ways static, readonly, partial and async can each be there or not, written in the order of the writer of the model:
+    // new stands before readonly, every other inheritance modifier after it.
     private static void AddFlagged(List<PropertyValue> values, AccessModifiers access, string inheritance)
     {
-        for(var i = 0; i < 8; i++)
+        var hides = string.CompareOrdinal(inheritance, ModifierKeywords.New) == 0;
+
+        for(var i = 0; i < 16; i++)
         {
             var words = new List<string>();
 
@@ -45,14 +48,20 @@ internal static class ModifierSpace
             if((i & 1) != 0)
                 words.Add(ModifierKeywords.Static);
 
+            if(hides)
+                words.Add(inheritance);
+
             if((i & 2) != 0)
                 words.Add(ModifierKeywords.Readonly);
 
-            if(inheritance.Length > 0)
+            if(inheritance.Length > 0 && !hides)
                 words.Add(inheritance);
 
             if((i & 4) != 0)
                 words.Add(ModifierKeywords.Partial);
+
+            if((i & 8) != 0)
+                words.Add(ModifierKeywords.Async);
 
             values.Add(PropertyValue.FromText(ModifierTexts.Join(words)));
         }

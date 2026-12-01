@@ -30,6 +30,19 @@ internal static class SourceTexts
         return scope.SyntaxTree.GetText().ToString(span).AsSpan().Trim().ToString();
     }
 
+    /// <summary>Whether a comment of any kind sits inside the node.</summary>
+    /// <param name="node">The node.</param>
+    public static bool HasComment(SyntaxNode node)
+    {
+        foreach(var trivia in node.DescendantTrivia(node.Span))
+        {
+            if(IsComment(trivia))
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool HasNoise(SyntaxNode scope, TextSpan span)
     {
         foreach(var trivia in scope.DescendantTrivia(span))
@@ -53,7 +66,9 @@ internal static class SourceTexts
         return string.Join(" ", texts);
     }
 
-    private static bool IsComment(SyntaxTrivia trivia)
+    /// <summary>Whether the trivia is a comment of any kind: a line, a block, or a documentation comment of either.</summary>
+    /// <param name="trivia">The piece of white space around a token.</param>
+    public static bool IsComment(SyntaxTrivia trivia)
     {
         return trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
             || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)

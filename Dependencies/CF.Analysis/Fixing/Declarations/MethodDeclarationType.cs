@@ -74,9 +74,15 @@ internal sealed class MethodDeclarationType : DeclarationType
         declaration.Summary = CommentNames.EmptySummary();
         CommentNames.Use(declaration.Parameters, syntax.ParameterList);
         CommentNames.Use(declaration.GenericParams, syntax.TypeParameterList);
-        declaration.ReturnType = ReturnsRule.For(declaration.ReturnType, syntax.ReturnType);
+        declaration.ReturnType = TypeReading.OneLine(ReturnsRule.For(declaration.ReturnType, syntax.ReturnType));
 
         return ModelWriter.MethodComment(declaration);
+    }
+
+    /// <inheritdoc />
+    public override string CommentReason(SyntaxNode node)
+    {
+        return TypeReading.CommentReason(((MethodDeclarationSyntax)node).ReturnType);
     }
 
     /// <inheritdoc />

@@ -58,6 +58,12 @@ internal static class DeclarationReasons
         return RunReasons.Quoted(keyword) + " cannot be written here: " + why;
     }
 
+    /// <summary>The language forbids the declaration to be without a keyword at the place, on sight.</summary>
+    public static string CannotBeTakenAway(string keyword, string why)
+    {
+        return RunReasons.Quoted(keyword) + " cannot be taken away here: " + why;
+    }
+
     public static string CommentBetweenModifiers()
     {
         return "a comment sits between the modifiers";
@@ -86,6 +92,11 @@ internal static class DeclarationReasons
     public static string CommentInTwoPieces()
     {
         return "the documentation comment is in two pieces: above the attributes and below them";
+    }
+
+    public static string CommentInTheType()
+    {
+        return "a comment sits inside the type the documentation describes";
     }
 
     public static string CommentIsNotXml()

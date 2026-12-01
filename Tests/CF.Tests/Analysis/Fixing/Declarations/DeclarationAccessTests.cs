@@ -160,4 +160,25 @@ public sealed class DeclarationAccessTests
         Assert.Equal(Lines("partial class Order", "{", "}"), takenAway.Text);
         Assert.Equal(new string[] { "This takes `public` away from one part of the class `Order`. Another part must still write it, or the class becomes internal." }, takenAway.Changes);
     }
+    /// <summary>
+    /// A member of a record, and one of an extension block, is private when it writes no access: writing private or taking it away
+    /// keeps the program, so there is no sentence.
+    /// </summary>
+    [Fact]
+    public void ThePrivateDefaultOfARecordMemberAndOfAnExtensionBlockMemberIsNotAChange()
+    {
+        var record = Lines("record R", "{", "    void M()", "    {", "    }", "}");
+        var block = Lines("public static class E", "{", "    extension(string text)", "    {", "        void M()", "        {", "        }", "    }", "}");
+
+        var inRecord = Fix(record, Access("T-A", "method", "private"));
+        var inBlock = Fix(block, Access("T-B", "method", "private"));
+        var taken = Fix(inRecord.Text, Access("T-C", "method", "none"));
+
+        Assert.Equal(Lines("record R", "{", "    private void M()", "    {", "    }", "}"), inRecord.Text);
+        Assert.Empty(inRecord.Changes);
+        Assert.Equal(Lines("public static class E", "{", "    extension(string text)", "    {", "        private void M()", "        {", "        }", "    }", "}"), inBlock.Text);
+        Assert.Empty(inBlock.Changes);
+        Assert.Equal(record, taken.Text);
+        Assert.Empty(taken.Changes);
+    }
 }

@@ -6,9 +6,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CF.Analysis.Fixing.Declarations;
 
 /// <summary>
-/// What C# forbids on sight: given the declaration, its syntax and the type directly around it, and the modifiers a value would
-/// leave, it says whether the language forbids them and why. It is not the compiler and does not claim to be: only the cases below
-/// are listed, and everything else is left to the sentence and to the person.
+/// What C# forbids on sight: given the declaration, its syntax and the type directly around it (read once, as
+/// <see cref="EnclosingType" />), and the modifiers a value would leave, it says whether the language forbids them and why. It is
+/// not the compiler and does not claim to be: only the cases below are listed, and everything else is left to the sentence and to
+/// the person.
 /// </summary>
 internal static class OnSight
 {
@@ -40,8 +41,10 @@ internal static class OnSight
         var problems = new List<string>();
         var kind = site.Model.Artifact;
 
-        AddBodyAndClass(site, words, problems);
+        AddAbstract(site, words, problems);
         AddMemberKinds(site, words, problems);
+        AddProtected(site, words, problems);
+        AddStaticMember(site, words, problems);
         AddSealed(kind, words, problems);
         AddClass(site, words, problems);
         AddReadonly(kind, words, problems);
@@ -50,8 +53,9 @@ internal static class OnSight
         return problems;
     }
 
-    // abstract on a member that has a body, or in a class that is not abstract.
-    private static void AddBodyAndClass(DeclarationSite site, IReadOnlyList<string> words, List<string> problems)
+    // abstract on a member that has a body, on a property that has an initializer or a private accessor, or in a type that has no
+    // abstract members.
+    private static void AddAbstract(DeclarationSite site, IReadOnlyList<string> words, List<string> problems)
     {
         if(!ModifierKeywords.Has(words, ModifierKeywords.Abstract) || !IsMethodOrProperty(site.Model.Artifact))
             return;
@@ -59,8 +63,30 @@ internal static class OnSight
         if(HasBody(site.Node))
             problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Abstract, "a " + site.Type.Noun + " that has a body cannot be abstract"));
 
-        if(!IsInAbstractClassOrElsewhere(site.Node))
-            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Abstract, "the class around it is not abstract"));
+        if(HasInitializer(site.Node))
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Abstract, "a property that has an initializer cannot be abstract"));
+
+        if(HasPrivateAccessor(site.Node))
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Abstract, "a property that has a private accessor cannot be abstract"));
+
+        var around = WhyAroundHasNoAbstract(site);
+
+        if(around != null)
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Abstract, around));
+    }
+
+    // A struct has none, and a class or a record that is not abstract has none; where the member is in no such type, the language is left to say.
+    private static string WhyAroundHasNoAbstract(DeclarationSite site)
+    {
+        var around = site.Around;
+
+        if(around.IsStruct)
+            return MemberOf(site, "a " + around.Noun) + " cannot be abstract";
+
+        if(around.IsClassLike && !around.IsAbstract)
+            return "the " + around.Noun + " around it is not abstract";
+
+        return null;
     }
 
     // virtual, abstract or override on a field, on a static member or on a private member.
@@ -98,7 +124,52 @@ internal static class OnSight
         if(IsPrivate(site, words))
             return "a private " + site.Type.Noun + " cannot be " + keyword;
 
+        return WhyNotAround(site, keyword);
+    }
+
+    // virtual in a struct, in a sealed class or record, or in a static class.
+    private static string WhyNotAround(DeclarationSite site, string keyword)
+    {
+        if(string.CompareOrdinal(keyword, ModifierKeywords.Virtual) != 0)
+            return null;
+
+        var around = site.Around;
+
+        if(around.IsStruct)
+            return MemberOf(site, "a " + around.Noun) + " cannot be " + keyword;
+
+        if(around.IsClassLike && around.IsSealed)
+            return MemberOf(site, "a sealed " + around.Noun) + " cannot be " + keyword;
+
+        if(around.IsStatic)
+            return MemberOf(site, "a static class") + " cannot be " + keyword;
+
         return null;
+    }
+
+    // protected, protected internal or private protected in a struct or a record struct, and on a member of a static class; a type
+    // inside a static class may be protected.
+    private static void AddProtected(DeclarationSite site, IReadOnlyList<string> words, List<string> problems)
+    {
+        if(!ModifierKeywords.Has(words, ModifierKeywords.Protected))
+            return;
+
+        var around = site.Around;
+
+        if(around.IsStruct)
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Protected, MemberOf(site, "a " + around.Noun) + " cannot be protected"));
+
+        if(around.IsStatic && site.Model.Artifact != ArtifactKind.Class)
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Protected, MemberOf(site, "a static class") + " cannot be protected"));
+    }
+
+    // A member of a static class without static; a type inside it may be written without.
+    private static void AddStaticMember(DeclarationSite site, IReadOnlyList<string> words, List<string> problems)
+    {
+        if(!site.Around.IsStatic || site.Model.Artifact == ArtifactKind.Class || ModifierKeywords.Has(words, ModifierKeywords.Static))
+            return;
+
+        problems.Add(DeclarationReasons.CannotBeTakenAway(ModifierKeywords.Static, MemberOf(site, "a static class") + " must be static"));
     }
 
     // sealed on a member that is not override.
@@ -111,7 +182,8 @@ internal static class OnSight
             problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Sealed, "only a member that is an override can be sealed"));
     }
 
-    // abstract together with sealed or with static on a class; static on a class that has a base list.
+    // virtual and override on a class; new on a class that is not nested; abstract together with sealed or with static on a class,
+    // and static together with sealed; static on a class that has a base list.
     private static void AddClass(DeclarationSite site, IReadOnlyList<string> words, List<string> problems)
     {
         if(site.Model.Artifact != ArtifactKind.Class)
@@ -119,6 +191,11 @@ internal static class OnSight
 
         var isAbstract = ModifierKeywords.Has(words, ModifierKeywords.Abstract);
         var isStatic = ModifierKeywords.Has(words, ModifierKeywords.Static);
+
+        AddClassInheritance(site, words, problems);
+
+        if(isStatic && ModifierKeywords.Has(words, ModifierKeywords.Sealed))
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Sealed, "a static class cannot be sealed"));
 
         if(isAbstract && ModifierKeywords.Has(words, ModifierKeywords.Sealed))
             problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Abstract, "a class cannot be both abstract and sealed"));
@@ -128,6 +205,18 @@ internal static class OnSight
 
         if(isStatic && HasBaseList(site.Node))
             problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Static, "a static class has no base class and implements no interface"));
+    }
+
+    private static void AddClassInheritance(DeclarationSite site, IReadOnlyList<string> words, List<string> problems)
+    {
+        if(ModifierKeywords.Has(words, ModifierKeywords.Virtual))
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Virtual, "a class cannot be virtual"));
+
+        if(ModifierKeywords.Has(words, ModifierKeywords.Override))
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.Override, "a class cannot be override"));
+
+        if(ModifierKeywords.Has(words, ModifierKeywords.New) && site.IsTopLevelType)
+            problems.Add(DeclarationReasons.CannotBeWrittenHere(ModifierKeywords.New, "only a class inside another type can be new"));
     }
 
     // readonly on anything but a field.
@@ -196,6 +285,42 @@ internal static class OnSight
         return property.ExpressionBody != null || HasAccessorBody(property);
     }
 
+    private static bool HasInitializer(SyntaxNode node)
+    {
+        var property = node as PropertyDeclarationSyntax;
+
+        return property != null && property.Initializer != null;
+    }
+
+    private static bool HasPrivateAccessor(SyntaxNode node)
+    {
+        var property = node as PropertyDeclarationSyntax;
+
+        if(property == null || property.AccessorList == null)
+            return false;
+
+        foreach(var accessor in property.AccessorList.Accessors)
+        {
+            if(IsPrivateAccessor(accessor.Modifiers))
+                return true;
+        }
+
+        return false;
+    }
+
+    // private protected is not private.
+    private static bool IsPrivateAccessor(SyntaxTokenList modifiers)
+    {
+        var words = new List<string>();
+
+        foreach(var modifier in modifiers)
+        {
+            words.Add(modifier.Text);
+        }
+
+        return ModifierKeywords.Has(words, ModifierKeywords.Private) && !ModifierKeywords.Has(words, ModifierKeywords.Protected);
+    }
+
     private static bool HasAccessorBody(PropertyDeclarationSyntax property)
     {
         if(property.AccessorList == null)
@@ -210,21 +335,10 @@ internal static class OnSight
         return false;
     }
 
-    // The class around the member is abstract; where the member is not in a class at all, the language is left to say.
-    private static bool IsInAbstractClassOrElsewhere(SyntaxNode node)
+    // "a method of a struct": the declaration and the type it stands in.
+    private static string MemberOf(DeclarationSite site, string owner)
     {
-        var around = node.Parent as ClassDeclarationSyntax;
-
-        if(around == null)
-            return true;
-
-        foreach(var modifier in around.Modifiers)
-        {
-            if(string.CompareOrdinal(modifier.Text, ModifierKeywords.Abstract) == 0)
-                return true;
-        }
-
-        return false;
+        return "a " + site.Type.Noun + " of " + owner;
     }
 
     private static bool HasBaseList(SyntaxNode node)

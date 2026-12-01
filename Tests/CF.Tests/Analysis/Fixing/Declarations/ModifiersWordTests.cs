@@ -1,3 +1,4 @@
+using CF.Analysis;
 using CF.Tests.CodeGeneration;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.Declarations.DeclarationFixSupport;
@@ -176,5 +177,45 @@ public sealed class ModifiersWordTests
         Assert.Equal(
             new string[] { "This changes the method `M` from `public async` to `public static async`. Code that uses it may have to change." },
             fixedCode.Changes);
+    }
+    /// <summary>
+    /// The texts the writer of the model gives, new before readonly and async at the end, are values the word can give anywhere,
+    /// and each is fixed on a small text.
+    /// </summary>
+    [Fact]
+    public void ATextWithNewBeforeReadonlyAndATextWithAsyncAreValuesTheWordCanGive()
+    {
+        var newReadonly = Value("T-A", "field", "modifiers", Text("public new readonly"));
+        var staticAsync = Value("T-B", "method", "modifiers", Text("public static async"));
+
+        var field = Fix(Lines("class A", "{", "    public new int _x;", "}"), newReadonly);
+        var method = Fix(Lines("class A", "{", "    public async Task M()", "    {", "    }", "}"), staticAsync);
+
+        Assert.True(CodeAnalyzer.CanFix(newReadonly));
+        Assert.True(CodeAnalyzer.CanFix(staticAsync));
+        Assert.Equal(Lines("class A", "{", "    public new readonly int _x;", "}"), field.Text);
+        Assert.Empty(field.NotFixed);
+        Assert.Equal(Lines("class A", "{", "    public static async Task M()", "    {", "    }", "}"), method.Text);
+        Assert.Empty(method.NotFixed);
+    }
+
+    /// <summary>
+    /// Writing the access a member has by default is not a change: no sentence, and it is the value chosen over one that changes
+    /// the program.
+    /// </summary>
+    [Fact]
+    public void WritingTheDefaultAccessThroughTheModifiersHasNoSentenceAndIsChosen()
+    {
+        var text = Lines("class A", "{", "    int _count;", "}");
+        var expected = Lines("class A", "{", "    private int _count;", "}");
+
+        var exact = Fix(text, Value("T-A", "field", "modifiers", Text("private")));
+        var oneOf = Fix(text, ModifiersOneOf("T-B", "field", "private", "public"));
+
+        Assert.Equal(expected, exact.Text);
+        Assert.Empty(exact.Changes);
+        Assert.Equal(expected, oneOf.Text);
+        Assert.Empty(oneOf.Changes);
+        Assert.Empty(oneOf.NotFixed);
     }
 }

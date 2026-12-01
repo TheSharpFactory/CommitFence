@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace CF.Analysis.Fixing.Declarations;
 
@@ -50,7 +49,7 @@ internal sealed class HeadToken
     {
         foreach(var piece in trivia)
         {
-            if(piece.IsKind(SyntaxKind.SingleLineCommentTrivia) || piece.IsKind(SyntaxKind.MultiLineCommentTrivia))
+            if(SourceTexts.IsComment(piece))
                 return true;
         }
 

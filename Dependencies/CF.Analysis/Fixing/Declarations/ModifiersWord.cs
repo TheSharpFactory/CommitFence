@@ -8,7 +8,8 @@ namespace CF.Analysis.Fixing.Declarations;
 /// <summary>
 /// The word modifiers: every modifier keyword a declaration writes, in the order written, as one text. At a place its values
 /// are the texts the writer of the model gives when exactly one of the access, static, readonly, the inheritance modifier or
-/// partial is changed to another of its values. It stands for every modifier keyword but async, which it never offers.
+/// partial is changed to another of its values. It stands for every modifier keyword but async, which it never adds and never
+/// takes away: a text with async is one a method that already has it can have.
 /// </summary>
 internal sealed class ModifiersWord : IDeclarationWord
 {

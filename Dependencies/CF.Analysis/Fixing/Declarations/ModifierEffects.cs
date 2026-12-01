@@ -9,7 +9,7 @@ namespace CF.Analysis.Fixing.Declarations;
 /// </summary>
 internal static class ModifierEffects
 {
-    /// <summary>The sentences of the value, joined by one space.</summary>
+    /// <summary>The sentences of the value, joined by one space; nothing when only the access changes and the program keeps doing the same.</summary>
     /// <param name="site">The facts of the place.</param>
     /// <param name="word">The word that sets the value.</param>
     /// <param name="value">The value.</param>
@@ -18,6 +18,9 @@ internal static class ModifierEffects
         var after = (ComplexDeclarationBase)site.Type.Read(site.Node).Model;
 
         word.Set(after, value);
+
+        if(KeepsProgram(site, (ComplexDeclarationBase)site.Model, after))
+            return null;
 
         var first = ChangeSentence(site, ModifierTexts.Of(site.Type, site.Model), ModifierTexts.Of(site.Type, after));
         var second = KindSentence(site, (ComplexDeclarationBase)site.Model, after);
@@ -41,11 +44,17 @@ internal static class ModifierEffects
         return "`" + modifiers + "`";
     }
 
+    // A default access written or taken away: nothing the program does changes, so there is nothing to say.
+    private static bool KeepsProgram(DeclarationSite site, ComplexDeclarationBase before, ComplexDeclarationBase after)
+    {
+        return before.AccessModifier != after.AccessModifier && DefaultAccess.Keeps(site, before.AccessModifier, after.AccessModifier);
+    }
+
     // The first member that changed gives the sentence; the words change one member at a time.
     private static string KindSentence(DeclarationSite site, ComplexDeclarationBase before, ComplexDeclarationBase after)
     {
         if(before.AccessModifier != after.AccessModifier)
-            return AccessSentence(site, before.AccessModifier, after.AccessModifier);
+            return AccessEffect.Of(site, before.AccessModifier, after.AccessModifier);
 
         if(before.IsStatic != after.IsStatic)
             return StaticSentence(site, after.IsStatic);
@@ -60,15 +69,6 @@ internal static class ModifierEffects
             return PartialSentence(after.IsPartial);
 
         return null;
-    }
-
-    // An access that changes nothing the program does, a default written or taken away, has nothing more to say.
-    private static string AccessSentence(DeclarationSite site, AccessModifiers from, AccessModifiers to)
-    {
-        if(DefaultAccess.Keeps(site, from, to))
-            return null;
-
-        return AccessEffect.Of(site, from, to);
     }
 
     private static string StaticSentence(DeclarationSite site, bool isStatic)

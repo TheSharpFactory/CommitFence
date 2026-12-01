@@ -69,14 +69,14 @@ internal static class CommentEdits
 
         var edits = new List<TextEdit>();
 
-        if(!AddAbove(edits, layout, topPosition, top) || !AddAbove(edits, layout, returnsPosition, beforeReturns))
+        var last = site.Pieces[site.Pieces.Count - 1];
+
+        if(!AddAbove(edits, layout, topPosition, top) || !AddAbove(edits, layout, returnsPosition, beforeReturns) || !AddAtEnd(edits, layout, last, atEnd))
         {
             reason = DeclarationReasons.CommentDoesNotStartItsLine();
 
             return null;
         }
-
-        AddAtEnd(edits, layout, site.Pieces[site.Pieces.Count - 1], atEnd);
 
         return edits;
     }
@@ -124,11 +124,15 @@ internal static class CommentEdits
         return true;
     }
 
-    // The lines go after the last line of the comment, before its line ending: each is an ending, the white space and the line.
-    private static void AddAtEnd(List<TextEdit> edits, FileLayout layout, SyntaxTrivia last, List<string> lines)
+    // The lines go after the last line of the comment, before its line ending: each is an ending, the white space and the line. They
+    // take the white space of that line, so the comment has to start it, as above.
+    private static bool AddAtEnd(List<TextEdit> edits, FileLayout layout, SyntaxTrivia last, List<string> lines)
     {
         if(lines.Count == 0)
-            return;
+            return true;
+
+        if(!layout.IsBlank(layout.LineOf(last.FullSpan.Start).Start, last.FullSpan.Start))
+            return false;
 
         var lastLine = layout.LineOf(last.FullSpan.End - 1);
         var indent = layout.IndentOf(lastLine.Start);
@@ -141,5 +145,7 @@ internal static class CommentEdits
         }
 
         edits.Add(new TextEdit(lastLine.End, 0, text.ToString()));
+
+        return true;
     }
 }

@@ -53,7 +53,8 @@ internal sealed class DeclarationWriter : IPropertyWriter
         var namedReason = (string)null;
         var namedReached = false;
 
-        // When the rule names a value that is not reached, the reason given is the one of the first value it names; when no value is
+        // A value that cannot be written is not among the reached ones. The reason of the first value the rule names is given when
+        // none it names is reached and the rule names a value to change to, not only the one the place has; when no value is
         // reached at all, the reason of the first value that was tried.
         foreach(var candidate in _word.ValuesAt(site))
         {
@@ -75,7 +76,7 @@ internal sealed class DeclarationWriter : IPropertyWriter
                 namedReason = result.Reason;
         }
 
-        if(!namedReached && namedReason != null)
+        if(!namedReached && namedReason != null && !NamesCurrent(place, named))
             return ReachableValues.Refused(namedReason);
 
         if(reached.Count == 0 && firstReason != null)
@@ -102,6 +103,18 @@ internal sealed class DeclarationWriter : IPropertyWriter
             return WriteResult.Refused(head.Reason);
 
         return DeclarationTrial.Try(head, _word, value);
+    }
+
+    // A rule that names the value the place has now names it in its where, which describes the place: the values it names are then
+    // not the ones it wants to change to.
+    private bool NamesCurrent(Place place, IReadOnlyList<PropertyValue> named)
+    {
+        if(place.Artifact == null)
+            return false;
+
+        var current = place.Artifact.FindProperty(_word.Property);
+
+        return current != null && IsNamed(named, current.Value);
     }
 
     private static bool IsNamed(IReadOnlyList<PropertyValue> named, PropertyValue value)

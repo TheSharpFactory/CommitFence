@@ -149,4 +149,22 @@ public sealed class DeclarationLayoutTests
         Assert.Single(fixedCode.NotFixed);
         Assert.Equal("the place is beside a directive", fixedCode.NotFixed[0].Reason);
     }
+    /// <summary>
+    /// A documentation comment between two keywords is a comment like any other: it is never taken away, so the access that needs
+    /// both keywords gone is left alone, and the one that needs only one gone is written.
+    /// </summary>
+    [Fact]
+    public void ADocumentationCommentBetweenTwoKeywordsIsKeptLikeAnyOtherComment()
+    {
+        var text = Lines("class A", "{", "    protected /** both */ internal int _x;", "}");
+
+        var toPrivate = Fix(text, Access("T-A", "field", "private"));
+        var toOne = Fix(text, AccessOneOf("T-B", "field", "private", "protected"));
+
+        Assert.Equal(text, toPrivate.Text);
+        Assert.Single(toPrivate.NotFixed);
+        Assert.Equal("a comment sits between the modifiers", toPrivate.NotFixed[0].Reason);
+        Assert.Equal(Lines("class A", "{", "    protected /** both */ int _x;", "}"), toOne.Text);
+        Assert.Empty(toOne.NotFixed);
+    }
 }

@@ -49,6 +49,13 @@ internal abstract class DeclarationType
     /// <param name="model">The declaration, as an object this type reads.</param>
     public abstract CommentParts Comment(SyntaxNode node, DeclarationBase model);
 
+    /// <summary>Why a documentation comment cannot be written for the declaration, in plain words; nothing when it can.</summary>
+    /// <param name="node">The syntax node of the place.</param>
+    public virtual string CommentReason(SyntaxNode node)
+    {
+        return null;
+    }
+
     /// <summary>The text the writer of the model writes for the object.</summary>
     /// <param name="model">The declaration, as an object this type reads.</param>
     public abstract string Write(DeclarationBase model);

@@ -17,7 +17,8 @@ internal interface IDeclarationWord
 
     /// <summary>
     /// Whether a value of the word is dropped when the modifiers it leaves are forbidden on sight by the language, with the
-    /// reason; a word that changes no modifier other than the access has no need of it.
+    /// reason. Every word that writes an access or a modifier asks for it, because an access can be the one thing that makes a
+    /// modifier forbidden; a word that writes neither has no need of it.
     /// </summary>
     bool ChecksOnSight
     {

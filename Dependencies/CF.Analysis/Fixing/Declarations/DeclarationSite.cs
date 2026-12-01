@@ -14,6 +14,7 @@ internal sealed class DeclarationSite
         Type = type;
         Node = node;
         Model = model;
+        Around = EnclosingType.Of(node);
     }
 
     /// <summary>The type of the declaration.</summary>
@@ -24,6 +25,9 @@ internal sealed class DeclarationSite
 
     /// <summary>The declaration as an object of the model, before any value is set.</summary>
     public DeclarationBase Model { get; }
+
+    /// <summary>The type the declaration stands in, read once for every question about it.</summary>
+    public EnclosingType Around { get; }
 
     /// <summary>The name of the declaration.</summary>
     public string Name

@@ -42,6 +42,14 @@ internal static class DeclarationFixSupport
         return Requiring(id, artifactType, NoConditions, require);
     }
 
+    /// <summary>A rule that requires the modifiers of every declaration of the type to be one of two texts.</summary>
+    public static RuleDefinition ModifiersOneOf(string id, string artifactType, string first, string second)
+    {
+        var require = Conditions(Condition("modifiers", Comparison.IsOneOf, Text(first), Text(second)));
+
+        return Requiring(id, artifactType, NoConditions, require);
+    }
+
     /// <summary>A rule that forbids the declarations of the type whose modifiers match the pattern.</summary>
     public static RuleDefinition ForbiddingModifiersMatching(string id, string artifactType, string pattern)
     {

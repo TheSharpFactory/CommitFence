@@ -30,6 +30,15 @@ internal sealed class WrittenAccessWord : IDeclarationWord
     }
 
     /// <inheritdoc />
+    public bool ChecksOnSight
+    {
+        get
+        {
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
     public bool AppliesTo(ArtifactKind kind)
     {
         return true;

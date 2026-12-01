@@ -42,6 +42,11 @@ internal static class DocumentationPlans
         if(read.Reason != null)
             return DocumentationPlan.Refused(read.Reason);
 
+        var commentReason = type.CommentReason(node);
+
+        if(commentReason != null)
+            return DocumentationPlan.Refused(commentReason);
+
         var lines = type.Comment(node, read.Model).AllLines();
 
         return DocumentationPlan.Written(CommentEdits.Whole(first, lines, layout), lines, CommentSentences.WholeComment());
@@ -72,6 +77,11 @@ internal static class DocumentationPlans
 
         if(gap.IsEmpty)
             return DocumentationPlan.Nothing();
+
+        var commentReason = type.CommentReason(node);
+
+        if(commentReason != null)
+            return DocumentationPlan.Refused(commentReason);
 
         var edits = CommentEdits.Completion(site, elements, gap, out var reason);
 

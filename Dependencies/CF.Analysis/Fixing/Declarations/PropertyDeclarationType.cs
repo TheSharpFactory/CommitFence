@@ -67,8 +67,15 @@ internal sealed class PropertyDeclarationType : DeclarationType
         var declaration = (PropertyDeclaration)model;
 
         declaration.Summary = CommentNames.EmptySummary();
+        declaration.ReturnType = TypeReading.OneLine(declaration.ReturnType);
 
         return ModelWriter.PropertyComment(declaration);
+    }
+
+    /// <inheritdoc />
+    public override string CommentReason(SyntaxNode node)
+    {
+        return TypeReading.CommentReason(((PropertyDeclarationSyntax)node).Type);
     }
 
     /// <inheritdoc />

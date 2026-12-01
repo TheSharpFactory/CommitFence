@@ -1,0 +1,141 @@
+using CF.Analysis;
+using CF.Analysis.Catalog.Types;
+using CF.Core.Rules;
+using Xunit;
+using static CF.Tests.Analysis.Fixing.FixSupport;
+
+namespace CF.Tests.Analysis.Fixing;
+
+/// <summary>
+/// Whether a fix is worth looking for, told from the rule and the writers alone.
+/// </summary>
+public sealed class CanFixTests
+{
+    /// <summary>
+    /// A rule that requires is worth it when its property has a writer that can reach a value the rule accepts.
+    /// </summary>
+    [Fact]
+    public void ARequiringRuleWithAWriterThatReachesAnAcceptedValueCanBeFixed()
+    {
+        var writer = new StubWriter("widget", "variables").Keeping(Number(1));
+        var rule = Requiring("widget", NoConditions, Conditions(Condition("variables", Comparison.AtMost, Number(2))));
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.True(canFix);
+    }
+
+    /// <summary>
+    /// A rule that requires is not worth it when one required word has no writer.
+    /// </summary>
+    [Fact]
+    public void ARequiringRuleWithAWordThatHasNoWriterCannotBeFixed()
+    {
+        var writer = new StubWriter("widget", "variables").Keeping(Number(1));
+        var require = Conditions(Condition("variables", Comparison.AtMost, Number(2)), Condition("parameterCount", Comparison.AtMost, Number(3)));
+        var rule = Requiring("widget", NoConditions, require);
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.False(canFix);
+    }
+
+    /// <summary>
+    /// A rule that requires is not worth it when the only value the writer could reach does not meet the rule.
+    /// </summary>
+    [Fact]
+    public void ARequiringRuleWhoseOnlyReachableValueDoesNotMeetItCannotBeFixed()
+    {
+        var writer = new StubWriter("widget", "variables").Keeping(Number(1));
+        var rule = Requiring("widget", NoConditions, Conditions(Condition("variables", Comparison.Is, Number(2))));
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.False(canFix);
+    }
+
+    /// <summary>
+    /// A value that meets the require condition but breaks a where condition on the same property does not count.
+    /// </summary>
+    [Fact]
+    public void ARequiringRuleWhoseOnlyReachableValueBreaksAWhereCannotBeFixed()
+    {
+        var writer = new StubWriter("widget", "variables").Keeping(Number(9));
+        var where = Conditions(Condition("variables", Comparison.AtMost, Number(4)));
+        var rule = Requiring("widget", where, Conditions(Condition("variables", Comparison.AtLeast, Number(3))));
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.False(canFix);
+    }
+
+    /// <summary>
+    /// A rule that forbids is worth it when one property of its where can reach a value the where refuses.
+    /// </summary>
+    [Fact]
+    public void AForbiddingRuleWithOneWayCanBeFixed()
+    {
+        var writer = new StubWriter("widget", "counter").Keeping(Number(1));
+        var where = Conditions(Condition("counter", Comparison.Is, Number(3)), Condition("parameterCount", Comparison.AtLeast, Number(2)));
+        var rule = Forbidding("widget", where);
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.True(canFix);
+    }
+
+    /// <summary>
+    /// A rule that forbids is not worth it when no word of its where has a writer.
+    /// </summary>
+    [Fact]
+    public void AForbiddingRuleWithAWordThatHasNoWriterCannotBeFixed()
+    {
+        var rule = Forbidding("widget", Conditions(Condition("parameterCount", Comparison.AtLeast, Number(2))));
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(), PlainForms()));
+
+        Assert.False(canFix);
+    }
+
+    /// <summary>
+    /// A rule that forbids is not worth it when the writer's only value meets the where.
+    /// </summary>
+    [Fact]
+    public void AForbiddingRuleWhoseOnlyReachableValueMeetsTheWhereCannotBeFixed()
+    {
+        var writer = new StubWriter("widget", "variables").Keeping(Number(2));
+        var rule = Forbidding("widget", Conditions(Condition("variables", Comparison.Is, Number(2))));
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.False(canFix);
+    }
+
+    /// <summary>
+    /// A rule that forbids a construct is worth it when the kind its where names has a plain form, and not when it has none.
+    /// </summary>
+    [Fact]
+    public void AForbiddingRuleOfAConstructCanBeFixedWhenItsKindHasAPlainForm()
+    {
+        var rule = Forbidding(ConstructType.Name, Conditions(Condition(ConstructType.Kind, Comparison.IsOneOf, Text("lambda"), Text("coalesce"))));
+
+        var withPlainForm = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(), PlainForms(new StubPlainForm("coalesce"))));
+        var withoutPlainForm = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(), PlainForms(new StubPlainForm("tuple"))));
+
+        Assert.True(withPlainForm);
+        Assert.False(withoutPlainForm);
+    }
+
+    /// <summary>
+    /// The product has no writer yet, so no rule is worth looking for a fix of.
+    /// </summary>
+    [Fact]
+    public void WithTheProductsOwnEmptyCatalogNoRuleCanBeFixed()
+    {
+        var requiring = Requiring("widget", NoConditions, Conditions(Condition("variables", Comparison.AtMost, Number(2))));
+        var forbidding = Forbidding("widget", Conditions(Condition("variables", Comparison.Is, Number(2))));
+
+        Assert.False(CodeAnalyzer.CanFix(requiring));
+        Assert.False(CodeAnalyzer.CanFix(forbidding));
+    }
+}

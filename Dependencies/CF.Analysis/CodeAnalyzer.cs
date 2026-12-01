@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using CF.Analysis.Fixing;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -20,6 +21,33 @@ public static class CodeAnalyzer
     internal static IReadOnlyList<string> Symbols { get; } = new string[] { "TRACE", "DEBUG" };
 
     private static string ProjectName { get; } = "Analysis";
+
+    /// <summary>
+    /// Tells whether a fix is worth looking for in code that breaks a rule, from the rule alone: no code is read.
+    /// </summary>
+    /// <remarks>
+    /// A rule that requires is worth it when every property it requires has a writer that could give the property a value the
+    /// rule accepts. A rule that forbids is worth it when at least one way exists: a property of its where that a writer could
+    /// give a value the where refuses, or a kind of construct its where names that has a plain form. A rule is never named: the
+    /// answer comes from the writers the product has for the words of the rule.
+    /// </remarks>
+    /// <param name="rule">The rule.</param>
+    /// <returns>True when a fix is worth looking for.</returns>
+    /// <exception cref="ArgumentNullException">The rule is null.</exception>
+    public static bool CanFix(RuleDefinition rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+
+        return CanFix(rule, ProductWriters.Catalog);
+    }
+
+    internal static bool CanFix(RuleDefinition rule, WriterCatalog writers)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(writers);
+
+        return FixWorth.IsWorthLooking(rule, writers);
+    }
 
     /// <summary>
     /// Finds what the code of every C# file under a folder breaks of the rules, as one unit and with no build: the files are

@@ -37,9 +37,23 @@ internal static class HeadTokens
     /// <param name="model">The declaration, as an object of the model.</param>
     public static List<HeadToken> OfModel(DeclarationType type, DeclarationBase model)
     {
+        return OfModel(type, model, out _);
+    }
+
+    /// <summary>
+    /// The tokens of the head of the declaration, as the model writes it, and whether the writer wrote the token it adds after
+    /// the head: it does not for every object, as a method that has no body is written with a semicolon and one that has none is not.
+    /// </summary>
+    /// <param name="type">The type of the declaration.</param>
+    /// <param name="model">The declaration, as an object of the model.</param>
+    /// <param name="writesTail">Whether the text of the writer ended with the token the type adds after the head.</param>
+    public static List<HeadToken> OfModel(DeclarationType type, DeclarationBase model, out bool writesTail)
+    {
         var tokens = Lex(type.Write(model), 0);
 
-        if(type.TailText != null && tokens.Count > 0 && string.CompareOrdinal(tokens[tokens.Count - 1].Text, type.TailText) == 0)
+        writesTail = type.TailText != null && tokens.Count > 0 && string.CompareOrdinal(tokens[tokens.Count - 1].Text, type.TailText) == 0;
+
+        if(writesTail)
             tokens.RemoveAt(tokens.Count - 1);
 
         return tokens;

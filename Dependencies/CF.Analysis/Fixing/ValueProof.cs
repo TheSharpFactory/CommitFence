@@ -55,6 +55,11 @@ internal static class ValueProof
         var line = input.Original.LineOf(place.OriginalStart);
         var artifact = Find(input.Fixed, artifacts, place.Artifact.Type, start);
 
+        // A fix that takes out the first token of the place leaves the position in white space or in a comment: the place now
+        // starts at the next token.
+        if(artifact == null)
+            artifact = Find(input.Fixed, artifacts, place.Artifact.Type, PlaceStart.NextToken(input.Fixed.Tree, start));
+
         if(artifact == null)
             return RunReasons.CodeChanged("the place at line " + line + " cannot be read again");
 

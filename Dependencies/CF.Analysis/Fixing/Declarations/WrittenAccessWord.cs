@@ -11,8 +11,6 @@ namespace CF.Analysis.Fixing.Declarations;
 /// </summary>
 internal sealed class WrittenAccessWord : IDeclarationWord
 {
-    private static IReadOnlyList<string> Keywords { get; } = new List<string> { "public", "private", "protected", "internal" };
-
     /// <inheritdoc />
     public string Property
     {
@@ -47,7 +45,7 @@ internal sealed class WrittenAccessWord : IDeclarationWord
         {
             var modifier = AccessValues.ModifierOf(value);
 
-            if(modifier != current && IsAllowedAt(site, modifier))
+            if(modifier != current && AccessValues.IsAllowedAt(site, modifier))
                 values.Add(new ReachableValue(value, DefaultAccess.Keeps(site, current, modifier)));
         }
 
@@ -63,13 +61,7 @@ internal sealed class WrittenAccessWord : IDeclarationWord
     /// <inheritdoc />
     public bool StandsFor(string keyword)
     {
-        foreach(var known in Keywords)
-        {
-            if(string.CompareOrdinal(known, keyword) == 0)
-                return true;
-        }
-
-        return false;
+        return ModifierKeywords.IsAccess(keyword);
     }
 
     /// <inheritdoc />
@@ -82,14 +74,5 @@ internal sealed class WrittenAccessWord : IDeclarationWord
             return null;
 
         return AccessEffect.Of(site, from, to);
-    }
-
-    // A type directly in a namespace or in the file is public, internal or has no access written.
-    private static bool IsAllowedAt(DeclarationSite site, AccessModifiers modifier)
-    {
-        if(!site.IsTopLevelType)
-            return true;
-
-        return modifier == AccessModifiers.None || modifier == AccessModifiers.Public || modifier == AccessModifiers.Internal;
     }
 }

@@ -36,6 +36,9 @@ internal sealed class DeclarationHead
     /// <summary>The tokens the writer of the model writes for the object, which are the tokens of the head.</summary>
     public IReadOnlyList<HeadToken> Written { get; private init; }
 
+    /// <summary>Whether the writer of the model, writing the object unchanged, wrote the token it adds after the head.</summary>
+    public bool WritesTail { get; private init; }
+
     /// <summary>How the file is laid out.</summary>
     public FileLayout Layout { get; private init; }
 
@@ -79,13 +82,14 @@ internal sealed class DeclarationHead
         var start = node.GetFirstToken().SpanStart;
         var end = type.LastHeadToken(node).Span.End;
         var found = HeadTokens.Lex(source.ToString(TextSpan.FromBounds(start, end)), start);
-        var written = HeadTokens.OfModel(type, model);
+        var written = HeadTokens.OfModel(type, model, out var writesTail);
 
         return new DeclarationHead(type, node)
         {
             Model = model,
             Found = found,
             Written = written,
+            WritesTail = writesTail,
             Layout = new FileLayout(node.SyntaxTree),
             Reason = HeadGuard.Check(found, written, source)
         };

@@ -50,7 +50,11 @@ internal static class DeclarationWriters
     {
         return new List<IDeclarationWord>
         {
-            new WrittenAccessWord()
+            new WrittenAccessWord(),
+            new DeclaredAccessWord(),
+            new IsPartialWord(),
+            new IsOverrideWord(),
+            new ModifiersWord()
         };
     }
 }

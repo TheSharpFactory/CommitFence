@@ -55,7 +55,9 @@ internal static class HeadEdits
         return new TextEdit(paired.Start, paired.End - paired.Start, TextOf(change.Added) + " " + paired.Text);
     }
 
-    // A token goes with the spaces and tabs after it on its line; alone on its line, the whole line goes with its line ending.
+    // A token goes with the spaces and tabs after it on its line; alone on its line, the whole line goes with its line ending. When
+    // the token is the first of the declaration, the declaration then starts at the next token, which the proof that reads the
+    // place again finds by going forward over white space and comments.
     private static TextEdit Removal(IReadOnlyList<HeadToken> found, FileLayout layout, HeadChange change)
     {
         var first = found[change.Start];
@@ -67,33 +69,7 @@ internal static class HeadEdits
         if(!layout.IsBlank(firstLine.Start, first.Start) || afterBlanks != lastLine.End)
             return new TextEdit(first.Start, afterBlanks - first.Start, string.Empty);
 
-        if(change.Start == 0 && StartsNextLineTheSameWay(found, layout, change))
-            return new TextEdit(first.Start, found[change.RemovedCount].Start - first.Start, string.Empty);
-
         return new TextEdit(firstLine.Start, lastLine.EndIncludingLineBreak - firstLine.Start, string.Empty);
-    }
-
-    // The keyword that goes is the first token of the declaration, alone on its line, and the next token starts the next line with
-    // the same indentation. The line then goes as the same text does when it is taken from the keyword to the next token, and
-    // the declaration starts, after the change, where it started before: the proof that reads the place again finds it there.
-    private static bool StartsNextLineTheSameWay(IReadOnlyList<HeadToken> found, FileLayout layout, HeadChange change)
-    {
-        var last = found[change.RemovedCount - 1];
-
-        if(change.RemovedCount >= found.Count)
-            return false;
-
-        var next = found[change.RemovedCount];
-        var lastLine = layout.LineOf(last.End - 1);
-        var nextLine = layout.LineOf(next.Start);
-
-        if(nextLine.LineNumber != lastLine.LineNumber + 1 || !layout.IsBlank(nextLine.Start, next.Start))
-            return false;
-
-        if(last.HasCommentAfter || next.HasCommentBefore)
-            return false;
-
-        return string.CompareOrdinal(layout.IndentOf(found[0].Start), layout.IndentOf(next.Start)) == 0;
     }
 
     private static bool HasCommentBetween(IReadOnlyList<HeadToken> found, int start, int count)

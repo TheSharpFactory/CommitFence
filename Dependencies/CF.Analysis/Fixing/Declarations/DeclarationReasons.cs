@@ -52,6 +52,12 @@ internal static class DeclarationReasons
         return "writing " + RunReasons.Quoted(Shown(value)) + " would also change " + RunReasons.Quoted(token);
     }
 
+    /// <summary>The language forbids a keyword at the place, on sight.</summary>
+    public static string CannotBeWrittenHere(string keyword, string why)
+    {
+        return RunReasons.Quoted(keyword) + " cannot be written here: " + why;
+    }
+
     public static string CommentBetweenModifiers()
     {
         return "a comment sits between the modifiers";

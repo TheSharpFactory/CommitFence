@@ -43,19 +43,52 @@ public sealed class DeclarationLayoutTests
     }
 
     /// <summary>
-    /// The first keyword of a declaration, followed by a comment, cannot be taken out: the declaration then starts after the comment,
-    /// and the proof that reads the place again, which looks for it where it started, does not find it. The text is left as it was.
+    /// The first keyword of a declaration, followed by a comment, is taken out and the comment stays untouched: the declaration
+    /// starts at the next token, and the place is found there when it is read again.
     /// </summary>
     [Fact]
-    public void AFirstKeywordFollowedByACommentIsLeftAloneBecauseTheDeclarationWouldStartElsewhere()
+    public void AFirstKeywordFollowedByACommentIsTakenOutAndTheCommentStays()
     {
         var text = Lines("class A", "{", "    public /* lifetime */ static int x;", "}");
+        var expected = Lines("class A", "{", "    /* lifetime */ static int x;", "}");
 
         var fixedCode = Fix(text, Access("T-A", "field", "none"));
 
-        Assert.Equal(text, fixedCode.Text);
-        Assert.Single(fixedCode.NotFixed);
-        Assert.Equal("the fix did not keep the code as it was: the place at line 3 cannot be read again", fixedCode.NotFixed[0].Reason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A first keyword alone on its line goes with its line, whatever the indentation of the next line is.
+    /// </summary>
+    [Fact]
+    public void AFirstKeywordAloneOnItsLineGoesWithItsLineWhateverTheNextLineIsIndentedWith()
+    {
+        var text = Lines("class A", "{", "    public", "            void M()", "    {", "    }", "}");
+        var expected = Lines("class A", "{", "            void M()", "    {", "    }", "}");
+
+        var fixedCode = Fix(text, Access("T-A", "method", "none"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A first keyword put in before a comment that stands before the declaration is written after the comment, where the
+    /// declaration starts, and the place is found there.
+    /// </summary>
+    [Fact]
+    public void AKeywordPutInAtTheStartOfADeclarationBelongsToTheDeclaration()
+    {
+        var text = Lines("class A", "{", "    /* lifetime */ int x;", "}");
+        var expected = Lines("class A", "{", "    /* lifetime */ private int x;", "}");
+
+        var fixedCode = Fix(text, Access("T-A", "field", "private"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>

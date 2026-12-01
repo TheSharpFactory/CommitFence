@@ -30,6 +30,29 @@ internal static class AccessValues
     /// <summary>Every value, in the order of the catalog.</summary>
     public static IReadOnlyList<PropertyValue> All { get; } = CreateAll();
 
+    /// <summary>Every access of the model, in the order of the catalog.</summary>
+    public static IReadOnlyList<AccessModifiers> AllModifiers
+    {
+        get
+        {
+            return _modifiers;
+        }
+    }
+
+    /// <summary>
+    /// Whether the language allows the access at the place: a type directly in a namespace or in the file is public, internal
+    /// or has no access written; anywhere else every access is allowed.
+    /// </summary>
+    /// <param name="site">The facts of the place.</param>
+    /// <param name="modifier">The access.</param>
+    public static bool IsAllowedAt(DeclarationSite site, AccessModifiers modifier)
+    {
+        if(!site.IsTopLevelType)
+            return true;
+
+        return modifier == AccessModifiers.None || modifier == AccessModifiers.Public || modifier == AccessModifiers.Internal;
+    }
+
     /// <summary>The access of the model a value stands for.</summary>
     /// <param name="value">A value of writtenAccess.</param>
     public static AccessModifiers ModifierOf(PropertyValue value)

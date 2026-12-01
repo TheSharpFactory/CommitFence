@@ -9,6 +9,9 @@ namespace CF.Analysis.Fixing;
 /// </summary>
 internal static class FixReasons
 {
+    /// <summary>The most values a reason names one by one; with more, the reason says only that none meets the rule.</summary>
+    private static int MostValuesNamed { get; } = 3;
+
     public static string CannotChange(string property)
     {
         return $"`{property}` cannot be changed automatically";
@@ -48,6 +51,9 @@ internal static class FixReasons
 
     public static string CanOnlyBecome(string property, IReadOnlyList<ReachableValue> values, RuleCondition condition)
     {
+        if(values.Count > MostValuesNamed)
+            return $"no value a fix can give `{property}` here meets the rule; the rule asks: {RuleSentence.Condition(condition)}";
+
         return $"`{property}` can only become {Either(values)}; the rule asks: {RuleSentence.Condition(condition)}";
     }
 

@@ -15,6 +15,18 @@ internal interface IDeclarationWord
     /// <summary>The property of the catalog the word writes.</summary>
     string Property { get; }
 
+    /// <summary>
+    /// Whether a value of the word is dropped when the modifiers it leaves are forbidden on sight by the language, with the
+    /// reason; a word that changes no modifier other than the access has no need of it.
+    /// </summary>
+    bool ChecksOnSight
+    {
+        get
+        {
+            return false;
+        }
+    }
+
     /// <summary>The values the word could give at some place, with no code at hand.</summary>
     IReadOnlyList<PropertyValue> Values { get; }
 

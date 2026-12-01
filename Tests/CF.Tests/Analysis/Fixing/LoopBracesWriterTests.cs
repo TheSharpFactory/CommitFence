@@ -64,4 +64,23 @@ public sealed class LoopBracesWriterTests
         Assert.Equal(text, fixedCode.Text);
         Assert.Equal("the braces cannot be taken away here: an else that follows would belong to the if inside", fixedCode.NotFixed[0].Reason);
     }
+
+    /// <summary>Taking braces off an inline do loop keeps its tokens and the existing space before while, if any.</summary>
+    /// <param name="statement">The original do loop.</param>
+    /// <param name="expectedStatement">The do loop without braces.</param>
+    [Theory]
+    [InlineData("do {F();} while(a);", "do F(); while(a);")]
+    [InlineData("do{F();}while(a);", "do F();while(a);")]
+    public void RemovingBracesKeepsTheDoLoopTokensSeparate(string statement, string expectedStatement)
+    {
+        var text = InMethod("        " + statement);
+        var expected = InMethod("        " + expectedStatement);
+
+        var fixedCode = Fix(text, LoopBraces("T-A", false));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Single(fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+        Assert.Empty(fixedCode.Changes);
+    }
 }

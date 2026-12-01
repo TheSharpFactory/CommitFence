@@ -219,4 +219,77 @@ public sealed class CounterWriterTests
         Assert.Equal(expected, fixedCode.Text);
         Assert.Empty(fixedCode.NotFixed);
     }
+
+    /// <summary>The counter is kept only where one of the new forms captures its text. A plain call is still renamed.</summary>
+    [Fact]
+    public void AReceiverCollectionElementAndIndexWhoseTextIsKeptAreLeftAlone()
+    {
+        var declarations = Lines(
+            "using System.Collections;",
+            "using System.Runtime.CompilerServices;",
+            "static class Extensions",
+            "{",
+            "    public static void Check(this int value, [CallerArgumentExpression(\"value\")] string text = null) { }",
+            "    public static void CheckOther(this int value, int other, [CallerArgumentExpression(\"other\")] string text = null) { }",
+            "}",
+            "class Bag : IEnumerable",
+            "{",
+            "    public void Add(int value, [CallerArgumentExpression(\"value\")] string text = null) { }",
+            "    public void Add(int value, int other, [CallerArgumentExpression(\"other\")] string text = null) { }",
+            "    public IEnumerator GetEnumerator() { return null; }",
+            "}",
+            "class Box",
+            "{",
+            "    public string this[int value, [CallerArgumentExpression(\"value\")] string text = null] { get { return text; } }",
+            "    public string this[int other, int value, [CallerArgumentExpression(\"other\")] string text = null] { get { return text; } }",
+            "}",
+            "class A",
+            "{",
+            "    private void Use(int value) { }",
+            "    private void CheckOther(int value, int other, [CallerArgumentExpression(\"other\")] string text = null) { }",
+            "    private void M(Box box)",
+            "    {");
+        var kept = Lines(
+            "        for(var idx = 0; idx < 3; idx++) { idx.Check(); }",
+            "        for(var idx = 0; idx < 3; idx++) { var bag = new Bag { idx }; }",
+            "        for(var idx = 0; idx < 3; idx++) { var name = box[idx]; }",
+            "        for(var idx = 0; idx < 3; idx++) { CheckOther(idx, 0); }");
+        var renamed = Lines(
+            "        for(var idx = 0; idx < 3; idx++)",
+            "        {",
+            "            Use(idx);",
+            "            idx.CheckOther(0);",
+            "            var bag = new Bag { { idx, 0 } };",
+            "            var name = box[value: idx, other: 0];",
+            "        }",
+            "    }",
+            "}");
+        var expected = declarations + kept + Lines(
+            "        for(var i = 0; i < 3; i++)",
+            "        {",
+            "            Use(i);",
+            "            i.CheckOther(0);",
+            "            var bag = new Bag { { i, 0 } };",
+            "            var name = box[value: i, other: 0];",
+            "        }",
+            "    }",
+            "}");
+
+        var fixedCode = Try(declarations + kept + renamed, "i");
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Single(fixedCode.Fixed);
+        Assert.Equal(4, fixedCode.NotFixed.Count);
+        Assert.Equal(25, fixedCode.NotFixed[0].Line);
+        Assert.Equal(26, fixedCode.NotFixed[1].Line);
+        Assert.Equal(27, fixedCode.NotFixed[2].Line);
+        Assert.Equal(28, fixedCode.NotFixed[3].Line);
+        Assert.All(fixedCode.NotFixed, AssertCounterTextIsKept);
+        Assert.Empty(fixedCode.Changes);
+    }
+
+    private static void AssertCounterTextIsKept(PlaceNotFixed place)
+    {
+        Assert.Equal("the counter is passed where the text of the argument is kept", place.Reason);
+    }
 }

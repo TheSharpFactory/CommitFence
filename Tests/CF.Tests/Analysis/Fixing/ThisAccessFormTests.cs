@@ -144,4 +144,82 @@ public sealed class ThisAccessFormTests
         Assert.Equal(expected, fixedCode.Text);
         Assert.Empty(fixedCode.NotFixed);
     }
+
+    /// <summary>Overloads reached without this still bind to the same methods when called with the same arguments.</summary>
+    [Fact]
+    public void AnOverloadedCallIsWrittenWithoutThisWhenTheSameOverloadWins()
+    {
+        var declarations = Lines("class A", "{", "    private void Foo() { }", "    private void Foo(int value) { }");
+        var text = declarations + Lines("    public void M() { this.Foo(); this.Foo(1); }", "}");
+        var expected = declarations + Lines("    public void M() { Foo(); Foo(1); }", "}");
+
+        var fixedCode = Try(text);
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(2, fixedCode.Fixed.Count);
+        Assert.Empty(fixedCode.NotFixed);
+        Assert.Empty(fixedCode.Changes);
+    }
+
+    /// <summary>The receiver keeps the instance call when a static local function or a delegate parameter would be called.</summary>
+    [Fact]
+    public void ACallKeepsThisWhenThePlainNameWouldCallSomethingElse()
+    {
+        var text = Lines(
+            "class A",
+            "{",
+            "    private void Foo(long value) { }",
+            "    public void M()",
+            "    {",
+            "        static void Foo(int value) { }",
+            "        this.Foo(1);",
+            "    }",
+            "    public void N(System.Action<int> Foo) { this.Foo(1); }",
+            "}");
+
+        var fixedCode = Try(text);
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(2, fixedCode.NotFixed.Count);
+        Assert.Equal("`Foo` alone would mean the local function, not the member", fixedCode.NotFixed[0].Reason);
+        Assert.Equal("`Foo` alone would mean the parameter, not the member", fixedCode.NotFixed[1].Reason);
+    }
+
+    /// <summary>The call made through a property keeps its receiver if the same name would resolve to the type instead.</summary>
+    [Fact]
+    public void APropertyKeepsThisWhenItsNameWouldPickAStaticCall()
+    {
+        var declarations = Lines(
+            "class Color { public static int Pick() { return 1; } }",
+            "static class ColorExtensions { public static int Pick(this Color value) { return 2; } }",
+            "class A",
+            "{",
+            "    private int _other;",
+            "    public Color Color { get; } = new Color();");
+        var text = declarations + Lines("    public int M() { this._other = 1; return this.Color.Pick(); }", "}");
+        var expected = declarations + Lines("    public int M() { _other = 1; return this.Color.Pick(); }", "}");
+
+        var fixedCode = Try(text);
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Single(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal("`Color` alone would not mean the member here", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>An escaped member keeps the at sign when it is written without this.</summary>
+    [Fact]
+    public void AnEscapedMemberNameIsWrittenWithoutThis()
+    {
+        var text = Lines("class A", "{", "    private int @event;", "    public int M() { return this.@event; }", "}");
+        var expected = Lines("class A", "{", "    private int @event;", "    public int M() { return @event; }", "}");
+
+        var fixedCode = Try(text);
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Single(fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+        Assert.Empty(fixedCode.Changes);
+    }
 }

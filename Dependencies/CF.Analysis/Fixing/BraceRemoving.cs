@@ -93,12 +93,25 @@ internal sealed class BraceRemoving
         {
             var start = _layout.BackOverBlanks(brace.SpanStart, line.Start);
 
-            return new TextEdit(start, brace.Span.End - start, string.Empty);
+            return new TextEdit(start, brace.Span.End - start, SpaceToSeparateTokens(brace, start, brace.Span.End));
         }
 
         var end = _layout.ForwardOverBlanks(brace.Span.End, line.End);
 
-        return new TextEdit(brace.SpanStart, end - brace.SpanStart, string.Empty);
+        return new TextEdit(brace.SpanStart, end - brace.SpanStart, SpaceToSeparateTokens(brace, brace.SpanStart, end));
+    }
+
+    private static string SpaceToSeparateTokens(SyntaxToken brace, int start, int end)
+    {
+        var previous = brace.GetPreviousToken();
+        var next = brace.GetNextToken();
+
+        if(previous.IsKind(SyntaxKind.None) || next.IsKind(SyntaxKind.None) || previous.Span.End != start || next.SpanStart != end)
+            return string.Empty;
+
+        var joined = SyntaxFactory.ParseToken(previous.Text + next.Text);
+
+        return joined.SpanStart == 0 && joined.Span.Length == previous.Span.Length ? string.Empty : " ";
     }
 
     private static bool HasComment(SyntaxToken token)

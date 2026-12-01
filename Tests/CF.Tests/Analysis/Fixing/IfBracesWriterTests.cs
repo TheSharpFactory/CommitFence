@@ -238,4 +238,19 @@ public sealed class IfBracesWriterTests
         Assert.Equal(text, fixedCode.Text);
         Assert.Equal("the braces cannot be taken away here: a comment sits beside the braces", fixedCode.NotFixed[0].Reason);
     }
+
+    /// <summary>The closing brace next to an else can go without adding a space after the semicolon.</summary>
+    [Fact]
+    public void RemovingAnInlineClosingBraceKeepsTheElseSeparate()
+    {
+        var text = InMethod("        if(a) { F(); }", "        if(a) { F(); }else G();");
+        var expected = InMethod("        if(a) F();", "        if(a) F();else G();");
+
+        var fixedCode = Fix(text, IfBraces("T-A", false));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 5, 6 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+        Assert.Empty(fixedCode.Changes);
+    }
 }

@@ -99,4 +99,22 @@ public sealed class ElseBodyWriterTests
         Assert.Equal("the if statement has no else", fixedCode.NotFixed[0].Reason);
         Assert.Equal("the else holds an if statement, which makes it an else if", fixedCode.NotFixed[1].Reason);
     }
+
+    /// <summary>A space keeps the else and its body separate when the opening brace touches the first token.</summary>
+    /// <param name="statement">The original else clause.</param>
+    [Theory]
+    [InlineData("else {F();}")]
+    [InlineData("else{F();}")]
+    public void RemovingBracesKeepsElseSeparateFromItsBody(string statement)
+    {
+        var text = InMethod("        if(a) G();", "        " + statement);
+        var expected = InMethod("        if(a) G();", "        else F();");
+
+        var fixedCode = Fix(text, ElseBody("T-A", "statement"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Single(fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+        Assert.Empty(fixedCode.Changes);
+    }
 }

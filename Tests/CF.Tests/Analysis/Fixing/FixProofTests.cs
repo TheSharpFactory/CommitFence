@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using CF.Analysis.Fixing;
 using CF.Core.Fixes;
 using CF.Core.Rules;
+using CF.Tests.CodeGeneration;
 using Microsoft.CodeAnalysis;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
@@ -13,6 +14,7 @@ namespace CF.Tests.Analysis.Fixing;
 /// <summary>
 /// Each proof that a fixed text must pass stops a wrong write, here by a writer written for the test.
 /// </summary>
+[Collection(CodeGenerationCollection.Name)]
 public sealed class FixProofTests
 {
     private static string Wrote(params string[] statements)

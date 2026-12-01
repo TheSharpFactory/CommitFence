@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using ModelType = CF.CodeGeneration.TypeInfo;
@@ -9,6 +10,10 @@ namespace CF.Analysis.Fixing.Declarations;
 /// </summary>
 internal static class TypeReading
 {
+    private static string Openers { get; } = "<([";
+
+    private static string Closers { get; } = ">)],";
+
     /// <summary>The reason the type cannot be written back, or nothing: a type returned by reference has a token the model has no member for.</summary>
     /// <param name="type">The type as written.</param>
     public static string Reason(TypeSyntax type)
@@ -30,8 +35,10 @@ internal static class TypeReading
     }
 
     /// <summary>
-    /// The type as a documentation comment says it, on one line: every run of white space, line breaks included, is one space.
-    /// The type of the declaration is not touched, only the text that goes into the comment.
+    /// The type as a documentation comment says it, on one line: every run of white space, line breaks included, is one space,
+    /// except right after an opening bracket and right before a closing bracket or a comma, where there is none: the type written
+    /// over several lines reads as the same type written on one. The type of the declaration is not touched, only the text that
+    /// goes into the comment.
     /// </summary>
     /// <param name="type">The type, as the model keeps it.</param>
     public static ModelType OneLine(ModelType type)
@@ -48,7 +55,7 @@ internal static class TypeReading
                 continue;
             }
 
-            if(inSpace && line.Length > 0)
+            if(inSpace && NeedsSpace(line, character))
                 line.Append(' ');
 
             inSpace = false;
@@ -59,6 +66,18 @@ internal static class TypeReading
             return type;
 
         return new ModelType(line.ToString(), type.IsNullable, type.IsArray, type.IsList);
+    }
+
+    // A run of white space stays as one space between two words, not at the start, after an opener or before a closer.
+    private static bool NeedsSpace(StringBuilder line, char next)
+    {
+        if(line.Length == 0)
+            return false;
+
+        if(Openers.AsSpan().IndexOf(line[line.Length - 1]) >= 0)
+            return false;
+
+        return Closers.AsSpan().IndexOf(next) < 0;
     }
 
     /// <summary>The type as written.</summary>

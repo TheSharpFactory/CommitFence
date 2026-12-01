@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CF.Analysis.Fixing;
 using CF.Core.Rules;
+using CF.Tests.CodeGeneration;
 using Microsoft.CodeAnalysis;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
@@ -14,6 +15,7 @@ namespace CF.Tests.Analysis.Fixing;
 /// The guard beside a directive: a change that puts line endings in the place of as many line endings is let through, and
 /// every other change beside a directive is refused.
 /// </summary>
+[Collection(CodeGenerationCollection.Name)]
 public sealed class DirectiveGuardTests
 {
     private static string WithRegion { get; } = "class A\n{\n#region Members\n    int x;\n#endregion\n}\n";

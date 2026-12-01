@@ -345,12 +345,16 @@ public sealed class DocumentationPresentTests
     public void ATypeWrittenOverSeveralLinesGoesIntoTheCommentOnOneLine()
     {
         var method = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+        var methodOnOneLine = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<string, int> M()", "    {", "        return null;", "    }", "}");
         var property = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<", "        string,", "        int> Items { get; set; }", "}");
-        var methodExpected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>", "    /// <para></para>", "    /// </summary>", "    /// <returns>", "    /// Dictionary of  string, int", "    /// </returns>", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
-        var propertyExpected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>", "    /// <para></para>", "    /// </summary>", "    /// <value>", "    /// Dictionary of  string, int", "    /// </value>", "    Dictionary<", "        string,", "        int> Items { get; set; }", "}");
+        var propertyOnOneLine = Lines("using System.Collections.Generic;", "class A", "{", "    Dictionary<string, int> Items { get; set; }", "}");
+        var methodComment = new string[] { "    /// <summary>", "    /// <para></para>", "    /// </summary>", "    /// <returns>", "    /// Dictionary of string, int", "    /// </returns>" };
+        var propertyComment = new string[] { "    /// <summary>", "    /// <para></para>", "    /// </summary>", "    /// <value>", "    /// Dictionary of string, int", "    /// </value>" };
 
-        AssertWrote(method, methodExpected, "method", true);
-        AssertWrote(property, propertyExpected, "property", false);
+        AssertWrote(method, Lines("using System.Collections.Generic;", "class A", "{", methodComment[0], methodComment[1], methodComment[2], methodComment[3], methodComment[4], methodComment[5], "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}"), "method", true);
+        AssertWrote(methodOnOneLine, Lines("using System.Collections.Generic;", "class A", "{", methodComment[0], methodComment[1], methodComment[2], methodComment[3], methodComment[4], methodComment[5], "    Dictionary<string, int> M()", "    {", "        return null;", "    }", "}"), "method", true);
+        AssertWrote(property, Lines("using System.Collections.Generic;", "class A", "{", propertyComment[0], propertyComment[1], propertyComment[2], propertyComment[3], propertyComment[4], propertyComment[5], "    Dictionary<", "        string,", "        int> Items { get; set; }", "}"), "property", false);
+        AssertWrote(propertyOnOneLine, Lines("using System.Collections.Generic;", "class A", "{", propertyComment[0], propertyComment[1], propertyComment[2], propertyComment[3], propertyComment[4], propertyComment[5], "    Dictionary<string, int> Items { get; set; }", "}"), "property", false);
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -20,10 +22,15 @@ internal sealed class CommentAnchors
 
     /// <param name="original">The syntax tree of the original text.</param>
     /// <param name="fixedTree">The syntax tree of the fixed text.</param>
-    /// <param name="kept">Where each token of the original text stands in the fixed text, by the number of the token; -1 for a token that is gone.</param>
+    /// <param name="kept">Where each token of the original text stands in the fixed text, by the number of the token; -1 for a token that is gone. It has one entry for each token of the original text.</param>
+    /// <exception cref="ArgumentException">The mapping has not one entry for each token of the original text.</exception>
     public CommentAnchors(SyntaxTree original, SyntaxTree fixedTree, IReadOnlyList<int> kept)
     {
         _before = TokensOf(original);
+
+        if(kept.Count != _before.Count)
+            throw new ArgumentException("The mapping of the kept tokens has " + kept.Count.ToString(CultureInfo.InvariantCulture) + " entries; the original text has " + _before.Count.ToString(CultureInfo.InvariantCulture) + " tokens.", nameof(kept));
+
         _after = TokensOf(fixedTree);
         _kept = kept;
         _isKept = new bool[_after.Count];
@@ -47,9 +54,6 @@ internal sealed class CommentAnchors
     /// <param name="after">The comment of the fixed text that took its lines.</param>
     public bool Stays(CommentLines before, CommentLines after)
     {
-        if(_kept.Count != _before.Count)
-            return true;
-
         var position = before.Trivia.SpanStart;
         var movedPosition = after.Trivia.SpanStart;
 

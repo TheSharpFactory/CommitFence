@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using CF.Analysis.Fixing;
 using CF.Core.Fixes;
+using Microsoft.CodeAnalysis;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.Declarations.DocumentationFixSupport;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
@@ -74,5 +78,37 @@ public sealed class CommentProofTests
         var fixedCode = Fixed(TextWithOneUndocumentedMethod, " ", new string[] { "/// one" }, null);
 
         AssertStopped(fixedCode, TextWithOneUndocumentedMethod, "the fix did not keep the code as it was: a line of comment a writer declared was not found: `/// one`");
+    }
+
+    private static ArgumentException ArgumentRefusal(string text, List<int> kept)
+    {
+        var tree = FixParsing.Parse(text, SourceCodeKind.Regular);
+
+        try
+        {
+            CommentProof.Check(tree, tree, new List<string>(), kept);
+        }
+        catch(ArgumentException refused)
+        {
+            return refused;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A mapping of the kept tokens that does not have one entry for each token of the original text is refused loudly: the
+    /// check that a comment stayed between the same tokens is never skipped.
+    /// </summary>
+    [Fact]
+    public void AMappingOfTheWrongSizeIsRefused()
+    {
+        var kept = new List<int> { 0, 1, 2 };
+
+        var refused = ArgumentRefusal(TextWithOneUndocumentedMethod, kept);
+
+        Assert.NotNull(refused);
+        Assert.Equal("kept", refused.ParamName);
+        Assert.StartsWith("The mapping of the kept tokens has 3 entries; the original text has 11 tokens.", refused.Message);
     }
 }

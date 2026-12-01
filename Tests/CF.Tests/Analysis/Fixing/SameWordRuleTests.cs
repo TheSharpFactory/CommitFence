@@ -1,5 +1,6 @@
 using CF.Analysis;
 using CF.Core.Rules;
+using CF.Tests.CodeGeneration;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
 using static CF.Tests.Analysis.Fixing.FixSupport;
@@ -10,6 +11,7 @@ namespace CF.Tests.Analysis.Fixing;
 /// A rule whose where and require name the same word: the rule itself says what the word must be, so the fix gives it that value
 /// and the place leaves the where. Both rules are written for the test.
 /// </summary>
+[Collection(CodeGenerationCollection.Name)]
 public sealed class SameWordRuleTests
 {
     private static RuleDefinition ElseStatementMustBeBlock()

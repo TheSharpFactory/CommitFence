@@ -202,9 +202,14 @@ public sealed class DocumentationCompleteTests
     public void AReturnsForATypeWrittenOverSeveralLinesIsOnOneLineAndClosed()
     {
         var text = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
-        var expected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", "    /// <returns>", "    /// Dictionary of  string, int", "    /// </returns>", "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+        var textOnOneLine = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", "    Dictionary<string, int> M()", "    {", "        return null;", "    }", "}");
+        var returns = new string[] { "    /// <returns>", "    /// Dictionary of string, int", "    /// </returns>" };
+        var expected = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", returns[0], returns[1], returns[2], "    Dictionary<", "        string,", "        int> M()", "    {", "        return null;", "    }", "}");
+        var expectedOnOneLine = Lines("using System.Collections.Generic;", "class A", "{", "    /// <summary>Gets items.</summary>", returns[0], returns[1], returns[2], "    Dictionary<string, int> M()", "    {", "        return null;", "    }", "}");
+        var sentence = "This adds `returns` to the documentation, with no words. Write it before you commit.";
 
-        AssertCompleted(text, expected, "This adds `returns` to the documentation, with no words. Write it before you commit.", "method");
+        AssertCompleted(text, expected, sentence, "method");
+        AssertCompleted(textOnOneLine, expectedOnOneLine, sentence, "method");
     }
 
     /// <summary>

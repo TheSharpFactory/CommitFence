@@ -4,6 +4,7 @@ using System.Text;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Services;
+using CF.Tests.CodeGeneration;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -13,6 +14,7 @@ namespace CF.Tests.Review;
 /// How <see cref="FixService" /> prepares the fix of one rule in one file from the working file, and applies
 /// it in place.
 /// </summary>
+[Collection(CodeGenerationCollection.Name)]
 public sealed class FixServiceTests
 {
     private static string Source { get; } = "class A\n{\n    void M(int x)\n    {\n        if(x > 0) return;\n    }\n}\n";

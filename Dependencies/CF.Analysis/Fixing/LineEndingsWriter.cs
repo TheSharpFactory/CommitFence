@@ -3,6 +3,7 @@ using CF.Analysis.Catalog;
 using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Analysis.Fixing;
@@ -120,6 +121,9 @@ internal sealed class LineEndingsWriter : IPropertyWriter
         if(TokenSpansLines(root))
             return WriteResult.Refused(WriterReasons.StringSpansLines());
 
+        if(CommentHoldsOtherSeparator(root))
+            return WriteResult.Refused(WriterReasons.CommentHoldsOtherLineSeparator());
+
         var edits = new List<TextEdit>();
         var text = tree.GetText();
 
@@ -159,6 +163,36 @@ internal sealed class LineEndingsWriter : IPropertyWriter
         foreach(var token in root.DescendantTokens())
         {
             if(HoldsLineBreak(token.Text))
+                return true;
+        }
+
+        return false;
+    }
+
+    // A comment says the same with either CR or LF, but not with the next line, the line separator or the paragraph separator.
+    private static bool CommentHoldsOtherSeparator(SyntaxNode root)
+    {
+        foreach(var trivia in root.DescendantTrivia())
+        {
+            if(IsComment(trivia) && HoldsOtherSeparator(trivia.ToString()))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsComment(SyntaxTrivia trivia)
+    {
+        var kind = trivia.Kind();
+
+        return kind == SyntaxKind.SingleLineCommentTrivia || kind == SyntaxKind.MultiLineCommentTrivia || kind == SyntaxKind.SingleLineDocumentationCommentTrivia || kind == SyntaxKind.MultiLineDocumentationCommentTrivia;
+    }
+
+    private static bool HoldsOtherSeparator(string text)
+    {
+        foreach(var character in text)
+        {
+            if(character == '\u0085' || character == '\u2028' || character == '\u2029')
                 return true;
         }
 

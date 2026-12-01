@@ -80,6 +80,11 @@ internal static class WriterReasons
         return "a string of the file spans lines";
     }
 
+    public static string CommentHoldsOtherLineSeparator()
+    {
+        return "a comment of the file holds a line separator that is not CR or LF";
+    }
+
     public static string FixedBuffer()
     {
         return "the field is a fixed-size buffer";

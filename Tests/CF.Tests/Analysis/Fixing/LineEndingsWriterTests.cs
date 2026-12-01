@@ -186,6 +186,50 @@ public sealed class LineEndingsWriterTests
     }
 
     /// <summary>
+    /// A comment that holds the next line, the line separator or the paragraph separator would have that character written over,
+    /// so the file is left as it is whichever the value, and the reason is said. Every kind of comment is looked at.
+    /// </summary>
+    /// <param name="separator">The character the language counts as the end of a line.</param>
+    /// <param name="comment">The comment that holds it, the separator standing for the mark in it.</param>
+    /// <param name="target">The value the rule requires.</param>
+    [Theory]
+    [InlineData("\u0085", "/* one|two */", "lf")]
+    [InlineData("\u2028", "/* one|two */", "crlf")]
+    [InlineData("\u2029", "/* one|two */", "lf")]
+    [InlineData("\u2028", "/** <summary>one|two</summary> */", "crlf")]
+    public void AFileWithACommentThatHoldsAnotherLineSeparatorIsLeftAlone(string separator, string comment, string target)
+    {
+        var lines = new string[] { "class A", "{", "    " + comment.Replace("|", separator), "    int x;", "}", string.Empty };
+        var text = Joined(OtherEnding(target), lines);
+
+        var fixedCode = Fix(text, LineEndings("T-A", target));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal("a comment of the file holds a line separator that is not CR or LF", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A verbatim string that holds the next line, the line separator or the paragraph separator is a string that spans lines:
+    /// the file is left as it is, with the reason of the strings.
+    /// </summary>
+    /// <param name="separator">The character the language counts as the end of a line.</param>
+    [Theory]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public void AFileWithAVerbatimStringThatHoldsAnotherLineSeparatorIsLeftAlone(string separator)
+    {
+        var text = Joined("\r\n", "class A", "{", "    string s = @\"one" + separator + "two\";", "}", string.Empty);
+
+        var fixedCode = Fix(text, LineEndings("T-A", "lf"));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal("a string of the file spans lines", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
     /// A file with code switched by a symbol is left as it is: the line endings of the other branch cannot be seen.
     /// </summary>
     [Fact]

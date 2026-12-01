@@ -130,7 +130,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
                 return string.Empty;
 
             if(failure.FileChanged)
-                return "Nothing was written to your file: it changed after the review.";
+                return "Nothing was written to your file: it changed after the fix was prepared.";
 
             var reason = failure.Reason;
 

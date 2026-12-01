@@ -295,6 +295,50 @@ public sealed class FixReviewTests
     }
 
     /// <summary>
+    /// A file that changed after the fix was prepared is not written, and the finding says that, in the words the command line gives.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task AFileChangedAfterTheFixWasPreparedIsNotWrittenAndTheFindingSaysSo()
+    {
+        using(var scratch = new TestFolder())
+        {
+            var fixture = new FixReviewFixture(scratch.Path);
+
+            using(var shell = new ShellHost(new ShellHostParts
+            {
+                FileRules = FixReviewFixture.FileRules,
+                Fixes = fixture,
+                ParentFolder = scratch.Path
+            }))
+            {
+                shell.Review.Result = new FixtureReviewResult(fixture, false).Answer;
+                File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+
+                var review = shell.Model.Review;
+
+                review.SelectedChoice = review.Choices[2];
+                await review.RunCommand.ExecuteAsync(null);
+                RuleRows.SingleOf(review.RuleCount, "IDE0011").ChooseCommand.Execute(null);
+
+                var finding = SingleFindingAtLine(Assert.Single(review.FileGroups), 6);
+
+                finding.IsOpen = true;
+                await finding.Preparation;
+                File.AppendAllText(fixture.PathToSource, "// changed outside the app");
+                await finding.ApplyFixCommand.ExecuteAsync(null);
+
+                var changed = File.ReadAllBytes(fixture.PathToSource);
+
+                Assert.False(finding.IsFixed);
+                Assert.True(finding.HasFixNotice);
+                Assert.Equal("Nothing was written to your file: it changed after the fix was prepared.", finding.FixNoticeText);
+                Assert.Equal(changed, File.ReadAllBytes(fixture.PathToSource));
+                Assert.DoesNotContain("after the review", finding.FixNoticeText, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>
     /// A finding of a rule that has a fix offers it; a finding of a rule of .editorconfig, or of a rule with no fix, offers none.
     /// </summary>
     [AvaloniaFact]

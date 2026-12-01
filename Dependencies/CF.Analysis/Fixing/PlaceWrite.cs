@@ -95,16 +95,49 @@ internal sealed class PlaceWrite
         OwnNameProofs.Add(proof);
     }
 
-    /// <summary>Adds what one step wrote.</summary>
+    /// <summary>
+    /// Adds what one step wrote. A change identical to one already gathered (the same start, length and new text) counts once;
+    /// a step whose every change is one already gathered adds nothing at all, so what it declares is counted once too.
+    /// </summary>
     /// <param name="result">What the step answered; it has written.</param>
     public void Add(WriteResult result)
     {
-        Edits.AddRange(result.Edits);
+        var gathered = Edits.Count;
+        var repeated = 0;
+
+        foreach(var edit in result.Edits)
+        {
+            if(IsGathered(edit, gathered))
+            {
+                repeated++;
+            }
+            else
+            {
+                Edits.Add(edit);
+            }
+        }
+
+        if(repeated > 0 && repeated == result.Edits.Count)
+            return;
+
         Added.AddRange(result.AddedTokens);
         Removed.AddRange(result.RemovedTokens);
         CommentLines.AddRange(result.AddedCommentLines);
 
         if(result.Effect != null)
             Effects.Add(result.Effect);
+    }
+
+    private bool IsGathered(TextEdit edit, int count)
+    {
+        for(var i = 0; i < count; i++)
+        {
+            var other = Edits[i];
+
+            if(other.Start == edit.Start && other.Length == edit.Length && string.CompareOrdinal(other.NewText, edit.NewText) == 0)
+                return true;
+        }
+
+        return false;
     }
 }

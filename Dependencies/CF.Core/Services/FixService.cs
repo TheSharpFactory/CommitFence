@@ -36,7 +36,7 @@ public sealed class FixService : IFixService
         _settings = new SettingsFile(files, new SettingsReader(languages));
     }
 
-    private static string ChangedFile { get; } = "The file changed after the review. Review again to fix this one.";
+    private static string ChangedFile { get; } = "The file changed after the fix was prepared. Prepare the fix again.";
 
     /// <inheritdoc />
     public bool CanFix(RuleDefinition rule)

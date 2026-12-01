@@ -216,6 +216,33 @@ public sealed class FixServiceTests
         }
     }
 
+    /// <summary>
+    /// A file that changed after the fix was prepared is not written, and the answer says that the fix is to be prepared again,
+    /// as the command line and the app both give it.
+    /// </summary>
+    [Fact]
+    public void AFileChangedAfterTheFixWasPreparedIsNotWrittenAndTheAnswerSaysSo()
+    {
+        using(var folder = new TestFolder())
+        {
+            var place = new FixPlace(folder, new CountingFileSystem(), FixPlace.SettingsWith(FixPlace.BracesRule));
+
+            place.Write("Sample.cs", Encoding.UTF8.GetBytes(Source));
+
+            var fix = place.Service.SuggestFix(new FixRequest(place.Repository, "T-BRACES", "Sample.cs")).Fix;
+            var changed = Encoding.UTF8.GetBytes(Source + "// changed\n");
+
+            place.Write("Sample.cs", changed);
+
+            var applied = place.Service.ApplyFix(fix);
+
+            Assert.False(applied.Succeeded);
+            Assert.True(applied.FileChanged);
+            Assert.Equal("The file changed after the fix was prepared. Prepare the fix again.", applied.Reason);
+            Assert.Equal(changed, File.ReadAllBytes(place.PathOf("Sample.cs")));
+        }
+    }
+
     private static byte[] BytesOf(Encoding encoding, string text)
     {
         var mark = encoding.GetPreamble();

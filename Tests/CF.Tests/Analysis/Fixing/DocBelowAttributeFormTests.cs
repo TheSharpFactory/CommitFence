@@ -1,3 +1,4 @@
+using CF.Core.Fixes;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
 using static CF.Tests.Analysis.Fixing.NewWordRules;
@@ -5,13 +6,13 @@ using static CF.Tests.Analysis.Fixing.NewWordRules;
 namespace CF.Tests.Analysis.Fixing;
 
 /// <summary>
-/// The plain form of a documentation comment that sits below the attributes, on the text of a pass of the fix.
+/// The plain form of a documentation comment that sits below the attributes, fixed through the whole run.
 /// </summary>
 public sealed class DocBelowAttributeFormTests
 {
-    private static WriterTrial Try(string text)
+    private static FixedCode Try(string text)
     {
-        return WriterTrial.Run(text, ForbidKind("T-A", "doc-below-attribute"));
+        return Fix(text, ForbidKind("T-A", "doc-below-attribute"));
     }
 
     /// <summary>
@@ -23,12 +24,11 @@ public sealed class DocBelowAttributeFormTests
         var text = Lines("class A", "{", "    [Obsolete]", "    /// <summary>The first line", "    /// and the second.</summary>", "    int M()", "    {", "        return 1;", "    }", "}");
         var expected = Lines("class A", "{", "    /// <summary>The first line", "    /// and the second.</summary>", "    [Obsolete]", "    int M()", "    {", "        return 1;", "    }", "}");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Equal(1, trial.Written);
-        Assert.Empty(trial.Reasons);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -40,10 +40,10 @@ public sealed class DocBelowAttributeFormTests
         var text = WithCrLf(WithTabs(Lines("class A", "{", "    [A]", "    [B]", "    /// <summary>The count.</summary>", "    int x;", "}")));
         var expected = WithCrLf(WithTabs(Lines("class A", "{", "    /// <summary>The count.</summary>", "    [A]", "    [B]", "    int x;", "}")));
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -61,10 +61,11 @@ public sealed class DocBelowAttributeFormTests
     {
         var text = Lines("class A", "{", member, "}");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(text, trial.Text);
-        Assert.Equal(reason, trial.Reasons[0]);
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(reason, fixedCode.NotFixed[0].Reason);
     }
 
     /// <summary>
@@ -76,11 +77,11 @@ public sealed class DocBelowAttributeFormTests
         var text = Lines("class A", "{", "    [A]", "    /// <summary>The count.</summary>", "    [B] int x;", "}");
         var expected = Lines("class A", "{", "    /// <summary>The count.</summary>", "    [A]", "    [B]", "    int x;", "}");
 
-        var first = WriterTrial.Run(text, ForbidKind("T-A", "inline-attribute"));
-        var second = WriterTrial.Run(first.Text, ForbidKind("T-B", "doc-below-attribute"));
+        var first = Fix(text, ForbidKind("T-A", "inline-attribute"));
+        var second = Fix(first.Text, ForbidKind("T-B", "doc-below-attribute"));
 
         Assert.Equal(expected, second.Text);
-        Assert.Null(first.ProofReason);
-        Assert.Null(second.ProofReason);
+        Assert.Empty(first.NotFixed);
+        Assert.Empty(second.NotFixed);
     }
 }

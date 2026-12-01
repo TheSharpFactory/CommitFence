@@ -30,6 +30,9 @@ internal sealed class PlaceWrite
     /// <summary>The reason a step did not write; nothing when all did.</summary>
     public string Reason { get; }
 
+    /// <summary>True when a step wrote the construct as its plain form, so the construct is meant to be gone; false when every step wrote a value.</summary>
+    public bool IsPlainForm { get; private set; }
+
     /// <summary>The changes of every step.</summary>
     public List<TextEdit> Edits { get; }
 
@@ -55,6 +58,12 @@ internal sealed class PlaceWrite
     public static PlaceWrite Refused(string reason)
     {
         return new PlaceWrite(reason);
+    }
+
+    /// <summary>Notes that a step wrote a construct as its plain form.</summary>
+    public void NotePlainForm()
+    {
+        IsPlainForm = true;
     }
 
     /// <summary>Adds what one step wrote.</summary>

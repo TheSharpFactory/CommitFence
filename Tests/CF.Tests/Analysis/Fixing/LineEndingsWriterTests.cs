@@ -15,6 +15,16 @@ public sealed class LineEndingsWriterTests
         return string.Join(ending, lines);
     }
 
+    private static string EndingOf(string value)
+    {
+        return string.CompareOrdinal(value, "lf") == 0 ? "\n" : "\r\n";
+    }
+
+    private static string OtherEnding(string value)
+    {
+        return string.CompareOrdinal(value, "lf") == 0 ? "\r\n" : "\n";
+    }
+
     /// <summary>
     /// A file with mixed endings, indented with tabs, gets the line feed on every line.
     /// </summary>
@@ -89,17 +99,104 @@ public sealed class LineEndingsWriterTests
     }
 
     /// <summary>
-    /// A documentation comment holds its own line endings, so the file is left as it is and the reason is said.
+    /// A file that starts with a comment and ends in a line ending is found again and changes, to either value.
+    /// </summary>
+    /// <param name="target">The value the rule requires.</param>
+    [Theory]
+    [InlineData("lf")]
+    [InlineData("crlf")]
+    public void AFileThatStartsWithACommentAndEndsInALineEndingChanges(string target)
+    {
+        var lines = new string[] { "// The file.", "using System;", string.Empty, "class A", "{", "    int x;", "}", string.Empty };
+
+        var fixedCode = Fix(Joined(OtherEnding(target), lines), LineEndings("T-A", target));
+
+        Assert.Equal(Joined(EndingOf(target), lines), fixedCode.Text);
+        Assert.Equal(new int[] { 1 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A file with documentation comments and a comment between slash-star and star-slash over three lines changes, comments
+    /// included, to either value.
+    /// </summary>
+    /// <param name="target">The value the rule requires.</param>
+    [Theory]
+    [InlineData("lf")]
+    [InlineData("crlf")]
+    public void AFileWithDocumentationCommentsAndABlockCommentChanges(string target)
+    {
+        var lines = new string[]
+        {
+            "class A",
+            "{",
+            "    /// <summary>The count",
+            "    /// of things.</summary>",
+            "    int x;",
+            string.Empty,
+            "    /* one",
+            "       two",
+            "       three */",
+            "    int y;",
+            "}",
+            string.Empty
+        };
+
+        var fixedCode = Fix(Joined(OtherEnding(target), lines), LineEndings("T-A", target));
+
+        Assert.Equal(Joined(EndingOf(target), lines), fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A file with region lines changes to either value: a change of one line ending for another moves no directive.
+    /// </summary>
+    /// <param name="target">The value the rule requires.</param>
+    [Theory]
+    [InlineData("lf")]
+    [InlineData("crlf")]
+    public void AFileWithRegionLinesChanges(string target)
+    {
+        var lines = new string[] { "class A", "{", "    int x;", "#region Members", "    int y;", "#endregion", "}", string.Empty };
+
+        var fixedCode = Fix(Joined(OtherEnding(target), lines), LineEndings("T-A", target));
+
+        Assert.Equal(Joined(EndingOf(target), lines), fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A verbatim string over two lines keeps its line ending, so the file is left as it is whichever the value, and the reason
+    /// is said.
+    /// </summary>
+    /// <param name="target">The value the rule requires.</param>
+    [Theory]
+    [InlineData("lf")]
+    [InlineData("crlf")]
+    public void AFileWithAVerbatimStringOverTwoLinesIsLeftAlone(string target)
+    {
+        var lines = new string[] { "class A", "{", "    string s = @\"one", "two\";", "}", string.Empty };
+        var text = Joined(OtherEnding(target), lines);
+
+        var fixedCode = Fix(text, LineEndings("T-A", target));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal("a string of the file spans lines", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A file with code switched by a symbol is left as it is: the line endings of the other branch cannot be seen.
     /// </summary>
     [Fact]
-    public void ADocumentationCommentLeavesTheFileAlone()
+    public void AFileWithAConditionalDirectiveIsLeftAlone()
     {
-        var text = "class A\r\n{\r\n    /// <summary>The count.</summary>\r\n    int x;\r\n}";
+        var text = Joined("\r\n", "class A", "{", "#if DEBUG", "    int x;", "#endif", "}", string.Empty);
 
         var fixedCode = Fix(text, LineEndings("T-A", "lf"));
 
         Assert.Equal(text, fixedCode.Text);
-        Assert.Equal("a comment of the file holds a line ending", fixedCode.NotFixed[0].Reason);
+        Assert.Equal("the file has code switched by a symbol", fixedCode.NotFixed[0].Reason);
     }
 
     /// <summary>

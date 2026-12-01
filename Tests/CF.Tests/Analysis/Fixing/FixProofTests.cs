@@ -1,6 +1,8 @@
 using CF.Core.Fixes;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
+using static CF.Tests.Analysis.Fixing.FixSupport;
+using static CF.Tests.Analysis.Fixing.NewWordRules;
 
 namespace CF.Tests.Analysis.Fixing;
 
@@ -101,5 +103,67 @@ public sealed class FixProofTests
         var fixedCode = Fix(text, IfBraces("T-A", false));
 
         AssertEveryPlaceIsNotFixedBecause(fixedCode, text, "the braces cannot be taken away here: an else that follows would belong to the if inside");
+    }
+
+    /// <summary>
+    /// The third proof, for a construct a plain form removes: a plain form that changes nothing but white space leaves the
+    /// construct where it was, and is stopped.
+    /// </summary>
+    [Fact]
+    public void APlainFormThatLeavesTheConstructInPlaceIsStopped()
+    {
+        var text = InMethod("        const int a = 1, b = 2;");
+        var catalog = CatalogOf(Writers(), PlainForms(new WhiteSpacePlainForm("multiple-variables")));
+
+        var fixedCode = Fix(FileOf(text), ForbidKind("T-A", "multiple-variables"), catalog);
+
+        AssertEveryPlaceIsNotFixedBecause(fixedCode, text, "the fix did not keep the code as it was: the place at line 5 still breaks the rule after the fix");
+    }
+
+    /// <summary>
+    /// The second proof still compares the characters of a comment: a write that changes one is stopped.
+    /// </summary>
+    [Fact]
+    public void AWriteThatChangesACharacterOfACommentIsStopped()
+    {
+        var text = Wrote("        var y = x + 1;", "        // the result", "        return y;");
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new CommentEditingWriter()));
+
+        AssertEveryPlaceIsNotFixedBecause(fixedCode, text, "the fix did not keep the code as it was: the comment `// the result` was changed or moved");
+    }
+
+    /// <summary>
+    /// The same holds for a comment over several lines in a file that ends its lines with carriage returns and line feeds: its
+    /// line endings count as one with the others, its other characters do not.
+    /// </summary>
+    [Fact]
+    public void AWriteThatChangesACharacterOfACommentOverSeveralLinesIsStopped()
+    {
+        var text = WithCrLf(Wrote("        var y = x + 1;", "        /* the first", "           and the second */", "        return y;"));
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new CommentEditingWriter()));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Contains("the comment", fixedCode.NotFixed[0].Reason);
+        Assert.Contains("was changed or moved", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A line ending inside a token is part of the token's text: a write that changes the line ending of a string that spans
+    /// lines is stopped by the second proof.
+    /// </summary>
+    [Fact]
+    public void AWriteThatChangesTheLineEndingInsideAStringIsStopped()
+    {
+        var text = WithCrLf(Wrote("        var s = @\"one", "two\";", "        return 1;"));
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new StringEndingWriter()));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.StartsWith("the fix did not keep the code as it was: the token", fixedCode.NotFixed[0].Reason);
+        Assert.Contains("at line 5", fixedCode.NotFixed[0].Reason);
     }
 }

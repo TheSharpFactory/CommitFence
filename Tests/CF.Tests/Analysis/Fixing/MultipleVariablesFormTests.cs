@@ -1,3 +1,4 @@
+using CF.Core.Fixes;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
 using static CF.Tests.Analysis.Fixing.NewWordRules;
@@ -5,13 +6,13 @@ using static CF.Tests.Analysis.Fixing.NewWordRules;
 namespace CF.Tests.Analysis.Fixing;
 
 /// <summary>
-/// The plain form of a local declaration of several variables, on the text of a pass of the fix.
+/// The plain form of a local declaration of several variables, fixed through the whole run.
 /// </summary>
 public sealed class MultipleVariablesFormTests
 {
-    private static WriterTrial Try(string text)
+    private static FixedCode Try(string text)
     {
-        return WriterTrial.Run(text, ForbidKind("T-A", "multiple-variables"));
+        return Fix(text, ForbidKind("T-A", "multiple-variables"));
     }
 
     /// <summary>
@@ -23,12 +24,11 @@ public sealed class MultipleVariablesFormTests
         var text = InMethod("        const int a = 1, b = 2;");
         var expected = InMethod("        const int a = 1;", "        const int b = 2;");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Equal(1, trial.Written);
-        Assert.Empty(trial.Reasons);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 5 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -40,10 +40,10 @@ public sealed class MultipleVariablesFormTests
         var text = InMethod("        ref int p = ref x, q = ref x;");
         var expected = InMethod("        ref int p = ref x;", "        ref int q = ref x;");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -55,10 +55,10 @@ public sealed class MultipleVariablesFormTests
         var text = WithCrLf(WithTabs(InMethod("        int a = F(1, 2), b = 3, c;")));
         var expected = WithCrLf(WithTabs(InMethod("        int a = F(1, 2);", "        int b = 3;", "        int c;")));
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ public sealed class MultipleVariablesFormTests
     {
         var text = InMethod("        for (int i = 0, j = 0; i < x; i++)", "            F(i, j);");
 
-        var fixedCode = Fix(text, ForbidKind("T-A", "multiple-variables"));
+        var fixedCode = Try(text);
 
         Assert.Equal(text, fixedCode.Text);
         Assert.Empty(fixedCode.Fixed);
@@ -84,10 +84,11 @@ public sealed class MultipleVariablesFormTests
     {
         var text = InMethod("        int a = 1, // the second", "            b = 2;");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(text, trial.Text);
-        Assert.Equal("a comment or a directive sits between the variables", trial.Reasons[0]);
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal("a comment or a directive sits between the variables", fixedCode.NotFixed[0].Reason);
     }
 
     /// <summary>
@@ -98,9 +99,10 @@ public sealed class MultipleVariablesFormTests
     {
         var text = InMethod("        if (a) { int p = 1, q = 2; }");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(text, trial.Text);
-        Assert.Equal("the declaration does not start its line", trial.Reasons[0]);
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal("the declaration does not start its line", fixedCode.NotFixed[0].Reason);
     }
 }

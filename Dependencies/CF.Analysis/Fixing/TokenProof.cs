@@ -6,7 +6,8 @@ namespace CF.Analysis.Fixing;
 
 /// <summary>
 /// The second proof: the tokens of the fixed text are the tokens of the original, in the same order, kind and text, except
-/// the tokens the writers declared they add and remove; and every comment of the original is still there with the same text.
+/// the tokens the writers declared they add and remove; and every comment of the original is still there with the same text,
+/// where a carriage return and line feed, a lone carriage return and a lone line feed are one and the same line ending.
 /// </summary>
 internal static class TokenProof
 {
@@ -90,7 +91,7 @@ internal static class TokenProof
 
         for(var i = 0; i < common; i++)
         {
-            if(string.CompareOrdinal(before[i], after[i]) != 0)
+            if(!SameComment(before[i], after[i]))
                 return RunReasons.CodeChanged("the comment " + RunReasons.Quoted(before[i]) + " was changed or moved");
         }
 
@@ -101,6 +102,51 @@ internal static class TokenProof
             return RunReasons.CodeChanged("the fixed text has the comment " + RunReasons.Quoted(after[common]) + " that was not there");
 
         return null;
+    }
+
+    // Every character the same and in the same order, except that the three ways of ending a line count as one character; a
+    // line ending in one comment has to stand where the other has a line ending too.
+    private static bool SameComment(string before, string after)
+    {
+        var i = 0;
+        var j = 0;
+
+        while(i < before.Length && j < after.Length)
+        {
+            var left = LineEndingLength(before, i);
+            var right = LineEndingLength(after, j);
+
+            if(left > 0 || right > 0)
+            {
+                if(left == 0 || right == 0)
+                    return false;
+
+                i += left;
+                j += right;
+
+                continue;
+            }
+
+            if(before[i] != after[j])
+                return false;
+
+            i++;
+            j++;
+        }
+
+        return i == before.Length && j == after.Length;
+    }
+
+    // How many characters the line ending at the position takes; none when no line ending starts there.
+    private static int LineEndingLength(string text, int position)
+    {
+        if(text[position] == '\r' && position + 1 < text.Length && text[position + 1] == '\n')
+            return 2;
+
+        if(text[position] == '\r' || text[position] == '\n')
+            return 1;
+
+        return 0;
     }
 
     private static List<string> CommentsOf(SyntaxTree tree)

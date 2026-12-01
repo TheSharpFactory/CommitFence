@@ -5,8 +5,9 @@ using CF.Core.Rules;
 namespace CF.Analysis.Fixing;
 
 /// <summary>
-/// The third proof: read again, each fixed place has the value the writer was asked for; judged again, a place fixed for a
-/// rule that requires follows the rule; and the rule reports no place it did not report before.
+/// The third proof: read again, each place fixed by a writer has the value the writer was asked for; judged again, a place
+/// fixed for a rule that requires follows the rule; a construct a plain form removed is no longer there to break the rule; and
+/// the rule reports no place it did not report before.
 /// </summary>
 internal static class ValueProof
 {
@@ -16,16 +17,36 @@ internal static class ValueProof
     {
         var rule = input.Context.Input.Rule;
         var artifacts = BrokenPlaces.Judgeable(input.Fixed, rule);
+        var broken = BrokenPlaces.Starts(input.Fixed, rule);
 
         foreach(var place in input.Context.Taken)
         {
-            var reason = CheckPlace(input, place, artifacts);
+            var reason = place.Write.IsPlainForm ? CheckGone(input, place, broken) : CheckPlace(input, place, artifacts);
 
             if(reason != null)
                 return reason;
         }
 
-        return CheckNothingNew(input);
+        return CheckNothingNew(input, broken);
+    }
+
+    // A construct a plain form removed is not there to be read again: what has to hold is that no place that breaks the rule
+    // starts where it stood, neither at the position it moved to nor at a position that came from it.
+    private static string CheckGone(ProofInput input, TakenPlace place, HashSet<int> broken)
+    {
+        var line = input.Original.LineOf(place.OriginalStart);
+        var now = input.Context.Trail.ToNow(place.OriginalStart);
+
+        if(broken.Contains(now))
+            return RunReasons.CodeChanged("the place at line " + line + " still breaks the rule after the fix");
+
+        foreach(var start in broken)
+        {
+            if(input.Context.Trail.ToOriginal(start) == place.OriginalStart)
+                return RunReasons.CodeChanged("the place at line " + line + " still breaks the rule after the fix");
+        }
+
+        return null;
     }
 
     private static string CheckPlace(ProofInput input, TakenPlace place, List<Artifact> artifacts)
@@ -74,12 +95,12 @@ internal static class ValueProof
         return RunReasons.CodeChanged("the place at line " + line + " does not follow the rule after the fix: " + verdict.Reason);
     }
 
-    private static string CheckNothingNew(ProofInput input)
+    private static string CheckNothingNew(ProofInput input, HashSet<int> broken)
     {
         var rule = input.Context.Input.Rule;
         var before = BrokenPlaces.Starts(input.Original, rule);
 
-        foreach(var start in BrokenPlaces.Starts(input.Fixed, rule))
+        foreach(var start in broken)
         {
             if(!before.Contains(input.Context.Trail.ToOriginal(start)))
                 return RunReasons.CodeChanged("the rule reports a place at line " + input.Fixed.LineOf(start) + " that it did not report before");

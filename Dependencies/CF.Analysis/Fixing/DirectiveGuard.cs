@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 
@@ -11,6 +12,8 @@ internal static class DirectiveGuard
     /// <summary>
     /// Whether any change touches a place where a directive stands: for each change, the trivia before the first token of
     /// the span it changes, and the trivia before the token after that span. A change of no width is looked at the same way.
+    /// A change that puts line endings in the place of as many line endings, and nothing else, is not looked at: it moves no
+    /// directive and changes none.
     /// </summary>
     /// <param name="walk">The text the changes were made for.</param>
     /// <param name="edits">The changes.</param>
@@ -20,6 +23,9 @@ internal static class DirectiveGuard
 
         foreach(var edit in edits)
         {
+            if(ReplacesLineEndings(walk.Text, edit))
+                continue;
+
             var first = TokenAt(root, edit.Start);
             var last = TokenAt(root, edit.Length > 0 ? edit.End - 1 : edit.Start);
             var after = last.GetNextToken(true);
@@ -29,6 +35,33 @@ internal static class DirectiveGuard
         }
 
         return false;
+    }
+
+    // The old text and the new text hold line endings and nothing else, as many of one as of the other.
+    private static bool ReplacesLineEndings(string text, TextEdit edit)
+    {
+        var old = CountLineEndings(text.AsSpan(edit.Start, edit.Length));
+
+        return old > 0 && old == CountLineEndings(edit.NewText.AsSpan());
+    }
+
+    // How many line endings the text holds when it holds nothing else; -1 when it holds another character.
+    private static int CountLineEndings(ReadOnlySpan<char> text)
+    {
+        var count = 0;
+
+        for(var i = 0; i < text.Length; i++)
+        {
+            if(text[i] != '\r' && text[i] != '\n')
+                return -1;
+
+            if(text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                i++;
+
+            count++;
+        }
+
+        return count;
     }
 
     private static SyntaxToken TokenAt(SyntaxNode root, int position)

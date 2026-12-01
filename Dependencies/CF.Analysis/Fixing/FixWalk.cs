@@ -1,3 +1,4 @@
+using CF.Analysis.Catalog;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -68,11 +69,15 @@ internal sealed class FixWalk
 
     /// <summary>
     /// The syntax node an artifact was made from, found again from the artifact's span: the innermost node that has exactly
-    /// that span. Nothing when no node has it.
+    /// that span. The artifact of the file is the compilation unit itself: its span holds the trivia at both ends of the text,
+    /// which the node's own span leaves out, so no span is compared for it. Nothing when no node has the span.
     /// </summary>
     /// <param name="artifact">The artifact.</param>
     public SyntaxNode FindNode(Artifact artifact)
     {
+        if(string.CompareOrdinal(artifact.Type, CSharpNames.File) == 0)
+            return Tree.GetRoot();
+
         var start = StartOf(artifact);
         var end = EndOf(artifact);
         var root = Tree.GetRoot();

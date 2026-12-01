@@ -3,14 +3,14 @@ using CF.Analysis.Catalog;
 using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Analysis.Fixing;
 
 /// <summary>
 /// Writes how the lines of a file end: every line ending becomes a line feed or a carriage return and line feed. A file where
-/// a line ending sits inside a string or a comment is left as it is, because the line ending is part of what the token says.
+/// a line ending sits inside a string is left as it is, because the line ending is part of what the token says. The line
+/// endings inside a comment change with the others: a comment says the same with either.
 /// </summary>
 internal sealed class LineEndingsWriter : IPropertyWriter
 {
@@ -120,9 +120,6 @@ internal sealed class LineEndingsWriter : IPropertyWriter
         if(TokenSpansLines(root))
             return WriteResult.Refused(WriterReasons.StringSpansLines());
 
-        if(CommentSpansLines(root))
-            return WriteResult.Refused(WriterReasons.CommentSpansLines());
-
         var edits = new List<TextEdit>();
         var text = tree.GetText();
 
@@ -166,24 +163,6 @@ internal sealed class LineEndingsWriter : IPropertyWriter
         }
 
         return false;
-    }
-
-    private static bool CommentSpansLines(SyntaxNode root)
-    {
-        foreach(var trivia in root.DescendantTrivia())
-        {
-            if(IsComment(trivia) && HoldsLineBreak(trivia.ToString()))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool IsComment(SyntaxTrivia trivia)
-    {
-        return trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
-            || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
-            || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
     }
 
     // The five characters the reader counts as the end of a line.

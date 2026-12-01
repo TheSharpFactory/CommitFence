@@ -22,7 +22,13 @@ internal static class PlaceWriting
             write.Add(result);
 
             if(step.Writer != null)
+            {
                 write.Values.Add(new WrittenValue(step.Writer.Property, step.Value.Value));
+            }
+            else
+            {
+                write.NotePlainForm();
+            }
         }
 
         return write;

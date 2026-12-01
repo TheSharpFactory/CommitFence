@@ -80,11 +80,6 @@ internal static class WriterReasons
         return "a string of the file spans lines";
     }
 
-    public static string CommentSpansLines()
-    {
-        return "a comment of the file holds a line ending";
-    }
-
     public static string FixedBuffer()
     {
         return "the field is a fixed-size buffer";

@@ -1,3 +1,4 @@
+using CF.Core.Fixes;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
 using static CF.Tests.Analysis.Fixing.NewWordRules;
@@ -5,13 +6,13 @@ using static CF.Tests.Analysis.Fixing.NewWordRules;
 namespace CF.Tests.Analysis.Fixing;
 
 /// <summary>
-/// The plain form of an attribute that shares its line with what follows it, on the text of a pass of the fix.
+/// The plain form of an attribute that shares its line with what follows it, fixed through the whole run.
 /// </summary>
 public sealed class InlineAttributeFormTests
 {
-    private static WriterTrial Try(string text)
+    private static FixedCode Try(string text)
     {
-        return WriterTrial.Run(text, ForbidKind("T-A", "inline-attribute"));
+        return Fix(text, ForbidKind("T-A", "inline-attribute"));
     }
 
     /// <summary>
@@ -23,12 +24,11 @@ public sealed class InlineAttributeFormTests
         var text = Lines("class A", "{", "    [Obsolete] int M()", "    {", "        return 1;", "    }", "}");
         var expected = Lines("class A", "{", "    [Obsolete]", "    int M()", "    {", "        return 1;", "    }", "}");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Equal(1, trial.Written);
-        Assert.Empty(trial.Reasons);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -40,25 +40,26 @@ public sealed class InlineAttributeFormTests
         var text = WithCrLf(WithTabs(Lines("namespace N", "{", "    [Serializable] public class A", "    {", "    }", "}")));
         var expected = WithCrLf(WithTabs(Lines("namespace N", "{", "    [Serializable]", "    public class A", "    {", "    }", "}")));
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Null(trial.ProofReason);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
-    /// Each attribute list of a member is moved when it is its turn: the first, and then the second when it starts its line.
+    /// Each attribute list of a member is moved when it is its turn: the first, and then the second in the next pass, when it
+    /// starts its line.
     /// </summary>
     [Fact]
-    public void OnlyAnAttributeThatStartsItsLineIsMoved()
+    public void AnAttributeThatDoesNotStartItsLineIsMovedInTheNextPass()
     {
         var text = Lines("class A", "{", "    [A] [B] int x;", "}");
-        var expected = Lines("class A", "{", "    [A]", "    [B] int x;", "}");
+        var expected = Lines("class A", "{", "    [A]", "    [B]", "    int x;", "}");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(expected, trial.Text);
-        Assert.Equal("the attribute does not start its line", trial.Reasons[0]);
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Empty(fixedCode.NotFixed);
     }
 
     /// <summary>
@@ -74,9 +75,10 @@ public sealed class InlineAttributeFormTests
     {
         var text = Lines("class A", "{", member, "}");
 
-        var trial = Try(text);
+        var fixedCode = Try(text);
 
-        Assert.Equal(text, trial.Text);
-        Assert.Equal(reason, trial.Reasons[0]);
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(reason, fixedCode.NotFixed[0].Reason);
     }
 }

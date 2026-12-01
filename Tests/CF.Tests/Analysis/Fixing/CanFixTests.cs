@@ -55,10 +55,11 @@ public sealed class CanFixTests
     }
 
     /// <summary>
-    /// A value that meets the require condition but breaks a where condition on the same property does not count.
+    /// A value that meets the require condition but breaks a where condition on the same property counts when no value meets
+    /// both: the rule itself says what the word must be.
     /// </summary>
     [Fact]
-    public void ARequiringRuleWhoseOnlyReachableValueBreaksAWhereCannotBeFixed()
+    public void ARequiringRuleWhoseOnlyReachableValueMeetsTheRequireAndBreaksAWhereCanBeFixed()
     {
         var writer = new StubWriter("widget", "variables").Keeping(Number(9));
         var where = Conditions(Condition("variables", Comparison.AtMost, Number(4)));
@@ -66,7 +67,35 @@ public sealed class CanFixTests
 
         var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
 
+        Assert.True(canFix);
+    }
+
+    /// <summary>
+    /// A value that meets neither the require nor the where does not count, even when the rule names the property twice.
+    /// </summary>
+    [Fact]
+    public void ARequiringRuleWhoseOnlyReachableValueDoesNotMeetTheRequireCannotBeFixedWhateverItsWhere()
+    {
+        var writer = new StubWriter("widget", "variables").Keeping(Number(1));
+        var where = Conditions(Condition("variables", Comparison.AtMost, Number(4)));
+        var rule = Requiring("widget", where, Conditions(Condition("variables", Comparison.AtLeast, Number(3))));
+
+        var canFix = CodeAnalyzer.CanFix(rule, CatalogOf(Writers(writer), PlainForms()));
+
         Assert.False(canFix);
+    }
+
+    /// <summary>
+    /// The two rules a person writes with one word in the where and in the require are fixable with the writers of the product.
+    /// </summary>
+    [Fact]
+    public void ARuleWhoseWhereAndRequireNameTheSameWordCanBeFixedWithTheWritersOfTheProduct()
+    {
+        var elseBody = Requiring("if-statement", Conditions(Condition("elseBody", Comparison.Is, Text("statement"))), Conditions(Condition("elseBody", Comparison.Is, Text("block"))));
+        var access = Requiring("field", Conditions(Condition("writtenAccess", Comparison.Is, Text("private"))), Conditions(Condition("writtenAccess", Comparison.Is, Text("none"))));
+
+        Assert.True(CodeAnalyzer.CanFix(elseBody));
+        Assert.True(CodeAnalyzer.CanFix(access));
     }
 
     /// <summary>

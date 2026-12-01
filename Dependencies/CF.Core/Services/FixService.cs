@@ -55,9 +55,6 @@ public sealed class FixService : IFixService
         if(refusal != null)
             return refusal;
 
-        if(!work.Analysis.CanFix(work.Rule))
-            return Refuse(FixSentences.NoWriter);
-
         refusal = ReadFile(work);
 
         if(refusal != null)
@@ -91,6 +88,9 @@ public sealed class FixService : IFixService
 
         if(work.Rule == null)
             return Refuse(FixSentences.NoSuchRule(request.RuleId));
+
+        if(!AnalysisOf(work.Rule.Language).CanFix(work.Rule))
+            return Refuse(FixSentences.NoWriter);
 
         work.Language = ReviewLanguages.OwnerOf(_languages, request.File);
         work.Analysis = work.Language == null ? null : AnalysisOf(work.Language.Id);

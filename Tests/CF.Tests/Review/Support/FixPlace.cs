@@ -35,6 +35,8 @@ internal sealed class FixPlace
 
     public static string NoWriterRule { get; } = /*lang=json,strict*/ """{"id":"T-NOWRITER","language":"csharp","for":"class","severity":"block","title":"A class is named like its file","require":{"isNamedLikeFile":true}}""";
 
+    public static string NoWriterOnlyUnderSrc { get; } = /*lang=json,strict*/ """{"id":"T-NOWRITER-SRC","language":"csharp","for":"class","severity":"block","title":"A class under src is named like its file","paths":["src/**"],"require":{"isNamedLikeFile":true}}""";
+
     public static string DisabledRule { get; } = /*lang=json,strict*/ """{"id":"T-OFF","language":"csharp","for":"if-statement","severity":"block","title":"Off","enabled":false,"require":{"braces":true}}""";
 
     public static string OnlyUnderSrc { get; } = /*lang=json,strict*/ """{"id":"T-SRC","language":"csharp","for":"if-statement","severity":"block","title":"Under src","paths":["src/**"],"require":{"braces":true}}""";

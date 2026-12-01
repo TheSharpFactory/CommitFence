@@ -45,10 +45,11 @@ public sealed class RequiringDecisionTests
     }
 
     /// <summary>
-    /// When the only value the writer reaches breaks a where condition, there is no fix and the sentence says why.
+    /// When the only value the writer reaches meets the require but breaks a where condition, it is the one written: the rule
+    /// itself says what the word must be, and the place then leaves the where.
     /// </summary>
     [Fact]
-    public void ANoFixIsGivenWhenTheOnlyValueBreaksAWhere()
+    public void TheOnlyValueThatMeetsTheRequireIsWrittenEvenWhenItBreaksAWhere()
     {
         var writer = new StubWriter("widget", "size").Keeping(Number(9));
         var where = Conditions(Condition("size", Comparison.AtMost, Number(4)));
@@ -57,8 +58,43 @@ public sealed class RequiringDecisionTests
 
         var decision = Decide(rule, artifact, CatalogOf(Writers(writer), PlainForms()));
 
+        Assert.True(decision.IsFix);
+        Assert.Equal(Number(9), decision.Steps[0].Value.Value);
+    }
+
+    /// <summary>
+    /// A value that meets both the where and the require is written, not another that the require alone would take.
+    /// </summary>
+    [Fact]
+    public void AValueThatMeetsBothIsWrittenAndNotOneThatMeetsTheRequireAlone()
+    {
+        var writer = new StubWriter("widget", "form").Keeping(Text("rough")).Keeping(Text("plain"));
+        var where = Conditions(Condition("form", Comparison.IsNot, Text("rough")));
+        var require = Conditions(Condition("form", Comparison.IsOneOf, Text("smooth"), Text("rough"), Text("plain")));
+        var rule = Requiring("widget", where, require);
+        var artifact = ArtifactOf("widget", Prop("form", Text("coarse")));
+
+        var decision = Decide(rule, artifact, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.True(decision.IsFix);
+        Assert.Equal(Text("plain"), decision.Steps[0].Value.Value);
+    }
+
+    /// <summary>
+    /// When no value the writer reaches meets the require, the sentence names a require condition, not a where one.
+    /// </summary>
+    [Fact]
+    public void ANoFixNamesTheRequireWhenNoReachableValueMeetsIt()
+    {
+        var writer = new StubWriter("widget", "size").Keeping(Number(1));
+        var where = Conditions(Condition("size", Comparison.AtMost, Number(4)));
+        var rule = Requiring("widget", where, Conditions(Condition("size", Comparison.AtLeast, Number(3))));
+        var artifact = ArtifactOf("widget", Prop("size", Number(2)));
+
+        var decision = Decide(rule, artifact, CatalogOf(Writers(writer), PlainForms()));
+
         Assert.False(decision.IsFix);
-        Assert.Equal("`size` can only become 9; the rule asks: size is at most 4", decision.Reason);
+        Assert.Equal("`size` can only become 1; the rule asks: size is at least 3", decision.Reason);
     }
 
     /// <summary>

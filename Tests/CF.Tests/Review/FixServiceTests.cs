@@ -147,6 +147,34 @@ public sealed class FixServiceTests
     }
 
     /// <summary>
+    /// A rule that cannot be fixed says so for a file it does not cover and for a file that is not code; a rule that can be fixed
+    /// keeps the sentence that says it does not cover a file outside its paths.
+    /// </summary>
+    [Fact]
+    public void ARuleWithNoWriterSaysSoWhateverTheFile()
+    {
+        using(var folder = new TestFolder())
+        {
+            var rules = FixPlace.SettingsWith(FixPlace.NoWriterOnlyUnderSrc, FixPlace.NoWriterRule, FixPlace.OnlyUnderSrc);
+            var place = new FixPlace(folder, new CountingFileSystem(), rules);
+
+            place.Write("Sample.cs", Encoding.UTF8.GetBytes(Source));
+            place.Write("App.sln", Encoding.UTF8.GetBytes("Microsoft Visual Studio Solution File, Format Version 12.00"));
+            place.Write("App.csproj", Encoding.UTF8.GetBytes("<Project />"));
+
+            var outsidePaths = place.Service.SuggestFix(new FixRequest(place.Repository, "T-NOWRITER-SRC", "Sample.cs"));
+            var solution = place.Service.SuggestFix(new FixRequest(place.Repository, "T-NOWRITER", "App.sln"));
+            var project = place.Service.SuggestFix(new FixRequest(place.Repository, "T-NOWRITER", "App.csproj"));
+            var fixable = place.Service.SuggestFix(new FixRequest(place.Repository, "T-SRC", "Sample.cs"));
+
+            Assert.Equal("No automatic fix for this rule.", outsidePaths.NoFixText);
+            Assert.Equal("No automatic fix for this rule.", solution.NoFixText);
+            Assert.Equal("No automatic fix for this rule.", project.NoFixText);
+            Assert.Equal("This rule does not cover this file.", fixable.NoFixText);
+        }
+    }
+
+    /// <summary>
     /// A rule with no writer answers its own sentence, with nothing after it; a file that breaks nothing says so.
     /// </summary>
     [Fact]

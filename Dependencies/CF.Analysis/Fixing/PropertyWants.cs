@@ -5,12 +5,16 @@ using CF.Core.Rules;
 namespace CF.Analysis.Fixing;
 
 /// <summary>
-/// What a rule wants of one property: every condition the rule has on it, applied together with the rule's own test.
+/// What a rule wants of one property: every condition the rule has on it, applied together with the rule's own test. A rule
+/// that requires and names the same property in its where and in its require falls back, when no value meets both, to the
+/// values that meet the require alone: the rule itself says what the property must be, and the place then leaves the where.
 /// </summary>
 internal sealed class PropertyWants
 {
     private readonly bool _forbids;
     private readonly List<RuleCondition> _conditions = new List<RuleCondition>();
+    private readonly List<RuleCondition> _required = new List<RuleCondition>();
+    private readonly List<RuleCondition> _looked = new List<RuleCondition>();
     private readonly List<PropertyValue> _named = new List<PropertyValue>();
 
     public PropertyWants(RuleDefinition rule, string property)
@@ -18,9 +22,11 @@ internal sealed class PropertyWants
         _forbids = rule.Forbid;
 
         if(!rule.Forbid)
-            AddConditionsOn(rule.Require, property);
+            AddConditionsOn(rule.Require, property, _required);
 
-        AddConditionsOn(rule.Where, property);
+        AddConditionsOn(rule.Where, property, _looked);
+        _conditions.AddRange(_required);
+        _conditions.AddRange(_looked);
         CollectNamedValues();
     }
 
@@ -82,10 +88,22 @@ internal sealed class PropertyWants
                 return true;
         }
 
+        if(!FallsBackToRequire)
+            return false;
+
+        foreach(var value in values)
+        {
+            if(MeetsRequire(value))
+                return true;
+        }
+
         return false;
     }
 
-    /// <summary>The values the rule wants, in the order they come.</summary>
+    /// <summary>
+    /// The values the rule wants, in the order they come. For a rule that requires and has conditions on the property in its
+    /// where as well, when none meets both, the values that meet the require conditions alone.
+    /// </summary>
     public IReadOnlyList<ReachableValue> Keep(IReadOnlyList<ReachableValue> values)
     {
         var kept = new List<ReachableValue>();
@@ -96,22 +114,54 @@ internal sealed class PropertyWants
                 kept.Add(candidate);
         }
 
+        if(kept.Count > 0 || !FallsBackToRequire)
+            return kept;
+
+        foreach(var candidate in values)
+        {
+            if(MeetsRequire(candidate.Value))
+                kept.Add(candidate);
+        }
+
         return kept;
     }
 
     /// <summary>
     /// The condition that stops every one of the values from being wanted: for a rule that requires, the first none of
-    /// them meets; for a rule that forbids, the first all of them meet. When no single condition does, the first one.
+    /// them meets; for a rule that forbids, the first all of them meet. When no single condition does, the first one. A rule
+    /// that requires and looks at the property in its where as well is stopped by a require condition: that is what it asks.
     /// </summary>
     public RuleCondition Blocking(IReadOnlyList<ReachableValue> values)
     {
-        foreach(var condition in _conditions)
+        var asked = FallsBackToRequire ? _required : _conditions;
+
+        foreach(var condition in asked)
         {
             if(Blocks(condition, values))
                 return condition;
         }
 
-        return _conditions[0];
+        return asked[0];
+    }
+
+    // Only a rule that requires has a where that can be set aside: the one that forbids is judged by its where.
+    private bool FallsBackToRequire
+    {
+        get
+        {
+            return !_forbids && _required.Count > 0 && _looked.Count > 0;
+        }
+    }
+
+    private bool MeetsRequire(PropertyValue value)
+    {
+        foreach(var condition in _required)
+        {
+            if(!condition.IsMetBy(value))
+                return false;
+        }
+
+        return true;
     }
 
     private bool Blocks(RuleCondition condition, IReadOnlyList<ReachableValue> values)
@@ -136,12 +186,12 @@ internal sealed class PropertyWants
         return false;
     }
 
-    private void AddConditionsOn(IReadOnlyList<RuleCondition> conditions, string property)
+    private static void AddConditionsOn(IReadOnlyList<RuleCondition> conditions, string property, List<RuleCondition> into)
     {
         foreach(var condition in conditions)
         {
             if(string.CompareOrdinal(condition.PropertyName, property) == 0)
-                _conditions.Add(condition);
+                into.Add(condition);
         }
     }
 

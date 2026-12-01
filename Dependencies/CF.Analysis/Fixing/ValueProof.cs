@@ -71,7 +71,7 @@ internal static class ValueProof
                 return reason;
         }
 
-        return CheckFollows(input.Context.Input.Rule, artifact, line);
+        return CheckFollows(input.Context.Input.Rule, artifact, place.Write, line);
     }
 
     private static string CheckValue(Artifact artifact, WrittenValue asked, int line)
@@ -87,7 +87,7 @@ internal static class ValueProof
         return RunReasons.CodeChanged("the place at line " + line + " has " + asked.Property + " " + property.Value + ", not " + asked.Value + " as asked");
     }
 
-    private static string CheckFollows(RuleDefinition rule, Artifact artifact, int line)
+    private static string CheckFollows(RuleDefinition rule, Artifact artifact, PlaceWrite write, int line)
     {
         if(rule.Forbid)
             return null;
@@ -97,7 +97,45 @@ internal static class ValueProof
         if(verdict.Outcome == TryOutcome.FollowsIt)
             return null;
 
+        if(verdict.Outcome == TryOutcome.NotCovered && HasLeftTheWhere(rule, artifact, write))
+            return null;
+
         return RunReasons.CodeChanged("the place at line " + line + " does not follow the rule after the fix: " + verdict.Reason);
+    }
+
+    // A rule that requires may name a word in its where and in its require: the fix gives the word what the require asks, and the
+    // place then leaves the where. That is accepted only when the where condition that no longer holds is on a word the fix wrote
+    // and every require condition holds, so the place is no longer one the rule judges and it is not broken.
+    private static bool HasLeftTheWhere(RuleDefinition rule, Artifact artifact, PlaceWrite write)
+    {
+        foreach(var condition in rule.Require)
+        {
+            var property = artifact.FindProperty(condition.PropertyName);
+
+            if(property == null || !condition.IsMetBy(property.Value))
+                return false;
+        }
+
+        foreach(var condition in rule.Where)
+        {
+            var property = artifact.FindProperty(condition.PropertyName);
+
+            if(property != null && !condition.IsMetBy(property.Value) && !IsWritten(write, condition.PropertyName))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsWritten(PlaceWrite write, string property)
+    {
+        foreach(var asked in write.Values)
+        {
+            if(string.CompareOrdinal(asked.Property, property) == 0)
+                return true;
+        }
+
+        return false;
     }
 
     private static string CheckNothingNew(ProofInput input, HashSet<int> broken)

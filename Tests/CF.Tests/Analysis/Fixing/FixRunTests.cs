@@ -260,16 +260,31 @@ public sealed class FixRunTests
     }
 
     /// <summary>
-    /// The sentence a writer gives for a write that changes what the program does is handed back, one for each write.
+    /// The sentence a writer gives for a write that changes what the program does is handed back; the same sentence from three
+    /// places is handed back once.
     /// </summary>
     [Fact]
-    public void TheEffectOfAWriteIsHandedBackInTheChanges()
+    public void TheSameSentenceOfThreePlacesIsHandedBackOnce()
     {
-        var text = InMethod("        var y = x + 1;", "        return y;", "        return x;");
+        var text = InMethod("        var y = x + 1;", "        return y;", "        return x;", "        return 0;");
 
         var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new SentenceWriter()));
 
+        Assert.Equal(3, fixedCode.Fixed.Count);
+        Assert.Equal(new string[] { "adds an empty line, which the program does not notice" }, fixedCode.Changes);
+    }
+
+    /// <summary>
+    /// Sentences that differ, because each names its place, all stay, in the order the places come.
+    /// </summary>
+    [Fact]
+    public void SentencesThatDifferAreAllHandedBackInOrder()
+    {
+        var text = InMethod("        var y = x + 1;", "        return y;", "        return x;");
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new NumberedSentenceWriter()));
+
         Assert.Equal(2, fixedCode.Fixed.Count);
-        Assert.Equal(new string[] { "adds an empty line, which the program does not notice", "adds an empty line, which the program does not notice" }, fixedCode.Changes);
+        Assert.Equal(new string[] { "adds an empty line before line 6", "adds an empty line before line 7" }, fixedCode.Changes);
     }
 }

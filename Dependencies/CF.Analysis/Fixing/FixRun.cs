@@ -86,7 +86,11 @@ internal sealed class FixRun
             if(!starts.Contains(place.OriginalStart))
                 starts.Add(place.OriginalStart);
 
-            effects.AddRange(place.Write.Effects);
+            foreach(var effect in place.Write.Effects)
+            {
+                if(!Has(effects, effect))
+                    effects.Add(effect);
+            }
         }
 
         starts.Sort();
@@ -99,6 +103,17 @@ internal sealed class FixRun
         }
 
         return Answer(current.Text, lines, Remaining(context, current).ToAnswer(context.Original), effects);
+    }
+
+    private static bool Has(List<string> sentences, string sentence)
+    {
+        foreach(var known in sentences)
+        {
+            if(string.CompareOrdinal(known, sentence) == 0)
+                return true;
+        }
+
+        return false;
     }
 
     // Nothing is fixed: the original text comes back, and every place that was to be fixed has the reason of the proof.

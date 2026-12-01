@@ -92,4 +92,19 @@ public sealed class DocumentationBothWordsTests
         Assert.Equal(expected, fixedCode.Text);
         Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
     }
+
+    /// <summary>
+    /// Three methods with no comment get three comments and the sentence about them once.
+    /// </summary>
+    [Fact]
+    public void ThreeMethodsWithNoCommentGetTheSentenceOnce()
+    {
+        var text = Lines("class A", "{", "    void M()", "    {", "    }", "", "    void N()", "    {", "    }", "", "    void O()", "    {", "    }", "}");
+
+        var fixedCode = Fix(text, Present("method"));
+
+        Assert.Empty(fixedCode.NotFixed);
+        Assert.Equal(3, fixedCode.Fixed.Count);
+        Assert.Equal(new string[] { "This writes a documentation comment with an empty summary. Write it before you commit." }, fixedCode.Changes);
+    }
 }

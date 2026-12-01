@@ -156,6 +156,38 @@ public sealed class CanFixTests
     }
 
     /// <summary>
+    /// The answer for a construct is the one the decision gives: it takes the plain form of the kind of each construct whatever the
+    /// where says, so a where that excludes a kind, matches kinds by a pattern, or says nothing of the kind leaves kinds with a
+    /// plain form, and the rule can be fixed.
+    /// </summary>
+    [Fact]
+    public void AForbiddingRuleOfAConstructCanBeFixedWhenSomeKindWithAPlainFormMeetsItsWhere()
+    {
+        var isNot = Forbidding(ConstructType.Name, Conditions(Condition(ConstructType.Kind, Comparison.IsNot, Text("lambda"))));
+        var matches = Forbidding(ConstructType.Name, Conditions(Condition(ConstructType.Kind, Comparison.Matches, Text("this-*"))));
+        var nothingSaid = Forbidding(ConstructType.Name, NoConditions);
+
+        Assert.True(CodeAnalyzer.CanFix(isNot));
+        Assert.True(CodeAnalyzer.CanFix(matches));
+        Assert.True(CodeAnalyzer.CanFix(nothingSaid));
+    }
+
+    /// <summary>
+    /// A where that names a kind with a plain form in one condition and a kind without one in another allows no kind at all: the
+    /// rule cannot be fixed.
+    /// </summary>
+    [Fact]
+    public void AForbiddingRuleOfAConstructWhoseConditionsOnTheKindAllowNoKindWithAPlainFormCannotBeFixed()
+    {
+        var where = Conditions(
+            Condition(ConstructType.Kind, Comparison.IsOneOf, Text("this-access"), Text("lambda")),
+            Condition(ConstructType.Kind, Comparison.Is, Text("lambda")));
+        var rule = Forbidding(ConstructType.Name, where);
+
+        Assert.False(CodeAnalyzer.CanFix(rule));
+    }
+
+    /// <summary>
     /// The product's own catalog has writers for the words it can write, and for no other: a made-up word is not one.
     /// </summary>
     [Fact]

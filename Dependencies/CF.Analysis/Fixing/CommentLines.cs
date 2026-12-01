@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
 
 namespace CF.Analysis.Fixing;
 
@@ -9,11 +10,15 @@ namespace CF.Analysis.Fixing;
 /// </summary>
 internal sealed class CommentLines
 {
-    public CommentLines(string text)
+    public CommentLines(SyntaxTrivia trivia)
     {
-        Text = text;
-        Lines = Cut(text);
+        Trivia = trivia;
+        Text = trivia.ToFullString();
+        Lines = Cut(Text);
     }
+
+    /// <summary>The comment as the syntax tree has it.</summary>
+    public SyntaxTrivia Trivia { get; }
 
     /// <summary>The comment as it stands in the text.</summary>
     public string Text { get; }

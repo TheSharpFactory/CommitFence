@@ -5,6 +5,7 @@ using CF.Core.Rules;
 using Microsoft.CodeAnalysis;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
+using static CF.Tests.Analysis.Fixing.FixSupport;
 using static CF.Tests.Analysis.Fixing.NewWordRules;
 
 namespace CF.Tests.Analysis.Fixing;
@@ -108,5 +109,24 @@ public sealed class DirectiveGuardTests
         var at = EndingAfterBrace(WithRegion);
 
         Assert.True(IsBeside(WithRegion, at - 1, 2, "\n"));
+    }
+
+    /// <summary>
+    /// A change over several tokens is beside a directive when a directive stands before any of them, not only the first: the
+    /// two words of the access of a field hold a directive and a comment between them, and the field is left alone with both.
+    /// </summary>
+    [Fact]
+    public void ADirectiveBetweenTheTokensOfOneChangeIsBesideTheChange()
+    {
+        var text = Lines("class A", "{", "    private", "#pragma warning disable CS0168 // keep this", "    protected int _x;", "}");
+        var rule = Requiring("T-A", "field", NoConditions, Conditions(Condition("writtenAccess", Comparison.Is, Text("internal"))));
+
+        var fixedCode = Fix(text, rule);
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(3, fixedCode.NotFixed[0].Line);
+        Assert.Equal("the place is beside a directive", fixedCode.NotFixed[0].Reason);
     }
 }

@@ -28,6 +28,19 @@ internal sealed class WriterCatalog
         return null;
     }
 
+    /// <summary>The kinds of construct that have a plain form, in the order the plain forms were given.</summary>
+    public List<string> PlainFormKinds()
+    {
+        var kinds = new List<string>();
+
+        foreach(var plainForm in _plainForms)
+        {
+            kinds.Add(plainForm.Kind);
+        }
+
+        return kinds;
+    }
+
     /// <summary>The plain form of a kind of construct, or nothing when there is none.</summary>
     public IPlainForm FindPlainForm(string kind)
     {

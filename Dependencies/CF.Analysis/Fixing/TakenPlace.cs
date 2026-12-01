@@ -12,6 +12,7 @@ internal sealed class TakenPlace
         Artifact = artifact;
         OriginalStart = originalStart;
         Write = write;
+        Key = PlaceKey.Of(artifact, originalStart);
     }
 
     /// <summary>The artifact, as the pass read it.</summary>
@@ -19,6 +20,9 @@ internal sealed class TakenPlace
 
     /// <summary>The position where the place starts in the original text.</summary>
     public int OriginalStart { get; }
+
+    /// <summary>What tells the place from every other: where it starts in the original text and what it is.</summary>
+    public PlaceKey Key { get; }
 
     /// <summary>What was written for it.</summary>
     public PlaceWrite Write { get; }

@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using CF.Analysis.Fixing;
 using CF.Core.Fixes;
+using CF.Core.Rules;
+using Microsoft.CodeAnalysis;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.FixRunSupport;
 using static CF.Tests.Analysis.Fixing.FixSupport;
@@ -165,5 +169,163 @@ public sealed class FixProofTests
         Assert.Empty(fixedCode.Fixed);
         Assert.StartsWith("the fix did not keep the code as it was: the token", fixedCode.NotFixed[0].Reason);
         Assert.Contains("at line 5", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// The second proof lines the tokens up exactly where a text is declared both added and removed: protected internal written as
+    /// private protected removes and adds the word protected, and the text is let through.
+    /// </summary>
+    [Fact]
+    public void ATokenDeclaredBothAddedAndRemovedIsLetThrough()
+    {
+        var text = Lines("class A", "{", "    protected internal int _x;", "}");
+        var rule = Requiring("T-A", "field", NoConditions, Conditions(Condition("writtenAccess", Comparison.Is, Text("private protected"))));
+
+        var fixedCode = Fix(text, rule);
+
+        Assert.Equal(Lines("class A", "{", "    private protected int _x;", "}"), fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    private static string CommentsReason(string before, string after)
+    {
+        var original = FixParsing.Parse(before, SourceCodeKind.Regular);
+        var changed = FixParsing.Parse(after, SourceCodeKind.Regular);
+        var kept = new List<int>();
+
+        foreach(var token in original.GetRoot().DescendantTokens())
+        {
+            kept.Add(kept.Count);
+        }
+
+        return CommentProof.Check(original, changed, new List<string>(), kept);
+    }
+
+    /// <summary>
+    /// The second proof keeps the comment that sits on the line of a directive: one that is changed, and one that is dropped,
+    /// are both stopped.
+    /// </summary>
+    [Fact]
+    public void AChangedOrDroppedCommentOnTheLineOfADirectiveIsStopped()
+    {
+        var text = Lines("class A", "{", "#pragma warning disable CS0168 // keep this", "    int x;", "}");
+
+        var changed = CommentsReason(text, text.Replace("// keep this", "// CHANGED"));
+        var dropped = CommentsReason(text, text.Replace(" // keep this", string.Empty));
+
+        Assert.Equal("the fix did not keep the code as it was: the comment `// keep this` was changed or moved", changed);
+        Assert.Equal("the fix did not keep the code as it was: the comment `// keep this` is gone", dropped);
+    }
+
+    /// <summary>
+    /// The second proof keeps each comment between the tokens it stood between: a write that moves the comment above one
+    /// statement to the line below another, keeping its characters, is stopped.
+    /// </summary>
+    [Fact]
+    public void AWriteThatMovesACommentToAnotherStatementIsStopped()
+    {
+        var text = Wrote("        // step 1", "        var y = x + 1;", "        return y;");
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new CommentMovingWriter()));
+
+        AssertEveryPlaceIsNotFixedBecause(fixedCode, text, "the fix did not keep the code as it was: the comment `// step 1` was changed or moved");
+    }
+
+    /// <summary>
+    /// The third proof counts the places that came from one place: a write that splits the declaration of three variables into
+    /// one of one and one of two, under a rule that asks for one, leaves a place that breaks the rule inside the part it wrote,
+    /// and is stopped.
+    /// </summary>
+    [Fact]
+    public void AWriteThatLeavesANewBrokenPlaceInsideWhatItWroteIsStopped()
+    {
+        var text = Lines("class A", "{", "    int a, b, c;", "}");
+        var catalog = CatalogOf(Writers(new PartialFieldSplitWriter()), PlainForms());
+
+        var fixedCode = Fix(FileOf(text), Variables("T-A", Comparison.Is, 1), catalog);
+
+        AssertEveryPlaceIsNotFixedBecause(fixedCode, text, "the fix did not keep the code as it was: the rule reports a place at line 4 that it did not report before");
+    }
+
+    /// <summary>
+    /// A place that waited when the run stopped on a proof gets the reason of the proof, not a count of passes that never ran.
+    /// </summary>
+    [Fact]
+    public void APlaceThatWaitedWhenAProofFailedGetsTheReasonOfTheProof()
+    {
+        var text = Wrote("        if (a)", "            if (b)", "                F();");
+
+        var fixedCode = Fix(FileOf(text), IfBraces("T-A", true), Catalog(new UnclosedBraceWriter()));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(2, fixedCode.NotFixed.Count);
+        Assert.Equal(5, fixedCode.NotFixed[0].Line);
+        Assert.Equal(6, fixedCode.NotFixed[1].Line);
+        Assert.Equal("the fix did not keep the code as it was: the fixed text does not parse", fixedCode.NotFixed[0].Reason);
+        Assert.Equal("the fix did not keep the code as it was: the fixed text does not parse", fixedCode.NotFixed[1].Reason);
+    }
+
+    private static string ThreeReturns()
+    {
+        return Wrote("        var p = 1;", "        return p;", "        var q = 2;", "        return q;", "        var r = 3;", "        return r;");
+    }
+
+    /// <summary>
+    /// A place whose write fails a proof is left alone with the reason of the proof, and the places before and after it are
+    /// fixed and proven together.
+    /// </summary>
+    [Fact]
+    public void APlaceWhoseWriteFailsAProofIsLeftAloneAndTheOthersAreFixed()
+    {
+        var text = ThreeReturns();
+        var expected = Wrote("        var p = 1;", string.Empty, "        return p;", "        var q = 2;", "        return q;", "        var r = 3;", string.Empty, "        return r;");
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new RenamingAtWriter("return q;")));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 6, 10 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(8, fixedCode.NotFixed[0].Line);
+        Assert.Equal(9, fixedCode.NotFixed[0].Column);
+        Assert.Equal("the fix did not keep the code as it was: the token `q` at line 8 became `qRenamed`", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// Two places whose writes fail a proof only together cannot be told apart: nothing is fixed, and each has the reason.
+    /// </summary>
+    [Fact]
+    public void TwoPlacesWhoseWritesFailOnlyTogetherAreNotFixed()
+    {
+        var text = Wrote("        var p = 1;", "        return p;", "        var q = 2;", "        return q;");
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new CrowdedRenamingWriter()));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(2, fixedCode.NotFixed.Count);
+        Assert.Equal("the fix did not keep the code as it was: the token `q` at line 8 became `qRenamed`", fixedCode.NotFixed[0].Reason);
+        Assert.Equal("the fix did not keep the code as it was: the token `q` at line 8 became `qRenamed`", fixedCode.NotFixed[1].Reason);
+    }
+
+    /// <summary>
+    /// When the write of every place fails a proof, nothing is fixed and each place has the reason.
+    /// </summary>
+    [Fact]
+    public void WhenEveryPlaceFailsItsProofNothingIsFixed()
+    {
+        var text = ThreeReturns();
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new RenamingWriter()));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(3, fixedCode.NotFixed.Count);
+
+        foreach(var place in fixedCode.NotFixed)
+        {
+            Assert.Equal("the fix did not keep the code as it was: the token `p` at line 6 became `pRenamed`", place.Reason);
+        }
     }
 }

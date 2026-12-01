@@ -101,4 +101,51 @@ public sealed class NameWordProofTests
         Assert.Single(fixedCode.NotFixed);
         Assert.Equal("the fix did not keep the code as it was: the name `n` at line 7 cannot be resolved", fixedCode.NotFixed[0].Reason);
     }
+
+    /// <summary>
+    /// A plain form that writes HasValue on another receiver, another argument or another index than the comparison had is
+    /// stopped: the whole value compared must be the same, not only its last name.
+    /// </summary>
+    /// <param name="member">The method that holds the comparison, on one line.</param>
+    /// <param name="operand">The value the plain form writes HasValue on.</param>
+    /// <param name="reason">The reason the fix gives.</param>
+    [Theory]
+    [InlineData("    bool M(Box a, Box b) { return a.Value != null; }", "b.Value", "the fix did not keep the code as it was: the name `a` at line 8 would mean something else")]
+    [InlineData("    static int? Get(int n) { return n; }\n    bool M(int a, int b) { return Get(a) != null; }", "Get(b)", "the fix did not keep the code as it was: the name `a` at line 9 would mean something else")]
+    [InlineData("    bool M(System.Collections.Generic.List<int?> list) { return list[0] != null; }", "list[1]", "the fix did not keep the code as it was: the value compared at line 8 would mean something else")]
+    public void AHasValueOnAnotherValueThanTheComparisonHadIsStopped(string member, string operand, string reason)
+    {
+        var text = Lines("class Box", "{", "    public int? Value;", "}", string.Empty, "class A", "{", member, "}");
+        var catalog = CatalogOf(Writers(), PlainForms(new WrongOperandHasValueForm(operand)));
+
+        var fixedCode = Fix(FileOf(text), ForbidKind("T-A", "null-comparison"), catalog);
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(reason, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A writer that renames the counter to a name that a variable declared outside the loop, or inside a block of the loop,
+    /// already has is stopped: the text parses and every name binds as before, and the loop would not compile.
+    /// </summary>
+    /// <param name="member">The method body, as it stands in the file.</param>
+    [Theory]
+    [InlineData("        int i = 10;\n        for(int n = 0; n < 3; n++)\n        {\n            var y = n;\n        }")]
+    [InlineData("        for(int n = 0; n < 3; n++)\n        {\n            var y = n;\n            {\n                int i = 10;\n            }\n        }")]
+    [InlineData("        for(int n = 0; n < 3; n++)\n        {\n            var y = n;\n        }\n        int i = 10;")]
+    public void ACounterRenamedToANameAlreadyDeclaredAroundTheLoopIsStopped(string member)
+    {
+        var text = Lines("class A", "{", "    void M()", "    {", member, "    }", "}");
+        var catalog = CatalogOf(Writers(new BlindCounterWriter()), PlainForms());
+
+        var fixedCode = Fix(FileOf(text), LoopCounterIs("T-A", "i"), catalog);
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.StartsWith("the fix did not keep the code as it was: the counter of the loop at line ", fixedCode.NotFixed[0].Reason);
+        Assert.EndsWith(" would be called `i`, a name already declared where the loop can see it or inside it", fixedCode.NotFixed[0].Reason);
+    }
 }

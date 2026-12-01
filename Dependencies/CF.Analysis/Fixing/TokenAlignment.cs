@@ -32,13 +32,25 @@ internal sealed class TokenAlignment
     /// <summary>True to choose, where both ways are open, the one the next token of the original text shows.</summary>
     public bool LooksAhead { get; init; }
 
+    /// <summary>
+    /// For each token of the original text, the number of the token of the fixed text it lines up with, or -1 for a token that is
+    /// gone; filled by <see cref="Failure" />.
+    /// </summary>
+    public List<int> Kept { get; } = new List<int>();
+
     /// <summary>The reason the two do not line up, or nothing when they do.</summary>
     public string Failure()
     {
+        for(var i = 0; i < Before.Count; i++)
+        {
+            Kept.Add(-1);
+        }
+
         while(_i < Before.Count && _j < After.Count)
         {
             if(IsSame(Before[_i], After[_j]))
             {
+                Kept[_i] = _j;
                 _i++;
                 _j++;
 

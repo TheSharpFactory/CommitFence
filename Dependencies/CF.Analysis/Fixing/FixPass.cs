@@ -20,7 +20,7 @@ internal sealed class FixPass
 
     /// <summary>
     /// Runs the pass. A place the fix cannot change is noted with its reason; a place whose changes touch a change already
-    /// taken waits for the next pass.
+    /// taken waits for the next pass, and is listed as waiting.
     /// </summary>
     /// <param name="walk">The text now, walked.</param>
     /// <param name="context">What every pass shares.</param>
@@ -30,23 +30,23 @@ internal sealed class FixPass
 
         foreach(var place in BrokenPlaces.Find(walk, context.Input.Rule))
         {
-            var originalStart = context.Trail.ToOriginal(place.Start);
+            var key = context.KeyOf(place);
 
-            if(!context.IsLeftAlone(originalStart))
-                pass.Handle(place, originalStart);
+            if(!context.IsLeftAlone(key.Start) && context.Excluded.Find(key) == null)
+                pass.Handle(place, key);
         }
 
         return pass._result;
     }
 
     // The place is decided, written and checked for directives; then taken, or noted with the reason it was not.
-    private void Handle(BrokenPlace place, int originalStart)
+    private void Handle(BrokenPlace place, PlaceKey key)
     {
         var write = Prepare(place);
 
         if(!write.IsWritten)
         {
-            _context.Reasons.Note(originalStart, write.Reason);
+            _context.Reasons.Note(key, write.Reason);
 
             return;
         }
@@ -56,21 +56,21 @@ internal sealed class FixPass
 
         if(problem != null)
         {
-            _context.Reasons.Note(originalStart, problem);
+            _context.Reasons.Note(key, problem);
 
             return;
         }
 
         if(TextEditing.TouchesAny(edits, _result.Edits))
         {
-            _context.Reasons.Note(originalStart, RunReasons.RanOutOfPasses());
+            _result.Waiting.Add(key);
 
             return;
         }
 
-        var taken = new TakenPlace(place.Artifact, originalStart, write);
+        var taken = new TakenPlace(place.Artifact, key.Start, write);
 
-        _context.Reasons.Forget(originalStart);
+        _context.Reasons.Forget(key);
         _result.Take(taken, edits);
         _context.Taken.Add(taken);
     }

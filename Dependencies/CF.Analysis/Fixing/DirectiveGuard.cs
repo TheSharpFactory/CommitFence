@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace CF.Analysis.Fixing;
 
@@ -10,8 +11,8 @@ namespace CF.Analysis.Fixing;
 internal static class DirectiveGuard
 {
     /// <summary>
-    /// Whether any change touches a place where a directive stands: for each change, the trivia before the first token of
-    /// the span it changes, and the trivia before the token after that span. A change of no width is looked at the same way.
+    /// Whether any change touches a place where a directive stands: for each change, the trivia before every token of the
+    /// span it changes, and the trivia before the token after that span. A change of no width is looked at the same way.
     /// A change that puts line endings in the place of as many line endings, and nothing else, is not looked at: it moves no
     /// directive and changes none.
     /// </summary>
@@ -28,10 +29,28 @@ internal static class DirectiveGuard
 
             var first = TokenAt(root, edit.Start);
             var last = TokenAt(root, edit.Length > 0 ? edit.End - 1 : edit.Start);
-            var after = last.GetNextToken(true);
 
-            if(HasDirective(first.LeadingTrivia) || HasDirective(after.LeadingTrivia))
+            if(HasDirectiveFrom(first, last) || HasDirective(last.GetNextToken(true).LeadingTrivia))
                 return true;
+        }
+
+        return false;
+    }
+
+    // A directive stands before the first token, before the last, or before any token between them.
+    private static bool HasDirectiveFrom(SyntaxToken first, SyntaxToken last)
+    {
+        var token = first;
+
+        while(!token.IsKind(SyntaxKind.None))
+        {
+            if(HasDirective(token.LeadingTrivia))
+                return true;
+
+            if(token == last)
+                return false;
+
+            token = token.GetNextToken(true);
         }
 
         return false;

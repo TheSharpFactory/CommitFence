@@ -10,6 +10,9 @@ internal sealed class PassResult
     /// <summary>The places whose changes were taken.</summary>
     public List<TakenPlace> Taken { get; } = new List<TakenPlace>();
 
+    /// <summary>The places whose changes touch a change taken, which wait for the next pass.</summary>
+    public List<PlaceKey> Waiting { get; } = new List<PlaceKey>();
+
     /// <summary>The changes taken, in no order.</summary>
     public List<TextEdit> Edits { get; } = new List<TextEdit>();
 

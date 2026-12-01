@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Rules;
@@ -17,7 +18,7 @@ internal static class ValueProof
     {
         var rule = input.Context.Input.Rule;
         var artifacts = BrokenPlaces.Judgeable(input.Fixed, rule);
-        var broken = BrokenPlaces.Starts(input.Fixed, rule);
+        var broken = BrokenPlaces.Find(input.Fixed, rule);
 
         foreach(var place in input.Context.Taken)
         {
@@ -30,19 +31,20 @@ internal static class ValueProof
         return CheckNothingNew(input, broken);
     }
 
-    // A construct a plain form removed is not there to be read again: what has to hold is that no place that breaks the rule
-    // starts where it stood, neither at the position it moved to nor at a position that came from it.
-    private static string CheckGone(ProofInput input, TakenPlace place, HashSet<int> broken)
+    // A construct a plain form removed is not there to be read again: what has to hold is that no place of its kind that breaks
+    // the rule starts where it stood, neither at the position it moved to nor at a position that came from it. A place of another
+    // kind that starts there is another place.
+    private static string CheckGone(ProofInput input, TakenPlace place, List<BrokenPlace> broken)
     {
         var line = input.Original.LineOf(place.OriginalStart);
         var now = input.Context.Trail.ToNow(place.OriginalStart);
 
-        if(broken.Contains(now))
-            return RunReasons.CodeChanged("the place at line " + line + " still breaks the rule after the fix");
-
-        foreach(var start in broken)
+        foreach(var remaining in broken)
         {
-            if(input.Context.Trail.ToOriginal(start) == place.OriginalStart)
+            if(string.CompareOrdinal(PlaceKey.KindOf(remaining.Artifact), place.Key.Kind) != 0)
+                continue;
+
+            if(remaining.Start == now || input.Context.KeyOf(remaining).Start == place.OriginalStart)
                 return RunReasons.CodeChanged("the place at line " + line + " still breaks the rule after the fix");
         }
 
@@ -71,7 +73,7 @@ internal static class ValueProof
                 return reason;
         }
 
-        return CheckFollows(input.Context.Input.Rule, artifact, place.Write, line);
+        return CheckFollows(input.Context.Input.Rule, artifact, line);
     }
 
     private static string CheckValue(Artifact artifact, WrittenValue asked, int line)
@@ -87,7 +89,7 @@ internal static class ValueProof
         return RunReasons.CodeChanged("the place at line " + line + " has " + asked.Property + " " + property.Value + ", not " + asked.Value + " as asked");
     }
 
-    private static string CheckFollows(RuleDefinition rule, Artifact artifact, PlaceWrite write, int line)
+    private static string CheckFollows(RuleDefinition rule, Artifact artifact, int line)
     {
         if(rule.Forbid)
             return null;
@@ -97,16 +99,17 @@ internal static class ValueProof
         if(verdict.Outcome == TryOutcome.FollowsIt)
             return null;
 
-        if(verdict.Outcome == TryOutcome.NotCovered && HasLeftTheWhere(rule, artifact, write))
+        if(verdict.Outcome == TryOutcome.NotCovered && HoldsEveryRequire(rule, artifact))
             return null;
 
         return RunReasons.CodeChanged("the place at line " + line + " does not follow the rule after the fix: " + verdict.Reason);
     }
 
-    // A rule that requires may name a word in its where and in its require: the fix gives the word what the require asks, and the
-    // place then leaves the where. That is accepted only when the where condition that no longer holds is on a word the fix wrote
-    // and every require condition holds, so the place is no longer one the rule judges and it is not broken.
-    private static bool HasLeftTheWhere(RuleDefinition rule, Artifact artifact, PlaceWrite write)
+    // A rule that requires may name a word in its where and in its require, or two words that read the same tokens: the fix gives the
+    // word what the require asks, and the place then leaves the where. The place is then no longer one the rule judges, and it is
+    // not broken when every require condition holds on it read back. That only the tokens the writer declared changed is shown by the
+    // proof of the tokens.
+    private static bool HoldsEveryRequire(RuleDefinition rule, Artifact artifact)
     {
         foreach(var condition in rule.Require)
         {
@@ -116,40 +119,59 @@ internal static class ValueProof
                 return false;
         }
 
-        foreach(var condition in rule.Where)
-        {
-            var property = artifact.FindProperty(condition.PropertyName);
-
-            if(property != null && !condition.IsMetBy(property.Value) && !IsWritten(write, condition.PropertyName))
-                return false;
-        }
-
         return true;
     }
 
-    private static bool IsWritten(PlaceWrite write, string property)
+    // The rule reports no place that stands for a place it did not report before: each place now is told back to the place it
+    // came from, which the original text reported too, and no place counts more than once. A place the run counts as fixed
+    // reports no place at all where it stood.
+    private static string CheckNothingNew(ProofInput input, List<BrokenPlace> broken)
     {
-        foreach(var asked in write.Values)
+        var before = new HashSet<string>(StringComparer.Ordinal);
+        var counted = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var key in input.Context.OriginalPlaces)
         {
-            if(string.CompareOrdinal(asked.Property, property) == 0)
-                return true;
+            before.Add(key.Id);
         }
 
-        return false;
-    }
-
-    private static string CheckNothingNew(ProofInput input, HashSet<int> broken)
-    {
-        var rule = input.Context.Input.Rule;
-        var before = BrokenPlaces.Starts(input.Original, rule);
-
-        foreach(var start in broken)
+        foreach(var place in broken)
         {
-            if(!before.Contains(input.Context.Trail.ToOriginal(start)))
-                return RunReasons.CodeChanged("the rule reports a place at line " + input.Fixed.LineOf(start) + " that it did not report before");
+            var key = input.Context.KeyOf(place);
+            var reason = CheckOrigin(input, place, key, before);
+
+            if(reason == null && !counted.Add(key.Id))
+                reason = NewPlace(input, place);
+
+            if(reason != null)
+                return reason;
         }
 
         return null;
+    }
+
+    private static string CheckOrigin(ProofInput input, BrokenPlace place, PlaceKey key, HashSet<string> before)
+    {
+        if(!before.Contains(key.Id))
+            return NewPlace(input, place);
+
+        foreach(var taken in input.Context.Taken)
+        {
+            if(string.CompareOrdinal(taken.Key.Id, key.Id) != 0)
+                continue;
+
+            if(place.Start != input.Context.Trail.ToNow(key.Start))
+                return NewPlace(input, place);
+
+            return RunReasons.CodeChanged("the place at line " + input.Original.LineOf(key.Start) + " still breaks the rule after the fix");
+        }
+
+        return null;
+    }
+
+    private static string NewPlace(ProofInput input, BrokenPlace place)
+    {
+        return RunReasons.CodeChanged("the rule reports a place at line " + input.Fixed.LineOf(place.Start) + " that it did not report before");
     }
 
     private static Artifact Find(FixWalk walk, List<Artifact> artifacts, string type, int start)

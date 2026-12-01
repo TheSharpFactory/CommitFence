@@ -64,4 +64,44 @@ public sealed class SameWordRuleTests
         Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
         Assert.Empty(fixedCode.NotFixed);
     }
+
+    /// <summary>
+    /// A method with no access word, under a rule that looks only at such methods and requires the declared access to be public,
+    /// gets the word public: writing it changes the written access too, which the where reads, and the fix is still accepted.
+    /// </summary>
+    [Fact]
+    public void AMethodWithoutAnAccessWordGetsPublicWhenTheRuleLooksAtWrittenAccessAndRequiresDeclaredAccess()
+    {
+        var where = Conditions(Condition("writtenAccess", Comparison.Is, Text("none")));
+        var rule = Requiring("T-A", "method", where, Conditions(Condition("declaredAccess", Comparison.Is, Text("public"))));
+        var text = Lines("class A", "{", "    void M()", "    {", "    }", "}");
+        var expected = Lines("class A", "{", "    public void M()", "    {", "    }", "}");
+
+        var fixedCode = Fix(text, rule);
+
+        Assert.True(CodeAnalyzer.CanFix(rule));
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A field with no modifier, under a rule that looks only at such fields and requires the written access to be private, gets
+    /// the word private: writing it changes the modifiers too, which the where reads, and the fix is still accepted.
+    /// </summary>
+    [Fact]
+    public void AFieldWithoutModifiersGetsPrivateWhenTheRuleLooksAtModifiersAndRequiresWrittenAccess()
+    {
+        var where = Conditions(Condition("modifiers", Comparison.Is, Text(string.Empty)));
+        var rule = Requiring("T-A", "field", where, Conditions(Condition("writtenAccess", Comparison.Is, Text("private"))));
+        var text = Lines("class A", "{", "    int _x;", "}");
+        var expected = Lines("class A", "{", "    private int _x;", "}");
+
+        var fixedCode = Fix(text, rule);
+
+        Assert.True(CodeAnalyzer.CanFix(rule));
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 3 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
 }

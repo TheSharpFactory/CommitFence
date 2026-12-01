@@ -10,10 +10,12 @@ namespace CF.Analysis.Fixing;
 internal sealed class CommentWalk
 {
     private readonly IReadOnlyList<CommentLines> _comments;
+    private readonly CommentLines[] _claimedBy;
 
     public CommentWalk(IReadOnlyList<CommentLines> comments)
     {
         _comments = comments;
+        _claimedBy = new CommentLines[comments.Count];
     }
 
     /// <summary>How many comments the original has.</summary>
@@ -31,6 +33,13 @@ internal sealed class CommentWalk
     /// <summary>The next line of the comment the proof is in.</summary>
     public int Line { get; private set; }
 
+    /// <summary>A comment of the original.</summary>
+    /// <param name="index">Its number.</param>
+    public CommentLines CommentAt(int index)
+    {
+        return _comments[index];
+    }
+
     /// <summary>The comment of the original the proof is in.</summary>
     public CommentLines CurrentComment()
     {
@@ -41,6 +50,21 @@ internal sealed class CommentWalk
     public bool CurrentIsDone()
     {
         return Current < _comments.Count && Line == _comments[Current].Lines.Count;
+    }
+
+    /// <summary>Notes that a comment of the fixed text took the lines of a comment of the original.</summary>
+    /// <param name="original">The number of the comment of the original.</param>
+    /// <param name="claimant">The comment of the fixed text.</param>
+    public void NoteClaim(int original, CommentLines claimant)
+    {
+        _claimedBy[original] = claimant;
+    }
+
+    /// <summary>The comment of the fixed text that took the lines of a comment of the original; nothing when none did.</summary>
+    /// <param name="original">The number of the comment of the original.</param>
+    public CommentLines ClaimedBy(int original)
+    {
+        return _claimedBy[original];
     }
 
     /// <summary>Goes back to a place noted before.</summary>

@@ -55,19 +55,4 @@ internal static class BrokenPlaces
 
         return places;
     }
-
-    /// <summary>The positions where the places that break the rule start.</summary>
-    /// <param name="walk">The walked text.</param>
-    /// <param name="rule">The rule.</param>
-    public static HashSet<int> Starts(FixWalk walk, RuleDefinition rule)
-    {
-        var starts = new HashSet<int>();
-
-        foreach(var place in Find(walk, rule))
-        {
-            starts.Add(place.Start);
-        }
-
-        return starts;
-    }
 }

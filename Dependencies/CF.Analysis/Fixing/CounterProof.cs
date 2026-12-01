@@ -5,8 +5,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CF.Analysis.Fixing;
 
 /// <summary>
-/// The proof of the name of a loop counter: after the fix, every place that bound to the counter binds to the renamed counter,
-/// and every other name in the loop binds to the same symbol as before. A local or a parameter, which has no documentation id,
+/// The proof of the name of a loop counter: the new name is not declared in the original text where the loop can see it or inside
+/// the loop; after the fix, every place that bound to the counter binds to the renamed counter, and every other name in the loop
+/// binds to the same symbol as before. A local or a parameter, which has no documentation id,
 /// is the same when it is declared at the same place of the text, moved from the original to the fixed text.
 /// </summary>
 internal static class CounterProof
@@ -28,6 +29,9 @@ internal static class CounterProof
 
         if(counterBefore == null || counterAfter == null)
             return RunReasons.CodeChanged("the counter of the loop at line " + line + " cannot be found again");
+
+        if(string.CompareOrdinal(counterBefore.Name, counterAfter.Name) != 0 && LoopDeclarations.IsDeclaredAround(input.Original.Model, before, counterAfter.Name))
+            return RunReasons.CodeChanged("the counter of the loop at line " + line + " would be called " + RunReasons.Quoted(counterAfter.Name) + ", a name already declared where the loop can see it or inside it");
 
         foreach(var node in before.DescendantNodes())
         {

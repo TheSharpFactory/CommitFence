@@ -8,7 +8,9 @@ namespace CF.Analysis.Fixing;
 /// <summary>
 /// The proof of the comments: the comments of the fixed text, with exactly the lines the writers declared they add taken out,
 /// each declared line once where it stands, are the comments of the original in the same order, every other character the
-/// same. A carriage return and line feed, a lone carriage return and a lone line feed are one and the same line ending.
+/// same, a comment on the line of a directive among them. A carriage return and line feed, a lone carriage return and a lone line
+/// feed are one and the same line ending. Each comment of the original also stands between the same two tokens, the nearest ones
+/// the fix did not remove, as before, but for a documentation comment that stays on the declaration it documents.
 /// </summary>
 internal static class CommentProof
 {
@@ -18,7 +20,8 @@ internal static class CommentProof
     /// <param name="original">The syntax tree of the original text.</param>
     /// <param name="fixedTree">The syntax tree of the fixed text.</param>
     /// <param name="declared">The lines of comment the writers declared they add, each without its indentation.</param>
-    public static string Check(SyntaxTree original, SyntaxTree fixedTree, IReadOnlyList<string> declared)
+    /// <param name="kept">Where each token of the original text stands in the fixed text, by the number of the token; -1 for a token that is gone.</param>
+    public static string Check(SyntaxTree original, SyntaxTree fixedTree, IReadOnlyList<string> declared, IReadOnlyList<int> kept)
     {
         var before = CommentsOf(original);
         var after = CommentsOf(fixedTree);
@@ -39,6 +42,22 @@ internal static class CommentProof
         if(pending.Count > 0)
             return RunReasons.CodeChanged("a line of comment a writer declared was not found: " + RunReasons.Quoted(pending[0]));
 
+        return CheckPlaces(original, fixedTree, walk, kept);
+    }
+
+    // Each comment of the original stands between the same tokens that were kept as before.
+    private static string CheckPlaces(SyntaxTree original, SyntaxTree fixedTree, CommentWalk walk, IReadOnlyList<int> kept)
+    {
+        var anchors = new CommentAnchors(original, fixedTree, kept);
+
+        for(var i = 0; i < walk.Count; i++)
+        {
+            var claimant = walk.ClaimedBy(i);
+
+            if(claimant != null && !anchors.Stays(walk.CommentAt(i), claimant))
+                return Changed(walk.CommentAt(i));
+        }
+
         return null;
     }
 
@@ -53,7 +72,12 @@ internal static class CommentProof
         var failure = Claim(walk, comment, pending);
 
         if(failure == null)
+        {
+            if(walk.Current > current)
+                walk.NoteClaim(current, comment);
+
             return null;
+        }
 
         walk.Return(current, line);
         pending.Clear();
@@ -158,11 +182,29 @@ internal static class CommentProof
 
         foreach(var trivia in tree.GetRoot().DescendantTrivia())
         {
-            if(IsComment(trivia))
-                comments.Add(new CommentLines(trivia.ToFullString()));
+            Collect(trivia, comments);
         }
 
         return comments;
+    }
+
+    // A comment, or the comment that sits on the line of a directive, inside the directive.
+    private static void Collect(SyntaxTrivia trivia, List<CommentLines> comments)
+    {
+        if(IsComment(trivia))
+        {
+            comments.Add(new CommentLines(trivia));
+
+            return;
+        }
+
+        if(!trivia.IsDirective || !trivia.HasStructure)
+            return;
+
+        foreach(var inner in trivia.GetStructure().DescendantTrivia())
+        {
+            Collect(inner, comments);
+        }
     }
 
     private static bool IsComment(SyntaxTrivia trivia)

@@ -1,4 +1,5 @@
 using CF.Analysis.Catalog.Types;
+using CF.Core.Code;
 using CF.Core.Rules;
 
 namespace CF.Analysis.Fixing;
@@ -32,7 +33,7 @@ internal static class FixWorth
     }
 
     // A rule that forbids needs one way: a property of the where that can be given a value the where refuses, or the
-    // plain form of a kind of construct the where names.
+    // plain form of a kind of construct the where allows.
     private static bool CanStopLooking(RuleDefinition rule, WriterCatalog writers)
     {
         var isConstruct = string.CompareOrdinal(rule.ArtifactType, ConstructType.Name) == 0;
@@ -61,23 +62,29 @@ internal static class FixWorth
         return wants.WantsAny(writer.ReachableAnywhere(wants.Named));
     }
 
+    // The decision takes the plain form of the kind of each construct, whatever the where says of the kind: the rule can be fixed
+    // when some kind that has a plain form meets every condition the where has on the kind.
     private static bool NamesKindWithPlainForm(RuleDefinition rule, WriterCatalog writers)
     {
-        foreach(var condition in rule.Where)
+        foreach(var kind in writers.PlainFormKinds())
         {
-            if(string.CompareOrdinal(condition.PropertyName, ConstructType.Kind) != 0)
-                continue;
-
-            if(condition.Comparison != Comparison.Is && condition.Comparison != Comparison.IsOneOf)
-                continue;
-
-            foreach(var value in condition.ExpectedValues)
-            {
-                if(writers.FindPlainForm(value.Text) != null)
-                    return true;
-            }
+            if(MeetsEveryConditionOnKind(rule, kind))
+                return true;
         }
 
         return false;
+    }
+
+    private static bool MeetsEveryConditionOnKind(RuleDefinition rule, string kind)
+    {
+        var value = PropertyValue.FromText(kind);
+
+        foreach(var condition in rule.Where)
+        {
+            if(string.CompareOrdinal(condition.PropertyName, ConstructType.Kind) == 0 && !condition.IsMetBy(value))
+                return false;
+        }
+
+        return true;
     }
 }

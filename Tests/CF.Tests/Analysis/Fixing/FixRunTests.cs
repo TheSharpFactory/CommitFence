@@ -287,4 +287,108 @@ public sealed class FixRunTests
         Assert.Equal(2, fixedCode.Fixed.Count);
         Assert.Equal(new string[] { "adds an empty line before line 6", "adds an empty line before line 7" }, fixedCode.Changes);
     }
+
+    private static RuleDefinition ForbidThisAccessAndNullComparison()
+    {
+        var where = Conditions(Condition("kind", Comparison.IsOneOf, Text("this-access"), Text("null-comparison")));
+
+        return Forbidding("T-A", "construct", where);
+    }
+
+    /// <summary>
+    /// Two constructs that start at the same place are two places: where the this goes and the comparison cannot be written
+    /// without its construct, the comparison stays with its own reason, at its own column of the original text.
+    /// </summary>
+    [Fact]
+    public void TwoConstructsAtOneStartAreTwoPlacesWhenOnlyTheFirstCanBeFixed()
+    {
+        var text = Lines("class A", "{", "    object Obj;", "    bool M()", "    {", "        return this.Obj == null;", "    }", "}");
+        var expected = Lines("class A", "{", "    object Obj;", "    bool M()", "    {", "        return Obj == null;", "    }", "}");
+
+        var fixedCode = Fix(text, ForbidThisAccessAndNullComparison());
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 6 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(6, fixedCode.NotFixed[0].Line);
+        Assert.Equal(16, fixedCode.NotFixed[0].Column);
+        Assert.Equal("the compared value is not a nullable value type", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// The same two constructs where only the comparison can be fixed: the comparison is fixed, and the this stays with its own
+    /// reason instead of losing it to the other place.
+    /// </summary>
+    [Fact]
+    public void TwoConstructsAtOneStartAreTwoPlacesWhenOnlyTheSecondCanBeFixed()
+    {
+        var text = Lines("class A", "{", "    int? x;", "    bool M(int? x)", "    {", "        return this.x == null;", "    }", "}");
+        var expected = Lines("class A", "{", "    int? x;", "    bool M(int? x)", "    {", "        return !this.x.HasValue;", "    }", "}");
+
+        var fixedCode = Fix(text, ForbidThisAccessAndNullComparison());
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 6 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(6, fixedCode.NotFixed[0].Line);
+        Assert.Equal(16, fixedCode.NotFixed[0].Column);
+        Assert.Equal("`x` alone would mean the parameter, not the member", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// The same two constructs where both can be fixed: both are fixed and both are counted.
+    /// </summary>
+    [Fact]
+    public void TwoConstructsAtOneStartAreTwoPlacesWhenBothCanBeFixed()
+    {
+        var text = Lines("class A", "{", "    int? Value;", "    bool M()", "    {", "        return this.Value == null;", "    }", "}");
+        var expected = Lines("class A", "{", "    int? Value;", "    bool M()", "    {", "        return !Value.HasValue;", "    }", "}");
+
+        var fixedCode = Fix(text, ForbidThisAccessAndNullComparison());
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 6, 6 }, fixedCode.Fixed);
+        Assert.Empty(fixedCode.NotFixed);
+    }
+
+    /// <summary>
+    /// A fix that leaves another active rule with the same number of places, but one of them new, is not given back for the
+    /// place that made it: the first place is fixed and the second is left alone, with the other rule named.
+    /// </summary>
+    [Fact]
+    public void AFixThatGivesAnotherActiveRuleANewPlaceIsLeftAloneForThatPlace()
+    {
+        var text = Lines("using System;", string.Empty, "class A", "{", "    Int32 a;", "    String b;", "}");
+        var expected = Lines("using System;", string.Empty, "class A", "{", "    int a;", "    String b;", "}");
+        var other = Forbidding("T-OTHER", "usage", Conditions(Condition("writtenName", Comparison.IsOneOf, Text("Int32"), Text("string"))));
+        var code = new CodeToFix { Path = SamplePath, Text = text, ActiveRules = new RuleDefinition[] { other } };
+
+        var fixedCode = CodeAnalyzer.FixFile(code, NameRules.ForbidNetNames("T-FIX"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 5 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(6, fixedCode.NotFixed[0].Line);
+        Assert.Equal("it would break the rule \"The rule T-OTHER\"", fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A fix that turns one place of another active rule into two is not given back: the declaration of two private fields split
+    /// in two leaves the rule against private fields with two places where it had one.
+    /// </summary>
+    [Fact]
+    public void AFixThatTurnsOnePlaceOfAnotherActiveRuleIntoTwoIsLeftAlone()
+    {
+        var text = Lines("class A", "{", "    private int a, b;", "}");
+        var other = Forbidding("T-OTHER", "field", Conditions(Condition("writtenAccess", Comparison.Is, Text("private"))));
+        var code = new CodeToFix { Path = SamplePath, Text = text, ActiveRules = new RuleDefinition[] { other } };
+
+        var fixedCode = CodeAnalyzer.FixFile(code, Requiring("T-FIX", "field", NoConditions, Conditions(Condition("variables", Comparison.Is, Number(1)))));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(3, fixedCode.NotFixed[0].Line);
+        Assert.Equal("it would break the rule \"The rule T-OTHER\"", fixedCode.NotFixed[0].Reason);
+    }
 }

@@ -5,8 +5,8 @@ namespace CF.Analysis.Fixing;
 
 /// <summary>
 /// The second proof: the tokens of the fixed text are the tokens of the original, in the same order, kind and text, except
-/// the tokens the writers declared they add and remove; and the comments are those of the original, but for the lines of
-/// comment the writers declared they add (<see cref="CommentProof" />).
+/// the tokens the writers declared they add and remove, each as many times as declared; and the comments are those of the
+/// original, in the same places, but for the lines of comment the writers declared they add (<see cref="CommentProof" />).
 /// </summary>
 internal static class TokenProof
 {
@@ -25,15 +25,17 @@ internal static class TokenProof
             commentLines.AddRange(place.Write.CommentLines);
         }
 
-        var tokens = CheckTokens(input, added, removed);
+        var tokens = CheckTokens(input, added, removed, out var kept);
 
         if(tokens != null)
             return tokens;
 
-        return CommentProof.Check(input.Original.Tree, input.Fixed.Tree, commentLines);
+        return CommentProof.Check(input.Original.Tree, input.Fixed.Tree, commentLines, kept);
     }
 
-    private static string CheckTokens(ProofInput input, List<string> added, List<string> removed)
+    // The reason the tokens do not line up, or nothing when they do, and then where each token of the original text stands in the
+    // fixed text.
+    private static string CheckTokens(ProofInput input, List<string> added, List<string> removed, out List<int> kept)
     {
         var before = new List<SyntaxToken>(input.Original.Tree.GetRoot().DescendantTokens());
         var after = new List<SyntaxToken>(input.Fixed.Tree.GetRoot().DescendantTokens());
@@ -49,6 +51,8 @@ internal static class TokenProof
             LooksAhead = false
         };
         var failure = plain.Failure();
+
+        kept = plain.Kept;
 
         if(failure == null)
             return null;
@@ -67,7 +71,26 @@ internal static class TokenProof
         };
 
         if(looking.Failure() == null)
+        {
+            kept = looking.Kept;
+
             return null;
+        }
+
+        var search = new TokenSearch
+        {
+            Before = before,
+            After = after,
+            Added = added,
+            Removed = removed
+        };
+
+        if(search.Aligns())
+        {
+            kept = search.Kept;
+
+            return null;
+        }
 
         return failure;
     }

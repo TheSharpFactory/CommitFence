@@ -50,9 +50,9 @@ internal sealed class ReviewArguments
 
     public bool Quick { get; set; }
 
-    public static ReviewArgumentsResult Parse(string[] args, bool allowPushHead = false)
+    public static ReviewArgumentsResult Parse(string[] args)
     {
-        return new ReviewArgumentsReader(args, allowPushHead).Read();
+        return new ReviewArgumentsReader(args).Read();
     }
 
     public static ReviewArguments ForFiles(IReadOnlyList<string> files, string settingsPath)

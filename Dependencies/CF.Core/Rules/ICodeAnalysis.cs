@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Fixes;
 
 namespace CF.Core.Rules;
 
@@ -91,4 +92,28 @@ public interface ICodeAnalysis
     /// <exception cref="CodeReadException">The file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
     IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule);
+
+    /// <summary>
+    /// Whether a fix is worth looking for in code that breaks the rule, from the rule alone: no code is read.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <returns>True when a fix is worth looking for; false when no writer of the language could fix a place that breaks the rule.</returns>
+    bool CanFix(RuleDefinition rule);
+
+    /// <summary>
+    /// Whether the fix of the rule needs the folder of the project the file belongs to.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <returns>True when a condition of the rule asks about the folder of the project.</returns>
+    bool NeedsProjectFolder(RuleDefinition rule);
+
+    /// <summary>
+    /// Fixes the places of one file that break one rule, on the text given: nothing is opened, nothing is written and no
+    /// program is started.
+    /// </summary>
+    /// <param name="code">The file as the caller read it, with the lines to leave alone and the other active rules.</param>
+    /// <param name="rule">The rule to fix for; its paths are not applied.</param>
+    /// <returns>The text, the lines of the places fixed, the places not fixed with their reasons, and what the fixes change in what the program does.</returns>
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    FixedCode FixFile(CodeToFix code, RuleDefinition rule);
 }

@@ -16,13 +16,13 @@ internal sealed class ReviewFixSession
 
     public Dictionary<Finding, FindingViewModel> Models { get; } = new Dictionary<Finding, FindingViewModel>();
 
-    public int RecordFix(Fix fix, string tree, ReviewResult result)
+    public int RecordFix(Fix fix, ReviewResult result)
     {
         var covered = new HashSet<Finding>();
 
         foreach(var finding in result.Findings)
         {
-            if(CoversFinding(fix, tree, result, finding))
+            if(CoversFinding(fix, finding) && fix.Covers(finding))
                 covered.Add(finding);
         }
 
@@ -35,11 +35,10 @@ internal sealed class ReviewFixSession
         return covered.Count;
     }
 
-    private bool CoversFinding(Fix fix, string tree, ReviewResult result, Finding finding)
+    private bool CoversFinding(Fix fix, Finding finding)
     {
         return _applied.Comparer.Equals(finding.File, fix.File)
-            && string.CompareOrdinal(finding.RuleId, fix.RuleId) == 0
-            && tree != null && string.CompareOrdinal(result.TreeOf(finding), tree) == 0;
+            && string.CompareOrdinal(finding.RuleId, fix.RuleId) == 0;
     }
 
     public void UpdateFinding(Finding finding, FindingViewModel model)

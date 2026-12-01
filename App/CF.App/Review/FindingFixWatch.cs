@@ -11,20 +11,18 @@ internal sealed class FindingFixWatch
 {
     private readonly ReviewFindingRows _rows;
     private readonly ReviewFixSession _session;
-    private readonly string _tree;
     private readonly ReviewResult _result;
 
-    public FindingFixWatch(ReviewFindingRows rows, ReviewFixSession session, string tree, ReviewResult result)
+    public FindingFixWatch(ReviewFindingRows rows, ReviewFixSession session, ReviewResult result)
     {
         _rows = rows;
         _session = session;
-        _tree = tree;
         _result = result;
     }
 
     public void OnFixFinished(FindingViewModel completed, Fix fix)
     {
-        var covered = _session.RecordFix(fix, _tree, _result);
+        var covered = _session.RecordFix(fix, _result);
 
         _rows.ShowFix(completed, covered, _result);
     }

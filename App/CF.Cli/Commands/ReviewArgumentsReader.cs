@@ -33,13 +33,11 @@ internal sealed class ReviewArgumentsReader
     private static readonly string[] _optionsWithValue = new string[] { SettingsOption, BaseOption, HeadOption, FormatOption, OutputOption };
 
     private readonly string[] _args;
-    private readonly bool _allowPushHead;
     private int _position;
 
-    public ReviewArgumentsReader(string[] args, bool allowPushHead)
+    public ReviewArgumentsReader(string[] args)
     {
         _args = args;
-        _allowPushHead = allowPushHead;
     }
 
     public ReviewArgumentsResult Read()
@@ -77,7 +75,7 @@ internal sealed class ReviewArgumentsReader
             return null;
         }
 
-        if(!_forms.Contains(argument) && !_optionsWithValue.Contains(argument) && (argument != QuickOption || _allowPushHead))
+        if(!_forms.Contains(argument) && !_optionsWithValue.Contains(argument) && argument != QuickOption)
             return $"'{argument}' is not understood here.";
 
         if(!given.Options.Add(argument))
@@ -104,7 +102,7 @@ internal sealed class ReviewArgumentsReader
 
     private string ReadHook(GivenArguments given)
     {
-        if(!_allowPushHead && _position + 1 < _args.Length && _args[_position + 1] == "pre-commit")
+        if(_position + 1 < _args.Length && _args[_position + 1] == "pre-commit")
         {
             given.PreCommit = true;
             _position++;
@@ -120,7 +118,7 @@ internal sealed class ReviewArgumentsReader
         return null;
     }
 
-    private ReviewArgumentsResult Decide(GivenArguments given)
+    private static ReviewArgumentsResult Decide(GivenArguments given)
     {
         if(given.Values.TryGetValue(FormatOption, out var format) && format != TextFormat && format != PromptFormat && format != SarifFormat)
             return ReviewArgumentsResult.Wrong($"--format knows three words: {TextFormat}, the default, {PromptFormat} and {SarifFormat}; '{format}' is not one of them.");
@@ -135,7 +133,7 @@ internal sealed class ReviewArgumentsReader
         if(forms.Count != 1)
             return ReviewArgumentsResult.Wrong("review needs exactly one of --files, --staged, --hook, --push, --base or --all.");
 
-        if(given.Options.Contains(HeadOption) && !given.Options.Contains(BaseOption) && !(_allowPushHead && forms[0] == PushOption))
+        if(given.Options.Contains(HeadOption) && !given.Options.Contains(BaseOption))
             return ReviewArgumentsResult.Wrong("--head needs --base.");
 
         if(given.Options.Contains(QuickOption) && forms[0] != StagedOption && forms[0] != FilesOption && forms[0] != AllOption && !given.PreCommit)

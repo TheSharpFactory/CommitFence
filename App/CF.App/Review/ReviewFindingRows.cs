@@ -229,8 +229,7 @@ internal sealed class ReviewFindingRows
         if(session.Models.TryGetValue(finding, out var model))
             return model;
 
-        var tree = result.TreeOf(finding);
-        var prepare = PreparationOf(session, result, finding, tree);
+        var prepare = PreparationOf(session, result, finding);
 
         model = new FindingViewModel(new FindingParts
         {
@@ -254,7 +253,7 @@ internal sealed class ReviewFindingRows
         session.Models.Add(finding, model);
         session.UpdateFinding(finding, model);
 
-        var watch = new FindingFixWatch(this, session, tree, result);
+        var watch = new FindingFixWatch(this, session, result);
 
         model.FixFinished += watch.OnFixFinished;
         model.IsOpen = StartsOpen(result) && finding.Severity == Severity.Block && !model.IsFixed;
@@ -265,26 +264,28 @@ internal sealed class ReviewFindingRows
     /// <summary>
     /// How the fix of a finding is previewed; null when it cannot be fixed here.
     /// </summary>
-    private Func<Task<FixAnswer>> PreparationOf(ReviewFixSession session, ReviewResult result, Finding finding, string tree)
+    private Func<Task<FixAnswer>> PreparationOf(ReviewFixSession session, ReviewResult result, Finding finding)
     {
-        if(!CanFix(result, finding, tree))
+        if(!CanFix(result, finding))
             return null;
 
-        var request = new FixRequest(result.Repository, tree, finding);
+        var request = new FixRequest(result.Repository, finding.RuleId, finding.File) { SettingsPath = _folder.SettingsPath };
         var preparation = new FixPreparation(session, _fixes, request);
 
         return preparation.PrepareAsync;
     }
 
-    private bool CanFix(ReviewResult result, Finding finding, string tree)
+    private bool CanFix(ReviewResult result, Finding finding)
     {
         if(_fixes == null || result.Repository == null)
             return false;
 
-        if(tree == null)
+        if(finding.File == null || finding.Source != FindingSource.CodeRule)
             return false;
 
-        return finding.Source == FindingSource.EditorConfig;
+        var reviewed = result.RuleOf(finding);
+
+        return reviewed != null && reviewed.Team != null && _fixes.CanFix(reviewed.Team);
     }
 
     /// <summary>

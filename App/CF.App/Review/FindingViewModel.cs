@@ -31,7 +31,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     public Task Preparation { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix), nameof(ReachText), nameof(ByteChangesText))]
+    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix), nameof(ReachText), nameof(ByteChangesText), nameof(ChangesText))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial Fix Preview { get; private set; }
 
@@ -48,17 +48,17 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     public partial string PreparationProblem { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
+    [NotifyPropertyChangedFor(nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial FixApplied ApplyFailure { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(ShowsFixButton), nameof(HasPreparationProblem), nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale))]
+    [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasChanges), nameof(HasCode), nameof(ShowsNoFix), nameof(OffersFix), nameof(ShowsFixButton), nameof(HasPreparationProblem), nameof(HasFixNotice), nameof(FixNoticeText), nameof(IsExcerptStale))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial bool FileChanged { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EffectWord), nameof(ShowsBlock), nameof(ShowsWarn), nameof(SpokenName), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
+    [NotifyPropertyChangedFor(nameof(EffectWord), nameof(ShowsBlock), nameof(ShowsWarn), nameof(SpokenName), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial bool IsFixed { get; private set; }
 
@@ -75,6 +75,11 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     public bool HasByteChanges
     {
         get { return HasFix && ByteChangesText.Length > 0; }
+    }
+
+    public bool HasChanges
+    {
+        get { return HasFix && ChangesText.Length > 0; }
     }
 
     public bool OffersFix
@@ -149,6 +154,11 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
             return changes == null ? string.Empty : changes;
         }
+    }
+
+    public string ChangesText
+    {
+        get { return Preview == null ? string.Empty : string.Join('\n', Preview.Changes); }
     }
 
     [ObservableProperty]

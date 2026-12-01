@@ -1,3 +1,5 @@
+using CF.Core.Ports;
+
 namespace CF.Core.Services;
 
 /// <summary>
@@ -30,6 +32,11 @@ public sealed class OpenedFolder
     /// repository or when git cannot say.
     /// </summary>
     public string Branch { get; init; }
+
+    /// <summary>
+    /// Where the repository is on the machine; nothing outside a repository.
+    /// </summary>
+    public RepositoryLocation Repository { get; init; }
 
     /// <summary>
     /// Whether the folder is inside a git repository.

@@ -182,7 +182,7 @@ internal sealed class CommandRunner
 
     private ExitCode RunFix(string[] args)
     {
-        return new FixCommand(_reviewService, _fixes, _environment).Run(args);
+        return new FixCommand(_folders, _fixes, _environment).Run(args);
     }
 
     private ExitCode RunReview(string[] args)

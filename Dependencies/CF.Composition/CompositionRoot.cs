@@ -104,7 +104,7 @@ public static class CompositionRoot
             Machine = new FileMachineSettings(dataFolder),
             Exemptions = new ExemptionService(git, languages),
             Stats = new StatsService(git, parts.Clock, history, rules),
-            Fixes = new FixService(fileSystem)
+            Fixes = new FixService(fileSystem, languages, analyses)
         };
     }
 

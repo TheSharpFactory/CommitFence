@@ -18,6 +18,7 @@ using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Ports;
 using CF.Core.Review;
+using CF.Core.Services;
 using Xunit;
 
 namespace CF.Integration.Tests;
@@ -78,21 +79,26 @@ public sealed class FixReviewTests
                             Review = services.Review,
                             Setup = services.Setup,
                             Updater = services.Updater,
+                            Folders = new FixedFolderService(new OpenedFolder
+                            {
+                                FolderPath = fixture.Repository.WorkFolder,
+                                SettingsPath = Path.Combine(fixture.Repository.WorkFolder, "commitfence.json"),
+                                Name = "invoicing",
+                                InsideRepository = true,
+                                Repository = fixture.Repository
+                            }),
                             Fixes = services.Fixes
                         }, environment);
 
-                        Assert.Equal(ExitCode.Blocked, runner.Run(new string[] { "fix", "IDE0011", FixReviewFixture.Source }));
-                        Assert.Contains("Choose a pushed ref with --head, or a range with --base and --head.", error.ToString(), StringComparison.Ordinal);
+                        Assert.Equal(ExitCode.BadSettingsOrUsage, runner.Run(new string[] { "fix", "IDE0011", FixReviewFixture.Source, "--head", "other" }));
+                        Assert.Contains("'--head' is not understood here.", error.ToString(), StringComparison.Ordinal);
                         Assert.Equal(0, fixture.Previews);
 
-                        Assert.Equal(ExitCode.Passed, runner.Run(new string[] { "fix", "IDE0011", FixReviewFixture.Source, "--head", "other", "--apply" }));
-
-                        var scopes = shell.Review.Scopes;
-                        var lastScope = scopes[scopes.Count - 1];
-
-                        Assert.Equal("refs/heads/other", Assert.Single(lastScope.PushedRefs.Refs).LocalRef);
+                        Assert.Equal(ExitCode.Passed, runner.Run(new string[] { "fix", "IDE0011", FixReviewFixture.Source, "--apply" }));
+                        Assert.Equal(1, fixture.Previews);
+                        Assert.Empty(shell.Review.Scopes);
                         shell.Review.Result = new FixtureReviewResult(fixture, false).Answer;
-                        Assert.Contains("Applied the fix to InvoiceTotals.cs. Review again before you push.", output.ToString(), StringComparison.Ordinal);
+                        Assert.Contains("Applied the fix to InvoiceTotals.cs." + Environment.NewLine + "Line 6 and line 8: an if with a body on its line now has braces.", output.ToString(), StringComparison.Ordinal);
 
                         var commandBytes = File.ReadAllBytes(fixture.PathToSource);
 
@@ -109,6 +115,10 @@ public sealed class FixReviewTests
 
                             await first.Preparation;
                             host.Pump();
+
+                            Assert.True(first.HasChanges);
+                            Assert.Equal("Line 6 and line 8: an if with a body on its line now has braces.", first.ChangesText);
+                            Assert.Equal("The fix changes 2 places (+8 −2), every IDE0011 in this file, also lines this push did not change.", first.ReachText);
 
                             var labels = PlaceLabelsOf(first.Difference);
 
@@ -183,10 +193,11 @@ public sealed class FixReviewTests
     }
 
     /// <summary>
-    /// Applying a fix marks only the findings of its own tree, and the counts of a file follow the rule that is chosen.
+    /// Applying a fix marks every finding of its rule in the file, whatever tree a review reported it in, and the counts of a file
+    /// follow the rule that is chosen.
     /// </summary>
     [AvaloniaFact]
-    public async Task ApplyMarksOnlyItsTreeAndFileCountsFollowTheRuleFilter()
+    public async Task ApplyMarksTheFindingsOfItsRuleAndFileCountsFollowTheRuleFilter()
     {
         using(var scratch = new TestFolder())
         {
@@ -215,18 +226,16 @@ public sealed class FixReviewTests
                 await fixable.Preparation;
                 await fixable.ApplyFixCommand.ExecuteAsync(null);
 
-                Assert.Same(fixable, Assert.Single(FixedFindingsOf(group)));
+                Assert.Equal(3, FixedFindingsOf(group).Count);
 
                 foreach(var finding in group.Findings)
                 {
-                    if(finding == fixable)
-                        continue;
-
-                    Assert.True(finding.FileChanged);
+                    if(finding.RuleId != "IDE0011")
+                        Assert.True(finding.FileChanged);
                 }
 
-                Assert.Equal("1 blocking, 1 warning, 1 fixed", group.SpokenCounts);
-                Assert.Contains("covering 1 finding", review.AppliedFixes.Text, StringComparison.Ordinal);
+                Assert.Equal("0 blocking, 0 warning, 3 fixed", group.SpokenCounts);
+                Assert.Contains("covering 3 findings", review.AppliedFixes.Text, StringComparison.Ordinal);
 
                 RuleRows.SingleOf(review.RuleCount, "IDE0055").ChooseCommand.Execute(null);
                 group = Assert.Single(review.FileGroups);
@@ -235,9 +244,125 @@ public sealed class FixReviewTests
                 Assert.Equal("0 blocking, 1 warning", group.SpokenCounts);
 
                 review.RuleCount.ClearCommand.Execute(null);
-                Assert.Equal("1 blocking, 3 warning, 1 fixed", Assert.Single(review.FileGroups).SpokenCounts);
+                Assert.Equal("0 blocking, 2 warning, 3 fixed", Assert.Single(review.FileGroups).SpokenCounts);
             }
         }
+    }
+
+    /// <summary>
+    /// After a fix that leaves a place as it was, the finding at that place stays open, and the preview counts the places it fixes
+    /// out of the places of the rule in the file.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task AFindingAtAPlaceTheFixLeftStaysOpen()
+    {
+        using(var scratch = new TestFolder())
+        {
+            var fixture = new FixReviewFixture(scratch.Path) { LeavesTheSecondPlace = true };
+
+            using(var shell = new ShellHost(new ShellHostParts
+            {
+                FileRules = FixReviewFixture.FileRules,
+                Fixes = fixture,
+                ParentFolder = scratch.Path
+            }))
+            {
+                shell.Review.Result = new FixtureReviewResult(fixture, false).Answer;
+                File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+
+                var review = shell.Model.Review;
+
+                review.SelectedChoice = review.Choices[2];
+                await review.RunCommand.ExecuteAsync(null);
+                RuleRows.SingleOf(review.RuleCount, "IDE0011").ChooseCommand.Execute(null);
+
+                var group = Assert.Single(review.FileGroups);
+                var fixable = SingleFindingAtLine(group, 6);
+                var left = SingleFindingAtLine(group, 8);
+
+                fixable.IsOpen = true;
+                await fixable.Preparation;
+
+                Assert.Equal("The fix changes 1 of 2 places of IDE0011 in this file (+4 −1).", fixable.ReachText);
+
+                await fixable.ApplyFixCommand.ExecuteAsync(null);
+
+                Assert.Same(fixable, Assert.Single(FixedFindingsOf(group)));
+                Assert.False(left.IsFixed);
+                Assert.Equal(FixReviewFixture.AfterFirstPlaceOnly, File.ReadAllBytes(fixture.PathToSource));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A finding of a rule that has a fix offers it; a finding of a rule of .editorconfig, or of a rule with no fix, offers none.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task OnlyAFindingOfARuleThatCanBeFixedOffersTheFix()
+    {
+        using(var scratch = new TestFolder())
+        {
+            var fixture = new FixReviewFixture(scratch.Path);
+
+            using(var shell = new ShellHost(new ShellHostParts
+            {
+                FileRules = FixReviewFixture.FileRules,
+                Fixes = fixture,
+                ParentFolder = scratch.Path
+            }))
+            {
+                shell.Review.Result = new FixtureReviewResult(fixture, false).Answer;
+                File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+
+                await shell.Model.Review.RunCommand.ExecuteAsync(null);
+
+                var group = Assert.Single(shell.Model.Review.FileGroups);
+
+                foreach(var finding in group.Findings)
+                {
+                    finding.IsOpen = true;
+
+                    if(finding.RuleId == "IDE0011")
+                    {
+                        Assert.NotNull(finding.Preparation);
+                    }
+                    else
+                    {
+                        Assert.Null(finding.Preparation);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A place that only adds lines has its label, on its first added line, when a finding is at one of the two lines it lies between.
+    /// </summary>
+    [Fact]
+    public void APlaceThatOnlyAddsLinesHasItsLabel()
+    {
+        var fix = new Fix("a\nb\nc\nd\n"u8.ToArray(), "a\nb\nNEW\nc\nd\n"u8.ToArray())
+        {
+            Repository = new RepositoryLocation("sample", "sample/.git"),
+            File = "Sample.txt",
+            RuleId = "T-ADD",
+            Patch = "@@ -1,4 +1,5 @@\n a\n b\n+NEW\n c\n d\n"
+        };
+        var finding = Samples.Finding(new FindingSample
+        {
+            File = fix.File,
+            Line = 3,
+            RuleId = fix.RuleId,
+            Severity = Severity.Block
+        });
+
+        var difference = FixDiff.Read(fix, finding, new Finding[] { finding }, isFolderReview: false);
+
+        var label = Assert.Single(PlaceLabelsOf(difference));
+
+        Assert.Equal("This finding", label.PlaceLabel);
+        Assert.True(label.IsAdded);
+        Assert.Equal("NEW", label.Text);
     }
 
     /// <summary>
@@ -272,7 +397,7 @@ public sealed class FixReviewTests
 
         Assert.Equal(2, difference.Count);
         Assert.Equal("This finding", Assert.Single(labels).PlaceLabel);
-        Assert.Equal("The fix formats the whitespace of this whole file: 1 place (+1 −1).", fix.DescribeReach(folderReview: true));
+        Assert.Equal("The fix changes 1 place (+1 −1), every IDE0055 in this file.", fix.DescribeReach(folderReview: true));
     }
 
     private static List<FixDiffLine> PlaceLabelsOf(IReadOnlyList<FixDiffLine> difference)

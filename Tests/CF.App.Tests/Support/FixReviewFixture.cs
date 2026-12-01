@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading;
 using CF.Adapters.Machine;
 using CF.App.Tests.Support;
+using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Ports;
@@ -77,16 +78,76 @@ internal sealed class FixReviewFixture : IFixService
          }
         """;
 
+    private static string FirstPlaceOnlySource { get; } = """
+        namespace Billing;
+        public static class InvoiceTotals
+        {
+            public static decimal ApplyCredit(decimal amount)
+            {
+                if (amount < 0)
+                {
+                    return 0;
+                }
+                var maximum = 250m;
+                if (amount > maximum) return maximum;
+                return amount;
+            }
+        }
+        """;
+
+    private static string FirstPlaceOnlyPatch { get; } = """
+        diff --git a/InvoiceTotals.cs b/InvoiceTotals.cs
+        --- a/InvoiceTotals.cs
+        +++ b/InvoiceTotals.cs
+        @@ -3,9 +3,12 @@
+         {
+             public static decimal ApplyCredit(decimal amount)
+             {
+        -        if (amount < 0) return 0;
+        +        if (amount < 0)
+        +        {
+        +            return 0;
+        +        }
+                 var maximum = 250m;
+                 if (amount > maximum) return maximum;
+                 return amount;
+             }
+         }
+        """;
+
     private readonly FixService _apply;
-    private readonly RepositoryLocation _repository;
     private int _previews;
 
     public FixReviewFixture(string scratch)
     {
         var folder = Path.Combine(scratch, "invoicing");
 
-        _repository = new RepositoryLocation(folder, Path.Combine(folder, ".git"));
-        _apply = new FixService(new SystemFileSystem());
+        Repository = new RepositoryLocation(folder, Path.Combine(folder, ".git"));
+        _apply = new FixService(new SystemFileSystem(), Array.Empty<ILanguage>(), Array.Empty<ICodeAnalysis>());
+    }
+
+    /// <summary>Whether the fix leaves the second place, at line 8, as it was.</summary>
+    public bool LeavesTheSecondPlace { get; init; }
+
+    public RepositoryLocation Repository { get; }
+
+    public static RuleDefinition BracesRule { get; } = new RuleDefinition
+    {
+        Id = "IDE0011",
+        Language = "csharp",
+        ArtifactType = "if-statement",
+        Severity = Severity.Block,
+        Title = "Add braces",
+        Where = Array.Empty<RuleCondition>(),
+        Require = new RuleCondition[] { new RuleCondition("braces", Comparison.Is, new PropertyValue[] { PropertyValue.FromBoolean(true) }) },
+        Forbid = false,
+        Paths = Array.Empty<string>(),
+        Enabled = true
+    };
+
+    public static byte[] AfterFirstPlaceOnly
+    {
+        get { return WithMark(FirstPlaceOnlySource); }
     }
 
     public ManualResetEventSlim Gate { get; init; }
@@ -98,7 +159,7 @@ internal sealed class FixReviewFixture : IFixService
 
     public string PathToSource
     {
-        get { return Path.Combine(_repository.WorkFolder, Source); }
+        get { return Path.Combine(Repository.WorkFolder, Source); }
     }
 
     public static byte[] Before
@@ -111,13 +172,13 @@ internal sealed class FixReviewFixture : IFixService
         get { return WithMark(AfterSource); }
     }
 
-    public static IReadOnlyList<Core.Code.FileRule> FileRules { get; } =
-        new Core.Code.FileRule[] {
+    public static IReadOnlyList<FileRule> FileRules { get; } =
+        new FileRule[] {
             RulesHost.FileRule(new FileRuleSample
             {
                 Id = "IDE0011",
                 Title = "Add braces",
-                State = Core.Code.FileRuleState.On,
+                State = FileRuleState.On,
                 Severity = Severity.Block,
                 Line = 4
             }),
@@ -125,7 +186,7 @@ internal sealed class FixReviewFixture : IFixService
             {
                 Id = "IDE0055",
                 Title = "Fix formatting",
-                State = Core.Code.FileRuleState.On,
+                State = FileRuleState.On,
                 Severity = Severity.Warn,
                 Line = 5
             })
@@ -140,7 +201,7 @@ internal sealed class FixReviewFixture : IFixService
             RuleId = "IDE0011",
             Severity = Severity.Block,
             Message = "Add braces to the if statement.",
-            Source = FindingSource.EditorConfig
+            Source = FindingSource.CodeRule
         });
         var second = Samples.Finding(new FindingSample
         {
@@ -149,7 +210,7 @@ internal sealed class FixReviewFixture : IFixService
             RuleId = "IDE0011",
             Severity = Severity.Warn,
             Message = "Add braces to this if statement.",
-            Source = FindingSource.EditorConfig
+            Source = FindingSource.CodeRule
         });
         var formatting = Samples.Finding(new FindingSample
         {
@@ -183,7 +244,7 @@ internal sealed class FixReviewFixture : IFixService
                 RuleId = "IDE0011",
                 Severity = Severity.Warn,
                 Message = "Add braces on the other ref.",
-                Source = FindingSource.EditorConfig
+                Source = FindingSource.CodeRule
             });
 
             findings.Add(other);
@@ -192,8 +253,17 @@ internal sealed class FixReviewFixture : IFixService
             run.ApplyPolicies(Strictness.Standard);
         }
 
+        var reviewed = new Dictionary<Finding, ReviewedRule>();
+
+        foreach(var finding in findings)
+        {
+            if(finding.RuleId == "IDE0011")
+                reviewed.Add(finding, new ReviewedRule(BracesRule, null));
+        }
+
         return new ReviewResult
         {
+            ReviewedRules = reviewed,
             Outcome = ReviewOutcome.Blocked,
             Findings = findings,
             Coverage = new Coverage[] { Samples.Reviewed(Source) },
@@ -201,9 +271,14 @@ internal sealed class FixReviewFixture : IFixService
             Summary = string.Empty,
             Duration = TimeSpan.FromSeconds(1),
             Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [Source] = BeforeSource },
-            Repository = _repository,
+            Repository = Repository,
             FindingTrees = run.ToResult(TimeSpan.Zero).FindingTrees
         };
+    }
+
+    public bool CanFix(RuleDefinition rule)
+    {
+        return rule.Id == "IDE0011";
     }
 
     public FixAnswer SuggestFix(FixRequest request)
@@ -213,15 +288,36 @@ internal sealed class FixReviewFixture : IFixService
         if(Gate != null)
             Gate.Wait();
 
-        return request.Finding.RuleId == "IDE0011"
-            ? new FixAnswer(new Fix(Before, After)
-            {
-                Repository = request.Repository,
-                File = Source,
-                RuleId = "IDE0011",
-                Patch = Patch
-            })
-            : new FixAnswer();
+        if(request.RuleId != "IDE0011")
+            return new FixAnswer();
+
+        return new FixAnswer(LeavesTheSecondPlace ? FirstPlaceOnly(request) : BothPlaces(request));
+    }
+
+    private static Fix BothPlaces(FixRequest request)
+    {
+        return new Fix(Before, After)
+        {
+            Repository = request.Repository,
+            File = Source,
+            RuleId = "IDE0011",
+            Patch = Patch,
+            PlacesFixed = 2,
+            Changes = new string[] { "Line 6 and line 8: an if with a body on its line now has braces." }
+        };
+    }
+
+    private static Fix FirstPlaceOnly(FixRequest request)
+    {
+        return new Fix(Before, AfterFirstPlaceOnly)
+        {
+            Repository = request.Repository,
+            File = Source,
+            RuleId = "IDE0011",
+            Patch = FirstPlaceOnlyPatch,
+            PlacesFixed = 1,
+            NotFixed = new PlaceNotFixed[] { new PlaceNotFixed(8, 9, "the else of this if belongs to another one") }
+        };
     }
 
     public FixApplied ApplyFix(Fix fix)

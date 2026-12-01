@@ -806,6 +806,8 @@
                                  TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding ReachText}"/>
                       <TextBlock IsVisible="{Binding HasByteChanges}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
                                  TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding ByteChangesText}"/>
+                      <TextBlock IsVisible="{Binding HasChanges}" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}"
+                                 TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding ChangesText}"/>
                       <Border IsVisible="{Binding HasDiff}" Margin="0,12,0,0" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource line}" ClipToBounds="True">
                         <review:CodeHead/>
                       </Border>

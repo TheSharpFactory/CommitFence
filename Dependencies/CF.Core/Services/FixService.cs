@@ -1,28 +1,248 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using CF.Core.Code;
 using CF.Core.Fixes;
 using CF.Core.Ports;
+using CF.Core.Review;
+using CF.Core.Rules;
+using CF.Core.Rules.Settings;
 
 namespace CF.Core.Services;
 
-/// <summary>Answers that no finding has a fix yet, and applies a previewed fix to a matching working file.</summary>
+/// <summary>
+/// Prepares the fix of one rule in one file from the working file as it is now, and applies a prepared fix to that file.
+/// </summary>
+/// <remarks>
+/// A fix is made in memory: the file is read once, its bytes are the before of the fix, and the text the language is given
+/// is decoded from those same bytes. Nothing is copied, cached or locked, and no program is started.
+/// </remarks>
 public sealed class FixService : IFixService
 {
     private readonly IFileSystem _files;
+    private readonly IReadOnlyList<ILanguage> _languages;
+    private readonly IReadOnlyList<ICodeAnalysis> _analyses;
+    private readonly SettingsFile _settings;
 
-    /// <summary>Creates the service that previews and applies fixes.</summary>
+    /// <summary>Creates the service that prepares and applies fixes.</summary>
     /// <param name="files">The file system used to read and update source.</param>
-    public FixService(IFileSystem files)
+    /// <param name="languages">The languages of the product, which own the files and read the settings.</param>
+    /// <param name="analyses">What fixes the code of a language, one for each language that has one.</param>
+    public FixService(IFileSystem files, IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses)
     {
         _files = files;
+        _languages = languages;
+        _analyses = analyses;
+        _settings = new SettingsFile(files, new SettingsReader(languages));
     }
 
     private static string ChangedFile { get; } = "The file changed after the review. Review again to fix this one.";
 
     /// <inheritdoc />
+    public bool CanFix(RuleDefinition rule)
+    {
+        var analysis = AnalysisOf(rule.Language);
+
+        return analysis != null && analysis.CanFix(rule);
+    }
+
+    /// <inheritdoc />
     public FixAnswer SuggestFix(FixRequest request)
     {
-        return new FixAnswer();
+        var work = new FixWork { Request = request };
+        var refusal = FindRule(work);
+
+        if(refusal != null)
+            return refusal;
+
+        if(!work.Analysis.CanFix(work.Rule))
+            return Refuse(FixSentences.NoWriter);
+
+        refusal = ReadFile(work);
+
+        if(refusal != null)
+            return refusal;
+
+        return Prepare(work);
+    }
+
+    private static FixAnswer Refuse(string sentence)
+    {
+        return new FixAnswer(reason: sentence);
+    }
+
+    private FixAnswer FindRule(FixWork work)
+    {
+        var request = work.Request;
+        var folder = request.Repository.WorkFolder;
+        var settingsPath = request.SettingsPath == null ? SettingsFileName.PathIn(folder) : request.SettingsPath;
+        var settings = (RuleSettings)null;
+
+        try
+        {
+            settings = _settings.Read(settingsPath, folder);
+        }
+        catch(SettingsException exception)
+        {
+            return Refuse(FixSentences.Because(SettingsFileName.FormatError(settingsPath, exception)));
+        }
+
+        work.Rule = ActiveRule(settings.ActiveRules, request.RuleId);
+
+        if(work.Rule == null)
+            return Refuse(FixSentences.NoSuchRule(request.RuleId));
+
+        work.Language = ReviewLanguages.OwnerOf(_languages, request.File);
+        work.Analysis = work.Language == null ? null : AnalysisOf(work.Language.Id);
+
+        if(work.Analysis == null || !work.Analysis.JudgesFile(request.File) || !Covers(work, settings.ActiveRules))
+            return Refuse(FixSentences.NotCovered);
+
+        return null;
+    }
+
+    private RuleDefinition ActiveRule(IReadOnlyList<RuleDefinition> active, string ruleId)
+    {
+        foreach(var rule in active)
+        {
+            if(string.CompareOrdinal(rule.Id, ruleId) == 0 && AnalysisOf(rule.Language) != null)
+                return rule;
+        }
+
+        return null;
+    }
+
+    // the rules that apply to the file, as a review picks them; the others are the ones the fix must not break
+    private static bool Covers(FixWork work, IReadOnlyList<RuleDefinition> active)
+    {
+        var applicable = FileReviewer.ApplicableRules(active, work.Language, work.Request.File);
+        var others = new List<RuleDefinition>();
+        var covered = false;
+
+        foreach(var rule in applicable)
+        {
+            if(string.CompareOrdinal(rule.Id, work.Rule.Id) == 0)
+            {
+                covered = true;
+            }
+            else
+            {
+                others.Add(rule);
+            }
+        }
+
+        work.ApplicableRules = others;
+
+        return covered;
+    }
+
+    private ICodeAnalysis AnalysisOf(string languageId)
+    {
+        foreach(var analysis in _analyses)
+        {
+            if(string.CompareOrdinal(analysis.LanguageId, languageId) == 0)
+                return analysis;
+        }
+
+        return null;
+    }
+
+    private FixAnswer ReadFile(FixWork work)
+    {
+        if(!TryFileIn(work.Request.Repository.WorkFolder, work.Request.File, out var path))
+            return Refuse(FixSentences.OutsideFolder);
+
+        work.Path = path;
+
+        try
+        {
+            work.Bytes = ReadBytes(path);
+        }
+        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
+        {
+            return Refuse(FixSentences.Because("the file cannot be read: " + exception.Message));
+        }
+
+        work.Encoding = FileEncoding.TryRead(work.Bytes);
+
+        return work.Encoding == null ? Refuse(FixSentences.UnknownEncoding) : null;
+    }
+
+    private FixAnswer Prepare(FixWork work)
+    {
+        var code = CodeOf(work);
+        var fixedCode = (FixedCode)null;
+
+        try
+        {
+            fixedCode = work.Analysis.FixFile(code, work.Rule);
+        }
+        catch(AnalysisNotReadyException exception)
+        {
+            return Refuse(FixSentences.Because(exception.Message));
+        }
+
+        if(fixedCode.Fixed.Count == 0)
+            return Refuse(NothingFixed(fixedCode));
+
+        return new FixAnswer(Preview(work, fixedCode));
+    }
+
+    private CodeToFix CodeOf(FixWork work)
+    {
+        var text = work.Encoding.Text;
+        var comments = ExemptionFilter.Read(work.Language, new CodeFile(work.Request.File, work.Language.Id, text));
+
+        return new CodeToFix
+        {
+            Path = work.Path,
+            Text = text,
+            ProjectFolder = ProjectFolderOf(work),
+            LinesToLeaveAlone = ExemptionFilter.LinesSetAside(comments, work.Rule.Id),
+            ActiveRules = work.ApplicableRules
+        };
+    }
+
+    // the folder of the project is looked for only for a rule that asks about it, between the file and the repository's folder
+    private string ProjectFolderOf(FixWork work)
+    {
+        if(!work.Analysis.NeedsProjectFolder(work.Rule))
+            return null;
+
+        var root = _files.ResolveRealPath(work.Request.Repository.WorkFolder);
+
+        return new ProjectFolders(_files, work.Language.Toolchain).Find(root, work.Path);
+    }
+
+    private static string NothingFixed(FixedCode fixedCode)
+    {
+        if(fixedCode.NotFixed.Count == 0)
+            return FixSentences.NothingToFix;
+
+        return FixSentences.NotFixedPlaces(fixedCode.NotFixed[0].Reason, fixedCode.NotFixed.Count - 1);
+    }
+
+    private static Fix Preview(FixWork work, FixedCode fixedCode)
+    {
+        var request = work.Request;
+        var before = work.Encoding.Text;
+        var patch = LinePatch.Build(request.File, before, fixedCode.Text);
+        var changes = new List<string>();
+
+        if(fixedCode.Changes != null)
+            changes.AddRange(fixedCode.Changes);
+
+        return new Fix(work.Bytes, work.Encoding.Encode(fixedCode.Text))
+        {
+            Repository = request.Repository,
+            File = request.File,
+            RuleId = work.Rule.Id,
+            Patch = patch,
+            ByteChanges = patch.Length == 0 ? FixSentences.LineEndingsOnly : string.Empty,
+            PlacesFixed = fixedCode.Fixed.Count,
+            NotFixed = fixedCode.NotFixed,
+            Changes = changes
+        };
     }
 
     /// <inheritdoc />
@@ -37,10 +257,15 @@ public sealed class FixService : IFixService
 
             return Replace(fix, path);
         }
-        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException || exception is TimeoutException)
+        catch(Exception exception) when(IsFileError(exception))
         {
             return new FixApplied(exception.Message);
         }
+    }
+
+    private static bool IsFileError(Exception exception)
+    {
+        return exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException || exception is TimeoutException;
     }
 
     private FixApplied Replace(Fix fix, string path)
@@ -48,17 +273,43 @@ public sealed class FixService : IFixService
         var temporaryPath = path + $".{Guid.NewGuid():N}.new";
 
         _files.WriteNewFile(temporaryPath, fix.After.Span);
+
+        var applied = TryReplace(fix, path, temporaryPath);
+
+        return applied.Succeeded ? applied : DeleteTemporary(applied, temporaryPath);
+    }
+
+    private FixApplied TryReplace(Fix fix, string path, string temporaryPath)
+    {
         try
         {
             if(!TryFileIn(fix.Repository.WorkFolder, fix.File, out _) || !Matches(path, fix.Before))
                 return new FixApplied(ChangedFile) { FileChanged = true };
 
             _files.ReplaceFile(temporaryPath, path);
+
             return new FixApplied();
         }
-        finally
+        catch(Exception exception) when(IsFileError(exception))
+        {
+            return new FixApplied(exception.Message);
+        }
+    }
+
+    // a deletion that fails never hides why the file was not replaced: the answer keeps that reason and names the leftover
+    private FixApplied DeleteTemporary(FixApplied failure, string temporaryPath)
+    {
+        try
         {
             _files.DeleteFile(temporaryPath);
+
+            return failure;
+        }
+        catch(Exception exception) when(IsFileError(exception))
+        {
+            var reason = failure.Reason.Trim().TrimEnd('.');
+
+            return new FixApplied($"{reason}. The temporary file {Path.GetFileName(temporaryPath)} was left behind.") { FileChanged = failure.FileChanged };
         }
     }
 

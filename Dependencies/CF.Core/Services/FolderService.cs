@@ -51,6 +51,7 @@ public sealed class FolderService : IFolderService
             SettingsExist = settingsExist,
             Name = NameOf(repository.WorkFolder),
             Branch = _git.CurrentBranch(repository),
+            Repository = repository,
             InsideRepository = true
         };
     }

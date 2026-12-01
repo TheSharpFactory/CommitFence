@@ -152,7 +152,15 @@ public sealed class ReviewHistoryTests
                     var data = new FixedDataFolder(Path.Combine(harness.Scratch, "data"));
                     var rules = new RuleService(harness.FileSystem, new FileSettingsLock(data), harness.Languages, new ICodeAnalysis[] { new CSharpCodeAnalysis() });
                     var stats = new StatsService(harness.Git, harness.Clock, history, rules);
-                    var runner = new CommandRunner(new CommitFenceServices { Review = review, Stats = stats }, environment);
+                    var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
+                    var services = new CommitFenceServices
+                    {
+                        Review = review,
+                        Stats = stats,
+                        Folders = new FolderService(harness.FileSystem, harness.Git),
+                        Fixes = new FixService(harness.FileSystem, harness.Languages, analyses)
+                    };
+                    var runner = new CommandRunner(services, environment);
 
                     Assert.Equal(ExitCode.Blocked, runner.Run(apply ? _applyFixArguments : _dryFixArguments));
                     Assert.DoesNotContain("there is nothing to push", error.ToString(), StringComparison.Ordinal);

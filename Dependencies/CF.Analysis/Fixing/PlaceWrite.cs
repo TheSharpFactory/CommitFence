@@ -33,6 +33,9 @@ internal sealed class PlaceWrite
     /// <summary>True when a step wrote the construct as its plain form, so the construct is meant to be gone; false when every step wrote a value.</summary>
     public bool IsPlainForm { get; private set; }
 
+    /// <summary>True when a step rewrote a name, so the name must bind to the same symbol after the fix.</summary>
+    public bool RewritesName { get; private set; }
+
     /// <summary>The changes of every step.</summary>
     public List<TextEdit> Edits { get; }
 
@@ -64,6 +67,12 @@ internal sealed class PlaceWrite
     public void NotePlainForm()
     {
         IsPlainForm = true;
+    }
+
+    /// <summary>Notes that a step rewrote a name.</summary>
+    public void NoteNameRewritten()
+    {
+        RewritesName = true;
     }
 
     /// <summary>Adds what one step wrote.</summary>

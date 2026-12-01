@@ -21,6 +21,9 @@ internal static class PlaceWriting
 
             write.Add(result);
 
+            if(step.Writer is INameRewriting || step.PlainForm is INameRewriting)
+                write.NoteNameRewritten();
+
             if(step.Writer != null)
             {
                 write.Values.Add(new WrittenValue(step.Writer.Property, step.Value.Value));

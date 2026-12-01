@@ -83,7 +83,10 @@ internal sealed class FixPass
             return PlaceWrite.Refused(RunReasons.NotFoundAgain());
 
         var input = _context.Input;
-        var spot = new Place(place.Artifact, _walk.Text, node);
+        var spot = new Place(place.Artifact, _walk.Text, node)
+        {
+            Model = _walk.Model
+        };
         var decision = FixDecider.Decide(input.Rule, place.Need, spot, input.Writers);
 
         if(!decision.IsFix)

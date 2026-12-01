@@ -23,6 +23,9 @@ internal static class FixProofs
             reason = ElseProof.Check(input);
 
         if(reason == null)
+            reason = NameProof.Check(input);
+
+        if(reason == null)
             reason = OtherRulesProof.Check(input);
 
         return reason;

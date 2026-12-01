@@ -23,4 +23,7 @@ internal sealed class Place
 
     /// <summary>The syntax node of the artifact; nothing when a caller has no code to show.</summary>
     public SyntaxNode Node { get; }
+
+    /// <summary>What the compiler says of the text, asked only what a name binds to; nothing when a caller has no code to show.</summary>
+    public SemanticModel Model { get; init; }
 }

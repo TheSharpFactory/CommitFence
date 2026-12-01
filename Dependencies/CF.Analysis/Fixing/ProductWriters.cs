@@ -27,6 +27,9 @@ internal static class ProductWriters
         plainForms.Add(new InlineAttributeForm());
         plainForms.Add(new DocBelowAttributeForm());
 
+        writers.Add(new UsageNameWriter());
+        plainForms.Add(new ThisAccessForm());
+
         writers.AddRange(DeclarationWriters.Create());
 
         return new WriterCatalog(writers, plainForms);

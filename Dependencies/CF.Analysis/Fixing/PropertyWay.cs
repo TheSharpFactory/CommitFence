@@ -31,6 +31,15 @@ internal sealed class PropertyWay
     /// <summary>Why nothing can be done about the property, in plain words; nothing when something can.</summary>
     public string Reason { get; }
 
+    /// <summary>True when the catalog has a writer for the property, whether or not it can write at this place.</summary>
+    public bool HasWriter
+    {
+        get
+        {
+            return _writer != null;
+        }
+    }
+
     /// <summary>Finds the way to change the property of the place, with the writer the catalog has for it.</summary>
     public static PropertyWay Find(RuleDefinition rule, string property, Place place, WriterCatalog writers)
     {
@@ -43,16 +52,16 @@ internal sealed class PropertyWay
         var reached = writer.ReachableAt(place, wants.Named);
 
         if(reached.Values.Count == 0)
-            return Blocked(ReasonForNothing(property, reached, wants));
+            return BlockedAt(writer, ReasonForNothing(property, reached, wants));
 
         var values = PropertyWants.Distinct(reached.Values);
         var kept = wants.Keep(values);
 
         if(kept.Count == 0 && IsOpenWordOfForbidding(rule, writer))
-            return Blocked(FixReasons.NoValueNamed(property));
+            return BlockedAt(writer, FixReasons.NoValueNamed(property));
 
         if(kept.Count == 0)
-            return Blocked(FixReasons.CanOnlyBecome(property, values, wants.Blocking(values)));
+            return BlockedAt(writer, FixReasons.CanOnlyBecome(property, values, wants.Blocking(values)));
 
         return new PropertyWay(writer, kept, null);
     }
@@ -87,6 +96,11 @@ internal sealed class PropertyWay
     private static PropertyWay Blocked(string reason)
     {
         return new PropertyWay(null, new List<ReachableValue>(), reason);
+    }
+
+    private static PropertyWay BlockedAt(IPropertyWriter writer, string reason)
+    {
+        return new PropertyWay(writer, new List<ReachableValue>(), reason);
     }
 
     private static string ReasonForNothing(string property, ReachableValues reached, PropertyWants wants)

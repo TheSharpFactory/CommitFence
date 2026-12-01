@@ -66,7 +66,19 @@ internal static class ForbiddingDecision
         if(blocked.Count == 0)
             return FixDecision.NoFix(FixReasons.ForbidsEvery(rule.ArtifactType));
 
-        return FixDecision.NoFix(blocked[0].Reason);
+        return FixDecision.NoFix(ReasonOfBlocked(blocked));
+    }
+
+    // The reason of the first property that has a writer, which says what stopped it; else the first one.
+    private static string ReasonOfBlocked(IReadOnlyList<PropertyWay> blocked)
+    {
+        foreach(var way in blocked)
+        {
+            if(way.HasWriter)
+                return way.Reason;
+        }
+
+        return blocked[0].Reason;
     }
 
     // The kind of a construct is written only by its plain form; any other artifact has no kind that counts.

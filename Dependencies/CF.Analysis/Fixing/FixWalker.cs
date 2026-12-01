@@ -34,7 +34,7 @@ internal static class FixWalker
             var model = analysis.ModelOf(analysis.FragmentFile);
             var walked = FileWalking.Walk(model, RequestOf(input));
 
-            return new FixWalk(text, model.SyntaxTree, walked);
+            return new FixWalk(text, model.SyntaxTree, walked, model);
         }
     }
 

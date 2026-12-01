@@ -12,11 +12,12 @@ internal sealed class FixWalk
 {
     private readonly SourceText _source;
 
-    public FixWalk(string text, SyntaxTree tree, WalkedFile walked)
+    public FixWalk(string text, SyntaxTree tree, WalkedFile walked, SemanticModel model)
     {
         Text = text;
         Tree = tree;
         Walked = walked;
+        Model = model;
         _source = tree.GetText();
     }
 
@@ -28,6 +29,9 @@ internal sealed class FixWalk
 
     /// <summary>What the walker made of the text.</summary>
     public WalkedFile Walked { get; }
+
+    /// <summary>What the compiler says of the text, asked only what a name binds to.</summary>
+    public SemanticModel Model { get; }
 
     /// <summary>The position of a line and a column, each counted from 1.</summary>
     public int OffsetOf(int line, int column)
@@ -78,6 +82,9 @@ internal sealed class FixWalk
         if(string.CompareOrdinal(artifact.Type, CSharpNames.File) == 0)
             return Tree.GetRoot();
 
+        if(string.CompareOrdinal(artifact.Type, CSharpNames.Usage) == 0)
+            return FindUse(artifact);
+
         var start = StartOf(artifact);
         var end = EndOf(artifact);
         var root = Tree.GetRoot();
@@ -92,5 +99,22 @@ internal sealed class FixWalk
             return null;
 
         return node;
+    }
+
+    // A usage keeps only the position where its name starts: the node is the one the token that starts there belongs to.
+    private SyntaxNode FindUse(Artifact artifact)
+    {
+        var start = StartOf(artifact);
+        var root = Tree.GetRoot();
+
+        if(start < 0 || start >= root.FullSpan.End)
+            return null;
+
+        var token = root.FindToken(start);
+
+        if(token.SpanStart != start)
+            return null;
+
+        return token.Parent;
     }
 }

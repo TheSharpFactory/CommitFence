@@ -20,4 +20,22 @@ internal sealed class TextEdit
 
     /// <summary>What replaces them.</summary>
     public string NewText { get; }
+
+    /// <summary>Where the change ends in the original text: the first character it does not replace.</summary>
+    public int End
+    {
+        get
+        {
+            return Start + Length;
+        }
+    }
+
+    /// <summary>
+    /// Whether the two changes overlap or touch: they share a character or a place, so which comes first is not told.
+    /// </summary>
+    /// <param name="other">The other change.</param>
+    public bool Touches(TextEdit other)
+    {
+        return Start <= other.End && other.Start <= End;
+    }
 }

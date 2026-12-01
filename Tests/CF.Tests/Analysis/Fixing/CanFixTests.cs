@@ -127,15 +127,19 @@ public sealed class CanFixTests
     }
 
     /// <summary>
-    /// The product has no writer yet, so no rule is worth looking for a fix of.
+    /// The product's own catalog has writers for the words it can write, and for no other: a made-up word is not one.
     /// </summary>
     [Fact]
-    public void WithTheProductsOwnEmptyCatalogNoRuleCanBeFixed()
+    public void WithTheProductsOwnCatalogOnlyTheWordsItCanWriteCanBeFixed()
     {
-        var requiring = Requiring("widget", NoConditions, Conditions(Condition("variables", Comparison.AtMost, Number(2))));
-        var forbidding = Forbidding("widget", Conditions(Condition("variables", Comparison.Is, Number(2))));
+        var madeUp = Requiring("widget", NoConditions, Conditions(Condition("variables", Comparison.AtMost, Number(2))));
+        var madeUpForbidding = Forbidding("widget", Conditions(Condition("variables", Comparison.Is, Number(2))));
+        var braces = Requiring("if-statement", NoConditions, Conditions(Condition("braces", Comparison.Is, Flag(true))));
+        var parameters = Requiring("method", NoConditions, Conditions(Condition("parameterCount", Comparison.AtMost, Number(3))));
 
-        Assert.False(CodeAnalyzer.CanFix(requiring));
-        Assert.False(CodeAnalyzer.CanFix(forbidding));
+        Assert.False(CodeAnalyzer.CanFix(madeUp));
+        Assert.False(CodeAnalyzer.CanFix(madeUpForbidding));
+        Assert.True(CodeAnalyzer.CanFix(braces));
+        Assert.False(CodeAnalyzer.CanFix(parameters));
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CF.Core.Code;
 using CF.Core.Rules;
 
 namespace CF.Analysis.Fixing;
@@ -47,6 +48,9 @@ internal sealed class PropertyWay
         var values = PropertyWants.Distinct(reached.Values);
         var kept = wants.Keep(values);
 
+        if(kept.Count == 0 && IsOpenWordOfForbidding(rule, writer))
+            return Blocked(FixReasons.NoValueNamed(property));
+
         if(kept.Count == 0)
             return Blocked(FixReasons.CanOnlyBecome(property, values, wants.Blocking(values)));
 
@@ -72,6 +76,12 @@ internal sealed class PropertyWay
             return Step(_values[0]);
 
         return FixDecision.NoFix(FixReasons.CanBecome(_writer.Property, _values));
+    }
+
+    // An open word reaches only the values the rule names; a rule that forbids names the values it refuses, so there is none to change to.
+    private static bool IsOpenWordOfForbidding(RuleDefinition rule, IPropertyWriter writer)
+    {
+        return rule.Forbid && writer.ReachableAnywhere(new List<PropertyValue>()).Count == 0;
     }
 
     private static PropertyWay Blocked(string reason)

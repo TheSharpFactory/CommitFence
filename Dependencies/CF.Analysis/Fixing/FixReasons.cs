@@ -48,7 +48,7 @@ internal static class FixReasons
 
     public static string CanOnlyBecome(string property, IReadOnlyList<ReachableValue> values, RuleCondition condition)
     {
-        return $"`{property}` can only become {Either(values)}, and the rule asks {RuleSentence.Condition(condition)}";
+        return $"`{property}` can only become {Either(values)}; the rule asks: {RuleSentence.Condition(condition)}";
     }
 
     private static string Either(IReadOnlyList<ReachableValue> values)

@@ -1,0 +1,160 @@
+using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace CF.Analysis.Fixing;
+
+/// <summary>
+/// The second proof: the tokens of the fixed text are the tokens of the original, in the same order, kind and text, except
+/// the tokens the writers declared they add and remove; and every comment of the original is still there with the same text.
+/// </summary>
+internal static class TokenProof
+{
+    /// <summary>The reason the fixed text does not pass, or nothing when it does.</summary>
+    /// <param name="input">The two texts and what the passes did.</param>
+    public static string Check(ProofInput input)
+    {
+        var added = new List<string>();
+        var removed = new List<string>();
+
+        foreach(var place in input.Context.Taken)
+        {
+            added.AddRange(place.Write.Added);
+            removed.AddRange(place.Write.Removed);
+        }
+
+        var tokens = CheckTokens(input, added, removed);
+
+        if(tokens != null)
+            return tokens;
+
+        return CheckComments(input.Original.Tree, input.Fixed.Tree);
+    }
+
+    private static string CheckTokens(ProofInput input, List<string> added, List<string> removed)
+    {
+        var before = new List<SyntaxToken>(input.Original.Tree.GetRoot().DescendantTokens());
+        var after = new List<SyntaxToken>(input.Fixed.Tree.GetRoot().DescendantTokens());
+        var i = 0;
+        var j = 0;
+
+        while(i < before.Count && j < after.Count)
+        {
+            if(IsSame(before[i], after[j]))
+            {
+                i++;
+                j++;
+            }
+            else if(TakeOut(added, after[j].Text))
+            {
+                j++;
+            }
+            else if(TakeOut(removed, before[i].Text))
+            {
+                i++;
+            }
+            else
+            {
+                return Differs(input, before[i], after[j]);
+            }
+        }
+
+        for(; j < after.Count; j++)
+        {
+            if(!TakeOut(added, after[j].Text))
+                return RunReasons.CodeChanged("the fixed text has the token " + RunReasons.Quoted(after[j].Text) + " that was not there");
+        }
+
+        for(; i < before.Count; i++)
+        {
+            if(!TakeOut(removed, before[i].Text))
+                return RunReasons.CodeChanged("the token " + RunReasons.Quoted(before[i].Text) + " at line " + LineOf(input.Original, before[i]) + " is gone");
+        }
+
+        if(added.Count > 0 || removed.Count > 0)
+            return RunReasons.CodeChanged("a token a writer declared was not found: " + RunReasons.Quoted(First(added, removed)));
+
+        return null;
+    }
+
+    private static string Differs(ProofInput input, SyntaxToken before, SyntaxToken after)
+    {
+        return RunReasons.CodeChanged("the token " + RunReasons.Quoted(before.Text) + " at line " + LineOf(input.Original, before) + " became " + RunReasons.Quoted(after.Text));
+    }
+
+    private static string CheckComments(SyntaxTree original, SyntaxTree fixedTree)
+    {
+        var before = CommentsOf(original);
+        var after = CommentsOf(fixedTree);
+        var common = before.Count < after.Count ? before.Count : after.Count;
+
+        for(var i = 0; i < common; i++)
+        {
+            if(string.CompareOrdinal(before[i], after[i]) != 0)
+                return RunReasons.CodeChanged("the comment " + RunReasons.Quoted(before[i]) + " was changed or moved");
+        }
+
+        if(before.Count > common)
+            return RunReasons.CodeChanged("the comment " + RunReasons.Quoted(before[common]) + " is gone");
+
+        if(after.Count > common)
+            return RunReasons.CodeChanged("the fixed text has the comment " + RunReasons.Quoted(after[common]) + " that was not there");
+
+        return null;
+    }
+
+    private static List<string> CommentsOf(SyntaxTree tree)
+    {
+        var comments = new List<string>();
+
+        foreach(var trivia in tree.GetRoot().DescendantTrivia())
+        {
+            if(IsComment(trivia))
+                comments.Add(trivia.ToString());
+        }
+
+        return comments;
+    }
+
+    private static bool IsComment(SyntaxTrivia trivia)
+    {
+        return trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
+            || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
+            || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
+            || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
+    }
+
+    private static bool IsSame(SyntaxToken before, SyntaxToken after)
+    {
+        return before.RawKind == after.RawKind && string.CompareOrdinal(before.Text, after.Text) == 0;
+    }
+
+    // One declared token with this text is used up; false when none is left.
+    private static bool TakeOut(List<string> declared, string text)
+    {
+        for(var i = 0; i < declared.Count; i++)
+        {
+            if(string.CompareOrdinal(declared[i], text) == 0)
+            {
+                declared.RemoveAt(i);
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string First(List<string> added, List<string> removed)
+    {
+        if(added.Count > 0)
+            return added[0];
+
+        return removed[0];
+    }
+
+    private static int LineOf(FixWalk walk, SyntaxToken token)
+    {
+        return walk.LineOf(token.SpanStart);
+    }
+}

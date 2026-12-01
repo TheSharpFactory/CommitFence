@@ -58,7 +58,7 @@ public sealed class RequiringDecisionTests
         var decision = Decide(rule, artifact, CatalogOf(Writers(writer), PlainForms()));
 
         Assert.False(decision.IsFix);
-        Assert.Equal("`size` can only become 9, and the rule asks size is at most 4", decision.Reason);
+        Assert.Equal("`size` can only become 9; the rule asks: size is at most 4", decision.Reason);
     }
 
     /// <summary>

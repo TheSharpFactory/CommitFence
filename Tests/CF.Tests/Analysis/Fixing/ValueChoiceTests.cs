@@ -134,7 +134,7 @@ public sealed class ValueChoiceTests
         var decision = DecideFor(Condition("variables", Comparison.Is, Number(2)), writer, Number(5));
 
         Assert.False(decision.IsFix);
-        Assert.Equal("`variables` can only become 1, and the rule asks variables is 2", decision.Reason);
+        Assert.Equal("`variables` can only become 1; the rule asks: variables is 2", decision.Reason);
     }
 
     /// <summary>

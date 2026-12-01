@@ -1,0 +1,71 @@
+using System.Collections.Generic;
+
+namespace CF.Analysis.Fixing;
+
+/// <summary>
+/// What the steps of one place write together: the changes, the tokens declared, the sentences, and the values asked; or
+/// the reason a step did not write.
+/// </summary>
+internal sealed class PlaceWrite
+{
+    private PlaceWrite(string reason)
+    {
+        Reason = reason;
+        Edits = new List<TextEdit>();
+        Added = new List<string>();
+        Removed = new List<string>();
+        Effects = new List<string>();
+        Values = new List<WrittenValue>();
+    }
+
+    /// <summary>True when every step wrote; false when a step gave a reason.</summary>
+    public bool IsWritten
+    {
+        get
+        {
+            return Reason == null;
+        }
+    }
+
+    /// <summary>The reason a step did not write; nothing when all did.</summary>
+    public string Reason { get; }
+
+    /// <summary>The changes of every step.</summary>
+    public List<TextEdit> Edits { get; }
+
+    /// <summary>The tokens the steps declare they add.</summary>
+    public List<string> Added { get; }
+
+    /// <summary>The tokens the steps declare they remove.</summary>
+    public List<string> Removed { get; }
+
+    /// <summary>The sentences of the steps that have one.</summary>
+    public List<string> Effects { get; }
+
+    /// <summary>The values the writers were asked to give.</summary>
+    public List<WrittenValue> Values { get; }
+
+    /// <summary>Starts a write that has no reason yet.</summary>
+    public static PlaceWrite Started()
+    {
+        return new PlaceWrite(null);
+    }
+
+    /// <summary>A write that stopped for this reason.</summary>
+    public static PlaceWrite Refused(string reason)
+    {
+        return new PlaceWrite(reason);
+    }
+
+    /// <summary>Adds what one step wrote.</summary>
+    /// <param name="result">What the step answered; it has written.</param>
+    public void Add(WriteResult result)
+    {
+        Edits.AddRange(result.Edits);
+        Added.AddRange(result.AddedTokens);
+        Removed.AddRange(result.RemovedTokens);
+
+        if(result.Effect != null)
+            Effects.Add(result.Effect);
+    }
+}

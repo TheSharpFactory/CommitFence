@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CF.Analysis.Fixing;
 using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Fixes;
 using CF.Core.Rules;
 
 namespace CF.Analysis;
@@ -47,6 +48,90 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(writers);
 
         return FixWorth.IsWorthLooking(rule, writers);
+    }
+
+    /// <summary>
+    /// Fixes the places of one C# file that break one rule, on the text given: a rule and a text in, the fixed and proven text out.
+    /// </summary>
+    /// <remarks>
+    /// The file is not opened: the text is read as the file at the path, which is only a name, with the project folder used as
+    /// <see cref="JudgeFile(string, string, RuleDefinition)" /> uses one. Nothing is written, no process is started, the
+    /// compiler is asked for no error list and no .editorconfig is read. The text is walked exactly as a review walks it; each
+    /// place that breaks the rule is changed by the writer of its word, the changes that do not touch one another are made, and
+    /// the new text is walked again, up to five passes. A text with code switched by a symbol (any #if), or that does not parse,
+    /// is not fixed. A place beside a directive, or whose line the caller leaves alone, is not changed. The fixed text is
+    /// returned only when it is proven: it parses; its tokens and comments are those of the original except the tokens the
+    /// writers declared; each fixed place has the value asked and follows the rule; every else belongs to the same if; and no
+    /// other active rule reports a place it did not report before. When a proof fails, the original text comes back, with the
+    /// reason for every place that was to be fixed. No rule is named: the writers belong to the words of the catalog.
+    /// </remarks>
+    /// <param name="code">The file as the caller read it, with what to leave alone and the other active rules.</param>
+    /// <param name="rule">The rule to fix for, whatever its enabled flag; its paths are not applied.</param>
+    /// <returns>The text, the lines of the places fixed, the places not fixed with their reasons, and what the fixes change in what the program does.</returns>
+    /// <exception cref="ArgumentNullException">The code, its path or its text, or the rule, is null.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static FixedCode FixFile(CodeToFix code, RuleDefinition rule)
+    {
+        return FixFile(code, rule, ProductWriters.Catalog);
+    }
+
+    internal static FixedCode FixFile(CodeToFix code, RuleDefinition rule, WriterCatalog writers)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(code.Path);
+        ArgumentNullException.ThrowIfNull(code.Text);
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(writers);
+
+        var input = new FixInput
+        {
+            Text = code.Text,
+            FilePath = Path.GetFullPath(code.Path),
+            ProjectFolder = ProjectFolderOf(code.ProjectFolder),
+            IsFragment = false,
+            Rule = rule,
+            LinesToLeaveAlone = code.LinesToLeaveAlone == null ? Array.Empty<int>() : code.LinesToLeaveAlone,
+            ActiveRules = code.ActiveRules == null ? Array.Empty<RuleDefinition>() : code.ActiveRules,
+            Writers = writers
+        };
+
+        return new FixRun(input).Run();
+    }
+
+    /// <summary>
+    /// Fixes the places of one piece of C# code that break one rule, as <see cref="FixFile(CodeToFix, RuleDefinition)" /> does.
+    /// </summary>
+    /// <remarks>
+    /// The code is read as a file, or, when it is not one, as statements or one member on their own, exactly as
+    /// <see cref="JudgeFragment(string, RuleDefinition)" /> reads it. It has no lines to leave alone and no other rules.
+    /// </remarks>
+    /// <param name="code">The code.</param>
+    /// <param name="rule">The rule to fix for, whatever its enabled flag; its paths are not applied.</param>
+    /// <returns>The same answer as <see cref="FixFile(CodeToFix, RuleDefinition)" />.</returns>
+    /// <exception cref="ArgumentNullException">The code or the rule is null.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static FixedCode FixFragment(string code, RuleDefinition rule)
+    {
+        return FixFragment(code, rule, ProductWriters.Catalog);
+    }
+
+    internal static FixedCode FixFragment(string code, RuleDefinition rule, WriterCatalog writers)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(writers);
+
+        var input = new FixInput
+        {
+            Text = code,
+            IsFragment = true,
+            Rule = rule,
+            LinesToLeaveAlone = Array.Empty<int>(),
+            ActiveRules = Array.Empty<RuleDefinition>(),
+            Writers = writers
+        };
+
+        return new FixRun(input).Run();
     }
 
     /// <summary>

@@ -97,7 +97,23 @@ public sealed class ForbiddingDecisionTests
         var decision = Decide(rule, artifact, CatalogOf(Writers(writer), PlainForms()));
 
         Assert.False(decision.IsFix);
-        Assert.Equal("`size` can only become 2, and the rule asks size is 2", decision.Reason);
+        Assert.Equal("`size` can only become 2; the rule asks: size is 2", decision.Reason);
+    }
+
+    /// <summary>
+    /// An open word has no value to change to when the rule forbids: the rule names the values it refuses, not one to write.
+    /// </summary>
+    [Fact]
+    public void AnOpenWordOfAForbiddingRuleHasNoValueNamed()
+    {
+        var writer = new StubWriter("widget", "name") { IsOpenWord = true }.Keeping(Text("Beta"));
+        var rule = Forbidding("widget", Conditions(Condition("name", Comparison.Is, Text("Beta"))));
+        var artifact = ArtifactOf("widget", Prop("name", Text("Beta")));
+
+        var decision = Decide(rule, artifact, CatalogOf(Writers(writer), PlainForms()));
+
+        Assert.False(decision.IsFix);
+        Assert.Equal("the rule does not name a value for `name`", decision.Reason);
     }
 
     /// <summary>

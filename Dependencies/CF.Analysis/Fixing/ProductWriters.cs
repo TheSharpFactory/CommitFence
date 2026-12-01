@@ -15,6 +15,10 @@ internal static class ProductWriters
         var writers = new List<IPropertyWriter>();
         var plainForms = new List<IPlainForm>();
 
+        writers.Add(new BlankLineWriter());
+        writers.Add(new IfBracesWriter());
+        writers.Add(new LoopBracesWriter());
+
         return new WriterCatalog(writers, plainForms);
     }
 }

@@ -45,7 +45,8 @@ public static partial class CSharpFileDeclarations
         }
 
         /// <summary>
-        /// Writes the documentation comment of a method: its summary, a param tag for each parameter and a returns
+        /// Writes the documentation comment of a method: its summary, a param tag for each parameter and, when the
+        /// method returns a value, a returns tag. A method that returns void, or a Task without a value, has no returns
         /// tag. Nothing is written when the method has no summary.
         /// </summary>
         /// <param name="method">The method to document.</param>
@@ -57,7 +58,10 @@ public static partial class CSharpFileDeclarations
             XmlSummaryLines(method.Summary);
             XmlParams(method.Parameters);
 
-            //methods without parameters also get the <returns> comment
+            //only a method that returns a value gets the <returns> comment
+            if(!ReturnsValue(method))
+                return;
+
             CSharpFile.LineNoEnding("/// <returns>");
             CSharpFile.AppendIndented("/// ");
             AppendTypeDescription(method);
@@ -160,6 +164,11 @@ public static partial class CSharpFileDeclarations
             CSharpFile.EmptyLine();
         }
         #endregion
+    }
+
+    private static bool ReturnsValue(MethodDeclaration method)
+    {
+        return !method.ReturnType.IsVoid && !method.ReturnType.IsTask;
     }
 
     private static void HeaderStart(string typeKind, string token)

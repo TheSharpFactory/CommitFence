@@ -84,11 +84,10 @@ public sealed class XmlCommentWriterTests
     }
 
     /// <summary>
-    /// A method with no parameters writes the summary and the returns tag. A method that returns nothing still gets a returns
-    /// tag, with the word void. This is how the writer is today and is pinned as it is.
+    /// A method that returns void writes the summary and no returns tag.
     /// </summary>
     [Fact]
-    public void AVoidMethodWithoutParametersStillWritesAReturnsTagWithVoid()
+    public void AVoidMethodWithoutParametersWritesNoReturnsTag()
     {
         var method = new MethodDeclaration
         {
@@ -104,9 +103,141 @@ public sealed class XmlCommentWriterTests
             "",
             "/// <summary>",
             "/// <para>Starts over.</para>",
+            "/// </summary>");
+
+        Assert.Equal(expected, CSharpFile.ToString());
+    }
+
+    /// <summary>
+    /// A method that returns void writes its summary and its parameters, and no returns tag.
+    /// </summary>
+    [Fact]
+    public void AVoidMethodWithParametersWritesTheParametersAndNoReturnsTag()
+    {
+        var method = new MethodDeclaration
+        {
+            Name = "Restart",
+            Summary = new List<string> { "Starts over from a point." },
+            ReturnType = TypeInfo.Void,
+            Parameters = new List<MethodParameter> { new MethodParameter { Name = "point", ParamType = "int", Description = "Where to start." } }
+        };
+
+        CSharpFile.Start(4);
+        CSharpFile.MethodXmlComment(method);
+
+        var expected = ExpectedText.Lines(
+            "",
+            "/// <summary>",
+            "/// <para>Starts over from a point.</para>",
+            "/// </summary>",
+            "/// <param name=\"point\">Where to start.</param>");
+
+        Assert.Equal(expected, CSharpFile.ToString());
+    }
+
+    /// <summary>
+    /// A method that returns a Task without a value writes the summary and no returns tag.
+    /// </summary>
+    [Fact]
+    public void ATaskMethodWritesNoReturnsTag()
+    {
+        var method = new MethodDeclaration
+        {
+            Name = "Save",
+            Summary = new List<string> { "Saves the file." },
+            ReturnType = TypeInfo.Task
+        };
+
+        CSharpFile.Start(4);
+        CSharpFile.MethodXmlComment(method);
+
+        var expected = ExpectedText.Lines(
+            "",
+            "/// <summary>",
+            "/// <para>Saves the file.</para>",
+            "/// </summary>");
+
+        Assert.Equal(expected, CSharpFile.ToString());
+    }
+
+    /// <summary>
+    /// An async method that returns nothing writes the summary and no returns tag.
+    /// </summary>
+    [Fact]
+    public void AnAsyncMethodThatReturnsNothingWritesNoReturnsTag()
+    {
+        var method = new MethodDeclaration
+        {
+            Name = "Wait",
+            Summary = new List<string> { "Waits for the file." },
+            IsAsync = true,
+            ReturnType = TypeInfo.Void
+        };
+
+        CSharpFile.Start(4);
+        CSharpFile.MethodXmlComment(method);
+
+        var expected = ExpectedText.Lines(
+            "",
+            "/// <summary>",
+            "/// <para>Waits for the file.</para>",
+            "/// </summary>");
+
+        Assert.Equal(expected, CSharpFile.ToString());
+    }
+
+    /// <summary>
+    /// An async method that returns a value writes a returns tag with the type of the value, not the Task around it.
+    /// </summary>
+    [Fact]
+    public void AnAsyncMethodWithAValueWritesAReturnsTagWithTheTypeOfTheValue()
+    {
+        var method = new MethodDeclaration
+        {
+            Name = "Count",
+            Summary = new List<string> { "Counts the lines." },
+            IsAsync = true,
+            ReturnType = TypeInfo.Int
+        };
+
+        CSharpFile.Start(4);
+        CSharpFile.MethodXmlComment(method);
+
+        var expected = ExpectedText.Lines(
+            "",
+            "/// <summary>",
+            "/// <para>Counts the lines.</para>",
             "/// </summary>",
             "/// <returns>",
-            "/// void",
+            "/// int",
+            "/// </returns>");
+
+        Assert.Equal(expected, CSharpFile.ToString());
+    }
+
+    /// <summary>
+    /// A method that returns a value writes a returns tag with its type.
+    /// </summary>
+    [Fact]
+    public void AMethodThatReturnsAValueWritesAReturnsTagWithItsType()
+    {
+        var method = new MethodDeclaration
+        {
+            Name = "Describe",
+            Summary = new List<string> { "Describes the file." },
+            ReturnType = TypeInfo.String
+        };
+
+        CSharpFile.Start(4);
+        CSharpFile.MethodXmlComment(method);
+
+        var expected = ExpectedText.Lines(
+            "",
+            "/// <summary>",
+            "/// <para>Describes the file.</para>",
+            "/// </summary>",
+            "/// <returns>",
+            "/// string",
             "/// </returns>");
 
         Assert.Equal(expected, CSharpFile.ToString());

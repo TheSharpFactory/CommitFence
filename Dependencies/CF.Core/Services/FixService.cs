@@ -81,7 +81,7 @@ public sealed class FixService : IFixService
         }
         catch(SettingsException exception)
         {
-            return Refuse(FixSentences.Because(SettingsFileName.FormatError(settingsPath, exception)));
+            return new FixAnswer(reason: FixSentences.Because(SettingsFileName.FormatError(settingsPath, exception))) { SettingsProblem = true };
         }
 
         work.Rule = ActiveRule(settings.ActiveRules, request.RuleId);
@@ -206,12 +206,26 @@ public sealed class FixService : IFixService
     // the folder of the project is looked for only for a rule that asks about it, between the file and the repository's folder
     private string ProjectFolderOf(FixWork work)
     {
-        if(!work.Analysis.NeedsProjectFolder(work.Rule))
+        if(!NeedsProjectFolder(work))
             return null;
 
         var root = _files.ResolveRealPath(work.Request.Repository.WorkFolder);
 
         return new ProjectFolders(_files, work.Language.Toolchain).Find(root, work.Path);
+    }
+
+    private static bool NeedsProjectFolder(FixWork work)
+    {
+        if(work.Analysis.NeedsProjectFolder(work.Rule))
+            return true;
+
+        foreach(var rule in work.ApplicableRules)
+        {
+            if(work.Analysis.NeedsProjectFolder(rule))
+                return true;
+        }
+
+        return false;
     }
 
     private static string NothingFixed(FixedCode fixedCode)

@@ -1,5 +1,6 @@
 #region Usings
 using System;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 #endregion
@@ -46,7 +47,7 @@ public static partial class CSharpFile
 
             _pendingInUse = true;
             _pending.Length = 0;
-            _inner = new StringBuilder.AppendInterpolatedStringHandler(literalLength, formattedCount, _pending);
+            _inner = new StringBuilder.AppendInterpolatedStringHandler(literalLength, formattedCount, _pending, CultureInfo.InvariantCulture);
         }
 
         /// <summary>

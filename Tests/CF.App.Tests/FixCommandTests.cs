@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using CF.App.Tests.Support;
@@ -102,8 +103,75 @@ public sealed class FixCommandTests
             run.Write("Sample.cs", "class A\r\n{\r\n    void M()\r\n    {\r\n        Do();\r\n\r\n        Do();\r\n    }\r\n}\r\n");
 
             Assert.Equal(ExitCode.Passed, run.Command("fix", "T-NOBLANK", "Sample.cs"));
-            Assert.Contains("-", run.Output, StringComparison.Ordinal);
+            Assert.Contains("         Do();\n-\n         Do();\n", run.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("\r", run.Output, StringComparison.Ordinal);
+
+            Assert.Equal(ExitCode.Passed, run.Command("fix", "T-NOBLANK", "Sample.cs", "--apply"));
+            Assert.Equal(Encoding.UTF8.GetBytes("class A\r\n{\r\n    void M()\r\n    {\r\n        Do();\r\n        Do();\r\n    }\r\n}\r\n"),
+                File.ReadAllBytes(run.PathOf("Sample.cs")));
+        }
+    }
+
+    /// <summary>Invalid default settings and an absent explicit settings file both return the settings exit code.</summary>
+    /// <param name="useMissingPath">Whether to pass the path of a settings file that does not exist.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WrongSettingsAreReportedOnTheErrorStream(bool useMissingPath)
+    {
+        using(var scratch = new TestFolder())
+        {
+            var run = new FixRun(scratch.Path);
+            var before = run.Write("Sample.cs", Source);
+
+            run.Write("commitfence.json", "{");
+
+            var code = useMissingPath
+                ? run.Command("fix", "T-BRACES", "Sample.cs", "--settings", "missing.json")
+                : run.Command("fix", "T-BRACES", "Sample.cs");
+
+            Assert.Equal(ExitCode.BadSettingsOrUsage, code);
+            Assert.Equal(string.Empty, run.Output);
+            Assert.Equal(before, File.ReadAllBytes(run.PathOf("Sample.cs")));
+            if(useMissingPath)
+            {
+                Assert.Equal($"No automatic fix: {run.PathOf("missing.json")}: The settings file does not exist.{Environment.NewLine}", run.Error);
+            }
+            else
+            {
+                var message = "The file is not valid JSON: Expected depth to be zero at the end of the JSON payload.";
+
+                Assert.Equal($"No automatic fix: {run.PathOf("commitfence.json")}(1,2): {message}{Environment.NewLine}", run.Error);
+            }
+        }
+    }
+
+    /// <summary>The command prints the exact location and reason for a place left by a partial fix.</summary>
+    [Fact]
+    public void APlaceLeftAloneHasItsLocationAndReasonOnOneLine()
+    {
+        using(var scratch = new TestFolder())
+        {
+            var run = new FixRun(scratch.Path);
+            var rule = /*lang=json,strict*/ """{"id":"T-NOTHIS","language":"csharp","for":"construct","severity":"block","title":"No this qualification","where":{"kind":"this-access"},"forbid":true}""";
+            var before = run.Write("Sample.cs", "class C\n{\n    int x;\n    int y;\n\n    void M(int x)\n    {\n    this.x = x; this.y = 1;\n    }\n}\n");
+            var previousCulture = CultureInfo.CurrentCulture;
+
+            run.Write("commitfence.json", "{\"rules\":[" + rule + "]}");
+
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+
+                Assert.Equal(ExitCode.Passed, run.Command("fix", "T-NOTHIS", "Sample.cs"));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+            }
+
+            Assert.EndsWith("Sample.cs(8,5): not fixed: `x` alone would mean the parameter, not the member" + Environment.NewLine, run.Output, StringComparison.Ordinal);
+            Assert.Equal(before, File.ReadAllBytes(run.PathOf("Sample.cs")));
         }
     }
 

@@ -26,17 +26,15 @@ public sealed class ClassDeclaration : PolymorphicDeclarationBase
     /// </summary>
     public bool IsDerived { get { return !string.IsNullOrWhiteSpace(BaseClass); } }
 
-    private TypeInfo _returnType = null;
-
     /// <summary>
     /// The type this class declares: its name followed by its type parameters in angle brackets, made on the first read
-    /// and kept. The setter is private and does nothing.
+    /// and kept.
     /// </summary>
     public new TypeInfo ReturnType
     {
         get
         {
-            if(_returnType == null)
+            if(field == null)
             {
                 var type = Name;
 
@@ -47,11 +45,10 @@ public sealed class ClassDeclaration : PolymorphicDeclarationBase
                     type += ">";
                 }
 
-                _returnType = new TypeInfo(type);
+                field = new TypeInfo(type);
             }
 
-            return _returnType;
+            return field;
         }
-        private set { }
     }
 }

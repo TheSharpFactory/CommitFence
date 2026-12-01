@@ -482,6 +482,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
                 return;
             }
 
+            var problem = answer.Fix.NoFixTextFor(_finding);
+
+            if(problem != null)
+            {
+                PreparationProblem = problem;
+                return;
+            }
+
             Difference = FixDiff.Read(answer.Fix, _finding, _fileFindings, IsFolderReview);
             Preview = answer.Fix;
         }

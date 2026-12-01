@@ -203,15 +203,17 @@ internal sealed class FixReviewFixture : IFixService
             Message = "Add braces to the if statement.",
             Source = FindingSource.CodeRule
         });
-        var second = Samples.Finding(new FindingSample
+        var second = new Finding
         {
             File = Source,
             Line = 8,
+            Column = 9,
+            Language = "csharp",
             RuleId = "IDE0011",
             Severity = Severity.Warn,
             Message = "Add braces to this if statement.",
             Source = FindingSource.CodeRule
-        });
+        };
         var formatting = Samples.Finding(new FindingSample
         {
             File = Source,

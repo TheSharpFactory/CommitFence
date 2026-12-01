@@ -34,19 +34,12 @@ public static partial class CSharpFile
         }
 
         /// <summary>
-        /// The number of characters written; it can only be made shorter (Length = 0 starts over).
+        /// Sets the number of characters written to zero when starting a file.
         /// </summary>
         public int Length
         {
-            get
-            {
-                return _length;
-            }
             set
             {
-                if(value < 0 || value > _length)
-                    throw new ArgumentOutOfRangeException(nameof(value), "The length can only be made shorter.");
-
                 _length = value;
             }
         }

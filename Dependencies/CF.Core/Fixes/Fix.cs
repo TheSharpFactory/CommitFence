@@ -54,16 +54,31 @@ public sealed class Fix
     /// <returns>True when the place of the finding is not one of the places left as they were.</returns>
     public bool Covers(Finding finding)
     {
+        return PlaceLeftAlone(finding) == null;
+    }
+
+    /// <summary>Explains why a finding was left as it was.</summary>
+    /// <param name="finding">The finding of the rule this fix is for.</param>
+    /// <returns>The sentence to show, or null when the fix covers the finding.</returns>
+    public string NoFixTextFor(Finding finding)
+    {
+        var place = PlaceLeftAlone(finding);
+
+        return place == null ? null : FixSentences.Because(place.Reason);
+    }
+
+    private PlaceNotFixed PlaceLeftAlone(Finding finding)
+    {
         if(!finding.Line.HasValue)
-            return true;
+            return null;
 
         foreach(var place in NotFixed)
         {
-            if(place.Line == finding.Line.Value)
-                return false;
+            if(place.Line == finding.Line.Value && (!finding.Column.HasValue || place.Column == finding.Column.Value))
+                return place;
         }
 
-        return true;
+        return null;
     }
 
     /// <summary>Explains the size and reach of the fix in a push or folder review.</summary>

@@ -280,6 +280,15 @@ public sealed class FixReviewTests
                 var fixable = SingleFindingAtLine(group, 6);
                 var left = SingleFindingAtLine(group, 8);
 
+                left.IsOpen = true;
+                await left.Preparation;
+
+                Assert.False(left.OffersFix);
+                Assert.False(left.ShowsFixButton);
+                Assert.True(left.HasCode);
+                Assert.True(left.HasPreparationProblem);
+                Assert.Equal("No automatic fix: the else of this if belongs to another one", left.PreparationProblem);
+
                 fixable.IsOpen = true;
                 await fixable.Preparation;
 

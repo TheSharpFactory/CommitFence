@@ -32,7 +32,7 @@ public sealed class InterfaceWriterTests
     public void AnInterfaceIsAlwaysWrittenPublic()
     {
         var declaration = new InterfaceDeclaration { Name = "IHidden" };
-        IDeclaration asDeclaration = declaration;
+        var asDeclaration = (IDeclaration)declaration;
 
         asDeclaration.AccessModifier = AccessModifiers.Internal;
 

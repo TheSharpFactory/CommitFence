@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Services;
 using CF.Tests.Review.Support;
@@ -268,6 +269,57 @@ public sealed class FixServiceTests
             Assert.True(applied.FileChanged);
             Assert.Equal("The file changed after the fix was prepared. Prepare the fix again.", applied.Reason);
             Assert.Equal(changed, File.ReadAllBytes(place.PathOf("Sample.cs")));
+        }
+    }
+
+    /// <summary>A proposed fix must satisfy other rules whose conditions use the folder within the project.</summary>
+    [Fact]
+    public void AnotherRuleCanRefuseAFixBasedOnTheFolderInTheProject()
+    {
+        using(var folder = new TestFolder())
+        {
+            var publicRule = /*lang=json,strict*/ """{"id":"T-PUBLIC","language":"csharp","for":"class","severity":"block","title":"Classes are public","where":{"writtenAccess":"none"},"require":{"writtenAccess":"public"}}""";
+            var servicesRule = /*lang=json,strict*/ """{"id":"T-SERVICES","language":"csharp","for":"class","severity":"block","title":"Service classes are not public","where":{"folderInProject":"/Services","writtenAccess":"public"},"forbid":true}""";
+            var place = new FixPlace(folder, new CountingFileSystem(), FixPlace.SettingsWith(publicRule, servicesRule));
+            var file = "App/Services/Worker.cs";
+            var before = Encoding.UTF8.GetBytes("class Worker\n{\n}\n");
+
+            place.Write("App/App.csproj", Encoding.UTF8.GetBytes("<Project Sdk=\"Microsoft.NET.Sdk\" />"));
+            place.Write(file, before);
+
+            var answer = place.Service.SuggestFix(new FixRequest(place.Repository, "T-PUBLIC", file));
+
+            Assert.Null(answer.Fix);
+            Assert.Equal("No automatic fix: it would break the rule \"Service classes are not public\"", answer.NoFixText);
+            Assert.Equal(before, File.ReadAllBytes(place.PathOf(file)));
+        }
+    }
+
+    /// <summary>A retained member access does not stop a distinct finding on the same line from being covered.</summary>
+    [Fact]
+    public void AFixCoversOnlyTheChangedPlaceWhenTwoFindingsShareALine()
+    {
+        using(var folder = new TestFolder())
+        {
+            var rule = /*lang=json,strict*/ """{"id":"T-NOTHIS","language":"csharp","for":"construct","severity":"block","title":"No this qualification","where":{"kind":"this-access"},"forbid":true}""";
+            var place = new FixPlace(folder, new CountingFileSystem(), FixPlace.SettingsWith(rule));
+            var before = "class C\n{\n    int x;\n    int y;\n    void M(int x)\n    {\n        this.x = x; this.y = 1;\n    }\n}\n";
+            var after = before.Replace("this.y = 1;", "y = 1;", StringComparison.Ordinal);
+
+            place.Write("Sample.cs", Encoding.UTF8.GetBytes(before));
+
+            var answer = place.Service.SuggestFix(new FixRequest(place.Repository, "T-NOTHIS", "Sample.cs"));
+
+            Assert.NotNull(answer.Fix);
+            Assert.Equal(Encoding.UTF8.GetBytes(after), answer.Fix.After.ToArray());
+            Assert.Equal(1, answer.Fix.PlacesFixed);
+            var left = Assert.Single(answer.Fix.NotFixed);
+            Assert.Equal(7, left.Line);
+            Assert.Equal(9, left.Column);
+            Assert.Equal("`x` alone would mean the parameter, not the member", left.Reason);
+            Assert.False(answer.Fix.Covers(new Finding { Line = 7, Column = 9 }));
+            Assert.False(answer.Fix.Covers(new Finding { Line = 7 }));
+            Assert.True(answer.Fix.Covers(new Finding { Line = 7, Column = 21 }));
         }
     }
 

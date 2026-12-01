@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using CF.Core.Fixes;
 using CF.Core.Review;
@@ -42,7 +43,10 @@ internal sealed class FixCommand
         };
         var answer = _fixes.SuggestFix(request);
 
-        return answer.Fix == null ? NoFix(answer.NoFixText) : Show(answer.Fix, arguments.Apply);
+        if(answer.Fix != null)
+            return Show(answer.Fix, arguments.Apply);
+
+        return NoFix(answer.NoFixText, answer.SettingsProblem ? ExitCode.BadSettingsOrUsage : ExitCode.Blocked);
     }
 
     private ExitCode Show(Fix fix, bool apply)
@@ -74,16 +78,16 @@ internal sealed class FixCommand
 
         foreach(var place in fix.NotFixed)
         {
-            _environment.Output.WriteLine($"{fix.File}({place.Line},{place.Column}): not fixed: {place.Reason}");
+            _environment.Output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{fix.File}({place.Line},{place.Column}): not fixed: {place.Reason}"));
         }
 
         return ExitCode.Passed;
     }
 
-    private ExitCode NoFix(string sentence)
+    private ExitCode NoFix(string sentence, ExitCode code = ExitCode.Blocked)
     {
         _environment.Error.WriteLine(sentence);
-        return ExitCode.Blocked;
+        return code;
     }
 
     private ExitCode BadUsage(string reason)

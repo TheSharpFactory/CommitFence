@@ -18,6 +18,9 @@ public sealed record FixAnswer
     /// <summary>The sentence that says why no fix could be prepared, as a person reads it, or null.</summary>
     public string Reason { get; }
 
+    /// <summary>Whether the settings could not be read.</summary>
+    public bool SettingsProblem { get; init; }
+
     /// <summary>The message to show when there is no fix.</summary>
     public string NoFixText
     {

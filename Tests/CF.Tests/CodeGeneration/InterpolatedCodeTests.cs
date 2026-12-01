@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using CF.CodeGeneration;
 using Xunit;
 
@@ -39,6 +40,28 @@ public sealed class InterpolatedCodeTests
             "    ;");
 
         Assert.Equal(expected, CSharpFile.ToString());
+    }
+
+    /// <summary>Generated numeric literals use a decimal point and ASCII minus under a different culture.</summary>
+    [Fact]
+    public void NumericLiteralsUseInvariantFormatting()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+
+            CSharpFile.Start(4);
+            CSharpFile.Line($"var rate = {1.5}");
+            CSharpFile.Line($"var delta = {-5}");
+
+            Assert.Equal(ExpectedText.Lines("var rate = 1.5;", "var delta = -5;"), CSharpFile.ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     /// <summary>

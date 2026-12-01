@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CF.Analysis.Fixing.Declarations;
 
 namespace CF.Analysis.Fixing;
 
@@ -25,6 +26,8 @@ internal static class ProductWriters
         plainForms.Add(new MultipleVariablesForm());
         plainForms.Add(new InlineAttributeForm());
         plainForms.Add(new DocBelowAttributeForm());
+
+        writers.AddRange(DeclarationWriters.Create());
 
         return new WriterCatalog(writers, plainForms);
     }

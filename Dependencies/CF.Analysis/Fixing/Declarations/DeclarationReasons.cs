@@ -1,0 +1,72 @@
+using CF.Core.Code;
+
+namespace CF.Analysis.Fixing.Declarations;
+
+/// <summary>
+/// The sentences the writers of a declaration give when they leave a place as it is. A token or a piece of the code in a
+/// sentence is shown as the other reasons of the fix show it.
+/// </summary>
+internal static class DeclarationReasons
+{
+    public static string ThisKindCannotBeFixed()
+    {
+        return "this kind of declaration cannot be fixed automatically";
+    }
+
+    public static string MemberOfInterface()
+    {
+        return "a member of an interface is left alone";
+    }
+
+    /// <summary>The declaration has a token the model has no member for.</summary>
+    public static string CannotWriteBack(string token)
+    {
+        return "a fix cannot write " + RunReasons.Quoted(token) + " back";
+    }
+
+    /// <summary>The code has a token the writer of the model does not write.</summary>
+    public static string WouldNotWrite(string token)
+    {
+        return "a fix would not write " + RunReasons.Quoted(token) + " back";
+    }
+
+    /// <summary>The writer of the model writes a token where the code has another.</summary>
+    public static string WouldWrite(string written, string found)
+    {
+        return "a fix would write " + RunReasons.Quoted(written) + " where the code has " + RunReasons.Quoted(found);
+    }
+
+    /// <summary>The writer of the model writes a token the code does not have.</summary>
+    public static string WouldWriteMore(string written)
+    {
+        return "a fix would write " + RunReasons.Quoted(written) + " that the code does not have";
+    }
+
+    public static string ChangesNothing(PropertyValue value)
+    {
+        return "writing " + RunReasons.Quoted(Shown(value)) + " would change nothing here";
+    }
+
+    public static string ChangesOther(PropertyValue value, string token)
+    {
+        return "writing " + RunReasons.Quoted(Shown(value)) + " would also change " + RunReasons.Quoted(token);
+    }
+
+    public static string CommentBetweenModifiers()
+    {
+        return "a comment sits between the modifiers";
+    }
+
+    public static string NoPlaceForNewTokens()
+    {
+        return "the place for the new tokens cannot be found";
+    }
+
+    private static string Shown(PropertyValue value)
+    {
+        if(value.Type == PropertyValueType.Text)
+            return value.Text;
+
+        return value.ToString();
+    }
+}

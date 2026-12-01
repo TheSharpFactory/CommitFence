@@ -1,0 +1,42 @@
+using System.Collections.Generic;
+using CF.CodeGeneration;
+using CF.Core.Code;
+
+namespace CF.Analysis.Fixing.Declarations;
+
+/// <summary>
+/// A word of the catalog that is written through the artifact model: the property it stands for, the values it can give at a
+/// place, how it sets the object of the model, the keywords it stands for, and what it says when it changes the program. A new
+/// word is a new class of this kind, listed in <see cref="DeclarationWriters" />; the mechanism that reads, proves and places
+/// the change is the same for every word.
+/// </summary>
+internal interface IDeclarationWord
+{
+    /// <summary>The property of the catalog the word writes.</summary>
+    string Property { get; }
+
+    /// <summary>The values the word could give at some place, with no code at hand.</summary>
+    IReadOnlyList<PropertyValue> Values { get; }
+
+    /// <summary>Whether the declarations of this kind have the word.</summary>
+    /// <param name="kind">The kind of object of the model the declaration is read into.</param>
+    bool AppliesTo(ArtifactKind kind);
+
+    /// <summary>The values the word can give at the place, in its own order, each marked as keeping the program or changing it.</summary>
+    /// <param name="site">The facts of the place.</param>
+    IReadOnlyList<ReachableValue> ValuesAt(DeclarationSite site);
+
+    /// <summary>Sets the member of the object that stands for the word.</summary>
+    /// <param name="declaration">The object.</param>
+    /// <param name="value">One of the values the word reached at the place.</param>
+    void Set(DeclarationBase declaration, PropertyValue value);
+
+    /// <summary>Whether the keyword is one the word stands for: a token of the head may change only if it is.</summary>
+    /// <param name="keyword">The text of a token.</param>
+    bool StandsFor(string keyword);
+
+    /// <summary>The sentence that says what the value does to the program; nothing when the value keeps it.</summary>
+    /// <param name="site">The facts of the place.</param>
+    /// <param name="value">The value.</param>
+    string EffectOf(DeclarationSite site, PropertyValue value);
+}

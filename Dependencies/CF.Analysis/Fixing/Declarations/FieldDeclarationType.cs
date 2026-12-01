@@ -59,6 +59,16 @@ internal sealed class FieldDeclarationType : DeclarationType
     }
 
     /// <inheritdoc />
+    public override CommentParts Comment(SyntaxNode node, DeclarationBase model)
+    {
+        var declaration = (FieldDeclaration)model;
+
+        declaration.Summary = CommentNames.EmptySummary();
+
+        return ModelWriter.FieldComment(declaration);
+    }
+
+    /// <inheritdoc />
     public override string Write(DeclarationBase model)
     {
         return ModelWriter.Field((FieldDeclaration)model);

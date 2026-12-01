@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CF.CodeGeneration;
 
 namespace CF.Analysis.Fixing.Declarations;
 
@@ -8,10 +9,18 @@ namespace CF.Analysis.Fixing.Declarations;
 /// </summary>
 internal static class DeclarationWriters
 {
-    /// <summary>Makes the writers.</summary>
+    /// <summary>
+    /// Makes the writers: the words of the tokens of a declaration, and the two words of its documentation, which add lines of
+    /// comment and no token.
+    /// </summary>
     public static IReadOnlyList<IPropertyWriter> Create()
     {
-        return Create(Types(), Words());
+        var types = Types();
+        var writers = new List<IPropertyWriter>(Create(types, Words()));
+
+        writers.AddRange(Documentation(types));
+
+        return writers;
     }
 
     /// <summary>Makes the writers for the types and words given.</summary>
@@ -44,6 +53,25 @@ internal static class DeclarationWriters
             new FieldDeclarationType(),
             new PropertyDeclarationType()
         };
+    }
+
+    // documentationPresent for every type; documentationComplete for the two that have parameters: a method and a constructor.
+    private static List<IPropertyWriter> Documentation(IReadOnlyList<DeclarationType> types)
+    {
+        var writers = new List<IPropertyWriter>();
+
+        foreach(var type in types)
+        {
+            writers.Add(new DocumentationWriter(type, false));
+        }
+
+        foreach(var type in types)
+        {
+            if(type.Kind == ArtifactKind.Method || type.Kind == ArtifactKind.Constructor)
+                writers.Add(new DocumentationWriter(type, true));
+        }
+
+        return writers;
     }
 
     private static IReadOnlyList<IDeclarationWord> Words()

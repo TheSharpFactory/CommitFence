@@ -61,6 +61,18 @@ internal sealed class ClassDeclarationType : DeclarationType
     }
 
     /// <inheritdoc />
+    public override CommentParts Comment(SyntaxNode node, DeclarationBase model)
+    {
+        var syntax = (ClassDeclarationSyntax)node;
+        var declaration = (ClassDeclaration)model;
+
+        declaration.Summary = CommentNames.EmptySummary();
+        CommentNames.Use(declaration.GenericParams, syntax.TypeParameterList);
+
+        return ModelWriter.ClassComment(declaration);
+    }
+
+    /// <inheritdoc />
     public override string Write(DeclarationBase model)
     {
         return ModelWriter.Class((ClassDeclaration)model);

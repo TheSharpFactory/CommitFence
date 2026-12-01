@@ -14,6 +14,7 @@ internal sealed class PlaceWrite
         Edits = new List<TextEdit>();
         Added = new List<string>();
         Removed = new List<string>();
+        CommentLines = new List<string>();
         Effects = new List<string>();
         Values = new List<WrittenValue>();
         OwnNameProofs = new List<IOwnNameProof>();
@@ -51,6 +52,9 @@ internal sealed class PlaceWrite
 
     /// <summary>The tokens the steps declare they remove.</summary>
     public List<string> Removed { get; }
+
+    /// <summary>The lines of comment the steps declare they add.</summary>
+    public List<string> CommentLines { get; }
 
     /// <summary>The sentences of the steps that have one.</summary>
     public List<string> Effects { get; }
@@ -98,6 +102,7 @@ internal sealed class PlaceWrite
         Edits.AddRange(result.Edits);
         Added.AddRange(result.AddedTokens);
         Removed.AddRange(result.RemovedTokens);
+        CommentLines.AddRange(result.AddedCommentLines);
 
         if(result.Effect != null)
             Effects.Add(result.Effect);

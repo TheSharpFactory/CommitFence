@@ -66,6 +66,20 @@ internal sealed class MethodDeclarationType : DeclarationType
     }
 
     /// <inheritdoc />
+    public override CommentParts Comment(SyntaxNode node, DeclarationBase model)
+    {
+        var syntax = (MethodDeclarationSyntax)node;
+        var declaration = (MethodDeclaration)model;
+
+        declaration.Summary = CommentNames.EmptySummary();
+        CommentNames.Use(declaration.Parameters, syntax.ParameterList);
+        CommentNames.Use(declaration.GenericParams, syntax.TypeParameterList);
+        declaration.ReturnType = ReturnsRule.For(declaration.ReturnType, syntax.ReturnType);
+
+        return ModelWriter.MethodComment(declaration);
+    }
+
+    /// <inheritdoc />
     public override string Write(DeclarationBase model)
     {
         return ModelWriter.Method((MethodDeclaration)model);

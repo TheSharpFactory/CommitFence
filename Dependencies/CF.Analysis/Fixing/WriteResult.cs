@@ -42,6 +42,12 @@ internal sealed class WriteResult
     /// <summary>The tokens the writer declares it removes, each a text.</summary>
     public IReadOnlyList<string> RemovedTokens { get; }
 
+    /// <summary>
+    /// The lines of comment the writer declares it adds, each the text of a line without its indentation and its line ending;
+    /// empty for a writer that adds none.
+    /// </summary>
+    public IReadOnlyList<string> AddedCommentLines { get; private init; } = new List<string>();
+
     /// <summary>A sentence that says what the change does to the program; nothing when it does nothing to it.</summary>
     public string Effect { get; }
 
@@ -52,6 +58,18 @@ internal sealed class WriteResult
     public static WriteResult Written(IReadOnlyList<TextEdit> edits, IReadOnlyList<string> added, IReadOnlyList<string> removed, string effect)
     {
         return new WriteResult(edits, added, removed, effect);
+    }
+
+    /// <summary>The writer added lines of comment and no token: it declares the lines.</summary>
+    /// <param name="edits">The changes to the text.</param>
+    /// <param name="commentLines">The lines of comment the changes add, each without its indentation and its line ending.</param>
+    /// <param name="effect">A sentence that says what the change does; nothing when it says none.</param>
+    public static WriteResult WrittenComment(IReadOnlyList<TextEdit> edits, IReadOnlyList<string> commentLines, string effect)
+    {
+        return new WriteResult(edits, new List<string>(), new List<string>(), effect)
+        {
+            AddedCommentLines = commentLines
+        };
     }
 
     /// <summary>The writer did not write, for this reason.</summary>

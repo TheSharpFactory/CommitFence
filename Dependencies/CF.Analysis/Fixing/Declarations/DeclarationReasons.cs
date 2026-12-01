@@ -68,6 +68,36 @@ internal static class DeclarationReasons
         return "the place for the new tokens cannot be found";
     }
 
+    public static string DoesNotStartItsLine()
+    {
+        return "the declaration does not start its line";
+    }
+
+    public static string CommentDoesNotStartItsLine()
+    {
+        return "the documentation comment does not start its line";
+    }
+
+    public static string BlockComment()
+    {
+        return "the documentation comment is written between /** and */";
+    }
+
+    public static string CommentInTwoPieces()
+    {
+        return "the documentation comment is in two pieces: above the attributes and below them";
+    }
+
+    public static string CommentIsNotXml()
+    {
+        return "the documentation comment is not well-formed XML";
+    }
+
+    public static string WouldTakeCommentAway()
+    {
+        return "a fix does not take a documentation comment away";
+    }
+
     private static string Shown(PropertyValue value)
     {
         if(value.Type == PropertyValueType.Text)

@@ -41,6 +41,14 @@ internal abstract class DeclarationType
     /// <param name="node">The syntax node of the place.</param>
     public abstract SyntaxToken LastHeadToken(SyntaxNode node);
 
+    /// <summary>
+    /// The documentation comment the writers of the model write for the declaration, with an empty summary, in the pieces it is
+    /// completed by. The object is the one the declaration was read into; it is given the summary and the names the reader uses.
+    /// </summary>
+    /// <param name="node">The syntax node of the place.</param>
+    /// <param name="model">The declaration, as an object this type reads.</param>
+    public abstract CommentParts Comment(SyntaxNode node, DeclarationBase model);
+
     /// <summary>The text the writer of the model writes for the object.</summary>
     /// <param name="model">The declaration, as an object this type reads.</param>
     public abstract string Write(DeclarationBase model);

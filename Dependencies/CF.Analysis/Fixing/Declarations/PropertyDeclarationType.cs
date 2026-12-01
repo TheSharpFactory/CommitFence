@@ -62,6 +62,16 @@ internal sealed class PropertyDeclarationType : DeclarationType
     }
 
     /// <inheritdoc />
+    public override CommentParts Comment(SyntaxNode node, DeclarationBase model)
+    {
+        var declaration = (PropertyDeclaration)model;
+
+        declaration.Summary = CommentNames.EmptySummary();
+
+        return ModelWriter.PropertyComment(declaration);
+    }
+
+    /// <inheritdoc />
     public override string Write(DeclarationBase model)
     {
         return ModelWriter.Property((PropertyDeclaration)model);

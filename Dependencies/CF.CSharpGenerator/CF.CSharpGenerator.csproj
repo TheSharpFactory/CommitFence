@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>CF.CodeGeneration</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the C# writer (CSharpFile); this project's declaration methods are extension members of it -->
+    <ProjectReference Include="..\CF.CSharpWriter\CF.CSharpWriter.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -12,6 +12,8 @@
     <Project Path="Dependencies/CF.Analysis/CF.Analysis.csproj" />
     <Project Path="Dependencies/CF.Composition/CF.Composition.csproj" />
     <Project Path="Dependencies/CF.Core/CF.Core.csproj" />
+    <Project Path="Dependencies/CF.CSharpGenerator/CF.CSharpGenerator.csproj" />
+    <Project Path="Dependencies/CF.CSharpWriter/CF.CSharpWriter.csproj" />
     <Project Path="Dependencies/CF.Languages.CSharp/CF.Languages.CSharp.csproj" />
   </Folder>
 </Solution>

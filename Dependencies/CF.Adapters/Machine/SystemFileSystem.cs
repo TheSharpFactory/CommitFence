@@ -194,8 +194,28 @@ public sealed class SystemFileSystem : IFileSystem
         {
             var name = Path.GetFileName(child);
 
-            if(!skippedFolderNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if(!skippedFolderNames.Contains(name, StringComparer.OrdinalIgnoreCase) && !IsLinkedFolder(child))
                 Collect(child, extension, skippedFolderNames, found);
+        }
+    }
+
+    // A symbolic link or a junction leads wherever its target is, also outside the folder searched. The reparse point attribute
+    // alone does not tell: folders kept by OneDrive and similar programs carry it and are ordinary folders, so it only avoids
+    // asking for the link target of a folder that cannot be a link.
+    private static bool IsLinkedFolder(string folder)
+    {
+        try
+        {
+            var info = new DirectoryInfo(folder);
+
+            if(!info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return false;
+
+            return info.LinkTarget != null;
+        }
+        catch(IOException)
+        {
+            return false;
         }
     }
 

@@ -18,7 +18,8 @@ internal static class SourceFolder
     private static string ObjFolder { get; } = "obj";
 
     /// <summary>
-    /// Every C# file under the folder, except under a folder named bin or obj, which hold what a build writes.
+    /// Every C# file under the folder, except under a folder named bin or obj, which hold what a build writes, and under a
+    /// folder that is a symbolic link or a junction.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
     /// <returns>The full path of each file, in ordinal order.</returns>
@@ -29,8 +30,9 @@ internal static class SourceFolder
     }
 
     /// <summary>
-    /// Every C# file and every project file under the folder, except under a folder named bin or obj, in one walk of the
-    /// folder: nothing above the folder is looked at.
+    /// Every C# file and every project file under the folder, except under a folder named bin or obj and under a folder that
+    /// is a symbolic link or a junction, in one walk of the folder: nothing above the folder is looked at, and the folder
+    /// given is read whether it is a link or not.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
     /// <returns>The full paths of the C# files and of the project files, each in ordinal order.</returns>
@@ -68,8 +70,28 @@ internal static class SourceFolder
 
         foreach(var child in Directory.GetDirectories(folder))
         {
-            if(!IsBuildOutput(Path.GetFileName(child)))
+            if(!IsBuildOutput(Path.GetFileName(child)) && !IsLink(child))
                 Collect(child, code, projects);
+        }
+    }
+
+    // A symbolic link or a junction leads wherever its target is, also outside the folder walked. The reparse point attribute
+    // alone does not tell: folders kept by OneDrive and similar programs carry it and are ordinary folders, so it only avoids
+    // asking for the link target of a folder that cannot be a link.
+    private static bool IsLink(string folder)
+    {
+        try
+        {
+            var info = new DirectoryInfo(folder);
+
+            if(!info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return false;
+
+            return info.LinkTarget != null;
+        }
+        catch(IOException)
+        {
+            return false;
         }
     }
 

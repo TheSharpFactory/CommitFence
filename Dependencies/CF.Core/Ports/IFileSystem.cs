@@ -139,7 +139,8 @@ public interface IFileSystem
 
     /// <summary>
     /// The full paths of every file below the folder whose name ends with the extension (such as ".csproj"), found
-    /// without entering the folders whose names are given.
+    /// without entering the folders whose names are given, nor a folder below it that is a symbolic link or a junction. The
+    /// folder given is searched whether it is a link or not.
     /// </summary>
     /// <param name="folder">The root folder to search.</param>
     /// <param name="extension">The file extension suffix to match, such as <c>.csproj</c>.</param>

@@ -93,10 +93,12 @@ internal sealed class FolderReviewer
 
         var folder = Path.GetFullPath(Path.Combine(request.TreeFolder, request.WholeFolder));
         var rules = RulesForFolder(readable[0], request.Rules);
+        var projectFolders = request.Run.ProjectFoldersOf(readable[0].Language, _fileSystem);
+        var projectFolder = projectFolders.FindForFolder(request.TreeFolder, folder);
 
         try
         {
-            ReportFolderFindings(analysis.AnalyzeFolder(folder, rules), readable, request);
+            ReportFolderFindings(analysis.AnalyzeFolder(folder, projectFolder, rules), readable, request);
         }
         catch(CodeReadException exception)
         {

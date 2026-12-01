@@ -40,6 +40,50 @@ public sealed class ProjectFoldersTests
     }
 
     /// <summary>
+    /// A folder three folders deep in a repository with no project file lists exactly the folders from its own up to the
+    /// repository's, none above; the nearest project folder is found at the folder itself, higher up, or at the repository's
+    /// folder, and a folder outside the repository has none and makes no listing.
+    /// </summary>
+    [Fact]
+    public void ASearchFromAFolderStopsAtTheRepositoryAndNeverListsAboveIt()
+    {
+        using(var folder = new TestFolder())
+        {
+            var repository = Path.Combine(folder.Path, "repository");
+            var first = Path.Combine(repository, "one");
+            var second = Path.Combine(first, "two");
+            var deepest = Path.Combine(second, "three");
+            var outside = Path.Combine(folder.Path, "elsewhere");
+
+            Directory.CreateDirectory(deepest);
+            Directory.CreateDirectory(outside);
+            File.WriteAllText(Path.Combine(folder.Path, "Above.csproj"), "<Project />");
+            File.WriteAllText(Path.Combine(outside, "Elsewhere.csproj"), "<Project />");
+
+            var fileSystem = new ObservedFileSystem(ReadsNothing, ReadsNothingAfter);
+            var projectFolders = new ProjectFolders(fileSystem, new FakeToolchain());
+
+            Assert.Null(projectFolders.FindForFolder(repository, deepest));
+            Assert.Equal(new string[] { deepest, second, first, repository }, fileSystem.ListedFolders);
+
+            fileSystem.ListedFolders.Clear();
+
+            Assert.Null(projectFolders.FindForFolder(repository, second + Path.DirectorySeparatorChar));
+            Assert.Null(projectFolders.FindForFolder(repository, outside));
+            Assert.Null(projectFolders.FindForFolder(repository, folder.Path));
+            Assert.Empty(fileSystem.ListedFolders);
+
+            File.WriteAllText(Path.Combine(first, "One.csproj"), "<Project />");
+
+            var later = new ProjectFolders(new ObservedFileSystem(ReadsNothing, ReadsNothingAfter), new FakeToolchain());
+
+            Assert.Equal(first, later.FindForFolder(repository, deepest));
+            Assert.Equal(first, later.FindForFolder(repository, first));
+            Assert.Null(later.FindForFolder(repository, repository));
+        }
+    }
+
+    /// <summary>
     /// The nearest folder with a project file is found, the one of the repository itself is looked at, and a file outside the
     /// repository has none and makes no listing.
     /// </summary>

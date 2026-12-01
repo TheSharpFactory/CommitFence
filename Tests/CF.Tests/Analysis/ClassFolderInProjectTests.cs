@@ -19,6 +19,10 @@ public sealed class ClassFolderInProjectTests
         { "rules": [ { "id": "FP", "language": "csharp", "for": "class", "severity": "block", "title": "In the JsonContexts folder of the project", "require": { "folderInProject": "/JsonContexts" } } ] }
         """;
 
+    private static string RequiresServicesJsonContexts { get; } = /*lang=json,strict*/ """
+        { "rules": [ { "id": "FJ", "language": "csharp", "for": "class", "severity": "block", "title": "In the JsonContexts folder under Services", "require": { "folderInProject": "/Services/JsonContexts" } } ] }
+        """;
+
     private static string ForbidsSubJsonContexts { get; } = /*lang=json,strict*/ """
         { "rules": [ { "id": "FS", "language": "csharp", "for": "class", "severity": "block", "title": "Not in Sub/JsonContexts", "where": { "folderInProject": "/Sub/JsonContexts" }, "forbid": true } ] }
         """;
@@ -84,6 +88,35 @@ public sealed class ClassFolderInProjectTests
 
             Assert.Empty(CodeAnalyzer.AnalyzeFolder(below, Rules(RequiresJsonContexts)));
             Assert.Equal(new string[] { "G.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(Path.Combine(folder.Path, "P"), Rules(RequiresJsonContexts))));
+        }
+    }
+
+    /// <summary>
+    /// The folder given is below its project file: with the project folder the caller found, a class is judged by its folder
+    /// inside that project; with none it is not judged; and a project file inside the folder given is nearer, so it wins.
+    /// </summary>
+    [Fact]
+    public void AFolderIsJudgedByTheProjectFolderTheCallerGives()
+    {
+        using(var folder = new TestFolder())
+        {
+            Write(folder, "P/P.csproj", ProjectFile);
+            Write(folder, "P/Services/JsonContexts/A.cs", ClassNamed("A"));
+            Write(folder, "P/Services/Other/B.cs", ClassNamed("B"));
+
+            var project = Path.Combine(folder.Path, "P");
+            var services = Path.Combine(project, "Services");
+            var rules = Rules(RequiresServicesJsonContexts);
+
+            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules)));
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, rules));
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, null, rules));
+
+            Write(folder, "P/Services/Inner/Inner.csproj", ProjectFile);
+            Write(folder, "P/Services/Inner/C.cs", ClassNamed("C"));
+
+            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules)));
+            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, Rules(ForbidsProjectFolder))));
         }
     }
 

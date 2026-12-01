@@ -63,11 +63,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFolder(folder, rules);
+            return CodeAnalyzer.AnalyzeFolder(folder, projectFolder, rules);
         }
         catch(SdkNotFoundException exception)
         {

@@ -49,12 +49,40 @@ public static class CodeAnalyzer
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
     public static IReadOnlyList<Finding> AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules)
     {
+        return AnalyzeFolder(folder, null, rules);
+    }
+
+    /// <summary>
+    /// Finds what the code of every C# file under a folder breaks of the rules, as
+    /// <see cref="AnalyzeFolder(string, IReadOnlyList{RuleDefinition})" /> does, with the folder of the folder's own project given
+    /// by the caller.
+    /// </summary>
+    /// <remarks>
+    /// The project folder is a path the caller gives: the library does not look at the disk for it, lists nothing because of
+    /// it and does not check it. A file with no project file at or above it inside the folder given belongs to that project
+    /// folder; a file under a project file met inside the folder belongs to that nearer one. With no project folder, such a
+    /// file has no folder inside a project, and a rule that asks about it is not judged.
+    /// </remarks>
+    /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
+    /// <param name="projectFolder">The folder that holds the project file of the folder itself, found by the caller at or above it; null when it is not known.</param>
+    /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
+    /// <returns>
+    /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given and in each
+    /// rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The file of a
+    /// finding is the full path.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The folder or the rules are null.</exception>
+    /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
+    /// <exception cref="CodeReadException">A file has a syntax error; the message names the file.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static IReadOnlyList<Finding> AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(rules);
 
         var met = SourceFolder.Walk(folder);
         var paths = met.Code;
-        var projectFolders = new ProjectFolderMap(folder, met.Projects).Of(paths);
+        var projectFolders = new ProjectFolderMap(folder, met.Projects, projectFolder).Of(paths);
         var source = SourceOf(ProjectName, paths, null);
 
         using(var analysis = new ProjectAnalysis(source))

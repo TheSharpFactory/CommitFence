@@ -6,12 +6,14 @@ namespace CF.Analysis;
 
 /// <summary>
 /// Tells, for each C# file met by a walk of a folder, the folder of its project: the nearest folder at or above the file, and
-/// not above the folder that was walked, that holds a project file. It works from the paths the walk met and looks at no disk.
+/// not above the folder that was walked, that holds a project file; a file with none there gets the project folder the caller
+/// gave for the folder itself. It works from the paths the walk met and looks at no disk.
 /// </summary>
 internal sealed class ProjectFolderMap
 {
     private readonly StringComparer _comparer = FilePaths.Comparer();
     private readonly string _root;
+    private readonly string _outerProjectFolder;
     private readonly HashSet<string> _holders;
     private readonly Dictionary<string, string> _known;
 
@@ -20,9 +22,11 @@ internal sealed class ProjectFolderMap
     /// </summary>
     /// <param name="folder">The folder that was walked.</param>
     /// <param name="projectFiles">The full paths of the project files the walk met.</param>
-    public ProjectFolderMap(string folder, IReadOnlyList<string> projectFiles)
+    /// <param name="outerProjectFolder">The folder that holds the project file of the walked folder itself, as the caller found it; null when it is not known. It is not checked against the disk.</param>
+    public ProjectFolderMap(string folder, IReadOnlyList<string> projectFiles, string outerProjectFolder)
     {
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        _outerProjectFolder = outerProjectFolder == null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(outerProjectFolder));
         _holders = new HashSet<string>(_comparer);
         _known = new Dictionary<string, string>(_comparer);
 
@@ -69,6 +73,10 @@ internal sealed class ProjectFolderMap
         else if(!_comparer.Equals(folder, _root))
         {
             projectFolder = ProjectFolderAt(Path.GetDirectoryName(folder));
+        }
+        else
+        {
+            projectFolder = _outerProjectFolder;
         }
 
         _known.Add(folder, projectFolder);

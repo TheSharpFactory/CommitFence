@@ -41,11 +41,12 @@ public interface ICodeAnalysis
     /// Finds what the code of every file under a folder breaks of the rules.
     /// </summary>
     /// <param name="folder">The folder.</param>
+    /// <param name="projectFolder">The full path of the folder that holds the project file of the folder itself, as the caller found it at or above the folder; null when none is known. A file under a project file met inside the folder belongs to that nearer one.</param>
     /// <param name="rules">The rules to judge.</param>
     /// <returns>The findings, each with the full path of its file.</returns>
     /// <exception cref="CodeReadException">A file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    IReadOnlyList<Finding> AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules);
+    IReadOnlyList<Finding> AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules);
 
     /// <summary>
     /// Finds what the code of one file breaks of the rules.

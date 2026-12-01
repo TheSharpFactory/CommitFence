@@ -58,13 +58,25 @@ internal sealed class BraceRemoving
         if(only is LocalFunctionStatementSyntax)
             return WriterReasons.BracesCannotBeTakenAway(WriterReasons.BodyIsLocalFunction());
 
-        if(ElseOwnership.EndsInIfWithoutElse(only) && ElseOwnership.ElseFollows(_body.Owner))
+        if(_body.IsElse && only is IfStatementSyntax)
+            return WriterReasons.BracesCannotBeTakenAway(WriterReasons.BodyIsIfInElse());
+
+        if(ElseOwnership.EndsInIfWithoutElse(only) && ElseFollowsTheBody())
             return WriterReasons.BracesCannotBeTakenAway(WriterReasons.ElseWouldChangeOwner());
 
         if(HasComment(block.OpenBraceToken) || HasComment(block.CloseBraceToken))
             return WriterReasons.BracesCannotBeTakenAway(WriterReasons.CommentBesideBraces());
 
         return null;
+    }
+
+    // An else that follows the owner, or for the body of an else, the one that follows the whole if statement.
+    private bool ElseFollowsTheBody()
+    {
+        if(_body.IsElse)
+            return ElseOwnership.ElseFollowsAfter(_body.Owner);
+
+        return ElseOwnership.ElseFollows(_body.Owner);
     }
 
     // A brace alone on its line takes the line with it; a brace beside other tokens takes the white space on its one side.

@@ -18,6 +18,13 @@ internal static class ProductWriters
         writers.Add(new BlankLineWriter());
         writers.Add(new IfBracesWriter());
         writers.Add(new LoopBracesWriter());
+        writers.Add(new ElseBodyWriter());
+        writers.Add(new LineEndingsWriter());
+        writers.Add(new FieldVariablesWriter());
+
+        plainForms.Add(new MultipleVariablesForm());
+        plainForms.Add(new InlineAttributeForm());
+        plainForms.Add(new DocBelowAttributeForm());
 
         return new WriterCatalog(writers, plainForms);
     }

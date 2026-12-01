@@ -48,6 +48,19 @@ internal static class ElseOwnership
         if(owner is IfStatementSyntax ownIf && ownIf.Else != null)
             return true;
 
+        return ElseFollowsAfter(owner);
+    }
+
+    /// <summary>
+    /// Whether an else comes right after the statement and what it ends, not counting an else of the statement itself: the
+    /// else of an if around it that it ends.
+    /// </summary>
+    /// <param name="owner">The statement.</param>
+    public static bool ElseFollowsAfter(StatementSyntax owner)
+    {
+        if(owner is DoStatementSyntax)
+            return false;
+
         var node = (SyntaxNode)owner;
 
         for(var parent = node.Parent; parent != null; parent = node.Parent)

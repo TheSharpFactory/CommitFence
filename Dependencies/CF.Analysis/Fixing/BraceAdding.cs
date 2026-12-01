@@ -22,7 +22,7 @@ internal sealed class BraceAdding
     {
         _body = body;
         _layout = new FileLayout(place.Node.SyntaxTree);
-        _indent = _layout.IndentOf(body.Owner.GetFirstToken().SpanStart);
+        _indent = _layout.IndentOf(body.Anchor.SpanStart);
     }
 
     /// <summary>Writes the braces: the changes, with the two tokens declared as added.</summary>

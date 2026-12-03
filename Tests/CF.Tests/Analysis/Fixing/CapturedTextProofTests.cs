@@ -36,6 +36,44 @@ public sealed class CapturedTextProofTests
     }
 
     /// <summary>
+    /// An assertion keeps the text of its condition only when it is given no message of its own: this. stays in the condition of
+    /// the first and goes from the condition of the second.
+    /// </summary>
+    [Fact]
+    public void AnAssertionGivenItsOwnMessageKeepsNoTextOfItsCondition()
+    {
+        var text = Lines("using System.Diagnostics;", "", "class A", "{", "    private int x;", "", "    public void M()", "    {", "        Debug.Assert(this.x > 0);", "        Debug.Assert(this.x > 0, \"the folder\");", "    }", "}");
+        var expected = Lines("using System.Diagnostics;", "", "class A", "{", "    private int x;", "", "    public void M()", "    {", "        Debug.Assert(this.x > 0);", "        Debug.Assert(x > 0, \"the folder\");", "    }", "}");
+
+        var fixedCode = Fix(text, ForbidThisAccess("T-A"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 10 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(9, fixedCode.NotFixed[0].Line);
+        Assert.Equal(Kept, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A method that keeps the text of its first argument keeps no text of its second, and keeps none of its first when the call
+    /// gives the parameter that keeps it an argument, by position or by name.
+    /// </summary>
+    [Fact]
+    public void OnlyTheArgumentWhoseTextThisCallKeepsStays()
+    {
+        var text = Lines("using System.Runtime.CompilerServices;", "", "class A", "{", "    private int x;", "", "    private static void Check(int first, int second, [CallerArgumentExpression(nameof(first))] string text = null)", "    {", "    }", "", "    public void M()", "    {", "        Check(this.x, 1);", "        Check(1, this.x);", "        Check(this.x, 1, text: \"given\");", "        Check(this.x, 1, \"given\");", "    }", "}");
+        var expected = Lines("using System.Runtime.CompilerServices;", "", "class A", "{", "    private int x;", "", "    private static void Check(int first, int second, [CallerArgumentExpression(nameof(first))] string text = null)", "    {", "    }", "", "    public void M()", "    {", "        Check(this.x, 1);", "        Check(1, x);", "        Check(x, 1, text: \"given\");", "        Check(x, 1, \"given\");", "    }", "}");
+
+        var fixedCode = Fix(text, ForbidThisAccess("T-A"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 14, 15, 16 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(13, fixedCode.NotFixed[0].Line);
+        Assert.Equal(Kept, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
     /// A comparison with null stays inside the condition of an assertion and is written with HasValue in the argument of a plain
     /// method.
     /// </summary>

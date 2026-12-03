@@ -1,8 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace CF.Analysis.Fixing;
@@ -11,13 +12,11 @@ namespace CF.Analysis.Fixing;
 /// An expression whose text a called method can receive through a parameter marked CallerArgumentExpression, with the node that
 /// passes it: an argument of a call, a creation or an indexer; the receiver of an extension method, which its this parameter takes;
 /// an element of a collection initializer, which its Add method takes. It is found from the syntax alone; the compiler is asked
-/// only whether the method keeps the text, and by which parameter. The text is known to be kept only when the call binds to one
-/// method, indexer or Add that keeps it.
+/// only which method the call binds to. The text is kept when a parameter of that method marked CallerArgumentExpression names
+/// the parameter the expression is passed to, and the call as written gives that marked parameter no argument of its own.
 /// </summary>
 internal sealed class CapturedText
 {
-    private static string CallerArgumentName { get; } = "CallerArgumentExpressionAttribute";
-
     private static string CallerArgumentType { get; } = "System.Runtime.CompilerServices.CallerArgumentExpressionAttribute";
 
     private CapturedText(SyntaxNode passer, ExpressionSyntax expression)
@@ -53,8 +52,9 @@ internal sealed class CapturedText
     }
 
     /// <summary>
-    /// Whether the called method keeps the text of the expression, as the compiler tells it: true only when the call binds to one
-    /// member and that member keeps the text.
+    /// Whether the called method receives the text of the expression: true only when the call binds to one member, a parameter of
+    /// it marked CallerArgumentExpression names the parameter the expression is passed to, and this call gives that marked
+    /// parameter no argument.
     /// </summary>
     /// <param name="model">What the compiler says of the text the expression is in.</param>
     public bool IsKeptBy(SemanticModel model)
@@ -88,18 +88,24 @@ internal sealed class CapturedText
         if(!(argument.Parent is BaseArgumentListSyntax list) || list.Parent == null)
             return false;
 
-        var called = model.GetSymbolInfo(list.Parent).Symbol;
+        var parameters = ParametersOf(model.GetSymbolInfo(list.Parent).Symbol);
+        var passedTo = ParameterOf(argument, list.Arguments.IndexOf(argument), parameters);
 
-        // A method that keeps the text of one of its arguments is taken to keep the text of each of them.
-        if(called is IMethodSymbol method)
-            return KeepsTheText(method.Parameters, null);
-
-        if(called is IPropertySymbol property && model.GetOperation(argument) is IArgumentOperation passed && passed.Parameter != null)
-            return KeepsTheText(property.Parameters, passed.Parameter.Name);
-
-        return false;
+        return KeepsTheText(parameters, passedTo, Given(list, parameters));
     }
 
+    private static ImmutableArray<IParameterSymbol> ParametersOf(ISymbol called)
+    {
+        if(called is IMethodSymbol method)
+            return method.Parameters;
+
+        if(called is IPropertySymbol property)
+            return property.Parameters;
+
+        return ImmutableArray<IParameterSymbol>.Empty;
+    }
+
+    // The receiver of an extension method is its this parameter; the arguments of the call go to the parameters after it.
     private static bool IsReceiverKept(SemanticModel model, InvocationExpressionSyntax call)
     {
         if(!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || method.ReducedFrom == null)
@@ -107,7 +113,7 @@ internal sealed class CapturedText
 
         var parameters = method.ReducedFrom.Parameters;
 
-        return KeepsTheText(parameters, parameters[0].Name);
+        return KeepsTheText(parameters, parameters[0].Name, Given(call.ArgumentList, method.Parameters));
     }
 
     private bool IsElementKept(SemanticModel model)
@@ -122,7 +128,10 @@ internal sealed class CapturedText
 
         var index = IndexInElement(element);
 
-        return index < add.Parameters.Length && KeepsTheText(add.Parameters, add.Parameters[index].Name);
+        if(index >= add.Parameters.Length)
+            return false;
+
+        return KeepsTheText(add.Parameters, add.Parameters[index].Name, GivenToAdd(element, add.Parameters));
     }
 
     private int IndexInElement(ExpressionSyntax element)
@@ -133,13 +142,75 @@ internal sealed class CapturedText
         return ((InitializerExpressionSyntax)element).Expressions.IndexOf(Expression);
     }
 
-    private static bool KeepsTheText(ImmutableArray<IParameterSymbol> parameters, string capturedName)
+    // An argument goes to the parameter it names, or else to the parameter at its position; past the last parameter, to an
+    // array of params.
+    private static string ParameterOf(ArgumentSyntax argument, int position, ImmutableArray<IParameterSymbol> parameters)
     {
+        if(argument.NameColon != null)
+            return argument.NameColon.Name.Identifier.ValueText;
+
+        if(position < parameters.Length)
+            return parameters[position].Name;
+
+        if(parameters.Length == 0)
+            return null;
+
+        var last = parameters[parameters.Length - 1];
+
+        if(last.IsParams)
+            return last.Name;
+
+        return null;
+    }
+
+    // The parameters the call as written gives an argument, by position and by name.
+    private static HashSet<string> Given(BaseArgumentListSyntax list, ImmutableArray<IParameterSymbol> parameters)
+    {
+        var given = new HashSet<string>(StringComparer.Ordinal);
+
+        for(var i = 0; i < list.Arguments.Count; i++)
+        {
+            var name = ParameterOf(list.Arguments[i], i, parameters);
+
+            if(name != null)
+                given.Add(name);
+        }
+
+        return given;
+    }
+
+    // An element written alone gives Add one argument; an element written in braces gives it one argument per expression, by
+    // position.
+    private static HashSet<string> GivenToAdd(ExpressionSyntax element, ImmutableArray<IParameterSymbol> parameters)
+    {
+        var given = new HashSet<string>(StringComparer.Ordinal);
+        var count = 1;
+
+        if(element is InitializerExpressionSyntax braces)
+            count = braces.Expressions.Count;
+
+        for(var i = 0; i < count && i < parameters.Length; i++)
+        {
+            given.Add(parameters[i].Name);
+        }
+
+        return given;
+    }
+
+    // A parameter keeps the text of the one it names only when the call gives it no argument, so that it takes its default.
+    private static bool KeepsTheText(ImmutableArray<IParameterSymbol> parameters, string passedTo, HashSet<string> given)
+    {
+        if(passedTo == null)
+            return false;
+
         foreach(var parameter in parameters)
         {
+            if(given.Contains(parameter.Name))
+                continue;
+
             foreach(var attribute in parameter.GetAttributes())
             {
-                if(Captures(attribute, capturedName))
+                if(Captures(attribute, passedTo))
                     return true;
             }
         }
@@ -151,9 +222,6 @@ internal sealed class CapturedText
     {
         if(attribute.AttributeClass == null)
             return false;
-
-        if(capturedName == null)
-            return string.CompareOrdinal(attribute.AttributeClass.Name, CallerArgumentName) == 0;
 
         return string.CompareOrdinal(attribute.AttributeClass.ToDisplayString(), CallerArgumentType) == 0
             && attribute.ConstructorArguments.Length == 1

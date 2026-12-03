@@ -12,7 +12,7 @@ namespace CF.App.Review;
 /// </summary>
 internal static class FixInput
 {
-    private static char ByteOrderMark { get; } = '﻿';
+    private static char ByteOrderMark { get; } = '\uFEFF';
 
     public static bool IsReviewedText(Fix fix, string reviewed)
     {

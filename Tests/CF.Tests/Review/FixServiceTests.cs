@@ -325,6 +325,90 @@ public sealed class FixServiceTests
         }
     }
 
+    /// <summary>
+    /// A file behind a link that leads outside the working folder, or behind a link whose end cannot be read, is refused with
+    /// its sentence; it is never opened and the file outside keeps its bytes.
+    /// </summary>
+    [Fact]
+    public void AFileBehindALinkThatLeadsOutsideOrNowhereIsRefusedAndNotOpened()
+    {
+        using(var folder = new TestFolder())
+        {
+            using(var outside = new TestFolder())
+            {
+                var files = new CountingFileSystem();
+                var place = new FixPlace(folder, files, FixPlace.SettingsWith(FixPlace.BracesRule));
+                var outsideFile = Path.Combine(outside.Path, "Sample.cs");
+                var bytes = Encoding.UTF8.GetBytes(Source);
+                var linkOut = place.PathOf("jout");
+                var linkGone = place.PathOf("jgone");
+                var gone = place.PathOf("gone");
+
+                File.WriteAllBytes(outsideFile, bytes);
+                Directory.CreateDirectory(gone);
+
+                try
+                {
+                    // a link made before the other is refused is removed below as well
+                    if(!TestLink.TryFolderLink(linkOut, outside.Path) || !TestLink.TryFolderLink(linkGone, gone))
+                        Assert.Skip("this machine does not let a program make a link to a folder");
+
+                    Directory.Delete(gone);
+
+                    var leadsOutside = place.Service.SuggestFix(new FixRequest(place.Repository, "T-BRACES", "jout/Sample.cs"));
+                    var leadsNowhere = place.Service.SuggestFix(new FixRequest(place.Repository, "T-BRACES", "jgone/Sample.cs"));
+
+                    Assert.Null(leadsOutside.Fix);
+                    Assert.Equal("No automatic fix: the file lies behind the link jout, which leads outside the working folder of the repository.", leadsOutside.NoFixText);
+                    Assert.Null(leadsNowhere.Fix);
+                    Assert.Equal("No automatic fix: the file lies behind the link jgone, and where that link leads cannot be read.", leadsNowhere.NoFixText);
+                    Assert.Equal(0, files.OpensOf("Sample.cs"));
+                    Assert.Equal(bytes, File.ReadAllBytes(outsideFile));
+                }
+                finally
+                {
+                    TestLink.Remove(linkOut);
+                    TestLink.Remove(linkGone);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A file reached through a link that ends inside the working folder is fixed in its real place, and the fix names it by
+    /// its real path.
+    /// </summary>
+    [Fact]
+    public void AFileBehindALinkThatEndsInsideIsFixedAndNamedByItsRealPath()
+    {
+        using(var folder = new TestFolder())
+        {
+            var place = new FixPlace(folder, new CountingFileSystem(), FixPlace.SettingsWith(FixPlace.BracesRule));
+            var link = place.PathOf("jin");
+            var utf8 = new UTF8Encoding(false);
+
+            place.Write("lib/Sample.cs", BytesOf(utf8, Source));
+
+            if(!TestLink.TryFolderLink(link, place.PathOf("lib")))
+                Assert.Skip("this machine does not let a program make a link to a folder");
+
+            try
+            {
+                var fix = place.Service.SuggestFix(new FixRequest(place.Repository, "T-BRACES", "jin/Sample.cs")).Fix;
+                var applied = place.Service.ApplyFix(fix);
+
+                Assert.Equal("lib/Sample.cs", fix.File);
+                Assert.StartsWith("diff --git a/lib/Sample.cs b/lib/Sample.cs\n--- a/lib/Sample.cs\n+++ b/lib/Sample.cs\n", fix.Patch, StringComparison.Ordinal);
+                Assert.True(applied.Succeeded);
+                Assert.Equal(BytesOf(utf8, Fixed), File.ReadAllBytes(place.PathOf("lib/Sample.cs")));
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
     private static byte[] BytesOf(Encoding encoding, string text)
     {
         var mark = encoding.GetPreamble();

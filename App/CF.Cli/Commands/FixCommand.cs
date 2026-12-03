@@ -35,8 +35,8 @@ internal sealed class FixCommand
         if(opened.Repository == null)
             return NoFix("No automatic fix: this folder is not in a git repository.");
 
-        var path = Path.GetFullPath(arguments.File, _environment.CurrentFolder);
-        var file = Path.GetRelativePath(opened.Repository.WorkFolder, path).Replace('\\', '/');
+        // the path git knows, also from a folder reached through a link
+        var file = opened.Repository.PathOf(Path.GetFullPath(arguments.File, _environment.CurrentFolder));
         var request = new FixRequest(opened.Repository, arguments.RuleId, file)
         {
             SettingsPath = arguments.SettingsPath == null ? null : Path.GetFullPath(arguments.SettingsPath, _environment.CurrentFolder)

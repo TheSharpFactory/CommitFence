@@ -49,13 +49,14 @@ public sealed class FixService : IFixService
     /// <inheritdoc />
     public FixAnswer SuggestFix(FixRequest request)
     {
-        var work = new FixWork { Request = request };
+        var linked = Follow(request.Repository.WorkFolder, request.File);
+        var work = new FixWork { Request = ByRealPath(request, linked) };
         var refusal = FindRule(work);
 
         if(refusal != null)
             return refusal;
 
-        refusal = ReadFile(work);
+        refusal = ReadFile(work, linked);
 
         if(refusal != null)
             return refusal;
@@ -66,6 +67,15 @@ public sealed class FixService : IFixService
     private static FixAnswer Refuse(string sentence)
     {
         return new FixAnswer(reason: sentence);
+    }
+
+    // a file reached through a link that ends inside the working folder is fixed, and named, by its real path
+    private static FixRequest ByRealPath(FixRequest request, LinkedPath linked)
+    {
+        if(linked == null || linked.Kind != LinkKind.Inside)
+            return request;
+
+        return new FixRequest(request.Repository, request.RuleId, linked.RealPath) { SettingsPath = request.SettingsPath };
     }
 
     private FixAnswer FindRule(FixWork work)
@@ -147,10 +157,14 @@ public sealed class FixService : IFixService
         return null;
     }
 
-    private FixAnswer ReadFile(FixWork work)
+    private FixAnswer ReadFile(FixWork work, LinkedPath linked)
     {
-        if(!TryFileIn(work.Request.Repository.WorkFolder, work.Request.File, out var path))
-            return Refuse(FixSentences.OutsideFolder);
+        var refusal = Refusal(linked);
+
+        if(refusal != null)
+            return Refuse(refusal);
+
+        var path = FullPathIn(work.Request.Repository.WorkFolder, work.Request.File);
 
         work.Path = path;
 
@@ -209,7 +223,7 @@ public sealed class FixService : IFixService
         if(!NeedsProjectFolder(work))
             return null;
 
-        var root = _files.ResolveRealPath(work.Request.Repository.WorkFolder);
+        var root = Path.GetFullPath(work.Request.Repository.WorkFolder);
 
         return new ProjectFolders(_files, work.Language.Toolchain).Find(root, work.Path);
     }
@@ -344,17 +358,53 @@ public sealed class FixService : IFixService
         }
     }
 
+    private static string Refusal(LinkedPath linked)
+    {
+        if(linked == null)
+            return FixSentences.OutsideFolder;
+
+        if(linked.Kind == LinkKind.Outside)
+            return FixSentences.BehindLinkOutside(linked.Link);
+
+        if(linked.Kind == LinkKind.Unknown)
+            return FixSentences.BehindUnreadableLink(linked.Link);
+
+        return null;
+    }
+
+    // a prepared fix names the file by its real path: a file reached through a link by then has changed where it lies
     private bool TryFileIn(string folder, string file, out string path)
     {
-        var root = _files.ResolveRealPath(folder);
+        var linked = Follow(folder, file);
 
-        path = Path.GetFullPath(file, root);
-        var relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+        path = linked != null && linked.Kind == LinkKind.None ? FullPathIn(folder, file) : null;
 
-        return !Path.IsPathRooted(file) && file.Length > 0
-            && string.Equals(relative, file, StringComparison.Ordinal)
-            && HasPlainSegments(relative.AsSpan())
-            && string.Equals(_files.ResolveRealPath(path), path, StringComparison.Ordinal);
+        return path != null;
+    }
+
+    // whether the file passes through a link, and where it ends; nothing when it is not a plain path below the working folder
+    private LinkedPath Follow(string folder, string file)
+    {
+        if(!IsPlainPathIn(folder, file))
+            return null;
+
+        return _files.FollowLinks(Path.GetFullPath(folder), new List<string> { file })[0];
+    }
+
+    private static string FullPathIn(string folder, string file)
+    {
+        return Path.GetFullPath(file, Path.GetFullPath(folder));
+    }
+
+    private static bool IsPlainPathIn(string folder, string file)
+    {
+        if(Path.IsPathRooted(file) || file.Length == 0)
+            return false;
+
+        var root = Path.GetFullPath(folder);
+        var relative = Path.GetRelativePath(root, Path.GetFullPath(file, root)).Replace(Path.DirectorySeparatorChar, '/');
+
+        return string.Equals(relative, file, StringComparison.Ordinal) && HasPlainSegments(relative.AsSpan());
     }
 
     private static bool HasPlainSegments(ReadOnlySpan<char> remaining)

@@ -24,6 +24,16 @@ internal static class FixSentences
         return Prefix + "no active rule has the id \"" + ruleId + "\".";
     }
 
+    public static string BehindLinkOutside(string link)
+    {
+        return Prefix + "the file lies behind the link " + link + ", which leads outside the working folder of the repository.";
+    }
+
+    public static string BehindUnreadableLink(string link)
+    {
+        return Prefix + "the file lies behind the link " + link + ", and where that link leads cannot be read.";
+    }
+
     public static string Because(string reason)
     {
         return Prefix + reason;

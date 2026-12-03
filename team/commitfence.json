@@ -1,6 +1,6 @@
 {
     "$schema": "https://commitfence.com/schema/commitfence.schema.json",
-    "requires": "1.0.0.13",
+    "requires": "1.0.0.14",
     "rules": [
         {
             "id": "CR01-1",
@@ -84,7 +84,8 @@
                 "containingType": {
                     "not": "interface"
                 },
-                "isPartial": false
+                "isPartial": false,
+                "isExplicitInterfaceImplementation": false
             },
             "require": {
                 "writtenAccess": {
@@ -98,6 +99,9 @@
             "for": "class",
             "severity": "block",
             "title": "Rule 4: a class writes its access modifier",
+            "where": {
+                "isFileLocal": false
+            },
             "require": {
                 "writtenAccess": {
                     "not": "none"

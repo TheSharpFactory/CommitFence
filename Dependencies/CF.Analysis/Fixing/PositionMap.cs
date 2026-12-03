@@ -7,13 +7,14 @@ namespace CF.Analysis.Fixing;
 /// </summary>
 internal sealed class PositionMap
 {
-    private readonly IReadOnlyList<TextEdit> _edits;
-
     /// <param name="edits">The changes made, in the order they stand in the text and not touching one another.</param>
     public PositionMap(IReadOnlyList<TextEdit> edits)
     {
-        _edits = edits;
+        Edits = edits;
     }
+
+    /// <summary>The changes made, in the order they stand in the old text.</summary>
+    public IReadOnlyList<TextEdit> Edits { get; }
 
     /// <summary>The position in the new text of a position of the old text; a position inside a replaced part goes to the start of what replaces it.</summary>
     /// <param name="oldPosition">The position in the old text.</param>
@@ -21,7 +22,7 @@ internal sealed class PositionMap
     {
         var shift = 0;
 
-        foreach(var edit in _edits)
+        foreach(var edit in Edits)
         {
             if(oldPosition < edit.Start)
                 break;
@@ -44,7 +45,7 @@ internal sealed class PositionMap
     {
         var shift = 0;
 
-        foreach(var edit in _edits)
+        foreach(var edit in Edits)
         {
             var newStart = edit.Start + shift;
             var newEnd = newStart + edit.NewText.Length;
@@ -62,5 +63,34 @@ internal sealed class PositionMap
         }
 
         return newPosition - shift;
+    }
+
+    /// <summary>
+    /// The position in the old text of the end of a part of the new text; an end inside new text goes to the end of the part that
+    /// new text replaced, so the part found in the old text holds all the part was made from.
+    /// </summary>
+    /// <param name="newEnd">The end in the new text: the first character after the part.</param>
+    public int ToOldEnd(int newEnd)
+    {
+        var shift = 0;
+
+        foreach(var edit in Edits)
+        {
+            var newStart = edit.Start + shift;
+            var newEndOfEdit = newStart + edit.NewText.Length;
+
+            if(newEnd <= newStart)
+                break;
+
+            if(newEnd >= newEndOfEdit)
+            {
+                shift += edit.NewText.Length - edit.Length;
+                continue;
+            }
+
+            return edit.End;
+        }
+
+        return newEnd - shift;
     }
 }

@@ -49,6 +49,16 @@ internal static class RunReasons
         return "the place still breaks the rule after the fix";
     }
 
+    public static string TextIsKept()
+    {
+        return "the expression is passed where the text of the argument is kept";
+    }
+
+    public static string TextMayBeKept()
+    {
+        return "the expression is passed to a call that does not resolve, which might keep the text of the argument";
+    }
+
     public static string CodeChanged(string what)
     {
         return "the fix did not keep the code as it was: " + what;

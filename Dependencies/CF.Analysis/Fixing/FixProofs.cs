@@ -26,6 +26,9 @@ internal static class FixProofs
             reason = NameProof.Check(input);
 
         if(reason == null)
+            reason = CapturedTextProof.Check(input);
+
+        if(reason == null)
             reason = OtherRulesProof.Check(input);
 
         return reason;

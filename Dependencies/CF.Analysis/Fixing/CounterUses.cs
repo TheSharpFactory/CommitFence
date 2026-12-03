@@ -1,9 +1,6 @@
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace CF.Analysis.Fixing;
 
@@ -14,10 +11,6 @@ namespace CF.Analysis.Fixing;
 internal static class CounterUses
 {
     private static string NameofName { get; } = "nameof";
-
-    private static string CallerArgumentName { get; } = "CallerArgumentExpressionAttribute";
-
-    private static string CallerArgumentType { get; } = "System.Runtime.CompilerServices.CallerArgumentExpressionAttribute";
 
     /// <summary>
     /// The reason the name of the counter cannot change, in plain words; nothing when every use only reads or writes the counter.
@@ -71,7 +64,7 @@ internal static class CounterUses
         return use.Parent is ArgumentSyntax argument && argument.NameColon == null && argument.Parent is TupleExpressionSyntax;
     }
 
-    // Each ancestor can put the counter inside an argument whose full expression is captured.
+    // Each ancestor can put the counter inside an expression whose text a called method keeps.
     private static bool IsPassedWhereTheTextIsKept(SemanticModel model, SyntaxNode use, SyntaxNode loop)
     {
         var child = use;
@@ -81,98 +74,14 @@ internal static class CounterUses
             if(ancestor == loop)
                 return false;
 
-            if(ancestor is ArgumentSyntax argument && ArgumentKeepsText(model, argument))
-                return true;
+            var captured = CapturedText.At(ancestor, child, use.Span);
 
-            if(ancestor is MemberAccessExpressionSyntax access && access.Expression == child && ReceiverTextIsKept(model, access))
-                return true;
-
-            if(ancestor.IsKind(SyntaxKind.CollectionInitializerExpression) && child is ExpressionSyntax element && ElementTextIsKept(model, element, use))
+            if(captured != null && captured.ReadFrom(model) == TextCapture.Kept)
                 return true;
 
             child = ancestor;
         }
 
         return false;
-    }
-
-    private static bool ArgumentKeepsText(SemanticModel model, ArgumentSyntax argument)
-    {
-        if(!(argument.Parent is BaseArgumentListSyntax list) || list.Parent == null)
-            return false;
-
-        var symbol = model.GetSymbolInfo(list.Parent).Symbol;
-
-        // Keep the existing conservative refusal for written arguments of ordinary calls.
-        if(symbol is IMethodSymbol method)
-            return KeepsTheText(method.Parameters, null);
-
-        if(symbol is IPropertySymbol property && model.GetOperation(argument) is IArgumentOperation passed && passed.Parameter != null)
-            return KeepsTheText(property.Parameters, passed.Parameter.Name);
-
-        return false;
-    }
-
-    private static bool ReceiverTextIsKept(SemanticModel model, MemberAccessExpressionSyntax access)
-    {
-        if(!(access.Parent is InvocationExpressionSyntax call) || call.Expression != access)
-            return false;
-
-        if(!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || method.ReducedFrom == null)
-            return false;
-
-        var parameters = method.ReducedFrom.Parameters;
-
-        return KeepsTheText(parameters, parameters[0].Name);
-    }
-
-    private static bool ElementTextIsKept(SemanticModel model, ExpressionSyntax element, SyntaxNode use)
-    {
-        if(!(model.GetCollectionInitializerSymbolInfo(element).Symbol is IMethodSymbol add))
-            return false;
-
-        if(!(element is InitializerExpressionSyntax arguments) || !arguments.IsKind(SyntaxKind.ComplexElementInitializerExpression))
-            return KeepsElementText(add, 0);
-
-        for(var i = 0; i < arguments.Expressions.Count; i++)
-        {
-            if(arguments.Expressions[i].Span.Contains(use.Span))
-                return KeepsElementText(add, i);
-        }
-
-        return false;
-    }
-
-    private static bool KeepsElementText(IMethodSymbol add, int index)
-    {
-        return index < add.Parameters.Length && KeepsTheText(add.Parameters, add.Parameters[index].Name);
-    }
-
-    private static bool KeepsTheText(ImmutableArray<IParameterSymbol> parameters, string capturedName)
-    {
-        foreach(var parameter in parameters)
-        {
-            foreach(var attribute in parameter.GetAttributes())
-            {
-                if(Captures(attribute, capturedName))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool Captures(AttributeData attribute, string capturedName)
-    {
-        if(attribute.AttributeClass == null)
-            return false;
-
-        if(capturedName == null)
-            return string.CompareOrdinal(attribute.AttributeClass.Name, CallerArgumentName) == 0;
-
-        return string.CompareOrdinal(attribute.AttributeClass.ToDisplayString(), CallerArgumentType) == 0
-            && attribute.ConstructorArguments.Length == 1
-            && attribute.ConstructorArguments[0].Value is string named
-            && string.CompareOrdinal(named, capturedName) == 0;
     }
 }

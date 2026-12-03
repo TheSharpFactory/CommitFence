@@ -13,6 +13,9 @@ namespace CF.Tests.Analysis.Fixing;
 /// </summary>
 public sealed class NullComparisonFormTests
 {
+    // The method a test calls, declared at the end of the class so that every line above it stays where it is.
+    private static string UseAtTheEnd { get; } = "    }\n\n    void Use(bool value, int other)\n    {\n    }\n}\n";
+
     private static FixedCode Try(string text)
     {
         return Fix(text, ForbidKind("T-A", "null-comparison"));
@@ -121,8 +124,8 @@ public sealed class NullComparisonFormTests
     [Fact]
     public void AComparisonAmongOtherOperatorsGetsNoParenthesesAroundTheWhole()
     {
-        var text = InMethod("        if(a == null && b != null)", "            return x == 1 ? 1 : 2;", "        var s = (a == null).ToString();", "        Use(a == null, b == null ? 3 : 4);", "        switch(x)", "        {", "            case 1 when a == null:", "                return 5;", "        }", "        return 1;").Replace("bool a, bool b, bool c, int x", "int? a, int? b, int? c, int x");
-        var expected = InMethod("        if(!a.HasValue && b.HasValue)", "            return x == 1 ? 1 : 2;", "        var s = (!a.HasValue).ToString();", "        Use(!a.HasValue, !b.HasValue ? 3 : 4);", "        switch(x)", "        {", "            case 1 when !a.HasValue:", "                return 5;", "        }", "        return 1;").Replace("bool a, bool b, bool c, int x", "int? a, int? b, int? c, int x");
+        var text = InMethod("        if(a == null && b != null)", "            return x == 1 ? 1 : 2;", "        var s = (a == null).ToString();", "        Use(a == null, b == null ? 3 : 4);", "        switch(x)", "        {", "            case 1 when a == null:", "                return 5;", "        }", "        return 1;").Replace("bool a, bool b, bool c, int x", "int? a, int? b, int? c, int x").Replace("    }\n}\n", UseAtTheEnd);
+        var expected = InMethod("        if(!a.HasValue && b.HasValue)", "            return x == 1 ? 1 : 2;", "        var s = (!a.HasValue).ToString();", "        Use(!a.HasValue, !b.HasValue ? 3 : 4);", "        switch(x)", "        {", "            case 1 when !a.HasValue:", "                return 5;", "        }", "        return 1;").Replace("bool a, bool b, bool c, int x", "int? a, int? b, int? c, int x").Replace("    }\n}\n", UseAtTheEnd);
 
         var fixedCode = Try(text);
 

@@ -10,7 +10,6 @@ using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Settings;
 using CF.App.Updates;
-using CF.Composition;
 using CF.Core.Ports;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -31,10 +30,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     private readonly IFolderService _folders;
 
-    public MainWindowViewModel(CommitFenceServices services, string folder, string installFolder, ErrorReport errors)
+    public MainWindowViewModel(MainWindowParts parts)
     {
+        var services = parts.Services;
+        var errors = parts.Errors;
+
         _folders = services.Folders;
-        var opened = _folders.Open(folder);
+        var opened = _folders.Open(parts.Folder);
 
         Folder = opened;
         VersionText = services.ProductInfo.Name + " " + services.ProductInfo.Version;
@@ -45,8 +47,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
             Rules = services.Rules,
             Folder = opened,
             Catalog = catalog,
-            SettingsChanges = new SettingsFileWatcher(opened.SettingsPath),
-            EditorConfigChanges = new SettingsFileWatcher(EditorConfigPathOf(opened)),
+            SettingsChanges = parts.WatchFile(opened.SettingsPath),
+            EditorConfigChanges = parts.WatchFile(EditorConfigPathOf(opened)),
             Setup = services.Setup,
             Clock = services.Clock,
             Errors = errors
@@ -78,7 +80,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
             Service = services.Structure,
             Clock = services.Clock,
             Folder = opened,
-            Changes = new SettingsFileWatcher(opened.SettingsPath),
+            Changes = parts.WatchFile(opened.SettingsPath),
             HoldsReview = Review.HoldsStructureJudgment,
             OpenReview = OpenStructureJudgment
         });
@@ -87,7 +89,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
             Services = services,
             Folder = opened,
             Updates = Updates,
-            InstallFolder = installFolder
+            InstallFolder = parts.InstallFolder
         });
         Doctor = new DoctorViewModel(services.Doctor, services.Clock, opened, services.Setup);
         Updates.WhatsNewRequested += ShowVersionNotes;

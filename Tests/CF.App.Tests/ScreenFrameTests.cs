@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -7,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using CF.App.Parts;
+using CF.App.Rules;
 using CF.App.Shell;
 using CF.App.Tests.Support;
 using CF.App.Tests.Support.Screens;
@@ -17,7 +19,7 @@ namespace CF.App.Tests;
 
 /// <summary>
 /// The rail and the frame of the five screens that come after Rules and Review: the seven screens by name, the frame's two columns
-/// and its one, and the lines of a file that wrap.
+/// and its one, the lines of a file that wrap, and which screens read a file again when it changes outside the app.
 /// </summary>
 public sealed class ScreenFrameTests
 {
@@ -148,6 +150,53 @@ public sealed class ScreenFrameTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A change of the settings file made outside the app is read again by the Rules list and by the Architecture screen, and a
+    /// change of .editorconfig by the rules of .editorconfig, while the Architecture screen keeps what it read.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task EachScreenReadsItsFileAgainWhenTheFileChangesOutsideTheApp()
+    {
+        using(var shell = new ShellHost())
+        {
+            var rules = shell.Model.Rules;
+            var architecture = shell.Model.Architecture;
+
+            await Signals.FileRulesArrived(rules);
+            Assert.Empty(architecture.Report.Modules);
+
+            shell.Structure.Report = StructureSamples.Own();
+            File.WriteAllText(Path.Combine(shell.RepositoryPath, "commitfence.json"), SettingsText.FourWithFirstTitled("Title changed outside"));
+            var arrived = Signals.FileRulesArrived(rules);
+
+            shell.FileChanges.Raise("commitfence.json");
+            await arrived;
+            Assert.Contains("Title changed outside", TitlesOf(rules));
+            Assert.Equal(11, architecture.Report.Modules.Count);
+
+            var report = architecture.Report;
+
+            shell.Structure.Report = StructureSamples.Own(StructureSamples.Clean());
+            arrived = Signals.FileRulesArrived(rules);
+            shell.FileChanges.Raise(".editorconfig");
+            await arrived;
+            Assert.Same(report, architecture.Report);
+        }
+    }
+
+    private static List<string> TitlesOf(RulesViewModel rules)
+    {
+        var titles = new List<string>();
+
+        foreach(var item in rules.Items)
+        {
+            if(item is TeamRuleRowViewModel row)
+                titles.Add(row.Title);
+        }
+
+        return titles;
     }
 
     private static bool IsShownScreenView(Control control)

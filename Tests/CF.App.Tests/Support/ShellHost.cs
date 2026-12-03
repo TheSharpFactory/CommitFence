@@ -11,7 +11,9 @@ namespace CF.App.Tests.Support;
 
 /// <summary>
 /// The main window's model over a repository folder in a temporary place, with every service a double: the rules are the real
-/// rule service over the folder's settings file, the review, the updater and the record of the last check are the test's.
+/// rule service over the folder's settings file, the review, the updater and the record of the last check are the test's. The
+/// settings file and .editorconfig change for the screens only when the test raises a change, so a late report of the disk about
+/// the file the folder was made with never reloads a screen in the middle of a test.
 /// </summary>
 internal sealed class ShellHost : IDisposable
 {
@@ -59,7 +61,14 @@ internal sealed class ShellHost : IDisposable
             Stats = Stats,
             Fixes = parts.Fixes
         };
-        Model = new MainWindowViewModel(Services, RepositoryPath, Samples.InstallFolder, new ErrorReport(null));
+        Model = new MainWindowViewModel(new MainWindowParts
+        {
+            Services = Services,
+            Folder = RepositoryPath,
+            InstallFolder = Samples.InstallFolder,
+            Errors = new ErrorReport(null),
+            WatchFile = FileChanges.Watch
+        });
     }
 
     public CommitFenceServices Services { get; }
@@ -89,6 +98,8 @@ internal sealed class ShellHost : IDisposable
     public FakeExemptionService Exemptions { get; } = new FakeExemptionService();
 
     public FakeStatsService Stats { get; } = new FakeStatsService();
+
+    public ManualFileChanges FileChanges { get; } = new ManualFileChanges();
 
     public MainWindowViewModel Model { get; }
 

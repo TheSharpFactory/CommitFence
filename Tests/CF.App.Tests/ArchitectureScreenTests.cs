@@ -209,7 +209,8 @@ public sealed class ArchitectureScreenTests
 
     /// <summary>
     /// Choosing another module restyles the rows where they stand, keeping the same controls, while a changed structure builds the
-    /// list again.
+    /// list again. The model hears of a change to the settings file only when the test raises one, so only the test's own steps
+    /// make the list again.
     /// </summary>
     [AvaloniaFact]
     public void ChoosingAModuleRestylesTheListWhereItStandsAndAChangedStructureRebuildsIt()
@@ -217,35 +218,45 @@ public sealed class ArchitectureScreenTests
         using(var shell = new ShellHost())
         {
             shell.Structure.Report = StructureSamples.Own(StructureSamples.Broken());
-            var model = shell.Model.Architecture;
 
-            model.AgainCommand.Execute(null);
-            model.Choose("core-review");
-            var view = new ArchitectureView { DataContext = model };
-
-            using(var host = new ViewHost(view, 1440, 1000))
+            using(var model = new ArchitectureViewModel(new ArchitectureParts
             {
-                view.Mode.SelectedIndex = 1;
-                host.Pump();
-                var before = host.FindAll<Button>(new ControlWithClass("arch-row").Matches);
+                Service = shell.Structure,
+                Clock = shell.Clock,
+                Folder = Samples.Folder(shell.RepositoryPath),
+                Changes = new ManualChanges(),
+                HoldsReview = HoldsNoReview,
+                OpenReview = OpenNoReview
+            }))
+            {
+                model.AgainCommand.Execute(null);
+                model.Choose("core-review");
+                var view = new ArchitectureView { DataContext = model };
 
-                FindRow(host, "core-review").Focus();
-                host.Press(PhysicalKey.ArrowDown);
-                var after = host.FindAll<Button>(new ControlWithClass("arch-row").Matches);
+                using(var host = new ViewHost(view, 1440, 1000))
+                {
+                    view.Mode.SelectedIndex = 1;
+                    host.Pump();
+                    var before = host.FindAll<Button>(new ControlWithClass("arch-row").Matches);
 
-                Assert.Equal(before, after);
-                Assert.Equal("core-rules", Assert.Single(RowsWithClass(after, "chosen")).Tag);
-                Assert.Equal("core-rules", Assert.Single(TabStops(after)).Tag);
-                Assert.True(host.HasFocusWithin(FindRow(host, "core-rules")));
-                var tokensOfRules = host.FindAll<Border>(new ModuleToken("core-rules").Matches);
+                    FindRow(host, "core-review").Focus();
+                    host.Press(PhysicalKey.ArrowDown);
+                    var after = host.FindAll<Button>(new ControlWithClass("arch-row").Matches);
 
-                Assert.NotEmpty(tokensOfRules);
-                Assert.False(HasBorderOfHeight(host.FindAll<Border>(new ModuleToken("core-review").Matches), 26));
+                    Assert.Equal(before, after);
+                    Assert.Equal("core-rules", Assert.Single(RowsWithClass(after, "chosen")).Tag);
+                    Assert.Equal("core-rules", Assert.Single(TabStops(after)).Tag);
+                    Assert.True(host.HasFocusWithin(FindRow(host, "core-rules")));
+                    var tokensOfRules = host.FindAll<Border>(new ModuleToken("core-rules").Matches);
 
-                model.SetDirection("core-rules", "csharp", true);
-                host.Pump();
-                Assert.DoesNotContain(FindRow(host, "core-rules"), before);
-                Assert.Contains("csharp", TextsWithin.Of(FindRow(host, "core-rules")));
+                    Assert.NotEmpty(tokensOfRules);
+                    Assert.False(HasBorderOfHeight(host.FindAll<Border>(new ModuleToken("core-review").Matches), 26));
+
+                    model.SetDirection("core-rules", "csharp", true);
+                    host.Pump();
+                    Assert.DoesNotContain(FindRow(host, "core-rules"), before);
+                    Assert.Contains("csharp", TextsWithin.Of(FindRow(host, "core-rules")));
+                }
             }
         }
     }

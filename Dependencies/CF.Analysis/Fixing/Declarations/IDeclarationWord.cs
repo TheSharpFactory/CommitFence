@@ -28,6 +28,16 @@ internal interface IDeclarationWord
         }
     }
 
+    /// <summary>
+    /// Whether giving one of the values writes an access modifier: where the language allows none, the place is then left alone
+    /// with why. A word that writes no access never does.
+    /// </summary>
+    /// <param name="values">The values a rule names, or the one value to write; none when the rule names no value.</param>
+    bool WritesAccess(IReadOnlyList<PropertyValue> values)
+    {
+        return false;
+    }
+
     /// <summary>The values the word could give at some place, with no code at hand.</summary>
     IReadOnlyList<PropertyValue> Values { get; }
 

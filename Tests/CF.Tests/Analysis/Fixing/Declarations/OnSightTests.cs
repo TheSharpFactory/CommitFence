@@ -1,3 +1,4 @@
+using CF.Core.Rules;
 using CF.Tests.CodeGeneration;
 using Xunit;
 using static CF.Tests.Analysis.Fixing.Declarations.DeclarationFixSupport;
@@ -58,6 +59,68 @@ public sealed class OnSightTests
         Assert.Empty(fixedCode.Fixed);
         Assert.Single(fixedCode.NotFixed);
         Assert.Equal(reason, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// An access asked where C# allows none, on an explicit interface implementation or on a class written with file, is never
+    /// written: the place is left alone with why.
+    /// </summary>
+    /// <param name="artifactType">The type of the declaration the rule is about.</param>
+    /// <param name="text">The file, with the declaration.</param>
+    /// <param name="access">The access the rule requires.</param>
+    /// <param name="reason">The reason the declaration is left alone.</param>
+    [Theory]
+    [InlineData("method", "class A : IDisposable\n{\n    void IDisposable.Dispose()\n    {\n    }\n}\n", "private", "an access modifier cannot be written here: an explicit interface implementation has none")]
+    [InlineData("property", "class A : IGauge\n{\n    int IGauge.Value { get; }\n}\n", "public", "an access modifier cannot be written here: an explicit interface implementation has none")]
+    [InlineData("property", "class A : IList\n{\n    object IList.this[int index]\n    {\n        get { return null; }\n    }\n}\n", "private", "an access modifier cannot be written here: an explicit interface implementation has none")]
+    [InlineData("class", "file class Helper\n{\n}\n", "internal", "an access modifier cannot be written here: a class written with `file` has none")]
+    public void AnAccessWhereCSharpAllowsNoneIsLeftAloneWithWhy(string artifactType, string text, string access, string reason)
+    {
+        var fixedCode = Fix(text, Access("T-A", artifactType, access));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(reason, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A modifiers text that holds an access is left alone with the same sentence where C# allows none; a text without an access
+    /// keeps the reason the model gives.
+    /// </summary>
+    /// <param name="artifactType">The type of the declaration the rule is about.</param>
+    /// <param name="text">The file, with the declaration.</param>
+    /// <param name="modifiers">The modifiers the rule requires.</param>
+    /// <param name="reason">The reason the declaration is left alone.</param>
+    [Theory]
+    [InlineData("method", "class A : IDisposable\n{\n    void IDisposable.Dispose()\n    {\n    }\n}\n", "public", "an access modifier cannot be written here: an explicit interface implementation has none")]
+    [InlineData("class", "file static class Helper\n{\n}\n", "internal static", "an access modifier cannot be written here: a class written with `file` has none")]
+    [InlineData("class", "file class Helper\n{\n}\n", "file static", "a fix cannot write `file` back")]
+    public void ModifiersWithAnAccessWhereCSharpAllowsNoneAreLeftAloneWithWhy(string artifactType, string text, string modifiers, string reason)
+    {
+        var fixedCode = Fix(text, Value("T-A", artifactType, "modifiers", Text(modifiers)));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(reason, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// A rule that asks for any access but none names no value; on an explicit interface implementation it is left alone with
+    /// the same sentence.
+    /// </summary>
+    [Fact]
+    public void AnyAccessButNoneIsLeftAloneOnAnExplicitInterfaceImplementation()
+    {
+        var text = Lines("class A : IDisposable", "{", "    void IDisposable.Dispose()", "    {", "    }", "}");
+        var rule = Requiring("T-A", "method", NoConditions, Conditions(Condition("writtenAccess", Comparison.IsNot, Text("none"))));
+
+        var fixedCode = Fix(text, rule);
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal("an access modifier cannot be written here: an explicit interface implementation has none", fixedCode.NotFixed[0].Reason);
     }
 
     /// <summary>

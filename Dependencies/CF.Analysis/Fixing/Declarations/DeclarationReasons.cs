@@ -58,6 +58,12 @@ internal static class DeclarationReasons
         return RunReasons.Quoted(keyword) + " cannot be written here: " + why;
     }
 
+    /// <summary>The language forbids every access modifier at the place, on sight.</summary>
+    public static string AccessCannotBeWrittenHere(string why)
+    {
+        return "an access modifier cannot be written here: " + why;
+    }
+
     /// <summary>The language forbids the declaration to be without a keyword at the place, on sight.</summary>
     public static string CannotBeTakenAway(string keyword, string why)
     {

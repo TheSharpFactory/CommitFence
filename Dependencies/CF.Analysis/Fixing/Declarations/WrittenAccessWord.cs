@@ -39,6 +39,22 @@ internal sealed class WrittenAccessWord : IDeclarationWord
     }
 
     /// <inheritdoc />
+    /// <remarks>A rule that names no value, as one that asks for any access but none, writes one.</remarks>
+    public bool WritesAccess(IReadOnlyList<PropertyValue> values)
+    {
+        if(values.Count == 0)
+            return true;
+
+        foreach(var value in values)
+        {
+            if(AccessValues.ModifierOf(value) != AccessModifiers.None)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
     public bool AppliesTo(ArtifactKind kind)
     {
         return true;

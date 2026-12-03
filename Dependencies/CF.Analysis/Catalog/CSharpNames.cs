@@ -28,6 +28,7 @@ internal static class CSharpNames
     public static string Attributes { get; } = "attributes";
     public static string IsPartial { get; } = "isPartial";
     public static string HasBody { get; } = "hasBody";
+    public static string IsExplicitInterfaceImplementation { get; } = "isExplicitInterfaceImplementation";
     public static string NestingDepth { get; } = "nestingDepth";
     public static string IsNested { get; } = "isNested";
     public static string IsNamedLikeFile { get; } = "isNamedLikeFile";

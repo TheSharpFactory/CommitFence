@@ -21,6 +21,9 @@ internal static class CatalogProperties
     /// <summary>The version a rule asks for when it uses the folder of a class's file inside its project.</summary>
     public static string FolderInProjectRuleVersion { get; } = "1.0.0.13";
 
+    /// <summary>The version a rule asks for when it uses whether a member is an explicit interface implementation.</summary>
+    public static string ExplicitInterfaceRuleVersion { get; } = "1.0.0.14";
+
     public static string[] NoValues { get; } = Array.Empty<string>();
 
     public static string[] DeclaredAccesses { get; } = { "public", "internal", "protected", "private", "protected internal", "private protected" };
@@ -70,6 +73,23 @@ internal static class CatalogProperties
             Description = description,
             AllowedValues = allowedValues,
             RuleVersion = CoverageRuleVersion
+        };
+    }
+
+    /// <summary>
+    /// Whether a member is written as an explicit interface implementation, read from the file: only a rule for version 1.0.0.14
+    /// or later can ask about it.
+    /// </summary>
+    public static PropertyDescriptor ExplicitInterfaceImplementation(string description)
+    {
+        return new PropertyDescriptor
+        {
+            Name = CSharpNames.IsExplicitInterfaceImplementation,
+            Kind = PropertyKind.Syntax,
+            ValueType = PropertyValueType.Boolean,
+            Description = description,
+            AllowedValues = NoValues,
+            RuleVersion = ExplicitInterfaceRuleVersion
         };
     }
 

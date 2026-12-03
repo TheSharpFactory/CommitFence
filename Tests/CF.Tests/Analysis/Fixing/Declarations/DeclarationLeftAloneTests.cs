@@ -28,7 +28,7 @@ public sealed class DeclarationLeftAloneTests
     /// <param name="access">The access the rule requires.</param>
     /// <param name="reason">The reason the declaration is left alone.</param>
     [Theory]
-    [InlineData("method", "class A : System.IDisposable\n{\n    void System.IDisposable.Dispose()\n    {\n    }\n}\n", "public", "a fix cannot write `System.IDisposable.` back")]
+    [InlineData("method", "class A : System.IDisposable\n{\n    void System.IDisposable.Dispose()\n    {\n    }\n}\n", "public", "an access modifier cannot be written here: an explicit interface implementation has none")]
     [InlineData("method", "interface I\n{\n    void M();\n}\n", "public", "a member of an interface is left alone")]
     [InlineData("constructor", "class A\n{\n    static A()\n    {\n    }\n}\n", "public", "writing `public` would change nothing here")]
     [InlineData("field", "class A\n{\n    [Obsolete] int _x;\n}\n", "private", "a fix would not write `[Obsolete]` back")]

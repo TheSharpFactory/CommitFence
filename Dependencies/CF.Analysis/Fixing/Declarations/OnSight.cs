@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CF.CodeGeneration;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Analysis.Fixing.Declarations;
@@ -29,6 +30,25 @@ internal static class OnSight
             if(!known.Contains(problem))
                 return problem;
         }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Why the language allows no access modifier at all at the place, as a sentence: an explicit interface implementation, and a
+    /// type written with file. Nothing anywhere else.
+    /// </summary>
+    /// <param name="type">The type of the declaration.</param>
+    /// <param name="node">The syntax node of the declaration.</param>
+    public static string AccessForbidden(DeclarationType type, SyntaxNode node)
+    {
+        if(IsExplicitInterfaceImplementation(node))
+            return DeclarationReasons.AccessCannotBeWrittenHere("an explicit interface implementation has none");
+
+        var member = node as MemberDeclarationSyntax;
+
+        if(member != null && member.Modifiers.Any(SyntaxKind.FileKeyword))
+            return DeclarationReasons.AccessCannotBeWrittenHere("a " + type.Noun + " written with " + RunReasons.Quoted(SyntaxFacts.GetText(SyntaxKind.FileKeyword)) + " has none");
 
         return null;
     }
@@ -240,6 +260,18 @@ internal static class OnSight
             if(ModifierKeywords.IsInheritance(word))
                 problems.Add(DeclarationReasons.CannotBeWrittenHere(word, "a constructor has no inheritance modifier"));
         }
+    }
+
+    private static bool IsExplicitInterfaceImplementation(SyntaxNode node)
+    {
+        var method = node as MethodDeclarationSyntax;
+
+        if(method != null)
+            return method.ExplicitInterfaceSpecifier != null;
+
+        var property = node as BasePropertyDeclarationSyntax;
+
+        return property != null && property.ExplicitInterfaceSpecifier != null;
     }
 
     private static bool IsMethodOrProperty(ArtifactKind kind)

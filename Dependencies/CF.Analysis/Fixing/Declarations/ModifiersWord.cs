@@ -41,6 +41,25 @@ internal sealed class ModifiersWord : IDeclarationWord
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A text that holds an access keyword writes one. A rule that names no text, as one with a pattern, is not known to write one:
+    /// the place is then left alone for the reason the model gives.
+    /// </remarks>
+    public bool WritesAccess(IReadOnlyList<PropertyValue> values)
+    {
+        foreach(var value in values)
+        {
+            foreach(var word in ModifierTexts.WordsOf(value.Text))
+            {
+                if(ModifierKeywords.IsAccess(word))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
     public bool AppliesTo(ArtifactKind kind)
     {
         return kind == ArtifactKind.Class || kind == ArtifactKind.Method || kind == ArtifactKind.Field || kind == ArtifactKind.Property;

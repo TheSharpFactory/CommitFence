@@ -42,6 +42,13 @@ internal sealed class DeclaredAccessWord : IDeclarationWord
     }
 
     /// <inheritdoc />
+    /// <remarks>Every value is an access, and it is written as one.</remarks>
+    public bool WritesAccess(IReadOnlyList<PropertyValue> values)
+    {
+        return true;
+    }
+
+    /// <inheritdoc />
     public bool AppliesTo(ArtifactKind kind)
     {
         return kind == ArtifactKind.Class || kind == ArtifactKind.Method;

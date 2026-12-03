@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CF.Core.Code;
+using Microsoft.CodeAnalysis;
 
 namespace CF.Analysis.Fixing.Declarations;
 
@@ -41,6 +42,11 @@ internal sealed class DeclarationWriter : IPropertyWriter
     {
         if(place.Node == null)
             return ReachableValues.Refused(RunReasons.NotFoundAgain());
+
+        var noAccess = NoAccessAllowed(place.Node, named);
+
+        if(noAccess != null)
+            return ReachableValues.Refused(noAccess);
 
         var head = DeclarationHead.Open(_type, place.Node);
 
@@ -97,12 +103,27 @@ internal sealed class DeclarationWriter : IPropertyWriter
         if(place.Node == null)
             return WriteResult.Refused(RunReasons.NotFoundAgain());
 
+        var noAccess = NoAccessAllowed(place.Node, new PropertyValue[] { value });
+
+        if(noAccess != null)
+            return WriteResult.Refused(noAccess);
+
         var head = DeclarationHead.Open(_type, place.Node);
 
         if(!head.IsOpen)
             return WriteResult.Refused(head.Reason);
 
         return DeclarationTrial.Try(head, _word, value);
+    }
+
+    // A value that writes an access modifier where the language allows none is not written, and the sentence says why; this is
+    // known from the place alone, before the declaration is read into the model.
+    private string NoAccessAllowed(SyntaxNode node, IReadOnlyList<PropertyValue> values)
+    {
+        if(!_word.WritesAccess(values))
+            return null;
+
+        return OnSight.AccessForbidden(_type, node);
     }
 
     // A rule that names the value the place has now names it in its where, which describes the place: the values it names are then

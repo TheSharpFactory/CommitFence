@@ -5,7 +5,7 @@ using CF.Core.Ports;
 namespace CF.Core.Review;
 
 /// <summary>
-/// What a review of one change set works with: the languages, the settings, the reader of files and git.
+/// What a review of one change set works with: the languages, the settings, the reader of files, git and the file system.
 /// </summary>
 public sealed class ChangeSetReviewParts
 {
@@ -20,4 +20,9 @@ public sealed class ChangeSetReviewParts
 
     /// <summary>Reads the repository.</summary>
     public IGit Git { get; init; }
+
+    /// <summary>
+    /// Says which files lie behind a symbolic link or a junction; without it, no file is taken for one.
+    /// </summary>
+    public IFileSystem FileSystem { get; init; }
 }

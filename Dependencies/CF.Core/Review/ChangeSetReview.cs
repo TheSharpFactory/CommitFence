@@ -24,6 +24,7 @@ public sealed class ChangeSetReview
     private readonly SettingsInTree _settings;
     private readonly FileReviewer _fileReviewer;
     private readonly IGit _git;
+    private readonly LinkedFiles _linkedFiles;
 
     /// <summary>
     /// Creates the review.
@@ -35,6 +36,7 @@ public sealed class ChangeSetReview
         _settings = parts.Settings;
         _fileReviewer = parts.FileReviewer;
         _git = parts.Git;
+        _linkedFiles = new LinkedFiles(parts.FileSystem, parts.Git);
     }
 
     internal void Review(RepositoryLocation repository, ChangeSet changeSet, string settingsPath, ReviewRun run)
@@ -68,7 +70,8 @@ public sealed class ChangeSetReview
     }
 
     /// <summary>
-    /// The steps in order: the files not looked at are counted; then the settings are read; then the files are judged.
+    /// The steps in order: the files not looked at are counted; then the settings are read; then the files are judged, a
+    /// file behind a link once and never through a link that leads outside the folder under review.
     /// </summary>
     private void ReviewTree(TreeUnderReview tree, ReviewRun run)
     {
@@ -78,7 +81,7 @@ public sealed class ChangeSetReview
         if(_settings.RefusesOlderProgram(tree.SettingsPath(), run, workFolder))
             return;
 
-        var toReview = FilesToReview(tree.ChangeSet);
+        var toReview = _linkedFiles.ToJudge(tree, FilesToReview(tree.ChangeSet), run);
 
         if(toReview.Count == 0 && !tree.ChangesTheSettingsOfTheTree())
             return;

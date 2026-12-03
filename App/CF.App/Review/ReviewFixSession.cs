@@ -20,9 +20,10 @@ internal sealed class ReviewFixSession
     {
         var covered = new HashSet<Finding>();
 
+        // a finding is fixed only by a fix made from the text it was judged on: the places of a fix are lines of that text
         foreach(var finding in result.Findings)
         {
-            if(CoversFinding(fix, finding) && fix.Covers(finding))
+            if(CoversFinding(fix, finding) && fix.Covers(finding) && FixInput.IsReviewedText(fix, result.SourceOf(finding)))
                 covered.Add(finding);
         }
 

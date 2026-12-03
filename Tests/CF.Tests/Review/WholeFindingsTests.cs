@@ -256,6 +256,47 @@ public sealed class WholeFindingsTests
         }
     }
 
+    /// <summary>
+    /// A whole review learns from the analysis's own answer which files the reading of the whole folder took in: a listed file
+    /// the analysis says it did not read is judged on its own, its finding is reported, and the review says so.
+    /// </summary>
+    [Fact]
+    public void AListedFileTheAnalysisDidNotReadIsJudgedOnItsOwn()
+    {
+        var read = ReviewSources.Class("A", ReviewSources.SignBad);
+        var notRead = ReviewSources.Class("B", ReviewSources.SignBad);
+
+        using(var harness = new ReviewHarness())
+        {
+            var analysis = new OneFileReadAnalysis(new CSharpCodeAnalysis(), Path.Combine(harness.RepositoryFolder, "src", "A.cs"));
+
+            harness.Analyses = new List<ICodeAnalysis> { analysis };
+            CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["commitfence.json"] = ReviewSources.Settings(ReviewSources.Team010),
+                ["src/A.cs"] = read,
+                ["src/B.cs"] = notRead
+            });
+
+            var result = Review(harness, string.Empty);
+
+            var expected = new List<ExpectedFindingSummary>();
+
+            expected.AddRange(Expected("src/A.cs", read));
+            expected.AddRange(Expected("src/B.cs", notRead));
+
+            Assert.Equal(ExitCode.Blocked, result.ExitCode);
+            Assert.Equal(expected, SummariesOf(result));
+            Assert.Contains("src/B.cs is not among the files the reading of the whole folder takes in, so it was judged on its own", result.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("src/A.cs is not among", result.Summary, StringComparison.Ordinal);
+
+            foreach(var entry in result.Coverage)
+            {
+                Assert.Equal(CoverageStatus.Reviewed, entry.Status);
+            }
+        }
+    }
+
     private static void AddHead(ReviewHarness harness, string settings, string source)
     {
         CommitHead(harness, new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Core.cs"] = source });

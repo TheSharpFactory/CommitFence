@@ -63,4 +63,33 @@ internal sealed class PositionMap
 
         return newPosition - shift;
     }
+
+    /// <summary>
+    /// The position in the old text of the end of a part of the new text; an end inside new text goes to the end of the part that
+    /// new text replaced, so the part found in the old text holds all the part was made from.
+    /// </summary>
+    /// <param name="newEnd">The end in the new text: the first character after the part.</param>
+    public int ToOldEnd(int newEnd)
+    {
+        var shift = 0;
+
+        foreach(var edit in _edits)
+        {
+            var newStart = edit.Start + shift;
+            var newEndOfEdit = newStart + edit.NewText.Length;
+
+            if(newEnd <= newStart)
+                break;
+
+            if(newEnd >= newEndOfEdit)
+            {
+                shift += edit.NewText.Length - edit.Length;
+                continue;
+            }
+
+            return edit.End;
+        }
+
+        return newEnd - shift;
+    }
 }

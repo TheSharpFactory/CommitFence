@@ -3,6 +3,46 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.15 — 2026-12-03
+
+### A whole review judges every file it counts
+
+- **`commitfence review --all` judges a tracked file the reading of the whole folder does not take in,** for
+  example a `.cs` file under a folder named `bin` or `obj`. In 1.0.0.14 such a file was counted as reviewed and its
+  findings were never reported, so `review --all tools` of a folder that held only `tools/bin/Gen.cs` passed. Now
+  the analysis says which files it read, and every other listed file is judged on its own, as `review --files`
+  judges it. The review says so in a note.
+
+### Fixes
+
+- **A fix leaves an expression alone when the called method receives its text.** A method can take the text of
+  one of its arguments through `[CallerArgumentExpression]`, as `Debug.Assert` does for its message. A fix that
+  rewrites that argument (`this.` taken away, the other name of a type, the type of `new()`, `.HasValue`, the name
+  of a loop counter) leaves such a place alone and says why; every other place of the file is fixed. The text is
+  kept only when this call lets the method receive it: `Debug.Assert(this.count > 0, "no items")` gives its own
+  message, so `this.` is taken away there.
+- A fix of one file cannot resolve what the project's other files and its packages declare. A method declared
+  there that receives the text of an argument is not known, and the place is fixed.
+- **"Apply fix" in the app marks a finding fixed only when the fix was made from the copy of the file the review
+  read.** When the copy on disk is another one (lines written above a finding after a staged review, for example),
+  no fix is offered and the finding says which copy differs: "Your copy on disk is not the staged copy this review
+  read. Stage it and review again to prepare a fix for this finding." In 1.0.0.14 such a fix could mark a finding
+  fixed that it had not fixed.
+- A place a fix could not try on its own, because too many places of the file could not be fixed, says so: "the
+  fix stopped before trying this place on its own: too many places of the file could not be fixed".
+- A loop counter passed to a parameter whose text the method does not keep is renamed.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.14 — 2026-12-03
 
 ### A fix is written from the rule

@@ -49,6 +49,16 @@ internal static class RunReasons
         return "the place still breaks the rule after the fix";
     }
 
+    public static string TextIsKept()
+    {
+        return "the expression is passed where the text of the argument is kept";
+    }
+
+    public static string NotTried()
+    {
+        return "the fix stopped before trying this place on its own: too many places of the file could not be fixed";
+    }
+
     public static string CodeChanged(string what)
     {
         return "the fix did not keep the code as it was: " + what;

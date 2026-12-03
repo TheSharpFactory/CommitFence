@@ -7,11 +7,12 @@ namespace CF.Analysis.Fixing;
 /// </summary>
 internal sealed class TakenPlace
 {
-    public TakenPlace(Artifact artifact, int originalStart, PlaceWrite write)
+    public TakenPlace(Artifact artifact, int originalStart, PlaceWrite write, int pass)
     {
         Artifact = artifact;
         OriginalStart = originalStart;
         Write = write;
+        Pass = pass;
         Key = PlaceKey.Of(artifact, originalStart);
     }
 
@@ -26,4 +27,7 @@ internal sealed class TakenPlace
 
     /// <summary>What was written for it.</summary>
     public PlaceWrite Write { get; }
+
+    /// <summary>The pass that took it, counted from 0: its changes stand in the text that pass was made on.</summary>
+    public int Pass { get; }
 }

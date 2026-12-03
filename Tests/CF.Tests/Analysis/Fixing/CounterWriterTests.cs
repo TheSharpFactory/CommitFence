@@ -220,7 +220,11 @@ public sealed class CounterWriterTests
         Assert.Empty(fixedCode.NotFixed);
     }
 
-    /// <summary>The counter is kept only where one of the new forms captures its text. A plain call is still renamed.</summary>
+    /// <summary>
+    /// The counter is left alone where a receiver, an element of a collection initializer or an index is passed to the parameter
+    /// whose text the call keeps. It is renamed in a plain call, and wherever it is passed to another parameter than the one whose
+    /// text is kept.
+    /// </summary>
     [Fact]
     public void AReceiverCollectionElementAndIndexWhoseTextIsKeptAreLeftAlone()
     {
@@ -252,9 +256,9 @@ public sealed class CounterWriterTests
         var kept = Lines(
             "        for(var idx = 0; idx < 3; idx++) { idx.Check(); }",
             "        for(var idx = 0; idx < 3; idx++) { var bag = new Bag { idx }; }",
-            "        for(var idx = 0; idx < 3; idx++) { var name = box[idx]; }",
-            "        for(var idx = 0; idx < 3; idx++) { CheckOther(idx, 0); }");
+            "        for(var idx = 0; idx < 3; idx++) { var name = box[idx]; }");
         var renamed = Lines(
+            "        for(var idx = 0; idx < 3; idx++) { CheckOther(idx, 0); }",
             "        for(var idx = 0; idx < 3; idx++)",
             "        {",
             "            Use(idx);",
@@ -265,6 +269,7 @@ public sealed class CounterWriterTests
             "    }",
             "}");
         var expected = declarations + kept + Lines(
+            "        for(var i = 0; i < 3; i++) { CheckOther(i, 0); }",
             "        for(var i = 0; i < 3; i++)",
             "        {",
             "            Use(i);",
@@ -278,12 +283,11 @@ public sealed class CounterWriterTests
         var fixedCode = Try(declarations + kept + renamed, "i");
 
         Assert.Equal(expected, fixedCode.Text);
-        Assert.Single(fixedCode.Fixed);
-        Assert.Equal(4, fixedCode.NotFixed.Count);
+        Assert.Equal(new int[] { 28, 29 }, fixedCode.Fixed);
+        Assert.Equal(3, fixedCode.NotFixed.Count);
         Assert.Equal(25, fixedCode.NotFixed[0].Line);
         Assert.Equal(26, fixedCode.NotFixed[1].Line);
         Assert.Equal(27, fixedCode.NotFixed[2].Line);
-        Assert.Equal(28, fixedCode.NotFixed[3].Line);
         Assert.All(fixedCode.NotFixed, AssertCounterTextIsKept);
         Assert.Empty(fixedCode.Changes);
     }

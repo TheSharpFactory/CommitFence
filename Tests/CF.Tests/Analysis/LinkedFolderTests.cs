@@ -40,8 +40,8 @@ public sealed class LinkedFolderTests
             {
                 var rules = RulesFixture.Parse(NoClass).ActiveRules;
 
-                Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules)));
-                Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(link, rules)));
+                Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules).Findings));
+                Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(link, rules).Findings));
             }
             finally
             {
@@ -72,7 +72,7 @@ public sealed class LinkedFolderTests
             {
                 var rules = RulesFixture.Parse(NoClass).ActiveRules;
 
-                Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules)));
+                Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules).Findings));
             }
             finally
             {

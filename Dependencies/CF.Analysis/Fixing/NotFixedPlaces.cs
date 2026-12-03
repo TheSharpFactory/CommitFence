@@ -59,6 +59,19 @@ internal sealed class NotFixedPlaces
         }
     }
 
+    /// <summary>The reason of the place that stands first in the text; nothing when no place has one.</summary>
+    public string FirstReason()
+    {
+        var keys = new List<PlaceKey>(_keys.Values);
+
+        if(keys.Count == 0)
+            return null;
+
+        keys.Sort(new PlaceKeyOrder());
+
+        return _reasons[keys[0].Id];
+    }
+
     /// <summary>The places as the answer gives them: by line and column in the original text, in the order they stand.</summary>
     /// <param name="original">The original text, walked.</param>
     public List<PlaceNotFixed> ToAnswer(FixWalk original)

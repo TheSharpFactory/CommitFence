@@ -30,4 +30,14 @@ internal static class FixProofs
 
         return reason;
     }
+
+    /// <summary>
+    /// The places a proof that knows its places refuses, each with its reason; the run is made again without them, with no search
+    /// for the places that fail. None when every such proof passes.
+    /// </summary>
+    /// <param name="input">The two texts and what the passes did.</param>
+    public static NotFixedPlaces Refused(ProofInput input)
+    {
+        return CapturedTextProof.Refused(input);
+    }
 }

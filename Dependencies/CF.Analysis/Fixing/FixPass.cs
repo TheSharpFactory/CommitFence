@@ -68,7 +68,7 @@ internal sealed class FixPass
             return;
         }
 
-        var taken = new TakenPlace(place.Artifact, key.Start, write);
+        var taken = new TakenPlace(place.Artifact, key.Start, write, _context.Trail.Count);
 
         _context.Reasons.Forget(key);
         _result.Take(taken, edits);

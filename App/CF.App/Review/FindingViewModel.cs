@@ -25,6 +25,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private readonly Action<string> _openRule;
     private readonly Func<Task<FixAnswer>> _prepare;
     private readonly ReviewFixQueue _fixes;
+    private bool _copyNotReviewed;
 
     public event Action<FindingViewModel, Fix> FixFinished;
 
@@ -122,7 +123,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get
         {
             if(FileChanged)
-                return "A fix changed this file after the review. Review again to prepare a fix for this finding.";
+                return _copyNotReviewed ? CopyNotReviewedText() : "A fix changed this file after the review. Review again to prepare a fix for this finding.";
 
             var failure = ApplyFailure;
 
@@ -139,6 +140,20 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
             return $"Nothing was written to your file: {reason.Trim().TrimEnd('.')}.";
         }
+    }
+
+    /// <summary>
+    /// Why no fix is offered when the copy on disk, which a fix is made from, is not the copy the review read, and how to get one.
+    /// </summary>
+    private string CopyNotReviewedText()
+    {
+        if(IsStagedReview)
+            return "Your copy on disk is not the staged copy this review read. Stage it and review again to prepare a fix for this finding.";
+
+        if(IsFolderReview)
+            return "Your copy on disk changed after the review. Review again to prepare a fix for this finding.";
+
+        return "Your copy on disk is not the committed copy this review read. Commit it and review again to prepare a fix for this finding.";
     }
 
     public string ReachText
@@ -479,6 +494,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
                 if(answer.Reason != null)
                     PreparationProblem = answer.NoFixText;
 
+                return;
+            }
+
+            // the places of the fix are lines of the copy it was made from; on another copy they name other code
+            if(!FixInput.IsReviewedText(answer.Fix, _promptContent))
+            {
+                _copyNotReviewed = true;
+                FileChanged = true;
                 return;
             }
 

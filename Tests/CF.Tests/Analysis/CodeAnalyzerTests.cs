@@ -64,7 +64,7 @@ public sealed class CodeAnalyzerTests
             WriteFile(folder, "obj/Generated.cs", "namespace Sample;\n\npublic class FromObj\n{\n    public object Value = System.DateTime.Now;\n}\n");
             WriteFile(folder, "bin/Built.cs", "namespace Sample;\n\npublic class FromBin\n{\n    public object Value = System.DateTime.Now;\n}\n");
 
-            var found = CodeAnalyzer.AnalyzeFolder(folder, ProductRules.Only("TEAM012"));
+            var found = CodeAnalyzer.AnalyzeFolder(folder, ProductRules.Only("TEAM012")).Findings;
 
             Assert.Equal(2, found.Count);
             Assert.Equal(Path.Combine(Path.GetFullPath(folder), "Helper.cs"), found[0].File);

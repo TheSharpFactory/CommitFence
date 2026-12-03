@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -17,8 +18,9 @@ namespace CF.Core.Review;
 /// </summary>
 /// <remarks>
 /// Only the files git lists are reviewed. A file on disk that git does not list takes part in what the analysis reads, so
-/// that names resolve, and gets no finding and no coverage. When the folder cannot be judged as a whole, each listed file is
-/// judged on its own and the run says why.
+/// that names resolve, and gets no finding and no coverage. The analysis of the folder says which files it read; a listed file
+/// that is not among them is judged on its own and the run says so. When the folder cannot be judged as a whole, each listed
+/// file is judged on its own and the run says why.
 /// </remarks>
 internal sealed class FolderReviewer
 {
@@ -28,9 +30,9 @@ internal sealed class FolderReviewer
 
     private static string ConstantLeftOut { get; } = "whether a const field is needed as a constant was left out";
 
-    private static string FileSeparator { get; } = ": ";
+    private static string TakenInByTheWhole { get; } = "the reading of the whole folder takes in";
 
-    private static string[] BuildFolders { get; } = new string[] { "bin", "obj" };
+    private static string FileSeparator { get; } = ": ";
 
     private readonly IFileSystem _fileSystem;
     private readonly IReadOnlyList<ILanguage> _languages;
@@ -95,10 +97,18 @@ internal sealed class FolderReviewer
         var rules = RulesForFolder(readable[0], request.Rules);
         var projectFolders = request.Run.ProjectFoldersOf(readable[0].Language, _fileSystem);
         var projectFolder = projectFolders.FindForFolder(request.TreeFolder, folder);
+        var read = (HashSet<string>)null;
 
         try
         {
-            ReportFolderFindings(analysis.AnalyzeFolder(folder, projectFolder, rules), readable, request);
+            var answer = analysis.AnalyzeFolder(folder, projectFolder, rules);
+            var whole = new List<ListedCode>();
+            var leftOut = new List<ListedCode>();
+
+            read = KeysOf(answer.FilesRead);
+            SplitByWhatTheWholeRead(readable, read, whole, leftOut);
+            ReportFolderFindings(answer.Findings, whole, request);
+            JudgeLeftOut(analysis, leftOut, request);
         }
         catch(CodeReadException exception)
         {
@@ -118,7 +128,59 @@ internal sealed class FolderReviewer
             JudgeOneAtATime(analysis, readable, "The folder could not be read as a whole (" + exception.Message + ")", request);
         }
 
-        NoteWhatWasRead(analysis, readable, folder, request);
+        NoteWhatWasRead(analysis, readable, read, request);
+    }
+
+    /// <summary>
+    /// The keys of the files the analysis of the whole folder says it read, so that a listed file is told apart as the review
+    /// tells any path apart.
+    /// </summary>
+    private static HashSet<string> KeysOf(IReadOnlyList<string> filesRead)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var path in filesRead)
+        {
+            keys.Add(ListedCode.KeyOf(path));
+        }
+
+        return keys;
+    }
+
+    private static void SplitByWhatTheWholeRead(List<ListedCode> readable, HashSet<string> read, List<ListedCode> whole, List<ListedCode> leftOut)
+    {
+        foreach(var file in readable)
+        {
+            if(read.Contains(ListedCode.KeyOf(file.FullPath)))
+            {
+                whole.Add(file);
+            }
+            else
+            {
+                leftOut.Add(file);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The listed files that the analysis of the whole folder did not read: each is judged on its own, as a review of named
+    /// files does, and the run says so.
+    /// </summary>
+    private void JudgeLeftOut(ICodeAnalysis analysis, List<ListedCode> leftOut, FolderReviewRequest request)
+    {
+        if(leftOut.Count == 0)
+            return;
+
+        if(leftOut.Count == 1)
+        {
+            request.Run.AddNote($"{leftOut[0].ReportedPath} is not among the files {TakenInByTheWhole}, so it was judged on its own; {ConstantLeftOut}.");
+        }
+        else
+        {
+            request.Run.AddNote($"{leftOut.Count.ToString(CultureInfo.InvariantCulture)} files are not among those {TakenInByTheWhole}, so they were judged one at a time; {ConstantLeftOut}.");
+        }
+
+        JudgeEachAlone(analysis, leftOut, request);
     }
 
     /// <summary>
@@ -231,7 +293,12 @@ internal sealed class FolderReviewer
     {
         request.Run.AddNote($"{cause}, so the files were judged one at a time; {ConstantLeftOut}.");
 
-        foreach(var file in readable)
+        JudgeEachAlone(analysis, readable, request);
+    }
+
+    private void JudgeEachAlone(ICodeAnalysis analysis, List<ListedCode> files, FolderReviewRequest request)
+    {
+        foreach(var file in files)
         {
             var rules = FileReviewer.ApplicableRules(request.Rules, file.Language, file.ReportedPath);
             var projectFolders = request.Run.ProjectFoldersOf(file.Language, _fileSystem);
@@ -301,9 +368,10 @@ internal sealed class FolderReviewer
     }
 
     /// <summary>
-    /// What the person is told about what was read: code that a symbol switches, and a file git does not track.
+    /// What the person is told about what was read: code that a symbol switches, and a file git does not track among the files
+    /// the analysis of the whole folder read, when it read the folder.
     /// </summary>
-    private void NoteWhatWasRead(ICodeAnalysis analysis, List<ListedCode> readable, string folder, FolderReviewRequest request)
+    private static void NoteWhatWasRead(ICodeAnalysis analysis, List<ListedCode> readable, HashSet<string> read, FolderReviewRequest request)
     {
         foreach(var file in readable)
         {
@@ -314,11 +382,11 @@ internal sealed class FolderReviewer
             }
         }
 
-        if(HoldsAFileGitDoesNotList(analysis, readable, folder))
+        if(read != null && HoldsAFileGitDoesNotList(readable, read))
             request.Run.AddNote(UntrackedNote);
     }
 
-    private bool HoldsAFileGitDoesNotList(ICodeAnalysis analysis, List<ListedCode> readable, string folder)
+    private static bool HoldsAFileGitDoesNotList(List<ListedCode> readable, HashSet<string> read)
     {
         var listed = new HashSet<string>(StringComparer.Ordinal);
 
@@ -327,24 +395,10 @@ internal sealed class FolderReviewer
             listed.Add(ListedCode.KeyOf(file.FullPath));
         }
 
-        try
+        foreach(var key in read)
         {
-            foreach(var ending in readable[0].Language.FileEndings)
-            {
-                foreach(var path in _fileSystem.FindFiles(folder, ending, BuildFolders))
-                {
-                    if(analysis.JudgesFile(path) && !listed.Contains(ListedCode.KeyOf(path)))
-                        return true;
-                }
-            }
-        }
-        catch(IOException)
-        {
-            // only a note depends on this look at the folder, so a folder that cannot be listed leaves it out
-        }
-        catch(UnauthorizedAccessException)
-        {
-            // only a note depends on this look at the folder, so a folder that cannot be listed leaves it out
+            if(!listed.Contains(key))
+                return true;
         }
 
         return false;

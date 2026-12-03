@@ -12,6 +12,7 @@ using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Services;
+using CF.Core.Texts;
 
 namespace CF.Integration.Tests;
 
@@ -129,6 +130,12 @@ internal sealed class FixReviewFixture : IFixService
     /// <summary>Whether the fix leaves the second place, at line 8, as it was.</summary>
     public bool LeavesTheSecondPlace { get; init; }
 
+    /// <summary>
+    /// Whether the fix is made, as the fix service makes it, from the file as it is on disk now: the first place is fixed, and the second
+    /// is left as it was at the line it stands on in that file.
+    /// </summary>
+    public bool ReadsTheFileOnDisk { get; init; }
+
     public RepositoryLocation Repository { get; }
 
     public static RuleDefinition BracesRule { get; } = new RuleDefinition
@@ -171,6 +178,22 @@ internal sealed class FixReviewFixture : IFixService
     {
         get { return WithMark(AfterSource); }
     }
+
+    /// <summary>The reviewed file with two lines of comment written above the second place, which now stands at line 10.</summary>
+    public static byte[] WithLinesAboveTheSecondPlace
+    {
+        get { return WithMark(BeforeSource.Replace(Maximum, Maximum + CommentAboveTheSecondPlace, StringComparison.Ordinal)); }
+    }
+
+    private static string Maximum { get; } = "var maximum = 250m;\n";
+
+    private static string CommentAboveTheSecondPlace { get; } = "        // The cap comes from the contract.\n        // It is checked again at checkout.\n";
+
+    private static string FirstPlace { get; } = "if (amount < 0) return 0;";
+
+    private static string FirstPlaceWithBraces { get; } = "if (amount < 0)\n        {\n            return 0;\n        }";
+
+    private static string SecondPlace { get; } = "if (amount > maximum) return maximum;";
 
     public static IReadOnlyList<FileRule> FileRules { get; } =
         new FileRule[] {
@@ -293,6 +316,9 @@ internal sealed class FixReviewFixture : IFixService
         if(request.RuleId != "IDE0011")
             return new FixAnswer();
 
+        if(ReadsTheFileOnDisk)
+            return new FixAnswer(FromTheFileOnDisk(request));
+
         return new FixAnswer(LeavesTheSecondPlace ? FirstPlaceOnly(request) : BothPlaces(request));
     }
 
@@ -320,6 +346,39 @@ internal sealed class FixReviewFixture : IFixService
             PlacesFixed = 1,
             NotFixed = new PlaceNotFixed[] { new PlaceNotFixed(8, 9, "the else of this if belongs to another one") }
         };
+    }
+
+    private Fix FromTheFileOnDisk(FixRequest request)
+    {
+        var before = File.ReadAllBytes(PathToSource);
+        var text = File.ReadAllText(PathToSource).ReplaceLineEndings("\n");
+        var after = text.Replace(FirstPlace, FirstPlaceWithBraces, StringComparison.Ordinal);
+
+        return new Fix(before, WithMark(after))
+        {
+            Repository = request.Repository,
+            File = Source,
+            RuleId = "IDE0011",
+            Patch = FirstPlaceOnlyPatch,
+            PlacesFixed = 1,
+            NotFixed = new PlaceNotFixed[] { new PlaceNotFixed(LineOf(text, SecondPlace), 9, "the else of this if belongs to another one") }
+        };
+    }
+
+    private static int LineOf(string text, string code)
+    {
+        var remaining = text.AsSpan();
+        var line = 1;
+
+        while(remaining.Length > 0)
+        {
+            if(TextPieces.TakeNext(ref remaining, '\n').Trim().SequenceEqual(code))
+                return line;
+
+            line++;
+        }
+
+        return 0;
     }
 
     public FixApplied ApplyFix(Fix fix)

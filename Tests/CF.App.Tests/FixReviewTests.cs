@@ -348,6 +348,77 @@ public sealed class FixReviewTests
     }
 
     /// <summary>
+    /// In a review of the staged changes, when lines the review did not read are written to the file above a place the fix leaves as it
+    /// was: a fix prepared before is not written, the finding at that place and another finding of its rule offer no fix, and no
+    /// finding is marked fixed.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task NoFindingIsMarkedFixedWhenTheFileOnDiskIsNotTheReviewedCopy()
+    {
+        using(var scratch = new TestFolder())
+        {
+            var fixture = new FixReviewFixture(scratch.Path) { ReadsTheFileOnDisk = true };
+
+            using(var shell = new ShellHost(new ShellHostParts
+            {
+                FileRules = FixReviewFixture.FileRules,
+                Fixes = fixture,
+                ParentFolder = scratch.Path
+            }))
+            {
+                shell.Review.Result = new FixtureReviewResult(fixture, false).Answer;
+                File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
+
+                var review = shell.Model.Review;
+
+                review.SelectedChoice = review.Choices[1];
+                await review.RunCommand.ExecuteAsync(null);
+
+                var group = Assert.Single(review.FileGroups);
+                var prepared = SingleFindingAtLine(group, 6);
+
+                prepared.IsOpen = true;
+                await prepared.Preparation;
+                Assert.True(prepared.OffersFix);
+
+                File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.WithLinesAboveTheSecondPlace);
+                await prepared.ApplyFixCommand.ExecuteAsync(null);
+
+                Assert.Empty(FixedFindingsOf(group));
+                Assert.Equal("Nothing was written to your file: it changed after the fix was prepared.", prepared.FixNoticeText);
+
+                await ApplyInANewReviewAsync(review, fixture, 8);
+                await ApplyInANewReviewAsync(review, fixture, 6);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reviews again with the lines written above the second place, applies the fix from the finding at the line given, and finds no
+    /// finding marked fixed and the notice of a file that is not the reviewed copy.
+    /// </summary>
+    private static async Task ApplyInANewReviewAsync(ReviewViewModel review, FixReviewFixture fixture, int line)
+    {
+        File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.WithLinesAboveTheSecondPlace);
+        await review.RunCommand.ExecuteAsync(null);
+
+        var group = Assert.Single(review.FileGroups);
+        var blocking = review.BlockingCount;
+        var finding = SingleFindingAtLine(group, line);
+
+        finding.IsOpen = true;
+        await finding.Preparation;
+        await finding.ApplyFixCommand.ExecuteAsync(null);
+
+        Assert.Empty(FixedFindingsOf(group));
+        Assert.Equal(blocking, review.BlockingCount);
+        Assert.Equal(FixReviewFixture.WithLinesAboveTheSecondPlace, File.ReadAllBytes(fixture.PathToSource));
+        Assert.False(finding.OffersFix);
+        Assert.True(finding.IsExcerptStale);
+        Assert.Equal("Your copy on disk is not the staged copy this review read. Stage it and review again to prepare a fix for this finding.", finding.FixNoticeText);
+    }
+
+    /// <summary>
     /// A finding of a rule that has a fix offers it; a finding of a rule of .editorconfig, or of a rule with no fix, offers none.
     /// </summary>
     [AvaloniaFact]

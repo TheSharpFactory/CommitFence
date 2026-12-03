@@ -99,6 +99,41 @@ public sealed class WholeFolderAnalysisTests
     }
 
     /// <summary>
+    /// Files that git tracks under folders named bin and obj, which the analysis of a whole folder does not read, are judged
+    /// each on its own, in a review of the repository and of the folder that holds one, and the review says so.
+    /// </summary>
+    [Fact]
+    public void AFileTrackedUnderAFolderNamedBinOrObjIsJudged()
+    {
+        var generator = ReviewSources.Class("Gen", ReviewSources.SignBad);
+        var model = ReviewSources.Class("Model", ReviewSources.Add, ReviewSources.SignBad);
+
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("whole-bin");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", ReviewSources.Class("Core", ReviewSources.SignOk)));
+            repository.Write("tools/bin/Gen.cs", generator);
+            repository.Write("obj/Model.cs", model);
+            repository.Git("add", "-f", "tools/bin/Gen.cs", "obj/Model.cs");
+            repository.Commit("a clean file and two breaches under folders a build writes to");
+
+            var whole = sandbox.RunProgram(repository.Folder, "review", "--all");
+            var tools = sandbox.RunProgram(repository.Folder, "review", "--all", "tools");
+
+            Assert.True(whole.ExitCode == 1, $"Expected the review to block, but it exited with {whole.ExitCode}:{Environment.NewLine}{whole.Output}{whole.Error}");
+            Assert.Contains($"tools/bin/Gen.cs({ReviewSources.LineOf(generator, "if(x > 0)")},", whole.Output, StringComparison.Ordinal);
+            Assert.Contains($"obj/Model.cs({ReviewSources.LineOf(model, "if(x > 0)")},", whole.Output, StringComparison.Ordinal);
+            Assert.Equal(2, RuleHits.Count(whole.Output, "TEAM010"));
+            Assert.Contains("2 files are in folders that the reading of the whole folder leaves out", whole.Output, StringComparison.Ordinal);
+
+            Assert.True(tools.ExitCode == 1, $"Expected the review to block, but it exited with {tools.ExitCode}:{Environment.NewLine}{tools.Output}{tools.Error}");
+            Assert.Contains($"tools/bin/Gen.cs({ReviewSources.LineOf(generator, "if(x > 0)")},", tools.Output, StringComparison.Ordinal);
+            Assert.Contains("tools/bin/Gen.cs is in a folder that the reading of the whole folder leaves out", tools.Output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// A review of a whole folder keeps nothing in the program's data folder.
     /// </summary>
     [Fact]

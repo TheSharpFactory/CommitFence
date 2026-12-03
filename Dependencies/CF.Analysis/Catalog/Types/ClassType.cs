@@ -61,6 +61,7 @@ internal static class ClassType
             },
             CoverageSyntax(BaseTypes, PropertyValueType.Text, "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.", NoValues),
             Syntax(CSharpNames.IsPartial, PropertyValueType.Boolean, "Whether this part of the class is written partial.", NoValues),
+            FileLocal("Whether the class is written with the file keyword, as file class Helper: a class seen only in its own file, where C# allows no access modifier."),
             Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the class takes, attributes included, documentation comment not.", NoValues),
             Syntax(CSharpNames.FitsOnOneLine, PropertyValueType.Boolean, "Whether the whole class sits on one line.", NoValues),
             Syntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the class.", NoValues),

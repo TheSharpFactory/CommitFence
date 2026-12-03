@@ -41,6 +41,7 @@ internal static class ClassProperties
         return properties
             .Syntax(ClassType.BaseTypes, BaseTypesOf(node.BaseList))
             .Syntax(CSharpNames.IsPartial, node.Modifiers.Any(SyntaxKind.PartialKeyword))
+            .Syntax(CSharpNames.IsFileLocal, node.Modifiers.Any(SyntaxKind.FileKeyword))
             .Syntax(CSharpNames.Lines, lines.LineCount(node))
             .Syntax(CSharpNames.FitsOnOneLine, lines.FitsOnOneLine(node))
             .Syntax(CSharpNames.DocumentationPresent, DeclarationFacts.HasDocumentation(node))

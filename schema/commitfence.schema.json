@@ -1652,6 +1652,10 @@
           "description": "Whether this part of the class is written partial.",
           "$ref": "#/$defs/booleanCondition"
         },
+        "isFileLocal": {
+          "description": "Whether the class is written with the file keyword, as file class Helper: a class seen only in its own file, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
         "lines": {
           "description": "How many lines the class takes, attributes included, documentation comment not.",
           "$ref": "#/$defs/integerCondition"

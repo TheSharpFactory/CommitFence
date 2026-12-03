@@ -21,8 +21,11 @@ internal static class CatalogProperties
     /// <summary>The version a rule asks for when it uses the folder of a class's file inside its project.</summary>
     public static string FolderInProjectRuleVersion { get; } = "1.0.0.13";
 
-    /// <summary>The version a rule asks for when it uses whether a member is an explicit interface implementation.</summary>
-    public static string ExplicitInterfaceRuleVersion { get; } = "1.0.0.14";
+    /// <summary>
+    /// The version a rule asks for when it uses whether a declaration is written where C# allows no access modifier: a member
+    /// that is an explicit interface implementation, or a class written with file.
+    /// </summary>
+    public static string NoAccessModifierRuleVersion { get; } = "1.0.0.14";
 
     public static string[] NoValues { get; } = Array.Empty<string>();
 
@@ -89,7 +92,24 @@ internal static class CatalogProperties
             ValueType = PropertyValueType.Boolean,
             Description = description,
             AllowedValues = NoValues,
-            RuleVersion = ExplicitInterfaceRuleVersion
+            RuleVersion = NoAccessModifierRuleVersion
+        };
+    }
+
+    /// <summary>
+    /// Whether a class is written with the file keyword, read from the file: only a rule for version 1.0.0.14 or later can ask
+    /// about it.
+    /// </summary>
+    public static PropertyDescriptor FileLocal(string description)
+    {
+        return new PropertyDescriptor
+        {
+            Name = CSharpNames.IsFileLocal,
+            Kind = PropertyKind.Syntax,
+            ValueType = PropertyValueType.Boolean,
+            Description = description,
+            AllowedValues = NoValues,
+            RuleVersion = NoAccessModifierRuleVersion
         };
     }
 

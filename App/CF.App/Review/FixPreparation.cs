@@ -27,6 +27,6 @@ internal sealed class FixPreparation
 
     private bool WasFileFixed()
     {
-        return _session.WasFileFixed(_request.Finding.File);
+        return _session.WasFileFixed(_request.File);
     }
 }

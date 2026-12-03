@@ -24,6 +24,7 @@ internal static class MethodProperties
             .Syntax(CSharpNames.IsOverride, DeclarationFacts.IsOverride(node.Modifiers))
             .Syntax(CSharpNames.IsPartial, node.Modifiers.Any(SyntaxKind.PartialKeyword))
             .Syntax(CSharpNames.HasBody, node.Body != null || node.ExpressionBody != null)
+            .Syntax(CSharpNames.IsExplicitInterfaceImplementation, node.ExplicitInterfaceSpecifier != null)
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(containingType))
             .Syntax(CSharpNames.ContainingTypeName, containingType == null ? string.Empty : containingType.Identifier.ValueText)
             .Syntax(CSharpNames.ContainingTypeWrittenAccess, ContainingTypeWrittenAccess(containingType))

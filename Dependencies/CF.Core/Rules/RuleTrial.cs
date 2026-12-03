@@ -57,6 +57,37 @@ public static class RuleTrial
     }
 
     /// <summary>
+    /// What an artifact of the rule's type needs made true for the rule, judged as <see cref="JudgeArtifact" /> judges it.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="artifact">The artifact, which has every property a required condition asks about.</param>
+    /// <returns>
+    /// What the artifact needs, or nothing when the rule does not break it: every <c>require</c> condition that fails for
+    /// a rule that requires, the <c>where</c> conditions for a rule that forbids.
+    /// </returns>
+    public static ArtifactNeed FindNeed(RuleDefinition rule, Artifact artifact)
+    {
+        if(FindLeftOut(rule, artifact) != null)
+            return null;
+
+        if(rule.Forbid)
+            return new ArtifactNeed(true, rule.Where);
+
+        var failed = new List<RuleCondition>();
+
+        foreach(var condition in rule.Require)
+        {
+            if(!condition.IsMetBy(RuleEvaluator.ValueOf(condition.PropertyName, artifact)))
+                failed.Add(condition);
+        }
+
+        if(failed.Count == 0)
+            return null;
+
+        return new ArtifactNeed(false, failed);
+    }
+
+    /// <summary>
     /// The reason a where condition leaves the artifact out of the rule, looking only at the conditions whose property the
     /// artifact has.
     /// </summary>

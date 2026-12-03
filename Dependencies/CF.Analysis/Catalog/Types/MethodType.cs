@@ -21,6 +21,7 @@ internal static class MethodType
             Syntax(CSharpNames.IsOverride, PropertyValueType.Boolean, "Whether the method is written with the override keyword.", NoValues),
             PartialMethodFact(CSharpNames.IsPartial, "Whether the method is written with the partial keyword."),
             PartialMethodFact(CSharpNames.HasBody, "Whether the method has a body, a block or an expression. An abstract or extern method, a method an interface only declares, and the declaring part of a partial method have none."),
+            ExplicitInterfaceImplementation("Whether the method is written with the name of its interface before its own, as void IDisposable.Dispose(): an explicit interface implementation, where C# allows no access modifier."),
             Meaning(CSharpNames.DeclaredAccess, PropertyValueType.Text, "The access the method really has, as the compiler says: the language's default applied when none is written.", DeclaredAccesses),
             Syntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the method is immediately declared in, or none. A record struct is a record.", ContainingTypeKinds),
             Syntax(CSharpNames.ContainingTypeName, PropertyValueType.Text, "The name of that type, or empty.", NoValues),

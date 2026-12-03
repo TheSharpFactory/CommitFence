@@ -18,7 +18,8 @@ internal static class SourceFolder
     private static string ObjFolder { get; } = "obj";
 
     /// <summary>
-    /// Every C# file under the folder, except under a folder named bin or obj, which hold what a build writes.
+    /// Every C# file under the folder, except under a folder named bin or obj, which hold what a build writes, under a
+    /// folder that is a symbolic link or a junction, and a file that is a symbolic link.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
     /// <returns>The full path of each file, in ordinal order.</returns>
@@ -29,8 +30,9 @@ internal static class SourceFolder
     }
 
     /// <summary>
-    /// Every C# file and every project file under the folder, except under a folder named bin or obj, in one walk of the
-    /// folder: nothing above the folder is looked at.
+    /// Every C# file and every project file under the folder, except under a folder named bin or obj and under a folder that
+    /// is a symbolic link or a junction, and except a file that is a symbolic link, in one walk of the folder: nothing above
+    /// the folder is looked at, and the folder given is read whether it is a link or not.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
     /// <returns>The full paths of the C# files and of the project files, each in ordinal order.</returns>
@@ -54,22 +56,50 @@ internal static class SourceFolder
 
     private static void Collect(string folder, List<string> code, List<string> projects)
     {
-        foreach(var file in Directory.GetFiles(folder))
+        var directory = new DirectoryInfo(folder);
+
+        foreach(var file in directory.EnumerateFiles())
         {
-            if(file.EndsWith(SourceEnding, FilePaths.Comparison()))
+            if(IsLink(file))
+                continue;
+
+            if(file.Name.EndsWith(SourceEnding, FilePaths.Comparison()))
             {
-                code.Add(file);
+                code.Add(file.FullName);
             }
-            else if(file.EndsWith(ProjectEnding, StringComparison.OrdinalIgnoreCase))
+            else if(file.Name.EndsWith(ProjectEnding, StringComparison.OrdinalIgnoreCase))
             {
-                projects.Add(file);
+                projects.Add(file.FullName);
             }
         }
 
-        foreach(var child in Directory.GetDirectories(folder))
+        foreach(var child in directory.EnumerateDirectories())
         {
-            if(!IsBuildOutput(Path.GetFileName(child)))
-                Collect(child, code, projects);
+            if(!IsBuildOutput(child.Name) && !IsLink(child))
+                Collect(child.FullName, code, projects);
+        }
+    }
+
+    // A symbolic link or a junction leads wherever its target is, also outside the folder walked. The reparse point attribute
+    // alone does not tell: folders kept by OneDrive and similar programs carry it and are ordinary folders, so it only avoids
+    // asking for the link target of an entry that cannot be a link. An entry whose test fails is treated as a link: what
+    // cannot be told is not followed.
+    private static bool IsLink(FileSystemInfo entry)
+    {
+        try
+        {
+            if(!entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return false;
+
+            return entry.LinkTarget != null;
+        }
+        catch(IOException)
+        {
+            return true;
+        }
+        catch(UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 

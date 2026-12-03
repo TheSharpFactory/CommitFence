@@ -12,7 +12,7 @@ namespace CF.App.Tests.Support;
 
 /// <summary>
 /// The pictures of the fix of a finding on the Review screen: being prepared, ready with its difference, focused, unavailable,
-/// fixed, changed on disk, and refused because the file changed after the review.
+/// fixed, changed on disk, and refused because the file changed after the fix was prepared.
 /// </summary>
 internal static class ReviewFixPictures
 {
@@ -94,7 +94,7 @@ internal static class ReviewFixPictures
                     Assert.True(failed.HasFixNotice);
                     Assert.True(failed.IsExcerptStale);
                     Assert.True(failed.HasCode);
-                    Assert.Equal("Nothing was written to your file: it changed after the review.", failed.FixNoticeText);
+                    Assert.Equal("Nothing was written to your file: it changed after the fix was prepared.", failed.FixNoticeText);
                     Assert.False(failed.OffersFix);
                     host.Save(folder, $"review-fix-failed-{theme}-1440.png");
                     window.Height = 900;

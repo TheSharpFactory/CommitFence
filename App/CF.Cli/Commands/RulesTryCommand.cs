@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Services;
@@ -8,6 +9,7 @@ namespace CF.Cli.Commands;
 
 /// <summary>
 /// Tries a rule on the code of a file, or of standard input, and prints one line for each artifact of the rule's type.
+/// With the repository's own settings file, a file is named by the path git knows, also from a folder reached through a link.
 /// </summary>
 internal sealed class RulesTryCommand
 {
@@ -32,39 +34,59 @@ internal sealed class RulesTryCommand
         _currentFolder = environment.CurrentFolder;
     }
 
+    /// <summary>
+    /// The repository whose own settings file is read; nothing when the settings file was named or there is no repository.
+    /// </summary>
+    public RepositoryLocation Repository { get; init; }
+
     public ExitCode Run()
     {
-        var result = _file == null ? _ruleService.TryRuleOnCode(_settingsPath, _ruleId, _input.ReadToEnd()) : _ruleService.TryRuleOnFile(_settingsPath, _ruleId, ReadableFile());
+        if(_file == null)
+            return Report(_ruleService.TryRuleOnCode(_settingsPath, _ruleId, _input.ReadToEnd()), StandardInputName);
 
-        Print(result, _file == null ? StandardInputName : ReportedPath(_file));
+        var file = FileToTry();
+        var result = _ruleService.TryRuleOnFile(_settingsPath, _ruleId, file);
+
+        // the trial names the file it judged: the real one, when the file was named through a link
+        return Report(result, result.File == null ? ReportedPath(file) : result.File);
+    }
+
+    private ExitCode Report(RuleTryResult result, string name)
+    {
+        Print(result, name);
 
         return result.Status == TryStatus.Tried ? ExitCode.Passed : ExitCode.Incomplete;
     }
 
-    private string ReadableFile()
+    // a file of the repository is named from its top folder by the path git knows, as the current folder may be reached through a link
+    private string FileToTry()
     {
-        var path = Path.GetFullPath(_file, _currentFolder);
+        var full = Path.GetFullPath(_file, _currentFolder);
 
-        try
-        {
-            File.OpenRead(path).Dispose();
+        if(Repository == null)
+            return full;
 
-            return path;
-        }
-        catch(Exception exception) when(exception is IOException || exception is UnauthorizedAccessException)
-        {
-            throw new RuleChangeException($"The file '{_file}' cannot be read: {exception.Message}");
-        }
+        var path = Repository.PathOf(full);
+
+        if(path.Length == 0 || LeavesRepository(path))
+            return full;
+
+        return Path.GetFullPath(path, Repository.WorkFolder);
     }
 
-    private string ReportedPath(string file)
+    private static bool LeavesRepository(string path)
+    {
+        return string.Equals(path, "..", StringComparison.Ordinal) || path.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(path);
+    }
+
+    private string ReportedPath(string full)
     {
         var repositoryFolder = Path.GetDirectoryName(_settingsPath);
 
         if(repositoryFolder == null)
             repositoryFolder = _currentFolder;
 
-        return Path.GetRelativePath(repositoryFolder, Path.GetFullPath(file, _currentFolder)).Replace('\\', '/');
+        return Path.GetRelativePath(repositoryFolder, full).Replace('\\', '/');
     }
 
     private void Print(RuleTryResult result, string name)

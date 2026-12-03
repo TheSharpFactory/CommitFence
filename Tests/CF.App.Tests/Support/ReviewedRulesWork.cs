@@ -23,11 +23,11 @@ internal sealed class ReviewedRulesWork
     }
 
     /// <summary>
-    /// Records on the result the rule of each of its findings; a result with no finding is left as it is.
+    /// Records on the result the rule of each of its findings; a result with no finding, or one that already names its rules, is left as it is.
     /// </summary>
     public void AddTo(ReviewResult result)
     {
-        if(result.Findings.Count == 0)
+        if(result.Findings.Count == 0 || result.ReviewedRules.Count > 0)
             return;
 
         var team = new Dictionary<string, RuleDefinition>(StringComparer.Ordinal);

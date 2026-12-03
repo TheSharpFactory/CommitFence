@@ -13,16 +13,29 @@ public sealed class ChangeResolver
 {
     private readonly IGit _git;
     private readonly IReadOnlyList<ILanguage> _languages;
+    private readonly IFileSystem _fileSystem;
+
+    /// <summary>
+    /// Creates the resolver, which takes the folder of a whole review for one that is not a link.
+    /// </summary>
+    /// <param name="git">Answers the questions about the repository.</param>
+    /// <param name="languages">The languages that give each file its identifier.</param>
+    public ChangeResolver(IGit git, IReadOnlyList<ILanguage> languages)
+        : this(git, languages, null)
+    {
+    }
 
     /// <summary>
     /// Creates the resolver.
     /// </summary>
     /// <param name="git">Answers the questions about the repository.</param>
     /// <param name="languages">The languages that give each file its identifier.</param>
-    public ChangeResolver(IGit git, IReadOnlyList<ILanguage> languages)
+    /// <param name="fileSystem">Says whether the folder of a whole review is a symbolic link or a junction, and where it ends.</param>
+    public ChangeResolver(IGit git, IReadOnlyList<ILanguage> languages, IFileSystem fileSystem)
     {
         _git = git;
         _languages = languages;
+        _fileSystem = fileSystem;
     }
 
     /// <summary>
@@ -59,7 +72,7 @@ public sealed class ChangeResolver
             case ScopeKind.Range:
                 return new List<ChangeSet> { ResolveRange(repository, builder, scope) };
             case ScopeKind.WholeFolder:
-                return new List<ChangeSet> { new WholeFolderResolver(_git, repository, builder, _languages).Resolve(scope.TargetPath) };
+                return new List<ChangeSet> { new WholeFolderResolver(_git, repository, builder, _languages).Resolve(scope.TargetPath, _fileSystem) };
             default:
                 throw new ArgumentOutOfRangeException(nameof(scope), scope.Kind, "Unknown scope.");
         }

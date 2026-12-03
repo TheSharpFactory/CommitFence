@@ -104,7 +104,7 @@ public static class CompositionRoot
             Machine = new FileMachineSettings(dataFolder),
             Exemptions = new ExemptionService(git, languages),
             Stats = new StatsService(git, parts.Clock, history, rules),
-            Fixes = new FixService(fileSystem)
+            Fixes = new FixService(fileSystem, languages, analyses)
         };
     }
 
@@ -124,7 +124,7 @@ public static class CompositionRoot
         var parts = request.Parts;
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
         var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, request.Analyses);
-        var namedFiles = new NamedFilesReview(parts.Clock, settings, fileReviewer);
+        var namedFiles = new NamedFilesReview(parts.Clock, settings, fileReviewer, parts.FileSystem);
         var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
         {
             Parts = parts,
@@ -137,7 +137,7 @@ public static class CompositionRoot
             Clock = parts.Clock,
             Git = parts.Git,
             ProgramLock = new FileProgramLock(),
-            ChangeResolver = new ChangeResolver(parts.Git, request.Languages),
+            ChangeResolver = new ChangeResolver(parts.Git, request.Languages, parts.FileSystem),
             ChangeSetReview = changeSetReview,
             History = request.History
         });
@@ -152,7 +152,8 @@ public static class CompositionRoot
             Languages = request.Languages,
             Settings = request.Settings,
             FileReviewer = request.FileReviewer,
-            Git = request.Parts.Git
+            Git = request.Parts.Git,
+            FileSystem = request.Parts.FileSystem
         });
     }
 }

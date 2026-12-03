@@ -183,19 +183,42 @@ public sealed class SystemFileSystem : IFileSystem
 
     private static void Collect(string folder, string extension, IReadOnlyList<string> skippedFolderNames, List<string> found)
     {
+        var directory = new DirectoryInfo(folder);
+
         // a file system may spell an ending or a folder name in any letter case, so the case is ignored here
-        foreach(var file in Directory.EnumerateFiles(folder))
+        foreach(var file in directory.EnumerateFiles())
         {
-            if(file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                found.Add(file);
+            if(file.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && !IsLinked(file))
+                found.Add(file.FullName);
         }
 
-        foreach(var child in Directory.EnumerateDirectories(folder))
+        foreach(var child in directory.EnumerateDirectories())
         {
-            var name = Path.GetFileName(child);
+            if(!skippedFolderNames.Contains(child.Name, StringComparer.OrdinalIgnoreCase) && !IsLinked(child))
+                Collect(child.FullName, extension, skippedFolderNames, found);
+        }
+    }
 
-            if(!skippedFolderNames.Contains(name, StringComparer.OrdinalIgnoreCase))
-                Collect(child, extension, skippedFolderNames, found);
+    // A symbolic link or a junction leads wherever its target is, also outside the folder searched. The reparse point attribute
+    // alone does not tell: folders kept by OneDrive and similar programs carry it and are ordinary folders, so it only avoids
+    // asking for the link target of an entry that cannot be a link. An entry whose test fails is treated as a link: what
+    // cannot be told is not followed.
+    private static bool IsLinked(FileSystemInfo entry)
+    {
+        try
+        {
+            if(!entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return false;
+
+            return entry.LinkTarget != null;
+        }
+        catch(IOException)
+        {
+            return true;
+        }
+        catch(UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 
@@ -207,6 +230,20 @@ public sealed class SystemFileSystem : IFileSystem
         files.Sort(StringComparer.Ordinal);
 
         return files;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<LinkedPath> FollowLinks(string folder, IReadOnlyList<string> paths)
+    {
+        var follower = new LinkFollower(folder, MaxLinkDepth);
+        var answers = new List<LinkedPath>(paths.Count);
+
+        foreach(var path in paths)
+        {
+            answers.Add(follower.Follow(path));
+        }
+
+        return answers;
     }
 
     /// <inheritdoc />

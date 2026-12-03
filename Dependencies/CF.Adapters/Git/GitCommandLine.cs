@@ -33,17 +33,20 @@ public sealed class GitCommandLine : IGit, IDoctorGit, IWorkingStatus
     /// <inheritdoc />
     public RepositoryLocation FindRepository(string folder)
     {
-        var result = _git.RunOutsideRepository(folder, new List<string> { "rev-parse", "--show-toplevel", "--absolute-git-dir" });
+        var result = _git.RunOutsideRepository(folder, new List<string> { "rev-parse", "--show-toplevel", "--absolute-git-dir", "--show-prefix" });
 
         if(result.ExitCode == -1)
             throw new GitException(string.IsNullOrWhiteSpace(result.Error) ? GitRunner.Describe(new List<string> { "rev-parse" }, result) : result.Error);
 
         var lines = SplitLines(result.Output);
 
-        if(result.ExitCode != 0 || lines.Count != 2)
+        if(result.ExitCode != 0 || lines.Count < 2 || lines.Count > 3)
             return null;
 
-        return new RepositoryLocation(lines[0], lines[1]);
+        // at the top folder git's prefix is an empty line, which leaves the two lines before it
+        var prefix = lines.Count == 3 ? lines[2] : string.Empty;
+
+        return new RepositoryLocation(lines[0], lines[1], folder, prefix);
     }
 
     /// <inheritdoc />

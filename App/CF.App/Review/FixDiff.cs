@@ -46,7 +46,7 @@ internal sealed class FixDiff
 
             if(line.StartsWith("@@ ", StringComparison.Ordinal))
             {
-                FinishPlace();
+                FinishPlace(oldLine);
                 var count = line.Split(ranges, ' ');
 
                 oldLine = FirstLine(HunkRange(line, ranges.Slice(0, count), 1));
@@ -60,7 +60,7 @@ internal sealed class FixDiff
 
             if(line[0] == ' ')
             {
-                FinishPlace();
+                FinishPlace(oldLine);
                 _rows.Add(after.Row(oldLine++, newLine++));
             }
             else if(line[0] == '-')
@@ -79,7 +79,7 @@ internal sealed class FixDiff
             }
         }
 
-        FinishPlace();
+        FinishPlace(oldLine);
 
         return _rows;
     }
@@ -91,13 +91,20 @@ internal sealed class FixDiff
         return line.Slice(range.Start.Value, range.End.Value - range.Start.Value);
     }
 
-    private void FinishPlace()
+    private void FinishPlace(int nextOldLine)
     {
         if(_removed.Count > 0)
         {
             var firstChanged = _rows[_rows.Count - _removed.Count - _added.Count];
 
             firstChanged.PlaceLabel = PlaceLabel(_removed[0].OldLine.Value, _removed[_removed.Count - 1].OldLine.Value);
+        }
+        else if(_added.Count > 0)
+        {
+            // a place that only adds lines sits between two lines of the old text: a finding at either one is its finding
+            var firstChanged = _rows[_rows.Count - _added.Count];
+
+            firstChanged.PlaceLabel = PlaceLabel(Math.Max(1, nextOldLine - 1), nextOldLine);
         }
 
         MarkChanges(_removed, _added);

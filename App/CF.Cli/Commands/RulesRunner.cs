@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -15,13 +16,14 @@ internal sealed class RulesRunner
 {
     private readonly IRuleService _ruleService;
     private readonly CommandEnvironment _environment;
-    private readonly Func<string> _defaultSettingsPath;
+    private readonly Func<OpenedFolder> _openFolder;
 
-    public RulesRunner(IRuleService ruleService, CommandEnvironment environment, Func<string> defaultSettingsPath)
+    // the current folder is opened only when no settings file is named; nothing comes back when no folder can be opened
+    public RulesRunner(IRuleService ruleService, CommandEnvironment environment, Func<OpenedFolder> openFolder)
     {
         _ruleService = ruleService;
         _environment = environment;
-        _defaultSettingsPath = defaultSettingsPath;
+        _openFolder = openFolder;
     }
 
     public ExitCode Run(string[] args)
@@ -31,11 +33,12 @@ internal sealed class RulesRunner
         if(arguments.Error != null)
             return Fail(arguments.Error + Environment.NewLine + UsageText.Text);
 
-        var settingsPath = arguments.SettingsPath == null ? _defaultSettingsPath() : Path.GetFullPath(arguments.SettingsPath, _environment.CurrentFolder);
+        var opened = arguments.SettingsPath == null ? _openFolder() : null;
+        var settingsPath = arguments.SettingsPath == null ? DefaultSettingsPath(opened) : Path.GetFullPath(arguments.SettingsPath, _environment.CurrentFolder);
 
         try
         {
-            return RunSubcommand(arguments, settingsPath);
+            return RunSubcommand(arguments, settingsPath, RepositoryOf(opened));
         }
         catch(SettingsException exception)
         {
@@ -47,7 +50,24 @@ internal sealed class RulesRunner
         }
     }
 
-    private ExitCode RunSubcommand(RulesArguments arguments, string settingsPath)
+    private string DefaultSettingsPath(OpenedFolder opened)
+    {
+        if(opened == null || opened.SettingsPath == null)
+            return SettingsFileName.PathIn(_environment.CurrentFolder);
+
+        return opened.SettingsPath;
+    }
+
+    // the repository whose own settings file is read: the one the settings file of the opened folder belongs to
+    private static RepositoryLocation RepositoryOf(OpenedFolder opened)
+    {
+        if(opened == null || opened.SettingsPath == null)
+            return null;
+
+        return opened.Repository;
+    }
+
+    private ExitCode RunSubcommand(RulesArguments arguments, string settingsPath, RepositoryLocation repository)
     {
         var output = _environment.Output;
         var subcommand = arguments.Subcommand;
@@ -77,7 +97,7 @@ internal sealed class RulesRunner
             return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
 
         if(subcommand == "try")
-            return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments).Run();
+            return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments) { Repository = repository }.Run();
 
         if(subcommand == "show")
             return new RulesShowCommand(_ruleService, _environment, settingsPath, arguments).Run();

@@ -95,6 +95,7 @@ be reviewed, each with how to fix it.
 | `commitfence rules add`, `set`, `copy`, `remove` | Writes, changes, copies and removes a team rule |
 | `commitfence rules enable`, `disable`, `severity <id> block\|warn` | Switches a rule, or chooses whether it blocks or only warns |
 | `commitfence rules try <id> [<file>]` | Runs a rule on a file, or on standard input if the rule does not read the file's name |
+| `commitfence fix <rule> <file> [--apply]` | Prints the patch that fixes every place of a rule in a file, as the file is now; with `--apply` it changes that one file in place and nothing else |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
 | `commitfence review --staged [--quick]` | Reviews what is staged: the rules about what the code means are judged from each changed file alone. |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |

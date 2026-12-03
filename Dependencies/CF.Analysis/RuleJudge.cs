@@ -77,7 +77,13 @@ internal sealed class RuleJudge
         return byType;
     }
 
-    private static List<Artifact> Judgeable(JudgedRule judged, List<Artifact> artifacts)
+    /// <summary>
+    /// The artifacts of a rule's type that a rule is judged on: those that have every property its conditions name.
+    /// </summary>
+    /// <param name="judged">The rule.</param>
+    /// <param name="artifacts">The artifacts of the rule's type.</param>
+    /// <returns>The artifacts the rule can be judged on, in the order given.</returns>
+    public static List<Artifact> Judgeable(JudgedRule judged, List<Artifact> artifacts)
     {
         var judgeable = new List<Artifact>(artifacts.Count);
 

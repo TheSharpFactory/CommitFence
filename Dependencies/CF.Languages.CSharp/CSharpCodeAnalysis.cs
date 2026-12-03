@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CF.Analysis;
 using CF.Analysis.Catalog.Types;
 using CF.Core.Findings;
+using CF.Core.Fixes;
 using CF.Core.Rules;
 using CF.Languages.CSharp.Catalog.Types;
 using Microsoft.CodeAnalysis;
@@ -63,11 +64,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFolder(folder, rules);
+            return CodeAnalyzer.AnalyzeFolder(folder, projectFolder, rules);
         }
         catch(SdkNotFoundException exception)
         {
@@ -125,6 +126,42 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
         {
             throw new AnalysisNotReadyException(exception.Message);
         }
+    }
+
+    /// <inheritdoc />
+    public bool CanFix(RuleDefinition rule)
+    {
+        return CodeAnalyzer.CanFix(rule);
+    }
+
+    /// <inheritdoc />
+    public bool NeedsProjectFolder(RuleDefinition rule)
+    {
+        return NamesFolderInProject(rule.Where) || NamesFolderInProject(rule.Require);
+    }
+
+    /// <inheritdoc />
+    public FixedCode FixFile(CodeToFix code, RuleDefinition rule)
+    {
+        try
+        {
+            return CodeAnalyzer.FixFile(code, rule);
+        }
+        catch(SdkNotFoundException exception)
+        {
+            throw new AnalysisNotReadyException(exception.Message);
+        }
+    }
+
+    private static bool NamesFolderInProject(IReadOnlyList<RuleCondition> conditions)
+    {
+        foreach(var condition in conditions)
+        {
+            if(string.CompareOrdinal(condition.PropertyName, ClassType.FolderInProject) == 0)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool HasLineStartingConditionalSection(string code)

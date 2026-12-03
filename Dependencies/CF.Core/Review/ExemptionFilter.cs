@@ -88,6 +88,28 @@ internal sealed class ExemptionFilter
             && (comment.Line == line || (comment.CommentOnlyLine && comment.Line + 1 == line));
     }
 
+    /// <summary>
+    /// The lines of a file that the allow comments set aside for one rule: the lines a review would not report the rule on.
+    /// </summary>
+    /// <param name="comments">The allow comments of the file, as <see cref="Read" /> gives them.</param>
+    /// <param name="ruleId">The rule.</param>
+    /// <returns>The lines, counted from 1, in the order of the comments.</returns>
+    public static IReadOnlyList<int> LinesSetAside(IReadOnlyList<SourceExemption> comments, string ruleId)
+    {
+        var lines = new List<int>();
+
+        foreach(var comment in comments)
+        {
+            if(Covers(comment, ruleId, comment.Line))
+                lines.Add(comment.Line);
+
+            if(Covers(comment, ruleId, comment.Line + 1))
+                lines.Add(comment.Line + 1);
+        }
+
+        return lines;
+    }
+
     public void Clear()
     {
         _byPath.Clear();

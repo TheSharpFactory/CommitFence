@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CF.Core\CF.Core.csproj" />
+    <!-- the artifact model: a declaration is read into an object and written back by the writers of the model -->
+    <ProjectReference Include="..\CF.CSharpGenerator\CF.CSharpGenerator.csproj" />
   </ItemGroup>
 
   <ItemGroup>

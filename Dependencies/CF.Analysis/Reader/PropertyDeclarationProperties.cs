@@ -41,6 +41,7 @@ internal static class PropertyDeclarationProperties
             .Syntax(CSharpNames.Modifiers, DeclarationFacts.ModifierText(node.Modifiers))
             .Syntax(PropertyType.IsStatic, node.Modifiers.Any(SyntaxKind.StaticKeyword))
             .Syntax(CSharpNames.IsOverride, DeclarationFacts.IsOverride(node.Modifiers))
+            .Syntax(CSharpNames.IsExplicitInterfaceImplementation, node.ExplicitInterfaceSpecifier != null)
             .Syntax(CSharpNames.ContainingType, DeclarationFacts.KindOfType(containingType))
             .Syntax(CSharpNames.ContainingTypeWrittenAccess, ContainingTypeWrittenAccess(containingType))
             .Syntax(CSharpNames.DocumentationPresent, DeclarationFacts.HasDocumentation(node))

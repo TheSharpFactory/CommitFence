@@ -16,7 +16,8 @@ namespace CF.Core.Changes;
 /// its folder only: a project that compiles files from outside its own folder is judged for the files inside it, and
 /// a second project in the same folder is judged too. Git says which files there are; their content is what the working
 /// folder holds, which the review reads where it lies. A target written in other letters than the tracked folder is taken
-/// for it when exactly one tracked folder or project file differs from it in case alone.
+/// for it when exactly one tracked folder or project file differs from it in case alone. A target that is a link, or lies
+/// behind one, is the folder the link ends at when that is inside the working folder, and is refused when it is not.
 /// </remarks>
 internal sealed class WholeFolderResolver
 {
@@ -37,7 +38,19 @@ internal sealed class WholeFolderResolver
     /// <exception cref="ReviewTargetException">The target cannot be used.</exception>
     public ChangeSet Resolve(string targetPath)
     {
-        var relative = targetPath.Length == 0 ? string.Empty : RelativeToRepository(targetPath);
+        return Resolve(targetPath, null);
+    }
+
+    /// <summary>
+    /// The change set of the target, its folder found through the links on the way.
+    /// </summary>
+    /// <param name="targetPath">The folder or project file to review, as a full path; empty for the whole repository.</param>
+    /// <param name="fileSystem">Says whether the target is a link and where it ends; without it, the target is taken as it is.</param>
+    /// <exception cref="ScopeException">The repository has no commit.</exception>
+    /// <exception cref="ReviewTargetException">The target cannot be used.</exception>
+    public ChangeSet Resolve(string targetPath, IFileSystem fileSystem)
+    {
+        var relative = targetPath.Length == 0 ? string.Empty : RelativeToRepository(targetPath, fileSystem);
         var commit = _git.ResolveCommit(_repository, "HEAD");
 
         if(commit == null)
@@ -160,14 +173,41 @@ internal sealed class WholeFolderResolver
         return path.Length == relative.Length || path[relative.Length] == '/';
     }
 
-    private string RelativeToRepository(string targetPath)
+    /// <summary>
+    /// The path git knows the target by, also when the folder it was named from was reached through a link; for a target
+    /// that is a link, or lies behind one, the path where the link ends.
+    /// </summary>
+    private string RelativeToRepository(string targetPath, IFileSystem fileSystem)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(_repository.WorkFolder), Path.GetFullPath(targetPath));
-        var outside = relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative);
+        var relative = _repository.PathOf(targetPath);
+        var outside = relative == ".." || relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative);
 
         if(outside)
             throw new ReviewTargetException($"'{targetPath}' is outside the repository at {_repository.WorkFolder}");
 
-        return relative == "." ? string.Empty : relative.Replace(Path.DirectorySeparatorChar, '/').Trim('/');
+        if(relative.Length == 0 || fileSystem == null)
+            return relative;
+
+        var answer = fileSystem.FollowLinks(_repository.WorkFolder, new List<string> { relative })[0];
+
+        if(answer.ReadError != null)
+            throw new ReviewTargetException($"'{relative}' cannot be read: {answer.ReadError}");
+
+        if(answer.Kind == LinkKind.Outside)
+            throw new ReviewTargetException($"'{relative}' leads outside the repository at {_repository.WorkFolder}");
+
+        if(answer.Kind == LinkKind.Unknown)
+            throw new ReviewTargetException(UnknownEnd(relative, answer.Link));
+
+        return answer.RealPath;
+    }
+
+    // the folder named may be the link itself, or lie behind it
+    private static string UnknownEnd(string relative, string link)
+    {
+        if(string.Equals(relative, link, StringComparison.Ordinal))
+            return $"'{relative}' is a link, and where it leads cannot be read";
+
+        return $"'{relative}' lies behind the link {link}, and where that link leads cannot be read";
     }
 }

@@ -31,6 +31,7 @@ internal static class PropertyType
             CoverageSyntax(CSharpNames.Modifiers, PropertyValueType.Text, "Every modifier keyword written, in the order written, separated by a space.", NoValues),
             CoverageSyntax(IsStatic, PropertyValueType.Boolean, "Whether the property is declared static.", NoValues),
             CoverageSyntax(CSharpNames.IsOverride, PropertyValueType.Boolean, "Whether the property is written with the override keyword.", NoValues),
+            ExplicitInterfaceImplementation("Whether the property or indexer is written with the name of its interface before its own, as int IGauge.Value { get; }: an explicit interface implementation, where C# allows no access modifier."),
             CoverageSyntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the property is immediately declared in, or none. A record struct is a record.", ContainingTypeKinds),
             CoverageSyntax(CSharpNames.ContainingTypeWrittenAccess, PropertyValueType.Text, "The access keyword written on that type, or none.", WrittenAccesses),
             CoverageSyntax(CSharpNames.DocumentationPresent, PropertyValueType.Boolean, "Whether a documentation comment comes right before the property.", NoValues),

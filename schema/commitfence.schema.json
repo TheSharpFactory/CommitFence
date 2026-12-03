@@ -137,7 +137,7 @@
             "An if statement. Each else if is an if statement of its own, and it is found where the if keyword after the else is.",
             "A method of a class, struct, record or interface. Constructors, local functions, lambdas and accessors are not methods.",
             "A class. Structs, records and interfaces are not classes.",
-            "A place where code refers to a type or to a member of a type, as the compiler resolved the name.",
+            "A place where code refers to a type or to a member of a type, as the compiler resolved the name. A type written with its C# keyword (int, string) is a use of that type.",
             "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes. Rules for it need CommitFence 1.0.0.6 or newer.",
             "A piece of C# syntax a team may forbid, one per place it is written. Rules for it need CommitFence 1.0.0.8 or newer.",
             "A for, foreach, while or do loop. Rules for it need CommitFence 1.0.0.8 or newer.",
@@ -1043,6 +1043,10 @@
           "description": "Whether the method has a body, a block or an expression. An abstract or extern method, a method an interface only declares, and the declaring part of a partial method have none. Needs CommitFence 1.0.0.9 or newer.",
           "$ref": "#/$defs/booleanCondition"
         },
+        "isExplicitInterfaceImplementation": {
+          "description": "Whether the method is written with the name of its interface before its own, as void IDisposable.Dispose(): an explicit interface implementation, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
         "declaredAccess": {
           "description": "The access the method really has, as the compiler says: the language's default applied when none is written.",
           "anyOf": [
@@ -1648,6 +1652,10 @@
           "description": "Whether this part of the class is written partial.",
           "$ref": "#/$defs/booleanCondition"
         },
+        "isFileLocal": {
+          "description": "Whether the class is written with the file keyword, as file class Helper: a class seen only in its own file, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
         "lines": {
           "description": "How many lines the class takes, attributes included, documentation comment not.",
           "$ref": "#/$defs/integerCondition"
@@ -1668,7 +1676,7 @@
     },
     "conditions-usage": {
       "type": "object",
-      "description": "A place where code refers to a type or to a member of a type, as the compiler resolved the name.",
+      "description": "A place where code refers to a type or to a member of a type, as the compiler resolved the name. A type written with its C# keyword (int, string) is a use of that type.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
@@ -1685,7 +1693,7 @@
           "$ref": "#/$defs/textCondition"
         },
         "writtenName": {
-          "description": "The simple name as written in source, without qualification or type arguments. Empty when the use has no simple name of its own. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The simple name as written in source, without qualification or type arguments. For a type written with its C# keyword (int, string), the name is the keyword. Empty when the use has no simple name of its own. Needs CommitFence 1.0.0.8 or newer.",
           "$ref": "#/$defs/textCondition"
         },
         "isCall": {
@@ -3346,6 +3354,10 @@
         },
         "isOverride": {
           "description": "Whether the property is written with the override keyword. Needs CommitFence 1.0.0.8 or newer.",
+          "$ref": "#/$defs/booleanCondition"
+        },
+        "isExplicitInterfaceImplementation": {
+          "description": "Whether the property or indexer is written with the name of its interface before its own, as int IGauge.Value { get; }: an explicit interface implementation, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
           "$ref": "#/$defs/booleanCondition"
         },
         "containingType": {

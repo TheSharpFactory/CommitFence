@@ -115,15 +115,20 @@ internal sealed class CommandRunner
 
     private string DefaultSettingsPath()
     {
+        var opened = OpenCurrentFolder();
+
+        if(opened == null || opened.SettingsPath == null)
+            return SettingsFileName.PathIn(_currentFolder);
+
+        return opened.SettingsPath;
+    }
+
+    private OpenedFolder OpenCurrentFolder()
+    {
         if(_folders == null)
-            return SettingsFileName.PathIn(_currentFolder);
+            return null;
 
-        var path = _folders.Open(_currentFolder).SettingsPath;
-
-        if(path == null)
-            return SettingsFileName.PathIn(_currentFolder);
-
-        return path;
+        return _folders.Open(_currentFolder);
     }
 
     private CommandEnvironment SettingsEnvironment()
@@ -162,7 +167,7 @@ internal sealed class CommandRunner
 
     private ExitCode RunRules(string[] args)
     {
-        return new RulesRunner(_ruleService, _environment, DefaultSettingsPath).Run(args);
+        return new RulesRunner(_ruleService, _environment, OpenCurrentFolder).Run(args);
     }
 
     private ExitCode RunSettings(string[] args)
@@ -182,7 +187,7 @@ internal sealed class CommandRunner
 
     private ExitCode RunFix(string[] args)
     {
-        return new FixCommand(_reviewService, _fixes, _environment).Run(args);
+        return new FixCommand(_folders, _fixes, _environment).Run(args);
     }
 
     private ExitCode RunReview(string[] args)
@@ -224,7 +229,7 @@ internal sealed class CommandRunner
         {
             var files = new ReviewCommandRequest { SettingsPath = settingsPath, Arguments = arguments };
 
-            return new ReviewCommand(_reviewService, _environment, files, arguments.AsSarif ? _productInfo.Version : string.Empty).Run();
+            return new ReviewCommand(_reviewService, _environment, files, arguments.AsSarif ? _productInfo.Version : string.Empty) { Folders = _folders }.Run();
         }
 
         var givenPath = arguments.SettingsPath == null ? null : settingsPath;

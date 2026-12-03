@@ -3,6 +3,85 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.14 — 2026-12-03
+
+### A fix is written from the rule
+
+- **`commitfence fix <rule> <file>` and "Apply fix" in the app fix code from the rule itself:** what the rule is
+  `for`, its `where`, and what it requires or forbids. It works for a rule you wrote as it does for a shared one.
+  `commitfence fix` prints the patch for every place of the rule in the file; with `--apply` it changes that one
+  file in place and nothing else.
+- **What a fix can write:** blank lines and braces; the body of an `else`; line endings; one variable per
+  declaration; the place of attributes and of a documentation comment; the access modifier of a class, a method, a
+  constructor, a field and a property; `partial`, `override` and the other modifiers of a declaration; a
+  documentation comment with an empty summary, and what an existing comment lacks; `this.` taken away; the other
+  name of a type, as `int` for `Int32`; the type of `new()`; `.HasValue` for a comparison with null; the name of a
+  loop counter.
+- **Every fixed file is proven before it is shown.** The fixed text has to parse, keep every comment and every
+  attribute a person wrote, hold the tokens it held apart from the change, and mean the same: a name still binds
+  to what it bound to. A place whose proof fails is left alone with its reason, and the rest of the file is fixed.
+- **Everything a fix does not have to change stays as it is,** byte for byte: the byte order mark, the line
+  endings, tabs and white space.
+- **A fix writes nothing C# refuses,** for example `virtual` on a private member or an access modifier on an
+  explicit interface implementation. Such a place is left alone and the reason says why.
+- **A fix that changes what the program does says so in a sentence,** for example a class that becomes `sealed`.
+- **A place that is not fixed gives its reason in plain words.** `commitfence fix` prints one line per place,
+  `<file>(<line>,<column>): not fixed: <reason>`. In the app such a finding offers no "Apply fix" and shows the
+  reason.
+- A rule that has no automatic fix answers "No automatic fix for this rule."
+- `commitfence fix` ends with exit code 3 when the settings file is missing or cannot be read, as every other
+  command does.
+
+### Two new properties for a rule
+
+- **`isExplicitInterfaceImplementation`, of a method and of a property (an indexer included):** true when the
+  member is written with the name of its interface before its own, as `void IDisposable.Dispose()`. C# allows no
+  access modifier there.
+- **`isFileLocal`, of a class:** true when the class is written with `file`, as `file class Helper`. C# allows no
+  access modifier there either.
+- A settings file with a rule that names one of them asks for `"requires": "1.0.0.14"`.
+- **The shared rules "a method writes its access modifier" and "a class writes its access modifier" leave both
+  out,** so an explicit interface implementation and a `file` class are no longer reported. The shared rules file,
+  `team/commitfence.json`, asks for 1.0.0.14.
+
+### Linked folders
+
+- **A file behind a symbolic link or a junction that leads outside the folder under review is never opened.** A
+  review lists it as `incomplete: not judged: it lies behind the link <link>, which leads outside the folder under
+  review` and ends incomplete. `commitfence fix` and `commitfence rules try` refuse it and say why; `fix --apply`
+  writes nothing there.
+- **A file reached through a link that ends inside the folder under review is judged once, under its own path.**
+  The review says so in a note, and a rule's `paths` are matched against that path. A file staged only under the
+  link, or staged with other content than under its own path, is judged as its own entry.
+- **`commitfence fix`, `rules try`, `review --files` and `review --all .` work from a folder reached through a
+  link,** and name each file by its path in the repository.
+- `commitfence review --all <folder>` of a link that leads outside the repository ends with exit code 3 and says
+  that the folder leads outside.
+- A review of a folder does not go into a linked folder, and does not read a file that is itself a link.
+
+### Smaller changes
+
+- A review of a subfolder judges a class's folder inside its project.
+- A rule on a complete documentation comment asks for `<returns>` only when the method returns a value.
+
+### Known in this version
+
+- A fix that rewrites an expression (`this.` taken away, the other name of a type, the type of `new()`, `.HasValue`)
+  does not look at whether that expression is an argument whose text the called method receives through
+  `[CallerArgumentExpression]`. After `this.` is taken away in `Debug.Assert(this.count > 0)`, the message of a
+  failed assertion reads `count > 0`. Only the renaming of a loop counter leaves such a place alone.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.13 — 2026-11-30
 
 ### CommitFence starts no build

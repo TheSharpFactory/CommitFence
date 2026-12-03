@@ -41,6 +41,28 @@ internal sealed class ProjectFolders
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repositoryFolder));
         var folder = Path.GetDirectoryName(Path.GetFullPath(file));
 
+        return Search(root, folder);
+    }
+
+    /// <summary>
+    /// The folder of the project a folder belongs to.
+    /// </summary>
+    /// <param name="repositoryFolder">The full path of the repository's folder, which the search never goes above.</param>
+    /// <param name="folder">The full path of the folder, which is looked at first.</param>
+    /// <returns>The full path of the nearest folder with a project file, the folder itself and the repository's folder included; null when there is none, and when the folder is not at or under the repository's folder.</returns>
+    public string FindForFolder(string repositoryFolder, string folder)
+    {
+        if(_toolchain == null)
+            return null;
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repositoryFolder));
+        var start = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+
+        return Search(root, start);
+    }
+
+    private string Search(string root, string folder)
+    {
         if(folder == null || !IsAtOrUnder(folder, root))
             return null;
 

@@ -42,7 +42,7 @@ internal static class UsageText
         "  commitfence rules remove <id>",
         "  commitfence rules try <id> [<file>]    (standard input without a file)",
         "  commitfence review --files <path>... [--quick]",
-        "  commitfence fix <rule> <file> [--apply] [[--push] [--head <branch>] | --staged | --base <revision> [--head <revision>] | --all [<target>]] [--settings <path>]",
+        "  commitfence fix <rule> <file> [--apply] [--settings <path>]    (prints the patch; with --apply, changes the file in place)",
         "  commitfence review --staged [--quick]",
         "  commitfence review --hook pre-commit [--quick]",
         "  commitfence review --hook pre-push <remote name> <remote url>",

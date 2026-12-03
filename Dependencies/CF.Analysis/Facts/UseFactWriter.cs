@@ -47,11 +47,18 @@ internal sealed class UseFactWriter
         AddTarget(TargetOf(symbol, name.SpanStart), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
     }
 
-    /// <summary>Records an explicitly written unsigned 32-bit type, including declarations without operations.</summary>
+    /// <summary>
+    /// Records a type written with its keyword (int, string, uint), including declarations without operations, with the keyword
+    /// as its written name. A name in a using directive is not a use, and void is not a type that is used.
+    /// </summary>
     public void Add(PredefinedTypeSyntax type)
     {
-        if(type.Keyword.IsKind(SyntaxKind.UIntKeyword))
-            AddTarget(TargetOf(_model.Compilation.GetSpecialType(SpecialType.System_UInt32), type.SpanStart), type, type.SpanStart, UsePlace.Reference);
+        if(type.Keyword.IsKind(SyntaxKind.VoidKeyword) || type.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null)
+            return;
+
+        var symbol = _model.GetTypeInfo(type, _cancellation).Type;
+
+        AddTarget(TargetOf(symbol, type.SpanStart), type, type.SpanStart, UsePlace.Written(type.Keyword.Text));
     }
 
     /// <summary>Records a written tuple type, including declarations with no operation.</summary>

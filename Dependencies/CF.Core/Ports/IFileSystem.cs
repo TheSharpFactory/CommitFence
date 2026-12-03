@@ -85,6 +85,28 @@ public interface IFileSystem
         return false;
     }
 
+    /// <summary>
+    /// Whether each path below the folder passes through a symbolic link or a junction, and where it ends. Only the entries
+    /// between the folder and each file, and the file itself, are looked at: the folder and everything above it never. A
+    /// link is followed one step at a time, and only while its target lies inside the folder: of a target outside, nothing
+    /// is read, not even whether it exists. What is learned is kept for this call only.
+    /// </summary>
+    /// <param name="folder">The folder the paths lie below.</param>
+    /// <param name="paths">Paths relative to the folder, such as git gives them, or full paths below it. A path that does
+    /// not lie below the folder is answered as passing through no link, and nothing of it is looked at.</param>
+    /// <returns>One answer per path, in the order of the paths.</returns>
+    IReadOnlyList<LinkedPath> FollowLinks(string folder, IReadOnlyList<string> paths)
+    {
+        var answers = new List<LinkedPath>(paths.Count);
+
+        foreach(var path in paths)
+        {
+            answers.Add(LinkedPath.Plain(path));
+        }
+
+        return answers;
+    }
+
     /// <summary>Writes an executable shell hook, checking the original contents and preserving its other mode bits.</summary>
     /// <param name="path">The hook file path to write.</param>
     /// <param name="original">The expected prior file contents, or <c>null</c> when creating a new hook.</param>
@@ -139,8 +161,8 @@ public interface IFileSystem
 
     /// <summary>
     /// The full paths of every file below the folder whose name ends with the extension (such as ".csproj"), found
-    /// without entering the folders whose names are given, nor a folder below it that is a symbolic link or a junction. The
-    /// folder given is searched whether it is a link or not.
+    /// without entering the folders whose names are given, nor a folder below it that is a symbolic link or a junction, and
+    /// without a file that is a symbolic link. The folder given is searched whether it is a link or not.
     /// </summary>
     /// <param name="folder">The root folder to search.</param>
     /// <param name="extension">The file extension suffix to match, such as <c>.csproj</c>.</param>

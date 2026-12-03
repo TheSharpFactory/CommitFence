@@ -8,7 +8,8 @@ using Xunit;
 namespace CF.Tests.Analysis;
 
 /// <summary>
-/// Checks that the walk of a folder does not go into a folder that is a link, which leads wherever its target is.
+/// Checks that the walk of a folder does not go into a folder that is a link, nor read a file that is one: a link leads
+/// wherever its target is.
 /// </summary>
 public sealed class LinkedFolderTests
 {
@@ -32,13 +33,51 @@ public sealed class LinkedFolderTests
             Write(Path.Combine(under, "Real", "A.cs"), ClassNamed("A"));
             Write(Path.Combine(outside, "B.cs"), ClassNamed("B"));
 
-            if(!TestLink.TryToFolder(link, outside))
+            if(!TestLink.TryFolderLink(link, outside))
+                Assert.Skip("this machine does not let a program make a link to a folder");
+
+            try
+            {
+                var rules = RulesFixture.Parse(NoClass).ActiveRules;
+
+                Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules)));
+                Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(link, rules)));
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A file in the folder under review that is a symbolic link to a file outside it is not read; a plain file beside it is.
+    /// </summary>
+    [Fact]
+    public void AFileThatIsALinkIsNotRead()
+    {
+        using(var folder = new TestFolder())
+        {
+            var under = Path.Combine(folder.Path, "Under");
+            var outsideFile = Path.Combine(folder.Path, "Outside", "B.cs");
+            var link = Path.Combine(under, "B.cs");
+
+            Write(Path.Combine(under, "A.cs"), ClassNamed("A"));
+            Write(outsideFile, ClassNamed("B"));
+
+            if(!TestLink.TryToFile(link, outsideFile))
                 Assert.Skip("this machine does not let a program make a symbolic link");
 
-            var rules = RulesFixture.Parse(NoClass).ActiveRules;
+            try
+            {
+                var rules = RulesFixture.Parse(NoClass).ActiveRules;
 
-            Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules)));
-            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(link, rules)));
+                Assert.Equal(new string[] { "A.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(under, rules)));
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
         }
     }
 

@@ -40,6 +40,11 @@ internal sealed class CountingFileSystem : IFileSystem
         return _inner.ResolveRealPath(path);
     }
 
+    public IReadOnlyList<LinkedPath> FollowLinks(string folder, IReadOnlyList<string> paths)
+    {
+        return _inner.FollowLinks(folder, paths);
+    }
+
     public bool FileExists(string path)
     {
         return _inner.FileExists(path);

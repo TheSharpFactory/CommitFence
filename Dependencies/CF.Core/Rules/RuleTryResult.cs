@@ -34,6 +34,12 @@ public sealed class RuleTryResult
     public int? Column { get; init; }
 
     /// <summary>
+    /// The file the rule was tried on, by its real path relative to the folder of the settings file, with forward slashes;
+    /// nothing for pasted code.
+    /// </summary>
+    public string File { get; init; }
+
+    /// <summary>
     /// How many artifacts have this outcome.
     /// </summary>
     /// <param name="outcome">The verdict outcome to count.</param>

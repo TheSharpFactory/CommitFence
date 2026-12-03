@@ -22,7 +22,8 @@ public enum LinkKind
 
     /// <summary>
     /// The path passes through a link whose end cannot be told: the link or its target cannot be read, the target does
-    /// not exist, or one link leads to the next more times than are followed.
+    /// not exist, or one link leads to the next more times than are followed. Also an entry on the way that cannot be read
+    /// at all, which is not known to be a link.
     /// </summary>
     Unknown
 }

@@ -19,6 +19,9 @@ internal sealed class FollowedPath
     /// <summary>Whether something is there at the end of the path.</summary>
     public bool Exists { get; init; }
 
+    /// <summary>Why an entry on the way cannot be read, as the system says it; null when every entry could be read.</summary>
+    public string ReadError { get; init; }
+
     /// <summary>Whether the answer comes from the limit on links followed one after another, and so depends on how many came before.</summary>
     public bool ByLimit { get; init; }
 }

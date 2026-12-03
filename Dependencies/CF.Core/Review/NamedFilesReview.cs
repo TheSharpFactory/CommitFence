@@ -106,7 +106,7 @@ public sealed class NamedFilesReview
 
             if(answer.Kind == LinkKind.Outside || answer.Kind == LinkKind.Unknown)
             {
-                run.AddCoverage(file.ReportedPath.Replace('\\', '/'), CoverageStatus.Failed, LinkedFiles.NotJudgedReason(answer.Kind, answer.Link));
+                run.AddCoverage(file.ReportedPath.Replace('\\', '/'), CoverageStatus.Failed, LinkedFiles.NotJudgedReason(answer, string.Empty));
                 continue;
             }
 

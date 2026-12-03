@@ -48,6 +48,9 @@ internal sealed class LinkFollower
 
         var end = Walk(Path.GetRelativePath(_root, fullPath), 0);
 
+        if(end.ReadError != null)
+            return LinkedPath.Unreadable(path, end.ReadError);
+
         if(end.Kind == LinkKind.None)
             return LinkedPath.Plain(path);
 
@@ -82,6 +85,10 @@ internal sealed class LinkFollower
                 continue;
             }
 
+            // an entry that cannot be read is not known to be a link: it is said as unreadable, and no link is named
+            if(entry.ReadError != null && firstLink == null)
+                return Unreadable(entry.ReadError);
+
             if(firstLink == null)
                 firstLink = next;
 
@@ -113,7 +120,7 @@ internal sealed class LinkFollower
     // One entry whose folder is already its real one: a plain entry, or a link followed one step at a time.
     private FollowedPath Look(string entryPath, int linksBefore)
     {
-        var target = (FileSystemInfo)null;
+        var entry = (FileSystemInfo)null;
 
         try
         {
@@ -123,12 +130,10 @@ internal sealed class LinkFollower
                 return Plain(true);
 
             // folders kept by OneDrive and similar programs carry the attribute and are ordinary folders
-            var entry = attributes.HasFlag(FileAttributes.Directory) ? (FileSystemInfo)new DirectoryInfo(entryPath) : new FileInfo(entryPath);
+            entry = attributes.HasFlag(FileAttributes.Directory) ? (FileSystemInfo)new DirectoryInfo(entryPath) : new FileInfo(entryPath);
 
             if(entry.LinkTarget == null)
                 return Plain(true);
-
-            target = entry.ResolveLinkTarget(false);
         }
         catch(FileNotFoundException)
         {
@@ -137,6 +142,27 @@ internal sealed class LinkFollower
         catch(DirectoryNotFoundException)
         {
             return Plain(false);
+        }
+        catch(IOException exception)
+        {
+            return Unreadable(exception.Message);
+        }
+        catch(UnauthorizedAccessException exception)
+        {
+            return Unreadable(exception.Message);
+        }
+
+        return Followed(entry, linksBefore);
+    }
+
+    // An entry known to be a link: its target, one step; a target that cannot be read is an end that cannot be told.
+    private FollowedPath Followed(FileSystemInfo link, int linksBefore)
+    {
+        var target = (FileSystemInfo)null;
+
+        try
+        {
+            target = link.ResolveLinkTarget(false);
         }
         catch(IOException)
         {
@@ -176,6 +202,11 @@ internal sealed class LinkFollower
     private static FollowedPath Plain(bool exists)
     {
         return new FollowedPath { Kind = LinkKind.None, Exists = exists };
+    }
+
+    private static FollowedPath Unreadable(string readError)
+    {
+        return new FollowedPath { Kind = LinkKind.Unknown, ReadError = readError };
     }
 
     private static FollowedPath Ended(LinkKind kind, bool byLimit)

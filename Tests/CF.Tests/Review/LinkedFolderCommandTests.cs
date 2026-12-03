@@ -192,6 +192,76 @@ public sealed class LinkedFolderCommandTests
         }
     }
 
+    /// <summary>
+    /// rules try of a file behind a link that ends inside the folder of the settings file names the file it judged: the real one.
+    /// </summary>
+    [Fact]
+    public void RulesTryThroughALinkThatEndsInsideNamesTheRealFile()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var top = TopOf(sandbox, "try-inside");
+            var link = Path.Combine(top, "jin");
+
+            Directory.CreateDirectory(Path.Combine(top, "lib"));
+            File.WriteAllText(Path.Combine(top, "lib", "Sample.cs"), Source);
+
+            try
+            {
+                if(!TestLink.TryFolderLink(link, Path.Combine(top, "lib")))
+                    Assert.Skip(LinkRefused);
+
+                var trial = sandbox.RunProgram(top, "rules", "try", "T-BRACES", "jin/Sample.cs");
+
+                Assert.True(trial.ExitCode == 0, $"rules try ended with {trial.ExitCode}: {trial.Output}{trial.Error}");
+                Assert.StartsWith("lib/Sample.cs(5,9): breaks it", trial.Output, StringComparison.Ordinal);
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A link whose target folder was removed: rules try of a file behind it says so, with the exit code of a file it cannot
+    /// read, and a whole review of the link names it as the link, not as lying behind itself.
+    /// </summary>
+    [Fact]
+    public void ALinkWhoseTargetWasRemovedIsSaidAndNothingBehindItIsJudged()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var top = TopOf(sandbox, "dead");
+            var target = Path.Combine(top, "gen");
+            var link = Path.Combine(top, "jdead");
+
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(target, "Sample.cs"), Source);
+
+            try
+            {
+                if(!TestLink.TryFolderLink(link, target))
+                    Assert.Skip(LinkRefused);
+
+                Directory.Delete(target, true);
+
+                var trial = sandbox.RunProgram(top, "rules", "try", "T-BRACES", "jdead/Sample.cs");
+                var review = sandbox.RunProgram(top, "review", "--all", "jdead");
+
+                Assert.True(trial.ExitCode == 3, $"rules try ended with {trial.ExitCode}: {trial.Output}{trial.Error}");
+                Assert.Equal("The file 'jdead/Sample.cs' is not read: it lies behind the link jdead, and where that link leads cannot be read.", trial.Error.TrimEnd());
+                Assert.Equal(string.Empty, trial.Output);
+                Assert.True(review.ExitCode == 3, $"review ended with {review.ExitCode}: {review.Output}{review.Error}");
+                Assert.Contains("'jdead' is a link, and where it leads cannot be read", review.Output + review.Error, StringComparison.Ordinal);
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
     // the repository with the rule of the tests, by the folder git reports for it: a link into it is made to that spelling
     private static string TopOf(GitSandbox sandbox, string name)
     {

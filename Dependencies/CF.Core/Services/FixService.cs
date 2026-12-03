@@ -363,6 +363,9 @@ public sealed class FixService : IFixService
         if(linked == null)
             return FixSentences.OutsideFolder;
 
+        if(linked.ReadError != null)
+            return FixSentences.Because("the file cannot be read: " + linked.ReadError);
+
         if(linked.Kind == LinkKind.Outside)
             return FixSentences.BehindLinkOutside(linked.Link);
 

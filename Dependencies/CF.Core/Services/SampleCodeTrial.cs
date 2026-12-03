@@ -59,18 +59,35 @@ internal sealed class SampleCodeTrial
 
     /// <summary>
     /// Tries the rule on the code of a file, which the rule's paths are matched against. A file below the folder of the
-    /// settings file is read by its real path, and never through a link that leads outside that folder.
+    /// settings file is read by its real path, and never through a link that leads outside that folder; the result names the
+    /// file it judged.
     /// </summary>
     /// <exception cref="RuleChangeException">The file lies behind a link that leads outside the folder of the settings file,
     /// or cannot be read.</exception>
     public RuleTryResult OnFile(RuleDefinition rule, string settingsPath, string filePath)
     {
-        var language = LanguageOf(rule);
-        var analysis = AnalysisOf(language);
         var full = RealFile(settingsPath, Path.GetFullPath(filePath));
         var shownName = ShownName(settingsPath, full);
 
         CheckReadable(full, shownName);
+
+        var result = OnReadableFile(rule, settingsPath, full, shownName);
+
+        return new RuleTryResult
+        {
+            Status = result.Status,
+            Verdicts = result.Verdicts,
+            Reason = result.Reason,
+            Line = result.Line,
+            Column = result.Column,
+            File = shownName
+        };
+    }
+
+    private RuleTryResult OnReadableFile(RuleDefinition rule, string settingsPath, string full, string shownName)
+    {
+        var language = LanguageOf(rule);
+        var analysis = AnalysisOf(language);
 
         if(language.OwnsFile(full) && !analysis.JudgesFile(full))
             return Outside(rule, shownName, OnProjectFile(rule, language, full, shownName));
@@ -104,6 +121,9 @@ internal sealed class SampleCodeTrial
             return full;
 
         var linked = _fileSystem.FollowLinks(folder, new List<string> { full })[0];
+
+        if(linked.ReadError != null)
+            throw new RuleChangeException($"The file '{ShownName(settingsPath, full)}' cannot be read: {linked.ReadError}");
 
         if(linked.Kind == LinkKind.Outside)
             throw new RuleChangeException($"The file '{ShownName(settingsPath, full)}' is not read: it lies behind the link {linked.Link}, which leads outside the folder of the settings file.");

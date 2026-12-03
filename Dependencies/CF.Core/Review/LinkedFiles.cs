@@ -24,23 +24,28 @@ internal sealed class LinkedFiles
     }
 
     /// <summary>
-    /// The note of a review that left out an entry reached through a link, because the entry of its own path covers it.
+    /// The note of a review that judged a file reached through a link under its own path: the entry through the link was left
+    /// out because the entry of its own path covers it, or, in a whole review, was judged under its own path.
     /// </summary>
     public static string JudgedOnceNote { get; } = "A file reached through a link inside the folder under review was judged once, under its own path.";
 
     /// <summary>
-    /// Why a file behind a link that leads outside, or whose end cannot be read, is not judged; nothing for any other.
+    /// Why a file behind a link that leads outside, or whose end cannot be read, is not judged, or why a file with an entry
+    /// on the way that cannot be read is not read; nothing for any other.
     /// </summary>
-    /// <param name="kind">Where the link of the file ends.</param>
-    /// <param name="link">The link, as the review names it.</param>
+    /// <param name="answer">Where the path of the file ends.</param>
+    /// <param name="folder">The folder the answer's link is relative to, as the review names it: empty, or ending in <c>/</c>.</param>
     /// <returns>The reason, or nothing when the file can be judged.</returns>
-    public static string NotJudgedReason(LinkKind kind, string link)
+    public static string NotJudgedReason(LinkedPath answer, string folder)
     {
-        if(kind == LinkKind.Outside)
-            return "not judged: it lies behind the link " + link + ", which leads outside the folder under review";
+        if(answer.ReadError != null)
+            return "cannot be read: " + answer.ReadError;
 
-        if(kind == LinkKind.Unknown)
-            return "not judged: it lies behind the link " + link + ", and where that link leads cannot be read";
+        if(answer.Kind == LinkKind.Outside)
+            return "not judged: it lies behind the link " + folder + answer.Link + ", which leads outside the folder under review";
+
+        if(answer.Kind == LinkKind.Unknown)
+            return "not judged: it lies behind the link " + folder + answer.Link + ", and where that link leads cannot be read";
 
         return null;
     }
@@ -58,8 +63,10 @@ internal sealed class LinkedFiles
 
     /// <summary>
     /// The files of the tree to judge, in their order. A file behind a link that leads outside the folder under review,
-    /// or whose end cannot be read, is said as not judged; an entry behind a link that ends inside is left out when the
-    /// entry of its own path is in the change set with the same content and the same changed lines.
+    /// or whose end cannot be read, is said as not judged. An entry behind a link that ends inside: in a whole review, whose
+    /// content is the working folder, it is judged once under its real path, left out when that path is judged already;
+    /// in any other review it is left out when the entry of its own path is in the change set with the same content and
+    /// the same changed lines, and judged as its own entry otherwise.
     /// </summary>
     public List<ChangedFile> ToJudge(TreeUnderReview tree, IReadOnlyList<ChangedFile> files, ReviewRun run)
     {
@@ -77,7 +84,8 @@ internal sealed class LinkedFiles
         var reviewedFolder = string.IsNullOrEmpty(wholeFolder) ? string.Empty : wholeFolder + "/";
         var answers = _fileSystem.FollowLinks(Path.Combine(tree.Folder, reviewedFolder), FullPathsOf(tree, files));
         var byPath = ByPath(files);
-        var leftOut = false;
+        var takenRealPaths = new HashSet<string>(PathComparer());
+        var throughLink = false;
 
         for(var i = 0; i < files.Count; i++)
         {
@@ -92,23 +100,51 @@ internal sealed class LinkedFiles
 
             if(answer.Kind != LinkKind.Inside)
             {
-                run.AddCoverage(file.Path, CoverageStatus.Failed, NotJudgedReason(answer.Kind, reviewedFolder + answer.Link));
+                run.AddCoverage(file.Path, CoverageStatus.Failed, NotJudgedReason(answer, reviewedFolder));
                 continue;
             }
 
-            if(IsCoveredByItsOwnPath(tree, file, byPath, reviewedFolder + answer.RealPath))
+            var realPath = reviewedFolder + answer.RealPath;
+
+            if(tree.ChangeSet.IsWholeReview)
             {
-                leftOut = true;
+                // the path git gives the entry carries no content of its own here: the file is the one at its real path
+                if(byPath.ContainsKey(realPath) || !takenRealPaths.Add(realPath))
+                {
+                    throughLink = true;
+                    continue;
+                }
+
+                judged.Add(UnderRealPath(file, realPath));
+                throughLink = true;
+                continue;
+            }
+
+            if(IsCoveredByItsOwnPath(tree, file, byPath, realPath))
+            {
+                throughLink = true;
                 continue;
             }
 
             judged.Add(file);
         }
 
-        if(leftOut)
+        if(throughLink)
             run.AddNote(JudgedOnceNote);
 
         return judged;
+    }
+
+    private static ChangedFile UnderRealPath(ChangedFile file, string realPath)
+    {
+        return new ChangedFile
+        {
+            Path = realPath,
+            PreviousPath = file.PreviousPath,
+            Language = file.Language,
+            Status = file.Status,
+            ChangedLines = file.ChangedLines
+        };
     }
 
     private static List<string> FullPathsOf(TreeUnderReview tree, IReadOnlyList<ChangedFile> files)

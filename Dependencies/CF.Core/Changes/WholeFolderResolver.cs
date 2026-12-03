@@ -190,12 +190,24 @@ internal sealed class WholeFolderResolver
 
         var answer = fileSystem.FollowLinks(_repository.WorkFolder, new List<string> { relative })[0];
 
+        if(answer.ReadError != null)
+            throw new ReviewTargetException($"'{relative}' cannot be read: {answer.ReadError}");
+
         if(answer.Kind == LinkKind.Outside)
             throw new ReviewTargetException($"'{relative}' leads outside the repository at {_repository.WorkFolder}");
 
         if(answer.Kind == LinkKind.Unknown)
-            throw new ReviewTargetException($"'{relative}' lies behind the link {answer.Link}, and where that link leads cannot be read");
+            throw new ReviewTargetException(UnknownEnd(relative, answer.Link));
 
         return answer.RealPath;
+    }
+
+    // the folder named may be the link itself, or lie behind it
+    private static string UnknownEnd(string relative, string link)
+    {
+        if(string.Equals(relative, link, StringComparison.Ordinal))
+            return $"'{relative}' is a link, and where it leads cannot be read";
+
+        return $"'{relative}' lies behind the link {link}, and where that link leads cannot be read";
     }
 }

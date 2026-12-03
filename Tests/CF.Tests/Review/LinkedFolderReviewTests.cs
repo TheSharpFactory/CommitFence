@@ -246,6 +246,133 @@ public sealed class LinkedFolderReviewTests
         }
     }
 
+    /// <summary>
+    /// A whole review of a repository that tracks a file only behind a link that ends inside, its real folder ignored: the
+    /// file is judged once, under its real path, and the review does not pass.
+    /// </summary>
+    [Fact]
+    public void AWholeReviewJudgesAFileTrackedOnlyBehindALinkUnderItsRealPath()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), TrackedUnderALink);
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("only");
+            var link = Path.Combine(repository.Folder, "jin");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("lib/L.cs", ReviewSources.Class("L", ReviewSources.SignBad)));
+            repository.Write(".gitignore", "bin/\nobj/\nlib/\n");
+            Assert.True(TestLink.TryFolderLink(link, Path.Combine(repository.Folder, "lib")), NoFolderLink);
+            try
+            {
+                repository.Commit("a file tracked only behind a link");
+
+                var tracked = repository.Git("ls-files");
+
+                Assert.Contains("jin/L.cs", tracked, StringComparison.Ordinal);
+                Assert.DoesNotContain("lib/L.cs", tracked, StringComparison.Ordinal);
+
+                var result = new LinkedReview(sandbox).Run(repository.Folder, ReviewScope.ForWholeFolder(string.Empty));
+
+                Assert.Equal("lib/L.cs", Assert.Single(result.Findings).File);
+                Assert.Equal(CoverageStatus.Reviewed, CoverageOf(result, "lib/L.cs").Status);
+                Assert.False(HasCoverage(result, "jin/L.cs"), "the entry behind the link is counted on its own");
+                Assert.Equal(ExitCode.Blocked, result.ExitCode);
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A whole review reads the working folder, where an entry behind a link inside and the entry of its real path are one
+    /// file, even when the last commit holds them with different content: the finding is reported once, under the real path,
+    /// and the entry behind the link is not counted as reviewed.
+    /// </summary>
+    [Fact]
+    public void AWholeReviewOfTwoEntriesThatDifferInTheLastCommitReportsTheFindingOnce()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), TrackedUnderALink);
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("differ");
+            var link = Path.Combine(repository.Folder, "jin");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("lib/L.cs", ReviewSources.Class("L", ReviewSources.SignOk)));
+            Assert.True(TestLink.TryFolderLink(link, Path.Combine(repository.Folder, "lib")), NoFolderLink);
+            try
+            {
+                repository.Git("add", "-A");
+                repository.Write("lib/L.cs", ReviewSources.Class("L", ReviewSources.SignBad));
+                repository.Git("add", "jin/L.cs");
+                repository.Git("commit", "-q", "-m", "one file, committed twice with different content");
+                Assert.NotEqual(repository.Git("rev-parse", "HEAD:lib/L.cs"), repository.Git("rev-parse", "HEAD:jin/L.cs"));
+
+                var result = new LinkedReview(sandbox).Run(repository.Folder, ReviewScope.ForWholeFolder(string.Empty));
+
+                Assert.Equal("lib/L.cs", Assert.Single(result.Findings).File);
+                Assert.False(HasCoverage(result, "jin/L.cs"), "the entry behind the link is counted on its own");
+                Assert.Contains(LinkedFiles.JudgedOnceNote, result.Summary, StringComparison.Ordinal);
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A file behind a link whose target folder was removed is said as not judged, with its sentence, and nothing behind the
+    /// link is opened.
+    /// </summary>
+    [Fact]
+    public void AFileBehindALinkWhoseTargetWasRemovedIsNotJudgedAndNotOpened()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("dead");
+            var target = Path.Combine(repository.Folder, "gen");
+            var link = Path.Combine(repository.Folder, "jdead");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("gen/G.cs", ReviewSources.Class("G", ReviewSources.SignBad)));
+            if(!TestLink.TryFolderLink(link, target))
+                Assert.Skip(NoFolderLink);
+
+            try
+            {
+                Directory.Delete(target, true);
+
+                var review = new LinkedReview(sandbox);
+                var files = new List<FileToReview> { new FileToReview("jdead/G.cs", Path.Combine(link, "G.cs")) };
+
+                var result = review.Files(Path.Combine(repository.Folder, "commitfence.json"), files);
+                var coverage = CoverageOf(result, "jdead/G.cs");
+
+                Assert.Empty(result.Findings);
+                Assert.Equal(CoverageStatus.Failed, coverage.Status);
+                Assert.Equal("not judged: it lies behind the link jdead, and where that link leads cannot be read", coverage.Reason);
+                Assert.Equal(ExitCode.Incomplete, result.ExitCode);
+                Assert.Empty(review.ReadsOf("G.cs"));
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
+    private static bool HasCoverage(ReviewResult result, string what)
+    {
+        foreach(var entry in result.Coverage)
+        {
+            if(string.Equals(entry.What, what, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
     private static Coverage CoverageOf(ReviewResult result, string what)
     {
         foreach(var entry in result.Coverage)

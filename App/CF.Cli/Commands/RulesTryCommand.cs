@@ -45,8 +45,10 @@ internal sealed class RulesTryCommand
             return Report(_ruleService.TryRuleOnCode(_settingsPath, _ruleId, _input.ReadToEnd()), StandardInputName);
 
         var file = FileToTry();
+        var result = _ruleService.TryRuleOnFile(_settingsPath, _ruleId, file);
 
-        return Report(_ruleService.TryRuleOnFile(_settingsPath, _ruleId, file), ReportedPath(file));
+        // the trial names the file it judged: the real one, when the file was named through a link
+        return Report(result, result.File == null ? ReportedPath(file) : result.File);
     }
 
     private ExitCode Report(RuleTryResult result, string name)

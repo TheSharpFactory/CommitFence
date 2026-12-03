@@ -31,9 +31,27 @@ public sealed class LinkedPath
     }
 
     /// <summary>
+    /// An answer for a path with an entry on the way that cannot be read: whether that entry is a link is not known, so no
+    /// link is named, and nothing behind it is opened.
+    /// </summary>
+    /// <param name="path">The path as it was asked.</param>
+    /// <param name="readError">Why the entry cannot be read, as the system says it.</param>
+    /// <returns>The answer of kind <see cref="LinkKind.Unknown"/> with no link.</returns>
+    public static LinkedPath Unreadable(string path, string readError)
+    {
+        return new LinkedPath(path, LinkKind.Unknown, null, null) { ReadError = readError };
+    }
+
+    /// <summary>
     /// The path as it was asked.
     /// </summary>
     public string Path { get; }
+
+    /// <summary>
+    /// Why an entry on the way cannot be read, as the system says it; null when every entry looked at could be read. When it
+    /// is set, <see cref="Kind"/> is <see cref="LinkKind.Unknown"/> and <see cref="Link"/> is null.
+    /// </summary>
+    public string ReadError { get; private init; }
 
     /// <summary>
     /// Whether the path passes through a link, and where that link ends.
@@ -49,7 +67,7 @@ public sealed class LinkedPath
 
     /// <summary>
     /// The first link on the way, relative to the folder, with <c>/</c> between its parts; null when <see cref="Kind"/> is
-    /// <see cref="LinkKind.None"/>.
+    /// <see cref="LinkKind.None"/>, and when an entry on the way cannot be read (<see cref="ReadError"/>).
     /// </summary>
     public string Link { get; }
 }

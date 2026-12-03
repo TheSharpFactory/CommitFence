@@ -18,9 +18,9 @@ namespace CF.Core.Review;
 /// </summary>
 /// <remarks>
 /// Only the files git lists are reviewed. A file on disk that git does not list takes part in what the analysis reads, so
-/// that names resolve, and gets no finding and no coverage. A listed file that the analysis of the folder does not read, such
-/// as one under a folder named bin or obj, is judged on its own and the run says so. When the folder cannot be judged as a
-/// whole, each listed file is judged on its own and the run says why.
+/// that names resolve, and gets no finding and no coverage. The analysis of the folder says which files it read; a listed file
+/// that is not among them is judged on its own and the run says so. When the folder cannot be judged as a whole, each listed
+/// file is judged on its own and the run says why.
 /// </remarks>
 internal sealed class FolderReviewer
 {
@@ -30,11 +30,9 @@ internal sealed class FolderReviewer
 
     private static string ConstantLeftOut { get; } = "whether a const field is needed as a constant was left out";
 
-    private static string LeftOutByTheWhole { get; } = "the reading of the whole folder leaves out (it leaves out every folder named bin or obj)";
+    private static string TakenInByTheWhole { get; } = "the reading of the whole folder takes in";
 
     private static string FileSeparator { get; } = ": ";
-
-    private static string[] BuildFolders { get; } = new string[] { "bin", "obj" };
 
     private readonly IFileSystem _fileSystem;
     private readonly IReadOnlyList<ILanguage> _languages;
@@ -99,20 +97,17 @@ internal sealed class FolderReviewer
         var rules = RulesForFolder(readable[0], request.Rules);
         var projectFolders = request.Run.ProjectFoldersOf(readable[0].Language, _fileSystem);
         var projectFolder = projectFolders.FindForFolder(request.TreeFolder, folder);
-        var onDisk = (HashSet<string>)null;
+        var read = (HashSet<string>)null;
 
         try
         {
-            onDisk = CodeTheWholeReads(analysis, readable[0].Language, folder);
-
+            var answer = analysis.AnalyzeFolder(folder, projectFolder, rules);
             var whole = new List<ListedCode>();
             var leftOut = new List<ListedCode>();
 
-            SplitByWhatTheWholeReads(readable, onDisk, whole, leftOut);
-
-            if(whole.Count > 0)
-                ReportFolderFindings(analysis.AnalyzeFolder(folder, projectFolder, rules), whole, request);
-
+            read = KeysOf(answer.FilesRead);
+            SplitByWhatTheWholeRead(readable, read, whole, leftOut);
+            ReportFolderFindings(answer.Findings, whole, request);
             JudgeLeftOut(analysis, leftOut, request);
         }
         catch(CodeReadException exception)
@@ -133,40 +128,30 @@ internal sealed class FolderReviewer
             JudgeOneAtATime(analysis, readable, "The folder could not be read as a whole (" + exception.Message + ")", request);
         }
 
-        NoteWhatWasRead(analysis, readable, onDisk, request);
+        NoteWhatWasRead(analysis, readable, read, request);
     }
 
     /// <summary>
-    /// The keys of the files of code under the folder that the analysis of the whole folder reads: it walks the folder as the
-    /// file system's search does, leaving out every folder named bin or obj, a folder that is a link and a file that is a link.
+    /// The keys of the files the analysis of the whole folder says it read, so that a listed file is told apart as the review
+    /// tells any path apart.
     /// </summary>
-    /// <exception cref="IOException">The folder cannot be listed.</exception>
-    /// <exception cref="UnauthorizedAccessException">The user may not list the folder.</exception>
-    private HashSet<string> CodeTheWholeReads(ICodeAnalysis analysis, ILanguage language, string folder)
+    private static HashSet<string> KeysOf(IReadOnlyList<string> filesRead)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach(var ending in language.FileEndings)
+        foreach(var path in filesRead)
         {
-            // an ending is itself the name of a file of that ending, so the endings the analysis does not judge are not walked
-            if(!analysis.JudgesFile(ending))
-                continue;
-
-            foreach(var path in _fileSystem.FindFiles(folder, ending, BuildFolders))
-            {
-                if(analysis.JudgesFile(path))
-                    keys.Add(ListedCode.KeyOf(path));
-            }
+            keys.Add(ListedCode.KeyOf(path));
         }
 
         return keys;
     }
 
-    private static void SplitByWhatTheWholeReads(List<ListedCode> readable, HashSet<string> onDisk, List<ListedCode> whole, List<ListedCode> leftOut)
+    private static void SplitByWhatTheWholeRead(List<ListedCode> readable, HashSet<string> read, List<ListedCode> whole, List<ListedCode> leftOut)
     {
         foreach(var file in readable)
         {
-            if(onDisk.Contains(ListedCode.KeyOf(file.FullPath)))
+            if(read.Contains(ListedCode.KeyOf(file.FullPath)))
             {
                 whole.Add(file);
             }
@@ -178,7 +163,7 @@ internal sealed class FolderReviewer
     }
 
     /// <summary>
-    /// The listed files that the analysis of the whole folder does not read: each is judged on its own, as a review of named
+    /// The listed files that the analysis of the whole folder did not read: each is judged on its own, as a review of named
     /// files does, and the run says so.
     /// </summary>
     private void JudgeLeftOut(ICodeAnalysis analysis, List<ListedCode> leftOut, FolderReviewRequest request)
@@ -188,11 +173,11 @@ internal sealed class FolderReviewer
 
         if(leftOut.Count == 1)
         {
-            request.Run.AddNote($"{leftOut[0].ReportedPath} is in a folder that {LeftOutByTheWhole}, so it was judged on its own; {ConstantLeftOut}.");
+            request.Run.AddNote($"{leftOut[0].ReportedPath} is not among the files {TakenInByTheWhole}, so it was judged on its own; {ConstantLeftOut}.");
         }
         else
         {
-            request.Run.AddNote($"{leftOut.Count.ToString(CultureInfo.InvariantCulture)} files are in folders that {LeftOutByTheWhole}, so they were judged one at a time; {ConstantLeftOut}.");
+            request.Run.AddNote($"{leftOut.Count.ToString(CultureInfo.InvariantCulture)} files are not among those {TakenInByTheWhole}, so they were judged one at a time; {ConstantLeftOut}.");
         }
 
         JudgeEachAlone(analysis, leftOut, request);
@@ -384,9 +369,9 @@ internal sealed class FolderReviewer
 
     /// <summary>
     /// What the person is told about what was read: code that a symbol switches, and a file git does not track among the files
-    /// on disk, when they could be listed.
+    /// the analysis of the whole folder read, when it read the folder.
     /// </summary>
-    private static void NoteWhatWasRead(ICodeAnalysis analysis, List<ListedCode> readable, HashSet<string> onDisk, FolderReviewRequest request)
+    private static void NoteWhatWasRead(ICodeAnalysis analysis, List<ListedCode> readable, HashSet<string> read, FolderReviewRequest request)
     {
         foreach(var file in readable)
         {
@@ -397,11 +382,11 @@ internal sealed class FolderReviewer
             }
         }
 
-        if(onDisk != null && HoldsAFileGitDoesNotList(readable, onDisk))
+        if(read != null && HoldsAFileGitDoesNotList(readable, read))
             request.Run.AddNote(UntrackedNote);
     }
 
-    private static bool HoldsAFileGitDoesNotList(List<ListedCode> readable, HashSet<string> onDisk)
+    private static bool HoldsAFileGitDoesNotList(List<ListedCode> readable, HashSet<string> read)
     {
         var listed = new HashSet<string>(StringComparer.Ordinal);
 
@@ -410,7 +395,7 @@ internal sealed class FolderReviewer
             listed.Add(ListedCode.KeyOf(file.FullPath));
         }
 
-        foreach(var key in onDisk)
+        foreach(var key in read)
         {
             if(!listed.Contains(key))
                 return true;

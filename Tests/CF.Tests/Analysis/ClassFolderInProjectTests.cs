@@ -47,9 +47,9 @@ public sealed class ClassFolderInProjectTests
             Write(folder, "P/C.cs", ClassNamed("C"));
             Write(folder, "Q/JsonContexts/D.cs", ClassNamed("D"));
 
-            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(RequiresJsonContexts))));
-            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(ForbidsSubJsonContexts))));
-            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(ForbidsProjectFolder))));
+            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(RequiresJsonContexts)).Findings));
+            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(ForbidsSubJsonContexts)).Findings));
+            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(ForbidsProjectFolder)).Findings));
         }
     }
 
@@ -66,7 +66,7 @@ public sealed class ClassFolderInProjectTests
             Write(folder, "P/Inner/JsonContexts/E.cs", ClassNamed("E"));
             Write(folder, "P/Inner/F.cs", ClassNamed("F"));
 
-            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(RequiresJsonContexts));
+            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, Rules(RequiresJsonContexts)).Findings;
 
             Assert.Equal(new string[] { "F.cs" }, FileNames(found));
         }
@@ -86,8 +86,8 @@ public sealed class ClassFolderInProjectTests
 
             var below = Path.Combine(folder.Path, "P", "Sub");
 
-            Assert.Empty(CodeAnalyzer.AnalyzeFolder(below, Rules(RequiresJsonContexts)));
-            Assert.Equal(new string[] { "G.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(Path.Combine(folder.Path, "P"), Rules(RequiresJsonContexts))));
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(below, Rules(RequiresJsonContexts)).Findings);
+            Assert.Equal(new string[] { "G.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(Path.Combine(folder.Path, "P"), Rules(RequiresJsonContexts)).Findings));
         }
     }
 
@@ -108,15 +108,15 @@ public sealed class ClassFolderInProjectTests
             var services = Path.Combine(project, "Services");
             var rules = Rules(RequiresServicesJsonContexts);
 
-            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules)));
-            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, rules));
-            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, null, rules));
+            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules).Findings));
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, rules).Findings);
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, null, rules).Findings);
 
             Write(folder, "P/Services/Inner/Inner.csproj", ProjectFile);
             Write(folder, "P/Services/Inner/C.cs", ClassNamed("C"));
 
-            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules)));
-            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, Rules(ForbidsProjectFolder))));
+            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules).Findings));
+            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, Rules(ForbidsProjectFolder)).Findings));
         }
     }
 

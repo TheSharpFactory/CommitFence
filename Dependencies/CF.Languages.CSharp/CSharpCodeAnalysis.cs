@@ -64,7 +64,7 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public FolderAnalysis AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {

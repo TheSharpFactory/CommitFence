@@ -125,11 +125,11 @@ public sealed class WholeFolderAnalysisTests
             Assert.Contains($"tools/bin/Gen.cs({ReviewSources.LineOf(generator, "if(x > 0)")},", whole.Output, StringComparison.Ordinal);
             Assert.Contains($"obj/Model.cs({ReviewSources.LineOf(model, "if(x > 0)")},", whole.Output, StringComparison.Ordinal);
             Assert.Equal(2, RuleHits.Count(whole.Output, "TEAM010"));
-            Assert.Contains("2 files are in folders that the reading of the whole folder leaves out", whole.Output, StringComparison.Ordinal);
+            Assert.Contains("2 files are not among those the reading of the whole folder takes in, so they were judged one at a time", whole.Output, StringComparison.Ordinal);
 
             Assert.True(tools.ExitCode == 1, $"Expected the review to block, but it exited with {tools.ExitCode}:{Environment.NewLine}{tools.Output}{tools.Error}");
             Assert.Contains($"tools/bin/Gen.cs({ReviewSources.LineOf(generator, "if(x > 0)")},", tools.Output, StringComparison.Ordinal);
-            Assert.Contains("tools/bin/Gen.cs is in a folder that the reading of the whole folder leaves out", tools.Output, StringComparison.Ordinal);
+            Assert.Contains("tools/bin/Gen.cs is not among the files the reading of the whole folder takes in, so it was judged on its own", tools.Output, StringComparison.Ordinal);
         }
     }
 

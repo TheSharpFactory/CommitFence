@@ -285,7 +285,7 @@ public sealed class CodeAnalyzerRulesTests
 
             Write(folder, "Clean.cs", KeepsBoth);
 
-            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR17-3"));
+            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR17-3")).Findings;
 
             Assert.Equal(2, found.Count);
 
@@ -309,7 +309,7 @@ public sealed class CodeAnalyzerRulesTests
 
             Write(folder, "Other.cs", ConstUser);
 
-            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR19-1"));
+            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR19-1")).Findings;
 
             Assert.Equal(UnusedConstPlaces, Places(found));
             Assert.Equal(names, found[0].File);
@@ -331,7 +331,7 @@ public sealed class CodeAnalyzerRulesTests
             var first = Write(folder, "First.cs", "namespace Sample;\n\npublic partial class Split\n{\n}\n");
             var second = Write(folder, "Second.cs", "namespace Sample;\n\npartial class Split\n{\n}\n");
 
-            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR26-2"));
+            var found = CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR26-2")).Findings;
 
             Assert.Equal(PartialClassPlaces, Places(found));
             Assert.Equal(first, found[0].File);
@@ -427,7 +427,7 @@ public sealed class CodeAnalyzerRulesTests
             Write(folder, "Comparison.cs", ComparisonEnumFile);
             Write(folder, "Router.cs", ComparisonSwitch);
 
-            Assert.Empty(CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR16-2")));
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(folder.Path, ProductRules.Only("CR16-2")).Findings);
         }
     }
 

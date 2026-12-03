@@ -154,13 +154,13 @@ public static class CodeAnalyzer
     /// <returns>
     /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given and in each
     /// rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The file of a
-    /// finding is the full path.
+    /// finding is the full path. Beside them, the full path of each C# file read, in ordinal order.
     /// </returns>
     /// <exception cref="ArgumentNullException">The folder or the rules are null.</exception>
     /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
     /// <exception cref="CodeReadException">A file has a syntax error; the message names the file.</exception>
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
-    public static IReadOnlyList<Finding> AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules)
+    public static FolderAnalysis AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules)
     {
         return AnalyzeFolder(folder, null, rules);
     }
@@ -182,13 +182,13 @@ public static class CodeAnalyzer
     /// <returns>
     /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given and in each
     /// rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The file of a
-    /// finding is the full path.
+    /// finding is the full path. Beside them, the full path of each C# file read, in ordinal order.
     /// </returns>
     /// <exception cref="ArgumentNullException">The folder or the rules are null.</exception>
     /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
     /// <exception cref="CodeReadException">A file has a syntax error; the message names the file.</exception>
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
-    public static IReadOnlyList<Finding> AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public static FolderAnalysis AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(rules);
@@ -214,7 +214,7 @@ public static class CodeAnalyzer
                 findings.AddRange(judge.Judge(file));
             }
 
-            return findings;
+            return new FolderAnalysis(findings, paths);
         }
     }
 

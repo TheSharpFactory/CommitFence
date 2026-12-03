@@ -7,29 +7,41 @@ namespace CF.Analysis.Fixing;
 /// The proof of the text a called method receives: no change of the run, by any writer or plain form, changes the text of an
 /// expression that a called method receives through a parameter marked CallerArgumentExpression, since that text is part of what
 /// the program gets. Each change is read where it stands in the original text, and the compiler is asked of a call only when a
-/// change lies inside an expression the call passes. Where the call does not resolve, whether it keeps the text is not known,
-/// and the change is not accepted there.
+/// change lies inside an expression the call passes. The proof names the places whose changes it refuses.
 /// </summary>
 internal static class CapturedTextProof
 {
-    /// <summary>The reason the fixed text does not pass, or nothing when it does.</summary>
+    /// <summary>The places taken whose changes would change a text a called method receives, each with its reason.</summary>
     /// <param name="input">The two texts and what the passes did.</param>
-    public static string Check(ProofInput input)
+    public static NotFixedPlaces Refused(ProofInput input)
+    {
+        var refused = new NotFixedPlaces();
+
+        foreach(var place in input.Context.Taken)
+        {
+            if(ChangesKeptText(input, place))
+                refused.Note(place.Key, RunReasons.TextIsKept());
+        }
+
+        return refused;
+    }
+
+    private static bool ChangesKeptText(ProofInput input, TakenPlace place)
     {
         var root = input.Original.Tree.GetRoot();
 
-        foreach(var change in input.Context.Trail.OriginalChanges())
+        foreach(var edit in place.Write.Edits)
         {
+            var change = input.Context.Trail.InOriginal(edit, place.Pass);
+
             foreach(var token in TokensAt(root, change))
             {
-                var reason = CheckWayUp(input.Original.Model, token, change);
-
-                if(reason != null)
-                    return reason;
+                if(IsInsideKeptText(input.Original.Model, token, change))
+                    return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     // The tokens a change can reach: the one where it starts, the one just before it, and the one where it ends.
@@ -66,7 +78,7 @@ internal static class CapturedTextProof
 
     // Each node above the token can pass an expression whose text a method keeps; the compiler is asked only of one the change
     // reaches.
-    private static string CheckWayUp(SemanticModel model, SyntaxToken token, TextEdit change)
+    private static bool IsInsideKeptText(SemanticModel model, SyntaxToken token, TextEdit change)
     {
         var child = (SyntaxNode)null;
 
@@ -74,21 +86,13 @@ internal static class CapturedTextProof
         {
             var captured = CapturedText.At(node, child, token.Span);
 
-            if(captured != null && Changes(change, captured.Expression))
-            {
-                var capture = captured.ReadFrom(model);
-
-                if(capture == TextCapture.Kept)
-                    return RunReasons.TextIsKept();
-
-                if(capture == TextCapture.NotKnown)
-                    return RunReasons.TextMayBeKept();
-            }
+            if(captured != null && Changes(change, captured.Expression) && captured.IsKeptBy(model))
+                return true;
 
             child = node;
         }
 
-        return null;
+        return false;
     }
 
     // The text of an expression runs from its first token to its last, white space and comments between them included. A change

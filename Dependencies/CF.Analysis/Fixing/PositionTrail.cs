@@ -40,27 +40,22 @@ internal sealed class PositionTrail
         return position;
     }
 
-    /// <summary>
-    /// Every change of every pass, placed in the original text with the text that replaced it there. A change made inside text an
-    /// earlier pass wrote covers the whole part of the original that pass replaced.
-    /// </summary>
-    public List<TextEdit> OriginalChanges()
+    /// <summary>How many passes the trail holds: the number of the pass that comes next, counted from 0.</summary>
+    public int Count
     {
-        var changes = new List<TextEdit>();
-
-        for(var i = 0; i < _passes.Count; i++)
+        get
         {
-            foreach(var edit in _passes[i].Edits)
-            {
-                changes.Add(InOriginal(edit, i));
-            }
+            return _passes.Count;
         }
-
-        return changes;
     }
 
-    // A change of a pass, its start and end followed back through the passes before it.
-    private TextEdit InOriginal(TextEdit edit, int pass)
+    /// <summary>
+    /// A change of a pass, placed in the original text with the text that replaced it there. A change made inside text an earlier
+    /// pass wrote covers the whole part of the original that pass replaced.
+    /// </summary>
+    /// <param name="edit">The change, in the text the pass was made on.</param>
+    /// <param name="pass">The pass, counted from 0.</param>
+    public TextEdit InOriginal(TextEdit edit, int pass)
     {
         var start = edit.Start;
         var end = edit.End;

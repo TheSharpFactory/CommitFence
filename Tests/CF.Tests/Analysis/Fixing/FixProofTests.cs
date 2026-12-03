@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using CF.Analysis.Fixing;
 using CF.Core.Fixes;
 using CF.Core.Rules;
@@ -328,6 +329,44 @@ public sealed class FixProofTests
         foreach(var place in fixedCode.NotFixed)
         {
             Assert.Equal("the fix did not keep the code as it was: the token `p` at line 6 became `pRenamed`", place.Reason);
+        }
+    }
+
+    /// <summary>
+    /// When more places fail their proof than the search can try on their own, nothing is fixed; a place tried has the reason of
+    /// the proof, and a place the search stopped before says so.
+    /// </summary>
+    [Fact]
+    public void APlaceTheSearchStoppedBeforeSaysSo()
+    {
+        var lines = new List<string> { "class A", "{" };
+
+        for(var i = 0; i < 40; i++)
+        {
+            lines.Add("    int M" + i.ToString(CultureInfo.InvariantCulture) + "()");
+            lines.Add("    {");
+            lines.Add("        var v = 1;");
+            lines.Add("        return v;");
+            lines.Add("    }");
+        }
+
+        lines.Add("}");
+
+        var text = Lines(lines.ToArray());
+        var proof = "the fix did not keep the code as it was: the place at line 6 has blankLineBefore false, not true as asked";
+        var notTried = "the fix stopped before trying this place on its own: too many places of the file could not be fixed";
+
+        var fixedCode = Fix(FileOf(text), BlankLine("T-A", "return", true), Catalog(new WrongValueWriter()));
+
+        Assert.Equal(text, fixedCode.Text);
+        Assert.Empty(fixedCode.Fixed);
+        Assert.Equal(40, fixedCode.NotFixed.Count);
+        Assert.Equal(proof, fixedCode.NotFixed[0].Reason);
+        Assert.Equal(notTried, fixedCode.NotFixed[39].Reason);
+
+        foreach(var place in fixedCode.NotFixed)
+        {
+            Assert.True(string.CompareOrdinal(place.Reason, proof) == 0 || string.CompareOrdinal(place.Reason, notTried) == 0, place.Reason);
         }
     }
 }

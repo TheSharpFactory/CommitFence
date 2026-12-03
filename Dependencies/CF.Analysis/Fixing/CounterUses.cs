@@ -76,7 +76,7 @@ internal static class CounterUses
 
             var captured = CapturedText.At(ancestor, child, use.Span);
 
-            if(captured != null && captured.ReadFrom(model) == TextCapture.Kept)
+            if(captured != null && captured.IsKeptBy(model))
                 return true;
 
             child = ancestor;

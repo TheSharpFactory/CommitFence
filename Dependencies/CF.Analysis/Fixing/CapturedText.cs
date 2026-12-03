@@ -11,7 +11,8 @@ namespace CF.Analysis.Fixing;
 /// An expression whose text a called method can receive through a parameter marked CallerArgumentExpression, with the node that
 /// passes it: an argument of a call, a creation or an indexer; the receiver of an extension method, which its this parameter takes;
 /// an element of a collection initializer, which its Add method takes. It is found from the syntax alone; the compiler is asked
-/// only whether the method keeps the text, and by which parameter.
+/// only whether the method keeps the text, and by which parameter. The text is known to be kept only when the call binds to one
+/// method, indexer or Add that keeps it.
 /// </summary>
 internal sealed class CapturedText
 {
@@ -51,17 +52,20 @@ internal sealed class CapturedText
         return null;
     }
 
-    /// <summary>Whether the called method keeps the text of the expression, as the compiler tells it.</summary>
+    /// <summary>
+    /// Whether the called method keeps the text of the expression, as the compiler tells it: true only when the call binds to one
+    /// member and that member keeps the text.
+    /// </summary>
     /// <param name="model">What the compiler says of the text the expression is in.</param>
-    public TextCapture ReadFrom(SemanticModel model)
+    public bool IsKeptBy(SemanticModel model)
     {
         if(Passer is ArgumentSyntax argument)
-            return ArgumentCapture(model, argument);
+            return IsArgumentKept(model, argument);
 
         if(Passer is MemberAccessExpressionSyntax access)
-            return ReceiverCapture(model, (InvocationExpressionSyntax)access.Parent);
+            return IsReceiverKept(model, (InvocationExpressionSyntax)access.Parent);
 
-        return ElementCapture(model);
+        return IsElementKept(model);
     }
 
     // An element of a collection initializer is one argument of Add; an element written in braces gives Add several arguments.
@@ -79,70 +83,46 @@ internal sealed class CapturedText
         return null;
     }
 
-    private static TextCapture ArgumentCapture(SemanticModel model, ArgumentSyntax argument)
+    private static bool IsArgumentKept(SemanticModel model, ArgumentSyntax argument)
     {
         if(!(argument.Parent is BaseArgumentListSyntax list) || list.Parent == null)
-            return TextCapture.NotKept;
+            return false;
 
-        var called = model.GetSymbolInfo(list.Parent);
+        var called = model.GetSymbolInfo(list.Parent).Symbol;
 
         // A method that keeps the text of one of its arguments is taken to keep the text of each of them.
-        if(called.Symbol is IMethodSymbol method)
-            return Answer(KeepsTheText(method.Parameters, null));
+        if(called is IMethodSymbol method)
+            return KeepsTheText(method.Parameters, null);
 
-        if(called.Symbol is IPropertySymbol property)
-            return IndexCapture(model, argument, property);
+        if(called is IPropertySymbol property && model.GetOperation(argument) is IArgumentOperation passed && passed.Parameter != null)
+            return KeepsTheText(property.Parameters, passed.Parameter.Name);
 
-        if(called.Symbol == null)
-            return UnresolvedCapture(model, called, TypedNodeOf(list.Parent));
-
-        return TextCapture.NotKept;
+        return false;
     }
 
-    private static TextCapture IndexCapture(SemanticModel model, ArgumentSyntax argument, IPropertySymbol indexer)
+    private static bool IsReceiverKept(SemanticModel model, InvocationExpressionSyntax call)
     {
-        if(!(model.GetOperation(argument) is IArgumentOperation passed) || passed.Parameter == null)
-            return TextCapture.NotKept;
+        if(!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || method.ReducedFrom == null)
+            return false;
 
-        return Answer(KeepsTheText(indexer.Parameters, passed.Parameter.Name));
+        var parameters = method.ReducedFrom.Parameters;
+
+        return KeepsTheText(parameters, parameters[0].Name);
     }
 
-    private static TextCapture ReceiverCapture(SemanticModel model, InvocationExpressionSyntax call)
-    {
-        var called = model.GetSymbolInfo(call);
-
-        if(called.Symbol is IMethodSymbol method)
-        {
-            if(method.ReducedFrom == null)
-                return TextCapture.NotKept;
-
-            var parameters = method.ReducedFrom.Parameters;
-
-            return Answer(KeepsTheText(parameters, parameters[0].Name));
-        }
-
-        if(called.Symbol == null)
-            return UnresolvedCapture(model, called, call);
-
-        return TextCapture.NotKept;
-    }
-
-    private TextCapture ElementCapture(SemanticModel model)
+    private bool IsElementKept(SemanticModel model)
     {
         var element = Expression;
 
         if(Expression.Parent != Passer)
             element = (ExpressionSyntax)Expression.Parent;
 
-        var added = model.GetCollectionInitializerSymbolInfo(element);
+        if(!(model.GetCollectionInitializerSymbolInfo(element).Symbol is IMethodSymbol add))
+            return false;
 
-        if(added.Symbol is IMethodSymbol add)
-            return Answer(KeepsElementText(add, IndexInElement(element)));
+        var index = IndexInElement(element);
 
-        if(added.Symbol == null)
-            return UnresolvedCapture(model, added, CollectionOf(Passer));
-
-        return TextCapture.NotKept;
+        return index < add.Parameters.Length && KeepsTheText(add.Parameters, add.Parameters[index].Name);
     }
 
     private int IndexInElement(ExpressionSyntax element)
@@ -151,76 +131,6 @@ internal sealed class CapturedText
             return 0;
 
         return ((InitializerExpressionSyntax)element).Expressions.IndexOf(Expression);
-    }
-
-    private static bool KeepsElementText(IMethodSymbol add, int index)
-    {
-        return index < add.Parameters.Length && KeepsTheText(add.Parameters, add.Parameters[index].Name);
-    }
-
-    // The node whose type tells whether the called member is known: the value indexed, or the call or creation itself.
-    private static ExpressionSyntax TypedNodeOf(SyntaxNode called)
-    {
-        if(called is ElementAccessExpressionSyntax access)
-            return access.Expression;
-
-        return called as ExpressionSyntax;
-    }
-
-    // The value a collection initializer fills: the creation it follows, or the member it is assigned to.
-    private static ExpressionSyntax CollectionOf(SyntaxNode initializer)
-    {
-        if(initializer.Parent is AssignmentExpressionSyntax assignment)
-            return assignment.Left;
-
-        return initializer.Parent as ExpressionSyntax;
-    }
-
-    // A call binds to nothing. When the compiler names the members it could not choose from, the text may be kept when one of
-    // them keeps the text of an argument. When it names none, nothing is known if the type of the call, or of what it is called
-    // on, is not known.
-    private static TextCapture UnresolvedCapture(SemanticModel model, SymbolInfo called, ExpressionSyntax typed)
-    {
-        if(called.CandidateSymbols.Length > 0)
-            return AnyKeepsTheText(called.CandidateSymbols) ? TextCapture.NotKnown : TextCapture.NotKept;
-
-        if(typed == null)
-            return TextCapture.NotKept;
-
-        var type = model.GetTypeInfo(typed).Type;
-
-        if(type == null || type.TypeKind == TypeKind.Error)
-            return TextCapture.NotKnown;
-
-        return TextCapture.NotKept;
-    }
-
-    private static bool AnyKeepsTheText(ImmutableArray<ISymbol> candidates)
-    {
-        foreach(var candidate in candidates)
-        {
-            if(candidate is IMethodSymbol method && KeepsTheText(ParametersOf(method), null))
-                return true;
-
-            if(candidate is IPropertySymbol property && KeepsTheText(property.Parameters, null))
-                return true;
-        }
-
-        return false;
-    }
-
-    // The parameters of a method as it is declared: an extension method called on a value has its this parameter too.
-    private static ImmutableArray<IParameterSymbol> ParametersOf(IMethodSymbol method)
-    {
-        if(method.ReducedFrom != null)
-            return method.ReducedFrom.Parameters;
-
-        return method.Parameters;
-    }
-
-    private static TextCapture Answer(bool kept)
-    {
-        return kept ? TextCapture.Kept : TextCapture.NotKept;
     }
 
     private static bool KeepsTheText(ImmutableArray<IParameterSymbol> parameters, string capturedName)

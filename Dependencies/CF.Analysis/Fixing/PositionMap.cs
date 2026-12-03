@@ -7,14 +7,13 @@ namespace CF.Analysis.Fixing;
 /// </summary>
 internal sealed class PositionMap
 {
+    private readonly IReadOnlyList<TextEdit> _edits;
+
     /// <param name="edits">The changes made, in the order they stand in the text and not touching one another.</param>
     public PositionMap(IReadOnlyList<TextEdit> edits)
     {
-        Edits = edits;
+        _edits = edits;
     }
-
-    /// <summary>The changes made, in the order they stand in the old text.</summary>
-    public IReadOnlyList<TextEdit> Edits { get; }
 
     /// <summary>The position in the new text of a position of the old text; a position inside a replaced part goes to the start of what replaces it.</summary>
     /// <param name="oldPosition">The position in the old text.</param>
@@ -22,7 +21,7 @@ internal sealed class PositionMap
     {
         var shift = 0;
 
-        foreach(var edit in Edits)
+        foreach(var edit in _edits)
         {
             if(oldPosition < edit.Start)
                 break;
@@ -45,7 +44,7 @@ internal sealed class PositionMap
     {
         var shift = 0;
 
-        foreach(var edit in Edits)
+        foreach(var edit in _edits)
         {
             var newStart = edit.Start + shift;
             var newEnd = newStart + edit.NewText.Length;
@@ -74,7 +73,7 @@ internal sealed class PositionMap
     {
         var shift = 0;
 
-        foreach(var edit in Edits)
+        foreach(var edit in _edits)
         {
             var newStart = edit.Start + shift;
             var newEndOfEdit = newStart + edit.NewText.Length;

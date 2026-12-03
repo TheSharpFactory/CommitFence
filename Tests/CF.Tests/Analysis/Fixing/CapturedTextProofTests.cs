@@ -14,26 +14,24 @@ public sealed class CapturedTextProofTests
     private static string Kept { get; } = "the expression is passed where the text of the argument is kept";
 
     /// <summary>
-    /// this. stays inside the condition of an assertion, whose text is its message, and inside the argument of a call that does not
-    /// resolve; it goes from the argument of a plain method, from a call of it that names no method keeping a text, and from another
+    /// this. stays inside the condition of an assertion, whose text is its message; it goes from the argument of a plain method,
+    /// from a call that does not resolve, from a call of the plain method that names no method keeping a text, and from another
     /// statement.
     /// </summary>
     [Fact]
     public void ThisStaysWhereTheTextOfTheArgumentIsKeptAndGoesElsewhere()
     {
         var text = Lines("using System.Diagnostics;", "", "class A", "{", "    private int count;", "", "    private static void Use(int value)", "    {", "    }", "", "    public void M()", "    {", "        Debug.Assert(this.count > 0);", "        Use(this.count);", "        Missing.Check(this.count);", "        Use(this.count, unknown);", "        this.count = 1;", "    }", "}");
-        var expected = Lines("using System.Diagnostics;", "", "class A", "{", "    private int count;", "", "    private static void Use(int value)", "    {", "    }", "", "    public void M()", "    {", "        Debug.Assert(this.count > 0);", "        Use(count);", "        Missing.Check(this.count);", "        Use(count, unknown);", "        count = 1;", "    }", "}");
+        var expected = Lines("using System.Diagnostics;", "", "class A", "{", "    private int count;", "", "    private static void Use(int value)", "    {", "    }", "", "    public void M()", "    {", "        Debug.Assert(this.count > 0);", "        Use(count);", "        Missing.Check(count);", "        Use(count, unknown);", "        count = 1;", "    }", "}");
 
         var fixedCode = Fix(text, ForbidThisAccess("T-A"));
 
         Assert.Equal(expected, fixedCode.Text);
-        Assert.Equal(new int[] { 14, 16, 17 }, fixedCode.Fixed);
-        Assert.Equal(2, fixedCode.NotFixed.Count);
+        Assert.Equal(new int[] { 14, 15, 16, 17 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
         Assert.Equal(13, fixedCode.NotFixed[0].Line);
         Assert.Equal(22, fixedCode.NotFixed[0].Column);
         Assert.Equal(Kept, fixedCode.NotFixed[0].Reason);
-        Assert.Equal(15, fixedCode.NotFixed[1].Line);
-        Assert.Equal("the expression is passed to a call that does not resolve, which might keep the text of the argument", fixedCode.NotFixed[1].Reason);
         Assert.Empty(fixedCode.Changes);
     }
 

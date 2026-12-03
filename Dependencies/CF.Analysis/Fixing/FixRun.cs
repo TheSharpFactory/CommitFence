@@ -6,9 +6,10 @@ namespace CF.Analysis.Fixing;
 
 /// <summary>
 /// One run of a fix: a rule and a text in, the fixed and proven text out. An attempt walks the text, changes each place that breaks
-/// the rule, and proves the final text against the original. When a proof fails, the places that cannot be kept are found by
-/// running parts of them on their own, and the run is made again without them, its proofs run on the whole; when no place can be
-/// told apart, the original text comes back.
+/// the rule, and proves the final text against the original. When a proof that names its places refuses some, the run is made
+/// again without them. When a proof of the whole fails, the places that cannot be kept are found by running parts of them on
+/// their own, and the run is made again without them, its proofs run on the whole; when no place can be told apart, the original
+/// text comes back.
 /// </summary>
 internal sealed class FixRun
 {
@@ -50,32 +51,81 @@ internal sealed class FixRun
         if(first.Failure == null)
             return Succeeded(first);
 
-        var recovered = Recover(original, kind, first);
+        var left = new NotFixedPlaces();
+        var recovered = Recover(original, kind, first, left);
 
         if(recovered == null)
-            return Rejected(first);
+            return Rejected(first, left);
 
         return Succeeded(recovered);
     }
 
-    // A proof failed for the places taken together: the places that cannot be kept are found, and the run is made again without
-    // them, with every proof run on the whole. Nothing when no place can be told apart, or the new run fails too.
-    private FixAttempt Recover(FixWalk original, SourceCodeKind kind, FixAttempt failed)
+    // A proof failed for the places taken together. The places a proof names are left alone and the run is made again, until no
+    // proof names one; when a proof of the whole still fails, the places that cannot be kept are found, and the run is made again
+    // without them, with every proof run on the whole. Nothing when no place can be told apart, or the new run fails too: then
+    // the reason of each place the run took is noted in left.
+    private FixAttempt Recover(FixWalk original, SourceCodeKind kind, FixAttempt failed, NotFixedPlaces left)
     {
-        var search = new PlaceSearch(_input, original, kind);
-        var left = search.Find(failed);
+        var attempt = failed;
 
-        if(left.Count == 0 || left.Count >= search.CandidateCount)
-            return null;
+        // Each run takes none of the places named before, so a place is named once and the runs come to an end.
+        while(attempt.Refused.Count > 0)
+        {
+            left.CopyFrom(attempt.Refused);
+            attempt = RunWithout(original, kind, left);
+        }
 
-        var attempt = new FixAttempt(_input, original, kind, left);
+        if(attempt.Failure == null)
+            return attempt;
+
+        var search = new PlaceSearch(_input, original, kind, Copy(left));
+        var found = search.Find(attempt);
+
+        if(found.Count > 0 && found.Count < search.CandidateCount)
+        {
+            var excluded = Copy(left);
+
+            excluded.CopyFrom(found);
+
+            var recovered = RunWithout(original, kind, excluded);
+
+            if(recovered.Failure == null && recovered.Context.Taken.Count > 0)
+                return recovered;
+        }
+
+        // Nothing is kept: a place the search did not look at says so, and every other place the run took has the reason of the
+        // proof that failed for it.
+        left.CopyFrom(search.NotTried);
+        NoteTheRest(attempt, left);
+
+        return null;
+    }
+
+    private static void NoteTheRest(FixAttempt failed, NotFixedPlaces left)
+    {
+        foreach(var place in failed.Context.Taken)
+        {
+            if(left.Find(place.Key) == null)
+                left.Note(place.Key, failed.Failure);
+        }
+    }
+
+    private FixAttempt RunWithout(FixWalk original, SourceCodeKind kind, NotFixedPlaces left)
+    {
+        var attempt = new FixAttempt(_input, original, kind, Copy(left));
 
         attempt.Run();
 
-        if(attempt.Failure != null || attempt.Context.Taken.Count == 0)
-            return null;
-
         return attempt;
+    }
+
+    private static NotFixedPlaces Copy(NotFixedPlaces places)
+    {
+        var copy = new NotFixedPlaces();
+
+        copy.CopyFrom(places);
+
+        return copy;
     }
 
     private static FixedCode Succeeded(FixAttempt attempt)
@@ -131,8 +181,9 @@ internal sealed class FixRun
     }
 
     // Nothing is fixed: the original text comes back, and every place of it that was to be fixed or was waiting has the reason of the
-    // proof. The places are those of the original text, with the reasons of their own decisions where they have one.
-    private FixedCode Rejected(FixAttempt attempt)
+    // proof, or the reason it was left alone with when the places were told apart. The places are those of the original text, with
+    // the reasons of their own decisions where they have one.
+    private FixedCode Rejected(FixAttempt attempt, NotFixedPlaces left)
     {
         var context = attempt.Context;
         var places = new NotFixedPlaces();
@@ -145,12 +196,19 @@ internal sealed class FixRun
             var reason = context.Reasons.Find(key);
 
             if(reason == null || IsTaken(context, key))
-                reason = attempt.Failure;
+                reason = ReasonLeft(left, key, attempt.Failure);
 
             places.Note(key, reason);
         }
 
         return Answer(_input.Text, new List<int>(), places.ToAnswer(context.Original), new List<string>());
+    }
+
+    private static string ReasonLeft(NotFixedPlaces left, PlaceKey key, string failure)
+    {
+        var reason = left.Find(key);
+
+        return reason == null ? failure : reason;
     }
 
     private static bool IsTaken(FixContext context, PlaceKey key)

@@ -54,9 +54,9 @@ internal static class RunReasons
         return "the expression is passed where the text of the argument is kept";
     }
 
-    public static string TextMayBeKept()
+    public static string NotTried()
     {
-        return "the expression is passed to a call that does not resolve, which might keep the text of the argument";
+        return "the fix stopped before trying this place on its own: too many places of the file could not be fixed";
     }
 
     public static string CodeChanged(string what)

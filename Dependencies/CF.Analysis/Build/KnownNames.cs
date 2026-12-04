@@ -1,11 +1,13 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 
 namespace CF.Analysis.Build;
 
 /// <summary>
-/// Tells whether the namespace or type a global using names exists in what the analysis reads: the reference assemblies and
-/// the declarations of the code. Only declarations are read: no method body is bound.
+/// Tells whether the namespace or type a global using names exists in what the analysis reads, the reference assemblies and
+/// the declarations of the code, and which files of the code declare a name. Only declarations are read: no method body is
+/// bound.
 /// </summary>
 internal sealed class KnownNames
 {
@@ -40,6 +42,27 @@ internal sealed class KnownNames
             name = name.Slice(0, end);
 
         return Exists(name.Trim());
+    }
+
+    /// <summary>
+    /// The files of code that declare a namespace or a type of a name directly in the global namespace.
+    /// </summary>
+    /// <param name="name">The name, as an alias of a global using gives it.</param>
+    /// <returns>The full path of each file that declares one, once for each declaration; empty for none.</returns>
+    public IReadOnlyList<string> FilesDeclaring(string name)
+    {
+        var files = new List<string>();
+
+        foreach(var member in _global.GetMembers(name))
+        {
+            foreach(var location in member.Locations)
+            {
+                if(location.IsInSource)
+                    files.Add(location.SourceTree.FilePath);
+            }
+        }
+
+        return files;
     }
 
     private bool Exists(ReadOnlySpan<char> name)

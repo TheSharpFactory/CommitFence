@@ -163,7 +163,7 @@ public static class CodeAnalyzer
     /// Whether the build of every C# project at or below a file's folder reads the file, the nearest one of its name.
     /// </summary>
     /// <param name="path">The path of the file.</param>
-    /// <returns>True for Directory.Build.props and Directory.Build.targets, whatever their case.</returns>
+    /// <returns>True for Directory.Build.props and Directory.Build.targets, their names compared as the file system of this machine compares names.</returns>
     public static bool IsSharedBuildFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -186,7 +186,10 @@ public static class CodeAnalyzer
     /// case, and the project of a file is the nearest folder at or above it, inside the folder given, that holds one. A
     /// file with none has no such property, and nothing above the folder given is looked at. The projects the walk meets are
     /// read as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> reads them, with the Directory.Build.props and
-    /// Directory.Build.targets the same walk meets.
+    /// Directory.Build.targets the same walk meets. Global usings apply to a whole compilation: when the projects of the folder
+    /// add different ones, the files whose projects add the same ones are one group, and each group is judged in a compilation
+    /// of the whole folder with its own usings, as
+    /// <see cref="AnalyzeFolder(string, ProjectContext, IReadOnlyList{ProjectFileText}, IReadOnlyList{RuleDefinition})" /> says.
     /// </remarks>
     /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
@@ -215,20 +218,22 @@ public static class CodeAnalyzer
     /// check them. A file with no project file at or above it inside the folder given belongs to that project; a file under a
     /// project file met inside the folder belongs to that nearer one, which is read with the nearest Directory.Build.props and
     /// Directory.Build.targets the walk meets at or above it, or else with the ones the caller read at or above the folder.
-    /// One compilation cannot give two projects different global usings: when the projects of the folder add different ones,
-    /// a using whose namespace or type exists nowhere in what is read is left out first (asked of the same compilation the
-    /// files are then judged in, so the code is read once), and then only the largest group of files whose projects add the
-    /// same ones is read together (of two as large, the one with the ordinal first project folder). The other files are
-    /// walked so that what is needed as a constant is told from all of them, and are neither judged nor among the files read:
-    /// the caller judges each on its own with its own project. With no project folder, a file with no project file inside the
-    /// folder has no folder inside a project, and a rule that asks about it is not judged.
+    /// Global usings apply to a whole compilation. When the projects of the folder add different ones, a using whose namespace
+    /// or type exists nowhere in what is read is left out first, and the files whose projects add the same ones are one group.
+    /// Each group is judged in its own compilation, which reads every file of the folder with that group's usings, so the code
+    /// of a file resolves what the other files declare; the compilation of the largest group is the one the usings were
+    /// checked in, and each other group reads and parses the files once more. A file of another group that declares, directly
+    /// in the global namespace, the name an alias of the group gives is left out of that group's compilation: beside the alias
+    /// the name would resolve to neither. Each file is walked once, in its own group's compilation, and whether a const field
+    /// is needed as a constant is told from all of them. With no project folder, a file with no project file inside the folder
+    /// has no folder inside a project, and a rule that asks about it is not judged.
     /// </remarks>
     /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
     /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when nothing is known.</param>
     /// <param name="above">The texts of the nearest Directory.Build.props and Directory.Build.targets at or above the folder, never above the repository's folder; null for none.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
     /// <returns>
-    /// The findings of the files read: the files in the ordinal order of their full paths, in each the rules in the order given
+    /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given
     /// and in each rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The
     /// file of a finding is the full path. Beside them, the full path of each C# file read, in ordinal order, and the notes of
     /// the projects the walk met.
@@ -246,33 +251,72 @@ public static class CodeAnalyzer
         var paths = met.Code;
         var projectFolders = new ProjectFolderMap(folder, met.Projects, FolderOf(project)).Of(paths);
         var projects = new FolderProjects(folder, met, project, above);
-        var source = SourceOf(paths, null, Array.Empty<string>());
+        var walked = new Dictionary<string, WalkedFile>(FilePaths.Comparer());
+        var reading = (FolderReading)null;
+        var firstWalked = false;
 
-        using(var analysis = new ProjectAnalysis(source))
+        using(var analysis = new ProjectAnalysis(SourceOf(paths, null, Array.Empty<string>())))
         {
-            var reading = projects.Choose(paths, projectFolders, analysis);
+            reading = projects.Choose(paths, projectFolders, analysis);
 
-            analysis.AddGlobalUsings(reading.GlobalUsings);
-            analysis.MakeCompilation();
-
-            var walked = new FolderArtifacts(analysis, paths, projectFolders);
-
-            Parallel.For(0, paths.Count, walked.Walk);
-            walked.ThrowFirstFailure();
-            ConstNeeds.Answer(walked.Files);
-
-            var judge = new RuleJudge(rules);
-            var judged = new HashSet<string>(reading.Files, FilePaths.Comparer());
-            var findings = new List<Finding>();
-
-            foreach(var file in walked.Files)
+            // the compilation the groups were chosen in is the one the largest group is judged in, when it reads every file
+            if(reading.Groups[0].Sources.Count == paths.Count)
             {
-                if(judged.Contains(file.Path))
-                    findings.AddRange(judge.Judge(file));
+                WalkGroup(analysis, reading.Groups[0], projectFolders, walked);
+                firstWalked = true;
             }
-
-            return new FolderAnalysis(findings, reading.Files, projects.Notes);
         }
+
+        for(var i = firstWalked ? 1 : 0; i < reading.Groups.Count; i++)
+        {
+            var group = reading.Groups[i];
+
+            using(var analysis = new ProjectAnalysis(SourceOf(group.Sources, null, Array.Empty<string>())))
+            {
+                WalkGroup(analysis, group, projectFolders, walked);
+            }
+        }
+
+        return Judge(paths, walked, rules, projects.Notes);
+    }
+
+    // each file of the group is walked in the group's compilation, with the group's global usings
+    private static void WalkGroup(ProjectAnalysis analysis, FolderGroup group, Dictionary<string, string> projectFolders, Dictionary<string, WalkedFile> walked)
+    {
+        analysis.AddGlobalUsings(group.Lines);
+        analysis.MakeCompilation();
+
+        var artifacts = new FolderArtifacts(analysis, group.Files, projectFolders);
+
+        Parallel.For(0, group.Files.Count, artifacts.Walk);
+        artifacts.ThrowFirstFailure();
+
+        for(var i = 0; i < group.Files.Count; i++)
+        {
+            walked.Add(group.Files[i], artifacts.Files[i]);
+        }
+    }
+
+    private static FolderAnalysis Judge(IReadOnlyList<string> paths, Dictionary<string, WalkedFile> walked, IReadOnlyList<RuleDefinition> rules, IReadOnlyList<ProjectNote> notes)
+    {
+        var files = new List<WalkedFile>(paths.Count);
+
+        foreach(var path in paths)
+        {
+            files.Add(walked[path]);
+        }
+
+        ConstNeeds.Answer(files);
+
+        var judge = new RuleJudge(rules);
+        var findings = new List<Finding>();
+
+        foreach(var file in files)
+        {
+            findings.AddRange(judge.Judge(file));
+        }
+
+        return new FolderAnalysis(findings, paths, notes);
     }
 
     /// <summary>

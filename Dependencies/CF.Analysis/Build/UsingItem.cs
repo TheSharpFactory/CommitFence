@@ -1,3 +1,5 @@
+using System;
+
 namespace CF.Analysis.Build;
 
 /// <summary>
@@ -15,6 +17,12 @@ internal sealed class UsingItem
     /// <summary>What the SDK writes before the name in every line, so that the name is read from the global namespace.</summary>
     public static string GlobalPrefix { get; } = "global::";
 
+    private static string LineStart { get; } = "global using ";
+
+    private static string StaticWord { get; } = "static ";
+
+    private static string AliasSeparator { get; } = " = ";
+
     /// <summary>The namespace or type the item names.</summary>
     public string Include { get; }
 
@@ -30,9 +38,31 @@ internal sealed class UsingItem
     /// <returns>The line of C#.</returns>
     public string Line()
     {
-        var staticWord = IsStatic ? "static " : string.Empty;
-        var alias = string.IsNullOrEmpty(Alias) ? string.Empty : Alias + " = ";
+        var staticWord = IsStatic ? StaticWord : string.Empty;
+        var alias = string.IsNullOrEmpty(Alias) ? string.Empty : Alias + AliasSeparator;
 
-        return "global using " + staticWord + alias + GlobalPrefix + Include + ";";
+        return LineStart + staticWord + alias + GlobalPrefix + Include + ";";
+    }
+
+    /// <summary>
+    /// The alias a line of <see cref="Line" /> gives.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The alias; null for a line that gives none.</returns>
+    public static string AliasOf(string line)
+    {
+        var text = line.AsSpan();
+
+        if(!text.StartsWith(LineStart.AsSpan(), StringComparison.Ordinal))
+            return null;
+
+        var rest = text.Slice(LineStart.Length);
+
+        if(rest.StartsWith(StaticWord.AsSpan(), StringComparison.Ordinal))
+            return null;
+
+        var separator = rest.IndexOf(AliasSeparator.AsSpan(), StringComparison.Ordinal);
+
+        return separator < 0 ? null : rest.Slice(0, separator).ToString();
     }
 }

@@ -51,8 +51,8 @@ public interface ICodeAnalysis
     /// Finds what the code of every file under a folder breaks of the rules.
     /// </summary>
     /// <remarks>
-    /// The files whose projects add the same directives are read together; when the projects of the folder differ, the
-    /// files of the largest group are read and the others are not among the files read, for the caller to judge on their own.
+    /// The files whose projects add the same directives are one group; each group is judged in a reading of the whole folder
+    /// with its own directives, and every file is among the files read.
     /// </remarks>
     /// <param name="folder">The folder.</param>
     /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it from the project file the caller found at or above the folder, or from the shared build files alone when there is none; null when nothing is known. A file under a project file met inside the folder belongs to that nearer one.</param>

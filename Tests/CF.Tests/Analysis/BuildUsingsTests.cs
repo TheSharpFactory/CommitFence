@@ -168,6 +168,76 @@ public sealed class BuildUsingsTests
         Assert.Null(none.Folder);
     }
 
+    /// <summary>
+    /// A project whose usings could come only from a file it imports gets a note naming the import, as one that also sets
+    /// usings of its own does.
+    /// </summary>
+    [Fact]
+    public void AnImportIsNotedWhenTheProjectSetsNoUsingOfItsOwn()
+    {
+        var read = Read(Project("<TargetFramework>net11.0</TargetFramework>", string.Empty, "<Import Project=\"usings.props\" />"));
+
+        Assert.Empty(read.Directives);
+        Assert.Equal(ProjectPath, Assert.Single(read.Notes).File);
+        Assert.Equal("<Import Project=\"usings.props\"> is not followed, so the usings of the project are not read.", read.Notes[0].Sentence);
+    }
+
+    /// <summary>
+    /// The Using items under a Choose are those of the branch the property pass picked, as MSBuild takes them: a When on a
+    /// property that a later PropertyGroup changes still gives its own Using.
+    /// </summary>
+    [Fact]
+    public void TheItemsOfAChooseAreThoseOfTheBranchThePropertiesPicked()
+    {
+        var choose = "<Choose><When Condition=\"'$(Flavor)' == 'one'\"><ItemGroup><Using Include=\"System.Text\" /></ItemGroup></When><Otherwise><ItemGroup><Using Include=\"System.Buffers\" /></ItemGroup></Otherwise></Choose><PropertyGroup><Flavor>two</Flavor></PropertyGroup>";
+
+        var read = Read(Project("<TargetFramework>net11.0</TargetFramework><Flavor>one</Flavor>", string.Empty, choose));
+
+        Assert.Equal(Lines("System.Text"), read.Directives);
+        Assert.Empty(read.Notes);
+    }
+
+    /// <summary>
+    /// ImportDirectoryBuildTargets set to false in the project or in Directory.Build.props keeps Directory.Build.targets out,
+    /// as MSBuild leaves it out; ImportDirectoryBuildProps set in the project changes nothing, since MSBuild imports
+    /// Directory.Build.props before the project; a switch that cannot be told leaves the project with no using and a note.
+    /// </summary>
+    [Fact]
+    public void ImportDirectoryBuildTargetsSetToFalseKeepsTheTargetsOut()
+    {
+        var targets = new ProjectFileText(TargetsPath, "<Project><ItemGroup><Using Include=\"System.Text\" /></ItemGroup></Project>");
+        var props = new ProjectFileText(PropsPath, "<Project><PropertyGroup><ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets></PropertyGroup></Project>");
+        var usingProps = new ProjectFileText(PropsPath, "<Project><ItemGroup><Using Include=\"System.Buffers\" /></ItemGroup></Project>");
+
+        var inProject = Read(Project("<TargetFramework>net11.0</TargetFramework><ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>"), targets);
+        var inProps = Read(props, Project("<TargetFramework>net11.0</TargetFramework>"), targets);
+        var propsSwitch = Read(usingProps, Project("<TargetFramework>net11.0</TargetFramework><ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>"), targets);
+        var undecided = Read(Project("<TargetFramework>net11.0</TargetFramework><ImportDirectoryBuildTargets Condition=\"'$(Configuration)' == 'Release'\">false</ImportDirectoryBuildTargets>", "<Using Include=\"System.Buffers\" />"), targets);
+
+        Assert.Empty(inProject.Directives);
+        Assert.Empty(inProject.Notes);
+        Assert.Empty(inProps.Directives);
+        Assert.Equal(Lines("System.Buffers", "System.Text"), propsSwitch.Directives);
+        Assert.Empty(undecided.Directives);
+        Assert.Equal(ProjectPath, Assert.Single(undecided.Notes).File);
+        Assert.Equal("the condition of <ImportDirectoryBuildTargets> cannot be told without building, so whether Directory.Build.targets is imported is not known and the usings of the project are not read.", undecided.Notes[0].Sentence);
+    }
+
+    /// <summary>
+    /// Directory.Build.props written in other letters is read only where the file system does not tell the two names apart,
+    /// as MSBuild finds it by its exact name: on Windows it is read, on Linux and macOS it is not.
+    /// </summary>
+    [Fact]
+    public void TheNameOfDirectoryBuildPropsIsComparedAsTheFileSystemComparesIt()
+    {
+        var lowerCase = Path.Combine(TestPaths.Temp, "work", "directory.build.props");
+        var read = Read(new ProjectFileText(lowerCase, "<Project><ItemGroup><Using Include=\"System.Text\" /></ItemGroup></Project>"), Project("<TargetFramework>net11.0</TargetFramework>"));
+        var sameName = string.Equals("directory.build.props", "Directory.Build.props", FilePaths.Comparison());
+
+        Assert.Equal(sameName ? Lines("System.Text") : new List<string>(), read.Directives);
+        Assert.Equal(sameName, CodeAnalyzer.IsSharedBuildFile(lowerCase));
+    }
+
     private static ProjectFileText Project(string properties, string items = "", string more = "")
     {
         return new ProjectFileText(ProjectPath, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>" + properties + "</PropertyGroup><ItemGroup>" + items + "</ItemGroup>" + more + "</Project>");

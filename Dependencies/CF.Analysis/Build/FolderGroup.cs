@@ -1,9 +1,10 @@
+using System;
 using System.Collections.Generic;
 
 namespace CF.Analysis.Build;
 
 /// <summary>
-/// The files of a folder whose projects add the same global usings.
+/// The files of a folder whose projects add the same global usings, judged in one compilation that has those usings.
 /// </summary>
 internal sealed class FolderGroup
 {
@@ -13,6 +14,7 @@ internal sealed class FolderGroup
     public FolderGroup(IReadOnlyList<string> lines)
     {
         Lines = lines;
+        Sources = Array.Empty<string>();
     }
 
     /// <summary>The global usings the files share.</summary>
@@ -23,6 +25,9 @@ internal sealed class FolderGroup
     {
         get { return _files; }
     }
+
+    /// <summary>The full path of each file of the folder the compilation of the group reads, in ordinal order.</summary>
+    public IReadOnlyList<string> Sources { get; private set; }
 
     /// <summary>
     /// Adds a file.
@@ -40,11 +45,29 @@ internal sealed class FolderGroup
     }
 
     /// <summary>
-    /// Whether this group is taken before another: it has more files, or as many and the ordinal first project folder.
+    /// Sets the files of the folder the compilation of the group reads.
     /// </summary>
-    /// <param name="other">The other group.</param>
-    /// <returns>True when this group is taken.</returns>
-    public bool IsLargerThan(FolderGroup other)
+    /// <param name="sources">The full path of each file, in ordinal order.</param>
+    public void ReadWith(IReadOnlyList<string> sources)
+    {
+        Sources = sources;
+    }
+
+    /// <summary>
+    /// Orders the groups so that the larger comes first: more files, or as many and the ordinal first project folder.
+    /// </summary>
+    /// <param name="left">One group.</param>
+    /// <param name="right">The other group.</param>
+    /// <returns>Below zero when the left group comes first, above zero when the right one does, zero for the same group.</returns>
+    public static int LargerFirst(FolderGroup left, FolderGroup right)
+    {
+        if(ReferenceEquals(left, right))
+            return 0;
+
+        return left.IsLargerThan(right) ? -1 : 1;
+    }
+
+    private bool IsLargerThan(FolderGroup other)
     {
         if(_files.Count != other._files.Count)
             return _files.Count > other._files.Count;

@@ -8,9 +8,11 @@ namespace CF.Analysis.Build;
 /// <summary>
 /// One evaluation of the usings of one project, as MSBuild evaluates it, with no build: first the properties of every file in
 /// import order (Directory.Build.props, the project, Directory.Build.targets), then the Using items in import order, with the
-/// SDK's own group after Directory.Build.props. Whatever cannot be told without building goes the way of fewer usings: an item
-/// to add is not taken, an item to remove is applied, a project that imports a file the evaluation does not follow gets no
-/// using at all, and a note says so.
+/// SDK's own group after Directory.Build.props. The branch of a Choose is picked once, in the pass of the properties, and the
+/// items are those of that branch. Directory.Build.targets is read only when ImportDirectoryBuildTargets, as the props and the
+/// project leave it, is empty or true. Whatever cannot be told without building goes the way of fewer usings: an item to add
+/// is not taken, an item to remove is applied, a project that imports a file the evaluation does not follow gets no using at
+/// all, and a note says so.
 /// </summary>
 internal sealed class ProjectEvaluation
 {
@@ -26,11 +28,18 @@ internal sealed class ProjectEvaluation
 
     private static string EnableWord { get; } = "enable";
 
+    // the condition under which MSBuild imports Directory.Build.targets, once it has set an empty switch to true
+    private static string TargetsCondition { get; } = "'$(ImportDirectoryBuildTargets)' == '' Or '$(ImportDirectoryBuildTargets)' == 'true'";
+
+    private static string WhetherTargets { get; } = "whether Directory.Build.targets is imported";
+
     private readonly IReadOnlyList<BuildFile> _files;
     private readonly Func<SdkUsingList> _sdk;
     private readonly List<UsingItem> _items = new List<UsingItem>();
     private readonly List<BuildOrigin> _imports = new List<BuildOrigin>();
     private readonly BuildNotes _notes = new BuildNotes();
+    private readonly Dictionary<XElement, BranchCondition> _whens = new Dictionary<XElement, BranchCondition>(ReferenceEqualityComparer.Instance);
+    private ConditionAnswer _readsTargets = ConditionAnswer.True;
     private string _cause;
 
     /// <summary>
@@ -65,7 +74,11 @@ internal sealed class ProjectEvaluation
     {
         foreach(var file in _files)
         {
-            PropertiesIn(file, file.Root.Elements(), ConditionAnswer.True);
+            if(file.Role == BuildFileRole.Targets)
+                DecideTargets(file);
+
+            if(Reads(file))
+                PropertiesIn(file, file.Root.Elements(), ConditionAnswer.True);
         }
 
         InferFramework();
@@ -74,16 +87,34 @@ internal sealed class ProjectEvaluation
         ItemsOf(BuildFileRole.Project);
         ItemsOf(BuildFileRole.Targets);
 
-        var lines = Lines();
-
         // a file the analysis does not follow may add or remove any using, so the project is read with none
-        if(lines.Count > 0 && _imports.Count > 0)
+        if(_imports.Count > 0)
         {
             NoteImports();
             return new List<string>();
         }
 
-        return lines;
+        if(_readsTargets == ConditionAnswer.Undecided)
+            return new List<string>();
+
+        return Lines();
+    }
+
+    // MSBuild imports Directory.Build.targets after the project, under the switch as the props and the project leave it; a
+    // switch that cannot be told may leave out any using of that file, so the project is then read with none
+    private void DecideTargets(BuildFile targets)
+    {
+        var reader = new BuildCondition(TargetsCondition, Properties);
+
+        _readsTargets = reader.Answer();
+
+        if(_readsTargets == ConditionAnswer.Undecided)
+            _notes.AddUndecided(Properties, reader.UnknownProperty, new BuildOrigin(targets.Path, WhetherTargets), "is not known and the usings of the project are not read");
+    }
+
+    private bool Reads(BuildFile file)
+    {
+        return file.Role != BuildFileRole.Targets || _readsTargets == ConditionAnswer.True;
     }
 
     private void PropertiesIn(BuildFile file, IEnumerable<XElement> elements, ConditionAnswer outer)
@@ -149,7 +180,8 @@ internal sealed class ProjectEvaluation
         Properties.MakeUnknown(name, new BuildOrigin(file.Path, "the condition of " + tag));
     }
 
-    // a When applies when no earlier When applied and its own condition holds; Otherwise when none applied
+    // a When applies when no earlier When applied and its own condition holds; Otherwise when none applied. The condition of a
+    // When is read in the pass of the properties, and the pass of the items takes what it said then, as MSBuild does
     private void Choose(BuildFile file, XElement choose, ConditionAnswer outer, bool items)
     {
         var enclosing = _cause;
@@ -166,7 +198,7 @@ internal sealed class ProjectEvaluation
 
             if(Is(name, BuildNames.When))
             {
-                var condition = Decide(branch);
+                var condition = items ? Recall(branch) : Remember(branch);
 
                 applies = ConditionAnswers.Both(ConditionAnswers.Not(taken), condition);
                 taken = ConditionAnswers.Either(taken, condition);
@@ -280,7 +312,7 @@ internal sealed class ProjectEvaluation
     {
         foreach(var file in _files)
         {
-            if(file.Role != role)
+            if(file.Role != role || !Reads(file))
                 continue;
 
             _cause = null;
@@ -575,6 +607,26 @@ internal sealed class ProjectEvaluation
         {
             _notes.Add(import.File, import.What + " is not followed, so the usings of the project are not read.");
         }
+    }
+
+    private ConditionAnswer Remember(XElement when)
+    {
+        var answer = Decide(when);
+
+        _whens[when] = new BranchCondition(answer, answer == ConditionAnswer.Undecided ? _cause : null);
+
+        return answer;
+    }
+
+    // the pass of the items reaches a When only where the pass of the properties reached it first
+    private ConditionAnswer Recall(XElement when)
+    {
+        var remembered = _whens[when];
+
+        if(remembered.Answer == ConditionAnswer.Undecided)
+            _cause = remembered.UnknownProperty;
+
+        return remembered.Answer;
     }
 
     private ConditionAnswer Decide(XElement element)

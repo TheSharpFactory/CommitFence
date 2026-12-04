@@ -45,9 +45,9 @@ internal sealed partial class EffectPicker : UserControl
 
         PickerOptions.ItemsSource = new List<EffectPickerOption>
         {
-            new EffectPickerOption(Severity.Block, "The push is refused.", editor.Cell.Kind),
-            new EffectPickerOption(Severity.Warn, "Reported; the push goes on.", editor.Cell.Kind),
-            new EffectPickerOption(null, "Not reported.", editor.Cell.Kind)
+            new EffectPickerOption(Severity.Block, "Listed under Blocks on Rules.", editor.Cell.Kind),
+            new EffectPickerOption(Severity.Warn, "Listed under Warns on Rules.", editor.Cell.Kind),
+            new EffectPickerOption(null, "Listed under Off on Rules.", editor.Cell.Kind)
         };
         Picker.IsOpen = true;
     }

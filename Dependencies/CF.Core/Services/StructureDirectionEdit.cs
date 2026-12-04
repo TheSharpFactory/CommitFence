@@ -5,7 +5,7 @@ using CF.Core.Structure;
 
 namespace CF.Core.Services;
 
-/// <summary>Sets one direction between modules and tracks whether it initializes the allow list.</summary>
+/// <summary>Sets one direction between modules.</summary>
 internal sealed class StructureDirectionEdit
 {
     private readonly string _from;
@@ -19,8 +19,6 @@ internal sealed class StructureDirectionEdit
         _allowed = allowed;
     }
 
-    public bool Initialized { get; private set; }
-
     public LayerDirections Apply(List<ModuleDefinition> modules, LayerDirections directions)
     {
         StructureModuleEdit.FindModule(modules, _from);
@@ -30,10 +28,7 @@ internal sealed class StructureDirectionEdit
             throw new RuleChangeException("A module may always use itself.");
 
         if(_allowed && !directions.HasAllowList && !directions.HasForbidList)
-        {
-            Initialized = true;
             return new LayerDirections(new ModulePair[] { new ModulePair(_from, _to) }, Array.Empty<ModulePair>(), true, false) { NoCycles = directions.NoCycles };
-        }
 
         if(directions.HasAllowList == directions.HasForbidList)
             throw new RuleChangeException("Set exactly one direction list, 'allow' or 'forbid', in the settings file before editing directions.");

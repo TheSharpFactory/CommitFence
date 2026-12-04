@@ -11,8 +11,8 @@ internal static class FixWalker
     private static string ProjectName { get; } = "Analysis";
 
     /// <summary>
-    /// Reads the text as a review reads a file or a fragment: the same compilation and the same walk. Nothing is read from
-    /// disk and nothing is written.
+    /// Reads the text as a review reads a file or a fragment: the same compilation, with the global usings of the file's
+    /// project, and the same walk. Nothing is read from disk and nothing is written.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="kind">Whether it is read as a file or as a script.</param>
@@ -26,7 +26,8 @@ internal static class FixWalker
             Fragment = text,
             FragmentKind = kind,
             References = ReferenceAssemblies.Installed(),
-            Symbols = CodeAnalyzer.Symbols
+            Symbols = CodeAnalyzer.Symbols,
+            GlobalUsings = input.GlobalUsings
         };
 
         using(var analysis = new ProjectAnalysis(source))

@@ -10,10 +10,11 @@ namespace CF.Analysis.Fixing;
 
 /// <summary>
 /// An expression whose text a called method can receive through a parameter marked CallerArgumentExpression, with the node that
-/// passes it: an argument of a call, a creation or an indexer; the receiver of an extension method, which its this parameter takes;
-/// an element of a collection initializer, which its Add method takes. It is found from the syntax alone; the compiler is asked
-/// only which method the call binds to. The text is kept when a parameter of that method marked CallerArgumentExpression names
-/// the parameter the expression is passed to, and the call as written gives that marked parameter no argument of its own.
+/// passes it: an argument of a call, a creation or an indexer; an argument of an attribute that goes to a parameter of its
+/// constructor; the receiver of an extension method, which its this parameter takes; an element of a collection initializer, which
+/// its Add method takes. It is found from the syntax alone; the compiler is asked only which method the call binds to. The text is
+/// kept when a parameter of that method marked CallerArgumentExpression names the parameter the expression is passed to, and the
+/// call as written gives that marked parameter no argument of its own.
 /// </summary>
 internal sealed class CapturedText
 {
@@ -25,7 +26,10 @@ internal sealed class CapturedText
         Expression = expression;
     }
 
-    /// <summary>The node that passes the expression: the argument, the member access of the call, or the collection initializer.</summary>
+    /// <summary>
+    /// The node that passes the expression: the argument, the argument of the attribute, the member access of the call, or the
+    /// collection initializer.
+    /// </summary>
     public SyntaxNode Passer { get; }
 
     /// <summary>The expression whose text the method can receive.</summary>
@@ -41,6 +45,9 @@ internal sealed class CapturedText
     {
         if(ancestor is ArgumentSyntax argument)
             return new CapturedText(argument, argument.Expression);
+
+        if(ancestor is AttributeArgumentSyntax attributeArgument && attributeArgument.NameEquals == null)
+            return new CapturedText(attributeArgument, attributeArgument.Expression);
 
         if(ancestor is MemberAccessExpressionSyntax access && access.Expression == child && access.Parent is InvocationExpressionSyntax call && call.Expression == access)
             return new CapturedText(access, access.Expression);
@@ -61,6 +68,9 @@ internal sealed class CapturedText
     {
         if(Passer is ArgumentSyntax argument)
             return IsArgumentKept(model, argument);
+
+        if(Passer is AttributeArgumentSyntax attributeArgument)
+            return IsAttributeArgumentKept(model, attributeArgument);
 
         if(Passer is MemberAccessExpressionSyntax access)
             return IsReceiverKept(model, (InvocationExpressionSyntax)access.Parent);
@@ -89,9 +99,25 @@ internal sealed class CapturedText
             return false;
 
         var parameters = ParametersOf(model.GetSymbolInfo(list.Parent).Symbol);
-        var passedTo = ParameterOf(argument, list.Arguments.IndexOf(argument), parameters);
+        var passedTo = ParameterOf(argument.NameColon, list.Arguments.IndexOf(argument), parameters);
 
-        return KeepsTheText(parameters, passedTo, Given(list, parameters));
+        return KeepsTheText(parameters, passedTo, Given(NamesOf(list), parameters));
+    }
+
+    // An argument of an attribute goes to a parameter of the constructor the attribute binds to; one that sets a property or a field
+    // of the attribute goes to none, and comes after those that do.
+    private static bool IsAttributeArgumentKept(SemanticModel model, AttributeArgumentSyntax argument)
+    {
+        if(!(argument.Parent is AttributeArgumentListSyntax list) || !(list.Parent is AttributeSyntax attribute))
+            return false;
+
+        if(!(model.GetSymbolInfo(attribute).Symbol is IMethodSymbol constructor))
+            return false;
+
+        var parameters = constructor.Parameters;
+        var passedTo = ParameterOf(argument.NameColon, list.Arguments.IndexOf(argument), parameters);
+
+        return KeepsTheText(parameters, passedTo, Given(NamesOf(list), parameters));
     }
 
     private static ImmutableArray<IParameterSymbol> ParametersOf(ISymbol called)
@@ -113,7 +139,7 @@ internal sealed class CapturedText
 
         var parameters = method.ReducedFrom.Parameters;
 
-        return KeepsTheText(parameters, parameters[0].Name, Given(call.ArgumentList, method.Parameters));
+        return KeepsTheText(parameters, parameters[0].Name, Given(NamesOf(call.ArgumentList), method.Parameters));
     }
 
     private bool IsElementKept(SemanticModel model)
@@ -144,10 +170,10 @@ internal sealed class CapturedText
 
     // An argument goes to the parameter it names, or else to the parameter at its position; past the last parameter, to an
     // array of params.
-    private static string ParameterOf(ArgumentSyntax argument, int position, ImmutableArray<IParameterSymbol> parameters)
+    private static string ParameterOf(NameColonSyntax nameColon, int position, ImmutableArray<IParameterSymbol> parameters)
     {
-        if(argument.NameColon != null)
-            return argument.NameColon.Name.Identifier.ValueText;
+        if(nameColon != null)
+            return nameColon.Name.Identifier.ValueText;
 
         if(position < parameters.Length)
             return parameters[position].Name;
@@ -163,14 +189,42 @@ internal sealed class CapturedText
         return null;
     }
 
+    // The name each argument of a call is written with, in order; nothing for an argument written by its position.
+    private static List<NameColonSyntax> NamesOf(BaseArgumentListSyntax list)
+    {
+        var names = new List<NameColonSyntax>();
+
+        foreach(var argument in list.Arguments)
+        {
+            names.Add(argument.NameColon);
+        }
+
+        return names;
+    }
+
+    // The name each argument of an attribute that goes to a parameter of its constructor is written with, in order; nothing for an
+    // argument written by its position.
+    private static List<NameColonSyntax> NamesOf(AttributeArgumentListSyntax list)
+    {
+        var names = new List<NameColonSyntax>();
+
+        foreach(var argument in list.Arguments)
+        {
+            if(argument.NameEquals == null)
+                names.Add(argument.NameColon);
+        }
+
+        return names;
+    }
+
     // The parameters the call as written gives an argument, by position and by name.
-    private static HashSet<string> Given(BaseArgumentListSyntax list, ImmutableArray<IParameterSymbol> parameters)
+    private static HashSet<string> Given(List<NameColonSyntax> names, ImmutableArray<IParameterSymbol> parameters)
     {
         var given = new HashSet<string>(StringComparer.Ordinal);
 
-        for(var i = 0; i < list.Arguments.Count; i++)
+        for(var i = 0; i < names.Count; i++)
         {
-            var name = ParameterOf(list.Arguments[i], i, parameters);
+            var name = ParameterOf(names[i], i, parameters);
 
             if(name != null)
                 given.Add(name);

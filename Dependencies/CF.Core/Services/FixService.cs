@@ -182,9 +182,12 @@ public sealed class FixService : IFixService
         return work.Encoding == null ? Refuse(FixSentences.UnknownEncoding) : null;
     }
 
+    // the notes of the file's project come with the answer, whether a fix is found or not
     private FixAnswer Prepare(FixWork work)
     {
-        var code = CodeOf(work);
+        var project = ProjectOf(work);
+        var notes = ProjectNoteText.Of(project.Notes, Path.GetFullPath(work.Request.Repository.WorkFolder));
+        var code = CodeOf(work, project);
         var fixedCode = (FixedCode)null;
 
         try
@@ -193,16 +196,16 @@ public sealed class FixService : IFixService
         }
         catch(AnalysisNotReadyException exception)
         {
-            return Refuse(FixSentences.Because(exception.Message));
+            return Refuse(FixSentences.Because(exception.Message)) with { Notes = notes };
         }
 
         if(fixedCode.Fixed.Count == 0)
-            return Refuse(NothingFixed(fixedCode));
+            return Refuse(NothingFixed(fixedCode)) with { Notes = notes };
 
-        return new FixAnswer(Preview(work, fixedCode));
+        return new FixAnswer(Preview(work, fixedCode)) { Notes = notes };
     }
 
-    private CodeToFix CodeOf(FixWork work)
+    private static CodeToFix CodeOf(FixWork work, ProjectContext project)
     {
         var text = work.Encoding.Text;
         var comments = ExemptionFilter.Read(work.Language, new CodeFile(work.Request.File, work.Language.Id, text));
@@ -211,35 +214,19 @@ public sealed class FixService : IFixService
         {
             Path = work.Path,
             Text = text,
-            ProjectFolder = ProjectFolderOf(work),
+            Project = project,
             LinesToLeaveAlone = ExemptionFilter.LinesSetAside(comments, work.Rule.Id),
             ActiveRules = work.ApplicableRules
         };
     }
 
-    // the folder of the project is looked for only for a rule that asks about it, between the file and the repository's folder
-    private string ProjectFolderOf(FixWork work)
+    // the project of the file is looked for between the file and the repository's folder, and read as a review reads it
+    private ProjectContext ProjectOf(FixWork work)
     {
-        if(!NeedsProjectFolder(work))
-            return null;
-
         var root = Path.GetFullPath(work.Request.Repository.WorkFolder);
+        var folders = new ProjectFolders(new WorkFolderFileStore(_files), work.Language.Toolchain);
 
-        return new ProjectFolders(_files, work.Language.Toolchain).Find(root, work.Path);
-    }
-
-    private static bool NeedsProjectFolder(FixWork work)
-    {
-        if(work.Analysis.NeedsProjectFolder(work.Rule))
-            return true;
-
-        foreach(var rule in work.ApplicableRules)
-        {
-            if(work.Analysis.NeedsProjectFolder(rule))
-                return true;
-        }
-
-        return false;
+        return new ProjectContexts(folders, work.Analysis).ForFile(root, work.Path);
     }
 
     private static string NothingFixed(FixedCode fixedCode)

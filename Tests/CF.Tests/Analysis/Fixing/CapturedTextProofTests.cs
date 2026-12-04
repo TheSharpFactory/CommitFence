@@ -134,4 +134,51 @@ public sealed class CapturedTextProofTests
         Assert.Single(kept.NotFixed);
         Assert.Equal(Kept, kept.NotFixed[0].Reason);
     }
+
+    /// <summary>
+    /// An attribute whose constructor keeps the text of its first argument keeps the .NET name in that argument, and keeps none when
+    /// the attribute gives the parameter that keeps the text an argument of its own; an attribute that binds to no constructor
+    /// keeps none, and the rest of the file is fixed.
+    /// </summary>
+    [Fact]
+    public void TheNameStaysInTheArgumentWhoseTextTheConstructorOfTheAttributeKeeps()
+    {
+        var text = NoteAttribute() + Lines("[Note(Int32.MaxValue)]", "class A", "{", "    private Int32 count;", "}", "", "[Note(Int32.MaxValue, \"own\")]", "class B", "{", "}", "", "[Missing(Int32.MaxValue)]", "class C", "{", "}");
+        var expected = NoteAttribute() + Lines("[Note(Int32.MaxValue)]", "class A", "{", "    private int count;", "}", "", "[Note(int.MaxValue, \"own\")]", "class B", "{", "}", "", "[Missing(int.MaxValue)]", "class C", "{", "}");
+
+        var fixedCode = Fix(text, ForbidNetNames("T-A"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 16, 19, 24 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(13, fixedCode.NotFixed[0].Line);
+        Assert.Equal(7, fixedCode.NotFixed[0].Column);
+        Assert.Equal(Kept, fixedCode.NotFixed[0].Reason);
+    }
+
+    /// <summary>
+    /// An argument named for the parameter whose text the constructor keeps stays; an argument named for another parameter while
+    /// the parameter that keeps the text is given its own, and an argument that sets a property of the attribute, are fixed.
+    /// </summary>
+    [Fact]
+    public void ANamedArgumentOfAnAttributeStaysOnlyWhenItsTextIsKept()
+    {
+        var text = NoteAttribute() + Lines("[Note(value: Int32.MaxValue)]", "class A", "{", "}", "", "[Note(Int32.MaxValue, text: \"own\")]", "class B", "{", "}", "", "[Note(text: \"own\", value: Int32.MaxValue)]", "class C", "{", "}", "", "[Note(1, Size = Int32.MaxValue)]", "class D", "{", "}");
+        var expected = NoteAttribute() + Lines("[Note(value: Int32.MaxValue)]", "class A", "{", "}", "", "[Note(int.MaxValue, text: \"own\")]", "class B", "{", "}", "", "[Note(text: \"own\", value: int.MaxValue)]", "class C", "{", "}", "", "[Note(1, Size = int.MaxValue)]", "class D", "{", "}");
+
+        var fixedCode = Fix(text, ForbidNetNames("T-A"));
+
+        Assert.Equal(expected, fixedCode.Text);
+        Assert.Equal(new int[] { 18, 23, 28 }, fixedCode.Fixed);
+        Assert.Single(fixedCode.NotFixed);
+        Assert.Equal(13, fixedCode.NotFixed[0].Line);
+        Assert.Equal(14, fixedCode.NotFixed[0].Column);
+        Assert.Equal(Kept, fixedCode.NotFixed[0].Reason);
+    }
+
+    // An attribute whose constructor keeps the text of its first argument, with a property a named argument can set.
+    private static string NoteAttribute()
+    {
+        return Lines("using System;", "using System.Runtime.CompilerServices;", "", "sealed class NoteAttribute : Attribute", "{", "    public NoteAttribute(int value, [CallerArgumentExpression(nameof(value))] string text = null)", "    {", "    }", "", "    public int Size { get; set; }", "}", "");
+    }
 }

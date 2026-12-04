@@ -119,7 +119,7 @@ public sealed class ClassAndFilePropertiesTests
             fixture.Write(filePath, source);
 
             var fromPaste = service.TryRuleOnCode(fixture.SettingsPath, "CHECK", source);
-            var fromFile = service.TryRuleOnFile(fixture.SettingsPath, "CHECK", Path.Combine(fixture.Folder, filePath));
+            var fromFile = service.TryRuleOnFile(fixture.SettingsPath, "CHECK", Path.Combine(fixture.Folder, filePath), fixture.Folder);
 
             Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
             Assert.Empty(fromPaste.Verdicts);

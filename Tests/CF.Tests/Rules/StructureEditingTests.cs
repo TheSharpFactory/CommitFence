@@ -202,7 +202,7 @@ public sealed class StructureEditingTests
     /// <param name="confirmation">The expected confirmation message printed when allowing a direction.</param>
     [Theory]
     [InlineData("\"allow\":[]", "Allowed web to use core.")]
-    [InlineData("", "Allowed web to use core. Every other use between modules is now a finding.")]
+    [InlineData("", "Allowed web to use core.")]
     public void CommandRunnerShowsTheFileAndWritesTwoDifferentChanges(string directions, string confirmation)
     {
         using(var fixture = new RulesFixture("{\"rules\":[],\"structure\":{\"modules\":{\"core\":[]},\"directions\":{" + directions + "}}}"))
@@ -217,7 +217,7 @@ public sealed class StructureEditingTests
             Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
             Assert.Equal(confirmation + Environment.NewLine, allow.Output);
             Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
-            "Not judged yet: no review has run" }, TextLines.NonEmpty(show.Output));
+            "Not judged by a review" }, TextLines.NonEmpty(show.Output));
             Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());
         }
     }

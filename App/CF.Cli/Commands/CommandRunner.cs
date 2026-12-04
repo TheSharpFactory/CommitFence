@@ -125,10 +125,15 @@ internal sealed class CommandRunner
 
     private OpenedFolder OpenCurrentFolder()
     {
+        return OpenFolder(_currentFolder);
+    }
+
+    private OpenedFolder OpenFolder(string folder)
+    {
         if(_folders == null)
             return null;
 
-        return _folders.Open(_currentFolder);
+        return _folders.Open(folder);
     }
 
     private CommandEnvironment SettingsEnvironment()
@@ -167,7 +172,7 @@ internal sealed class CommandRunner
 
     private ExitCode RunRules(string[] args)
     {
-        return new RulesRunner(_ruleService, _environment, OpenCurrentFolder).Run(args);
+        return new RulesRunner(_ruleService, _environment, OpenFolder).Run(args);
     }
 
     private ExitCode RunSettings(string[] args)

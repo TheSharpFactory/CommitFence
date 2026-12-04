@@ -9,7 +9,7 @@
 
   <!-- The page of a rule that .editorconfig sets (read-only): the first
        row with its tag, the id and the state as a sentence; the title; the lines of the file round the one that sets the rule;
-       the table of what a push does for each setting. There is no control to change the
+       the table of where Rules lists the rule for each setting. There is no control to change the
        rule, so "When code breaks it" and the sentences about a change are not on this page. -->
   <UserControl.Styles>
     <Style Selector="local|FileRulePageView Border.sheet">
@@ -142,8 +142,8 @@
           </StackPanel>
         </Border>
 
-        <!-- What the file can say, and what a push does then: three rows, one per effect; the one the file holds is marked. -->
-        <TextBlock Theme="{StaticResource type-h2}" Margin="0,20,0,12" Text="What the file can say, and what a push does then"/>
+        <!-- What the file can say, and where Rules lists the rule: three rows, one per effect; the one the file holds is marked. -->
+        <TextBlock Theme="{StaticResource type-h2}" Margin="0,20,0,12" Text="What the file can say, and where Rules lists the rule"/>
         <ItemsControl ItemsSource="{Binding Settings}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="local:FileSettingRowViewModel" x:DataType="local:FileSettingRowViewModel">

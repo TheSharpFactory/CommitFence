@@ -39,40 +39,55 @@ public interface ICodeAnalysis
     bool HasCodeSwitchedBySymbols(string code);
 
     /// <summary>
+    /// Reads what the build of a project adds to every file of its code, from the texts of the project's files the caller
+    /// read: nothing is opened and nothing is built.
+    /// </summary>
+    /// <param name="folder">The full path of the folder that holds the project file; null when the code has no project.</param>
+    /// <param name="files">The texts the caller read: the project files in the folder and the nearest files at or above it that the build of every project below them reads, never above the repository's folder.</param>
+    /// <returns>The project as the analysis knows it, with what it could not tell; never null.</returns>
+    ProjectContext ReadProject(string folder, IReadOnlyList<ProjectFileText> files);
+
+    /// <summary>
     /// Finds what the code of every file under a folder breaks of the rules.
     /// </summary>
+    /// <remarks>
+    /// The files whose projects add the same directives are read together; when the projects of the folder differ, the
+    /// files of the largest group are read and the others are not among the files read, for the caller to judge on their own.
+    /// </remarks>
     /// <param name="folder">The folder.</param>
-    /// <param name="projectFolder">The full path of the folder that holds the project file of the folder itself, as the caller found it at or above the folder; null when none is known. A file under a project file met inside the folder belongs to that nearer one.</param>
+    /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it from the project file the caller found at or above the folder, or from the shared build files alone when there is none; null when nothing is known. A file under a project file met inside the folder belongs to that nearer one.</param>
+    /// <param name="above">The texts of the nearest files at or above the folder, never above the repository's folder, that the build of every project below them reads: a project met inside the folder is read with them when the folder holds no nearer ones; null for none.</param>
     /// <param name="rules">The rules to judge.</param>
-    /// <returns>The findings, each with the full path of its file, and the full path of each file of code it read.</returns>
+    /// <returns>The findings, each with the full path of its file, the full path of each file of code it read, and the notes of the projects it read itself.</returns>
     /// <exception cref="CodeReadException">A file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    FolderAnalysis AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules);
+    FolderAnalysis AnalyzeFolder(string folder, ProjectContext project, IReadOnlyList<ProjectFileText> above, IReadOnlyList<RuleDefinition> rules);
 
     /// <summary>
     /// Finds what the code of one file breaks of the rules.
     /// </summary>
     /// <param name="file">The path of the file.</param>
-    /// <param name="projectFolder">The full path of the folder that holds the file's project file, as the caller found it; null when none is known.</param>
+    /// <param name="project">The file's project, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known.</param>
     /// <param name="rules">The rules to judge.</param>
     /// <returns>The findings, each with the full path of the file.</returns>
     /// <exception cref="CodeReadException">The file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules);
+    IReadOnlyList<Finding> AnalyzeFile(string file, ProjectContext project, IReadOnlyList<RuleDefinition> rules);
 
     /// <summary>
     /// Finds what one piece of code breaks of the rules.
     /// </summary>
     /// <param name="code">The code.</param>
+    /// <param name="project">The project the code belongs to, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known. Only the directives it adds are used: the code has no file.</param>
     /// <param name="rules">The rules to judge.</param>
     /// <returns>The findings, with no file.</returns>
     /// <exception cref="CodeReadException">The code cannot be parsed.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    IReadOnlyList<Finding> AnalyzeFragment(string code, IReadOnlyList<RuleDefinition> rules);
+    IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules);
 
     /// <summary>
     /// Tells what a rule says of each artifact of its type in one piece of code, to try the rule on it: the code is read as
-    /// <see cref="AnalyzeFragment(string, IReadOnlyList{RuleDefinition})" /> reads it.
+    /// <see cref="AnalyzeFragment(string, ProjectContext, IReadOnlyList{RuleDefinition})" /> reads code with no project.
     /// </summary>
     /// <param name="code">The code.</param>
     /// <param name="rule">The rule to try.</param>
@@ -83,15 +98,15 @@ public interface ICodeAnalysis
 
     /// <summary>
     /// Tells what a rule says of each artifact of its type in one file, to try the rule on it: the file is read as
-    /// <see cref="AnalyzeFile(string, string, IReadOnlyList{RuleDefinition})" /> reads it.
+    /// <see cref="AnalyzeFile(string, ProjectContext, IReadOnlyList{RuleDefinition})" /> reads it.
     /// </summary>
     /// <param name="file">The path of the file.</param>
-    /// <param name="projectFolder">The full path of the folder that holds the file's project file, as the caller found it; null when none is known.</param>
+    /// <param name="project">The file's project, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known.</param>
     /// <param name="rule">The rule to try.</param>
     /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code. The paths of the rule are not applied.</returns>
     /// <exception cref="CodeReadException">The file has a syntax error.</exception>
     /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
-    IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule);
+    IReadOnlyList<ArtifactVerdict> JudgeFile(string file, ProjectContext project, RuleDefinition rule);
 
     /// <summary>
     /// Whether a fix is worth looking for in code that breaks the rule, from the rule alone: no code is read.
@@ -99,13 +114,6 @@ public interface ICodeAnalysis
     /// <param name="rule">The rule.</param>
     /// <returns>True when a fix is worth looking for; false when no writer of the language could fix a place that breaks the rule.</returns>
     bool CanFix(RuleDefinition rule);
-
-    /// <summary>
-    /// Whether the fix of the rule needs the folder of the project the file belongs to.
-    /// </summary>
-    /// <param name="rule">The rule.</param>
-    /// <returns>True when a condition of the rule asks about the folder of the project.</returns>
-    bool NeedsProjectFolder(RuleDefinition rule);
 
     /// <summary>
     /// Fixes the places of one file that break one rule, on the text given: nothing is opened, nothing is written and no

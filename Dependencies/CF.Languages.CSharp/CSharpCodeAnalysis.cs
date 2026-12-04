@@ -64,11 +64,21 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public FolderAnalysis AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    /// <remarks>
+    /// Directory.Build.props, the project files and Directory.Build.targets are read, with the SDK's own list of the installed
+    /// .NET; nothing is built and no <c>Import</c> is followed.
+    /// </remarks>
+    public ProjectContext ReadProject(string folder, IReadOnlyList<ProjectFileText> files)
+    {
+        return CodeAnalyzer.ReadProject(folder, files);
+    }
+
+    /// <inheritdoc />
+    public FolderAnalysis AnalyzeFolder(string folder, ProjectContext project, IReadOnlyList<ProjectFileText> above, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFolder(folder, projectFolder, rules);
+            return CodeAnalyzer.AnalyzeFolder(folder, project, above, rules);
         }
         catch(SdkNotFoundException exception)
         {
@@ -77,11 +87,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFile(string file, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFile(file, projectFolder, rules);
+            return CodeAnalyzer.AnalyzeFile(file, project, rules);
         }
         catch(SdkNotFoundException exception)
         {
@@ -90,11 +100,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Finding> AnalyzeFragment(string code, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeFragment(code, rules);
+            return CodeAnalyzer.AnalyzeFragment(code, project, rules);
         }
         catch(SdkNotFoundException exception)
         {
@@ -116,11 +126,11 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule)
+    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, ProjectContext project, RuleDefinition rule)
     {
         try
         {
-            return CodeAnalyzer.JudgeFile(file, projectFolder, rule);
+            return CodeAnalyzer.JudgeFile(file, project, rule);
         }
         catch(SdkNotFoundException exception)
         {
@@ -135,12 +145,6 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
-    public bool NeedsProjectFolder(RuleDefinition rule)
-    {
-        return NamesFolderInProject(rule.Where) || NamesFolderInProject(rule.Require);
-    }
-
-    /// <inheritdoc />
     public FixedCode FixFile(CodeToFix code, RuleDefinition rule)
     {
         try
@@ -151,17 +155,6 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
         {
             throw new AnalysisNotReadyException(exception.Message);
         }
-    }
-
-    private static bool NamesFolderInProject(IReadOnlyList<RuleCondition> conditions)
-    {
-        foreach(var condition in conditions)
-        {
-            if(string.CompareOrdinal(condition.PropertyName, ClassType.FolderInProject) == 0)
-                return true;
-        }
-
-        return false;
     }
 
     private static bool HasLineStartingConditionalSection(string code)

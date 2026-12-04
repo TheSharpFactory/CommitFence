@@ -277,7 +277,7 @@ public sealed class ArchitectureScreenTests
                 shell.Structure.Report = StructureSamples.Own();
                 model.AgainCommand.Execute(null);
 
-                Assert.Equal("Not judged yet: no review has run", model.Judgment);
+                Assert.Equal("Not judged by a review", model.Judgment);
                 Assert.Equal("11 modules, 28 allowed directions", model.Count);
 
                 var clean = StructureSamples.Clean() with { Folder = "src/Billing" };

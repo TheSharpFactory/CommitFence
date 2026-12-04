@@ -39,13 +39,18 @@ internal sealed class RulesTryCommand
     /// </summary>
     public RepositoryLocation Repository { get; init; }
 
+    /// <summary>
+    /// Opens a folder, to know the repository of the file a rule is tried on; nothing when no folder can be opened.
+    /// </summary>
+    public Func<string, OpenedFolder> OpenFolder { get; init; }
+
     public ExitCode Run()
     {
         if(_file == null)
             return Report(_ruleService.TryRuleOnCode(_settingsPath, _ruleId, _input.ReadToEnd()), StandardInputName);
 
         var file = FileToTry();
-        var result = _ruleService.TryRuleOnFile(_settingsPath, _ruleId, file);
+        var result = _ruleService.TryRuleOnFile(_settingsPath, _ruleId, file, RepositoryFolderOf(file));
 
         // the trial names the file it judged: the real one, when the file was named through a link
         return Report(result, result.File == null ? ReportedPath(file) : result.File);
@@ -74,6 +79,17 @@ internal sealed class RulesTryCommand
         return Path.GetFullPath(path, Repository.WorkFolder);
     }
 
+    // the repository the file is in, whose folder the reading of the file's project never goes above
+    private string RepositoryFolderOf(string file)
+    {
+        var opened = OpenFolder == null ? null : OpenFolder(Path.GetDirectoryName(file));
+
+        if(opened == null || opened.Repository == null)
+            return null;
+
+        return opened.Repository.WorkFolder;
+    }
+
     private static bool LeavesRepository(string path)
     {
         return string.Equals(path, "..", StringComparison.Ordinal) || path.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(path);
@@ -90,6 +106,16 @@ internal sealed class RulesTryCommand
     }
 
     private void Print(RuleTryResult result, string name)
+    {
+        PrintOutcome(result, name);
+
+        foreach(var note in result.Notes)
+        {
+            _output.WriteLine(note);
+        }
+    }
+
+    private void PrintOutcome(RuleTryResult result, string name)
     {
         if(result.Status == TryStatus.NeedsFileName)
         {

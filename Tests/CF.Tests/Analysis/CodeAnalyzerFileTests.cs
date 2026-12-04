@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using CF.Analysis;
 using CF.Core.Code;
+using CF.Core.Rules;
 using CF.Tests.Analysis.Support;
 using Xunit;
 
@@ -86,8 +87,8 @@ public sealed class CodeAnalyzerFileTests
             var outside = Write(folder, "AppContext.cs", JsonContext);
             var rules = ProductRules.Only("CR24-1");
 
-            Assert.Empty(CodeAnalyzer.AnalyzeFile(inside, folder.Path, rules));
-            Assert.Equal(outside, Assert.Single(CodeAnalyzer.AnalyzeFile(outside, folder.Path, rules)).File);
+            Assert.Empty(CodeAnalyzer.AnalyzeFile(inside, new ProjectContext(folder.Path, null, null, null), rules));
+            Assert.Equal(outside, Assert.Single(CodeAnalyzer.AnalyzeFile(outside, new ProjectContext(folder.Path, null, null, null), rules)).File);
             Assert.Empty(CodeAnalyzer.AnalyzeFile(outside, rules));
         }
     }

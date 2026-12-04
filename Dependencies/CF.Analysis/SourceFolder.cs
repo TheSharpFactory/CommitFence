@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CF.Analysis.Build;
 
 namespace CF.Analysis;
 
@@ -30,12 +31,13 @@ internal static class SourceFolder
     }
 
     /// <summary>
-    /// Every C# file and every project file under the folder, except under a folder named bin or obj and under a folder that
-    /// is a symbolic link or a junction, and except a file that is a symbolic link, in one walk of the folder: nothing above
-    /// the folder is looked at, and the folder given is read whether it is a link or not.
+    /// Every C# file, every project file and every Directory.Build.props and Directory.Build.targets under the folder, except
+    /// under a folder named bin or obj and under a folder that is a symbolic link or a junction, and except a file that is a
+    /// symbolic link, in one walk of the folder: nothing above the folder is looked at, and the folder given is read whether
+    /// it is a link or not.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
-    /// <returns>The full paths of the C# files and of the project files, each in ordinal order.</returns>
+    /// <returns>The full paths of the C# files, of the project files and of the shared build files, each in ordinal order.</returns>
     /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
     public static SourceFiles Walk(string folder)
     {
@@ -46,15 +48,17 @@ internal static class SourceFolder
 
         var code = new List<string>();
         var projects = new List<string>();
+        var shared = new List<string>();
 
-        Collect(root, code, projects);
+        Collect(root, code, projects, shared);
         code.Sort(StringComparer.Ordinal);
         projects.Sort(StringComparer.Ordinal);
+        shared.Sort(StringComparer.Ordinal);
 
-        return new SourceFiles(code, projects);
+        return new SourceFiles(code, projects, shared);
     }
 
-    private static void Collect(string folder, List<string> code, List<string> projects)
+    private static void Collect(string folder, List<string> code, List<string> projects, List<string> shared)
     {
         var directory = new DirectoryInfo(folder);
 
@@ -71,12 +75,16 @@ internal static class SourceFolder
             {
                 projects.Add(file.FullName);
             }
+            else if(BuildFileNames.IsShared(file.Name))
+            {
+                shared.Add(file.FullName);
+            }
         }
 
         foreach(var child in directory.EnumerateDirectories())
         {
             if(!IsBuildOutput(child.Name) && !IsLink(child))
-                Collect(child.FullName, code, projects);
+                Collect(child.FullName, code, projects, shared);
         }
     }
 

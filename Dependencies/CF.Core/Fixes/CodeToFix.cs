@@ -19,9 +19,9 @@ public sealed class CodeToFix
     public string Text { get; init; }
 
     /// <summary>
-    /// The folder of the project the file belongs to, or nothing when it is not known.
+    /// The project the file belongs to, as the analysis read it, or nothing when it is not known.
     /// </summary>
-    public string ProjectFolder { get; init; }
+    public ProjectContext Project { get; init; }
 
     /// <summary>
     /// The lines of the file, counted from 1, that the fix leaves alone.

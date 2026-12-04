@@ -74,7 +74,7 @@
               <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="Strictness"/>
             </parts:WrapRow>
             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" Margin="0,-5,0,12"
-                       Text="What the words of .editorconfig do to a push."/>
+                       Text="What each severity word of .editorconfig marks a rule as: block, warn or off."/>
 
             <!-- The settings file cannot be read or written: the reason, as the banner of Rules says it. -->
             <Border IsVisible="{Binding HasBanner}" MaxWidth="684" HorizontalAlignment="Left" Margin="0,0,0,12" Padding="14,10"

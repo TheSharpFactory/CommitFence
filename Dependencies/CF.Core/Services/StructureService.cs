@@ -159,9 +159,8 @@ public sealed class StructureService : IStructureService
     {
         var message = allowed ? $"Allowed {from} to use {to}." : $"Stopped allowing {from} to use {to}.";
         var edit = new StructureDirectionEdit(from, to, allowed);
-        var change = Edit(folder, message, edit.Apply);
 
-        return edit.Initialized ? new StructureChange(change.Path, change.Before, change.After, message + " Every other use between modules is now a finding.") : change;
+        return Edit(folder, message, edit.Apply);
     }
 
     /// <inheritdoc />

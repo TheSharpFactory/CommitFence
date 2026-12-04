@@ -46,27 +46,32 @@ internal sealed class OneFileReadAnalysis : ICodeAnalysis
         return _inner.HasCodeSwitchedBySymbols(code);
     }
 
-    public FolderAnalysis AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public ProjectContext ReadProject(string folder, IReadOnlyList<ProjectFileText> files)
+    {
+        return _inner.ReadProject(folder, files);
+    }
+
+    public FolderAnalysis AnalyzeFolder(string folder, ProjectContext project, IReadOnlyList<ProjectFileText> above, IReadOnlyList<RuleDefinition> rules)
     {
         var kept = new List<Finding>();
 
-        foreach(var finding in _inner.AnalyzeFolder(folder, projectFolder, rules).Findings)
+        foreach(var finding in _inner.AnalyzeFolder(folder, project, above, rules).Findings)
         {
             if(string.CompareOrdinal(Path.GetFullPath(finding.File), _fileRead) == 0)
                 kept.Add(finding);
         }
 
-        return new FolderAnalysis(kept, new string[] { _fileRead });
+        return new FolderAnalysis(kept, new string[] { _fileRead }, null);
     }
 
-    public IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFile(string file, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
-        return _inner.AnalyzeFile(file, projectFolder, rules);
+        return _inner.AnalyzeFile(file, project, rules);
     }
 
-    public IReadOnlyList<Finding> AnalyzeFragment(string code, IReadOnlyList<RuleDefinition> rules)
+    public IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
-        return _inner.AnalyzeFragment(code, rules);
+        return _inner.AnalyzeFragment(code, project, rules);
     }
 
     public IReadOnlyList<ArtifactVerdict> JudgeFragment(string code, RuleDefinition rule)
@@ -74,19 +79,14 @@ internal sealed class OneFileReadAnalysis : ICodeAnalysis
         return _inner.JudgeFragment(code, rule);
     }
 
-    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule)
+    public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, ProjectContext project, RuleDefinition rule)
     {
-        return _inner.JudgeFile(file, projectFolder, rule);
+        return _inner.JudgeFile(file, project, rule);
     }
 
     public bool CanFix(RuleDefinition rule)
     {
         return _inner.CanFix(rule);
-    }
-
-    public bool NeedsProjectFolder(RuleDefinition rule)
-    {
-        return _inner.NeedsProjectFolder(rule);
     }
 
     public FixedCode FixFile(CodeToFix code, RuleDefinition rule)

@@ -19,6 +19,10 @@ namespace CF.Analysis;
 /// </remarks>
 internal sealed class ProjectAnalysis : IDisposable
 {
+    private static string GlobalUsingsFile { get; } = "GlobalUsings.g.cs";
+
+    private static string LineBreak { get; } = "\n";
+
     private readonly AdhocWorkspace _workspace;
     private readonly ProjectId _projectId;
     private readonly HashSet<string> _files;
@@ -93,7 +97,7 @@ internal sealed class ProjectAnalysis : IDisposable
 
     private ProjectInfo MakeProject(ProjectSource source)
     {
-        var documents = new List<DocumentInfo>(source.Files.Count + 1);
+        var documents = new List<DocumentInfo>(source.Files.Count + 2);
         var references = new List<MetadataReference>(source.References.Count);
 
         foreach(var file in source.Files)
@@ -110,6 +114,9 @@ internal sealed class ProjectAnalysis : IDisposable
             documents.Add(MakeDocument(FragmentFile, source.Fragment, source.FragmentKind));
         }
 
+        if(source.GlobalUsings.Count > 0)
+            documents.Add(GlobalUsingsDocument(source.GlobalUsings));
+
         foreach(var reference in source.References)
         {
             references.Add(LoadedReferences.Of(reference));
@@ -125,6 +132,51 @@ internal sealed class ProjectAnalysis : IDisposable
             parseOptions: ParseOptionsOf(source.Symbols),
             documents: documents,
             metadataReferences: references);
+    }
+
+    /// <summary>
+    /// The global namespace of the code as the project now holds it, with the reference assemblies: the declarations are read
+    /// and no method body is bound. The compilation is the one the files are asked about later, so the code is not read twice.
+    /// </summary>
+    /// <returns>The global namespace.</returns>
+    public INamespaceSymbol Declarations()
+    {
+        var project = _workspace.CurrentSolution.GetProject(_projectId);
+
+        return project.GetCompilationAsync().GetAwaiter().GetResult().GlobalNamespace;
+    }
+
+    /// <summary>
+    /// Adds the global usings a build adds to every file, before any file is asked about. The compilation made for
+    /// <see cref="Declarations" /> is kept and the usings are added to it.
+    /// </summary>
+    /// <param name="lines">The global usings, each one line of C#; none adds nothing.</param>
+    /// <exception cref="InvalidOperationException">A file was already asked about.</exception>
+    public void AddGlobalUsings(IReadOnlyList<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        if(_compilation.IsValueCreated)
+            throw new InvalidOperationException("The global usings are added before any file is asked about.");
+
+        if(lines.Count > 0)
+            _workspace.AddDocument(GlobalUsingsDocument(lines));
+    }
+
+    /// <summary>
+    /// Makes the compilation on the calling thread, once, so that the files asked about from other threads find it made and no
+    /// thread waits for another to make it.
+    /// </summary>
+    public void MakeCompilation()
+    {
+        // asking for the compilation makes it, on this thread
+        _compilation.Value.GetType();
+    }
+
+    // the global usings are read with the code and are not a file of the project: no file is asked about by this name
+    private DocumentInfo GlobalUsingsDocument(IReadOnlyList<string> lines)
+    {
+        return MakeDocument(GlobalUsingsFile, string.Join(LineBreak, lines), SourceCodeKind.Regular);
     }
 
     private DocumentInfo MakeDocument(string path, string code, SourceCodeKind kind)

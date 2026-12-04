@@ -5,8 +5,8 @@ using Microsoft.CodeAnalysis;
 namespace CF.Analysis;
 
 /// <summary>
-/// What a unit of code is made of: the source files, the assemblies they refer to and the preprocessor symbols they
-/// are read with.
+/// What a unit of code is made of: the source files, the assemblies they refer to, the preprocessor symbols they are read
+/// with and the global usings its build adds.
 /// </summary>
 internal sealed class ProjectSource
 {
@@ -40,4 +40,10 @@ internal sealed class ProjectSource
     /// The preprocessor symbols the files are read with.
     /// </summary>
     public IReadOnlyList<string> Symbols { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The global usings the project's build adds to every file, each one line of C#, as the SDK writes them; read as one
+    /// more file of the project that is never walked, judged or counted.
+    /// </summary>
+    public IReadOnlyList<string> GlobalUsings { get; set; } = Array.Empty<string>();
 }

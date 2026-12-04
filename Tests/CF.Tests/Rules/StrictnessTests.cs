@@ -226,7 +226,7 @@ public sealed class StrictnessTests
                 Assert.Equal(ExitCode.Passed, show.ExitCode);
                 Assert.Contains("Strictness: Custom", show.Output, StringComparison.Ordinal);
                 Assert.Contains("Custom (in force)", show.Output, StringComparison.Ordinal);
-                Assert.Contains("With Custom, 1 rules of the file block a push, 1 only warn and 1 are off.", show.Output, StringComparison.Ordinal);
+                Assert.Contains("With Custom, the words of the file mark 1 rule as block, 1 rule as warn and 1 rule as off.", show.Output, StringComparison.Ordinal);
 
                 var stale = fixture.Commands.Run("settings", "set", "strictness", "strict");
 

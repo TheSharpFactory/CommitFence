@@ -23,10 +23,9 @@
 </p>
 
 CommitFence reads the files a push would send and judges the code with its own analysis library, against the rules in
-`commitfence.json` and the rules your `.editorconfig` already sets. A rule that blocks stops the
-push, with the file, the line and the reason. Only what the push touches is judged, so an old breach in code you did
-not change never stops you. It comes as a command line, for the `pre-push` hook, and an app, to write and try rules
-and to read a review.
+`commitfence.json`. A rule that blocks stops the push, with the file, the line and the reason. Only what the push
+touches is judged, so an old breach in code you did not change never stops you. It comes as a command line, for the
+`pre-push` hook, and an app, to write and try rules and to read a review.
 
 ## Try it
 
@@ -70,8 +69,8 @@ rules found the most, which never fired, and how long a push waited.
 
 ![The Dashboard: a chart with one box per review by day, the rules that never fired, and the rules most broken](docs/images/dashboard-screen.png)
 
-**Architecture.** The modules of the repository in layers, each above the ones it may use, and the use that breaks a
-direction in red. Every direction is also a list by layer, and each change is saved at once.
+**Architecture.** The modules of the repository in layers, each above the ones it may use. Every direction is also a
+list by layer, and each change is saved at once.
 
 ![The Architecture screen: eleven modules in layers, the chosen module's lines, and one use that breaks a direction](docs/images/architecture-screen.png)
 
@@ -86,9 +85,9 @@ be reviewed, each with how to fix it.
 | `commitfence install [--print] [--no-path]` | Sets the program up for your user |
 | `commitfence init [--hook pre-push\|pre-commit] [--print]` | Starts `commitfence.json` and adds the line to a supported hook. `--print` previews the changes. |
 | `commitfence doctor` | Checks whether pushes from this repository will be reviewed and explains how to fix failed checks |
-| `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes what the severity words in `.editorconfig` do to a push |
+| `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes how the severity words in `.editorconfig` mark its rules: block, warn or off |
 | `commitfence stats [--all]` | Shows the push reviews on this machine from the last 30 days, from the hook, the command line and the app's Review: the rules they found and how long they took. Use `--all` to list every rule that never fired |
-| `commitfence structure show`, `structure set` | Shows modules, allowed directions and the last structure judgment, or edits a module, part or direction |
+| `commitfence structure show`, `structure set` | Shows modules and allowed directions, or edits a module, part or direction |
 | `commitfence exemptions list [--rule <id>]` | Lists the lines of the last commit that set a rule aside, by file, with the reason each one gives |
 | `commitfence catalog [<language> [<artifact type>]]` | Lists what a rule can be about and the properties it can look at |
 | `commitfence rules list`, `show <id>` | Lists the rules, or shows one, including the rules `.editorconfig` sets |
@@ -315,10 +314,10 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
   the push is not allowed, and it never passes a review it could not finish.
 - **Setting a rule aside.** `// commitfence:allow TEAM010: the reason`, on the line or alone on the line above,
   sets a finding of that rule aside. The reason is required: a comment without one is a finding of its own.
-- **Strictness.** `"strictness"` in `commitfence.json` (`quiet`, `standard`, `strict`) says what the words of
-  `.editorconfig` do to a push. Without it, `error` blocks and `warning` and `suggestion` warn. Your own is a mapping
-  of the three words to `block`, `warn` or `off`, such as `{ "error": "block", "warning": "block", "suggestion": "off" }`;
-  Settings in the app sets it with "Your own".
+- **Strictness.** `"strictness"` in `commitfence.json` (`quiet`, `standard`, `strict`) says how the words of
+  `.editorconfig` mark its rules on Rules. Without it, `error` marks a rule as block, and `warning` and `suggestion` as
+  warn. Your own is a mapping of the three words to `block`, `warn` or `off`, such as
+  `{ "error": "block", "warning": "block", "suggestion": "off" }`; Settings in the app sets it with "Your own".
 - The product never writes `.editorconfig`.
 
 ## Building

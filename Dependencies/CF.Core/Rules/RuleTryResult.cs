@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CF.Core.Rules;
@@ -38,6 +39,12 @@ public sealed class RuleTryResult
     /// nothing for pasted code.
     /// </summary>
     public string File { get; init; }
+
+    /// <summary>
+    /// What the reading of the file's project could not tell, each once and as a review says it: the file, a colon and the
+    /// sentence; empty when there is nothing to say.
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 
     /// <summary>
     /// How many artifacts have this outcome.

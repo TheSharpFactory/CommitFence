@@ -211,6 +211,7 @@ public interface IRuleService
     /// <param name="settingsPath">The path of the repository settings file.</param>
     /// <param name="ruleId">The identifier of the rule to try.</param>
     /// <param name="filePath">The path of the file; it must exist.</param>
-    /// <returns>The verdict for each artifact, or the reason the rule could not be tried.</returns>
-    RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath);
+    /// <param name="repositoryFolder">The work folder of the repository the file is in: the build files of the file's project are read no higher than it. Null when the file is in no repository: the project is then looked for no higher than the folder of the settings file, and nothing above the project's folder is read.</param>
+    /// <returns>The verdict for each artifact, or the reason the rule could not be tried, with what the reading of the file's project could not tell.</returns>
+    RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath, string repositoryFolder);
 }

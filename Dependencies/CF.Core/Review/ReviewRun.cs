@@ -23,7 +23,7 @@ internal sealed class ReviewRun
     private readonly List<string> _notes = new List<string>();
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
-    private readonly Dictionary<string, ProjectFolders> _projectFolders = new Dictionary<string, ProjectFolders>(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProjectContexts> _projects = new Dictionary<string, ProjectContexts>(StringComparer.Ordinal);
     private int _judgedAsGitHolds;
 
     public ReviewRun(bool quick = false, bool reviewsFolder = false)
@@ -41,22 +41,46 @@ internal sealed class ReviewRun
     public string Tree { get; set; }
 
     /// <summary>
-    /// What finds the project folders of this review's files in a language: the same one for the whole review, so that each
-    /// folder is listed at most once.
+    /// Where the files that say how a project is built are read for the change under review: git's tree when it is one, null
+    /// for the working folder.
+    /// </summary>
+    public IProjectFileStore ProjectStore { get; set; }
+
+    /// <summary>
+    /// The projects of this review's files in a language, from the store of the change under review: the same for the whole
+    /// of one store, so that each folder is listed and each project read at most once.
     /// </summary>
     /// <param name="language">The language whose project files are looked for.</param>
-    /// <param name="fileSystem">What lists the folders.</param>
-    /// <returns>The finder of this review for the language.</returns>
-    public ProjectFolders ProjectFoldersOf(ILanguage language, IFileSystem fileSystem)
+    /// <param name="analysis">The analysis that reads the projects.</param>
+    /// <param name="fileSystem">What lists the working folder, when the projects are read from it.</param>
+    /// <returns>The projects of this review for the language and the store.</returns>
+    public ProjectContexts ProjectsOf(ILanguage language, ICodeAnalysis analysis, IFileSystem fileSystem)
     {
-        if(_projectFolders.TryGetValue(language.Id, out var found))
+        var store = ProjectStore == null ? new WorkFolderFileStore(fileSystem) : ProjectStore;
+        var key = language.Id + "|" + store.Key;
+
+        if(_projects.TryGetValue(key, out var found))
             return found;
 
-        var created = new ProjectFolders(fileSystem, language.Toolchain);
+        var created = new ProjectContexts(new ProjectFolders(store, language.Toolchain), analysis);
 
-        _projectFolders.Add(language.Id, created);
+        _projects.Add(key, created);
 
         return created;
+    }
+
+    /// <summary>
+    /// The notes of a project, each said once in the review: what the reading of the project could not tell. The review is
+    /// not incomplete for them.
+    /// </summary>
+    /// <param name="notes">The notes.</param>
+    /// <param name="repositoryFolder">The full path of the repository's folder: a file under it is named by its path in the repository.</param>
+    public void AddProjectNotes(IReadOnlyList<ProjectNote> notes, string repositoryFolder)
+    {
+        foreach(var line in ProjectNoteText.Of(notes, repositoryFolder))
+        {
+            AddNote(line);
+        }
     }
 
     private readonly Dictionary<SourceKey, string> _sources = new Dictionary<SourceKey, string>();

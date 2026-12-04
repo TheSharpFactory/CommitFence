@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using System.IO;
+using CF.Adapters.Machine;
 using CF.Core.Review;
+using CF.Languages.CSharp.Toolchain;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -26,7 +29,7 @@ public sealed class ProjectFoldersTests
             Directory.CreateDirectory(deepest);
 
             var fileSystem = new ObservedFileSystem(ReadsNothing, ReadsNothingAfter);
-            var projectFolders = new ProjectFolders(fileSystem, new FakeToolchain());
+            var projectFolders = new ProjectFolders(new WorkFolderFileStore(fileSystem), new FakeToolchain());
 
             Assert.Null(projectFolders.Find(repository, Path.Combine(deepest, "First.cs")));
             Assert.Equal(new string[] { deepest, second, Path.Combine(repository, "one"), repository }, fileSystem.ListedFolders);
@@ -61,7 +64,7 @@ public sealed class ProjectFoldersTests
             File.WriteAllText(Path.Combine(outside, "Elsewhere.csproj"), "<Project />");
 
             var fileSystem = new ObservedFileSystem(ReadsNothing, ReadsNothingAfter);
-            var projectFolders = new ProjectFolders(fileSystem, new FakeToolchain());
+            var projectFolders = new ProjectFolders(new WorkFolderFileStore(fileSystem), new FakeToolchain());
 
             Assert.Null(projectFolders.FindForFolder(repository, deepest));
             Assert.Equal(new string[] { deepest, second, first, repository }, fileSystem.ListedFolders);
@@ -75,7 +78,7 @@ public sealed class ProjectFoldersTests
 
             File.WriteAllText(Path.Combine(first, "One.csproj"), "<Project />");
 
-            var later = new ProjectFolders(new ObservedFileSystem(ReadsNothing, ReadsNothingAfter), new FakeToolchain());
+            var later = new ProjectFolders(new WorkFolderFileStore(new ObservedFileSystem(ReadsNothing, ReadsNothingAfter)), new FakeToolchain());
 
             Assert.Equal(first, later.FindForFolder(repository, deepest));
             Assert.Equal(first, later.FindForFolder(repository, first));
@@ -102,7 +105,7 @@ public sealed class ProjectFoldersTests
             File.WriteAllText(Path.Combine(outside, "Elsewhere.csproj"), "<Project />");
 
             var fileSystem = new ObservedFileSystem(ReadsNothing, ReadsNothingAfter);
-            var projectFolders = new ProjectFolders(fileSystem, new FakeToolchain());
+            var projectFolders = new ProjectFolders(new WorkFolderFileStore(fileSystem), new FakeToolchain());
 
             Assert.Equal(repository, projectFolders.Find(repository, Path.Combine(inner, "File.cs")));
             Assert.Equal(new string[] { inner, Path.Combine(repository, "App"), repository }, fileSystem.ListedFolders);
@@ -111,6 +114,37 @@ public sealed class ProjectFoldersTests
 
             Assert.Null(projectFolders.Find(repository, Path.Combine(outside, "File.cs")));
             Assert.Empty(fileSystem.ListedFolders);
+        }
+    }
+
+    /// <summary>
+    /// The texts of a project are its project file and the nearest Directory.Build.props and Directory.Build.targets up to the
+    /// repository's folder: one at the repository's folder is read, a nearer one wins, and one above the repository is
+    /// never read.
+    /// </summary>
+    [Fact]
+    public void TheSharedBuildFilesAreReadUpToTheRepositoryOnly()
+    {
+        using(var folder = new TestFolder())
+        {
+            var repository = Path.Combine(folder.Path, "repository");
+            var project = Path.Combine(repository, "src", "App");
+
+            Directory.CreateDirectory(project);
+            File.WriteAllText(Path.Combine(folder.Path, "Directory.Build.targets"), "<Project />");
+            File.WriteAllText(Path.Combine(repository, "Directory.Build.props"), "<Project />");
+            File.WriteAllText(Path.Combine(repository, "src", "Directory.Build.props"), "<Project />");
+            File.WriteAllText(Path.Combine(project, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+            var projectFolders = new ProjectFolders(new WorkFolderFileStore(new SystemFileSystem()), new CSharpToolchain());
+            var read = new List<string>();
+
+            foreach(var text in projectFolders.TextsOf(repository, project, project))
+            {
+                read.Add(text.Path);
+            }
+
+            Assert.Equal(new string[] { Path.Combine(project, "App.csproj"), Path.Combine(repository, "src", "Directory.Build.props") }, read);
         }
     }
 

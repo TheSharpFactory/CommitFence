@@ -3,6 +3,39 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.17 — 2026-12-04
+
+### A whole review reads each project's files with its own usings
+
+- **When the projects of a reviewed folder add different global usings, each group of files whose projects add the
+  same ones is judged in its own reading of the whole folder, with those usings.** A call to a method declared in
+  another file of the same project resolves in every project, so a usage rule on that method finds it. In 1.0.0.16
+  the files of every group but the largest were judged one at a time, and such a call was missed. A folder of two
+  projects of 300 files each is reviewed in about 1.6 s, against 2.4 s in 1.0.0.16.
+
+### The build files as MSBuild picks them
+
+- The `<Using>` items of a `<Choose>` are those of the branch MSBuild picks when it reads the properties, also when a
+  later property changes what the branch's condition would say.
+- `Directory.Build.targets` is not read for a project that sets `ImportDirectoryBuildTargets` to false, in the project
+  or in `Directory.Build.props`. When the switch cannot be told without building, the project is read with no usings
+  and a note says so.
+- `Directory.Build.props` and `Directory.Build.targets` are recognised by their names as the file system compares
+  them: in any case on Windows, exactly on Linux and macOS, as MSBuild finds them.
+- A project that imports a file the review does not follow gets the note naming the import also when it sets no
+  using of its own, so a reader knows the usings it may get from that file are not read.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.16 — 2026-12-04
 
 ### A review reads the usings a project's build adds

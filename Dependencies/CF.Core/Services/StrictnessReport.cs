@@ -15,18 +15,26 @@ public sealed class StrictnessReport
     /// <summary>The rows of the table, one for each word a file can set.</summary>
     public IReadOnlyList<StrictnessRow> Rows { get; init; }
 
-    /// <summary>How many rules of the file block a push.</summary>
+    /// <summary>How many rules of the file the strictness marks as block.</summary>
     public int Blocking { get; init; }
 
-    /// <summary>How many rules of the file only warn.</summary>
+    /// <summary>How many rules of the file the strictness marks as warn.</summary>
     public int Warning { get; init; }
 
-    /// <summary>How many rules of the file are off.</summary>
+    /// <summary>How many rules of the file the strictness marks as off.</summary>
     public int Off { get; init; }
 
     /// <summary>The rule counts in the words shared by the settings views.</summary>
     public string CountSentence
     {
-        get { return $"With {Current.Preset}, {Blocking} rules of the file block a push, {Warning} only warn and {Off} are off."; }
+        get { return $"With {Current.Preset}, the words of the file mark {Blocking} {RuleWord(Blocking)} as block, {Warning} {RuleWord(Warning)} as warn and {Off} {RuleWord(Off)} as off."; }
+    }
+
+    /// <summary>The word for the rules counted, as the settings views write it after the count.</summary>
+    /// <param name="count">How many rules are counted.</param>
+    /// <returns>"rule" for one rule, "rules" for any other count.</returns>
+    public static string RuleWord(int count)
+    {
+        return count == 1 ? "rule" : "rules";
     }
 }

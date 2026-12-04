@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using CF.Core.Code;
 using CF.Core.Findings;
+using CF.Core.Services;
 
 namespace CF.Cli.Commands;
 
@@ -87,7 +88,7 @@ internal static class FileRuleTextFormatter
 
     private static string FormatHeading(FileRuleListing listing)
     {
-        return listing.Rules.Count == 0 ? $"{listing.File}: no rules set" : $"{listing.File}: {listing.Rules.Count} rules";
+        return listing.Rules.Count == 0 ? $"{listing.File}: no rules set" : $"{listing.File}: {listing.Rules.Count} {StrictnessReport.RuleWord(listing.Rules.Count)}";
     }
 
     private static string FormatListLine(FileRule rule, int idWidth)
@@ -136,33 +137,33 @@ internal static class FileRuleTextFormatter
         if(rule.Exceptions.Count > 0)
         {
             var effect = rule.Main == null ? "not set" : rule.Main.Effect.ToLowerInvariant();
-            var applied = BuildStatus(rule);
+            var state = StateWithExceptions(rule);
 
-            return $"{effect} for all {rule.Language} files, {rule.ExceptionCount}, {applied}";
+            return $"{effect} for all {rule.Language} files, {rule.ExceptionCount}, {state}";
         }
 
         switch(rule.State)
         {
             case FileRuleState.On:
-                return "on, applied by the build";
+                return "on";
             case FileRuleState.Off:
-                return rule.Main != null && rule.Main.IsOffByStrictness ? "off under the current strictness" : "off, not applied by the build";
+                return rule.Main != null && rule.Main.IsOffByStrictness ? "off under the current strictness" : "off";
             case FileRuleState.OwnDefault:
-                return "the rule's own default applies; what it does to a push is not known here";
+                return "the rule's own default applies, which is not known here";
             default:
-                return "not understood by the build, so it has no effect the product can state";
+                return "not a severity word, so it has no effect the product can state";
         }
     }
 
-    private static string BuildStatus(FileRule rule)
+    private static string StateWithExceptions(FileRule rule)
     {
         if(rule.Main == null)
-            return "applied by the build where set";
+            return "set for some files";
 
         if(rule.Main.IsOffByStrictness)
-            return "set by the current strictness";
+            return "off under the current strictness";
 
-        return rule.State == FileRuleState.Off ? "not applied by the build" : "applied by the build";
+        return rule.State == FileRuleState.Off ? "off" : "on";
     }
 
     private static void AppendLine(StringBuilder builder, string label, string text)

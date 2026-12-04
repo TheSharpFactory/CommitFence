@@ -63,7 +63,7 @@ public sealed class SettingsScreenTests
                 Assert.Equal("Standard", model.SelectedChoice.Label);
                 Assert.Equal(_standardLabel, CurrentChoiceLabels(model.Choices));
                 Assert.StartsWith("Your own would start as Standard, shown in grey.", model.PresetNote, StringComparison.Ordinal);
-                Assert.StartsWith("With Standard, **41** rules of the file block a push, **26** only warn and **11** are off.", model.Sentence, StringComparison.Ordinal);
+                Assert.StartsWith("With Standard, the words of the file mark **41** rules as block, **26** rules as warn and **11** rules as off.", model.Sentence, StringComparison.Ordinal);
                 Assert.Equal("Files ending in .cs: 502 in invoicing. A full review judges them with the reference assemblies of the repository's .NET SDK.", Assert.Single(model.LanguageCards).Detail);
                 Assert.Equal("Each language comes as a plug-in. This version has one.", model.LanguagesNote);
 
@@ -84,7 +84,7 @@ public sealed class SettingsScreenTests
                 Assert.Equal(_strictLabel, CurrentChoiceLabels(model.Choices));
                 Assert.True(model.Rows[1].Cells[2].IsInForce);
                 Assert.StartsWith("Your own would start as Strict, shown in grey.", model.PresetNote, StringComparison.Ordinal);
-                Assert.StartsWith("With Strict, **47** rules of the file block a push, **20** only warn and **11** are off.", model.Sentence, StringComparison.Ordinal);
+                Assert.StartsWith("With Strict, the words of the file mark **47** rules as block, **20** rules as warn and **11** rules as off.", model.Sentence, StringComparison.Ordinal);
 
                 host.Press(PhysicalKey.ArrowLeft);
                 host.Press(PhysicalKey.ArrowLeft);
@@ -125,7 +125,7 @@ public sealed class SettingsScreenTests
             Assert.True(model.HasUndo);
             await ChoosePreset(model, StrictnessPreset.Quiet);
 
-            Assert.Equal("Quiet replaced your own, in which warning blocked a push.", model.UndoText);
+            Assert.Equal("Quiet replaced your own, in which warning blocked.", model.UndoText);
             model.UndoCommand.Execute(null);
             await model.ChoiceSettledAsync();
 
@@ -256,7 +256,7 @@ public sealed class SettingsScreenTests
                 Assert.Null(shell.SettingsService.Custom.Suggestion);
                 var live = host.Find<Border>(IsStrictnessAnnouncement);
 
-                Assert.Equal("warning blocks a push. Saved at once.", AutomationProperties.GetName(live));
+                Assert.Equal("warning blocks. Saved at once.", AutomationProperties.GetName(live));
             }
         }
     }

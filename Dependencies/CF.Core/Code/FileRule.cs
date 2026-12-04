@@ -10,8 +10,8 @@ namespace CF.Core.Code;
 /// </summary>
 public sealed class FileRule
 {
-    /// <summary>What both programs say of an ID that CommitFence has no title for, when the build may still report it.</summary>
-    public static string UndescribedIdNote { get; } = "CommitFence has no description of this ID. It is applied only if an analyzer in the build reports it; check the spelling.";
+    /// <summary>What both programs say of an ID that CommitFence has no title for.</summary>
+    public static string UndescribedIdNote { get; } = "CommitFence has no description of this ID; check the spelling.";
 
     /// <summary>
     /// Creates the rule that one setting of a file gives every C# file, with no exceptions.

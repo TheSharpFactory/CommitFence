@@ -10,7 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Rules;
 
 /// <summary>
-/// The row of a rule that .editorconfig sets: its id, its title, what the file's setting does to a push as a fact, and the
+/// The row of a rule that .editorconfig sets: its id, its title, what the file's setting marks it as, and the
 /// line of the file that sets it. It holds no control that changes the rule: the product does not change that file.
 /// </summary>
 internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
@@ -342,9 +342,9 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
         get
         {
             if(DisplayedState() == FileRuleState.OwnDefault)
-                return $"{FileName} sets this rule to default, on line {Line}: the rule's own default applies, and what it does to a push is not known here.";
+                return $"{FileName} sets this rule to default, on line {Line}: the rule's own default applies, which is not known here.";
 
-            return $"{FileName} sets this rule to '{DisplayedSetting()}', on line {Line}, and the build does not understand that word, so it has no effect the product can state.";
+            return $"{FileName} sets this rule to '{DisplayedSetting()}', on line {Line}, which is not a severity word, so it has no effect the product can state.";
         }
     }
 
@@ -410,10 +410,10 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
             if(ShowsStateWord)
                 return $"{Id}{title}. From {FileName}, on and off set in the file. {StateWord}. Set on line {Line} of {FileName}.";
 
-            var effect = "Only warns";
+            var effect = "Warns";
 
             if(DisplayedBlocks())
-                effect = "Blocks a push";
+                effect = "Blocks";
 
             return $"{Id}{title}. From {FileName}, on and off set in the file. On. {effect}. Set on line {Line} of {FileName}.";
         }
@@ -436,8 +436,8 @@ internal sealed partial class FileRuleRowViewModel : RuleListItemViewModel
 
             foreach(var line in Rule.ExceptionLines())
             {
-                summary.Add(line.Replace("Blocks for ", "it blocks a push for ", StringComparison.Ordinal)
-                    .Replace("Warns for ", "it only warns for ", StringComparison.Ordinal).Replace("Off for ", "it is off for ", StringComparison.Ordinal));
+                summary.Add(line.Replace("Blocks for ", "it blocks for ", StringComparison.Ordinal)
+                    .Replace("Warns for ", "it warns for ", StringComparison.Ordinal).Replace("Off for ", "it is off for ", StringComparison.Ordinal));
             }
 
             var count = Rule.Exceptions.Count;

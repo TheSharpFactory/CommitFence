@@ -198,13 +198,13 @@ public sealed class FileRulesTests
                 Assert.Equal(ExitCode.Passed, detail.ExitCode);
                 Assert.Equal(new List<string>
                 {
-                    ".editorconfig: 1 rules", "ZZ1000  on              blocks  Test analyzer  line 2",
+                    ".editorconfig: 1 rule", "ZZ1000  on              blocks  Test analyzer  line 2",
                     "        warns for tests/*.cs, line 4", "        off for *.g.cs, line 6"
                 }, listLines.GetRange(listLines.Count - 4, 4));
                 Assert.Equal(new List<string>
                 {
                     "ZZ1000  Test analyzer", "  setting:  'error'", "  severity: block",
-                    "  status:   blocks for all C# files, 2 exceptions, applied by the build",
+                    "  status:   blocks for all C# files, 2 exceptions, on",
                     "  file:     .editorconfig, line 2",
                     "  source:   set in .editorconfig; the product does not change that file",
                     "  lines:    3 lines set this rule; a later line overrides an earlier one",
@@ -308,7 +308,7 @@ public sealed class FileRulesTests
                 Assert.Contains(FileRule.UndescribedIdNote, result.Output, StringComparison.Ordinal);
                 var undescribed = fixture.Commands.Run("rules", "show", "ZZ1004");
 
-                Assert.Contains("on, applied by the build", undescribed.Output, StringComparison.Ordinal);
+                Assert.Contains("  status:   on" + Environment.NewLine, undescribed.Output, StringComparison.Ordinal);
                 Assert.Contains("note:     " + FileRule.UndescribedIdNote, undescribed.Output, StringComparison.Ordinal);
 
                 // the title: the SDK's when there is one, else the comment after the setting, else the comment above it
@@ -346,7 +346,7 @@ public sealed class FileRulesTests
                 var shown = fixture.Commands.Run("rules", "show", id);
 
                 Assert.Equal(ExitCode.Passed, shown.ExitCode);
-                Assert.Contains("on, applied by the build", shown.Output, StringComparison.Ordinal);
+                Assert.Contains("  status:   on" + Environment.NewLine, shown.Output, StringComparison.Ordinal);
                 Assert.Equal(undescribed, shown.Output.Contains(FileRule.UndescribedIdNote, StringComparison.Ordinal));
             }
         }

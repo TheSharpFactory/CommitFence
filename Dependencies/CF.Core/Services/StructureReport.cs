@@ -79,7 +79,7 @@ public sealed record StructureReport
     public string JudgmentSentence(DateTimeOffset now)
     {
         if(LastJudgment == null)
-            return "Not judged yet: no review has run";
+            return "Not judged by a review";
 
         var count = ActiveBreaches.Count;
 

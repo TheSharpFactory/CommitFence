@@ -134,7 +134,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
     public partial IReadOnlyList<StrictnessRowViewModel> Rows { get; private set; } = Array.Empty<StrictnessRowViewModel>();
 
     /// <summary>
-    /// "With Standard, **41** rules of the file block a push, ...", the numbers marked bold.
+    /// "With Standard, the words of the file mark **41** rules as block, ...", the numbers marked bold.
     /// </summary>
     [ObservableProperty]
     public partial string Sentence { get; private set; } = string.Empty;
@@ -424,7 +424,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
 
         if(effect == Severity.Block)
         {
-            verb = past ? "blocked a push" : "blocks a push";
+            verb = past ? "blocked" : "blocks";
         }
         else if(effect == Severity.Warn)
         {
@@ -508,7 +508,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IScreenModel
         var name = custom ? "your own" : ChoiceName(current.Preset);
         var off = custom ? "silent and none mean a rule is never reported, so they stay off in your own too. " : string.Empty;
 
-        Sentence = $"{off}With {name}, **{report.Blocking}** rules of the file block a push, **{report.Warning}** only warn and **{report.Off}** are off. A rule whose effect was changed on Rules keeps it, and team rules keep the effect they were given.";
+        Sentence = $"{off}With {name}, the words of the file mark **{report.Blocking}** {StrictnessReport.RuleWord(report.Blocking)} as block, **{report.Warning}** {StrictnessReport.RuleWord(report.Warning)} as warn and **{report.Off}** {StrictnessReport.RuleWord(report.Off)} as off. A rule whose effect was changed on Rules keeps it, and team rules keep the effect they were given.";
     }
 
     private StrictnessChoiceViewModel FindChoice(StrictnessPreset preset)

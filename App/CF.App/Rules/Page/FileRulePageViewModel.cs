@@ -12,7 +12,8 @@ namespace CF.App.Rules.Page;
 
 /// <summary>
 /// The page of a rule that .editorconfig sets: what the rule is, where the file sets it, the lines of the file round that
-/// one, and what a push does for each setting the file can hold. It is read-only: nothing here changes the rule or the file.
+/// one, and where Rules lists the rule for each setting the file can hold. It is read-only: nothing here changes the rule
+/// or the file.
 /// One page is bound to whichever file rule is chosen.
 /// </summary>
 internal sealed partial class FileRulePageViewModel : ObservableObject
@@ -228,14 +229,14 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
     public IReadOnlyList<FilePlaceViewModel> Places { get; private set; } = Array.Empty<FilePlaceViewModel>();
 
     /// <summary>
-    /// The rows of the table, up to three: the file's words that block a push, those that warn and those that are off, as the
-    /// strictness in force maps them.
+    /// The rows of the table, up to three: the file's words that mark the rule as block, those that mark it as warn and
+    /// those that are off, as the strictness in force maps them.
     /// </summary>
     public IReadOnlyList<FileSettingRowViewModel> Settings { get; private set; }
 
     /// <summary>
-    /// Binds the page to this rule: the same places and rows say what this rule's file says, and what a push does for each word
-    /// under the strictness in force.
+    /// Binds the page to this rule: the same places and rows say what this rule's file says, and where Rules lists the rule
+    /// for each word under the strictness in force.
     /// </summary>
     public void Show(FileRule rule, Strictness strictness)
     {
@@ -341,9 +342,9 @@ internal sealed partial class FileRulePageViewModel : ObservableObject
         off.Add("silent");
         off.Add("none");
 
-        AddRow(rows, new SettingRowRequest { Words = WordsWithEffect(words, strictness, Severity.Block), Kind = EffectKind.Block, EffectWord = "Blocks", Push = "The push is refused." });
-        AddRow(rows, new SettingRowRequest { Words = WordsWithEffect(words, strictness, Severity.Warn), Kind = EffectKind.Warn, EffectWord = "Warns", Push = "The push goes through, with a warning." });
-        AddRow(rows, new SettingRowRequest { Words = off, Kind = EffectKind.Off, EffectWord = "Off", Push = "The rule is not checked." });
+        AddRow(rows, new SettingRowRequest { Words = WordsWithEffect(words, strictness, Severity.Block), Kind = EffectKind.Block, EffectWord = "Blocks", Push = "Listed under Blocks on Rules." });
+        AddRow(rows, new SettingRowRequest { Words = WordsWithEffect(words, strictness, Severity.Warn), Kind = EffectKind.Warn, EffectWord = "Warns", Push = "Listed under Warns on Rules." });
+        AddRow(rows, new SettingRowRequest { Words = off, Kind = EffectKind.Off, EffectWord = "Off", Push = "Listed under Off on Rules." });
 
         return rows;
     }

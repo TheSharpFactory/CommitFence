@@ -3,6 +3,54 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.16 — 2026-12-04
+
+### A review reads the usings a project's build adds
+
+- **A review reads the global usings the build of a project adds, as `ImplicitUsings` and `<Using>` items give
+  them.** In a project made by `dotnet new`, a file that writes `DateTime.Now` with no `using` of its own resolves,
+  so a usage rule on `System.DateTime.Now` finds it in `review --files`, `review --all`, `review --staged`, a review
+  of what is pushed, `rules try` and `fix`. In 1.0.0.15 such a file did not resolve and the rule found nothing.
+- The usings are read from the texts of the build files, in the order MSBuild imports them: the nearest
+  `Directory.Build.props`, the project file and the nearest `Directory.Build.targets`, never above the repository's
+  folder. The SDK's own list is read from the installed .NET. Nothing is built.
+- Conditions on the target framework, on `ImplicitUsings` and on the properties these files set are read as MSBuild
+  reads them. What cannot be told without building gives fewer usings, and the review, `rules try` and `fix` say so
+  in a note naming the file and the element. A project that imports a file the review does not follow gets no global
+  using, and a note says so. A project with several target frameworks gets the usings every one of them gets.
+- A review of what is staged, committed or pushed reads the build files as the reviewed tree holds them.
+- A whole review reads together the files whose projects add the same usings. A file of a project that adds other
+  usings is judged on its own with its own project's usings, so one project's aliases never change what another
+  project's code means.
+
+### Fixes
+
+- **A fix leaves alone an attribute's argument whose text the attribute's constructor receives.** An attribute
+  whose constructor has a parameter marked `[CallerArgumentExpression]` keeps the text of the argument that
+  parameter names. A fix leaves such an argument alone, written by its position or by its parameter's name, with
+  the reason "the expression is passed where the text of the argument is kept", and fixes the rest of the file. An
+  argument that sets a property or a field of the attribute is fixed.
+- **The texts about the rules of `.editorconfig`, the strictness and the structure say what a review does with
+  them.** A review judges the rules of `commitfence.json`.
+  - `rules show` and `rules list` give the state of a rule of `.editorconfig` as the file sets it: on, off, off
+    under the current strictness, or set for some files.
+  - `settings show` and the app's Settings say how the severity words of `.editorconfig` mark its rules, as in
+    "With Standard, the words of the file mark 1 rule as block, 0 rules as warn and 0 rules as off."
+  - `structure set allow` confirms what it did ("Allowed web to use core."). `structure show` and the Architecture
+    screen say the directions are not judged by a review.
+  - The README describes the same.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.15 — 2026-12-03
 
 ### A whole review judges every file it counts

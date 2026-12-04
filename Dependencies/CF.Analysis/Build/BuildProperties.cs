@@ -32,6 +32,9 @@ internal sealed class BuildProperties
     /// <summary>The version of the framework, as the SDK infers it from the target framework.</summary>
     public static string TargetFrameworkVersion { get; } = "TargetFrameworkVersion";
 
+    /// <summary>The switch that tells whether the build imports the nearest Directory.Build.targets.</summary>
+    public static string ImportDirectoryBuildTargets { get; } = "ImportDirectoryBuildTargets";
+
     private static string Language { get; } = "Language";
 
     private static string CSharp { get; } = "C#";
@@ -207,12 +210,14 @@ internal sealed class BuildProperties
         return Expand(text);
     }
 
-    // the values the build gives when no file sets them: the SDK adds no usings, and the project is C#
+    // the values the build gives when no file sets them: the SDK adds no usings, Directory.Build.targets is imported, and the
+    // project is C#
     private static FrozenDictionary<string, string> Defaults()
     {
         var defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         defaults.Add(ImplicitUsings, string.Empty);
+        defaults.Add(ImportDirectoryBuildTargets, string.Empty);
         defaults.Add(Language, CSharp);
 
         return defaults.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);

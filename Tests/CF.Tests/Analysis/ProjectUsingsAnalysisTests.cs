@@ -46,13 +46,17 @@ public sealed class ProjectUsingsAnalysisTests
         }
     }
 
+    private static string ForbidsSave { get; } = /*lang=json,strict*/ """
+        { "rules": [ { "id": "SAVE", "language": "csharp", "for": "usage", "severity": "block", "title": "Save through the queue", "where": { "target": "B.Store.Save" }, "forbid": true } ] }
+        """;
+
     /// <summary>
-    /// Two projects whose builds add different usings are not read with one another's: the larger group of files is read
-    /// together, and the file of the other project is not among the files the reading of the folder takes in, for the
-    /// caller to judge on its own.
+    /// Two projects whose builds add different usings are not read with one another's: each group of files is judged in a
+    /// reading of the whole folder with its own usings, so every file is among the files read, an alias of one project does
+    /// not rebind the other project's own namespace of that name, and that project's own alias still resolves.
     /// </summary>
     [Fact]
-    public void AFileWhoseProjectAddsOtherUsingsIsLeftForTheCaller()
+    public void EveryFileIsReadWithItsOwnProjectsUsings()
     {
         using(var folder = new TestFolder())
         {
@@ -61,12 +65,44 @@ public sealed class ProjectUsingsAnalysisTests
             Write(Path.Combine(folder.Path, "B"), "B.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
             Write(Path.Combine(folder.Path, "B"), "Clock.cs", "namespace Clock;\n\npublic static class DateTime\n{\n    public static int Now\n    {\n        get { return 0; }\n    }\n}\n");
 
+            var stamp = Path.Combine(folder.Path, "A", "Stamp.cs");
             var reader = Write(Path.Combine(folder.Path, "B"), "Reader.cs", "namespace B;\n\npublic class Reader\n{\n    public int Read()\n    {\n        return Clock.DateTime.Now;\n    }\n}\n");
             var whole = CodeAnalyzer.AnalyzeFolder(folder.Path, RulesFixture.Parse(ForbidsClock).ActiveRules);
+            var finding = Assert.Single(whole.Findings);
 
-            Assert.Empty(whole.Findings);
-            Assert.Equal(2, whole.FilesRead.Count);
+            Assert.Equal(stamp, finding.File);
+            Assert.Equal(7, finding.Line);
+            Assert.Equal(3, whole.FilesRead.Count);
             Assert.Contains(reader, whole.FilesRead);
+        }
+    }
+
+    /// <summary>
+    /// In a folder whose projects add different usings, a call in the smaller project to a method declared in another file
+    /// of that project resolves, so a rule on that method finds it.
+    /// </summary>
+    [Fact]
+    public void ACallToAMethodOfAnotherFileOfTheSmallerProjectIsFound()
+    {
+        using(var folder = new TestFolder())
+        {
+            var a = Path.Combine(folder.Path, "A");
+            var b = Path.Combine(folder.Path, "B");
+
+            Write(a, "A.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><Using Include=\"System.IO\" /></ItemGroup></Project>");
+            Write(a, "One.cs", "namespace A;\n\npublic class One\n{\n}\n");
+            Write(a, "Two.cs", "namespace A;\n\npublic class Two\n{\n}\n");
+            Write(a, "Three.cs", "namespace A;\n\npublic class Three\n{\n    public string Name()\n    {\n        return Path.GetFileName(\"x\");\n    }\n}\n");
+            Write(b, "B.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            Write(b, "Store.cs", "namespace B;\n\npublic static class Store\n{\n    public static void Save()\n    {\n    }\n}\n");
+
+            var caller = Write(b, "Caller.cs", "namespace B;\n\npublic class Caller\n{\n    public void Run()\n    {\n        Store.Save();\n    }\n}\n");
+            var whole = CodeAnalyzer.AnalyzeFolder(folder.Path, RulesFixture.Parse(ForbidsSave).ActiveRules);
+            var finding = Assert.Single(whole.Findings);
+
+            Assert.Equal(caller, finding.File);
+            Assert.Equal(7, finding.Line);
+            Assert.Equal(5, whole.FilesRead.Count);
         }
     }
 

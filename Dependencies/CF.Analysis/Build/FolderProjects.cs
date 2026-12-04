@@ -6,9 +6,9 @@ using CF.Core.Rules;
 namespace CF.Analysis.Build;
 
 /// <summary>
-/// The projects a walk of a folder met, each read once, and the choice of the files a reading of the whole folder takes in:
-/// one compilation cannot give two projects different global usings, so only files whose projects add the same ones are read
-/// together, and no file gets a using its project does not give.
+/// The projects a walk of a folder met, each read once, and the groups a reading of the whole folder judges its files in:
+/// global usings apply to a whole compilation, so the files whose projects add the same ones are one group, judged in a
+/// compilation of the whole folder with those usings, and no file gets a using its project does not give.
 /// </summary>
 /// <remarks>
 /// A project inside the folder is read from its project files and the nearest Directory.Build.props and
@@ -52,14 +52,17 @@ internal sealed class FolderProjects
     }
 
     /// <summary>
-    /// The files the reading of the whole folder takes in. When every project adds the same global usings, all of them; when
-    /// they differ, a using whose namespace or type exists nowhere in what is read is dropped first, and the largest group of
-    /// files whose projects add the same ones is taken (of two as large, the one with the ordinal first project folder).
+    /// The groups the reading of the whole folder judges its files in. When every project adds the same global usings, one
+    /// group of all the files. When they differ, a using whose namespace or type exists nowhere in what is read is dropped
+    /// first, and the files whose projects add the same ones are one group, the largest first (of two as large, the one with
+    /// the ordinal first project folder). Each group's compilation reads every file of the folder, except a file of another
+    /// group that declares, directly in the global namespace, the name an alias of the group gives: in its own build that
+    /// file is not beside the alias, and beside it the name would resolve to neither.
     /// </summary>
     /// <param name="paths">The full path of each file of code, in ordinal order.</param>
     /// <param name="projectFolders">The project folder of each file that has one.</param>
     /// <param name="analysis">The analysis of all the files, not yet given any global using; asked for the names that exist only when the projects differ.</param>
-    /// <returns>The files read together and their global usings.</returns>
+    /// <returns>The groups.</returns>
     public FolderReading Choose(IReadOnlyList<string> paths, Dictionary<string, string> projectFolders, ProjectAnalysis analysis)
     {
         var contexts = new List<ProjectContext>(paths.Count);
@@ -73,16 +76,30 @@ internal sealed class FolderProjects
         }
 
         if(AllAlike(contexts))
-            return new FolderReading(paths, contexts.Count == 0 ? Array.Empty<string>() : contexts[0].Directives);
+            return new FolderReading(new FolderGroup[] { Whole(paths, folders, contexts) });
 
-        return Largest(paths, folders, contexts, new KnownNames(analysis.Declarations()));
+        return Grouped(paths, folders, contexts, new KnownNames(analysis.Declarations()));
     }
 
-    private static FolderReading Largest(IReadOnlyList<string> paths, List<string> folders, List<ProjectContext> contexts, KnownNames names)
+    private static FolderGroup Whole(IReadOnlyList<string> paths, List<string> folders, List<ProjectContext> contexts)
+    {
+        var group = new FolderGroup(contexts.Count == 0 ? Array.Empty<string>() : contexts[0].Directives);
+
+        for(var i = 0; i < paths.Count; i++)
+        {
+            group.Add(paths[i], folders[i]);
+        }
+
+        group.ReadWith(paths);
+
+        return group;
+    }
+
+    private static FolderReading Grouped(IReadOnlyList<string> paths, List<string> folders, List<ProjectContext> contexts, KnownNames names)
     {
         var kept = new Dictionary<ProjectContext, List<string>>();
         var groups = new Dictionary<string, FolderGroup>(StringComparer.Ordinal);
-        var largest = (FolderGroup)null;
+        var ordered = new List<FolderGroup>();
 
         for(var i = 0; i < paths.Count; i++)
         {
@@ -93,18 +110,55 @@ internal sealed class FolderProjects
             {
                 group = new FolderGroup(lines);
                 groups.Add(key, group);
+                ordered.Add(group);
             }
 
             group.Add(paths[i], folders[i]);
         }
 
-        foreach(var group in groups.Values)
+        ordered.Sort(FolderGroup.LargerFirst);
+
+        foreach(var group in ordered)
         {
-            if(largest == null || group.IsLargerThan(largest))
-                largest = group;
+            group.ReadWith(SourcesOf(group, paths, names));
         }
 
-        return new FolderReading(largest.Files, largest.Lines);
+        return new FolderReading(ordered);
+    }
+
+    // every file of the folder but those of other groups that declare in the global namespace a name an alias of the group gives
+    private static IReadOnlyList<string> SourcesOf(FolderGroup group, IReadOnlyList<string> paths, KnownNames names)
+    {
+        var comparer = FilePaths.Comparer();
+        var own = new HashSet<string>(group.Files, comparer);
+        var clashing = new HashSet<string>(comparer);
+
+        foreach(var line in group.Lines)
+        {
+            var alias = UsingItem.AliasOf(line);
+
+            if(alias == null)
+                continue;
+
+            foreach(var file in names.FilesDeclaring(alias))
+            {
+                if(!own.Contains(file))
+                    clashing.Add(file);
+            }
+        }
+
+        if(clashing.Count == 0)
+            return paths;
+
+        var sources = new List<string>(paths.Count);
+
+        foreach(var path in paths)
+        {
+            if(!clashing.Contains(path))
+                sources.Add(path);
+        }
+
+        return sources;
     }
 
     private static List<string> KeptLines(ProjectContext context, KnownNames names, Dictionary<ProjectContext, List<string>> kept)

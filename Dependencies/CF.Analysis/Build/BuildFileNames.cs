@@ -4,8 +4,10 @@ using System.IO;
 namespace CF.Analysis.Build;
 
 /// <summary>
-/// Tells what a file is to the build of a C# project from its name. The names are compared without regard to case: a
-/// Windows file system does not tell them apart.
+/// Tells what a file is to the build of a C# project from its name. MSBuild finds Directory.Build.props and
+/// Directory.Build.targets by their exact name through the file system, so those names are compared as the file system
+/// compares names: without regard to case on Windows, with it on Linux and macOS. The ending of a project file is compared
+/// without regard to case.
 /// </summary>
 internal static class BuildFileNames
 {
@@ -24,10 +26,10 @@ internal static class BuildFileNames
     {
         var name = Path.GetFileName(path);
 
-        if(string.Equals(name, PropsName, StringComparison.OrdinalIgnoreCase))
+        if(string.Equals(name, PropsName, FilePaths.Comparison()))
             return BuildFileRole.Props;
 
-        if(string.Equals(name, TargetsName, StringComparison.OrdinalIgnoreCase))
+        if(string.Equals(name, TargetsName, FilePaths.Comparison()))
             return BuildFileRole.Targets;
 
         if(name.EndsWith(ProjectEnding, StringComparison.OrdinalIgnoreCase))
